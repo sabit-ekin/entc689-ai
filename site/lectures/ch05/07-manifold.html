@@ -1,0 +1,379 @@
+<!-- Section 5.7 · t-SNE, UMAP and autoencoders (Chapter 5, Unsupervised machine learning) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "x": "x_i: the i-th data point in the original, high-dimensional space.",
+    "y": "y_i: the position that t-SNE gives to point i in the 2-D picture.",
+    "p": "p: neighbor probabilities in the original space. p_{j|i} is large when x_j is a close neighbor of x_i.",
+    "q": "q_ij: neighbor probabilities in the 2-D picture, large when y_i and y_j are close.",
+    "sig": "σ_i: the width of the Gaussian around point i. t-SNE sets it separately for every point so that the perplexity matches.",
+    "KL": "KL(P ‖ Q): the Kullback-Leibler divergence, a measure of how badly Q matches P (Section 2.5). Zero when they agree.",
+    "perp": "Perp: the perplexity, roughly the number of neighbors each point pays attention to.",
+    "z": "z: the code, the low-dimensional representation at the bottleneck of an autoencoder.",
+    "f": "f: the encoder, a network that maps an input x to its code z.",
+    "g": "g: the decoder, a network that maps a code z back to a reconstruction of x."
+  },
+  "glossary": {
+    "manifold": "A curved low-dimensional surface inside a higher-dimensional space, such as a sheet rolled up in 3-D. Many data sets lie near one.",
+    "embedding": "A set of low-dimensional positions, one per data point, chosen to preserve some structure of the original data.",
+    "t-SNE": "t-distributed stochastic neighbor embedding: a nonlinear method that places points in 2-D so that each point keeps its close neighbors.",
+    "perplexity": "The main setting of t-SNE: the effective number of neighbors each point considers. Typical values are 5 to 50.",
+    "UMAP": "Uniform manifold approximation and projection: a nonlinear method that builds a nearest-neighbor graph and lays it out in low dimensions. Faster than t-SNE and able to place new points.",
+    "autoencoder": "A neural network trained to reproduce its input after passing it through a narrow middle layer.",
+    "encoder": "The first half of an autoencoder: it maps an input to its code.",
+    "decoder": "The second half of an autoencoder: it maps a code back to a reconstruction of the input.",
+    "bottleneck": "The narrow middle layer of an autoencoder. Its activations are the code, the compressed representation.",
+    "reconstruction loss": "The quantity an autoencoder minimizes: the average squared difference between each input and its reconstruction."
+  },
+  "references": [
+    { "text": "L. van der Maaten, G. Hinton, Visualizing data using t-SNE, Journal of Machine Learning Research 9, 2008." },
+    { "text": "M. Wattenberg, F. Viégas, I. Johnson, How to use t-SNE effectively, Distill, 2016.", "url": "https://distill.pub/2016/misread-tsne/" },
+    { "text": "L. McInnes, J. Healy, J. Melville, UMAP: Uniform manifold approximation and projection for dimension reduction, 2018.", "url": "https://arxiv.org/abs/1802.03426" },
+    { "text": "P. Baldi, K. Hornik, Neural networks and principal component analysis: learning from examples without local minima, Neural Networks 2(1), 1989." },
+    { "text": "G. E. Hinton, R. R. Salakhutdinov, Reducing the dimensionality of data with neural networks, Science 313, 2006." },
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Chapter 14, Autoencoders." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 19, Autoencoders." },
+    { "text": "scikit-learn user guide: Manifold learning.", "url": "https://scikit-learn.org/stable/modules/manifold.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c05-s07-head" data-title="t-SNE, UMAP and autoencoders">
+  <h2>t-SNE, UMAP and autoencoders</h2>
+  <p>PCA can only rotate the data and flatten it. When the structure is curved, a flat shadow hides it. This section introduces three nonlinear ways to get a low-dimensional view: t-SNE and UMAP, which draw pictures that keep neighbors together, and autoencoders, which learn to compress with a neural network. The aim is to know what each one does and how far to trust what it shows.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>explain why a linear projection can miss curved structure,</li>
+      <li>describe how t-SNE works and what perplexity controls,</li>
+      <li>say which features of a t-SNE or UMAP picture carry meaning and which do not,</li>
+      <li>describe an autoencoder and how it relates to PCA.</li>
+    </ul>
+  </div>
+  <div class="speaker">This is a high-level section: intuition and responsible use, not derivations. The mechanics of neural networks come in Chapter 6.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-curved" data-title="When a flat shadow is not enough">
+  <h3 class="sub">When a flat shadow is not enough</h3>
+  <p class="f">Take a sheet of paper, draw on it and roll it up. The drawing is two-dimensional, but the paper now sits in 3-D. Two points on neighboring layers are close in space and far apart on the paper.</p>
+  <figure class="f">
+    <svg class="fig" viewBox="0 0 640 232" role="img" aria-label="A rolled-up sheet seen from the side as a spiral. Two points on neighboring layers are a short straight-line distance apart but a long way apart along the sheet.">
+      <path class="curve" d="M250,164 L254,164 L259,165 L263,164 L268,163 L273,161 L277,159 L281,156 L285,153 L289,149 L292,145 L294,140 L296,134 L298,129 L298,123 L298,117 L297,111 L296,105 L294,100 L291,94 L287,89 L283,84 L278,80 L272,76 L266,73 L259,70 L252,69 L245,68 L238,68 L231,69 L223,71 L216,74 L209,77 L203,82 L197,87 L192,93 L187,100 L184,108 L181,115 L179,124 L178,132 L178,141 L179,150 L182,158 L185,167 L189,175 L195,182 L201,189 L208,195 L216,201 L225,205 L234,208 L243,211 L253,212 L263,212 L274,210 L284,208 L293,204 L303,199 L311,193 L319,186 L326,178 L333,169 L338,159 L342,148 L344,137 L346,126 L346,115 L344,103 L341,92 L337,81 L332,70 L325,60 L317,51 L308,43 L298,36 L287,30 L275,25 L263,22 L250,21" style="stroke:var(--ink-2); stroke-width:2"/>
+      <path class="step" d="M298,128 L298,122 L298,117 L297,111 L296,105 L294,100 L291,94 L288,89 L283,85 L279,80 L273,77 L268,74 L262,71 L255,69 L248,68 L241,68 L234,68 L227,70 L220,72 L214,75 L207,79 L201,83 L196,89 L191,95 L187,101 L183,108 L181,116 L179,124 L178,132 L178,140 L179,149 L181,157 L184,165 L188,173 L193,180 L199,187 L205,193 L213,199 L221,203 L229,207 L238,210 L248,211 L257,212 L267,211 L277,210 L286,207 L295,203 L304,198 L312,192 L320,185 L327,177 L333,169 L337,159 L341,149 L344,139 L346,128" style="stroke-width:3.6"/>
+      <line x1="298" y1="128" x2="346" y2="128" style="stroke:var(--ink-blue); stroke-width:3; stroke-dasharray:5 4"/>
+      <circle cx="298" cy="128" r="6" style="fill:var(--ink)"/><circle cx="346" cy="128" r="6" style="fill:var(--ink)"/>
+      <text class="lbl" x="280" y="146">A</text><text class="lbl" x="354" y="146">B</text>
+      <text x="400" y="96" style="fill:var(--ink-blue)">straight through space: 6.3</text>
+      <text x="400" y="126" style="fill:var(--maroon-ink)">along the sheet: 59.6</text>
+      <text x="400" y="156">about 9 times farther</text>
+      <text x="30" y="34">side view of the roll</text>
+    </svg>
+    <figcaption><b>Figure.</b> A rolled sheet seen from the side. A and B sit on neighboring layers. The straight-line distance says they are neighbors. The distance that matters, measured along the sheet, says they are far apart.</figcaption>
+  </figure>
+  <p class="f">A curved low-dimensional surface inside a bigger space is called a <dfn>manifold</dfn>. A linear method such as PCA can turn the roll and flatten it, but it cannot unroll it.</p>
+  <p class="notes-only">This is not an exotic case. Images of a face under changing pose and lighting, the states of a machine through its operating cycle, or the meaning of words all vary smoothly along a few underlying factors, and the resulting data lies near a curved surface of low dimension inside a space with thousands of coordinates. Methods that try to recover that surface go by the name manifold learning. An <dfn>embedding</dfn> is the result: a low-dimensional position for every data point.</p>
+  <p class="notes-only">The methods in this section give up on preserving all distances, which is impossible. Instead they try to keep each point's <em>near neighbors</em> near. Far distances are allowed to change, and that one decision explains both their strength and the mistakes people make when reading their pictures.</p>
+  <div class="speaker">A sheet of paper is the best prop: draw two dots far apart, roll it so they touch. Which distance should the picture respect?</div>
+</section>
+
+<section class="unit" data-id="c05-s07-tsne" data-title="t-SNE: neighbors as probabilities">
+  <h3 class="sub">t-SNE: neighbors as probabilities</h3>
+  <ol>
+    <li class="f">In the original space, give every pair a probability \(\class{sym-p}{p_{ij}}\) of being neighbors: high for close pairs, nearly zero for distant ones.</li>
+    <li class="f">Scatter the points in 2-D at positions \(\class{sym-y}{y_i}\) and define neighbor probabilities \(\class{sym-q}{q_{ij}}\) there in the same spirit.</li>
+    <li class="f">Move the points by gradient descent until the two sets of probabilities agree as well as possible:</li>
+  </ol>
+  <div class="eq f">$$ \class{sym-KL}{\operatorname{KL}}(P \,\Vert\, Q) = \sum_{i \ne j} \class{sym-p}{p_{ij}} \ln \frac{p_{ij}}{\class{sym-q}{q_{ij}}} \;\longrightarrow\; \min_{y_1, \dots, y_n} $$</div>
+  <p class="f">The <dfn>perplexity</dfn> sets how many neighbors each point pays attention to. Typical values are 5 to 50.</p>
+  <aside class="aside"><b>The name.</b> <dfn>t-SNE</dfn> stands for t-distributed stochastic neighbor embedding. The "t" is the Student-t curve used in the picture.</aside>
+  <p class="notes-only"><b>Step 1 in detail.</b> Center a Gaussian bell on point \(\class{sym-x}{x_i}\) and read off its height at every other point:</p>
+  <div class="eq notes-only">$$ p_{j|i} = \frac{\exp\!\bigl(-\lVert x_i - x_j \rVert^2 / 2\class{sym-sig}{\sigma_i}^2\bigr)}{\sum_{k \ne i} \exp\!\bigl(-\lVert x_i - x_k \rVert^2 / 2\sigma_i^2\bigr)}, \qquad p_{ij} = \frac{p_{j|i} + p_{i|j}}{2n} . $$</div>
+  <p class="notes-only">Each row \(p_{\cdot|i}\) is a probability distribution over the other points: "if \(x_i\) had to pick a neighbor, how likely would it pick \(x_j\)?" For three points on a line at 0, 1 and 3 with \(\sigma = 1\), the point at 0 gives probability 0.982 to the point at 1 and 0.018 to the point at 3. The second formula makes the probabilities symmetric and makes them sum to 1 over all pairs.</p>
+  <p class="notes-only"><b>Perplexity.</b> The width \(\sigma_i\) is different for every point. You choose one number, the perplexity, and t-SNE searches for the \(\sigma_i\) that gives every row that perplexity:</p>
+  <div class="eq notes-only">$$ \class{sym-perp}{\operatorname{Perp}}(i) = \exp\!\Bigl(-\sum_{j \ne i} p_{j|i} \ln p_{j|i}\Bigr) . $$</div>
+  <p class="notes-only">The sum is the entropy of the row in nats (Section 2.5). A row that spreads its probability evenly over 4 neighbors has entropy \(\ln 4\) and perplexity exactly 4, so perplexity reads as "effective number of neighbors". The row in the example above has perplexity 1.09: it has essentially one neighbor. Because the width adapts, a point in a dense region gets a narrow bell and a point in a sparse region gets a wide one. Remember this: it is why t-SNE erases differences in density.</p>
+  <p class="notes-only"><b>Step 2 in detail.</b> In the picture the bell is replaced by a curve with heavier tails, \(q_{ij} \propto 1 / (1 + \lVert y_i - y_j \rVert^2)\), normalized over all pairs. There is far less room in 2-D than in the original space, so points that are moderately far apart cannot all be placed at the right moderate distance. The heavy tail lets them sit much farther apart in the picture at little cost, which leaves room for true neighbors to stay close.</p>
+  <p class="notes-only"><b>Step 3 in detail.</b> The KL divergence is large when a pair with high \(p_{ij}\) is given low \(q_{ij}\): close neighbors that are drawn far apart are punished heavily. Pairs with tiny \(p_{ij}\) contribute almost nothing wherever they are drawn. So t-SNE works hard to keep neighbors together and cares little about where non-neighbors end up. The cost has many local minima, the start is random, and different runs give different pictures.</p>
+  <div class="speaker">Three steps on one slide. The asymmetry of the KL divergence is the key idea: mistakes on neighbors cost a lot, mistakes on far pairs cost almost nothing.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-sim-tsne" data-title="Simulation: t-SNE next to PCA">
+  <h3 class="sub">Simulation: t-SNE next to PCA</h3>
+  <p class="notes-only">Six groups of points in 10 dimensions, shown twice: as a PCA projection and as a t-SNE embedding. The PCA picture keeps only 37% of the variance and lays groups on top of each other. Press <b>Play</b> to watch t-SNE pull the groups apart. Then set the perplexity to 2, and to 60, and press <b>New seed</b> a few times. The third data set is a rolled-up sheet like the one in the figure above. <b>Neighbors kept</b> is a simple quality measure: the share of each point's 10 nearest neighbors in the original space that are still among its 10 nearest in the picture.</p>
+  <div class="bench" data-widget="c5tsne" data-title="Simulation · t-SNE and PCA on the same data"></div>
+  <div class="speaker">Play once at perplexity 20: six clean groups, where PCA shows a blur. Neighbors kept: PCA 34%, t-SNE 68%. Then perplexity 2 (the six groups break into 12 to 14 pieces) and New seed (groups land in different places). Finish with the rolled-up sheet: in the PCA shadow the colors mix, in t-SNE the color runs smoothly along the strip.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-misread" data-title="What the picture does not tell you">
+  <h3 class="sub">What the picture does not tell you</h3>
+  <div data-widget="predict" data-answer="1" data-why="t-SNE gives every point its own neighborhood width, narrow in dense groups and wide in sparse ones. That evens out the density, so tight and loose groups are drawn at about the same size.">
+    <p class="pq">Three groups in 10-D. Their true spreads are 0.4, 2 and 1: the widest is five times wider than the tightest. How will their sizes compare in the t-SNE picture?</p>
+    <ul><li>In the same proportions, 1 : 5 : 2.5</li><li>All three about the same size</li><li>The widest group will look smallest</li></ul>
+  </div>
+  <div class="bench reveal-target" data-widget="c5tsne" data-kind="unequal" data-title="Simulation · What t-SNE does to sizes and distances"></div>
+  <p class="notes-only">Compare the two pictures. PCA, which keeps 98% of the variance of this data set, shows the truth: one tight group, one wide group next to it, and a third group far away. In the default t-SNE run the three groups come out with almost the same radius (3.2, 3.6 and 3.2 in plot units), and their centers are 27, 37 and 35 units apart, although the true distances between the groups are 10, 60 and 50. The far-away group has been pulled in and the sizes have been evened out. Here the linear method is the honest one.</p>
+  <div class="speaker">Let them vote, then reveal. The t-SNE picture is not wrong about what it promises (who is whose neighbor). It simply makes no promise about size or distance.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-rules" data-title="Reading a t-SNE plot responsibly">
+  <h3 class="sub">Reading a t-SNE plot responsibly</h3>
+  <ul>
+    <li class="f"><b>Cluster sizes mean nothing.</b> Dense and sparse groups are drawn at similar sizes.</li>
+    <li class="f"><b>Distances between clusters mean little.</b> Two far-apart blobs are not "more different" than two close ones.</li>
+    <li class="f"><b>The picture depends on perplexity and on the random seed.</b> Run several of each before you believe a feature.</li>
+    <li class="f"><b>The axes have no meaning,</b> and the plot may be rotated or mirrored from run to run.</li>
+    <li class="f"><b>What you can read:</b> which points are near neighbors of which.</li>
+  </ul>
+  <div class="box pit notes-only"><b>Common pitfall</b><p>At low perplexity t-SNE breaks even structureless data into small clumps, because each point attends to only a couple of neighbors. Set the perplexity to 2 in the first simulation: the six groups come out as a dozen or more separate pieces. Seeing blobs in a t-SNE plot does not prove that the data has clusters. Confirm with a clustering method on the original features (Sections 5.1 to 5.4) or with known labels.</p></div>
+  <p class="notes-only">Two more practical points. First, t-SNE gives positions only for the points it was run on. There is no formula that places a new point in an existing picture, so it is a tool for looking, not a preprocessing step for a model. Second, the exact algorithm compares all pairs of points, which is slow beyond a few thousand points. Libraries use approximations, and a common recipe is to reduce to 30 to 50 dimensions with PCA first and run t-SNE on that.</p>
+  <div class="speaker">These five lines are what students should take away from the whole t-SNE part. Recommend the Distill article in the references: it is interactive and short.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-umap" data-title="UMAP">
+  <h3 class="sub">UMAP: the same goal, a different recipe</h3>
+  <p class="f"><dfn>UMAP</dfn> works in two stages. First it builds a graph that links each point to its nearest neighbors. Then it lays that graph out in 2-D so that linked points stay close and unlinked points are pushed apart.</p>
+  <ul>
+    <li class="f"><b>Faster:</b> it scales to millions of points.</li>
+    <li class="f"><b>Keeps more of the large-scale arrangement,</b> as a rule, than t-SNE does.</li>
+    <li class="f"><b>Works as a transform:</b> a fitted UMAP can place new points, so it can feed another model.</li>
+  </ul>
+  <p class="f">The reading rules still apply: sizes and gaps in a UMAP picture are not measurements.</p>
+  <p class="notes-only">UMAP has two main settings. <code>n_neighbors</code> plays the role of perplexity: small values focus on fine local detail, large values on the broad arrangement. <code>min_dist</code> controls how tightly points may be packed in the picture and changes its look more than its content. Like t-SNE, UMAP starts from an initial layout and uses randomness, so pictures vary between runs, usually less than with t-SNE.</p>
+  <p class="notes-only">The <code>umap-learn</code> package is not available in the in-browser Python, so this listing is read-only. Note the last line: unlike t-SNE, a fitted UMAP model has a <code>transform</code> method.</p>
+  <div class="cell notes-only" data-cell="c05-s07-umap" data-static data-note="umap-learn does not run in the browser. Copy this into Colab or your own Python after pip install umap-learn."><script type="text/x-python">
+import umap                                    # pip install umap-learn
+from sklearn.datasets import load_digits
+
+X, y = load_digits(return_X_y=True)            # 1797 images, 64 pixels each
+reducer = umap.UMAP(n_neighbors=15, min_dist=0.1, n_components=2, random_state=0)
+Z = reducer.fit_transform(X[:1500])            # learn the 2-D layout from 1500 images
+Z_new = reducer.transform(X[1500:])            # place the remaining images in the same picture
+</script></div>
+  <table class="c5b-tbl notes-only">
+    <thead><tr><th>Method</th><th>Kind</th><th>Tries to keep</th><th>New points?</th><th>Typical use</th></tr></thead>
+    <tbody>
+      <tr><td>PCA</td><td>linear</td><td>overall variance</td><td>yes</td><td>compression, preprocessing, a first look</td></tr>
+      <tr><td>t-SNE</td><td>nonlinear</td><td>near neighbors</td><td>no</td><td>2-D pictures of a few thousand points</td></tr>
+      <tr><td>UMAP</td><td>nonlinear</td><td>near neighbors, some large-scale layout</td><td>yes</td><td>pictures of large data, features for a model</td></tr>
+      <tr><td>Autoencoder</td><td>nonlinear, learned</td><td>whatever is needed to rebuild the input</td><td>yes</td><td>compression and features for images, signals</td></tr>
+    </tbody>
+  </table>
+  <div class="speaker">Keep this short: same family as t-SNE, three practical differences. The table in the notes compares all four methods of 5.6 and 5.7.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-ae" data-title="Autoencoders: learned compression">
+  <h3 class="sub">Autoencoders: learned compression</h3>
+  <p class="f">An <dfn>autoencoder</dfn> is a neural network that is trained to output its own input. The catch is a narrow middle layer, the <dfn>bottleneck</dfn>, that everything must pass through.</p>
+  <figure class="f">
+    <svg class="fig" viewBox="0 0 640 250" role="img" aria-label="An autoencoder: the input x passes through an encoder that narrows to a small code z, then through a decoder that widens again to the reconstruction. The loss compares the reconstruction with the input.">
+      <rect x="60" y="40" width="34" height="160" rx="4" style="fill:var(--sunk); stroke:var(--ink-2); stroke-width:1.6"/>
+      <polygon points="120,40 250,92 250,148 120,200" style="fill:var(--maroon-soft); stroke:var(--maroon-ink); stroke-width:1.8"/>
+      <rect x="272" y="96" width="36" height="48" rx="4" style="fill:var(--surface); stroke:var(--ink); stroke-width:2.4"/>
+      <polygon points="330,92 460,40 460,200 330,148" style="fill:var(--maroon-soft); stroke:var(--maroon-ink); stroke-width:1.8"/>
+      <rect x="486" y="40" width="34" height="160" rx="4" style="fill:var(--sunk); stroke:var(--ink-2); stroke-width:1.6"/>
+      <g style="stroke:var(--ink); stroke-width:1.8"><line x1="96" y1="120" x2="116" y2="120"/><line x1="252" y1="120" x2="268" y2="120"/><line x1="310" y1="120" x2="326" y2="120"/><line x1="462" y1="120" x2="482" y2="120"/></g>
+      <g style="fill:var(--ink)"><path d="M120,120 L112,115 L112,125 z"/><path d="M272,120 L264,115 L264,125 z"/><path d="M330,120 L322,115 L322,125 z"/><path d="M486,120 L478,115 L478,125 z"/></g>
+      <path d="M503,204 L503,236 L77,236 L77,204" style="fill:none; stroke:var(--ink-blue); stroke-width:2; stroke-dasharray:6 4"/>
+      <g text-anchor="middle">
+        <text class="lbl" x="77" y="28">x</text><text class="lbl" x="290" y="84">z</text><text class="lbl" x="503" y="28">x̂</text>
+        <text x="185" y="125" style="fill:var(--maroon-ink)">encoder f</text><text x="395" y="125" style="fill:var(--maroon-ink)">decoder g</text>
+        <text x="290" y="164">code</text>
+        <text x="290" y="228" style="fill:var(--ink-blue)">reconstruction loss: how far is x̂ from x?</text>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> The encoder squeezes the input \(x\) into a short code \(z\). The decoder rebuilds \(\hat x\) from the code alone. Training minimizes the difference between \(\hat x\) and \(x\).</figcaption>
+  </figure>
+  <div class="eq f">$$ \class{sym-z}{z} = \class{sym-f}{f}(x), \qquad \hat x = \class{sym-g}{g}(z), \qquad \text{loss} = \frac{1}{n} \sum_{i=1}^{n} \lVert x_i - \class{sym-g}{g}(\class{sym-f}{f}(x_i)) \rVert^2 . $$</div>
+  <p class="notes-only">The <dfn>encoder</dfn> \(f\) and the <dfn>decoder</dfn> \(g\) are neural networks, and their weights are found by gradient descent on the <dfn>reconstruction loss</dfn>. No labels are needed, because the target of each input is the input itself. Copying the input would be a useless task if the network could just pass it through. The bottleneck prevents that: with 64 pixels in and only 2 numbers in the middle, the network must discover which 2 numbers say the most about an image. Those numbers are a learned, nonlinear low-dimensional representation, the counterpart of the PCA scores.</p>
+  <p class="notes-only">Unlike t-SNE, a trained autoencoder is a function. The encoder turns any new input into a code, and the decoder turns any code into an output. That makes autoencoders useful for compression, for removing noise (train with noisy inputs and clean targets), for anomaly detection (Section 5.8), and as feature extractors for other models. The price is that they need more data, more computing and more tuning than PCA, and the code is harder to interpret.</p>
+  <p class="notes-only">How the layers compute and how the weights are trained is the subject of Chapters 6 and 7. In a framework the whole model is a few lines. The listing is PyTorch, which does not run in the browser.</p>
+  <div class="cell notes-only" data-cell="c05-s07-torch" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python."><script type="text/x-python">
+import torch
+from torch import nn
+
+class Autoencoder(nn.Module):
+    def __init__(self, d=64, code=2):
+        super().__init__()
+        self.encoder = nn.Sequential(nn.Linear(d, 32), nn.ReLU(), nn.Linear(32, code))
+        self.decoder = nn.Sequential(nn.Linear(code, 32), nn.ReLU(), nn.Linear(32, d))
+
+    def forward(self, x):
+        return self.decoder(self.encoder(x))
+
+model = Autoencoder()
+optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+X = torch.rand(500, 64)                        # stand-in data: use your own (n, 64) tensor
+for epoch in range(200):
+    loss = ((model(X) - X) ** 2).mean()        # reconstruction loss: the target is the input
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+codes = model.encoder(X)                       # the learned 2-D representation
+</script></div>
+  <div class="speaker">The key sentence: the target is the input. The bottleneck is what makes the task non-trivial.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-ae-pca" data-title="A linear autoencoder is PCA">
+  <h3 class="sub">How autoencoders relate to PCA</h3>
+  <div class="box thm f"><b>Fact · Linear autoencoders find the PCA subspace</b>
+    <p>If the encoder and the decoder are linear and the loss is the squared reconstruction error, the best autoencoder with a \(k\)-number code reconstructs every point exactly as PCA with \(k\) components does.</p>
+  </div>
+  <p class="f">With nonlinear layers the decoder can trace a <b>curve</b> (or a curved surface) through the data where PCA can only place a line (or a flat plane).</p>
+  <p class="f"><b>Later in the course:</b> Chapter 6 explains how such networks compute. Chapter 13 turns the autoencoder into a generator of new data, the variational autoencoder.</p>
+  <p class="notes-only">The reason is the result from Section 5.6: among all flat \(k\)-dimensional subspaces, the one spanned by the first \(k\) principal directions gives the smallest squared reconstruction error. A linear encoder followed by a linear decoder can only produce reconstructions in some flat \(k\)-dimensional subspace, so the best it can do is find that same subspace.</p>
+  <p class="notes-only">The match is in the subspace, not in the individual axes. PCA returns perpendicular directions sorted by variance. A linear autoencoder returns some \(k\) directions that span the same plane, usually neither perpendicular nor sorted, because any mixing of the code can be undone by the decoder. The Python cell below shows both facts: the errors agree, and the decoder's directions are mixtures of the principal directions.</p>
+  <div class="speaker">Stress "same subspace, not same components". Then: what do nonlinear layers buy? The simulation on the next slide answers that.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-sim-ae" data-title="Simulation: a tiny autoencoder">
+  <h3 class="sub">Simulation: squeeze a curve through one number</h3>
+  <p class="notes-only">Eighty points along an arc. The network has 2 inputs, 6 hidden units, a bottleneck of <b>one</b> number, 6 hidden units and 2 outputs. Press <b>Play</b> to train it from random weights. The maroon curve is every output the decoder can produce. With tanh layers it bends to follow the arc and the error ends near 0.003, against 0.26 for the PCA line. Switch to linear layers: the curve becomes a straight line and the error settles exactly on the PCA error.</p>
+  <div class="bench" data-widget="c5ae" data-title="Simulation · An autoencoder with a one-number bottleneck"></div>
+  <div class="speaker">Play with tanh first: the error drops quickly, then the maroon curve keeps bending until it lies on the arc. Then press Linear: the loss curve falls onto the dashed PCA line and never goes below it. Try the S-curve: the tanh network sits near the PCA error for a while before it finds the bend.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-code" data-title="In Python">
+  <h3 class="sub">In Python: a linear autoencoder meets PCA</h3>
+  <p class="notes-only">This cell trains a linear autoencoder with a 2-number code on 5-dimensional data by plain gradient descent and compares it with PCA. Watch three things: the loss approaches the PCA error and does not go below it, the two planes coincide (all cosines equal 1), and the decoder's rows are mixtures of the two principal directions, not the directions themselves.</p>
+  <div class="cell" data-cell="c05-s07-linear-ae"><script type="text/x-python">
+import numpy as np
+
+rng = np.random.default_rng(0)
+n = 200
+causes = rng.normal(size=(n, 2)) * [2.0, 1.0]
+X = causes @ rng.normal(size=(2, 5)) + 0.2 * rng.normal(size=(n, 5))
+Xc = X - X.mean(axis=0)                       # 200 centered points in 5-D
+
+# PCA with k = 2 (Section 5.6)
+lam, V = np.linalg.eigh(Xc.T @ Xc / (n - 1))
+Vk = V[:, ::-1][:, :2]                        # the two leading directions as columns
+pca_error = np.mean(np.sum((Xc - Xc @ Vk @ Vk.T) ** 2, axis=1))
+
+# linear autoencoder 5 -> 2 -> 5, trained by gradient descent on the reconstruction loss
+init = np.random.default_rng(1)
+We = 0.3 * init.normal(size=(5, 2))           # encoder weights
+Wd = 0.3 * init.normal(size=(2, 5))           # decoder weights
+eta = 0.01
+for step in range(3001):
+    Z = Xc @ We                               # codes: one row of 2 numbers per point
+    E = Z @ Wd - Xc                           # reconstruction minus input
+    loss = np.mean(np.sum(E ** 2, axis=1))
+    grad_Wd = 2 * Z.T @ E / n
+    grad_We = 2 * Xc.T @ (E @ Wd.T) / n
+    We -= eta * grad_We
+    Wd -= eta * grad_Wd
+    if step in (0, 10, 100, 1000, 3000):
+        print(f"step {step:4d}   autoencoder loss = {loss:.4f}")
+print(f"PCA error with 2 components  = {pca_error:.4f}")
+
+Q, _ = np.linalg.qr(Wd.T)                     # orthonormal basis of the decoder's plane
+cosines = np.linalg.svd(Vk.T @ Q, compute_uv=False)
+print("cosines of the angles between the two planes:", np.round(cosines, 4))
+print("decoder rows written in terms of v1 and v2:")
+print(np.round(Wd @ Vk, 2))
+</script></div>
+  <p class="notes-only">For t-SNE itself, use a library. The next cell runs scikit-learn's <code>TSNE</code> on 300 handwritten digits and shows the result next to PCA, colored by the true digit (which neither method sees). It needs scikit-learn, which your browser downloads once (about 75 MB), and the t-SNE step takes a few seconds. Change <code>perplexity</code> and <code>random_state</code> and run it again to see how much of the picture is stable.</p>
+  <div class="cell notes-only" data-cell="c05-s07-sklearn"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.datasets import load_digits
+from sklearn.decomposition import PCA
+from sklearn.manifold import TSNE
+
+digits = load_digits()
+pick = np.random.default_rng(0).choice(len(digits.data), 300, replace=False)
+X, y = digits.data[pick], digits.target[pick]          # 300 images, 64 pixels each
+
+Z_pca = PCA(n_components=2).fit_transform(X)
+Z_tsne = TSNE(n_components=2, perplexity=30, random_state=0).fit_transform(X)
+
+fig, ax = plt.subplots(1, 2, figsize=(8, 3.8))
+for a, Z, title in [(ax[0], Z_pca, "PCA"), (ax[1], Z_tsne, "t-SNE, perplexity 30")]:
+    a.scatter(Z[:, 0], Z[:, 1], c=y, cmap="tab10", s=10)
+    a.set_title(title); a.set_xticks([]); a.set_yticks([])
+plt.show()
+</script></div>
+  <div class="speaker">Run the first cell live. The loss lands on the PCA error to four decimals. The 2 by 2 matrix at the end is not the identity: the decoder found the same plane with different axes.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-ex" data-title="Exercise: neighbor probabilities">
+  <h3 class="sub">Exercise: the neighbor probabilities of t-SNE</h3>
+  <div class="exercise" data-ex="c05-s07-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>affinities(X, sigma)</code>. It returns the \(n \times n\) matrix \(P\) whose entry in row \(i\), column \(j\) is \(p_{j|i}\), using the same width <code>sigma</code> for every point. Every row must sum to 1 and a point is never its own neighbor, so the diagonal is zero. The squared distances are already computed.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def affinities(X, sigma):
+    """Row i holds p(j | i): how likely point i picks point j as its neighbor."""
+    n = len(X)
+    D2 = ((X[:, None, :] - X[None, :, :]) ** 2).sum(axis=-1)    # squared distances, n x n
+    # TODO: Gaussian of D2 with width sigma, zero on the diagonal, each row divided by its sum
+    P = np.ones((n, n)) / n
+    return P
+
+def perplexity(row):
+    row = row[row > 0]
+    return float(np.exp(-np.sum(row * np.log(row))))
+
+X_line = np.array([[0.0], [1.0], [3.0]])
+P = affinities(X_line, sigma=1.0)
+print(np.round(P, 3))
+print("perplexity of row 0:", round(perplexity(P[0]), 3))
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(X, sigma):
+    D2 = ((X[:, None, :] - X[None, :, :]) ** 2).sum(axis=-1)
+    W = _np.exp(-D2 / (2 * sigma ** 2))
+    _np.fill_diagonal(W, 0.0)
+    return W / W.sum(axis=1, keepdims=True)
+_L = _np.array([[0.0], [1.0], [3.0]])
+_P = _np.asarray(affinities(_L, 1.0), dtype=float)
+check("returns an n x n matrix", _P.shape == (3, 3), "one row and one column per point")
+check("every row sums to 1", _P.shape == (3, 3) and _np.allclose(_P.sum(axis=1), 1.0), "divide each ROW by its own sum: W / W.sum(axis=1, keepdims=True)")
+check("the diagonal is zero", _P.shape == (3, 3) and _np.allclose(_np.diag(_P), 0.0), "a point is not its own neighbor: set the diagonal to 0 BEFORE normalizing")
+check("p(1 | 0) is 0.982 for the points 0, 1, 3", _P.shape == (3, 3) and abs(_P[0, 1] - 0.98201379) < 1e-6, "use exp(-D2 / (2 * sigma**2)); D2 is already squared, do not square it again")
+_rng = _np.random.default_rng(3)
+_X = _rng.normal(size=(12, 4))
+check("matches the definition on random 4-D points", _np.allclose(_np.asarray(affinities(_X, 0.8), dtype=float), _ref(_X, 0.8), atol=1e-9), "check the factor 2 * sigma**2 in the exponent")
+_Q = _np.asarray(affinities(_np.array([[0.0], [1.0], [3.0], [7.0]]), 0.3), dtype=float)
+check("a small sigma leaves one neighbor", _Q.shape == (4, 4) and _Q[3, 2] > 0.999 and _Q[0, 1] > 0.99, "with a narrow Gaussian almost all probability goes to the nearest point")
+check("the matrix is not symmetric in general", _P.shape == (3, 3) and abs(_P[1, 2] - _P[2, 1]) > 0.1, "rows are normalized separately, so p(j|i) and p(i|j) differ")
+</script>
+    <script type="text/x-python" class="solution">
+def affinities(X, sigma):
+    D2 = ((X[:, None, :] - X[None, :, :]) ** 2).sum(axis=-1)
+    W = np.exp(-D2 / (2 * sigma ** 2))
+    np.fill_diagonal(W, 0.0)
+    return W / W.sum(axis=1, keepdims=True)
+</script>
+  </div>
+  <p class="notes-only">When your function passes, look at what the starter prints: row 0 should read 0, 0.982, 0.018, with perplexity 1.094. Try <code>sigma=3.0</code>: the probabilities even out and the perplexity moves toward 2, the largest value possible with two other points.</p>
+  <div class="speaker">The usual slip is to normalize by the total instead of row by row, or to leave the diagonal in.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c05-s07-q1" data-answer="2">
+    <p class="pq">In a t-SNE plot of customer data, blobs A and B lie close together and blob C lies far from both. Blob A is much larger than B. What can you conclude?</p>
+    <ul>
+      <li>C is the most unusual group of customers</li>
+      <li>Group A is more varied than group B</li>
+      <li>The points inside each blob are near neighbors in the original data. Size and distance are not reliable</li>
+      <li>There are exactly three customer segments</li>
+    </ul>
+  </div>
+  <div class="speaker">Answer C. D is tempting: but blobs can be an artifact of low perplexity, and should be confirmed on the original features.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Curved structure cannot be flattened by a linear projection. Nonlinear methods keep neighbors together instead of keeping all distances.</li>
+    <li class="f">t-SNE matches neighbor probabilities between the data and a 2-D picture. Perplexity sets the neighborhood size.</li>
+    <li class="f">In t-SNE and UMAP pictures, trust who is next to whom. Do not read sizes, gaps or axes, and rerun with other settings.</li>
+    <li class="f">UMAP is faster and can place new points. An autoencoder learns an encoder and a decoder by minimizing reconstruction error.</li>
+    <li class="f">A linear autoencoder finds the PCA subspace. Nonlinear layers let it follow curves.</li>
+    <li class="f"><b>Next section:</b> anomaly detection, where reconstruction error becomes an alarm signal.</li>
+  </ul>
+  <div class="speaker">One sentence each. Point forward to Chapter 6 (how the networks work) and Chapter 13 (variational autoencoders).</div>
+</section>
