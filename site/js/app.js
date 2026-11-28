@@ -58,7 +58,7 @@
 
   /* ===== lecture files ===== */
   const cache = {};
-  const fetchLecture = l => (cache[l.n] = cache[l.n] || fetch(l.file).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); }));
+  const fetchLecture = l => (cache[l.n] = cache[l.n] || fetch(l.file + '?v=' + (window.SITE_VERSION || '')).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); }));
   function parseMeta(html) {
     const m = html.match(/<script type="application\/json" class="lecture-meta">([\s\S]*?)<\/script>/);
     try { return m ? JSON.parse(m[1]) : {}; } catch (e) { return {}; }
