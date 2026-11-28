@@ -1,0 +1,372 @@
+<!-- Section 4.7 · Random forests and gradient boosting (Chapter 4, Supervised machine learning) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "rho": "ρ (rho): the correlation between the predictions of two different models in the ensemble.",
+    "sig": "σ²: the variance of a single model's prediction when the training set changes.",
+    "B": "B: the number of trees in the ensemble.",
+    "mf": "m: the number of features a random forest may look at when it chooses one split.",
+    "nu": "ν (nu): the learning rate, also called shrinkage. The fraction of each new tree that is added to the model.",
+    "Fm": "F_m(x): the prediction of the boosted model after m stages.",
+    "hm": "h_m(x): the small tree fitted at stage m to the current residuals.",
+    "ri": "r_i: the residual of training point i, what the current model still gets wrong: y_i minus F(x_i)."
+  },
+  "glossary": {
+    "ensemble": "A model that combines the predictions of many simpler models, by voting, averaging or adding them up.",
+    "bootstrap sample": "A sample of n points drawn with replacement from a dataset of n points. Some points repeat, about 37% are left out.",
+    "bagging": "Bootstrap aggregating: train one model per bootstrap sample and average their predictions (or take a majority vote).",
+    "random forest": "Bagged decision trees in which every split may only choose among a random subset of the features.",
+    "out-of-bag error": "The error of a bagged ensemble measured on each training point using only the trees whose bootstrap sample did not contain that point.",
+    "feature importance": "A score for how much a model relies on each feature, for example the total impurity removed by its splits.",
+    "permutation importance": "The drop in held-out accuracy when the values of one feature are shuffled, which breaks its link to the target.",
+    "boosting": "Building an ensemble one model at a time, each new model trained to correct the errors of the sum so far.",
+    "gradient boosting": "Boosting in which each new tree is fitted to the negative gradient of the loss with respect to the current predictions. For squared error these are the residuals.",
+    "shrinkage": "Multiplying each new tree by a learning rate smaller than 1 before adding it, so that the model improves in small steps.",
+    "decision stump": "A decision tree with a single split and two leaves.",
+    "early stopping": "Ending an iterative training procedure when the error on validation data stops improving."
+  },
+  "references": [
+    { "text": "L. Breiman, Random forests, Machine Learning 45(1), 5-32, 2001." },
+    { "text": "J. Friedman, Greedy function approximation: a gradient boosting machine, Annals of Statistics 29(5), 1189-1232, 2001." },
+    { "text": "T. Chen, C. Guestrin, XGBoost: a scalable tree boosting system, KDD 2016.", "url": "https://arxiv.org/abs/1603.02754" },
+    { "text": "T. Hastie, R. Tibshirani, J. Friedman, The Elements of Statistical Learning, 2nd ed., Springer, 2009. Chapter 10 (boosting) and Chapter 15 (random forests)." },
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Chapter 14, Tree-based learners." },
+    { "text": "L. Grinsztajn, E. Oyallon, G. Varoquaux, Why do tree-based models still outperform deep learning on typical tabular data?, NeurIPS 2022.", "url": "https://arxiv.org/abs/2207.08815" },
+    { "text": "scikit-learn user guide: Ensembles (gradient boosting, random forests, bagging, voting, stacking).", "url": "https://scikit-learn.org/stable/modules/ensemble.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c04-s07-head" data-title="Random forests and gradient boosting">
+  <h2>Random forests and gradient boosting</h2>
+  <p>One decision tree is unstable. Many trees combined are among the most accurate models we have for tables of data. This section covers the two ways to combine them: train many trees independently and let them vote, or add small trees one after another, each fixing what the previous ones got wrong.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul><li>explain why averaging reduces variance, and why correlation limits the benefit,</li><li>describe bagging, random feature subsets and the out-of-bag error,</li><li>carry out one boosting stage on residuals by hand and in code,</li><li>say what XGBoost adds, and choose between a forest and boosting.</li></ul>
+  </div>
+  <div class="speaker">Link back to the last slide of 4.6: trees are unstable. Today we use that instability instead of fighting it.</div>
+</section>
+
+<section class="unit" data-id="c04-s07-crowd" data-title="Why averaging helps">
+  <h3 class="sub">Why averaging helps</h3>
+  <p class="f">Ask one person to guess the weight of an ox and the guess may be far off. Average the guesses of a crowd and the errors largely cancel. An <dfn>ensemble</dfn> does the same with models.</p>
+  <div class="box thm f"><b>Fact · Variance of an average</b>
+    <p>Average \(n\) predictions that each have variance \(\class{sym-sig}{\sigma^2}\) and pairwise correlation \(\class{sym-rho}{\rho}\):</p>
+    <div class="eq">$$ \operatorname{Var}\Bigl(\tfrac1n\sum_{b=1}^{n} \hat y_b\Bigr) = \rho\,\sigma^2 + \frac{(1-\rho)\,\sigma^2}{n}. $$</div>
+  </div>
+  <p class="f">Independent models (\(\rho = 0\)): the variance is \(\sigma^2/n\). Fifty models cut it to 2%.</p>
+  <p class="f">Correlated models: the first term never shrinks. With \(\rho = 0.3\), fifty models still leave 31%.</p>
+  <aside class="aside"><b>Bias is untouched.</b> Averaging copies of the same kind of model does not change what they get wrong on average. It only removes the part of the error that differs from model to model.</aside>
+  <p class="notes-only">Here "variance" means how much a model's prediction at a fixed input changes when the training set is replaced by another sample from the same source (the idea is developed in 9.1). A deep tree has low bias and high variance, which makes it an ideal candidate for averaging. The formula also tells us what to engineer: we want many models (large \(n\)) that are as different from each other as possible (small \(\rho\)) without becoming much worse individually. With \(\sigma^2 = 1\) and \(n = 50\), lowering \(\rho\) from 0.3 to 0.05 lowers the variance of the average from 0.314 to 0.069.</p>
+  <div class="speaker">Write the formula, then set rho to 0 and to 1. At rho = 1 all models are identical and averaging does nothing.</div>
+</section>
+
+<section class="unit" data-id="c04-s07-bagging" data-title="Bagging">
+  <h3 class="sub">Bagging: many training sets from one</h3>
+  <p class="f">We have one training set, not fifty. A <dfn>bootstrap sample</dfn> fakes a new one: draw \(n\) points from the \(n\) training points <em>with replacement</em>.</p>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 206" role="img" aria-label="One training set is resampled into several bootstrap samples; one tree is trained on each; their predictions are combined by a vote.">
+      <rect x="8" y="80" width="112" height="46" rx="6" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/>
+      <text x="64" y="100" text-anchor="middle" style="fill:var(--ink)">training set</text><text x="64" y="117" text-anchor="middle">n points</text>
+      <g class="f">
+        <line class="axis" x1="120" y1="96" x2="176" y2="34"/><line class="axis" x1="120" y1="103" x2="176" y2="103"/><line class="axis" x1="120" y1="110" x2="176" y2="172"/>
+        <rect x="176" y="14" width="140" height="40" rx="6" style="fill:var(--ink-blue);opacity:.14"/><text x="246" y="39" text-anchor="middle" style="fill:var(--ink)">bootstrap sample 1</text>
+        <rect x="176" y="83" width="140" height="40" rx="6" style="fill:var(--ink-blue);opacity:.14"/><text x="246" y="108" text-anchor="middle" style="fill:var(--ink)">bootstrap sample 2</text>
+        <rect x="176" y="152" width="140" height="40" rx="6" style="fill:var(--ink-blue);opacity:.14"/><text x="246" y="177" text-anchor="middle" style="fill:var(--ink)">bootstrap sample B</text>
+        <text x="246" y="142" text-anchor="middle">…</text>
+      </g>
+      <g class="f">
+        <line class="axis" x1="316" y1="34" x2="366" y2="34"/><line class="axis" x1="316" y1="103" x2="366" y2="103"/><line class="axis" x1="316" y1="172" x2="366" y2="172"/>
+        <rect x="366" y="14" width="84" height="40" rx="20" style="fill:var(--surface);stroke:var(--maroon-ink);stroke-width:1.8"/><text x="408" y="39" text-anchor="middle" style="fill:var(--ink)">tree 1</text>
+        <rect x="366" y="83" width="84" height="40" rx="20" style="fill:var(--surface);stroke:var(--maroon-ink);stroke-width:1.8"/><text x="408" y="108" text-anchor="middle" style="fill:var(--ink)">tree 2</text>
+        <rect x="366" y="152" width="84" height="40" rx="20" style="fill:var(--surface);stroke:var(--maroon-ink);stroke-width:1.8"/><text x="408" y="177" text-anchor="middle" style="fill:var(--ink)">tree B</text>
+      </g>
+      <g class="f">
+        <line class="axis" x1="450" y1="34" x2="512" y2="96"/><line class="axis" x1="450" y1="103" x2="512" y2="103"/><line class="axis" x1="450" y1="172" x2="512" y2="110"/>
+        <rect x="512" y="80" width="120" height="46" rx="6" style="fill:var(--maroon-ink);opacity:.16"/>
+        <text x="572" y="100" text-anchor="middle" style="fill:var(--ink)">majority vote</text><text x="572" y="117" text-anchor="middle">or average</text>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> Bagging. Each tree sees a different resampled version of the data, so each makes different mistakes.</figcaption>
+  </figure>
+  <p class="f">A bootstrap sample contains about 63% of the distinct training points; the rest are left out and some are repeated.</p>
+  <p class="notes-only"><dfn>Bagging</dfn> is short for bootstrap aggregating: train one model per bootstrap sample, then let the models vote (classification) or average them (regression). Why 63%? The chance that a given point is missed by all \(n\) draws is \((1 - 1/n)^n\), which tends to \(e^{-1} \approx 0.368\) as \(n\) grows. So a fraction \(1 - 0.368 = 0.632\) of the points appears at least once. For \(n = 100\) the exact value is 0.634.</p>
+  <p class="notes-only">The trees in a bagged ensemble are grown deep and are not pruned. Each one overfits its own sample, and the vote averages the overfitting away.</p>
+  <div class="speaker">Do a bootstrap sample of six students by rolling a die six times. Someone is picked twice, someone is left out.</div>
+</section>
+
+<section class="unit" data-id="c04-s07-forest" data-title="Random forests">
+  <h3 class="sub">Random forests: make the trees disagree</h3>
+  <p class="f">Bagged trees are still correlated: if one feature is very strong, every tree splits on it first. A <dfn>random forest</dfn> adds a second source of randomness.</p>
+  <div class="box def f"><b>Definition · Random forest</b>
+    <p>For \(b = 1,\dots,\class{sym-B}{B}\): draw a bootstrap sample and grow a deep tree on it, but at <em>every split</em> choose the best split among only \(\class{sym-mf}{m}\) features picked at random. Predict by majority vote (or by averaging for regression).</p>
+  </div>
+  <p class="f">Typical choice: \(m \approx \sqrt{d}\) of the \(d\) features for classification, \(m \approx d/3\) for regression.</p>
+  <p class="f">Free validation: score each training point with the trees that never saw it. This is the <dfn>out-of-bag error</dfn>.</p>
+  <p class="notes-only">Restricting the features makes each tree a little worse and the trees much less alike. In the variance formula this trades a small increase in \(\sigma^2\) for a large decrease in \(\rho\), and the average wins. The out-of-bag estimate works because each tree leaves out about 37% of the training points, so every point has many trees that can judge it fairly. It behaves like a validation score without setting any data aside.</p>
+  <p class="notes-only">The main hyperparameters are the number of trees \(B\) (more is better until the accuracy levels off; it does not overfit as \(B\) grows), the number of features per split \(m\), and limits on tree size such as the minimum number of points per leaf.</p>
+  <div class="speaker">Ask: what happens with m = d? That is plain bagging. With m = 1? Every split uses a random feature: very diverse trees, each quite weak.</div>
+</section>
+
+<section class="unit" data-id="c04-s07-forestsim" data-title="Simulation: one tree vs a forest">
+  <h3 class="sub">Simulation: one tree against a forest</h3>
+  <div data-widget="predict" data-answer="2" data-why="On the starting data the first tree scores 79.2% on held-out points and the vote of 25 trees scores 92.0%. The trees err in different places, and the vote cancels many of those errors.">
+    <p class="pq">Every tree in the forest is trained on a resampled copy of the same 140 points. Compared with one of its trees, the vote of 25 trees on held-out points is…</p>
+    <ul><li>about the same: they saw the same data</li><li>worse: each tree saw less data</li><li>clearly better</li></ul>
+  </div>
+  <div class="bench reveal-target" data-widget="c4forest" data-title="Simulation · One tree vs a random forest"></div>
+  <p class="notes-only">Left: the jagged regions of the first tree. Right: the vote of the first \(B\) trees, shaded by how strongly they agree. Slide \(B\) from 1 upward: the boundary smooths out and the held-out accuracy climbs, then levels off. It does not come back down, which is why the number of trees is the easiest hyperparameter in machine learning. The out-of-bag tile is computed from the training set only; compare it with the held-out accuracy. The three small panels show which points each of the first three trees was trained on. Untick the box to switch off the random feature choice and see plain bagging.</p>
+  <div class="speaker">Set B = 1, then 2 (ties go to class 0, so an even vote can dip), then sweep to 50. Point at the plateau in the chart.</div>
+</section>
+
+<section class="unit" data-id="c04-s07-importance" data-title="Feature importance">
+  <h3 class="sub">Which features matter? Importance and its caveats</h3>
+  <p class="f">A forest is no longer readable like one tree, but it can still report a <dfn>feature importance</dfn>.</p>
+  <ul>
+    <li class="f"><b>Impurity importance:</b> add up the gain of every split that uses the feature, over all trees.</li>
+    <li class="f"><b><dfn>Permutation importance</dfn>:</b> shuffle one feature's column in held-out data and measure how much the accuracy drops.</li>
+  </ul>
+  <div class="box pit f"><b>Pitfall · Importance is not explanation</b>
+    <p>Two correlated features share their importance, so each can look weak. Impurity importance is computed on training data and favors features with many distinct values. Neither score says anything about cause and effect.</p>
+  </div>
+  <p class="notes-only">Prefer permutation importance on held-out data when the ranking matters for a decision. Even then, read it as "how much does this model rely on this column", not "how much does this quantity influence the outcome in the world". If you shuffle one of two nearly identical columns, the model simply uses the other one and reports that the first was unimportant.</p>
+  <div class="speaker">Example for the pitfall: height in centimeters and height in inches as two features.</div>
+</section>
+
+<section class="unit" data-id="c04-s07-boosting" data-title="Boosting: fit what is left over">
+  <h3 class="sub">Boosting: fit what is left over</h3>
+  <p class="f"><dfn>Boosting</dfn> builds the ensemble in sequence: fit a small tree \(\class{sym-hm}{h_m}\) to the residuals \(\class{sym-ri}{r_i} = y_i - F(x_i)\) and add a fraction \(\class{sym-nu}{\nu}\) of it.</p>
+  <div class="eq f">$$ \class{sym-Fm}{F_m}(x) = F_{m-1}(x) + \nu\, h_m(x). $$</div>
+  <div class="c4b-tbl f"><table>
+    <tr><th>x</th><td class="num">1</td><td class="num">2</td><td class="num">3</td><td class="num">4</td><th>MSE</th></tr>
+    <tr><th>y</th><td class="num">1</td><td class="num">3</td><td class="num">8</td><td class="num">10</td><td></td></tr>
+    <tr><th>F₀ = mean</th><td class="num">5.5</td><td class="num">5.5</td><td class="num">5.5</td><td class="num">5.5</td><td class="num">13.25</td></tr>
+    <tr><th>residuals</th><td class="num">−4.5</td><td class="num">−2.5</td><td class="num">2.5</td><td class="num">4.5</td><td></td></tr>
+    <tr><th>stump h₁ (split at 2.5)</th><td class="num">−3.5</td><td class="num">−3.5</td><td class="num">3.5</td><td class="num">3.5</td><td></td></tr>
+    <tr><th>F₁ = F₀ + 0.5·h₁</th><td class="num">3.75</td><td class="num">3.75</td><td class="num">7.25</td><td class="num">7.25</td><td class="num">4.06</td></tr>
+  </table></div>
+  <p class="notes-only">The model starts as a constant, the mean of the targets. The table is one full stage with learning rate \(\nu = 0.5\) and a <dfn>decision stump</dfn> (a tree with one split) as the small model. The stump predicts the mean residual on each side of its threshold. A second stage repeats the recipe on the new residuals \(-2.75, -0.75, 0.75, 2.75\): the best stump again splits at 2.5 and predicts \(\mp 1.75\), giving \(F_2 = 2.875, 2.875, 8.125, 8.125\) and a mean squared error of 1.77. Each stage removes part of what is left.</p>
+  <p class="notes-only">Multiplying by \(\nu &lt; 1\) is called <dfn>shrinkage</dfn>. With \(\nu = 1\) the first stage would jump straight to \(2, 2, 9, 9\) and a mean squared error of 1. That looks better on these four points, but large steps fit the noise in the training data quickly. Small steps need more stages and usually end at a better model.</p>
+  <p class="notes-only">Notice the contrast with a forest. Forest trees are deep, independent and equally important. Boosted trees are shallow, each depends on all the ones before it, and no single one is a good model: the sum is.</p>
+  <div class="speaker">Fill the table row by row on the board. Ask the class for the residuals before you show them.</div>
+</section>
+
+<section class="unit" data-id="c04-s07-boostsim" data-title="Simulation: boosting stage by stage">
+  <h3 class="sub">Simulation: boosting stage by stage</h3>
+  <div data-widget="predict" data-answer="2" data-why="With stumps, ν = 1 reaches a training error of 0.078 after 5 stages; ν = 0.1 needs 60 stages to reach 0.080. Smaller steps are slower, and that is the price of a smoother fit.">
+    <p class="pq">You lower the learning rate from 1 to 0.1. To reach the same training error the model now needs…</p>
+    <ul><li>fewer stages</li><li>the same number of stages</li><li>more stages</li></ul>
+  </div>
+  <div class="bench reveal-target" data-widget="c4boost" data-title="Simulation · Gradient boosting on residuals"></div>
+  <p class="notes-only">Top: 40 training points and the current model. Bottom: the residuals, and in blue the next small tree fitted to them. Press <b>Stage</b> to add that tree, scaled by the learning rate. The residuals shrink toward zero and the training error falls at every stage. The held-out error does not: with depth-2 trees and \(\nu = 0.3\) it is lowest at stage 14 (0.215) and climbs back to 0.245 by stage 60, while the training error has dropped to 0.002. With \(\nu = 1\) and depth-3 trees the best held-out error comes after a single stage. Unlike a forest, a boosted model can have too many trees, so the number of stages is chosen by <dfn>early stopping</dfn> on validation data.</p>
+  <div class="speaker">Press Stage five times slowly and narrate: residuals, fit, add. Then +10 several times and watch the two error curves separate.</div>
+</section>
+
+<section class="unit" data-id="c04-s07-gb" data-title="Gradient boosting and XGBoost">
+  <h3 class="sub">Gradient boosting, and what XGBoost adds</h3>
+  <p class="f">For the squared error \(\tfrac12 (y - F)^2\), the residual \(y - F\) is exactly the negative gradient with respect to the prediction \(F\). So each stage is a gradient descent step (4.2), taken in the space of predictions instead of parameters.</p>
+  <p class="f"><dfn>Gradient boosting</dfn> uses this for any differentiable loss: fit each tree to the negative gradient.</p>
+  <div class="box thm f"><b>XGBoost in one line</b>
+    <p>Gradient boosting + a penalty on tree complexity + curvature (second-derivative) information + careful engineering.</p>
+  </div>
+  <p class="notes-only">The gradient view is what makes boosting general. For classification the loss is the log loss of 4.3, the "residual" of a point becomes its label minus the predicted probability, and nothing else in the procedure changes.</p>
+  <p class="notes-only">XGBoost is the best-known implementation. It adds three things at the level of ideas. First, a regularized objective: every stage minimizes the loss plus a penalty that grows with the number of leaves and with the size of the leaf values, so a split is only made when it pays for itself. Second, it uses the second derivative of the loss as well as the gradient, which gives a closed-form best value for each leaf and a better score for comparing splits (a Newton step instead of a plain gradient step). Third, engineering: fast approximate split finding, native handling of missing values, row and column subsampling, parallel computation and built-in early stopping. LightGBM and CatBoost are widely used alternatives built on the same ideas.</p>
+  <p class="notes-only">The <code>xgboost</code> package is not available in the browser. This listing shows typical use; run it in Colab or on your own computer.</p>
+  <div class="cell notes-only" data-cell="c04-s07-xgb" data-static data-note="The xgboost package does not run in the browser. Copy this into Colab or your own Python (pip install xgboost)."><script type="text/x-python">
+from xgboost import XGBClassifier
+
+model = XGBClassifier(
+    n_estimators=500,          # upper limit on the number of stages
+    learning_rate=0.05,        # shrinkage
+    max_depth=4,               # small trees
+    subsample=0.8,             # each tree sees 80% of the rows
+    colsample_bytree=0.8,      # ... and 80% of the columns
+    reg_lambda=1.0,            # penalty on the leaf values
+    early_stopping_rounds=20,  # stop when validation loss has not improved for 20 stages
+)
+model.fit(X_train, y_train, eval_set=[(X_val, y_val)], verbose=False)
+print("stages used:", model.best_iteration + 1)
+print("test accuracy:", model.score(X_test, y_test))
+</script></div>
+  <div class="speaker">One sentence each for the three additions. Details of the split score are beyond this course.</div>
+</section>
+
+<section class="unit" data-id="c04-s07-compare" data-title="Bagging vs boosting">
+  <h3 class="sub">Bagging or boosting?</h3>
+  <div class="c4b-tbl f"><table>
+    <tr><th></th><th>Random forest (bagging)</th><th>Gradient boosting</th></tr>
+    <tr><th>Trees are built</th><td>independently, in parallel</td><td>in sequence, each on the errors so far</td></tr>
+    <tr><th>Each tree is</th><td>deep: low bias, high variance</td><td>shallow: high bias, low variance</td></tr>
+    <tr><th>The ensemble mainly reduces</th><td>variance</td><td>bias</td></tr>
+    <tr><th>More trees</th><td>never hurt; accuracy levels off</td><td>can overfit; use early stopping</td></tr>
+    <tr><th>Tuning effort</th><td>low: defaults work well</td><td>higher: stages, learning rate and depth interact</td></tr>
+  </table></div>
+  <p class="f">Rule of thumb: start with a random forest as a strong baseline. Move to gradient boosting when you can afford to tune it.</p>
+  <p class="notes-only">Both families inherit the comforts of trees: no feature scaling, mixed feature types, nonlinear patterns and interactions found automatically. On tables of data with a few dozen to a few hundred columns they are usually the models to beat, and well-tuned boosted trees are often stronger than neural networks there. On images, audio and text, where the raw features are pixels or tokens, neural networks win clearly (Chapter 6 onward).</p>
+  <div class="speaker">Mention that the two ideas mix: boosting libraries subsample rows and columns, borrowing the forest's trick.</div>
+</section>
+
+<section class="unit" data-id="c04-s07-code" data-title="In Python">
+  <h3 class="sub">In Python</h3>
+  <p class="notes-only">The first cell checks the variance formula by simulation and counts the distinct points in a bootstrap sample.</p>
+  <div class="cell" data-cell="c04-s07-variance"><script type="text/x-python">
+import numpy as np
+rng = np.random.default_rng(0)
+
+def var_of_average(n, rho, trials=20000):
+    """n predictions, each with variance 1 and pairwise correlation rho."""
+    shared = rng.normal(size=(trials, 1))        # the part all models have in common
+    own = rng.normal(size=(trials, n))           # the part that differs between models
+    preds = np.sqrt(rho) * shared + np.sqrt(1 - rho) * own
+    return preds.mean(axis=1).var()
+
+print("  n   rho   simulated   rho + (1 - rho)/n")
+for rho in [0.0, 0.05, 0.3]:
+    for n in [1, 10, 50]:
+        print(f"{n:3d}  {rho:4.2f}   {var_of_average(n, rho):9.3f}   {rho + (1 - rho) / n:9.3f}")
+
+n = 1000
+sample = rng.integers(0, n, size=n)              # a bootstrap sample: n draws with replacement
+print(f"\ndistinct points in a bootstrap sample of {n}: {len(np.unique(sample)) / n:.3f}")
+print(f"theory, 1 - (1 - 1/n)^n:                      {1 - (1 - 1 / n) ** n:.3f}")
+</script></div>
+  <p class="notes-only">The second cell is gradient boosting with stumps from scratch. The loop body is three lines: residuals, fit, add.</p>
+  <div class="cell" data-cell="c04-s07-boost"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(1)
+x = np.sort(rng.uniform(0, 6, 60))
+y = np.sin(1.5 * x) + 0.35 * x + rng.normal(0, 0.3, 60)
+
+def fit_stump(x, r):
+    """Best single split for the residuals r: (threshold, left value, right value)."""
+    best = (np.inf, None, r.mean(), r.mean())
+    for t in (x[:-1] + x[1:]) / 2:
+        left, right = r[x < t], r[x >= t]
+        sse = ((left - left.mean()) ** 2).sum() + ((right - right.mean()) ** 2).sum()
+        if sse < best[0]:
+            best = (sse, t, left.mean(), right.mean())
+    return best[1:]
+
+def stump_predict(stump, x):
+    t, a, b = stump
+    return np.where(x < t, a, b)
+
+nu = 0.3                                          # learning rate
+grid = np.linspace(0, 6, 300)
+F, G = np.full(len(x), y.mean()), np.full(len(grid), y.mean())
+for m in range(1, 101):
+    stump = fit_stump(x, y - F)                   # fit what is left over
+    F = F + nu * stump_predict(stump, x)
+    G = G + nu * stump_predict(stump, grid)
+    if m in (1, 10, 100):
+        plt.plot(grid, G, label=f"{m} stage(s): train MSE {np.mean((y - F) ** 2):.3f}")
+
+plt.scatter(x, y, s=12, color="gray")
+plt.xlabel("x"); plt.ylabel("y"); plt.legend(); plt.title("Boosted stumps")
+plt.show()
+</script></div>
+  <p class="notes-only">With scikit-learn, a single tree, a forest and a boosted model on the same split. The first run downloads about 75 MB.</p>
+  <div class="cell notes-only" data-cell="c04-s07-sklearn"><script type="text/x-python">
+from sklearn.tree import DecisionTreeClassifier
+from sklearn.ensemble import RandomForestClassifier, GradientBoostingClassifier
+from course import moons, train_test_split
+
+X, y = moons(600, noise=0.35, seed=0)
+Xtr, Xte, ytr, yte = train_test_split(X, y, test=0.5, seed=0)
+
+models = {
+    "one deep tree": DecisionTreeClassifier(random_state=0),
+    "random forest": RandomForestClassifier(n_estimators=200, oob_score=True, random_state=0),
+    "gradient boosting": GradientBoostingClassifier(n_estimators=100, learning_rate=0.1, max_depth=2, random_state=0),
+}
+for name, model in models.items():
+    model.fit(Xtr, ytr)
+    print(f"{name:18s} train {model.score(Xtr, ytr):.3f}   held-out {model.score(Xte, yte):.3f}")
+
+forest = models["random forest"]
+print(f"\nout-of-bag accuracy of the forest: {forest.oob_score_:.3f}")
+print("impurity importances of the two features:", forest.feature_importances_.round(3))
+</script></div>
+  <div class="speaker">In the first cell, read one row aloud: 50 models with rho = 0.3 are barely better than 10. In the last cell, compare the out-of-bag number with the held-out one.</div>
+</section>
+
+<section class="unit" data-id="c04-s07-ex" data-title="Exercise: one boosting stage">
+  <h3 class="sub">Exercise: one boosting stage</h3>
+  <div class="exercise" data-ex="c04-s07-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Write <code>boost_stage(x, y, F, nu)</code>. It receives the current predictions <code>F</code> (one per training point), computes the residuals, fits a stump to them with the provided <code>fit_stump</code>, and returns the <b>new</b> predictions \(F + \nu\,h(x)\). Do not change <code>F</code> in place. Check yourself with the four-point table from this section.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def fit_stump(x, r):
+    """Best single split for the values r: returns (threshold, left value, right value)."""
+    xs = np.unique(x)
+    best = (np.inf, xs[0], r.mean(), r.mean())
+    for t in (xs[:-1] + xs[1:]) / 2:
+        left, right = r[x < t], r[x >= t]
+        sse = ((left - left.mean()) ** 2).sum() + ((right - right.mean()) ** 2).sum()
+        if sse < best[0]:
+            best = (sse, t, left.mean(), right.mean())
+    return best[1:]
+
+def stump_predict(stump, x):
+    t, a, b = stump
+    return np.where(x < t, a, b)
+
+def boost_stage(x, y, F, nu):
+    """One stage of gradient boosting with squared error. Returns the new predictions."""
+    # TODO: residuals, fit a stump to them, add nu times its predictions
+    return F.copy()
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _stage(x, y, F, nu):
+    s = fit_stump(x, y - F)
+    return F + nu * stump_predict(s, x)
+_x = _np.array([1.0, 2.0, 3.0, 4.0]); _y = _np.array([1.0, 3.0, 8.0, 10.0])
+_F0 = _np.full(4, _y.mean()); _keep = _F0.copy()
+_F1 = boost_stage(_x, _y, _F0, 0.5)
+check("returns one prediction per point", _np.shape(_F1) == (4,), "return an array with the same shape as F")
+check("first stage of the table: 3.75, 3.75, 7.25, 7.25", _np.allclose(_F1, [3.75, 3.75, 7.25, 7.25]), "residuals are y - F; the stump predicts -3.5 and +3.5; add nu = 0.5 times that to F")
+check("F is not modified in place", _np.allclose(_F0, _keep), "build a new array (F + ...), do not use F += ...")
+check("learning rate 1 jumps to 2, 2, 9, 9", _np.allclose(boost_stage(_x, _y, _F0, 1.0), [2, 2, 9, 9]), "multiply the stump's prediction by nu before adding it")
+check("second stage: 2.875, 2.875, 8.125, 8.125", _np.allclose(boost_stage(_x, _y, _np.asarray(_F1, dtype=float), 0.5), [2.875, 2.875, 8.125, 8.125]), "fit the stump to the residuals of the CURRENT predictions, not to y")
+_rng = _np.random.default_rng(5)
+_xr = _rng.uniform(0, 6, 50); _yr = _np.sin(_xr) + _rng.normal(0, 0.2, 50)
+_F = _np.full(50, _yr.mean()); _ok = True
+for _ in range(5):
+    _new = boost_stage(_xr, _yr, _F, 0.3)
+    _ok = _ok and _np.allclose(_new, _stage(_xr, _yr, _F, 0.3))
+    _F = _np.asarray(_new, dtype=float)
+check("five stages on noisy data match the reference", _ok, "each call must use the residuals y - F of the F it was given")
+</script>
+    <script type="text/x-python" class="solution">
+def boost_stage(x, y, F, nu):
+    residuals = y - F                       # what the current model still gets wrong
+    stump = fit_stump(x, residuals)         # a small model of the leftovers
+    return F + nu * stump_predict(stump, x)
+</script>
+  </div>
+  <div class="speaker">Five minutes. Afterwards, have students call the function in a loop and print the mean squared error after each stage.</div>
+</section>
+
+<section class="unit" data-id="c04-s07-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c04-s07-q1" data-answer="1">
+    <p class="pq">You retrain a random forest with 500 trees instead of 100, everything else unchanged. On held-out data the larger forest will most likely be…</p>
+    <ul><li>much worse: 500 trees overfit</li><li>about as accurate or slightly better, and slower</li><li>more biased, because the trees get shallower</li><li>the same, but only if the features are rescaled first</li></ul>
+  </div>
+  <div class="speaker">B. Adding trees to a forest only reduces the variance term (1 − ρ)σ²/B; it levels off and does not turn around. The answer would be different for boosting, where the number of stages must be tuned.</div>
+</section>
+
+<section class="unit" data-id="c04-s07-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Averaging \(n\) models reduces variance to \(\rho\sigma^2 + (1-\rho)\sigma^2/n\): many models, as different as possible.</li>
+    <li class="f">Random forest = deep trees on bootstrap samples + a random subset of features at each split + a vote. More trees never hurt.</li>
+    <li class="f">Boosting adds small trees in sequence, each fitted to the residuals and scaled by a learning rate. Too many stages overfit: stop early.</li>
+    <li class="f">XGBoost = gradient boosting with regularization, curvature information and fast engineering.</li>
+    <li class="f"><b>Next section:</b> a different idea altogether, the widest possible margin between classes.</li>
+  </ul>
+  <div class="speaker">For tabular project data, a forest is the first baseline to report.</div>
+</section>
