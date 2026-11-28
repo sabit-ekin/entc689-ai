@@ -156,7 +156,7 @@
       }
     } else renderSideNav();
     if (slides) { sizeStage(); show(cur, 'keep'); }
-    else { units.forEach(u => u.classList.remove('cur')); }
+    else { units.forEach(u => { u.classList.remove('cur'); u.style.fontSize = ''; }); }
     requestAnimationFrame(() => { redrawIn($('chap')); Ink.redrawAll(); });
     syncDock();
   }
@@ -302,8 +302,18 @@
     $('spk').innerHTML = '<b>Speaker notes · </b>' + ((u.querySelector('.speaker') || {}).innerHTML || '—');
     try { sessionStorage.setItem('slide-' + lecN, String(cur)); } catch (e) { /* ignore */ }
     if (cur === units.length - 1 && sec && sec.ready) Progress.mark('read', sec.pid);
-    onSlide(u); broadcast();
+    onSlide(u); fitSlide(u); if (u.dataset.fit !== '100') onSlide(u);
+    broadcast();
     requestAnimationFrame(() => Ink.redrawAll());
+  }
+  // Shrink a slide's text (down to 72%) when its content is taller than the slide, like autofit in PowerPoint.
+  function fitSlide(u) {
+    if (!u) return;
+    u.style.fontSize = '';
+    if (!slides || u.querySelector('.exercise')) return;
+    let pct = 100;
+    while (u.scrollHeight > u.clientHeight + 4 && pct > 72) { pct -= 4; u.style.fontSize = pct + '%'; }
+    u.dataset.fit = String(pct);
   }
   function onSlide(u) { unitInsts(u).forEach(i => { try { (i.onSlide || i.redraw).call(i, u); } catch (e) { /* ignore */ } }); }
   function next() {
@@ -713,7 +723,7 @@
 
   /* ===== redraw plumbing ===== */
   let rT = 0;
-  window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => { if (slides) sizeStage(); if (view === 'lecture') redrawIn($('chap')); Ink.redrawAll(); }, 60); });
+  window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => { if (slides) { sizeStage(); fitSlide(units[cur]); } if (view === 'lecture') redrawIn($('chap')); Ink.redrawAll(); }, 60); });
   G.onTheme(() => setTimeout(() => { redrawIn(document.body); Ink.redrawAll(); }, 40));
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (slides) sizeStage(); redrawIn(document.body); });
 
