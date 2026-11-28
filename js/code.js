@@ -3,7 +3,8 @@
      Tab/Shift+Tab, auto-indent after ':', Cmd/Ctrl+Enter to run.
    - Runner: Pyodide (CPython in WebAssembly) with NumPy, and matplotlib on demand.
      Tries the copy next to the page first, then the public CDN.
-   - `from course import x, y` gives the page's data.
+   - `course` (py/course.py) holds the shared datasets and plotting helpers; the same file
+     is used by the browser, the local test harness and the student download.
    - matplotlib figures are captured as PNG images under the cell.
 
    Markup a lecture can use:
@@ -36,17 +37,14 @@
         const py = await window.loadPyodide({ indexURL: url });
         status('Loading NumPy…');
         await py.loadPackage('numpy');
-        const d = window.GD.data;
-        py.globals.set('_X', py.toPy(d.x)); py.globals.set('_Y', py.toPy(d.y));
+        const src = await fetch(new URL('py/course.py', location.href).href + '?v=' + (window.SITE_VERSION || '')).then(r => { if (!r.ok) throw new Error('course.py missing'); return r.text(); });
+        py.FS.writeFile('/home/pyodide/course.py', src);
         py.runPython(`
-import sys, types, os, warnings, numpy as _np
+import sys, os, warnings
 os.environ["MPLBACKEND"] = "AGG"
 warnings.filterwarnings("ignore", message=".*non-GUI backend.*")
-_m = types.ModuleType("course")
-_m.__doc__ = "Data used in the AI & ML lecture notes."
-_m.x = _np.array(_X); _m.y = _np.array(_Y)
-sys.modules["course"] = _m
-del _X, _Y, _m
+if "/home/pyodide" not in sys.path:
+    sys.path.insert(0, "/home/pyodide")
 
 def _course_figs():
     if "matplotlib.pyplot" not in sys.modules:
@@ -77,7 +75,7 @@ def _course_figs():
     status(/matplotlib/.test(code) ? 'Loading packages…' : 'Running…');
     py.setStdout({ batched: write }); py.setStderr({ batched: write });
     await py.loadPackagesFromImports(code + '\n' + (extra || ''));
-    if (/matplotlib/.test(code)) await py.loadPackage(['matplotlib', 'six']);
+    if (/matplotlib|plt\.|plot_/.test(code + (extra || ''))) await py.loadPackage(['matplotlib', 'six']);
     status('Running…');
     const ns = py.globals.get('dict')();
     let error = null;
@@ -284,5 +282,23 @@ def check(name, cond, hint=""):
     return { check };
   }
 
-  window.PyCell = { mountCell, mountExercise, warm: s => python(s || (() => {})), highlight: hl };
+  /* ---------------- read-only listing (code that cannot run in the browser, e.g. PyTorch) ---------------- */
+  function mountStatic(root) {
+    const src = raw(root.querySelector('script[type="text/x-python"]'));
+    const note = root.dataset.note || 'This code does not run in the browser. Copy it into Colab or your own Python.';
+    root.classList.add('static');
+    root.dataset.default = '';
+    root.innerHTML = `<div class="cell-bar"><span class="lang">${root.dataset.lang || 'Python'}</span><span class="chip">read-only</span><span class="sp"></span><button class="btn" data-copy>Copy</button></div>
+      <div class="static-note"></div><pre class="static-code"><code class="language-python"></code></pre>`;
+    root.querySelector('.static-note').textContent = note;
+    const codeEl = root.querySelector('code'); codeEl.innerHTML = hl(src);
+    const btn = root.querySelector('[data-copy]');
+    btn.addEventListener('click', () => {
+      const label = btn.textContent, done = m => { btn.textContent = m; setTimeout(() => (btn.textContent = label), 1400); };
+      const fb = () => { const r = document.createRange(); r.selectNodeContents(codeEl); const sel = getSelection(); sel.removeAllRanges(); sel.addRange(r); done('Selected'); };
+      try { navigator.clipboard.writeText(src).then(() => done('Copied'), fb); } catch (e) { fb(); }
+    });
+  }
+
+  window.PyCell = { mountCell, mountExercise, mountStatic, warm: s => python(s || (() => {})), highlight: hl };
 })();
