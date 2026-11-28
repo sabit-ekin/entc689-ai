@@ -1,0 +1,336 @@
+<!-- Section 5.6 · Principal component analysis (Chapter 5, Unsupervised machine learning) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "n": "n: the number of data points (rows of the data matrix).",
+    "d": "d: the number of features (columns of the data matrix), the original dimension.",
+    "k": "k: the number of principal components that are kept, with k at most d.",
+    "Xc": "X_c: the centered data matrix. Every column has had its mean subtracted.",
+    "S": "S: the d × d sample covariance matrix of the features.",
+    "u": "u: a unit vector, that is, a direction in feature space.",
+    "v": "v_j: the j-th principal direction, the eigenvector of S with the j-th largest eigenvalue.",
+    "lam": "λ_j: the j-th largest eigenvalue of S. It equals the variance of the data along v_j.",
+    "Vk": "V_k: the d × k matrix whose columns are the first k principal directions.",
+    "Z": "Z: the n × k matrix of scores, the coordinates of the data in the new axes.",
+    "mu": "μ: the mean of the data, one number per feature."
+  },
+  "glossary": {
+    "dimensionality reduction": "Replacing many features by a few new ones that keep most of the structure in the data.",
+    "principal component": "One of the new axes found by PCA. The first points in the direction of largest variance, and each later one is perpendicular to all earlier ones.",
+    "centering": "Subtracting the mean of each feature, so that the data cloud is centered at the origin.",
+    "covariance matrix": "The d × d matrix whose entry (i, j) is the covariance of features i and j. Its diagonal holds the variances.",
+    "score": "The coordinate of a data point along a principal component.",
+    "reconstruction": "The point in the original space rebuilt from only the first k scores.",
+    "explained-variance ratio": "The share of the total variance carried by one principal component: its eigenvalue divided by the sum of all eigenvalues.",
+    "scree plot": "A plot of the eigenvalues (or explained-variance ratios) in decreasing order, used to choose how many components to keep."
+  },
+  "references": [
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Chapter 8, Linear unsupervised learning." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 16, Continuous latent variables." },
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Section 2.12, Example: principal components analysis." },
+    { "text": "I. T. Jolliffe, J. Cadima, Principal component analysis: a review and recent developments, Philosophical Transactions of the Royal Society A 374, 2016." },
+    { "text": "scikit-learn user guide: Decomposing signals in components (PCA).", "url": "https://scikit-learn.org/stable/modules/decomposition.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c05-s06-head" data-title="Principal component analysis">
+  <h2>Principal component analysis</h2>
+  <p>Real data sets often have many features that move together. Principal component analysis (PCA) finds a small number of new axes that capture most of the variation, so that you can plot, compress and clean the data with far fewer numbers. It is the most used method for reducing dimensions, and it rests on the eigenvectors you met in Section 2.2.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>explain PCA as the search for the directions of largest variance,</li>
+      <li>compute principal components from the covariance matrix, project data onto them and reconstruct it,</li>
+      <li>read a scree plot and choose how many components to keep,</li>
+      <li>say when PCA is the wrong tool.</li>
+    </ul>
+  </div>
+  <div class="speaker">Sections 5.1 to 5.4 grouped the rows of the data. This section shrinks the columns.</div>
+</section>
+
+<section class="unit" data-id="c05-s06-why" data-title="Why reduce dimensions?">
+  <h3 class="sub">Why reduce dimensions?</h3>
+  <p class="f">An 8 × 8 grayscale image is a point in 64 dimensions. A machine with 200 sensors produces a point in 200 dimensions every second. But neighboring pixels are similar, and sensors on the same shaft rise and fall together.</p>
+  <p class="f">When features are correlated, the data fills only a thin slice of the space. <dfn>Dimensionality reduction</dfn> describes each point by its position inside that slice.</p>
+  <ul>
+    <li class="f"><b>See it:</b> two or three numbers can be plotted, 64 cannot.</li>
+    <li class="f"><b>Store and compute less:</b> fewer numbers per point.</li>
+    <li class="f"><b>Fight noise and overfitting:</b> fewer inputs for the next model.</li>
+  </ul>
+  <aside class="aside"><b>Feature selection or extraction?</b> Dropping columns is selection. PCA is extraction: each new feature is a weighted sum of all the old ones.</aside>
+  <p class="notes-only">There is a second reason to care, known as the curse of dimensionality. In high dimensions points spread out, distances between them become similar, and methods that rely on "near" and "far", such as k-nearest neighbors (4.5) and the clustering methods of this chapter, need far more data to work. Reducing the dimension first often helps them.</p>
+  <div class="speaker">Ask: if I tell you the temperature of nine sensors on one motor, can you guess the tenth? That redundancy is what PCA removes.</div>
+</section>
+
+<section class="unit" data-id="c05-s06-variance" data-title="Variance as information">
+  <h3 class="sub">Variance as information</h3>
+  <p class="f">Squeeze a 2-D cloud onto a line by dropping each point straight onto it. Which line keeps the points most distinguishable?</p>
+  <figure class="f">
+    <svg class="fig" viewBox="0 0 640 222" role="img" aria-label="The same cloud of twenty points projected onto two different lines. Along the first line the projected points are spread wide. Along the perpendicular line they are bunched together.">
+      <line x1="34" y1="171" x2="286" y2="53" style="stroke:var(--maroon-ink); stroke-width:2.2"/>
+      <g style="stroke:var(--line); stroke-width:1.2"><line x1="240" y1="85" x2="236" y2="76"/><line x1="171" y1="81" x2="181" y2="102"/><line x1="201" y1="86" x2="204" y2="91"/><line x1="127" y1="164" x2="113" y2="134"/><line x1="174" y1="130" x2="164" y2="110"/><line x1="202" y1="97" x2="200" y2="93"/><line x1="104" y1="134" x2="106" y2="137"/><line x1="194" y1="101" x2="193" y2="97"/><line x1="102" y1="135" x2="103" y2="138"/><line x1="172" y1="90" x2="179" y2="103"/><line x1="195" y1="133" x2="181" y2="102"/><line x1="119" y1="117" x2="125" y2="128"/><line x1="45" y1="142" x2="54" y2="161"/><line x1="98" y1="157" x2="92" y2="144"/><line x1="240" y1="90" x2="234" y2="77"/><line x1="132" y1="122" x2="133" y2="125"/><line x1="145" y1="145" x2="135" y2="124"/><line x1="166" y1="52" x2="188" y2="99"/><line x1="207" y1="87" x2="208" y2="89"/><line x1="166" y1="93" x2="172" y2="106"/></g>
+      <g style="fill:var(--ink-2)"><circle cx="240" cy="85" r="3.8"/><circle cx="171" cy="81" r="3.8"/><circle cx="201" cy="86" r="3.8"/><circle cx="127" cy="164" r="3.8"/><circle cx="174" cy="130" r="3.8"/><circle cx="202" cy="97" r="3.8"/><circle cx="104" cy="134" r="3.8"/><circle cx="194" cy="101" r="3.8"/><circle cx="102" cy="135" r="3.8"/><circle cx="172" cy="90" r="3.8"/><circle cx="195" cy="133" r="3.8"/><circle cx="119" cy="117" r="3.8"/><circle cx="45" cy="142" r="3.8"/><circle cx="98" cy="157" r="3.8"/><circle cx="240" cy="90" r="3.8"/><circle cx="132" cy="122" r="3.8"/><circle cx="145" cy="145" r="3.8"/><circle cx="166" cy="52" r="3.8"/><circle cx="207" cy="87" r="3.8"/><circle cx="166" cy="93" r="3.8"/></g>
+      <g style="fill:var(--maroon-ink)"><circle cx="236" cy="76" r="2.8"/><circle cx="181" cy="102" r="2.8"/><circle cx="204" cy="91" r="2.8"/><circle cx="113" cy="134" r="2.8"/><circle cx="164" cy="110" r="2.8"/><circle cx="200" cy="93" r="2.8"/><circle cx="106" cy="137" r="2.8"/><circle cx="193" cy="97" r="2.8"/><circle cx="103" cy="138" r="2.8"/><circle cx="179" cy="103" r="2.8"/><circle cx="181" cy="102" r="2.8"/><circle cx="125" cy="128" r="2.8"/><circle cx="54" cy="161" r="2.8"/><circle cx="92" cy="144" r="2.8"/><circle cx="234" cy="77" r="2.8"/><circle cx="133" cy="125" r="2.8"/><circle cx="135" cy="124" r="2.8"/><circle cx="188" cy="99" r="2.8"/><circle cx="208" cy="89" r="2.8"/><circle cx="172" cy="106" r="2.8"/></g>
+      <line x1="522" y1="202" x2="438" y2="22" style="stroke:var(--ink-blue); stroke-width:2.2"/>
+      <g style="stroke:var(--line); stroke-width:1.2"><line x1="560" y1="85" x2="484" y2="120"/><line x1="491" y1="81" x2="470" y2="91"/><line x1="521" y1="86" x2="477" y2="106"/><line x1="447" y1="164" x2="494" y2="142"/><line x1="494" y1="130" x2="489" y2="132"/><line x1="522" y1="97" x2="482" y2="115"/><line x1="424" y1="134" x2="478" y2="109"/><line x1="514" y1="101" x2="482" y2="116"/><line x1="422" y1="135" x2="478" y2="109"/><line x1="492" y1="90" x2="474" y2="98"/><line x1="515" y1="133" x2="494" y2="143"/><line x1="439" y1="117" x2="475" y2="101"/><line x1="365" y1="142" x2="471" y2="93"/><line x1="418" y1="157" x2="486" y2="125"/><line x1="560" y1="90" x2="486" y2="124"/><line x1="452" y1="122" x2="479" y2="110"/><line x1="465" y1="145" x2="490" y2="133"/><line x1="486" y1="52" x2="458" y2="65"/><line x1="527" y1="87" x2="479" y2="110"/><line x1="486" y1="93" x2="474" y2="99"/></g>
+      <g style="fill:var(--ink-2)"><circle cx="560" cy="85" r="3.8"/><circle cx="491" cy="81" r="3.8"/><circle cx="521" cy="86" r="3.8"/><circle cx="447" cy="164" r="3.8"/><circle cx="494" cy="130" r="3.8"/><circle cx="522" cy="97" r="3.8"/><circle cx="424" cy="134" r="3.8"/><circle cx="514" cy="101" r="3.8"/><circle cx="422" cy="135" r="3.8"/><circle cx="492" cy="90" r="3.8"/><circle cx="515" cy="133" r="3.8"/><circle cx="439" cy="117" r="3.8"/><circle cx="365" cy="142" r="3.8"/><circle cx="418" cy="157" r="3.8"/><circle cx="560" cy="90" r="3.8"/><circle cx="452" cy="122" r="3.8"/><circle cx="465" cy="145" r="3.8"/><circle cx="486" cy="52" r="3.8"/><circle cx="527" cy="87" r="3.8"/><circle cx="486" cy="93" r="3.8"/></g>
+      <g style="fill:var(--ink-blue)"><circle cx="484" cy="120" r="2.8"/><circle cx="470" cy="91" r="2.8"/><circle cx="477" cy="106" r="2.8"/><circle cx="494" cy="142" r="2.8"/><circle cx="489" cy="132" r="2.8"/><circle cx="482" cy="115" r="2.8"/><circle cx="478" cy="109" r="2.8"/><circle cx="482" cy="116" r="2.8"/><circle cx="478" cy="109" r="2.8"/><circle cx="474" cy="98" r="2.8"/><circle cx="494" cy="143" r="2.8"/><circle cx="475" cy="101" r="2.8"/><circle cx="471" cy="93" r="2.8"/><circle cx="486" cy="125" r="2.8"/><circle cx="486" cy="124" r="2.8"/><circle cx="479" cy="110" r="2.8"/><circle cx="490" cy="133" r="2.8"/><circle cx="458" cy="65" r="2.8"/><circle cx="479" cy="110" r="2.8"/><circle cx="474" cy="99" r="2.8"/></g>
+      <text x="30" y="212" style="fill:var(--maroon-ink)">shadows spread wide: variance 0.79</text>
+      <text x="350" y="212" style="fill:var(--ink-blue)">shadows bunched: variance 0.11</text>
+    </svg>
+    <figcaption><b>Figure.</b> The same twenty points projected onto two perpendicular lines. Along the maroon line the projections keep 88% of the total variance, along the blue line 12%.</figcaption>
+  </figure>
+  <p class="f">PCA picks the line where the projected points are most spread out, that is, where their variance is largest. That line is the first <dfn>principal component</dfn>.</p>
+  <p class="notes-only">The reasoning is simple. If the projected points are spread out, you can still tell the points apart after the squeeze. If they land on top of each other, the differences between them are lost. PCA therefore treats variance as a stand-in for information: directions with large variance are kept, directions with small variance are assumed to be noise or redundancy and are dropped. That assumption is usually reasonable and sometimes wrong, and the end of this section returns to it.</p>
+  <p class="notes-only">After the first direction is fixed, PCA looks for the direction of largest variance among all directions perpendicular to it. That is the second principal component, and so on. In \(\class{sym-d}{d}\) dimensions you get \(d\) perpendicular axes, ordered from most to least variance. PCA is a rotation of the coordinate system followed by throwing away the last axes.</p>
+  <div class="speaker">The word "shadow" helps: a projection is the shadow of the cloud on a line. Which wall would you put the lamp in front of?</div>
+</section>
+
+<section class="unit" data-id="c05-s06-sim1" data-title="Simulation: principal axes">
+  <h3 class="sub">Simulation: drag the cloud</h3>
+  <p class="notes-only">Drag points and watch the two principal axes follow the cloud. Turn on the projections to see the shadows on the first axis. Try to make the cloud round: what happens to the share of variance on PC1? Then drag one point far away from the rest and watch how strongly a single outlier pulls the axis.</p>
+  <div class="bench" data-widget="pca" data-title="Simulation · Principal component analysis"></div>
+  <div class="speaker">Three demos: (1) turn on projections, (2) drag points until the cloud is round and the PC1 share drops toward 50%, (3) pull one point far out and watch PC1 swing toward it. The third one sets up the warning about outliers later.</div>
+</section>
+
+<section class="unit" data-id="c05-s06-center" data-title="Center first, scale when units differ">
+  <h3 class="sub">Center first, scale when units differ</h3>
+  <p class="f"><b>Always center.</b> Subtract the mean \(\class{sym-mu}{\mu}\) of every feature, so the cloud sits at the origin. Variance is spread around the mean, so the new axes must pass through it.</p>
+  <div class="eq f">$$ \class{sym-Xc}{X_c} = X - \mathbf{1}\,\class{sym-mu}{\mu}^{\top} \qquad (\class{sym-n}{n} \text{ rows, one per data point; } \class{sym-d}{d} \text{ columns, one per feature}) $$</div>
+  <p class="f"><b>Scale when the features have different units.</b> PCA chases large numbers. A feature measured in millimeters has a variance a million times larger than the same feature in meters.</p>
+  <div class="box pit f"><b>Rule of thumb</b><p>Different units (kilograms, volts, dollars): standardize every feature to variance 1 first. Same units (pixels, readings of identical sensors): centering alone is usually right.</p></div>
+  <p class="notes-only"><dfn>Centering</dfn> is not optional. Without it the "direction of largest spread" mostly points from the origin to the mean of the data, which says where the cloud is and nothing about its shape.</p>
+  <p class="notes-only">Scaling is a judgment call. Take body height with a standard deviation of 10 cm and weight with a standard deviation of 12 kg. The variances are 100 and 144, so the two features have a similar say. Record the height in millimeters instead and its variance becomes 10,000. The first principal component is now almost exactly the height axis, only because of the unit. Standardizing removes the units, and PCA then works on the correlation matrix. When all features share a unit, differences in variance are real information, and standardizing would blow up quiet, noisy features to the same size as the important ones.</p>
+  <div class="speaker">Ask which they would do for: house price, area and number of rooms (scale), 64 pixels of an image (do not scale), ten identical temperature sensors (do not scale).</div>
+</section>
+
+<section class="unit" data-id="c05-s06-cov" data-title="The covariance matrix and its eigenvectors">
+  <h3 class="sub">The covariance matrix and its eigenvectors</h3>
+  <p class="f">The <dfn>covariance matrix</dfn> collects every variance and covariance of the features. The variance of the data along a unit direction \(\class{sym-u}{u}\) is then a single product:</p>
+  <div class="eq f">$$ \class{sym-S}{S} = \frac{1}{\class{sym-n}{n}-1}\,\class{sym-Xc}{X_c}^{\top} \class{sym-Xc}{X_c}, \qquad \operatorname{Var}(X_c\,u) = u^{\top} S\, u . $$</div>
+  <div class="box thm f"><b>Fact · PCA is an eigenvalue problem</b>
+    <p>The unit vector that maximizes \(u^{\top} S u\) is the eigenvector \(\class{sym-v}{v_1}\) of \(S\) with the largest eigenvalue \(\class{sym-lam}{\lambda_1}\), and the variance along it is \(\lambda_1\). The \(j\)-th principal direction is the eigenvector \(v_j\) with the \(j\)-th largest eigenvalue \(\lambda_j\).</p>
+    <details class="proof notes-only"><summary>Show why</summary><p>Maximize \(u^{\top} S u\) subject to \(u^{\top} u = 1\). With a Lagrange multiplier \(\lambda\), set the gradient of \(u^{\top} S u - \lambda (u^{\top} u - 1)\) to zero: \(2 S u - 2 \lambda u = 0\), so \(S u = \lambda u\). Every candidate is an eigenvector, and its variance is \(u^{\top} S u = \lambda u^{\top} u = \lambda\). The best one has the largest eigenvalue. Because \(S\) is symmetric, its eigenvectors are perpendicular to each other (Section 2.2), which gives the later components for free. ∎</p></details>
+  </div>
+  <p class="notes-only"><b>Worked example.</b> Suppose two centered features have</p>
+  <div class="eq notes-only">$$ S = \begin{bmatrix} 5 & 2 \\ 2 & 2 \end{bmatrix}. $$</div>
+  <p class="notes-only">The first feature has variance 5, the second 2, and they tend to rise together (covariance 2). The eigenvalues solve \(\lambda^2 - 7\lambda + 6 = 0\), so \(\lambda_1 = 6\) and \(\lambda_2 = 1\). The eigenvector for \(\lambda_1 = 6\) satisfies \(-u_1 + 2u_2 = 0\), which gives \(v_1 = (2, 1)/\sqrt{5} \approx (0.894, 0.447)\). The second is perpendicular to it: \(v_2 = (-1, 2)/\sqrt{5}\). The best single direction has variance 6, more than either original feature, and the direction perpendicular to it has only variance 1. The total is unchanged: \(5 + 2 = 6 + 1 = 7\). A rotation moves variance between axes but does not create or destroy it.</p>
+  <p class="notes-only">Section 2.2 explains how eigenvalues and eigenvectors are computed and what the singular value decomposition (SVD) is. In practice PCA is computed from the SVD of the centered data, \(X_c = U \Sigma V^{\top}\), without ever forming \(S\). The columns of \(V\) are the principal directions and \(\lambda_j = \sigma_j^2 / (n - 1)\), where \(\sigma_j\) is the \(j\)-th singular value. This is more accurate numerically and is what scikit-learn does.</p>
+  <div class="speaker">Do the 2 by 2 example on the board. Emphasize 5 + 2 = 6 + 1: the total variance is the trace, and a rotation keeps it.</div>
+</section>
+
+<section class="unit" data-id="c05-s06-project" data-title="Projection and reconstruction">
+  <h3 class="sub">Projection and reconstruction</h3>
+  <p class="f">Put the first \(\class{sym-k}{k}\) directions in the columns of \(\class{sym-Vk}{V_k}\). Each point gets \(k\) new coordinates, its <dfn>score</dfn>s, and can be rebuilt from them:</p>
+  <div class="eq f">$$ \class{sym-Z}{Z} = \class{sym-Xc}{X_c}\,\class{sym-Vk}{V_k} \quad\text{(project)}, \qquad \hat X = Z\,V_k^{\top} + \mathbf{1}\,\class{sym-mu}{\mu}^{\top} \quad\text{(reconstruct)} . $$</div>
+  <figure class="f">
+    <svg class="fig" viewBox="0 0 640 262" role="img" aria-label="A centered point x at (3, 1), its projection onto the first principal direction at (2.8, 1.4), and the error between them.">
+      <line class="axis" x1="60" y1="205" x2="600" y2="205"/><line class="axis" x1="150" y1="252" x2="150" y2="14"/>
+      <line x1="70" y1="245" x2="502" y2="29" style="stroke:var(--maroon-ink); stroke-width:1.6; stroke-dasharray:2 5"/>
+      <line x1="150" y1="205" x2="374" y2="93" style="stroke:var(--maroon-ink); stroke-width:3"/>
+      <line x1="150" y1="205" x2="214" y2="173" style="stroke:var(--ink); stroke-width:3.4"/>
+      <path d="M222,169 L207,169 L212,181 z" style="fill:var(--ink)"/>
+      <line x1="390" y1="125" x2="374" y2="93" style="stroke:var(--ink-blue); stroke-width:2.4; stroke-dasharray:6 4"/>
+      <circle cx="390" cy="125" r="6.5" style="fill:var(--ink)"/>
+      <circle cx="374" cy="93" r="6.5" style="fill:var(--maroon-ink)"/>
+      <text class="lbl" x="402" y="134">x = (3, 1)</text>
+      <text x="362" y="80" text-anchor="end" style="fill:var(--maroon-ink)">reconstruction (2.8, 1.4)</text>
+      <text x="398" y="104" style="fill:var(--ink-blue)">error, length 0.45</text>
+      <text x="170" y="172" style="fill:var(--ink)">v₁</text>
+      <text x="262" y="182" style="fill:var(--maroon-ink)">score z₁ = 3.13</text>
+      <text x="508" y="34" style="fill:var(--maroon-ink)">PC1</text>
+      <text x="572" y="224">feature 1</text><text x="158" y="24">feature 2</text>
+    </svg>
+    <figcaption><b>Figure.</b> With \(v_1 = (2, 1)/\sqrt5\), the centered point \((3, 1)\) has score \(z_1 = 7/\sqrt5 \approx 3.13\). Rebuilding from that one number gives \((2.8, 1.4)\). The part that is lost is perpendicular to PC1.</figcaption>
+  </figure>
+  <p class="notes-only">The score of a point along \(v_j\) is a dot product, \(z_j = (x - \mu)^{\top} v_j\): how far you must walk from the mean in direction \(v_j\). In the example, \(z_1 = (3 \cdot 2 + 1 \cdot 1)/\sqrt5 = 7/\sqrt5\), and the <dfn>reconstruction</dfn> from \(k = 1\) component is \(z_1 v_1 = (2.8, 1.4)\). The error vector is \((0.2, -0.4)\) with squared length 0.2. It points along \(v_2\), the direction that was dropped.</p>
+  <div class="box thm notes-only"><b>Fact · PCA gives the smallest reconstruction error</b>
+    <p>Among all ways to project the data onto a \(k\)-dimensional flat subspace, the first \(k\) principal directions give the smallest total squared reconstruction error, and that error is the variance in the dropped directions:</p>
+    <div class="eq">$$ \sum_{i=1}^{n} \lVert x_i - \hat x_i \rVert^2 = (n - 1) \sum_{j=k+1}^{d} \class{sym-lam}{\lambda_j} . $$</div>
+  </div>
+  <p class="notes-only">So "keep the most variance" and "lose the least when rebuilding" are the same goal, seen from two sides. This is also the statement, from Section 2.2, that the truncated SVD is the best rank-\(k\) approximation of a matrix. The Python cell below checks the identity numerically.</p>
+  <div class="speaker">Two equivalent views: maximum variance kept, minimum reconstruction error. The dashed blue segment is what you lose.</div>
+</section>
+
+<section class="unit" data-id="c05-s06-evr" data-title="Explained variance and the scree plot">
+  <h3 class="sub">How many components? Explained variance and the scree plot</h3>
+  <p class="f">The <dfn>explained-variance ratio</dfn> of component \(j\) is its share of the total variance:</p>
+  <div class="eq f">$$ r_j = \frac{\class{sym-lam}{\lambda_j}}{\lambda_1 + \lambda_2 + \dots + \lambda_d}, \qquad \text{kept with } k \text{ components: } r_1 + \dots + r_k . $$</div>
+  <p class="f">A <dfn>scree plot</dfn> shows \(r_1, r_2, \dots\) in order. Three common ways to choose \(\class{sym-k}{k}\):</p>
+  <ul>
+    <li class="f">keep enough for a target such as 90% or 95% of the variance,</li>
+    <li class="f">stop at the "elbow", where the bars flatten out,</li>
+    <li class="f">if PCA feeds another model, choose the \(k\) that validates best (Section 3.5).</li>
+  </ul>
+  <p class="notes-only">In the worked example the ratios are \(6/7 \approx 0.857\) and \(1/7 \approx 0.143\): one component keeps 86% of the variance. For plotting, \(k\) is 2 or 3 by necessity, and the kept share tells you how much to trust the picture. A 2-D plot that keeps 30% of the variance hides most of what is going on.</p>
+  <p class="notes-only">None of the three rules is a law. A variance target is arbitrary, elbows are often not sharp, and the component that matters for your task may be a small one. The scree plot is a tool for looking, not a decision procedure.</p>
+  <div class="speaker">Name the plot: scree is the rubble at the foot of a cliff. The cliff is signal, the rubble is noise.</div>
+</section>
+
+<section class="unit" data-id="c05-s06-sim2" data-title="Simulation: scree plot">
+  <h3 class="sub">Simulation: rebuild images from a few components</h3>
+  <div data-widget="predict" data-answer="2" data-why="Neighboring pixels are strongly correlated, so a few directions carry most of the variance: 8 of 64 components keep 73%.">
+    <p class="pq">300 small digit images, 64 pixels each. You keep 8 of the 64 principal components, one eighth of the numbers. How much of the variance survives?</p>
+    <ul><li>about 12%</li><li>about 40%</li><li>about 73%</li></ul>
+  </div>
+  <div class="bench reveal-target" data-widget="c5scree" data-title="Simulation · PCA on 8 × 8 digit images"></div>
+  <p class="notes-only">The images are drawn by a small program: ten digit shapes at slightly different positions, softened and with noise added. Move the slider from 0 (every image is rebuilt as the mean image) upward. Note the value of \(k\) at which you can first read the digits. With 8 components 73% of the variance is kept, with 16 components 91%. The bottom row shows the components themselves as images. Each one is a pattern of pixels that brighten (maroon) and darken (blue) together.</p>
+  <div class="speaker">Start at k = 0: every reconstruction is the mean image. Go to 1, 2, 4, 8, 16. Ask at which k they can read the digits. Then press "Jump to 90% variance" (k = 16).</div>
+</section>
+
+<section class="unit" data-id="c05-s06-code" data-title="PCA in Python">
+  <h3 class="sub">PCA in NumPy, step by step</h3>
+  <p class="notes-only">Six sensors that all respond to two hidden causes, plus a little noise. The cell follows the recipe of this section: center, covariance, eigen-decomposition, sort, project, reconstruct. The last line checks the reconstruction-error identity.</p>
+  <div class="cell" data-cell="c05-s06-pca"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+np.set_printoptions(suppress=True)             # plain decimals, no 8.7e+01
+rng = np.random.default_rng(0)
+n = 200
+causes = rng.normal(size=(n, 2)) * [3.0, 1.5]          # two hidden causes
+mix = rng.normal(size=(2, 6))                          # how each of 6 sensors responds
+X = causes @ mix + 0.3 * rng.normal(size=(n, 6)) + 10  # 200 readings of 6 sensors
+
+mu = X.mean(axis=0)
+Xc = X - mu                                  # 1. center
+S = Xc.T @ Xc / (n - 1)                      # 2. covariance matrix (6 x 6)
+lam, V = np.linalg.eigh(S)                   # 3. eigen-decomposition (increasing order)
+order = np.argsort(lam)[::-1]                # 4. sort from largest to smallest
+lam, V = lam[order], V[:, order]
+ratio = lam / lam.sum()
+print("eigenvalues:        ", np.round(lam, 3))
+print("explained variance: ", np.round(ratio, 3))
+print("cumulative:         ", np.round(np.cumsum(ratio), 3))
+
+k = 2
+Z = Xc @ V[:, :k]                            # 5. project: 200 x 2 scores
+X_hat = Z @ V[:, :k].T + mu                  # 6. reconstruct in the original 6-D space
+print(f"squared reconstruction error: {np.sum((X - X_hat) ** 2):.3f}")
+print(f"(n - 1) * dropped eigenvalues: {(n - 1) * lam[k:].sum():.3f}")
+
+fig, ax = plt.subplots(1, 2, figsize=(8, 3))
+ax[0].bar(np.arange(1, 7), ratio); ax[0].plot(np.arange(1, 7), np.cumsum(ratio), "o-", color="k")
+ax[0].set_xlabel("component"); ax[0].set_title("Scree plot and cumulative share")
+ax[1].scatter(Z[:, 0], Z[:, 1], s=12)
+ax[1].set_xlabel("score on PC1"); ax[1].set_ylabel("score on PC2"); ax[1].set_title("The data in 2-D")
+plt.show()
+</script></div>
+  <p class="notes-only">Two components keep 99.6% of the variance, because the six sensors really are driven by two causes. The remaining four eigenvalues are the noise. With scikit-learn the same steps are one line. The next cell applies <code>PCA</code> to 1,797 real handwritten digits and asks for as many components as it takes to keep 90% of the variance. It needs scikit-learn, which your browser downloads once (about 75 MB) the first time you run such a cell.</p>
+  <div class="cell notes-only" data-cell="c05-s06-sklearn"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.datasets import load_digits
+from sklearn.decomposition import PCA
+
+X = load_digits().data                       # 1797 images of 8 x 8 = 64 pixels
+pca = PCA(n_components=0.90).fit(X)          # a number below 1 means "keep this share of variance"
+print("components needed for 90% of the variance:", pca.n_components_)
+print("first three ratios:", np.round(pca.explained_variance_ratio_[:3], 3))
+
+Z = pca.transform(X[:8])                     # scores of the first eight images
+X_hat = pca.inverse_transform(Z)             # and their reconstructions
+fig, axes = plt.subplots(2, 8, figsize=(8, 2.4))
+for j in range(8):
+    axes[0, j].imshow(X[j].reshape(8, 8), cmap="gray_r")
+    axes[1, j].imshow(X_hat[j].reshape(8, 8), cmap="gray_r")
+    axes[0, j].axis("off"); axes[1, j].axis("off")
+fig.suptitle(f"Top: originals. Bottom: rebuilt from {pca.n_components_} of 64 numbers")
+plt.show()
+</script></div>
+  <div class="speaker">Point at the last two printed lines of the first cell: the two numbers agree to every digit shown.</div>
+</section>
+
+<section class="unit" data-id="c05-s06-ex" data-title="Exercise: PCA by eigen-decomposition">
+  <h3 class="sub">Exercise: PCA from the covariance matrix</h3>
+  <div class="exercise" data-ex="c05-s06-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>pca(X, k)</code>. It must return <code>components</code>, an array of shape <code>(k, d)</code> whose rows are the first <code>k</code> principal directions (largest variance first), and <code>ratio</code>, the explained-variance ratio of each of them. Centering and the covariance matrix are already done. The tests accept either sign for each direction.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def pca(X, k):
+    """First k principal directions (rows) and their explained-variance ratios."""
+    Xc = X - X.mean(axis=0)                 # centered data
+    S = Xc.T @ Xc / (len(X) - 1)            # covariance matrix
+    d = X.shape[1]
+    # TODO: eigen-decomposition of S (np.linalg.eigh), sort by decreasing eigenvalue,
+    #       keep the first k eigenvectors as rows, and compute their share of the variance
+    components = np.eye(d)[:k]
+    ratio = np.ones(k) / d
+    return components, ratio
+
+X_demo = np.array([[2.0, 1.0], [0.0, 0.0], [-2.0, -1.0], [1.0, 1.0], [-1.0, -1.0]])
+print(pca(X_demo, 1))
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(X, k):
+    Xc = X - X.mean(axis=0)
+    _, s, Vt = _np.linalg.svd(Xc, full_matrices=False)
+    lam = s ** 2 / (len(X) - 1)
+    return Vt[:k], lam[:k] / lam.sum()
+_rng = _np.random.default_rng(5)
+_X = (_rng.normal(size=(120, 4)) * _np.array([3.0, 1.5, 0.7, 0.2])) @ _rng.normal(size=(4, 4)) + _np.array([50.0, -20.0, 5.0, 0.0])
+_C, _r = pca(_X, 2)
+_C = _np.asarray(_C, dtype=float); _r = _np.asarray(_r, dtype=float).ravel()
+_Cr, _rr = _ref(_X, 2)
+_shape = _C.shape == (2, 4)
+check("components has shape (k, d)", _shape, "return one direction per ROW: V[:, :k].T")
+check("every direction has length 1", _shape and _np.allclose(_np.linalg.norm(_C, axis=1), 1.0, atol=1e-6), "eigh already returns unit vectors: do not rescale them")
+check("first direction has the largest variance", _shape and abs(abs(_C[0] @ _Cr[0]) - 1) < 1e-6, "np.linalg.eigh returns eigenvalues in INCREASING order: reorder so the largest comes first, and take eigenvectors from the columns of V")
+check("second direction", _shape and abs(abs(_C[1] @ _Cr[1]) - 1) < 1e-6, "the second row must be the eigenvector of the second largest eigenvalue")
+check("explained-variance ratios", _r.shape == (2,) and _np.allclose(_r, _rr, atol=1e-8), "divide the k largest eigenvalues by the sum of ALL d eigenvalues")
+_C4, _r4 = pca(_X, 4)
+check("with k = d the ratios add up to 1", abs(float(_np.sum(_r4)) - 1) < 1e-8, "the ratios of all components sum to 1")
+check("ratios are in decreasing order", bool(_np.all(_np.diff(_np.asarray(_r4, dtype=float)) <= 1e-12)) and _np.asarray(_r4)[0] > 0.3, "sort the eigenvalues from largest to smallest")
+</script>
+    <script type="text/x-python" class="solution">
+def pca(X, k):
+    Xc = X - X.mean(axis=0)
+    S = Xc.T @ Xc / (len(X) - 1)
+    lam, V = np.linalg.eigh(S)
+    order = np.argsort(lam)[::-1]
+    lam, V = lam[order], V[:, order]
+    return V[:, :k].T, lam[:k] / lam.sum()
+</script>
+  </div>
+  <div class="speaker">The two classic mistakes: forgetting that eigh sorts in increasing order, and taking rows of V instead of columns.</div>
+</section>
+
+<section class="unit" data-id="c05-s06-uses" data-title="Uses and limits">
+  <h3 class="sub">What PCA is good for, and where it fails</h3>
+  <ul>
+    <li class="f"><b>Visualization:</b> plot the first two or three scores.</li>
+    <li class="f"><b>Compression:</b> store \(k\) scores per point instead of \(d\) features.</li>
+    <li class="f"><b>Denoising:</b> rebuild from the leading components and drop the rest.</li>
+    <li class="f"><b>Preprocessing:</b> uncorrelated, fewer inputs for another model.</li>
+  </ul>
+  <div class="box pit f"><b>Limits</b><p>PCA is linear: it can rotate and flatten but not unbend. Large variance is not the same as useful. And every component mixes all features, so it rarely has a plain meaning.</p></div>
+  <p class="notes-only"><b>Linear only.</b> If the data lies along a curve or a rolled-up sheet, no flat subspace follows it. Section 5.7 shows what goes wrong and what to use instead.</p>
+  <p class="notes-only"><b>Variance is not relevance.</b> PCA never looks at labels. If the two classes of a classification problem differ along a direction of small variance, PCA will discard exactly the direction you needed. When PCA is a preprocessing step, check the final model's validation score with and without it.</p>
+  <p class="notes-only"><b>Hard to interpret.</b> A component such as \(0.41 \cdot \text{sensor}_1 - 0.37 \cdot \text{sensor}_2 + \dots\) is a recipe, not a physical quantity. If you must explain results in terms of the original features, PCA makes that harder.</p>
+  <p class="notes-only"><b>Sensitive to scale and to outliers.</b> You saw both in the first simulation: variance is a sum of squares, so one far-away point or one feature in small units can decide the first axis.</p>
+  <p class="notes-only"><b>Fit on training data only.</b> The mean and the directions are learned from data, like any model. Compute them from the training set and apply the same transformation to validation and test data. Fitting PCA on all the data before splitting leaks information from the test set.</p>
+  <div class="speaker">The last notes point is the one that costs people in projects: PCA goes inside the pipeline, after the split.</div>
+</section>
+
+<section class="unit" data-id="c05-s06-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c05-s06-q1" data-answer="1">
+    <p class="pq">The covariance matrix of a data set with four features has eigenvalues 5, 3, 1.5 and 0.5. What is the smallest number of principal components that keeps at least 80% of the variance?</p>
+    <ul><li>1</li><li>2</li><li>3</li><li>4</li></ul>
+  </div>
+  <div class="speaker">Total 10. One component keeps 50%, two keep 80%. Follow-up: what is the squared reconstruction error with k = 2 and n = 101 points? Answer: 100 × (1.5 + 0.5) = 200.</div>
+</section>
+
+<section class="unit" data-id="c05-s06-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">PCA rotates the axes to the directions of largest variance and keeps the first \(k\).</li>
+    <li class="f">The directions are the eigenvectors of the covariance matrix, and the eigenvalues are the variances along them.</li>
+    <li class="f">Center always. Standardize when the features have different units.</li>
+    <li class="f">The explained-variance ratio and the scree plot tell you what \(k\) components keep. What is dropped is exactly the reconstruction error.</li>
+    <li class="f"><b>Next section:</b> t-SNE, UMAP and autoencoders, for structure that is not flat.</li>
+  </ul>
+  <div class="speaker">Bridge: everything here was linear. What if the data lives on a curve?</div>
+</section>

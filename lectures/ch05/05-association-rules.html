@@ -1,0 +1,336 @@
+<!-- Section 5.5 · Association rule mining (Chapter 5, Unsupervised machine learning) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "N": "N: the number of transactions (baskets) in the data.",
+    "supp": "supp(A): the support of itemset A, the fraction of all transactions that contain every item of A.",
+    "conf": "conf(A → B): the confidence of the rule, the fraction of the transactions containing A that also contain B.",
+    "lift": "lift(A → B): confidence divided by the support of B. Above 1 means A makes B more likely than usual.",
+    "smin": "s_min: the minimum support. An itemset is called frequent when its support is at least this large.",
+    "d": "d: the number of different items that can appear in a transaction."
+  },
+  "glossary": {
+    "transaction": "One record of items that occurred together, such as the contents of one shopping basket.",
+    "itemset": "Any set of items, for example {Chips, Salsa}. A k-itemset has k items.",
+    "association rule": "An if-then statement A → B between two itemsets with no item in common: transactions that contain A tend to contain B.",
+    "support": "The fraction of all transactions that contain a given itemset.",
+    "frequent itemset": "An itemset whose support is at least the chosen minimum support.",
+    "confidence": "For a rule A → B, the fraction of transactions containing A that also contain B. It estimates P(B | A).",
+    "lift": "Confidence of A → B divided by the support of B. It compares the rule with what you would see if A and B were independent.",
+    "Apriori principle": "Every subset of a frequent itemset is frequent. Equivalently, every superset of an infrequent itemset is infrequent.",
+    "candidate": "In Apriori, an itemset whose support still has to be counted because all of its smaller subsets turned out to be frequent."
+  },
+  "references": [
+    { "text": "R. Agrawal, R. Srikant, Fast algorithms for mining association rules, Proceedings of the 20th International Conference on Very Large Data Bases (VLDB), 1994." },
+    { "text": "P.-N. Tan, M. Steinbach, A. Karpatne, V. Kumar, Introduction to Data Mining, 2nd ed., Pearson, 2019. Chapters on association analysis." },
+    { "text": "J. Han, J. Pei, Y. Yin, Mining frequent patterns without candidate generation, Proceedings of the ACM SIGMOD International Conference on Management of Data, 2000." },
+    { "text": "S. Raschka, MLxtend: providing machine learning and data science utilities and extensions to Python's scientific computing stack, Journal of Open Source Software 3(24), 2018." }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c05-s05-head" data-title="Association rule mining">
+  <h2>Association rule mining</h2>
+  <p>A store records what every customer puts in the basket. Association rule mining searches such records for items that occur together and reports them as if-then rules, each with numbers that say how often and how reliably the rule holds. There are no labels and no prediction target: the output is a list of patterns for a person to read.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>compute support, confidence and lift for a rule from a list of baskets,</li>
+      <li>explain why the Apriori principle lets you skip most itemsets, and run the level-wise algorithm by hand,</li>
+      <li>tell a useful rule from one that only looks confident.</li>
+    </ul>
+  </div>
+  <div class="speaker">Open with the question "what would you do with a list of ten thousand receipts?" Clustering (5.1 to 5.4) groups the rows of a table. This section looks for structure among the columns.</div>
+</section>
+
+<section class="unit" data-id="c05-s05-baskets" data-title="Transactions and itemsets">
+  <h3 class="sub">Transactions and itemsets</h3>
+  <p class="f">The data is a list of <dfn>transaction</dfn>s. Each one is just a set of items. Here are \(\class{sym-N}{N} = 10\) baskets from a small shop that sells \(\class{sym-d}{d} = 5\) items:</p>
+  <table class="c5b-tbl f">
+    <thead><tr><th>Basket</th><th>Items</th><th>Basket</th><th>Items</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Bread, Milk</td><td>6</td><td>Bread, Milk, Eggs</td></tr>
+      <tr><td>2</td><td>Bread, Eggs, Chips, Salsa</td><td>7</td><td>Bread, Milk</td></tr>
+      <tr><td>3</td><td>Milk, Chips, Salsa</td><td>8</td><td>Chips, Salsa</td></tr>
+      <tr><td>4</td><td>Bread, Milk, Chips, Salsa</td><td>9</td><td>Bread, Milk, Eggs</td></tr>
+      <tr><td>5</td><td>Bread, Milk, Chips</td><td>10</td><td>Bread, Eggs</td></tr>
+    </tbody>
+  </table>
+  <p class="f">An <dfn>itemset</dfn> is any set of items, such as {Chips, Salsa}. An <dfn>association rule</dfn> \(A \rightarrow B\) says: baskets that contain itemset \(A\) tend to contain itemset \(B\) too.</p>
+  <aside class="aside"><b>Not only shopping.</b> A transaction can be the pages one visitor opened, the symptoms on one patient record, or the alarms raised during one machine fault.</aside>
+  <p class="notes-only">Quantities and order are ignored. A basket either contains an item or it does not, so the whole data set fits in a table of zeros and ones with one row per basket and one column per item. The two itemsets of a rule never share an item: \(A \cap B = \emptyset\). This section uses the ten baskets above for every worked number, and the simulation and the Python code start from the same ten.</p>
+  <div class="speaker">Ask the class to spot a pattern by eye before any formula. Most people see chips with salsa. Then ask how they would find it among a million baskets and ten thousand items.</div>
+</section>
+
+<section class="unit" data-id="c05-s05-support" data-title="Support">
+  <h3 class="sub">Support: how common is an itemset?</h3>
+  <div class="box def f"><b>Definition · Support</b>
+    <p>The <dfn>support</dfn> of an itemset \(A\) is the fraction of transactions that contain every item of \(A\):</p>
+    <div class="eq">$$ \class{sym-supp}{\operatorname{supp}}(A) = \frac{\text{number of transactions that contain } A}{\class{sym-N}{N}} . $$</div>
+  </div>
+  <p class="f">Bread is in 8 of the 10 baskets, so \(\operatorname{supp}(\{\text{Bread}\}) = 0.8\). Chips and Salsa appear together in baskets 2, 3, 4 and 8, so \(\operatorname{supp}(\{\text{Chips}, \text{Salsa}\}) = 0.4\).</p>
+  <p class="f">Choose a <b>minimum support</b> \(\class{sym-smin}{s_{\min}}\). An itemset with \(\operatorname{supp}(A) \ge s_{\min}\) is a <dfn>frequent itemset</dfn>.</p>
+  <p class="notes-only">Support answers "how much of the data does this pattern cover?" A pattern seen in two baskets out of a million is probably a coincidence, and even if it is real it is too rare to act on. The minimum support is a choice, not a fact about the data. Set it too high and only the obvious survives (everyone buys bread). Set it too low and you drown in patterns, most of them noise.</p>
+  <p class="notes-only">The single-item supports of our ten baskets are Bread 0.8, Milk 0.7, Chips 0.5, Eggs 0.4 and Salsa 0.4. You will need them below.</p>
+  <div class="speaker">Have students count supp({Bread, Milk}) from the table: baskets 1, 4, 5, 6, 7, 9, so 0.6.</div>
+</section>
+
+<section class="unit" data-id="c05-s05-conf" data-title="Confidence and lift">
+  <h3 class="sub">Confidence and lift: how good is a rule?</h3>
+  <div class="box def f"><b>Definition · Confidence and lift</b>
+    <div class="eq">$$ \class{sym-conf}{\operatorname{conf}}(A \rightarrow B) = \frac{\operatorname{supp}(A \cup B)}{\operatorname{supp}(A)}, \qquad \class{sym-lift}{\operatorname{lift}}(A \rightarrow B) = \frac{\operatorname{conf}(A \rightarrow B)}{\operatorname{supp}(B)} . $$</div>
+  </div>
+  <p class="f"><b>{Chips} → {Salsa}.</b> Five baskets contain Chips and four of those contain Salsa: <dfn>confidence</dfn> \(= 0.4 / 0.5 = 0.8\).</p>
+  <p class="f">Salsa is in 40% of all baskets, but in 80% of the baskets with Chips: <dfn>lift</dfn> \(= 0.8 / 0.4 = 2\). Chips double the chance of Salsa.</p>
+  <aside class="aside"><b>Notation.</b> \(A \cup B\) is the itemset with all items of \(A\) and of \(B\). A basket contains \(A \cup B\) when it contains both.</aside>
+  <p class="notes-only">Confidence is an estimate of the conditional probability \(P(B \mid A)\): among the baskets with \(A\), how many have \(B\)? Lift compares that with the plain probability \(P(B)\). Written out, \(\operatorname{lift}(A \rightarrow B) = \operatorname{supp}(A \cup B) / (\operatorname{supp}(A)\operatorname{supp}(B))\), which is the observed co-occurrence divided by the co-occurrence you would expect if \(A\) and \(B\) were independent.</p>
+  <ul class="notes-only">
+    <li><b>Lift above 1:</b> the two itemsets occur together more often than chance predicts. \(A\) makes \(B\) more likely.</li>
+    <li><b>Lift equal to 1:</b> independent. Knowing that \(A\) is in the basket tells you nothing about \(B\).</li>
+    <li><b>Lift below 1:</b> they occur together less often than chance predicts. Substitutes, such as two brands of the same product, behave this way.</li>
+  </ul>
+  <p class="notes-only">Confidence depends on the direction of the rule and lift does not. {Salsa} → {Chips} has confidence \(0.4 / 0.4 = 1\), because every Salsa basket has Chips, but its lift is \(1 / 0.5 = 2\), the same as before.</p>
+  <div class="speaker">Stress the three questions: how common (support), how reliable (confidence), how much better than no rule at all (lift).</div>
+</section>
+
+<section class="unit" data-id="c05-s05-critical" data-title="A confident rule can be worthless">
+  <h3 class="sub">A confident rule can be worthless</h3>
+  <div data-widget="predict" data-answer="1" data-why="Bread is in 80% of all baskets, so 86% is barely better than no rule at all. Salsa is in only 40% of baskets, and Chips double that.">
+    <p class="pq">Three rules from the ten baskets. Which one tells the shop the most?</p>
+    <ul><li>{Milk} → {Bread}, confidence 0.86</li><li>{Chips} → {Salsa}, confidence 0.80</li><li>{Chips} → {Bread}, confidence 0.60</li></ul>
+  </div>
+  <div class="reveal-target">
+    <table class="c5b-tbl">
+      <thead><tr><th>Rule</th><th class="num">Support</th><th class="num">Confidence</th><th class="num">Lift</th></tr></thead>
+      <tbody>
+        <tr><td>{Milk} → {Bread}</td><td class="num">0.60</td><td class="num">0.86</td><td class="num">1.07</td></tr>
+        <tr><td>{Chips} → {Salsa}</td><td class="num">0.40</td><td class="num">0.80</td><td class="num">2.00</td></tr>
+        <tr><td>{Chips} → {Bread}</td><td class="num">0.30</td><td class="num">0.60</td><td class="num">0.75</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="notes-only">The first rule has the highest confidence and says almost nothing: 86% of Milk buyers take Bread, but so do 80% of all customers. The third rule passes a 60% confidence threshold while its lift of 0.75 says that Chips buyers take Bread <em>less</em> often than the average customer. High confidence only means that the right-hand side is common among the baskets with \(A\). It may simply be common everywhere. Always read confidence next to lift.</p>
+  <div class="box pit notes-only"><b>Common pitfall</b><p>A rule is a statement about co-occurrence, not about cause. {Chips} → {Salsa} does not say that selling more chips will sell more salsa. Both may be driven by something that is not in the data, such as a football game that evening. Rules also come out in large numbers, and when you test thousands of them some will look strong by chance. Treat a mined rule as a hypothesis to check on new data or with an experiment.</p></div>
+  <div class="speaker">Take the vote first. Most people pick the highest confidence. Then reveal the table and read the lift column aloud.</div>
+</section>
+
+<section class="unit" data-id="c05-s05-explosion" data-title="Why not count everything?">
+  <h3 class="sub">Why not count every itemset?</h3>
+  <p class="f">With \(\class{sym-d}{d}\) items there are \(2^d - 1\) non-empty itemsets, and each needs one pass over the data to count.</p>
+  <table class="c5b-tbl f">
+    <thead><tr><th>Items \(d\)</th><th class="num">Itemsets \(2^d - 1\)</th></tr></thead>
+    <tbody>
+      <tr><td>5 (our shop)</td><td class="num">31</td></tr>
+      <tr><td>20</td><td class="num">1,048,575</td></tr>
+      <tr><td>100</td><td class="num">about \(1.3 \times 10^{30}\)</td></tr>
+    </tbody>
+  </table>
+  <p class="f">A real store has thousands of items. Brute force is impossible, so we need a way to rule out most itemsets without looking at them.</p>
+  <p class="notes-only">The number of possible rules is larger still, because every itemset can be split into a left and a right side in many ways. For \(d\) items there are \(3^d - 2^{d+1} + 1\) rules: 180 for our five items. The standard approach therefore works in two stages. First find all frequent itemsets, which is the expensive part. Then build rules only from those.</p>
+  <div class="speaker">Doubling: every extra item doubles the number of itemsets. Ask how many items a grocery store carries.</div>
+</section>
+
+<section class="unit" data-id="c05-s05-principle" data-title="The Apriori principle">
+  <h3 class="sub">The Apriori principle</h3>
+  <div class="box thm f"><b>Fact · Apriori principle</b>
+    <p>If an itemset is frequent, every subset of it is frequent. Turned around: if an itemset is <b>not</b> frequent, no superset of it can be frequent.</p>
+  </div>
+  <figure class="f">
+    <svg class="fig" viewBox="0 0 640 230" role="img" aria-label="Lattice of the itemsets of three items a, b and c. Item c is infrequent, so every itemset that contains c is crossed out without being counted.">
+      <g style="stroke:var(--line); stroke-width:1.4; fill:none">
+        <line x1="150" y1="58" x2="150" y2="96"/><line x1="150" y1="58" x2="320" y2="96"/>
+        <line x1="320" y1="58" x2="150" y2="96"/><line x1="320" y1="58" x2="490" y2="96"/>
+        <line x1="490" y1="58" x2="320" y2="96"/><line x1="490" y1="58" x2="490" y2="96"/>
+        <line x1="150" y1="134" x2="320" y2="172"/><line x1="320" y1="134" x2="320" y2="172"/><line x1="490" y1="134" x2="320" y2="172"/>
+      </g>
+      <g style="fill:var(--maroon-soft); stroke:var(--maroon-ink); stroke-width:1.8">
+        <rect x="100" y="22" width="100" height="36" rx="6"/><rect x="270" y="22" width="100" height="36" rx="6"/><rect x="100" y="96" width="100" height="38" rx="6"/>
+      </g>
+      <rect x="440" y="22" width="100" height="36" rx="6" style="fill:var(--surface); stroke:var(--ink-2); stroke-width:1.6"/>
+      <g style="fill:var(--sunk); stroke:var(--gray); stroke-width:1.4; stroke-dasharray:5 4">
+        <rect x="270" y="96" width="100" height="38" rx="6"/><rect x="440" y="96" width="100" height="38" rx="6"/><rect x="270" y="172" width="100" height="38" rx="6"/>
+      </g>
+      <g text-anchor="middle" style="font:700 15px var(--ui)">
+        <text x="150" y="45" style="fill:var(--ink)">{a}</text><text x="320" y="45" style="fill:var(--ink)">{b}</text><text x="490" y="45">{c}</text>
+        <text x="150" y="120" style="fill:var(--ink)">{a, b}</text><text x="320" y="120">{a, c}</text><text x="490" y="120">{b, c}</text>
+        <text x="320" y="196">{a, b, c}</text>
+      </g>
+      <text x="548" y="45" style="fill:var(--warn)">too rare</text>
+      <text x="548" y="120">not counted</text>
+      <text x="382" y="196">not counted</text>
+      <text x="22" y="45">1 item</text><text x="22" y="120">2 items</text><text x="22" y="196">3 items</text>
+    </svg>
+    <figcaption><b>Figure.</b> The itemsets of three items, smaller sets on top. Once {c} is found to be too rare, every set that contains c is ruled out without counting.</figcaption>
+  </figure>
+  <p class="notes-only">The reason is one line. Every basket that contains {Chips, Salsa} also contains {Chips}. So {Chips} is in at least as many baskets, and \(\operatorname{supp}(A) \ge \operatorname{supp}(A \cup B)\) for any itemsets \(A\) and \(B\). Adding items to a set can only keep its support the same or lower it. This is the <dfn>Apriori principle</dfn>, named after the algorithm that uses it.</p>
+  <p class="notes-only">The principle is what makes the search possible. In our baskets {Eggs, Salsa} occurs once, so at a minimum support of 0.3 it is not frequent. Without any further counting we know that {Bread, Eggs, Salsa}, {Milk, Eggs, Salsa}, {Eggs, Chips, Salsa} and every larger set that contains both Eggs and Salsa are not frequent either.</p>
+  <div class="speaker">The one-line proof is worth saying aloud: a basket with chips and salsa is a basket with chips. Support can only go down as sets grow.</div>
+</section>
+
+<section class="unit" data-id="c05-s05-algo" data-title="The level-wise algorithm">
+  <h3 class="sub">The Apriori algorithm, level by level</h3>
+  <ol>
+    <li class="f"><b>Level 1.</b> Count every single item. Keep the frequent ones.</li>
+    <li class="f"><b>Join.</b> Combine frequent \(k\)-itemsets into <dfn>candidate</dfn>s with \(k + 1\) items.</li>
+    <li class="f"><b>Prune.</b> Drop a candidate if any of its \(k\)-item subsets is not frequent.</li>
+    <li class="f"><b>Count</b> the remaining candidates in one pass over the data. Keep the frequent ones. Repeat from step 2 until no candidates are left.</li>
+    <li class="f"><b>Rules.</b> Split each frequent itemset into \(A \rightarrow B\) in every possible way. Keep the rules with enough confidence.</li>
+  </ol>
+  <p class="notes-only"><b>Worked run</b> on the ten baskets with \(\class{sym-smin}{s_{\min}} = 0.3\), so an itemset needs at least 3 baskets.</p>
+  <ul class="notes-only">
+    <li><b>Level 1.</b> Counts: Bread 8, Milk 7, Chips 5, Eggs 4, Salsa 4. All five are frequent.</li>
+    <li><b>Level 2.</b> All ten pairs are candidates, because every single item is frequent. Counts: {Bread, Milk} 6, {Bread, Eggs} 4, {Chips, Salsa} 4, {Bread, Chips} 3 and {Milk, Chips} 3 are frequent. {Milk, Eggs}, {Bread, Salsa} and {Milk, Salsa} occur twice, {Eggs, Chips} and {Eggs, Salsa} once: not frequent.</li>
+    <li><b>Level 3.</b> A triple is a candidate only if all three of its pairs are frequent. Of the ten triples only {Bread, Milk, Chips} qualifies. It occurs in baskets 4 and 5, which is 2 baskets: not frequent. No candidates remain and the search stops.</li>
+  </ul>
+  <p class="notes-only">The algorithm counted \(5 + 10 + 1 = 16\) itemsets instead of all 31, and found 10 frequent ones. With five items the saving is modest. With thousands of items it is the difference between minutes and never, because almost all large itemsets are pruned as soon as one small subset turns out to be rare.</p>
+  <p class="notes-only"><b>Generating rules</b> needs no more passes over the data. Take the frequent itemset {Bread, Milk} with support 0.6. It gives two rules: {Milk} → {Bread} with confidence \(0.6 / 0.7 = 0.86\) and {Bread} → {Milk} with confidence \(0.6 / 0.8 = 0.75\). Both divisions use supports that were already counted, because every subset of a frequent itemset is frequent. A frequent itemset with \(k\) items yields \(2^k - 2\) rules to test.</p>
+  <div class="speaker">Walk through the worked run on the board or go straight to the simulation on the next slide, which shows the same run.</div>
+</section>
+
+<section class="unit" data-id="c05-s05-sim" data-title="Simulation: Apriori">
+  <h3 class="sub">Simulation: watch the lattice get pruned</h3>
+  <p class="notes-only">The simulation starts with the ten baskets of this section. Press <b>Next level</b> to replay the worked run. Then lower the minimum support to 0.2 and count how many itemsets are still skipped. Click cells to change the baskets: what does it take to make {Bread, Milk, Chips} frequent?</p>
+  <div class="bench" data-widget="c5apriori" data-title="Simulation · Apriori on ten baskets"></div>
+  <div class="speaker">Press Next level four times to replay the run: 5 counted, 10 counted, 1 counted, stop. Then set minimum support to 0.2: 20 itemsets are counted, 17 are frequent and all four-item sets are pruned. Point at the rules table: the rules at the bottom have lift below 1.</div>
+</section>
+
+<section class="unit" data-id="c05-s05-code" data-title="Apriori in Python">
+  <h3 class="sub">Apriori in Python</h3>
+  <p class="notes-only">The cell below is the whole algorithm in NumPy: a table of True and False, a support function, the level-wise search and the rules. It prints what the simulation shows. Change <code>min_support</code> to 0.2 and run it again.</p>
+  <div class="cell" data-cell="c05-s05-apriori"><script type="text/x-python">
+import numpy as np
+from itertools import combinations
+
+items = ["Bread", "Milk", "Eggs", "Chips", "Salsa"]
+baskets = [{"Bread", "Milk"}, {"Bread", "Eggs", "Chips", "Salsa"}, {"Milk", "Chips", "Salsa"},
+           {"Bread", "Milk", "Chips", "Salsa"}, {"Bread", "Milk", "Chips"}, {"Bread", "Milk", "Eggs"},
+           {"Bread", "Milk"}, {"Chips", "Salsa"}, {"Bread", "Milk", "Eggs"}, {"Bread", "Eggs"}]
+T = np.array([[it in b for it in items] for b in baskets])   # 10 x 5 table of True / False
+
+def support(itemset):
+    cols = [items.index(i) for i in itemset]
+    return T[:, cols].all(axis=1).mean()        # fraction of rows with True in all these columns
+
+def apriori(min_support):
+    frequent, counted = {}, 0
+    level = [(i,) for i in items]               # level 1: every single item
+    while level:
+        counted += len(level)
+        keep = [s for s in level if support(s) >= min_support - 1e-9]
+        frequent.update({s: support(s) for s in keep})
+        k = len(level[0]) + 1                   # join, then prune with the Apriori principle
+        joined = {tuple(i for i in items if i in a or i in b) for a in keep for b in keep}
+        level = sorted(c for c in joined if len(c) == k
+                       and all(sub in frequent for sub in combinations(c, k - 1)))
+    return frequent, counted
+
+min_support, min_confidence = 0.3, 0.6
+frequent, counted = apriori(min_support)
+print(f"{len(frequent)} frequent itemsets; support counted for {counted} of {2 ** len(items) - 1}")
+print(f"{'rule':28s} supp  conf  lift")
+for s, supp in frequent.items():
+    for r in range(1, len(s)):
+        for A in combinations(s, r):
+            B = tuple(i for i in s if i not in A)
+            conf = supp / frequent[A]
+            if conf >= min_confidence:
+                print(f"{', '.join(A) + ' -> ' + ', '.join(B):28s} {supp:.2f}  {conf:.2f}  {conf / frequent[B]:.2f}")
+</script></div>
+  <p class="notes-only"><b>In practice.</b> Apriori is easy to understand and its rules are easy to explain, which is why it is taught first. Its weakness is cost: it passes over the data once per level and can generate a very large number of candidates when the minimum support is low. FP-growth finds the same frequent itemsets from a compact tree with two passes and no candidate generation, and is the usual choice for large data. Libraries offer both. The <code>mlxtend</code> package is not available in the in-browser Python, so the listing below is read-only.</p>
+  <div class="cell notes-only" data-cell="c05-s05-mlxtend" data-static data-note="mlxtend and pandas do not run in the browser. Copy this into Colab or your own Python after pip install mlxtend."><script type="text/x-python">
+import pandas as pd
+from mlxtend.preprocessing import TransactionEncoder
+from mlxtend.frequent_patterns import apriori, fpgrowth, association_rules
+
+baskets = [["Bread", "Milk"], ["Bread", "Eggs", "Chips", "Salsa"], ["Milk", "Chips", "Salsa"],
+           ["Bread", "Milk", "Chips", "Salsa"], ["Bread", "Milk", "Chips"], ["Bread", "Milk", "Eggs"],
+           ["Bread", "Milk"], ["Chips", "Salsa"], ["Bread", "Milk", "Eggs"], ["Bread", "Eggs"]]
+
+enc = TransactionEncoder()
+onehot = pd.DataFrame(enc.fit(baskets).transform(baskets), columns=enc.columns_)
+
+frequent = apriori(onehot, min_support=0.3, use_colnames=True)     # or fpgrowth(...), same result
+rules = association_rules(frequent, metric="confidence", min_threshold=0.6)
+# some mlxtend versions also need: association_rules(frequent, num_itemsets=len(onehot), ...)
+print(rules[["antecedents", "consequents", "support", "confidence", "lift"]])
+</script></div>
+  <div class="speaker">Run the cell, then change min_support to 0.2 and run again: 17 frequent itemsets, 20 counted. The numbers match the simulation.</div>
+</section>
+
+<section class="unit" data-id="c05-s05-ex" data-title="Exercise: rule metrics">
+  <h3 class="sub">Exercise: support, confidence and lift</h3>
+  <div class="exercise" data-ex="c05-s05-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>rule_metrics(baskets, A, B)</code>. <code>baskets</code> is a list of Python sets, and <code>A</code> and <code>B</code> are sets with no item in common. Return the tuple <code>(support, confidence, lift)</code> of the rule \(A \rightarrow B\). The helper <code>supp</code> is already written.</p></div>
+    <script type="text/x-python" class="starter">
+baskets = [{"Bread", "Milk"}, {"Bread", "Eggs", "Chips", "Salsa"}, {"Milk", "Chips", "Salsa"},
+           {"Bread", "Milk", "Chips", "Salsa"}, {"Bread", "Milk", "Chips"}, {"Bread", "Milk", "Eggs"},
+           {"Bread", "Milk"}, {"Chips", "Salsa"}, {"Bread", "Milk", "Eggs"}, {"Bread", "Eggs"}]
+
+def supp(baskets, itemset):
+    """Fraction of baskets that contain every item of itemset."""
+    return sum(itemset <= b for b in baskets) / len(baskets)
+
+def rule_metrics(baskets, A, B):
+    """Return (support, confidence, lift) of the rule A -> B."""
+    # TODO: replace the three zeros
+    support = 0.0
+    confidence = 0.0
+    lift = 0.0
+    return support, confidence, lift
+
+print(rule_metrics(baskets, {"Chips"}, {"Salsa"}))
+</script>
+    <script type="text/x-python" class="tests">
+def _supp(bs, s):
+    return sum(s <= b for b in bs) / len(bs)
+def _ref(bs, A, B):
+    s = _supp(bs, A | B); c = s / _supp(bs, A)
+    return s, c, c / _supp(bs, B)
+def _close(u, v):
+    return all(abs(a - b) < 1e-9 for a, b in zip(u, v))
+_r = rule_metrics(baskets, {"Chips"}, {"Salsa"})
+check("returns three numbers", len(_r) == 3, "return the tuple (support, confidence, lift)")
+check("support of Chips -> Salsa is 0.4", abs(_r[0] - 0.4) < 1e-9, "the support of a rule is the support of the union A | B")
+check("confidence of Chips -> Salsa is 0.8", abs(_r[1] - 0.8) < 1e-9, "divide supp(A | B) by supp(A), the left-hand side, not by supp(B)")
+check("lift of Chips -> Salsa is 2", abs(_r[2] - 2.0) < 1e-9, "lift is confidence divided by supp(B)")
+check("Salsa -> Chips has confidence 1", abs(rule_metrics(baskets, {"Salsa"}, {"Chips"})[1] - 1.0) < 1e-9, "confidence depends on the direction: divide by the support of the left-hand side")
+check("a rule with lift below 1", _close(rule_metrics(baskets, {"Chips"}, {"Bread"}), _ref(baskets, {"Chips"}, {"Bread"})), "Chips -> Bread should give (0.3, 0.6, 0.75)")
+check("two items on the left", _close(rule_metrics(baskets, {"Bread", "Milk"}, {"Eggs"}), _ref(baskets, {"Bread", "Milk"}, {"Eggs"})), "A can hold several items: use the set union A | B")
+_other = [{"x", "y"}, {"x"}, {"y", "z"}, {"x", "y", "z"}, {"z"}, {"x", "y"}]
+check("works on other baskets", _close(rule_metrics(_other, {"x"}, {"y"}), _ref(_other, {"x"}, {"y"})), "use the baskets argument, not the global list")
+</script>
+    <script type="text/x-python" class="solution">
+def rule_metrics(baskets, A, B):
+    support = supp(baskets, A | B)
+    confidence = support / supp(baskets, A)
+    lift = confidence / supp(baskets, B)
+    return support, confidence, lift
+</script>
+  </div>
+  <div class="speaker">Five minutes. The most common mistake is dividing by the support of the wrong side.</div>
+</section>
+
+<section class="unit" data-id="c05-s05-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c05-s05-q1" data-answer="1">
+    <p class="pq">A rule \(A \rightarrow B\) has confidence 0.90. Item \(B\) is in 95% of all baskets. What does the rule tell you?</p>
+    <ul>
+      <li>It is a strong rule: 90% is high</li>
+      <li>Lift is about 0.95: baskets with \(A\) contain \(B\) slightly less often than average</li>
+      <li>Lift is about 1.06: \(A\) makes \(B\) a little more likely</li>
+      <li>Nothing can be said without the support of \(A\)</li>
+    </ul>
+  </div>
+  <div class="speaker">Lift = 0.90 / 0.95 = 0.947. The support of A is not needed for the lift once the confidence is known.</div>
+</section>
+
+<section class="unit" data-id="c05-s05-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Support says how common an itemset is, confidence how often the rule holds, lift how much better it is than no rule.</li>
+    <li class="f">Support can only shrink when a set grows. Apriori uses this to prune every superset of a rare itemset.</li>
+    <li class="f">The search goes level by level: join, prune, count. Rules are then built from the frequent itemsets.</li>
+    <li class="f">Read confidence together with lift, and remember that a rule shows co-occurrence, not cause.</li>
+    <li class="f"><b>Next section:</b> principal component analysis, which looks for structure among numeric columns.</li>
+  </ul>
+  <div class="speaker">Link forward: association rules work on yes/no columns. PCA does a related job for numeric columns that move together.</div>
+</section>
