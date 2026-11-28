@@ -28,6 +28,9 @@ site/                     the website (deploy this folder as-is)
 design-concepts/          the four early design options (reference only)
 ```
 
+## Course facts (from the Spring 2027 syllabus, kept privately in `syllabus/`, git-ignored)
+Title: *From Machine Learning to Modern AI: Fundamentals, Tools, and Applications* · Spring 2027 · Mon/Wed 10:20–11:35 AM · AIEN M113 · first class Jan 20, 2027 · 16 weeks; exams after Weeks 4, 11, 14; project proposal Week 8; final project Weeks 15–16. Lectures are numbered **by week** (`n` in `LECTURES` = week; `#lecture-3` = Week 3). The 16-week schedule lives in `LECTURES` in `site/js/app.js`. Never publish the instructor's email, phone or office, or the syllabus PDF, on the public site.
+
 ## Adding a lecture
 1. Copy `site/lectures/_template.html` → `site/lectures/lN.html`.
 2. Add one entry to `LECTURES` at the top of `site/js/app.js` (`file`, `desc`; move `current: true` to the week's lecture).
@@ -43,7 +46,7 @@ design-concepts/          the four early design options (reference only)
 
 ## Checks before calling something done
 - `node --check site/js/*.js`
-- Preview: start the `course-site` config in `.claude/launch.json` (plain static server on port 8765) and open `/index.html#lecture-N` and `#lecture-N-slides`.
+- Preview: `python3 -m http.server 8766 --directory site` (run in the background) and open `http://localhost:8766/#lecture-N` and `#lecture-N-slides`. After edits, force-refresh: the browser caches the JS and lecture files.
 - In each new lecture: math renders; every widget draws; each exercise **fails on the starter and passes on the solution**; Python cells run; slides fit (no clipped bottoms) at 1280×800; no horizontal scroll at 375px; dark mode readable.
 - No duplicate element ids (a past bug: a duplicate `id` silently broke a slider).
 
