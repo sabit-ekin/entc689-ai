@@ -1,0 +1,338 @@
+<!-- Section 4.8 · Support vector machines (Chapter 4, Supervised machine learning) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "w": "w: the weight vector. It is perpendicular to the decision boundary.",
+    "b": "b: the bias (intercept). It shifts the boundary without turning it.",
+    "f": "f(x) = w·x + b: the decision score. Its sign is the predicted class; its size grows with the distance from the boundary.",
+    "xi": "ξ_i (xi): the slack of point i. How far it falls short of the margin: 0 if it is on the correct side of the margin.",
+    "C": "C: the penalty for margin violations. Large C tolerates few violations; small C prefers a wide margin.",
+    "alpha": "α_i: the weight of training point i in the solution. It is zero for every point that is not a support vector.",
+    "gamma": "γ (gamma): the width parameter of the RBF kernel. Large γ means narrow bumps and a wiggly boundary.",
+    "k": "k(x, z): a kernel. It returns the dot product of x and z after both have been mapped to a new feature space.",
+    "phi": "φ (phi): the feature map that a kernel stands for. It is never computed explicitly."
+  },
+  "glossary": {
+    "support vector machine": "A classifier that chooses the boundary with the widest margin between the classes, possibly in a feature space defined by a kernel.",
+    "margin": "The band around the decision boundary that contains no training points (hard margin) or few of them (soft margin). Its width is 2/‖w‖.",
+    "support vector": "A training point that lies on the edge of the margin or violates it. Only these points determine the boundary.",
+    "hard margin": "The version of the SVM that allows no training point inside the margin. It exists only for linearly separable data.",
+    "soft margin": "The version of the SVM that allows margin violations and charges a penalty C for each unit of violation.",
+    "slack variable": "A non-negative number that measures how far one training point violates the margin.",
+    "hinge loss": "The loss max(0, 1 − y f(x)). It is zero for points beyond the margin and grows linearly for the others.",
+    "kernel": "A function k(x, z) that equals a dot product of x and z in some feature space, computed without constructing that space.",
+    "kernel trick": "Replacing every dot product in an algorithm by a kernel, which makes a linear method nonlinear in the original features.",
+    "polynomial kernel": "The kernel (x·z + 1)^d. It corresponds to all products of up to d of the original features.",
+    "RBF kernel": "The Gaussian kernel exp(−γ‖x − z‖²). It measures similarity by distance: 1 for identical points, near 0 for distant ones."
+  },
+  "references": [
+    { "text": "C. Cortes, V. Vapnik, Support-vector networks, Machine Learning 20(3), 273-297, 1995." },
+    { "text": "B. Boser, I. Guyon, V. Vapnik, A training algorithm for optimal margin classifiers, Proceedings of the 5th Workshop on Computational Learning Theory (COLT), 1992." },
+    { "text": "J. Platt, Sequential minimal optimization: a fast algorithm for training support vector machines, Microsoft Research Technical Report MSR-TR-98-14, 1998." },
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Chapter 6 (linear two-class classification) and Chapter 12 (kernel methods)." },
+    { "text": "T. Hastie, R. Tibshirani, J. Friedman, The Elements of Statistical Learning, 2nd ed., Springer, 2009. Chapter 12, Support vector machines and flexible discriminants." },
+    { "text": "scikit-learn user guide: Support vector machines.", "url": "https://scikit-learn.org/stable/modules/svm.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c04-s08-head" data-title="Support vector machines">
+  <h2>Support vector machines</h2>
+  <p>When two classes can be separated by a line, infinitely many lines do the job. The support vector machine picks the one that stays as far as possible from both classes, and a neat device called a kernel lets the same idea draw curved boundaries.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul><li>state the maximum-margin problem and identify the support vectors,</li><li>explain the soft margin, the role of \(C\) and the hinge loss,</li><li>explain the kernel trick with an example and the role of \(\gamma\) in the RBF kernel,</li><li>decide when an SVM is a sensible choice.</li></ul>
+  </div>
+  <div class="speaker">Recall logistic regression from 4.3: it also draws a line. Today's question is which line, and why.</div>
+</section>
+
+<section class="unit" data-id="c04-s08-idea" data-title="Which line is best?">
+  <h3 class="sub">Which line is best?</h3>
+  <p class="f">All three lines below classify every training point correctly. Which one would you trust with a new point?</p>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 240" role="img" aria-label="Two groups of points separated by three different lines. One line has the widest empty band around it; the points touching the band are circled.">
+      <g class="f"><polygon points="220,20 320,20 420,220 320,220" style="fill:var(--ink-2);opacity:.13"/>
+        <line x1="220" y1="20" x2="320" y2="220" style="stroke:var(--ink-blue);stroke-width:1.6;stroke-dasharray:6 5"/><line x1="320" y1="20" x2="420" y2="220" style="stroke:var(--maroon-ink);stroke-width:1.6;stroke-dasharray:6 5"/></g>
+      <line x1="310" y1="20" x2="310" y2="220" style="stroke:var(--ink-2);stroke-width:1.5;stroke-dasharray:3 4"/>
+      <line x1="230" y1="20" x2="400" y2="220" style="stroke:var(--ink-2);stroke-width:1.5;stroke-dasharray:3 4"/>
+      <line class="curve" x1="270" y1="20" x2="370" y2="220"/>
+      <g style="fill:var(--ink-blue)"><circle cx="120" cy="60" r="6"/><circle cx="180" cy="120" r="6"/><circle cx="140" cy="180" r="6"/><circle cx="210" cy="200" r="6"/><circle cx="90" cy="120" r="6"/><circle cx="200" cy="50" r="6"/><circle cx="250" cy="80" r="6"/><circle cx="295" cy="170" r="6"/></g>
+      <g style="fill:var(--maroon-ink)"><circle cx="460" cy="60" r="6"/><circle cx="520" cy="130" r="6"/><circle cx="440" cy="180" r="6"/><circle cx="540" cy="200" r="6"/><circle cx="410" cy="40" r="6"/><circle cx="370" cy="120" r="6"/></g>
+      <g class="f" style="fill:none;stroke:var(--ink);stroke-width:2"><circle cx="250" cy="80" r="11"/><circle cx="295" cy="170" r="11"/><circle cx="370" cy="120" r="11"/>
+        <text x="352" y="234" style="stroke:none">widest margin</text><text x="446" y="98" style="stroke:none">support vectors (circled)</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> Three separating lines. The solid one keeps the largest distance to the nearest point of either class; the gray band is its margin.</figcaption>
+  </figure>
+  <p class="f">The <dfn>support vector machine</dfn> (SVM) chooses the line with the widest empty band around it. The band is the <dfn>margin</dfn>.</p>
+  <p class="notes-only">The two dotted lines pass very close to some training points. A new point that lands just beside one of those would be misclassified. The solid line leaves room on both sides, so small disturbances of the data do not change its answers. That is the whole argument for a wide margin: it is a boundary that is robust to noise in the inputs. The training points that touch the band are the <dfn>support vector</dfn>s. They hold the boundary in place, and the other points could be removed without changing it.</p>
+  <div class="speaker">Ask the class to vote for one of the three lines before revealing the band. Then ask: which points could I delete without moving the solid line?</div>
+</section>
+
+<section class="unit" data-id="c04-s08-problem" data-title="The maximum-margin problem">
+  <h3 class="sub">The maximum-margin problem</h3>
+  <p class="f">Labels are \(y_i = \pm 1\) and the score is \(\class{sym-f}{f}(x) = \class{sym-w}{w}\cdot x + \class{sym-b}{b}\). The distance of a point from the boundary \(f(x) = 0\) is \(|f(x)| / \lVert w\rVert\).</p>
+  <p class="f">Scale \(w\) and \(b\) so that the closest points have \(|f(x)| = 1\). Then the band between \(f = -1\) and \(f = +1\) has width \(2/\lVert w\rVert\).</p>
+  <div class="box def f"><b>Definition · Hard-margin SVM</b>
+    <div class="eq">$$ \min_{w,\,b}\ \tfrac12 \lVert w\rVert^2 \quad\text{subject to}\quad y_i\,(w\cdot x_i + b) \ge 1 \ \text{ for every } i . $$</div>
+  </div>
+  <p class="f">Widest margin means smallest \(\lVert w\rVert\). Points with \(y_i f(x_i) = 1\) exactly are the support vectors.</p>
+  <aside class="aside"><b>One answer.</b> The objective is a bowl and the constraints are linear, so there is a single global minimum. No local minima, no dependence on the starting point.</aside>
+  <p class="notes-only">A numerical example of the distance formula: with \(w = (3, 4)\) and \(b = -10\), the point \((4, 2)\) has \(f = 12 + 8 - 10 = 10\) and \(\lVert w\rVert = 5\), so it lies 2 units from the boundary.</p>
+  <p class="notes-only">The smallest possible example of the whole problem has one point per class: \(x_+ = (2, 2)\) with \(y = +1\) and \(x_- = (0, 0)\) with \(y = -1\). The solution is \(w = (0.5, 0.5)\), \(b = -1\). Check: \(f(x_+) = 1\) and \(f(x_-) = -1\), so both constraints hold with equality and both points are support vectors. The margin width is \(2/\lVert w\rVert = 2.83\), which is exactly the distance between the two points: the boundary is their perpendicular bisector.</p>
+  <p class="notes-only">This is a <dfn>hard margin</dfn>: no training point may enter the band. The problem is a quadratic program. It is not solved by plain gradient descent but by specialized methods; the best known is sequential minimal optimization (SMO), which repeatedly adjusts two points' weights at a time, and it is what the simulations in this section run in your browser.</p>
+  <div class="speaker">Draw w perpendicular to the line. Emphasize the scaling trick: we fix the closest score to 1, so "wide margin" becomes "short w".</div>
+</section>
+
+<section class="unit" data-id="c04-s08-soft" data-title="Soft margin and C">
+  <h3 class="sub">Real data overlap: the soft margin</h3>
+  <p class="f">If the classes overlap, no line satisfies every constraint. Give each point a <dfn>slack variable</dfn> \(\class{sym-xi}{\xi_i} \ge 0\) that measures its violation, and charge for it:</p>
+  <div class="box def f"><b>Definition · Soft-margin SVM</b>
+    <div class="eq">$$ \min_{w,\,b,\,\xi}\ \tfrac12 \lVert w\rVert^2 + \class{sym-C}{C}\sum_i \xi_i \quad\text{subject to}\quad y_i\,(w\cdot x_i + b) \ge 1 - \xi_i ,\ \ \xi_i \ge 0 . $$</div>
+  </div>
+  <ul>
+    <li class="f"><b>Large \(C\):</b> violations are expensive. Narrow margin, few support vectors, close to the hard margin.</li>
+    <li class="f"><b>Small \(C\):</b> violations are cheap. Wide margin, many support vectors, a smoother and more biased boundary.</li>
+  </ul>
+  <p class="notes-only">A point with \(\xi_i = 0\) is outside the band on its own side. With \(0 &lt; \xi_i \le 1\) it is inside the band but still correctly classified, and with \(\xi_i &gt; 1\) it is on the wrong side. In the <dfn>soft margin</dfn> problem every point with \(\xi_i &gt; 0\) is a support vector too, along with the points exactly on the edge. \(C\) is a hyperparameter: it trades training errors against margin width, and it is chosen on validation data, usually on a logarithmic grid such as 0.01, 0.1, 1, 10, 100.</p>
+  <div class="speaker">C plays the role that 1/λ plays in regularized regression: large C means weak regularization.</div>
+</section>
+
+<section class="unit" data-id="c04-s08-hinge" data-title="The hinge loss view">
+  <h3 class="sub">The same problem as a loss: the hinge</h3>
+  <p class="f">At the optimum each slack equals \(\xi_i = \max(0,\ 1 - y_i f(x_i))\). Substituting gives a loss function with no constraints:</p>
+  <div class="eq f">$$ \min_{w,\,b}\ \tfrac12 \lVert w\rVert^2 + C\sum_i \max\bigl(0,\ 1 - y_i f(x_i)\bigr). $$</div>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 232" role="img" aria-label="Three losses plotted against the margin y times f: the zero-one loss is a step, the logistic loss is a smooth decreasing curve, and the hinge loss is a straight line down to zero at 1 and flat afterwards.">
+      <line class="axis" x1="60" y1="200" x2="610" y2="200"/><line class="axis" x1="276" y1="200" x2="276" y2="12"/>
+      <text x="168" y="218" text-anchor="middle">−1</text><text x="276" y="218" text-anchor="middle">0</text><text x="384" y="218" text-anchor="middle">1</text><text x="492" y="218" text-anchor="middle">2</text><text x="606" y="218" text-anchor="end">y·f(x)</text>
+      <text x="268" y="144" text-anchor="end">1</text><text x="268" y="84" text-anchor="end">2</text><text x="284" y="22">loss</text>
+      <polyline points="60,140 276,140 276,200 600,200" style="fill:none;stroke:var(--ink-2);stroke-width:1.8;stroke-dasharray:4 4"/>
+      <g class="f"><polyline points="60,72.4 114,97.9 168,121.2 222,141.6 276,158.4 330,171.6 384,181.2 438,187.9 492,192.4 546,195.3 600,197.1" style="fill:none;stroke:var(--ink-blue);stroke-width:2.4"/><text x="420" y="166" style="fill:var(--ink-blue)">logistic loss (4.3)</text></g>
+      <g class="f"><polyline points="60,20 384,200 600,200" style="fill:none;stroke:var(--maroon-ink);stroke-width:3"/><text x="150" y="44" style="fill:var(--maroon-ink)">hinge loss</text>
+        <circle cx="384" cy="200" r="5" style="fill:var(--maroon-ink)"/></g>
+      <text x="64" y="134">0/1 loss</text>
+    </svg>
+    <figcaption><b>Figure.</b> Loss as a function of \(y\,f(x)\): positive means correctly classified, and 1 is the edge of the margin. The hinge loss is exactly zero beyond the margin; the logistic loss never is.</figcaption>
+  </figure>
+  <p class="notes-only">The <dfn>hinge loss</dfn> is zero for every point beyond the margin and grows in a straight line for the others: \(y f = 2.5\) costs 0, \(y f = 0.4\) costs 0.6 (correct, but inside the band), and \(y f = -1\) costs 2. Compare the logistic loss of 4.3, which is never exactly zero (0.079 at \(y f = 2.5\)): logistic regression keeps pushing every point further from the boundary, while the SVM stops caring about a point once it is safely outside the margin. That flat part is why most training points end up with zero weight in the solution, and it is the loss-function explanation of support vectors.</p>
+  <p class="notes-only">Seen this way an SVM is a linear model with a squared-norm penalty, like ridge-regularized logistic regression, but with a different loss. The hinge has a corner at 1, so plain gradient descent is replaced by subgradient steps or by the dual solvers mentioned above. The first Python cell below trains a linear SVM with exactly this formula.</p>
+  <div class="speaker">Reveal the logistic curve first, then the hinge. The corner at 1 is the margin; the flat part is why only a few points matter.</div>
+</section>
+
+<section class="unit" data-id="c04-s08-sim1" data-title="Simulation: margin and support vectors">
+  <h3 class="sub">Simulation: margin and support vectors</h3>
+  <div data-widget="predict" data-answer="2" data-why="Only the ringed points (the support vectors) enter the solution. A point outside the margin has zero hinge loss and zero weight, before and after the move.">
+    <p class="pq">You drag a point that is far from the boundary a little further away. The boundary…</p>
+    <ul><li>follows the point</li><li>moves away from the point</li><li>does not move at all</li></ul>
+  </div>
+  <div class="bench reveal-target" data-widget="c4svm" data-title="Simulation · Maximum margin and support vectors"></div>
+  <p class="notes-only">The solid line is \(f(x) = 0\), the dashed lines are \(f(x) = \pm 1\), and ringed points are support vectors. Drag a ringed point and the whole boundary swings; drag any other point and nothing happens until it crosses a dashed line. With the separable starting points and \(C = 100\) the margin is 1.67 wide and rests on 2 support vectors. Lower \(C\) to 0.01: the margin widens to 4.70 and 26 of the 30 points become support vectors, because they are now inside the band. Then choose "Overlapping": no setting of \(C\) removes all training errors, and that is fine.</p>
+  <div class="speaker">Drag a far point, then a ringed one. Slide C across its range and read the margin width and the support-vector count aloud.</div>
+</section>
+
+<section class="unit" data-id="c04-s08-lift" data-title="A circle becomes a line">
+  <h3 class="sub">When no line works: add a feature</h3>
+  <p class="f">One class sits inside a ring of the other. No straight line separates them in the plane.</p>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 216" role="img" aria-label="Left: points of one class inside a ring of points of the other class. Right: the same points placed on an axis by their squared distance from the center, where a single threshold separates them.">
+      <g style="fill:var(--ink-blue)"><circle cx="150" cy="20" r="5"/><circle cx="205" cy="38" r="5"/><circle cx="238" cy="86" r="5"/><circle cx="236" cy="140" r="5"/><circle cx="198" cy="184" r="5"/><circle cx="146" cy="198" r="5"/><circle cx="94" cy="180" r="5"/><circle cx="62" cy="136" r="5"/><circle cx="60" cy="82" r="5"/><circle cx="96" cy="36" r="5"/></g>
+      <g style="fill:var(--maroon-ink)"><circle cx="150" cy="96" r="5"/><circle cx="170" cy="116" r="5"/><circle cx="132" cy="124" r="5"/><circle cx="160" cy="132" r="5"/><circle cx="140" cy="102" r="5"/><circle cx="176" cy="98" r="5"/></g>
+      <g class="f"><circle cx="150" cy="110" r="56" style="fill:none;stroke:var(--ink);stroke-width:2.2;stroke-dasharray:7 5"/><text x="150" y="212" text-anchor="middle">x₁² + x₂² = constant</text></g>
+      <g class="f">
+        <path d="M268,110 L322,110" style="stroke:var(--ink-2);stroke-width:2;fill:none"/><path d="M320,103 L334,110 L320,117 z" style="fill:var(--ink-2)"/>
+        <text x="300" y="98" text-anchor="middle">z = x₁² + x₂²</text>
+        <line class="axis" x1="360" y1="130" x2="628" y2="130"/><text x="626" y="152" text-anchor="end">z</text><text x="364" y="152">0</text>
+        <g style="fill:var(--maroon-ink)"><circle cx="366" cy="130" r="5"/><circle cx="374" cy="130" r="5"/><circle cx="380" cy="130" r="5"/><circle cx="371" cy="130" r="5"/><circle cx="363" cy="130" r="5"/><circle cx="377" cy="130" r="5"/></g>
+        <g style="fill:var(--ink-blue)"><circle cx="560" cy="130" r="5"/><circle cx="574" cy="130" r="5"/><circle cx="548" cy="130" r="5"/><circle cx="566" cy="130" r="5"/><circle cx="582" cy="130" r="5"/><circle cx="554" cy="130" r="5"/><circle cx="590" cy="130" r="5"/><circle cx="570" cy="130" r="5"/><circle cx="544" cy="130" r="5"/><circle cx="578" cy="130" r="5"/></g>
+        <line x1="452" y1="96" x2="452" y2="164" style="stroke:var(--ink);stroke-width:2.2"/><text x="452" y="88" text-anchor="middle">one threshold</text>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> The squared distance from the center, \(z = x_1^2 + x_2^2\), is small for the inner class and large for the ring. In terms of \(z\) the two classes are separated by a single threshold.</figcaption>
+  </figure>
+  <p class="f">A boundary that is <em>linear in the new feature</em> is a circle in the original plane.</p>
+  <p class="notes-only">This is the general recipe for nonlinear classification with a linear method: map each point \(x\) to a longer vector of features \(\class{sym-phi}{\varphi}(x)\) and separate linearly there. The difficulty is choosing the features. For a ring the right one is obvious. For real data it is not, and listing all products of the original features quickly becomes enormous: with 100 features there are 5,050 products of two of them and 171,700 products of three.</p>
+  <div class="speaker">Ask what feature would make the ring separable before you reveal the arrow. Someone always says "the radius".</div>
+</section>
+
+<section class="unit" data-id="c04-s08-kernels" data-title="The kernel trick">
+  <h3 class="sub">The kernel trick</h3>
+  <p class="f">The SVM solution uses the training points only through dot products \(x_i \cdot x_j\). Replace each dot product by a <dfn>kernel</dfn> \(\class{sym-k}{k}(x_i, x_j) = \varphi(x_i)\cdot\varphi(x_j)\) and you have trained in the feature space without ever building it.</p>
+  <div class="eq f">$$ f(x) = \sum_{i \,\in\, \text{support vectors}} \class{sym-alpha}{\alpha_i}\, y_i\, k(x_i, x) + b $$</div>
+  <ul>
+    <li class="f"><b>Polynomial:</b> \(k(x,z) = (x\cdot z + 1)^d\). All products of up to \(d\) features.</li>
+    <li class="f"><b>RBF (Gaussian):</b> \(k(x,z) = \exp(-\class{sym-gamma}{\gamma}\lVert x - z\rVert^2)\). Similarity by distance.</li>
+  </ul>
+  <p class="notes-only">A worked check of the <dfn>kernel trick</dfn>. Take \(x = (1, 2)\) and \(z = (3, 1)\), so \(x\cdot z = 5\). The degree-2 <dfn>polynomial kernel</dfn> gives \((5 + 1)^2 = 36\) with one dot product and one squaring. The feature map it stands for is \(\varphi(x) = (1,\ \sqrt2 x_1,\ \sqrt2 x_2,\ x_1^2,\ \sqrt2 x_1 x_2,\ x_2^2)\), six numbers per point, and \(\varphi(x)\cdot\varphi(z)\) is again 36. The kernel computed a six-dimensional dot product from the two-dimensional inputs. The feature \(x_1^2 + x_2^2\) that solved the ring is a combination of entries of \(\varphi\), so this kernel can draw circles.</p>
+  <p class="notes-only">The <dfn>RBF kernel</dfn> depends only on the distance between the two points. With \(\gamma = 0.5\), the points \(x\) and \(z\) above are \(\lVert x - z\rVert^2 = 5\) apart and \(k = e^{-2.5} = 0.082\); two points with squared distance 0.05 have \(k = 0.975\). In the decision function each support vector therefore contributes a bump centered on itself, positive or negative according to its class, and \(f(x)\) is the sum of the bumps. \(\gamma\) sets their width: a large \(\gamma\) gives narrow bumps and a boundary that can wrap around single points (overfitting); a small \(\gamma\) gives wide bumps and a smooth, nearly straight boundary (underfitting). The feature space behind the RBF kernel has infinitely many dimensions, which is no obstacle because we never go there.</p>
+  <div class="speaker">The key sentence: the algorithm only ever asks "how similar are these two points?", so we are free to change what similar means.</div>
+</section>
+
+<section class="unit" data-id="c04-s08-sim2" data-title="Simulation: the RBF kernel">
+  <h3 class="sub">Simulation: the RBF kernel and γ</h3>
+  <div data-widget="predict" data-answer="2" data-why="At γ = 1 the ring is fitted with 14 support vectors. At γ = 10 the bumps are so narrow that 32 of the 36 points must each carry their own: the model is memorizing.">
+    <p class="pq">The ring data are fitted with an RBF kernel at γ = 1. You raise γ to 10. The number of support vectors…</p>
+    <ul><li>drops to a handful</li><li>stays about the same</li><li>rises to nearly all the points</li></ul>
+  </div>
+  <div class="bench reveal-target" data-widget="c4svm" data-kernel="rbf" data-set="ring" data-title="Simulation · RBF kernel on a ring"></div>
+  <p class="notes-only">Switch to "Linear" first: the best straight line misclassifies 13 of the 36 points. Back on the RBF kernel, lower \(\gamma\) and the boundary relaxes into a smooth loop; raise it and the boundary tightens around individual points. \(C\) and \(\gamma\) interact, so in practice they are tuned together on a grid.</p>
+  <div class="speaker">Sweep γ from 0.1 to 10 and narrate smooth → wiggly. Then drag an inner point outward through the ring.</div>
+</section>
+
+<section class="unit" data-id="c04-s08-practice" data-title="Using SVMs in practice">
+  <h3 class="sub">Using SVMs in practice</h3>
+  <div class="box pit f"><b>Pitfall · Scale the features</b>
+    <p>Margins and RBF similarities are built from distances. A feature measured in large units dominates them, as it did for k-NN in 4.5. Standardize every feature, using the mean and standard deviation of the training set only.</p>
+  </div>
+  <ul>
+    <li class="f"><b>Good fit:</b> small to medium datasets, many features, a reasonably clean separation.</li>
+    <li class="f"><b>Poor fit:</b> very large datasets (kernel training time grows roughly with the square to the cube of the number of points), heavy class overlap, or when you need probabilities.</li>
+    <li class="f"><b>To tune:</b> \(C\), and \(\gamma\) for the RBF kernel, together on a logarithmic grid.</li>
+  </ul>
+  <p class="notes-only">An SVM outputs a score, not a probability. Libraries can convert scores to probabilities with an extra fitting step, but if calibrated probabilities are the goal, logistic regression is the more direct tool. For very large or very high-dimensional sparse data, such as word counts, a <em>linear</em> SVM is fast and remains a strong baseline. For kernels the cost of training and the cost of prediction both grow with the number of support vectors.</p>
+  <div class="speaker">Historical note: before deep learning took over image recognition around 2012, SVMs on hand-designed features were a standard approach in that field.</div>
+</section>
+
+<section class="unit" data-id="c04-s08-code" data-title="In Python">
+  <h3 class="sub">In Python</h3>
+  <p class="notes-only">A linear soft-margin SVM from scratch: minimize \(\tfrac12\lVert w\rVert^2 + C\sum_i \max(0, 1 - y_i f(x_i))\) with subgradient steps. Only the points with \(y_i f(x_i) &lt; 1\) contribute to the gradient.</p>
+  <div class="cell" data-cell="c04-s08-linear"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+from course import two_classes, standardize, plot_points
+
+X, labels = two_classes(120, separation=3.0, seed=1)
+X, _, _ = standardize(X)                    # SVMs need scaled features
+y = 2 * labels - 1                          # labels -1 and +1
+
+C, w, b = 1.0, np.zeros(2), 0.0
+for t in range(1, 2001):
+    eta = 1 / (100 + t)                     # shrinking step size
+    viol = y * (X @ w + b) < 1              # inside the margin, or misclassified
+    grad_w = w - C * (y[viol, None] * X[viol]).sum(axis=0)
+    grad_b = -C * y[viol].sum()
+    w, b = w - eta * grad_w, b - eta * grad_b
+
+m = y * (X @ w + b)                         # y f(x) for every training point
+print(f"w = {w.round(3)}, b = {b:.3f}")
+print(f"margin width 2/|w| = {2 / np.linalg.norm(w):.3f}")
+print(f"points on or inside the margin: {(m < 1 + 1e-6).sum()} of {len(y)}   training errors: {(m < 0).sum()}")
+
+plot_points(X, labels)
+xs = np.linspace(X[:, 0].min(), X[:, 0].max(), 2)
+for level, style in [(0, "k-"), (1, "k--"), (-1, "k--")]:
+    plt.plot(xs, (level - b - w[0] * xs) / w[1], style, linewidth=1.5)
+plt.ylim(X[:, 1].min() - 0.3, X[:, 1].max() + 0.3)
+plt.title("Linear SVM: boundary (solid) and margin (dashed)")
+plt.show()
+</script></div>
+  <p class="notes-only">Kernels are functions that return a matrix of similarities. This cell builds the RBF kernel matrix for five points and shows what \(\gamma\) does to it.</p>
+  <div class="cell notes-only" data-cell="c04-s08-kernel"><script type="text/x-python">
+import numpy as np
+
+def rbf_kernel(X, Z, gamma):
+    """K[i, j] = exp(-gamma * squared distance between X[i] and Z[j])."""
+    d2 = ((X[:, None, :] - Z[None, :, :]) ** 2).sum(axis=2)
+    return np.exp(-gamma * d2)
+
+X = np.array([[0.0, 0.0], [0.2, 0.1], [1.0, 0.0], [1.0, 2.0], [3.0, 1.0]])
+np.set_printoptions(precision=3, suppress=True)
+for gamma in [0.1, 0.5, 5.0]:
+    print(f"gamma = {gamma}")
+    print(rbf_kernel(X, X, gamma), "\n")
+
+x, z = np.array([1.0, 2.0]), np.array([3.0, 1.0])
+phi = lambda v: np.array([1, np.sqrt(2) * v[0], np.sqrt(2) * v[1], v[0] ** 2, np.sqrt(2) * v[0] * v[1], v[1] ** 2])
+print("polynomial kernel (x.z + 1)^2 :", (x @ z + 1) ** 2)
+print("explicit features phi(x).phi(z):", round(float(phi(x) @ phi(z)), 6))
+</script></div>
+  <p class="notes-only">With scikit-learn the whole model is one line. The loop shows the effect of \(\gamma\) on two-moons data. The first run downloads about 75 MB.</p>
+  <div class="cell notes-only" data-cell="c04-s08-sklearn"><script type="text/x-python">
+from sklearn.svm import SVC
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import StandardScaler
+from course import moons, train_test_split
+
+X, y = moons(400, noise=0.25, seed=0)
+Xtr, Xte, ytr, yte = train_test_split(X, y, test=0.5, seed=0)
+
+print("gamma   support vectors   train acc   held-out acc")
+for gamma in [0.01, 0.1, 1, 10, 100]:
+    model = make_pipeline(StandardScaler(), SVC(kernel="rbf", C=1.0, gamma=gamma)).fit(Xtr, ytr)
+    n_sv = model[-1].support_.size
+    print(f"{gamma:6.2f}   {n_sv:8d} of {len(ytr)}   {model.score(Xtr, ytr):9.3f}   {model.score(Xte, yte):12.3f}")
+</script></div>
+  <div class="speaker">In the first cell change C to 0.01 and to 100 and rerun: the dashed lines move apart and together.</div>
+</section>
+
+<section class="unit" data-id="c04-s08-ex" data-title="Exercise: margins and hinge loss">
+  <h3 class="sub">Exercise: distance, hinge loss and the objective</h3>
+  <div class="exercise" data-ex="c04-s08-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete three functions for a linear classifier \(f(x) = w\cdot x + b\) with labels \(y_i = \pm 1\). <code>distance(w, b, X)</code> returns the signed distance \(f(x_i)/\lVert w\rVert\) of every row of <code>X</code> from the boundary. <code>hinge(w, b, X, y)</code> returns the array of hinge losses \(\max(0,\ 1 - y_i f(x_i))\). <code>objective(w, b, X, y, C)</code> returns the soft-margin objective \(\tfrac12\lVert w\rVert^2 + C\sum_i \text{hinge}_i\).</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def distance(w, b, X):
+    """Signed distance of each row of X from the boundary w.x + b = 0."""
+    # TODO
+    return np.zeros(len(X))
+
+def hinge(w, b, X, y):
+    """Hinge loss of each point: max(0, 1 - y * f(x))."""
+    # TODO
+    return np.zeros(len(X))
+
+def objective(w, b, X, y, C):
+    """Soft-margin SVM objective: 0.5 * |w|^2 + C * (sum of hinge losses)."""
+    # TODO
+    return 0.0
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+_w, _b = _np.array([3.0, 4.0]), -10.0
+_d = _np.asarray(distance(_w, _b, _np.array([[4.0, 2.0], [2.0, 1.0], [0.0, 0.0]])), dtype=float)
+check("distance of (4, 2) from 3x + 4y - 10 = 0 is 2", _d.shape == (3,) and abs(_d[0] - 2.0) < 1e-9, "divide f(x) = w.x + b by the length of w, which is 5 here")
+check("a point on the boundary has distance 0, and the sign marks the side", abs(_d[1]) < 1e-9 and abs(_d[2] + 2.0) < 1e-9, "do not take the absolute value: the far side must come out negative")
+_w1, _b1 = _np.array([1.0, 0.0]), 0.0
+_X = _np.array([[2.5, 0.0], [0.4, 3.0], [1.0, -1.0], [-3.0, 0.5]]); _y = _np.array([1, 1, -1, -1])
+_h = _np.asarray(hinge(_w1, _b1, _X, _y), dtype=float)
+check("hinge losses are 0, 0.6, 2, 0", _h.shape == (4,) and _np.allclose(_h, [0, 0.6, 2, 0]), "use y * f(x): 2.5, 0.4, -1 and 3 here, then max(0, 1 - that)")
+check("hinge loss is never negative", _np.all(_np.asarray(hinge(_w1, _b1, _X * 10, _y), dtype=float) >= 0), "clip at zero with np.maximum(0, ...)")
+check("objective = 0.5 * 1 + 2 * 2.6 = 5.7", abs(objective(_w1, _b1, _X, _y, 2.0) - 5.7) < 1e-9, "0.5 * w.w plus C times the SUM (not the mean) of the hinge losses")
+_rng = _np.random.default_rng(0)
+_Xr = _rng.normal(size=(30, 3)); _yr = _np.where(_rng.random(30) < 0.5, -1, 1); _wr = _rng.normal(size=3)
+_ref = 0.5 * _wr @ _wr + 0.3 * _np.maximum(0, 1 - _yr * (_Xr @ _wr + 0.7)).sum()
+check("works in three dimensions", abs(objective(_wr, 0.7, _Xr, _yr, 0.3) - _ref) < 1e-9, "use X @ w so that any number of features works")
+</script>
+    <script type="text/x-python" class="solution">
+def distance(w, b, X):
+    return (X @ w + b) / np.linalg.norm(w)
+
+def hinge(w, b, X, y):
+    return np.maximum(0, 1 - y * (X @ w + b))
+
+def objective(w, b, X, y, C):
+    return 0.5 * w @ w + C * hinge(w, b, X, y).sum()
+</script>
+  </div>
+  <div class="speaker">Short exercise. The second hinge test point (0.4) is the instructive one: correctly classified and still penalized.</div>
+</section>
+
+<section class="unit" data-id="c04-s08-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c04-s08-q1" data-answer="1">
+    <p class="pq">You retrain a linear SVM with a much smaller \(C\). Compared with before you should expect…</p>
+    <ul><li>a narrower margin and fewer support vectors</li><li>a wider margin and more support vectors</li><li>the same boundary, reached in fewer iterations</li><li>zero training errors</li></ul>
+  </div>
+  <div class="speaker">B. Small C makes violations cheap, so the optimizer shrinks ‖w‖ (wider band) and accepts more points inside it. Each of those is a support vector.</div>
+</section>
+
+<section class="unit" data-id="c04-s08-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">An SVM chooses the boundary with the widest margin, \(2/\lVert w\rVert\). Only the support vectors determine it.</li>
+    <li class="f">Soft margin: \(\tfrac12\lVert w\rVert^2 + C\sum_i \max(0, 1 - y_i f(x_i))\). \(C\) trades margin width against violations.</li>
+    <li class="f">The kernel trick swaps dot products for a similarity \(k(x,z)\) and makes the boundary nonlinear. For the RBF kernel, \(\gamma\) sets how local the model is.</li>
+    <li class="f">Scale the features. Tune \(C\) and \(\gamma\) together on validation data.</li>
+    <li class="f"><b>Next section:</b> naive Bayes, a classifier built from probabilities instead of geometry.</li>
+  </ul>
+  <div class="speaker">One-sentence summary: logistic regression asks how probable, the SVM asks how far.</div>
+</section>

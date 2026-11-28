@@ -51,7 +51,7 @@ Start from `site/lectures/_template.html`; `ch04/02-gradient-descent.html` and `
 
 **Figures.** Redraw as inline SVG (`<svg class="fig" viewBox=…>` using `var(--ink)`, `var(--maroon-ink)`, `var(--ink-blue)`, `var(--ink-2)`, `var(--line)`; classes `.axis .curve .tan .step .lbl`) or as a simulation. No `<img>`, no copied pictures, no hard-coded colors that only work in one theme.
 
-**Boxes.** `<div class="box def">`, `box thm`, `box pit` with a leading `<b>Label</b>`.
+**Boxes.** `<div class="box def">`, `box thm`, `box pit` with a leading `<b>Label</b>`. **Tables.** `<div class="tw"><table class="tbl">…</table></div>` (styled in `index.html`; scrolls sideways on phones).
 
 **Python cells.** `<div class="cell" data-cell="cNN-sMM-x"><script type="text/x-python">…</script></div>`
 - Runs in the browser: Python 3.12, **numpy 1.26, matplotlib 3.5, scipy 1.12, scikit-learn 1.4** only. No pandas, seaborn, torch, tensorflow, internet access or file downloads. Use plain matplotlib calls that exist in 3.5.
