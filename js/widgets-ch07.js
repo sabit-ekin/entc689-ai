@@ -268,7 +268,7 @@
      ===================================================================== */
   const G = root.GD;
   const CSS = `
-.c7 .bench-h b { flex: none; }
+.c7 .bench-h b { flex: 0 1 auto; min-width: 0; }
 .c7-hint { flex: 1 1 18em; font: 400 .78em/1.4 var(--ui); color: var(--ink-2); }
 .c7 canvas { outline: 1px solid var(--line); outline-offset: -1px; background: var(--surface); }
 .c7 .metrics b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }

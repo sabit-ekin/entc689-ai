@@ -68,7 +68,7 @@ window.COURSE_PLAN = {
     { n: 5, w: [5, 6], title: 'Unsupervised machine learning',
       topics: 'k-means, hierarchical clustering, DBSCAN, Gaussian mixtures · association rules · PCA, t-SNE, UMAP · anomaly detection',
       desc: 'Finding structure in data without labels: clusters, association rules, low-dimensional views and anomalies.',
-      scripts: ['js/widgets-ch05a.js', 'js/widgets-ch05b.js'],
+      scripts: ['js/widgets-ch05b.js'], // add 'js/widgets-ch05a.js' when sections 5.1-5.4 are written
       sections: [
         { slug: 'kmeans', title: 'k-means clustering' },
         { slug: 'hierarchical', title: 'Hierarchical clustering' },

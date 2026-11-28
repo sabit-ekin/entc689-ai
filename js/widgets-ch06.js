@@ -163,7 +163,7 @@
      ===================================================================== */
   const G = root.GD;
   const CSS = `
-.c6 .bench-h b { flex: none; }
+.c6 .bench-h b { flex: 0 1 auto; min-width: 0; }
 .c6-hint { flex: 1 1 18em; font: 400 .78em/1.4 var(--ui); color: var(--ink-2); }
 .c6 canvas { outline: 1px solid var(--line); outline-offset: -1px; background: var(--surface); }
 .c6 canvas.c6-drag { touch-action: none; }
