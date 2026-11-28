@@ -257,22 +257,34 @@
     }
   }
 
+  // Sidebar open/closed state: clicking the open chapter or section collapses it; clicking again expands it.
+  const navState = { ch: null, chOpen: true, pid: null, tocOpen: true };
   function renderSideNav() {
     const cn = sec ? sec.ch.n : (lecN && +String(lecN).replace('ch', '')) || 0;
+    if (navState.ch !== cn) { navState.ch = cn; navState.chOpen = true; }
+    const pidNow = sec ? sec.pid : null;
+    if (navState.pid !== pidNow) { navState.pid = pidNow; navState.tocOpen = true; }
     $('sideNav').innerHTML = PLAN.parts.map(p => `<div class="m">${esc(p.title)}</div>` + p.chapters.map(k => {
       const c = chByN(k); if (!c) return '';
       const isCur = k === cn;
-      let h = `<a href="#lecture-${k}" class="${isCur ? 'cur' : ''} ${c.readySecs.length ? '' : 'lock'}"><span>${k}</span>${esc(c.title)}</a>`;
-      if (isCur && c.sections) {
+      const chOpen = isCur && navState.chOpen;
+      let h = `<a href="#lecture-${k}" class="${isCur ? 'cur' : ''} ${c.readySecs.length ? '' : 'lock'} ${c.sections ? 'tog' : ''} ${chOpen ? 'open' : ''}" ${c.sections ? `aria-expanded="${chOpen}"` : ''} data-ch="${k}"><span>${k}</span>${esc(c.title)}</a>`;
+      if (chOpen && c.sections) {
         h += '<div class="secs">' + c.sections.map(s => {
-          const on = sec && s.pid === sec.pid;
-          let a = `<a class="sec ${on ? 'on' : ''} ${s.ready ? '' : 'lock'}" ${s.ready ? `href="${secHash(s, slides)}"` : ''} ${on ? 'aria-current="page"' : ''}><span class="tn">${s.pid}</span>${esc(s.title)}${Progress.has('read', s.pid) ? ' ✓' : ''}</a>`;
-          if (on && units.length) a += '<div class="toc" id="toc">' + units.filter(u => u.dataset.level === '2').map(u => `<a href="#" class="lv2" data-u="${esc(u.dataset.id)}"><span class="tn">${esc(u.dataset.no)}</span>${esc(u.dataset.title)}</a>`).join('') + '</div>';
+          const on = sec && s.pid === sec.pid, tocOpen = on && navState.tocOpen;
+          let a = `<a class="sec ${on ? 'on' : ''} ${s.ready ? '' : 'lock'} ${s.ready ? 'tog' : ''} ${tocOpen ? 'open' : ''}" ${on ? `aria-expanded="${tocOpen}" data-cursec="1"` : ''} ${s.ready ? `href="${secHash(s, slides)}"` : ''} ${on ? 'aria-current="page"' : ''}><span class="tn">${s.pid}</span>${esc(s.title)}${Progress.has('read', s.pid) ? ' ✓' : ''}</a>`;
+          if (tocOpen && units.length) a += '<div class="toc" id="toc">' + units.filter(u => u.dataset.level === '2').map(u => `<a href="#" class="lv2" data-u="${esc(u.dataset.id)}"><span class="tn">${esc(u.dataset.no)}</span>${esc(u.dataset.title)}</a>`).join('') + '</div>';
           return a;
         }).join('') + '</div>';
       }
       return h;
     }).join('')).join('');
+    $('sideNav').querySelectorAll('a[data-ch]').forEach(a => a.addEventListener('click', e => {
+      if (+a.dataset.ch !== cn || !a.classList.contains('tog')) return;     // another chapter: navigate as usual
+      e.preventDefault(); navState.chOpen = !navState.chOpen; renderSideNav();
+    }));
+    const cs = $('sideNav').querySelector('a[data-cursec]');
+    if (cs) cs.addEventListener('click', e => { e.preventDefault(); navState.tocOpen = !navState.tocOpen; renderSideNav(); });
     $('sideNav').querySelectorAll('.toc a').forEach(a => a.addEventListener('click', e => {
       e.preventDefault();
       const i = units.findIndex(u => u.dataset.id === a.dataset.u);
