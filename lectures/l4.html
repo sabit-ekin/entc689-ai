@@ -20,19 +20,26 @@
 }
 </script>
 
-<section class="unit title-unit" data-id="l4-title" data-title="Gradient descent">
-  <div class="kick">Week 3 · Supervised machine learning I</div>
-  <h1>Gradient descent</h1>
-  <p class="dek">How a model learns by repeatedly asking which way is downhill, and why the size of each step decides everything.</p>
+<section class="unit title-unit" data-id="l4-title" data-title="Supervised machine learning">
+  <div class="kick">Chapter 4 · Supervised machine learning · Weeks 3–4</div>
+  <h1>Supervised machine learning</h1>
+  <p class="dek">Learning a mapping from inputs to labeled outputs, starting with the engine behind nearly every model: gradient descent.</p>
   <div class="goals f"><b>After this lecture you can</b>
     <ul><li>write the update rule and compute the gradients of a squared-error loss,</li><li>predict when a learning rate converges or diverges,</li><li>explain what momentum adds, and implement it in Python.</li></ul>
   </div>
   <div class="speaker">Welcome. Today: how models actually learn. Ask who has walked downhill in fog: that is the whole algorithm.</div>
-  <div class="slidefoot"><span>ENTC 689</span><span>Week 3</span></div>
+  <div class="slidefoot"><span>ENTC 689</span><span>Chapter 4</span></div>
 </section>
 
+<section class="unit section-head" data-id="l4-sec-gd" data-title="Linear regression and gradient descent">
+  <h2><span class="no"></span>Linear regression and gradient descent</h2>
+  <p>How a model learns from data: define a loss, then walk downhill on it. Later sections of this chapter cover logistic regression, k-NN, decision trees, random forests, SVM and naive Bayes.</p>
+  <div class="speaker">Section opener: this section is the engine behind almost every model in the course.</div>
+</section>
+
+
 <section class="unit" data-id="l4-loss" data-title="Learning = minimizing a loss">
-  <h2><span class="no">3.1</span>Learning = minimizing a loss</h2>
+  <h3 class="sub"><span class="no"></span>Learning = minimizing a loss</h3>
   <p class="f">We fit a line \(\hat y = w x + b\) to forty noisy points. A choice of parameters \(\class{sym-theta}{\theta} = (w,b)\) is good when its predictions are close to the data, as measured by a <dfn>loss function</dfn>:</p>
   <div class="eq f">$$ \class{sym-L}{L}(w,b) \;=\; \frac{1}{n}\sum_{i=1}^{n}\bigl(w x_i + b - y_i\bigr)^2 $$</div>
   <aside class="aside"><b>Why squared?</b> It is smooth, punishes large errors more than small ones, and for a linear model gives a bowl with one minimum.</aside>
@@ -42,8 +49,8 @@
 </section>
 
 <section class="unit" data-id="l4-rule" data-title="The update rule">
-  <h2><span class="no">3.2</span>The update rule</h2>
-  <div class="box def"><b>Definition 3.1 · Gradient descent</b>
+  <h3 class="sub"><span class="no"></span>The update rule</h3>
+  <div class="box def"><b>Definition 4.1 · Gradient descent</b>
     <p>Pick a start \(\theta_0\) and a <dfn>learning rate</dfn> \(\class{sym-eta}{\eta}>0\). Repeat</p>
     <div class="eq">$$ \theta_{t+1} = \theta_t - \class{sym-eta}{\eta}\,\class{sym-grad}{\nabla_\theta L}(\theta_t). $$</div>
   </div>
@@ -62,13 +69,13 @@
       <text class="lbl" x="280" y="186">θ<tspan baseline-shift="sub" font-size="11">t+1</tspan></text>
       <text x="602" y="242">θ</text><text x="18" y="26">L</text>
     </svg>
-    <figcaption><b>Figure 3.1</b> In one dimension the gradient is the slope: negative slope steps right, positive slope steps left, steep slope steps far.</figcaption>
+    <figcaption><b>Figure 4.1</b> In one dimension the gradient is the slope: negative slope steps right, positive slope steps left, steep slope steps far.</figcaption>
   </figure>
   <div class="speaker">Reveal the tangent, then the step, then the new point. Ask which way the step goes for a point on the right side.</div>
 </section>
 
 <section class="unit" data-id="l4-story" data-title="One step at a time">
-  <h2><span class="no">3.3</span>One step at a time</h2>
+  <h3 class="sub"><span class="no"></span>One step at a time</h3>
   <p class="notes-only">The map shows \(L(w,b)\) from above, as level bands around the minimum (✕). Scroll through the five steps.</p>
   <div class="story" data-widget="gdstory">
     <div class="steps">
@@ -83,13 +90,13 @@
 </section>
 
 <section class="unit" data-id="l4-eta" data-title="Choosing η">
-  <h2><span class="no">3.4</span>Choosing the learning rate</h2>
+  <h3 class="sub"><span class="no"></span>Choosing the learning rate</h3>
   <div data-widget="predict" data-answer="2" data-why="Only η = 0.16 is above the limit 2/λmax ≈ 0.156.">
     <p class="pq">Three runs start at the same point. Which learning rate will <b>diverge</b>?</p>
     <ul><li>η = 0.02</li><li>η = 0.10</li><li>η = 0.16</li></ul>
   </div>
   <div class="reveal-target" data-widget="gdmult"></div>
-  <div class="box thm f"><b>Theorem 3.2 · Convergence on a quadratic</b>
+  <div class="box thm f"><b>Theorem 4.2 · Convergence on a quadratic</b>
     <p>If \(L(\theta)=\tfrac12\theta^\top H\theta + c^\top\theta\) with \(H \succ 0\), gradient descent converges from every start if and only if \(0<\eta<2/\class{sym-lmax}{\lambda_{\max}}(H)\). Here \(2/\lambda_{\max}\approx 0.156\).</p>
     <details class="proof notes-only"><summary>Show proof sketch</summary><p>The error \(e_t=\theta_t-\theta^\star\) obeys \(e_{t+1}=(I-\eta H)e_t\). In the eigenbasis of the <dfn>Hessian</dfn> \(H\) each component is multiplied by \(1-\eta\lambda_i\), so we need \(|1-\eta\lambda_i|<1\) for every \(i\). The largest eigenvalue binds. ∎</p></details>
   </div>
@@ -98,14 +105,14 @@
 </section>
 
 <section class="unit" data-id="l4-lab" data-title="Workbench">
-  <h2><span class="no">3.5</span>Workbench</h2>
+  <h3 class="sub"><span class="no"></span>Workbench</h3>
   <p class="notes-only">Click the map to choose a start. Every control updates the path, the equation, the numbers and the fitted line together. This uses <dfn>momentum</dfn>.</p>
-  <div class="bench" data-widget="gdbench" data-title="Simulation 3.3 · Momentum gradient descent"></div>
+  <div class="bench" data-widget="gdbench" data-title="Simulation 4.3 · Momentum gradient descent"></div>
   <div class="speaker">Live demo: raise η past 0.156 with β = 0, then bring momentum back. Click the map to restart from a corner.</div>
 </section>
 
 <section class="unit" data-id="l4-code" data-title="Run it in Python">
-  <h2><span class="no">3.6</span>Run it in Python</h2>
+  <h3 class="sub"><span class="no"></span>Run it in Python</h3>
   <p class="notes-only">Real Python with NumPy, running in your browser. Edit anything and press <b>Run</b>. If the code leaves lists named <code>ws</code> and <code>bs</code>, the path is drawn on the map.</p>
   <div class="cell" data-cell="l4-gd" data-plot="gd"><script type="text/x-python">
 import numpy as np
@@ -158,8 +165,8 @@ plt.show()
 </section>
 
 <section class="unit" data-id="l4-ex" data-title="Exercise: the gradient">
-  <h2><span class="no">3.7</span>Exercise: write the gradient</h2>
-  <div class="exercise" data-ex="l4-grad" data-title="Exercise 3.1 · auto-graded">
+  <h3 class="sub"><span class="no"></span>Exercise: write the gradient</h3>
+  <div class="exercise" data-ex="l4-grad" data-title="Exercise 4.1 · auto-graded">
     <div class="ex-q"><p>Complete <code>grad(w, b)</code> so it returns the two partial derivatives of the MSE loss \(L(w,b)=\frac1n\sum_i (w x_i + b - y_i)^2\). Press <b>Check my code</b>: hidden tests compare your answer with the true gradient at several points.</p></div>
     <script type="text/x-python" class="starter">
 import numpy as np
@@ -197,7 +204,7 @@ def grad(w, b):
 </section>
 
 <section class="unit" data-id="l4-check" data-title="Class poll">
-  <h2><span class="no">3.8</span>Check your understanding</h2>
+  <h3 class="sub"><span class="no"></span>Check your understanding</h3>
   <div data-widget="poll" data-poll="l4-diverge" data-answer="3">
     <p class="pq">For our loss \(\lambda_{\max}\approx 12.8\). Which learning rate <b>diverges</b>?</p>
     <ul><li>η = 0.01</li><li>η = 0.05</li><li>η = 0.15</li><li>η = 0.20</li></ul>
@@ -206,12 +213,12 @@ def grad(w, b):
 </section>
 
 <section class="unit" data-id="l4-sum" data-title="Take-aways">
-  <h2><span class="no">3.9</span>Take-aways</h2>
+  <h3 class="sub"><span class="no"></span>Take-aways</h3>
   <ul>
     <li class="f">Gradient descent: \(\theta \leftarrow \theta - \eta\nabla L\). It works for any differentiable loss.</li>
     <li class="f">\(\eta\) too small is slow; too large diverges. The steepest direction sets the limit \(2/\lambda_{\max}\).</li>
     <li class="f">Momentum smooths zig-zags and speeds travel along long, narrow valleys.</li>
-    <li class="f"><b>Next week:</b> k-NN, decision trees, random forests and other supervised models.</li>
+    <li class="f"><b>Coming next in this chapter:</b> logistic regression, k-NN, decision trees, random forests, SVM and naive Bayes.</li>
   </ul>
   <div class="speaker">Preview HW2: implement momentum and compare iteration counts.</div>
 </section>

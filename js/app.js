@@ -5,31 +5,34 @@
 
   /* ===== lecture list: add one line per lecture (see the authoring guide) ===== */
   const COURSE = { start: new Date(2027, 0, 18), firstClass: 'January 20, 2027', term: 'Spring 2027' };
+  // Chapters, numbered in order. w = [first week, last week] from the syllabus.
   const LECTURES = [
-    { n: 1, week: 'W1', title: 'Foundations of AI, ML, generative AI and tools', topics: 'AI vs ML vs DL vs generative AI · responsible AI · prompt engineering · Hugging Face · coding and agentic tools' },
-    { n: 2, week: 'W2', title: 'Machine learning fundamentals', topics: 'Types of ML · ML pipeline and data · training, validation, testing, generalization' },
-    { n: 3, week: 'W3', title: 'Supervised ML I: regression and gradient descent', file: 'lectures/l4.html', topics: 'Linear and logistic regression · loss functions and gradient descent', desc: 'How a model learns by stepping downhill on its loss: the update rule, choosing the learning rate, momentum, and an auto-graded exercise.' },
-    { n: 4, week: 'W4', title: 'Supervised ML II', topics: 'k-NN, decision trees, random forests · XGBoost, SVM, naive Bayes · model comparison' },
+    { n: 1, w: [1, 1], title: 'Foundations of AI, ML, generative AI and tools', topics: 'AI vs ML vs DL vs generative AI · responsible AI · prompt engineering · Hugging Face · coding and agentic tools' },
+    { n: 2, review: true, week: 'Review', title: 'Linear algebra and probability refreshers', topics: 'Vectors, matrices, eigenvalues · derivatives and gradients · probability, expectation, variance, common distributions' },
+    { n: 3, w: [2, 2], title: 'Machine learning fundamentals', topics: 'Types of ML · ML pipeline and data · training, validation, testing, generalization' },
+    { n: 4, w: [3, 4], title: 'Supervised machine learning', file: 'lectures/l4.html', topics: 'Linear and logistic regression · loss functions and gradient descent · k-NN, decision trees, random forests · XGBoost, SVM, naive Bayes · model comparison and evaluation', desc: 'Starts with how a model learns by stepping downhill on its loss: the update rule, choosing the learning rate, momentum, and an auto-graded exercise.' },
     { n: null, week: 'After W4', title: 'Exam 1 · Machine learning', exam: true },
-    { n: 5, week: 'W5', title: 'Unsupervised ML I: clustering', topics: 'k-means · hierarchical clustering · DBSCAN and Gaussian mixtures' },
-    { n: 6, week: 'W6', title: 'Unsupervised ML II', topics: 'Association rules · PCA, t-SNE, UMAP · anomaly detection' },
-    { n: 7, week: 'W7', title: 'Neural network fundamentals', topics: 'Perceptrons and MLPs · activation and loss functions · forward propagation' },
-    { n: 8, week: 'W8', title: 'Neural network training', file: 'lectures/l5.html', due: 'Project proposal (Fri)', topics: 'Backpropagation · batch, stochastic and mini-batch GD · epochs and learning curves', desc: 'Why deep learning looks at a handful of examples per step: mini-batches, gradient noise and learning-rate schedules.' },
-    { n: 9, week: 'W9', title: 'Deep learning optimization', topics: 'Vanishing/exploding gradients · initialization and regularization · momentum, RMSProp, Adam, schedules' },
-    { n: 10, week: 'W10', title: 'Generalization and model selection', topics: 'Bias–variance · over/underfitting · double descent · cross-validation' },
-    { n: 11, week: 'W11', title: 'Deep learning architectures', topics: 'CNNs · RNNs, LSTMs, GRUs · graph neural networks' },
+    { n: 5, w: [5, 6], title: 'Unsupervised machine learning', topics: 'k-means, hierarchical clustering, DBSCAN, Gaussian mixtures · association rules · PCA, t-SNE, UMAP · anomaly detection' },
+    { n: 6, w: [7, 7], title: 'Neural network fundamentals', topics: 'Perceptrons and MLPs · activation and loss functions · forward propagation' },
+    { n: 7, w: [8, 8], title: 'Neural network training', file: 'lectures/l5.html', due: 'Project proposal (Fri, W8)', topics: 'Backpropagation · batch, stochastic and mini-batch GD · epochs and learning curves', desc: 'Why deep learning looks at a handful of examples per step: mini-batches, gradient noise and learning-rate schedules.' },
+    { n: 8, w: [9, 9], title: 'Deep learning optimization', topics: 'Vanishing/exploding gradients · initialization and regularization · momentum, RMSProp, Adam, schedules' },
+    { n: 9, w: [10, 10], title: 'Generalization and model selection', topics: 'Bias–variance · over/underfitting · double descent · cross-validation' },
+    { n: 10, w: [11, 11], title: 'Deep learning architectures', topics: 'CNNs · RNNs, LSTMs, GRUs · graph neural networks' },
     { n: null, week: 'After W11', title: 'Exam 2 · Deep learning', exam: true },
-    { n: 12, week: 'W12', title: 'Transformers and LLMs I', topics: 'Tokenization and embeddings · positional encoding · self-attention (Q, K, V)' },
-    { n: 13, week: 'W13', title: 'Transformers and LLMs II', topics: 'Multi-head attention · encoder/decoder models · LLM pretraining and fine-tuning' },
-    { n: 14, week: 'W14', title: 'Modern AI models', topics: 'VAEs, GANs, diffusion models · multimodal and agentic AI' },
+    { n: 11, w: [12, 12], title: 'Transformers and LLMs I', topics: 'Tokenization and embeddings · positional encoding · self-attention (Q, K, V)' },
+    { n: 12, w: [13, 13], title: 'Transformers and LLMs II', topics: 'Multi-head attention · encoder/decoder models · LLM pretraining and fine-tuning' },
+    { n: 13, w: [14, 14], title: 'Modern AI models', topics: 'VAEs, GANs, diffusion models · multimodal and agentic AI' },
     { n: null, week: 'After W14', title: 'Exam 3 · Advanced techniques', exam: true },
-    { n: 15, week: 'W15', title: 'Project development', due: 'Final project', topics: 'Model implementation and evaluation · application development' },
-    { n: 16, week: 'W16', title: 'Final presentations and wrap-up', due: 'Presentations', topics: 'Project showcase · future learning and careers in generative AI' }
+    { n: 14, w: [15, 15], title: 'Project development', due: 'Final project', topics: 'Model implementation and evaluation · application development' },
+    { n: 15, w: [16, 16], title: 'Final presentations and wrap-up', due: 'Presentations', topics: 'Project showcase · future learning and careers in generative AI' }
   ];
+  LECTURES.forEach(l => { if (l.w) l.week = l.w[0] === l.w[1] ? 'W' + l.w[0] : 'W' + l.w[0] + '–' + l.w[1]; });
   // Week number today (1 = week of Jan 18, 2027). Spring break is not accounted for; adjust if needed.
   const weekNow = Math.floor((Date.now() - COURSE.start.getTime()) / (7 * 864e5)) + 1;
   const withFiles = LECTURES.filter(l => l.file);
-  const featured = withFiles.find(l => l.n >= Math.max(weekNow, 1)) || withFiles[withFiles.length - 1];
+  const featured = withFiles.find(l => l.w[1] >= Math.max(weekNow, 1)) || withFiles[withFiles.length - 1];
+  const weeksText = l => (l.w[0] === l.w[1] ? 'Week ' + l.w[0] : 'Weeks ' + l.w[0] + '–' + l.w[1]);
+  const isNowCh = l => l.w && weekNow >= l.w[0] && weekNow <= l.w[1];
   const G = window.GD, $ = id => document.getElementById(id), root = document.documentElement;
   const motion = () => !G.reducedMotion();
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -116,11 +119,11 @@
     $('mNotes').href = '#lecture-' + n; $('mSlides').href = '#lecture-' + n + '-slides';
     $('mNotes').toggleAttribute('aria-current', !slides); $('mSlides').toggleAttribute('aria-current', slides);
     document.querySelectorAll('.seg [aria-current]').forEach(a => a.setAttribute('aria-current', 'page'));
-    $('crumb').innerHTML = `<a href="#home">Home</a> / Week ${n}${l ? ' · ' + esc(l.title) : ''}`;
+    $('crumb').innerHTML = `<a href="#home">Home</a> / Chapter ${n}${l ? ' · ' + esc(l.title) : ''}`;
     renderSideNav(n);
     if (lecN !== n) {
       lecN = n; destroyWidgets($('chap')); $('chap').innerHTML = '';
-      if (!l || !l.file) { $('chap').innerHTML = `<section class="unit" data-id="soon-${n}" data-title="Coming soon"><h2>Week ${n}${l ? ': ' + esc(l.title) : ''}</h2><p>These notes are not published yet.</p></section>`; meta = {}; }
+      if (!l || !l.file) { $('chap').innerHTML = `<section class="unit" data-id="soon-${n}" data-title="Coming soon"><h2>Chapter ${n}${l ? ': ' + esc(l.title) : ''}</h2><p>These notes are not published yet.</p></section>`; meta = {}; }
       else {
         $('chap').innerHTML = '<div class="soon-note">Loading lecture…</div>';
         try {
@@ -141,8 +144,25 @@
     syncDock();
   }
 
+  // Outline: chapter (h1 title unit) > section (h2) > subsection (h3.sub). Numbers are filled in automatically.
+  function numberHeadings(chNum) {
+    let sec = 0, sub = 0;
+    units.forEach(u => {
+      const h2 = u.querySelector(':scope > h2'), h3 = u.querySelector(':scope > h3.sub');
+      let no = '';
+      if (h2) { sec++; sub = 0; no = chNum + '.' + sec; u.dataset.level = '1'; }
+      else if (h3) { sub++; no = chNum + '.' + (sec || 1) + '.' + sub; u.dataset.level = '2'; }
+      const h = h2 || h3;
+      if (!h) return;
+      let span = h.querySelector('.no');
+      if (!span) { span = document.createElement('span'); span.className = 'no'; h.prepend(span); }
+      span.textContent = no;
+      u.dataset.no = no;
+    });
+  }
   function setupLecture(l) {
     const chap = $('chap');
+    if (l && l.n) numberHeadings(l.n);
     // code cells and exercises
     chap.querySelectorAll('.cell[data-cell]').forEach(el => {
       const plot = el.dataset.plot === 'gd';
@@ -205,12 +225,12 @@
   }
 
   function renderSideNav(n) {
-    const parts = [['Introduction', [1]], ['Machine learning', [2, 3, 4, 5, 6]], ['Deep learning', [7, 8, 9, 10, 11]], ['Generative AI', [12, 13, 14]], ['Projects', [15, 16]]];
+    const parts = [['Introduction', [1, 2]], ['Machine learning', [3, 4, 5]], ['Deep learning', [6, 7, 8, 9, 10]], ['Generative AI', [11, 12, 13]], ['Projects', [14, 15]]];
     $('sideNav').innerHTML = parts.map(([p, ns]) => `<div class="m">${p}</div>` + ns.map(k => {
       const l = lecByN(k); if (!l) return '';
       const isCur = k === n, done = Progress.has('read', String(k));
       let s = `<a href="#lecture-${k}${slides ? '-slides' : ''}" class="${isCur ? 'cur' : ''} ${l.file ? '' : 'lock'}" ${isCur ? 'aria-current="page"' : ''}><span>${k}</span>${esc(l.title)}${done ? ' ✓' : ''}</a>`;
-      if (isCur && units.length) s += '<div class="toc" id="toc">' + units.filter(u => u.querySelector('h2')).map(u => `<a href="#" data-u="${esc(u.dataset.id)}">${esc(u.dataset.title)}</a>`).join('') + '</div>';
+      if (isCur && units.length) s += '<div class="toc" id="toc">' + units.filter(u => u.dataset.no).map(u => `<a href="#" class="lv${u.dataset.level}" data-u="${esc(u.dataset.id)}"><span class="tn">${esc(u.dataset.no)}</span>${esc(u.dataset.title)}</a>`).join('') + '</div>';
       return s;
     }).join('')).join('');
     $('sideNav').querySelectorAll('.toc a').forEach(a => a.addEventListener('click', e => {
@@ -409,11 +429,11 @@
     const md = s => ({ cell_type: 'markdown', metadata: {}, source: s.split(/(?<=\n)/) });
     const code = s => ({ cell_type: 'code', metadata: {}, execution_count: null, outputs: [], source: s.replace(/\s+$/, '').split(/(?<=\n)/) });
     const tex = el => el.textContent.replace(/\\\(|\\\)/g, '$').replace(/\s+\n/g, '\n').replace(/[ \t]+/g, ' ').trim();
-    const cells = [md(`# Week ${l.n}: ${l.title}\n\nENTC 689 · From Machine Learning to Modern AI. Run the first cell once to create \`course.py\` with the lecture's data.`), code('%%writefile course.py\n' + coursePy())];
+    const cells = [md(`# Chapter ${l.n}: ${l.title}\n\nENTC 689 · From Machine Learning to Modern AI. Run the first cell once to create \`course.py\` with the lecture's data.`), code('%%writefile course.py\n' + coursePy())];
     d.querySelectorAll('.unit').forEach(u => {
-      const h = u.querySelector('h1, h2');
+      const h = u.querySelector('h1, h2, h3.sub');
       const parts = [];
-      if (h) parts.push((h.tagName === 'H1' ? '# ' : '## ') + h.textContent.trim());
+      if (h) parts.push(({ H1: '# ', H2: '## ', H3: '### ' })[h.tagName] + h.textContent.trim());
       u.querySelectorAll(':scope > p, :scope > .eq, :scope > ul, :scope > .box, :scope > .goals').forEach(el => {
         if (el.matches('ul')) parts.push([...el.querySelectorAll('li')].map(li => '- ' + tex(li)).join('\n'));
         else parts.push(tex(el));
@@ -421,7 +441,7 @@
       cells.push(md(parts.filter(Boolean).join('\n\n')));
       u.querySelectorAll('.cell script[type="text/x-python"]').forEach(s => cells.push(code(s.textContent.replace(/^\n/, ''))));
       u.querySelectorAll('.exercise').forEach(ex => {
-        cells.push(md('### ' + (ex.dataset.title || 'Exercise') + '\n\n' + tex(ex.querySelector('.ex-q') || ex)));
+        cells.push(md('#### ' + (ex.dataset.title || 'Exercise') + '\n\n' + tex(ex.querySelector('.ex-q') || ex)));
         const st = ex.querySelector('script.starter'); if (st) cells.push(code(st.textContent.replace(/^\n/, '')));
       });
     });
@@ -430,7 +450,7 @@
   }
   function pyScript() {
     const l = lecByN(lecN); if (!l) return;
-    const parts = [`# Week ${l.n}: ${l.title}\n# Code from the ENTC 689 lecture notes.\n# Needs course.py in the same folder (download it from the lecture page).\n`];
+    const parts = [`# Chapter ${l.n}: ${l.title}\n# Code from the ENTC 689 lecture notes.\n# Needs course.py in the same folder (download it from the lecture page).\n`];
     units.forEach(u => {
       const cells = [...u.querySelectorAll('.cell[data-default]')];
       cells.forEach(c => { const inst = instances.get(c); parts.push(`\n# %% ${u.dataset.title}\n` + (inst && inst.code ? inst.code.code : c.dataset.default)); });
@@ -496,7 +516,7 @@
     box.innerHTML = results.length ? results.map((r, i) => {
       const t = r.text, p = t.toLowerCase().indexOf(words[0]), snip = (p > 40 ? '…' : '') + t.slice(Math.max(0, p - 40), p + 110) + '…';
       const mark = s => words.reduce((h, w) => h.replace(new RegExp('(' + w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&') + ')', 'ig'), '<mark>$1</mark>'), esc(s));
-      return `<a href="#lecture-${r.lec.n}" data-i="${i}" class="${i === 0 ? 'sel' : ''}"><b>${mark(r.title)}</b><small>Week ${r.lec.n} · ${mark(snip)}</small></a>`;
+      return `<a href="#lecture-${r.lec.n}" data-i="${i}" class="${i === 0 ? 'sel' : ''}"><b>${mark(r.title)}</b><small>Chapter ${r.lec.n} · ${mark(snip)}</small></a>`;
     }).join('') : '<div class="search-empty">No matches.</div>';
     box.querySelectorAll('a').forEach(a => (a.onclick = e => { e.preventDefault(); go(results[+a.dataset.i]); }));
   }
@@ -528,21 +548,21 @@
       try { Object.entries(parseMeta(await fetchLecture(l)).glossary || {}).forEach(([t, d]) => rows.push({ t, d, l })); } catch (e) { /* skip */ }
     }
     rows.sort((a, b) => a.t.localeCompare(b.t));
-    $('glossList').innerHTML = rows.map(r => `<div><b>${esc(r.t)}</b><span>${esc(r.d)}</span><a href="#lecture-${r.l.n}">Week ${r.l.n}</a></div>`).join('') || '<div>No terms yet.</div>';
+    $('glossList').innerHTML = rows.map(r => `<div><b>${esc(r.t)}</b><span>${esc(r.d)}</span><a href="#lecture-${r.l.n}">Chapter ${r.l.n}</a></div>`).join('') || '<div>No terms yet.</div>';
   }
 
   /* ===== home ===== */
   function renderHome() {
     const l = current;
-    $('wkLbl').textContent = weekNow < 1 ? `Sample lecture · Week ${l.n} · class starts ${COURSE.firstClass}` : (l.n === weekNow ? 'This week · Week ' + l.n : 'Next lecture · Week ' + l.n);
+    $('wkLbl').textContent = weekNow < 1 ? `Sample chapter · Chapter ${l.n} · class starts ${COURSE.firstClass}` : (isNowCh(l) ? 'This week · Chapter ' + l.n : 'Coming up · Chapter ' + l.n) + ' · ' + weeksText(l);
     $('wkTitle').textContent = l.title;
     $('wkDesc').textContent = l.desc || '';
     $('wkChips').innerHTML = '<span class="chip m">simulations</span><span class="chip m">runnable Python</span><span class="chip">auto-graded exercise</span><span class="chip">slides</span>';
     $('wkNotes').href = '#lecture-' + l.n; $('wkSlides').href = '#lecture-' + l.n + '-slides';
     $('schedBody').innerHTML = LECTURES.map(x => {
       const read = x.n && Progress.has('read', String(x.n));
-      const isNow = x.n && x.n === weekNow;
-      const status = isNow ? '<span class="st live">● This week</span>' : read ? '<span class="st read">✓ Read</span>' : x.file ? '<span class="st">Notes ready</span>' : x.n && x.n < weekNow ? '<span class="st">Done</span>' : '<span class="st">Upcoming</span>';
+      const isNow = isNowCh(x);
+      const status = x.review ? '<span class="st">Self-paced</span>' : isNow ? '<span class="st live">● This week</span>' : read ? '<span class="st read">✓ Read</span>' : x.file ? '<span class="st">Notes ready</span>' : x.w && x.w[1] < weekNow ? '<span class="st">Done</span>' : '<span class="st">Upcoming</span>';
       const chips = x.exam ? '<span class="chip due">exam</span>' : (x.file ? '<span class="chip">notes</span><span class="chip">slides</span><span class="chip m">Python</span>' : '<span class="chip">notes</span>') + (x.due ? `<span class="chip due">${esc(x.due)}</span>` : '');
       return `<tr class="${isNow ? 'now' : ''}${x.exam ? ' exam' : ''}"><td class="n">${x.week}</td><td class="tt">${x.file ? `<a href="#lecture-${x.n}">${esc(x.title)}</a>` : esc(x.title)}${x.topics ? `<div class="topics">${esc(x.topics)}</div>` : ''}</td><td><div class="chips">${chips}</div></td><td>${status}</td></tr>`;
     }).join('');
