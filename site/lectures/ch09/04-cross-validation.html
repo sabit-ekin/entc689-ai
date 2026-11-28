@@ -1,0 +1,372 @@
+<!-- Section 9.4 · Cross-validation and model selection (Chapter 9, Generalization and model selection) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "k": "k: the number of folds. The data are cut into k parts and each part is the validation set once.",
+    "n": "n: the number of examples available for training and validation together.",
+    "Ei": "E_i: the validation error measured in round i, on fold i, by a model trained on the other folds.",
+    "CV": "CV: the cross-validated error, the average of the k fold errors.",
+    "s": "s: the standard deviation of the k fold errors.",
+    "m": "m: the number of examples in a validation set."
+  },
+  "glossary": {
+    "cross-validation": "Estimating how well a model generalizes by training and validating it several times on different splits of the same data and averaging the results.",
+    "fold": "One of the k parts into which the data are divided for k-fold cross-validation.",
+    "k-fold cross-validation": "Divide the data into k folds. Train on k − 1 of them, validate on the one left out, repeat so that each fold is left out once, and average the k scores.",
+    "stratified k-fold": "k-fold cross-validation in which every fold has the same class proportions as the whole dataset.",
+    "leave-one-out cross-validation": "k-fold cross-validation with k = n: each round validates on a single example.",
+    "hyperparameter": "A setting chosen before training that the training algorithm does not learn, such as a polynomial degree, a penalty strength or a learning rate.",
+    "grid search": "Trying every combination from a list of candidate hyperparameter values and keeping the one with the best validation or cross-validation score.",
+    "nested cross-validation": "Cross-validation with two loops: an inner loop chooses hyperparameters, an outer loop estimates the performance of the whole procedure, including that choice.",
+    "standard error": "The standard deviation of an estimate. For the mean of k fold scores it is roughly s divided by the square root of k."
+  },
+  "references": [
+    { "text": "T. Hastie, R. Tibshirani, J. Friedman, The Elements of Statistical Learning, 2nd ed., Springer, 2009. Section 7.10 (cross-validation), including 7.10.2 on the wrong and the right way to cross-validate." },
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Section 5.3 (hyperparameters and validation sets)." },
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Chapter 11." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Section 1.2 (model selection in the polynomial example)." },
+    { "text": "R. Kohavi, A study of cross-validation and bootstrap for accuracy estimation and model selection, International Joint Conference on Artificial Intelligence, 1995." },
+    { "text": "G. Cawley, N. Talbot, On over-fitting in model selection and subsequent selection bias in performance evaluation, Journal of Machine Learning Research, 2010." },
+    { "text": "scikit-learn user guide: Cross-validation: evaluating estimator performance.", "url": "https://scikit-learn.org/stable/modules/cross_validation.html" },
+    { "text": "scikit-learn user guide: Tuning the hyper-parameters of an estimator.", "url": "https://scikit-learn.org/stable/modules/grid_search.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c09-s04-head" data-title="Cross-validation and model selection">
+  <h2>Cross-validation and model selection</h2>
+  <p>Every decision in the last three sections rests on a validation error. When data are limited, a single validation split gives a shaky number. Cross-validation uses every example for validation once, gives a steadier estimate, and is the standard tool for choosing hyperparameters.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>explain why one validation split is a noisy measurement,</li>
+      <li>carry out k-fold cross-validation and choose a sensible k, with stratified or ordered folds where the data need them,</li>
+      <li>use cross-validation to choose a hyperparameter while keeping the test set untouched,</li>
+      <li>report a cross-validated score with its spread.</li>
+    </ul>
+  </div>
+  <div class="speaker">Section 3.5 used one validation set to choose a model. Today's question: how much can we trust that one number, and what do we do when we cannot afford a large validation set?</div>
+</section>
+
+<section class="unit" data-id="c09-s04-noisy" data-title="One split is a noisy measurement">
+  <h3 class="sub">One split is a noisy measurement</h3>
+  <p class="f">A validation error depends on which examples happened to land in the validation set. Shuffle differently and the number changes.</p>
+  <p class="f">Example: a classifier that is truly 90 % accurate, measured on \(\class{sym-m}{m} = 100\) validation examples. The measured accuracy has a standard deviation of</p>
+  <div class="eq f">$$ \sqrt{\frac{0.9 \times 0.1}{100}} = 0.03 , $$</div>
+  <p class="f">so anything from about 84 % to 96 % is unsurprising. Two models that differ by two points cannot be ranked on this evidence.</p>
+  <p class="notes-only">The formula is the standard deviation of a proportion (2.4). Each validation example is right with probability 0.9, and the accuracy is the average of 100 such outcomes. Four times as many validation examples would halve the spread, but those examples would have to be taken away from training, which makes the model worse. With plenty of data this conflict disappears: hold out 10,000 examples and the spread is 0.3 points. With a few hundred or a few thousand examples it is the central difficulty.</p>
+  <p class="notes-only">The Python cell later in this section measures the same effect for regression: over 200 different shuffles of 40 points, the error of one 80/20 split ranges from 0.030 to 0.246.</p>
+  <div class="speaker">Ask: you tried two models and got 91 % and 89 % on a 100-example validation set. Which is better? Honest answer: this measurement cannot tell.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-kfold" data-title="k-fold cross-validation">
+  <h3 class="sub">k-fold cross-validation</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 200" role="img" aria-label="Five-fold cross-validation. Five rows, one per round. In each row the data are cut into five blocks; a different block is the validation fold each time and the other four are used for training.">
+<g><text x="96" y="32" text-anchor="end">round 1</text><rect x="108" y="14" width="78" height="26" rx="4" style="fill:var(--maroon-ink);opacity:1"/><text x="147" y="32" text-anchor="middle" style="fill:var(--on-maroon)">validate</text><rect x="192" y="14" width="78" height="26" rx="4" style="fill:var(--ink-2);opacity:0.22"/><rect x="276" y="14" width="78" height="26" rx="4" style="fill:var(--ink-2);opacity:0.22"/><rect x="360" y="14" width="78" height="26" rx="4" style="fill:var(--ink-2);opacity:0.22"/><rect x="444" y="14" width="78" height="26" rx="4" style="fill:var(--ink-2);opacity:0.22"/><text x="540" y="32">score E<tspan baseline-shift="sub" font-size="10">1</tspan></text></g>
+<g class="f"><text x="96" y="66" text-anchor="end">round 2</text><rect x="108" y="48" width="78" height="26" rx="4" style="fill:var(--ink-2);opacity:0.22"/><rect x="192" y="48" width="78" height="26" rx="4" style="fill:var(--maroon-ink);opacity:1"/><text x="231" y="66" text-anchor="middle" style="fill:var(--on-maroon)">validate</text><rect x="276" y="48" width="78" height="26" rx="4" style="fill:var(--ink-2);opacity:0.22"/><rect x="360" y="48" width="78" height="26" rx="4" style="fill:var(--ink-2);opacity:0.22"/><rect x="444" y="48" width="78" height="26" rx="4" style="fill:var(--ink-2);opacity:0.22"/><text x="540" y="66">score E<tspan baseline-shift="sub" font-size="10">2</tspan></text></g>
+<g class="f"><text x="96" y="100" text-anchor="end">round 3</text><rect x="108" y="82" width="78" height="26" rx="4" style="fill:var(--ink-2);opacity:0.22"/><rect x="192" y="82" width="78" height="26" rx="4" style="fill:var(--ink-2);opacity:0.22"/><rect x="276" y="82" width="78" height="26" rx="4" style="fill:var(--maroon-ink);opacity:1"/><text x="315" y="100" text-anchor="middle" style="fill:var(--on-maroon)">validate</text><rect x="360" y="82" width="78" height="26" rx="4" style="fill:var(--ink-2);opacity:0.22"/><rect x="444" y="82" width="78" height="26" rx="4" style="fill:var(--ink-2);opacity:0.22"/><text x="540" y="100">score E<tspan baseline-shift="sub" font-size="10">3</tspan></text></g>
+<g class="f"><text x="96" y="134" text-anchor="end">round 4</text><rect x="108" y="116" width="78" height="26" rx="4" style="fill:var(--ink-2);opacity:0.22"/><rect x="192" y="116" width="78" height="26" rx="4" style="fill:var(--ink-2);opacity:0.22"/><rect x="276" y="116" width="78" height="26" rx="4" style="fill:var(--ink-2);opacity:0.22"/><rect x="360" y="116" width="78" height="26" rx="4" style="fill:var(--maroon-ink);opacity:1"/><text x="399" y="134" text-anchor="middle" style="fill:var(--on-maroon)">validate</text><rect x="444" y="116" width="78" height="26" rx="4" style="fill:var(--ink-2);opacity:0.22"/><text x="540" y="134">score E<tspan baseline-shift="sub" font-size="10">4</tspan></text></g>
+<g class="f"><text x="96" y="168" text-anchor="end">round 5</text><rect x="108" y="150" width="78" height="26" rx="4" style="fill:var(--ink-2);opacity:0.22"/><rect x="192" y="150" width="78" height="26" rx="4" style="fill:var(--ink-2);opacity:0.22"/><rect x="276" y="150" width="78" height="26" rx="4" style="fill:var(--ink-2);opacity:0.22"/><rect x="360" y="150" width="78" height="26" rx="4" style="fill:var(--ink-2);opacity:0.22"/><rect x="444" y="150" width="78" height="26" rx="4" style="fill:var(--maroon-ink);opacity:1"/><text x="483" y="168" text-anchor="middle" style="fill:var(--on-maroon)">validate</text><text x="540" y="168">score E<tspan baseline-shift="sub" font-size="10">5</tspan></text></g>
+<text x="108" y="196">gray: train</text><text x="612" y="196" text-anchor="end">CV score = average of E₁ … E₅</text>
+</svg>
+    <figcaption><b>Figure.</b> Five-fold cross-validation. Each example is used for validation exactly once and for training four times.</figcaption>
+  </figure>
+  <div class="box def f"><b>Definition · k-fold cross-validation</b>
+    <p>Shuffle the data and cut them into \(\class{sym-k}{k}\) <dfn>folds</dfn>. For \(i = 1, \dots, k\): train on all folds except fold \(i\), and measure the error \(\class{sym-Ei}{E_i}\) on fold \(i\). Report</p>
+    <div class="eq">$$ \class{sym-CV}{\mathrm{CV}} = \frac{1}{k}\sum_{i=1}^{k} \class{sym-Ei}{E_i}. $$</div>
+  </div>
+  <p class="notes-only">This procedure is <dfn>k-fold cross-validation</dfn>. <dfn>Cross-validation</dfn> in general spends computation to save data. Every example contributes to the estimate, so the average is based on all \(\class{sym-n}{n}\) validation predictions instead of \(n/k\) of them, and each of the \(k\) models is still trained on a large share, \((k-1)/k\), of the data. The price is \(k\) training runs instead of one.</p>
+  <p class="notes-only">Note what the result describes. The \(k\) models are different from one another and all are thrown away. \(\mathrm{CV}\) estimates how well this kind of model, trained by this procedure on about this much data, performs on new examples. It grades a recipe, not a particular fitted model.</p>
+  <div class="box pit notes-only"><b>Everything that learns from data goes inside the loop</b><p>Scaling, imputation, feature selection and any other preprocessing must be refitted on the training folds in every round (3.4). Selecting features on the whole dataset first and cross-validating afterwards leaks the validation folds into training and can make a useless model look excellent.</p></div>
+  <div class="speaker">Reveal the rounds one at a time. Then count: how many models do we train? Five. How many times is each point predicted by a model that never saw it? Once.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-sim" data-title="Simulation: the folds take turns">
+  <h3 class="sub">The folds take turns</h3>
+  <p class="slides-only">Predict first: 60 reshuffles of the same 40 points. Which varies more: the score of one validation split, or the average over five folds?</p>
+  <div class="notes-only" data-widget="predict" data-answer="0" data-why="One split scores the model on 8 points. The five-fold average scores it on all 40, eight at a time, so the luck of any one fold is averaged out.">
+    <p class="pq">The same 40 data points are shuffled 60 different ways. Each time you record (a) the validation error of one 80/20 split and (b) the average of a 5-fold cross-validation. Which set of 60 numbers is more spread out?</p>
+    <ul><li>(a), the single splits</li><li>(b), the 5-fold averages</li><li>They are equally spread out</li></ul>
+  </div>
+  <div class="bench" data-widget="c9cv" data-mode="folds" data-title="Simulation · k-fold cross-validation"></div>
+  <p class="notes-only">Press <b>Run the folds</b>. Each row is one round: the maroon blocks are that round's validation fold, and the small plot on the right shows the model fitted to the gray points and scored on the maroon ones. The fold scores differ a good deal from one another. The dot plot below repeats the whole experiment for 60 different shuffles. The upper row of dots, single splits, is spread several times wider than the lower row, the k-fold averages. Move the k slider to see the trade: with \(k = 2\) each model trains on only half the data, so the scores tend to be worse; with leave-one-out there is nothing left to shuffle, so the lower row collapses to a single value.</p>
+  <div class="speaker">Run the folds once, slowly, reading out each score. Then point at the dot plot and ask which row they would rather base a decision on. Finish with Reshuffle a few times: the circled values jump in the top row and barely move in the bottom row.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-code" data-title="k-fold from scratch">
+  <h3 class="sub">k-fold from scratch</h3>
+  <p class="notes-only">Cross-validation is a loop around code you already have. The cell builds the folds with a shuffle and <code>np.array_split</code>, runs five rounds for a cubic polynomial, and then repeats everything for 200 shuffles to compare one split with the five-fold average.</p>
+  <div class="cell" data-cell="c09-s04-folds"><script type="text/x-python">
+import numpy as np
+
+f = lambda x: np.sin(2 * np.pi * x)
+rng = np.random.default_rng(3)
+n = 40
+x = (np.arange(n) + rng.uniform(size=n)) / n
+y = f(x) + 0.3 * rng.normal(size=n)
+
+def design(x, degree):
+    return np.vander(2 * x - 1, degree + 1, increasing=True)
+
+def val_mse(train, val, degree=3):
+    """Fit on the rows in `train`, return the mean squared error on the rows in `val`."""
+    w = np.linalg.lstsq(design(x[train], degree), y[train], rcond=None)[0]
+    return np.mean((design(x[val], degree) @ w - y[val]) ** 2)
+
+def kfold(n, k, seed):
+    order = np.random.default_rng(seed).permutation(n)     # shuffle once
+    return np.array_split(order, k)                        # k folds, sizes differ by at most 1
+
+k = 5
+folds = kfold(n, k, seed=0)
+scores = []
+for i, val in enumerate(folds):
+    train = np.concatenate([folds[j] for j in range(k) if j != i])
+    scores.append(val_mse(train, val))
+    print(f"round {i + 1}: train on {len(train)}, validate on {len(val)}, MSE = {scores[-1]:.4f}")
+print(f"cross-validated MSE = {np.mean(scores):.4f}  (standard deviation across folds {np.std(scores, ddof=1):.4f})")
+
+# How much does the answer depend on the shuffle? Repeat with 200 different seeds.
+single, cv = [], []
+for seed in range(200):
+    folds = kfold(n, k, seed)
+    s = [val_mse(np.concatenate([folds[j] for j in range(k) if j != i]), folds[i]) for i in range(k)]
+    single.append(s[0]); cv.append(np.mean(s))             # one split alone, and the 5-fold average
+print(f"one 80/20 split, 200 shuffles: from {min(single):.3f} to {max(single):.3f}, standard deviation {np.std(single):.4f}")
+print(f"5-fold average, 200 shuffles:  from {min(cv):.3f} to {max(cv):.3f}, standard deviation {np.std(cv):.4f}")
+</script></div>
+  <p class="notes-only">The five rounds give errors from 0.0731 to 0.1369, with mean 0.1001. Had you used only round 1 as your validation set you would have reported 0.073; with round 5, 0.137. Over 200 shuffles a single split ranges from 0.030 to 0.246 (standard deviation 0.0415), and the five-fold average from 0.096 to 0.151 (standard deviation 0.0097), about four times steadier.</p>
+  <div class="speaker">Point out the two loops: over folds, and over shuffles. The second loop is only there to demonstrate the noise; in practice you run the first.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-variants" data-title="Variants, and choosing k">
+  <h3 class="sub">Variants, and choosing k</h3>
+  <div class="tw f"><table class="tbl">
+    <tr><th>Variant</th><th>What changes</th><th>Use it when</th></tr>
+    <tr><td>Stratified k-fold</td><td>each fold keeps the class proportions of the whole set</td><td>classification, above all with rare classes</td></tr>
+    <tr><td>Leave-one-out</td><td>\(k = n\): validate on one example at a time</td><td>very small datasets and cheap models</td></tr>
+    <tr><td>Repeated k-fold</td><td>run k-fold several times with new shuffles and average</td><td>you need a steadier estimate</td></tr>
+    <tr><td>Group k-fold</td><td>all examples of one group stay in one fold</td><td>several rows per patient, machine or session</td></tr>
+  </table></div>
+  <p class="f">Common choice: \(k = 5\) or \(k = 10\).</p>
+  <p class="notes-only"><b>Stratified folds.</b> With 5 % positives and 200 examples there are 10 positives in all. Plain shuffling can easily put none of them in a fold, and then recall or AUC (4.4) cannot even be computed there. <dfn>Stratified k-fold</dfn> splits each class separately so every fold gets its share. scikit-learn uses it by default when you cross-validate a classifier.</p>
+  <p class="notes-only"><b>Leave-one-out.</b> <dfn>Leave-one-out cross-validation</dfn> trains \(n\) models, each on \(n - 1\) examples. Its estimate is almost unbiased, because each model sees nearly all the data. It costs \(n\) training runs, it cannot be stratified, and for models that react strongly to single examples its estimate can itself be quite variable. For a few model families, such as linear least squares, there are shortcut formulas that give the leave-one-out result from a single fit.</p>
+  <p class="notes-only"><b>Choosing k.</b> Each round trains on a fraction \((k-1)/k\) of the data: 50 % for \(k = 2\), 80 % for \(k = 5\), 90 % for \(k = 10\). A model trained on less data is a little worse, so small \(k\) makes the estimate pessimistic. Large \(k\) removes that bias and multiplies the cost. Five or ten folds is the usual compromise. For large neural networks even five training runs are too expensive and the datasets are big enough for one split to be reliable, so deep learning mostly uses a single fixed validation set (7.3).</p>
+  <div class="speaker">Group k-fold is the one students forget, and it connects to the leakage table in 9.2: if one patient's scans are in both training and validation folds, the score is inflated.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-select" data-title="Choosing hyperparameters">
+  <h3 class="sub">Choosing hyperparameters with cross-validation</h3>
+  <ol>
+    <li class="f">Set the test set aside. Do not look at it.</li>
+    <li class="f">List candidate values of the <dfn>hyperparameter</dfn>: degrees 0 to 10, or penalties \(10^{-4}\) to \(10\).</li>
+    <li class="f">Cross-validate every candidate on the same folds.</li>
+    <li class="f">Keep the candidate with the best cross-validated score.</li>
+    <li class="f">Refit it on all the training data, then measure it <b>once</b> on the test set.</li>
+  </ol>
+  <p class="notes-only">Trying every value from a list is a <dfn>grid search</dfn>. With two hyperparameters the grid is every pair, so the cost multiplies: 5 degrees times 3 penalties times 5 folds is 75 training runs. Use the same folds for every candidate, so that differences between candidates are not differences between splits.</p>
+  <p class="notes-only"><b>Why the test set stays untouched.</b> Choosing a hyperparameter is a form of fitting (3.5). The winner of a comparison among many candidates won partly because it suited these particular folds, so its cross-validated score is a little too good. That does not matter for the purpose of choosing. It does matter if you report that score as the expected performance. The test set, which played no part in any choice, gives the honest number, and it can do so only once. The cell runs the whole procedure for the polynomial degree.</p>
+  <div class="cell notes-only" data-cell="c09-s04-degree"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+f = lambda x: np.sin(2 * np.pi * x)
+rng = np.random.default_rng(3)
+n = 40
+x = (np.arange(n) + rng.uniform(size=n)) / n
+y = f(x) + 0.3 * rng.normal(size=n)
+x_test = rng.uniform(size=5000); y_test = f(x_test) + 0.3 * rng.normal(size=5000)   # locked away
+
+def design(x, degree):
+    return np.vander(2 * x - 1, degree + 1, increasing=True)
+
+def fit(xs, ys, degree):
+    return np.linalg.lstsq(design(xs, degree), ys, rcond=None)[0]
+
+def mse(w, xs, ys):
+    return np.mean((design(xs, len(w) - 1) @ w - ys) ** 2)
+
+folds = np.array_split(np.random.default_rng(0).permutation(n), 5)
+degrees = range(0, 11)
+cv_mean, cv_se, train_err = [], [], []
+for d in degrees:
+    s = []
+    for i in range(5):
+        tr = np.concatenate([folds[j] for j in range(5) if j != i])
+        s.append(mse(fit(x[tr], y[tr], d), x[folds[i]], y[folds[i]]))
+    cv_mean.append(np.mean(s)); cv_se.append(np.std(s, ddof=1) / np.sqrt(5))
+    train_err.append(mse(fit(x, y, d), x, y))
+    print(f"degree {d:2d}: training MSE {train_err[-1]:.4f}   CV MSE {cv_mean[-1]:.4f} +/- {cv_se[-1]:.4f}")
+
+best = int(np.argmin(cv_mean))
+w = fit(x, y, best)                                      # refit on all 40 points
+print(f"\ncross-validation picks degree {best}")
+print(f"test MSE of that model, measured once: {mse(w, x_test, y_test):.4f}")
+
+plt.plot(list(degrees), cv_mean, "o-", color="#1f5fbf", label="5-fold CV (bars: one standard error)")
+for d, m, e in zip(degrees, cv_mean, cv_se):
+    plt.plot([d, d], [m - e, m + e], color="#1f5fbf")
+plt.plot(list(degrees), train_err, "o-", color="#500000", label="training")
+plt.ylim(0, 0.7); plt.xlabel("polynomial degree"); plt.ylabel("MSE"); plt.legend(); plt.show()
+</script></div>
+  <p class="notes-only">The training error falls all the way from 0.6635 at degree 0 to 0.0741 at degree 10, so it would choose the most complex model every time. The cross-validated error is lowest at degree 3 (0.1001), and the test error of that model, measured once at the very end, is 0.1033.</p>
+  <div class="speaker">Stress step 5 twice. "Once" means once: if you look at the test score, go back, and change something, the test set has become a validation set and you no longer have a test set.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-selsim" data-title="Simulation: choose a degree">
+  <h3 class="sub">Cross-validation chooses a degree</h3>
+  <p class="slides-only">Which degree would the training error choose? Which one does cross-validation choose?</p>
+  <div class="bench" data-widget="c9cv" data-mode="select" data-title="Simulation · Choosing a degree by cross-validation"></div>
+  <p class="notes-only">The blue curve is the cross-validated error for each degree, with a bar of one standard error either side. The maroon curve is the training error, which only falls. The dashed curve is the true test error, which is available here because the data are simulated; in a real project you would not see it. Cross-validation picks a degree near the bottom of the dashed curve. Press <b>Reshuffle</b> and <b>New data</b> several times. The pick is often not the degree with the very lowest test error: in a tally of 60 datasets with five folds it matched in 14. What matters is how much is lost, and that is little. The test error of the pick was within 10 % of the best possible in 54 of the 60 datasets and more than 25 % worse in 3. The dashed curve is flat near its minimum, so a near miss is cheap. Cross-validation is a good estimate, not an oracle.</p>
+  <div class="speaker">Press New data five or six times and compare the third tile, the test error of the pick, with the lowest point of the dashed curve. The pick is often a different degree from the truly best one, yet its test error is nearly the same, because the curve is flat near its minimum.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-nested" data-title="Nested cross-validation">
+  <h3 class="sub">Nested cross-validation</h3>
+  <p class="f">No separate test set, but you still need an honest performance estimate? Put one cross-validation inside another.</p>
+  <ul>
+    <li class="f"><b>Outer loop</b>: split into folds. Each outer fold plays the test set once.</li>
+    <li class="f"><b>Inner loop</b>: on the remaining data, run the full hyperparameter search by cross-validation and refit the winner.</li>
+    <li class="f">Score that winner on the outer fold. Average the outer scores.</li>
+  </ul>
+  <p class="notes-only"><dfn>Nested cross-validation</dfn> estimates the performance of the whole procedure, tuning included, because the outer fold is never seen by the search that picks the hyperparameters. The inner winners may differ from one outer fold to the next, and that is fine: what is being graded is "tune by cross-validation, then fit". It is expensive. Five outer folds, five inner folds and 20 candidates need 500 training runs, plus 5 refits. Use it for small datasets where setting aside a test set would cost too much, and for comparing learning methods fairly in a report.</p>
+  <div class="speaker">One sentence version: the inner loop chooses, the outer loop judges. If they ask "which hyperparameters do I deploy?", the answer is: run the inner search once more on all the data.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-time" data-title="Time-ordered data">
+  <h3 class="sub">Time-ordered data need ordered splits</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 170" role="img" aria-label="Forward-chaining splits for time-ordered data. Each round trains on an initial stretch of the timeline and validates on the block that comes next. Later rounds train on longer stretches. Validation data are always later than training data.">
+<g><text x="96" y="29" text-anchor="end">round 1</text><rect x="108" y="12" width="78" height="24" rx="4" style="fill:var(--ink-2);opacity:.22"/><rect x="192" y="12" width="78" height="24" rx="4" style="fill:var(--maroon-ink)"/><text x="231" y="29" text-anchor="middle" style="fill:var(--on-maroon)">validate</text><rect x="276" y="12" width="78" height="24" rx="4" style="fill:none;stroke:var(--line);stroke-width:1.4;stroke-dasharray:4 4"/><rect x="360" y="12" width="78" height="24" rx="4" style="fill:none;stroke:var(--line);stroke-width:1.4;stroke-dasharray:4 4"/><rect x="444" y="12" width="78" height="24" rx="4" style="fill:none;stroke:var(--line);stroke-width:1.4;stroke-dasharray:4 4"/></g>
+<g class="f"><text x="96" y="61" text-anchor="end">round 2</text><rect x="108" y="44" width="162" height="24" rx="4" style="fill:var(--ink-2);opacity:.22"/><rect x="276" y="44" width="78" height="24" rx="4" style="fill:var(--maroon-ink)"/><text x="315" y="61" text-anchor="middle" style="fill:var(--on-maroon)">validate</text><rect x="360" y="44" width="78" height="24" rx="4" style="fill:none;stroke:var(--line);stroke-width:1.4;stroke-dasharray:4 4"/><rect x="444" y="44" width="78" height="24" rx="4" style="fill:none;stroke:var(--line);stroke-width:1.4;stroke-dasharray:4 4"/></g>
+<g class="f"><text x="96" y="93" text-anchor="end">round 3</text><rect x="108" y="76" width="246" height="24" rx="4" style="fill:var(--ink-2);opacity:.22"/><rect x="360" y="76" width="78" height="24" rx="4" style="fill:var(--maroon-ink)"/><text x="399" y="93" text-anchor="middle" style="fill:var(--on-maroon)">validate</text><rect x="444" y="76" width="78" height="24" rx="4" style="fill:none;stroke:var(--line);stroke-width:1.4;stroke-dasharray:4 4"/></g>
+<g class="f"><text x="96" y="125" text-anchor="end">round 4</text><rect x="108" y="108" width="330" height="24" rx="4" style="fill:var(--ink-2);opacity:.22"/><rect x="444" y="108" width="78" height="24" rx="4" style="fill:var(--maroon-ink)"/><text x="483" y="125" text-anchor="middle" style="fill:var(--on-maroon)">validate</text></g>
+<line class="axis" x1="108" y1="146" x2="528" y2="146"/><path d="M526,141 L536,146 L526,151 z" style="fill:var(--gray)"/><text x="108" y="164">earlier</text><text x="528" y="164" text-anchor="end">time →  later</text><text x="560" y="30">gray: train</text><text x="560" y="48">dashed: unused</text>
+</svg>
+    <figcaption><b>Figure.</b> Forward-chaining splits. Every round trains on the past and validates on what comes next, as the deployed model will.</figcaption>
+  </figure>
+  <p class="f">Shuffling a time series lets the model train on the future and be tested on the past. Keep the order: train on earlier data, validate on later data.</p>
+  <p class="notes-only">Sensor logs, prices, demand and anything else recorded over time are correlated from one moment to the next. If neighboring time steps are scattered across training and validation folds, the model can score well by interpolating between its neighbors, which it will never be able to do in use. This is the "information from the future" row of the leakage table in 9.2. The remedy is the forward-chaining scheme in the figure, called <code>TimeSeriesSplit</code> in scikit-learn. When the features are built from windows of past values, leave a gap between the training stretch and the validation block that is at least as long as the window.</p>
+  <div class="speaker">Ask for examples from their own fields: predictive maintenance, energy load, network traffic. In each, would a random split be honest?</div>
+</section>
+
+<section class="unit" data-id="c09-s04-report" data-title="Report the mean and the spread">
+  <h3 class="sub">Report the mean and the spread</h3>
+  <p class="f">A cross-validated score is an estimate. Report it with its spread:</p>
+  <div class="eq f">$$ \class{sym-CV}{\mathrm{CV}} \;\pm\; \class{sym-s}{s}, \qquad \text{standard error} \approx \frac{\class{sym-s}{s}}{\sqrt{\class{sym-k}{k}}} $$</div>
+  <p class="f">Say what \(k\) was, whether the folds were stratified or grouped, and use the same folds for every model you compare.</p>
+  <p class="notes-only">Here \(s\) is the standard deviation of the \(k\) fold scores. In the from-scratch cell that was \(0.1001 \pm 0.0274\). The <dfn>standard error</dfn> \(s/\sqrt{k}\) describes the uncertainty of the mean, here \(0.0274/\sqrt{5} = 0.0123\). Treat it as a rough guide: the fold scores are not independent, because the training sets of different rounds overlap heavily, so the true uncertainty is usually somewhat larger.</p>
+  <p class="notes-only">The spread changes how you choose. If two candidates differ by less than a standard error, the data do not distinguish them, and it is reasonable to take the simpler one. A common version is the one-standard-error rule: pick the simplest model whose score is within one standard error of the best score.</p>
+  <p class="notes-only">In practice a library runs these loops for you. The cell below uses scikit-learn; the first run downloads about 75 MB. The preprocessing is placed in a pipeline so that it is refitted inside every fold, and <code>GridSearchCV</code> carries out steps 2 to 5 of the recipe above, except for the final test.</p>
+  <div class="cell notes-only" data-cell="c09-s04-sk"><script type="text/x-python">
+import numpy as np
+from sklearn.model_selection import KFold, cross_val_score, GridSearchCV
+from sklearn.pipeline import make_pipeline
+from sklearn.preprocessing import PolynomialFeatures, StandardScaler
+from sklearn.linear_model import Ridge
+
+rng = np.random.default_rng(3)
+n = 40
+x = (np.arange(n) + rng.uniform(size=n)) / n
+y = np.sin(2 * np.pi * x) + 0.3 * rng.normal(size=n)
+X = x.reshape(-1, 1)                                         # scikit-learn wants a 2-D feature array
+
+cv = KFold(n_splits=5, shuffle=True, random_state=0)         # the same folds for every model
+
+# 1. Score one model. The scaler sits inside the pipeline, so it is fitted on the training folds only.
+model = make_pipeline(PolynomialFeatures(3), StandardScaler(), Ridge(alpha=1e-3))
+scores = -cross_val_score(model, X, y, cv=cv, scoring="neg_mean_squared_error")
+print("fold MSEs:", np.round(scores, 4), " mean %.4f, SD %.4f" % (scores.mean(), scores.std(ddof=1)))
+
+# 2. Choose two hyperparameters at once with a grid search.
+grid = {"polynomialfeatures__degree": [1, 3, 5, 7, 9], "ridge__alpha": [1e-4, 1e-2, 1]}
+search = GridSearchCV(model, grid, cv=cv, scoring="neg_mean_squared_error").fit(X, y)
+print("best setting:", search.best_params_, " CV MSE %.4f" % -search.best_score_)
+# search.best_estimator_ is already refitted on all the data and ready for the test set.
+</script></div>
+  <div class="speaker">The habit to build: never a bare number. "0.10 plus or minus 0.03 over 5 folds" tells the reader how seriously to take a difference of 0.01.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-ex" data-title="Exercise: folds and a cross-validated score">
+  <h3 class="sub">Exercise: folds and a cross-validated score</h3>
+  <div class="exercise" data-ex="c09-s04-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete two functions. <code>kfold_indices(n, k, seed)</code> returns a list of \(k\) integer arrays that together contain each of \(0, \dots, n-1\) exactly once, in shuffled order, with sizes that differ by at most one. <code>cross_val_score(score, n, k, seed)</code> calls <code>score(train_idx, val_idx)</code> once per fold, with that fold as <code>val_idx</code> and all the other indices as <code>train_idx</code>, and returns the mean of the \(k\) results.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def kfold_indices(n, k, seed=0):
+    """k arrays of indices that partition 0..n-1. Shuffle with np.random.default_rng(seed)."""
+    # TODO: shuffle the indices, then cut them into k nearly equal parts
+    return [np.arange(n)]
+
+def cross_val_score(score, n, k, seed=0):
+    """Mean of score(train_idx, val_idx) over the k folds."""
+    folds = kfold_indices(n, k, seed)
+    # TODO: loop over the folds; train_idx is everything that is not in the current fold
+    return 0.0
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+_f = [_np.asarray(a) for a in kfold_indices(23, 5, seed=1)]
+check("returns k folds", len(_f) == 5, "the list must have exactly k arrays")
+_all = _np.sort(_np.concatenate(_f))
+check("every index appears exactly once", len(_all) == 23 and _np.array_equal(_all, _np.arange(23)), "the folds must partition 0..n-1: no index missing, none repeated")
+check("fold sizes differ by at most one", max(len(a) for a in _f) - min(len(a) for a in _f) <= 1, "23 examples in 5 folds should give sizes 5, 5, 5, 4, 4 (np.array_split does this)")
+check("the indices are shuffled", not _np.array_equal(_np.concatenate(_f), _np.arange(23)), "shuffle before cutting: use np.random.default_rng(seed).permutation(n)")
+_g = [_np.asarray(a) for a in kfold_indices(23, 5, seed=1)]
+check("the same seed gives the same folds", len(_g) == len(_f) and all(_np.array_equal(a, b) for a, b in zip(_f, _g)), "create the random generator from the seed inside the function")
+_h = [_np.asarray(a) for a in kfold_indices(23, 5, seed=2)]
+check("a different seed gives different folds", not all(_np.array_equal(a, b) for a, b in zip(_f, _h)), "the seed must control the shuffle")
+_calls = []
+def _score(tr, va):
+    _calls.append((_np.sort(_np.asarray(tr)), _np.sort(_np.asarray(va))))
+    return float(_np.mean(va))
+_out = cross_val_score(_score, 12, 4, seed=3)
+check("score is called once per fold", len(_calls) == 4, "call score(train_idx, val_idx) k times")
+check("each validation set is one of the folds", len(_calls) == 4 and all(_np.array_equal(c[1], _np.sort(_np.asarray(f))) for c, f in zip(_calls, kfold_indices(12, 4, seed=3))), "round i must validate on fold i")
+check("training indices are all the others", len(_calls) == 4 and all(len(c[0]) + len(c[1]) == 12 and _np.array_equal(_np.sort(_np.concatenate(c)), _np.arange(12)) for c in _calls), "train_idx = every index that is not in the validation fold: concatenate the other folds")
+_exp = float(_np.mean([_np.mean(f) for f in kfold_indices(12, 4, seed=3)]))
+check("returns the mean of the k scores", abs(_out - _exp) < 1e-9, "collect the k scores in a list and return their mean")
+</script>
+    <script type="text/x-python" class="solution">
+def kfold_indices(n, k, seed=0):
+    order = np.random.default_rng(seed).permutation(n)
+    return np.array_split(order, k)
+
+def cross_val_score(score, n, k, seed=0):
+    folds = kfold_indices(n, k, seed)
+    scores = []
+    for i in range(k):
+        train_idx = np.concatenate([folds[j] for j in range(k) if j != i])
+        scores.append(score(train_idx, folds[i]))
+    return float(np.mean(scores))
+</script>
+  </div>
+  <div class="speaker">Eight minutes. The tests check properties of the folds, not a particular shuffle, so any correct implementation passes. To use it for real, pass a score function that fits on train_idx and returns the error on val_idx, as val_mse does in the cell above.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c09-s04-q1" data-answer="1">
+    <p class="pq">You try 40 hyperparameter settings, keep the one with the best 5-fold cross-validated accuracy, 91.0 %, and write in your report that the model is expected to be 91.0 % accurate on new data. What is wrong?</p>
+    <ul>
+      <li>Nothing: a cross-validated score is unbiased</li>
+      <li>The best of 40 scores is optimistic: report the accuracy on a test set that was never used</li>
+      <li>Five folds are too few: ten folds would fix it</li>
+      <li>Cross-validated scores are always too low</li>
+    </ul>
+  </div>
+  <div class="speaker">B. The 91.0 % was used to make a choice among 40 candidates, so it is partly a product of luck on these folds. More folds do not remove selection bias. The honest number comes from data that took no part in the choice: a held-out test set, or nested cross-validation.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">One validation split is one noisy measurement. k-fold cross-validation averages k of them and uses every example once.</li>
+    <li class="f">Use 5 or 10 folds; stratify for classification, group related rows, keep time order.</li>
+    <li class="f">Choose hyperparameters by cross-validation. Touch the test set once, at the end.</li>
+    <li class="f">Report mean and spread, and put all preprocessing inside the folds.</li>
+    <li class="f"><b>Next:</b> regularization, whose strength is the hyperparameter you will tune most often.</li>
+  </ul>
+  <div class="speaker">Bridge: we now have the tool to choose λ. Next section says what λ is.</div>
+</section>

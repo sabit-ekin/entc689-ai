@@ -1,0 +1,308 @@
+<!-- Section 9.1 · The bias–variance tradeoff (Chapter 9, Generalization and model selection) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "f": "f(x): the true function that links input to output. Unknown in real problems; known in our simulations.",
+    "eps": "ε (epsilon): the noise in one label. It has mean 0 and variance σ², and no model can predict it.",
+    "sig": "σ² (sigma squared): the variance of the label noise. It is the irreducible part of the error.",
+    "D": "D: one training set of n examples. A different draw of D gives a different fitted model.",
+    "yh": "ŷ_D(x): the prediction at input x of the model that was trained on the training set D.",
+    "ED": "E_D: the average over many independent training sets D of the same size.",
+    "n": "n: the number of examples in the training set.",
+    "d": "d: the number of input features (the dimension of the input)."
+  },
+  "glossary": {
+    "bias": "How far the average prediction, taken over many training sets, is from the truth. High bias means the model family cannot represent the pattern.",
+    "variance": "How much the prediction at one input changes when the model is retrained on a different training set of the same size.",
+    "irreducible noise": "The part of the test error that comes from randomness in the labels themselves. No model can remove it.",
+    "bias–variance decomposition": "The identity: expected squared test error = bias² + variance + noise.",
+    "bias–variance tradeoff": "Making a model more flexible lowers its bias and raises its variance. The best model balances the two.",
+    "model capacity": "The range of functions a model family can fit. Higher capacity means lower bias and, for a fixed amount of data, higher variance.",
+    "curse of dimensionality": "As the number of features grows, the volume of the input space grows exponentially, so a fixed number of examples covers it more and more thinly."
+  },
+  "references": [
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Section 4.3 (the bias–variance trade-off)." },
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Sections 5.2 (capacity, overfitting and underfitting) and 5.4 (estimators, bias and variance)." },
+    { "text": "T. Hastie, R. Tibshirani, J. Friedman, The Elements of Statistical Learning, 2nd ed., Springer, 2009. Sections 2.5 (local methods in high dimensions) and 7.3 (the bias–variance decomposition)." },
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Chapter 11." },
+    { "text": "S. Geman, E. Bienenstock, R. Doursat, Neural networks and the bias/variance dilemma, Neural Computation, 1992." },
+    { "text": "scikit-learn example: Underfitting vs. overfitting.", "url": "https://scikit-learn.org/stable/auto_examples/model_selection/plot_underfitting_overfitting.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c09-s01-head" data-title="The bias–variance tradeoff">
+  <h2>The bias–variance tradeoff</h2>
+  <p>A model can be wrong on new data for three different reasons. It may be too rigid to follow the pattern. It may follow the accidents of the particular sample it was trained on. Or the labels may simply be noisy. This section separates the three and shows what moves each one.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>write the expected squared test error as bias² + variance + noise and say what each term measures,</li>
+      <li>estimate bias² and variance of a model by simulation,</li>
+      <li>predict how model complexity, training-set size and label noise move each term,</li>
+      <li>explain model capacity and the curse of dimensionality.</li>
+    </ul>
+  </div>
+  <div class="speaker">Section 3.5 showed the two error curves and named underfitting and overfitting. Today we open up the test error and see what it is made of. The whole chapter rests on this one picture: many training sets, many fits.</div>
+</section>
+
+<section class="unit" data-id="c09-s01-draws" data-title="One training set is one draw">
+  <h3 class="sub">One training set is one draw</h3>
+  <p class="f">Your training set is a random sample. A different sample would have given a different model.</p>
+  <p class="f">Imagine repeating the study many times: draw a fresh training set \(\class{sym-D}{D}\) of \(\class{sym-n}{n}\) examples, fit the same kind of model, keep its prediction \(\class{sym-yh}{\hat y_D(x)}\).</p>
+  <p class="f"><b>Is the average of those predictions right?</b> That is <dfn>bias</dfn>. <b>How much do they disagree?</b> That is <dfn>variance</dfn>.</p>
+  <div class="eq f">$$ y = \class{sym-f}{f}(x) + \class{sym-eps}{\varepsilon}, \qquad \mathbb{E}[\varepsilon] = 0, \quad \operatorname{Var}[\varepsilon] = \class{sym-sig}{\sigma^2} $$</div>
+  <p class="notes-only">The equation is the assumption behind everything in this section. Each label is a fixed but unknown function \(f\) of the input, plus noise \(\varepsilon\) that averages to zero and has variance \(\sigma^2\). The noise stands for everything the features do not capture: measurement error, unrecorded causes, plain chance. A model trained on \(D\) is written \(\hat y_D\) to keep in view that it depends on the sample.</p>
+  <p class="notes-only">In a real project you get one training set and you never see \(f\). You cannot tell from one fitted model whether you were unlucky with the sample or whether the model family is wrong. In a simulation you can: you choose \(f\), draw as many training sets as you like, and look at all the fits together. That is what the simulation below does.</p>
+  <aside class="aside"><b>Scope.</b> The clean three-way split holds for regression with squared error. Classification behaves in a similar way, but its error does not split this neatly.</aside>
+  <div class="speaker">Ask: if I gave each of you a different random sample of 25 points from the same process and you all fitted a straight line, would you all get the same line? No. How different? That depends on the model. That spread is the new idea today.</div>
+</section>
+
+<section class="unit" data-id="c09-s01-sim" data-title="Simulation: many training sets, many fits">
+  <h3 class="sub">Many training sets, many fits</h3>
+  <p class="slides-only">Predict first: a straight line against a degree-9 polynomial. Which pile of fits is tighter? Whose average is closer to the dashed curve?</p>
+  <div class="notes-only" data-widget="predict" data-answer="0" data-why="A line cannot bend, so every sample gives nearly the same wrong answer: high bias, low variance. A degree-9 polynomial can follow the noise of each sample: low bias, high variance.">
+    <p class="pq">A straight line and a degree-9 polynomial are each fitted to 50 fresh training sets drawn from the same sine curve plus noise. Which description is right?</p>
+    <ul>
+      <li>The lines nearly coincide, but their average misses the curve. The degree-9 fits disagree with each other, but their average lies on the curve.</li>
+      <li>The lines disagree with each other. The degree-9 fits nearly coincide.</li>
+      <li>Both piles look the same. Only the training error differs.</li>
+    </ul>
+  </div>
+  <div class="bench" data-widget="c9bv" data-title="Simulation · Bias and variance"></div>
+  <p class="notes-only">Press <b>New training set</b> a few times and watch a new blue fit join the pile, then press <b>Draw 50</b>. With the starting settings (degree 1, 25 points, noise 0.3) the bars settle near 0.20 for bias² and 0.007 for variance: the lines agree and are wrong together. Move the degree to 9. Bias² drops to almost nothing and variance grows about tenfold, to roughly 0.07. The lower panel shows the three terms for every degree at once, computed from 150 training sets per degree. Then try the other two sliders: more training points squeeze the pile together, more noise spreads it out, and neither one moves the average of the lines.</p>
+  <div class="speaker">Start at degree 1 and click "New training set" five times, slowly. Then "Draw 50". Ask what the bold average is doing. Move to degree 3 (both small), then 9 (average on the curve, pile wide). Then at degree 9 raise n from 25 to 80 and watch the pile tighten.</div>
+</section>
+
+<section class="unit" data-id="c09-s01-decomp" data-title="The decomposition">
+  <h3 class="sub">The decomposition</h3>
+  <p class="f">Fix a test input \(x\). Average the squared error over training sets \(D\) and over the noise in the test label:</p>
+  <div class="box thm f"><b>Fact · Bias–variance decomposition for squared error</b>
+    <div class="eq">$$ \class{sym-ED}{\mathbb{E}_{D,\varepsilon}}\!\big[(y - \class{sym-yh}{\hat y_D(x)})^2\big] = \underbrace{\big(\class{sym-ED}{\mathbb{E}_D}[\hat y_D(x)] - \class{sym-f}{f}(x)\big)^2}_{\text{bias}^2} + \underbrace{\class{sym-ED}{\mathbb{E}_D}\!\big[(\hat y_D(x) - \mathbb{E}_D[\hat y_D(x)])^2\big]}_{\text{variance}} + \underbrace{\class{sym-sig}{\sigma^2}}_{\text{noise}} $$</div>
+  </div>
+  <p class="f">This <dfn>bias–variance decomposition</dfn> is an identity. It holds for every model and every data distribution, as long as the loss is squared error.</p>
+  <details class="proof notes-only"><summary>Show the derivation</summary>
+    <p>Write \(\bar y(x) = \mathbb{E}_D[\hat y_D(x)]\) for the average prediction. Insert \(f\) and \(\bar y\) into the error and group it into three pieces:</p>
+    <div class="eq">$$ y - \hat y_D = \underbrace{\varepsilon}_{\text{noise}} + \underbrace{(f - \bar y)}_{\text{a fixed number}} + \underbrace{(\bar y - \hat y_D)}_{\text{depends on } D} $$</div>
+    <p>Square it and take the expectation. The three squared pieces give \(\mathbb{E}[\varepsilon^2] = \sigma^2\), then \((f - \bar y)^2\), which is the squared bias, then \(\mathbb{E}_D[(\bar y - \hat y_D)^2]\), which is the variance. The three cross terms are all zero:</p>
+    <ul>
+      <li>\(2\,\mathbb{E}[\varepsilon]\,(f - \bar y) = 0\), because the noise has mean zero.</li>
+      <li>\(2\,\mathbb{E}[\varepsilon(\bar y - \hat y_D)] = 2\,\mathbb{E}[\varepsilon]\;\mathbb{E}_D[\bar y - \hat y_D] = 0\), because the noise in a new test label is independent of the training set.</li>
+      <li>\(2\,(f - \bar y)\,\mathbb{E}_D[\bar y - \hat y_D] = 0\), because \(\bar y\) is by definition the average of \(\hat y_D\).</li>
+    </ul>
+    <p>What remains is bias² + variance + \(\sigma^2\). ∎</p>
+  </details>
+  <p class="notes-only">The identity is stated at one input \(x\). To describe a model with one number per term, average each term over the test inputs. That is what the simulation's bars and the Python cell below do.</p>
+  <div class="speaker">Point at each brace. Bias: the average model against the truth. Variance: one model against the average model. Noise: the label against the truth. The proof is three lines and is in the notes; the key step is that every cross term has a factor whose mean is zero.</div>
+</section>
+
+<section class="unit" data-id="c09-s01-meaning" data-title="What each term means">
+  <h3 class="sub">What each term means</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 180" role="img" aria-label="Four targets. Low bias and low variance: hits clustered on the centre. Low bias and high variance: hits scattered around the centre. High bias and low variance: a tight cluster away from the centre. High bias and high variance: hits scattered and off centre.">
+<g><circle cx="82" cy="58" r="48" style="fill:none;stroke:var(--gray);stroke-width:1.4"/><circle cx="82" cy="58" r="32" style="fill:none;stroke:var(--gray);stroke-width:1.4"/><circle cx="82" cy="58" r="16" style="fill:none;stroke:var(--gray);stroke-width:1.4"/><circle cx="82" cy="58" r="3.5" style="fill:var(--ink)"/><circle cx="82.3" cy="61.4" r="4" style="fill:var(--maroon-ink)"/><circle cx="78.8" cy="60.4" r="4" style="fill:var(--maroon-ink)"/><circle cx="87.4" cy="60.4" r="4" style="fill:var(--maroon-ink)"/><circle cx="89.0" cy="54.0" r="4" style="fill:var(--maroon-ink)"/><circle cx="82.4" cy="53.4" r="4" style="fill:var(--maroon-ink)"/><circle cx="77.1" cy="56.9" r="4" style="fill:var(--maroon-ink)"/><circle cx="83.6" cy="61.1" r="4" style="fill:var(--maroon-ink)"/><circle cx="83.9" cy="66.5" r="4" style="fill:var(--maroon-ink)"/><circle cx="85.9" cy="50.8" r="4" style="fill:var(--maroon-ink)"/><text x="82" y="128" text-anchor="middle">low bias</text><text x="82" y="146" text-anchor="middle">low variance</text></g>
+<g class="f"><g><circle cx="240" cy="58" r="48" style="fill:none;stroke:var(--gray);stroke-width:1.4"/><circle cx="240" cy="58" r="32" style="fill:none;stroke:var(--gray);stroke-width:1.4"/><circle cx="240" cy="58" r="16" style="fill:none;stroke:var(--gray);stroke-width:1.4"/><circle cx="240" cy="58" r="3.5" style="fill:var(--ink)"/><circle cx="246.0" cy="39.6" r="4" style="fill:var(--maroon-ink)"/><circle cx="228.2" cy="87.9" r="4" style="fill:var(--maroon-ink)"/><circle cx="235.8" cy="21.1" r="4" style="fill:var(--maroon-ink)"/><circle cx="250.6" cy="48.0" r="4" style="fill:var(--maroon-ink)"/><circle cx="213.9" cy="37.5" r="4" style="fill:var(--maroon-ink)"/><circle cx="221.3" cy="57.3" r="4" style="fill:var(--maroon-ink)"/><circle cx="225.5" cy="60.4" r="4" style="fill:var(--maroon-ink)"/><circle cx="274.2" cy="43.1" r="4" style="fill:var(--maroon-ink)"/><circle cx="217.9" cy="51.2" r="4" style="fill:var(--maroon-ink)"/><text x="240" y="128" text-anchor="middle">low bias</text><text x="240" y="146" text-anchor="middle">high variance</text></g></g>
+<g class="f"><g><circle cx="400" cy="58" r="48" style="fill:none;stroke:var(--gray);stroke-width:1.4"/><circle cx="400" cy="58" r="32" style="fill:none;stroke:var(--gray);stroke-width:1.4"/><circle cx="400" cy="58" r="16" style="fill:none;stroke:var(--gray);stroke-width:1.4"/><circle cx="400" cy="58" r="3.5" style="fill:var(--ink)"/><circle cx="429.8" cy="34.2" r="4" style="fill:var(--maroon-ink)"/><circle cx="430.2" cy="32.4" r="4" style="fill:var(--maroon-ink)"/><circle cx="418.0" cy="37.7" r="4" style="fill:var(--maroon-ink)"/><circle cx="419.0" cy="34.4" r="4" style="fill:var(--maroon-ink)"/><circle cx="426.8" cy="42.5" r="4" style="fill:var(--maroon-ink)"/><circle cx="425.0" cy="35.5" r="4" style="fill:var(--maroon-ink)"/><circle cx="430.9" cy="40.1" r="4" style="fill:var(--maroon-ink)"/><circle cx="422.7" cy="44.6" r="4" style="fill:var(--maroon-ink)"/><circle cx="418.6" cy="39.0" r="4" style="fill:var(--maroon-ink)"/><text x="400" y="128" text-anchor="middle">high bias</text><text x="400" y="146" text-anchor="middle">low variance</text></g></g>
+<g class="f"><g><circle cx="558" cy="58" r="48" style="fill:none;stroke:var(--gray);stroke-width:1.4"/><circle cx="558" cy="58" r="32" style="fill:none;stroke:var(--gray);stroke-width:1.4"/><circle cx="558" cy="58" r="16" style="fill:none;stroke:var(--gray);stroke-width:1.4"/><circle cx="558" cy="58" r="3.5" style="fill:var(--ink)"/><circle cx="596.5" cy="41.7" r="4" style="fill:var(--maroon-ink)"/><circle cx="565.7" cy="50.7" r="4" style="fill:var(--maroon-ink)"/><circle cx="567.2" cy="27.9" r="4" style="fill:var(--maroon-ink)"/><circle cx="561.7" cy="65.3" r="4" style="fill:var(--maroon-ink)"/><circle cx="568.9" cy="65.4" r="4" style="fill:var(--maroon-ink)"/><circle cx="590.7" cy="34.7" r="4" style="fill:var(--maroon-ink)"/><circle cx="596.3" cy="48.6" r="4" style="fill:var(--maroon-ink)"/><circle cx="582.6" cy="15.0" r="4" style="fill:var(--maroon-ink)"/><circle cx="581.6" cy="62.5" r="4" style="fill:var(--maroon-ink)"/><text x="558" y="128" text-anchor="middle">high bias</text><text x="558" y="146" text-anchor="middle">high variance</text></g></g>
+</svg>
+    <figcaption><b>Figure.</b> The centre of each target is the truth \(f(x)\). Each dot is the prediction of one model, trained on its own training set. Bias is the distance from the centre of the cloud to the centre of the target. Variance is the size of the cloud.</figcaption>
+  </figure>
+  <p class="f"><b>Bias:</b> the average model is wrong. <b>Variance:</b> each model leans on its own sample. <b>Noise:</b> nobody can predict it.</p>
+  <div class="tw notes-only"><table class="tbl">
+    <tr><th>Term</th><th>The question it answers</th><th>What you see in practice</th><th>Typical cause</th></tr>
+    <tr><td>Bias²</td><td>If I could average over endless training sets, would the answer be right?</td><td>Training error is already high. Retraining on new data gives the same mistakes.</td><td>The model family is too simple or too constrained for the pattern.</td></tr>
+    <tr><td>Variance</td><td>How much does my answer depend on which sample I happened to get?</td><td>Training error is low, test error is much higher. Retraining on new data gives a visibly different model.</td><td>The model is flexible and the training set is small or noisy.</td></tr>
+    <tr><td>Noise</td><td>How well could anyone do, knowing \(f\) exactly?</td><td>A floor that no model gets under.</td><td>Missing features, measurement error, chance.</td></tr>
+  </table></div>
+  <p class="notes-only">In a real project you throw one dart. One dart cannot tell you whether you aimed at the wrong place or were unlucky. Section 9.2 gives the practical diagnosis, which compares training error with validation error instead of comparing many models.</p>
+  <p class="notes-only">The noise term is called <dfn>irreducible noise</dfn> because no choice of model changes it. The only way to lower it is to change the problem: measure more carefully or add features that explain what is now treated as chance.</p>
+  <div class="speaker">Reveal the targets one at a time. For each, ask which model from the simulation it looks like: the line is target three, degree 9 on 25 points is target two.</div>
+</section>
+
+<section class="unit" data-id="c09-s01-code" data-title="Measure it in Python">
+  <h3 class="sub">Measure it in Python</h3>
+  <p class="notes-only">The cell repeats the thought experiment 500 times for three polynomial degrees. Each row of <code>P</code> holds the predictions of one fitted model on a grid of test inputs, so averaging down the rows gives the average model and the variance down the rows gives the disagreement.</p>
+  <div class="cell" data-cell="c09-s01-bvsim"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+f = lambda x: np.sin(2 * np.pi * x)           # the true function (unknown in real life)
+n, sigma, K = 25, 0.3, 500                    # points per training set, noise, number of training sets
+x_test = np.linspace(0, 1, 101)               # where we measure the error
+rng = np.random.default_rng(0)
+
+def design(x, degree):                        # columns 1, t, t^2, ... with t = 2x - 1
+    return np.vander(2 * x - 1, degree + 1, increasing=True)
+
+def fit_predict(degree):
+    """Draw one training set, fit a polynomial, return its predictions on x_test."""
+    x = (np.arange(n) + rng.uniform(size=n)) / n          # one point in each of n slices of [0, 1]
+    y = f(x) + sigma * rng.normal(size=n)
+    w = np.linalg.lstsq(design(x, degree), y, rcond=None)[0]
+    return design(x_test, degree) @ w
+
+fig, axes = plt.subplots(1, 3, figsize=(10, 3), sharey=True)
+print("degree   bias^2   variance   noise    sum")
+for ax, degree in zip(axes, [1, 3, 9]):
+    P = np.array([fit_predict(degree) for _ in range(K)])   # K fits, one per row
+    mean_fit = P.mean(axis=0)
+    bias2 = np.mean((mean_fit - f(x_test)) ** 2)            # average over x_test
+    variance = np.mean(P.var(axis=0))
+    print(f"{degree:4d}    {bias2:.4f}    {variance:.4f}    {sigma**2:.4f}   {bias2 + variance + sigma**2:.4f}")
+    ax.plot(x_test, P[:30].T, color="#500000", alpha=0.15, lw=1)
+    ax.plot(x_test, mean_fit, color="#500000", lw=2.5, label="average fit")
+    ax.plot(x_test, f(x_test), "k--", lw=1.5, label="truth")
+    ax.set_title(f"degree {degree}"); ax.set_ylim(-2, 2)
+axes[0].legend(fontsize=8)
+plt.tight_layout(); plt.show()
+</script></div>
+  <p class="notes-only">The printed table shows the tradeoff in numbers. For the straight line, bias² is 0.2034 and variance is 0.0073. For degree 9 it is the other way round: 0.0002 and 0.0719. Degree 3 has a little of each (0.0049 and 0.0154) and the lowest sum, 0.1104. The noise, \(0.3^2 = 0.09\), is the same in every row. Change <code>n</code> or <code>sigma</code> and run the cell again to see which columns move.</p>
+  <div class="speaker">Run it live. Point at the table first, then the three panels. Ask which row they would deploy and why the noise column never changes.</div>
+</section>
+
+<section class="unit" data-id="c09-s01-moves" data-title="What moves each term">
+  <h3 class="sub">What moves each term</h3>
+  <div class="tw f"><table class="tbl">
+    <tr><th>You change</th><th>Bias²</th><th>Variance</th><th>Noise</th></tr>
+    <tr><td>A more flexible model</td><td>goes down</td><td>goes up</td><td>same</td></tr>
+    <tr><td>More training data</td><td>about the same</td><td>goes down, roughly like \(1/n\)</td><td>same</td></tr>
+    <tr><td>Noisier labels</td><td>same</td><td>goes up, in proportion to \(\sigma^2\)</td><td>goes up</td></tr>
+  </table></div>
+  <p class="f">More data cures variance. It does not cure bias.</p>
+  <p class="notes-only">These rows can be checked with the same simulation, using 2,000 training sets per setting. For the degree-9 polynomial with noise 0.3, the variance is 0.078 with 25 training points, 0.023 with 50 and 0.010 with 100. For the straight line it is 0.0075, 0.0037 and 0.0019: it halves each time the data double. The line's bias² stays at 0.203 throughout. Doubling the noise from 0.3 to 0.6 at 25 points multiplies both variances by four (to 0.029 for the line and 0.31 for degree 9) and leaves the bias where it was.</p>
+  <p class="notes-only">This is why large datasets matter most for flexible models. A flexible model has little bias to begin with, and data remove the variance that was holding it back. A rigid model gains almost nothing from the extra data, because its error was mostly bias.</p>
+  <aside class="aside"><b>Why 1/n?</b> A fitted parameter is an average of noisy information from \(n\) examples, and the variance of an average falls like \(1/n\) (2.4).</aside>
+  <div class="speaker">Go back to the simulation for one minute: at degree 9 slide n from 25 to 80, then slide the noise. Then ask: your model underfits; your manager offers to buy ten times more data. Good use of money?</div>
+</section>
+
+<section class="unit" data-id="c09-s01-ucurve" data-title="The U-shaped curve">
+  <h3 class="sub">The U-shaped curve</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 250" role="img" aria-label="Expected test error against model complexity. Squared bias falls, variance rises, noise is flat, and their sum is U-shaped with a minimum in between.">
+  <line class="axis" x1="50" y1="220" x2="620" y2="220"/><line class="axis" x1="50" y1="220" x2="50" y2="14"/>
+  <polyline points="60,192.0 600,192.0" style="fill:none;stroke:var(--ink-2);stroke-width:1.8;stroke-dasharray:6 5"/>
+  <text x="604" y="196" text-anchor="end" dy="-8">noise σ²</text>
+  <g class="f"><polyline points="60,50.0 70,68.9 80,85.6 90,100.6 100,113.8 110,125.6 120,136.1 130,145.4 140,153.7 150,161.0 160,167.6 170,173.4 180,178.6 190,183.2 200,187.3 210,190.9 220,194.1 230,197.0 240,199.5 250,201.8 260,203.8 270,205.6 280,207.2 290,208.6 300,209.9 310,211.0 320,212.0 330,212.9 340,213.7 350,214.4 360,215.0 370,215.6 380,216.1 390,216.5 400,216.9 410,217.2 420,217.5 430,217.8 440,218.1 450,218.3 460,218.5 470,218.6 480,218.8 490,218.9 500,219.0 510,219.1 520,219.2 530,219.3 540,219.4 550,219.5 560,219.5 570,219.6 580,219.6 590,219.7 600,219.7" style="fill:none;stroke:var(--maroon-ink);stroke-width:2.4"/><text x="72" y="46" style="fill:var(--maroon-ink)">bias²</text></g>
+  <g class="f"><polyline points="60,220.0 70,220.0 80,219.9 90,219.8 100,219.6 110,219.3 120,218.9 130,218.5 140,218.0 150,217.3 160,216.6 170,215.8 180,214.8 190,213.8 200,212.6 210,211.3 220,209.9 230,208.4 240,206.8 250,205.1 260,203.2 270,201.2 280,199.1 290,196.8 300,194.4 310,191.9 320,189.3 330,186.5 340,183.6 350,180.5 360,177.3 370,174.0 380,170.5 390,166.8 400,163.1 410,159.1 420,155.1 430,150.8 440,146.5 450,141.9 460,137.3 470,132.4 480,127.4 490,122.3 500,117.0 510,111.5 520,105.9 530,100.1 540,94.2 550,88.0 560,81.8 570,75.3 580,68.7 590,61.9 600,55.0" style="fill:none;stroke:var(--ink-blue);stroke-width:2.4"/><text x="560" y="112" style="fill:var(--ink-blue)">variance</text></g>
+  <g class="f"><polyline class="curve" points="60,22.0 70,40.9 80,57.6 90,72.3 100,85.4 110,96.9 120,107.0 130,115.9 140,123.6 150,130.4 160,136.2 170,141.1 180,145.4 190,148.9 200,151.9 210,154.2 220,156.1 230,157.4 240,158.4 250,158.9 260,159.0 270,158.8 280,158.3 290,157.5 300,156.3 310,155.0 320,153.3 330,151.4 340,149.3 350,146.9 360,144.3 370,141.5 380,138.5 390,135.3 400,132.0 410,128.4 420,124.6 430,120.7 440,116.5 450,112.2 460,107.7 470,103.1 480,98.2 490,93.2 500,88.0 510,82.7 520,77.1 530,71.4 540,65.6 550,59.5 560,53.3 570,46.9 580,40.3 590,33.6 600,26.7"/><text x="330" y="137" style="fill:var(--ink)">expected test error</text>
+    <line x1="260" y1="159" x2="260" y2="220" class="axis" stroke-dasharray="3 3"/><text x="260" y="238" text-anchor="middle">best complexity</text></g>
+  <text x="70" y="238">underfitting</text><text x="610" y="238" text-anchor="end">overfitting</text>
+  <text x="18" y="26">error</text>
+</svg>
+    <figcaption><b>Figure.</b> As a model gets more flexible, bias² falls and variance rises. Their sum, plus the noise, is the expected test error. It is lowest where the two effects balance.</figcaption>
+  </figure>
+  <p class="f">This is the <dfn>bias–variance tradeoff</dfn>: too simple and bias dominates, too flexible and variance dominates.</p>
+  <p class="notes-only">It is the U-shaped test-error curve from 3.5, now with an explanation. In the simulation's setting (25 points, noise 0.3) the expected test error by polynomial degree is 0.589 at degree 0, 0.301 at degree 1, 0.110 at degree 3, 0.114 at degree 5, 0.129 at degree 7, 0.169 at degree 9 and 0.228 at degree 10. The minimum is at degree 3. The left side of the U is steep, because a model that cannot represent the pattern pays a large bias. The right side rises slowly at first and then faster, as each added parameter soaks up more noise.</p>
+  <p class="notes-only">Where the minimum sits depends on the amount of data. With more training points the variance curve drops, so the minimum moves to the right: more data can afford a more flexible model.</p>
+  <div class="box pit notes-only"><b>Not the whole story</b><p>The picture assumes that variance keeps rising as the model grows. For very large models trained in the usual way that is not always true. Section 9.3 shows what happens beyond the right edge of this plot. The decomposition itself stays valid there.</p></div>
+  <div class="speaker">Reveal bias, then variance, then the sum. Ask where the 25-point degree-3 model sits and what happens to the minimum if we get 10 times more data (variance curve drops, minimum moves right).</div>
+</section>
+
+<section class="unit" data-id="c09-s01-capacity" data-title="Model capacity">
+  <h3 class="sub">Model capacity</h3>
+  <div class="box def f"><b>Definition · Model capacity</b>
+    <p><dfn>Model capacity</dfn> is the range of functions a model family can fit. The horizontal axis of the U-shaped curve is capacity.</p>
+  </div>
+  <div class="tw f"><table class="tbl">
+    <tr><th>Model</th><th>Knob that raises capacity</th></tr>
+    <tr><td>Polynomial regression</td><td>higher degree</td></tr>
+    <tr><td>k-nearest neighbors (4.5)</td><td>smaller k</td></tr>
+    <tr><td>Decision tree (4.6)</td><td>greater depth, smaller leaves</td></tr>
+    <tr><td>Neural network (6.2)</td><td>more units, more layers</td></tr>
+    <tr><td>Any model</td><td>weaker regularization (9.5)</td></tr>
+  </table></div>
+  <p class="notes-only">Low capacity produces bias: the family does not contain anything close to \(f\). Capacity that is high for the amount of data produces variance: the family contains many functions that fit the training set equally well, and which one you get depends on the noise. A deep network sits at the high end. It has very little bias and, on a small dataset, potentially a great deal of variance.</p>
+  <p class="notes-only">The number of parameters is a convenient proxy for capacity, and a rough one. What a trained model can actually represent also depends on the optimizer, on how long it trains and on regularization, which is why people speak of effective capacity. Section 9.3 shows a case where counting parameters gives the wrong prediction.</p>
+  <div class="speaker">Ask for each row which direction is "more flexible". k-NN is the one that trips people: k = 1 is the most flexible setting.</div>
+</section>
+
+<section class="unit" data-id="c09-s01-curse" data-title="The curse of dimensionality">
+  <h3 class="sub">The curse of dimensionality</h3>
+  <p class="f">With \(\class{sym-d}{d}\) features, the space a model must cover grows exponentially. Ten cells per axis is \(10^d\) cells: 100 in two dimensions, ten billion in ten.</p>
+  <p class="f">To hold just 1 % of uniformly spread data, a cube-shaped neighborhood needs a side of 0.1 in 2 dimensions, 0.63 in 10, and 0.955 in 100. "Nearby" points are no longer near.</p>
+  <p class="f">A fixed number of examples covers the space ever more thinly, so variance rises. This is the <dfn>curse of dimensionality</dfn>.</p>
+  <p class="notes-only">The side lengths come from \(0.01^{1/d}\): a cube that covers a fraction 0.01 of the unit cube has side \(0.01^{1/d}\). A second symptom is that distances stop discriminating. The cell below puts 500 random points in a unit cube and measures the distance from a query point to its nearest and to its farthest neighbor.</p>
+  <div class="cell notes-only" data-cell="c09-s01-distances"><script type="text/x-python">
+import numpy as np
+
+rng = np.random.default_rng(0)
+print("  d    nearest   farthest   farthest / nearest")
+for d in [2, 10, 100, 1000]:
+    X = rng.uniform(size=(500, d))            # 500 random points in the unit cube
+    q = rng.uniform(size=d)                   # a query point
+    dist = np.sqrt(((X - q) ** 2).sum(axis=1))
+    print(f"{d:5d}   {dist.min():7.3f}   {dist.max():7.3f}   {dist.max() / dist.min():10.2f}")
+</script></div>
+  <p class="notes-only">In two dimensions the farthest point is about 42 times farther than the nearest. In 1,000 dimensions the ratio is 1.11: every point is roughly equally far away. Methods that rely on "the closest training examples", such as k-nearest neighbors (4.5) and kernel methods (4.8), lose their footing first.</p>
+  <p class="notes-only">Real data are learnable in high dimensions because they are not spread uniformly. Images, speech and sensor records occupy a thin, lower-dimensional part of the space (5.7). Models that succeed there either are told the structure, as convolutional networks are (Chapter 10), or learn a representation in which the data are low-dimensional (6.2).</p>
+  <div class="speaker">Do the 1 % cube on the board for d = 2: side 0.1. Then ask them to guess d = 100 before showing 0.955. The punchline: adding features without adding data makes the problem harder, not easier.</div>
+</section>
+
+<section class="unit" data-id="c09-s01-ex" data-title="Exercise: bias² and variance">
+  <h3 class="sub">Exercise: bias² and variance from a pile of fits</h3>
+  <div class="exercise" data-ex="c09-s01-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>You trained \(K\) models, each on its own training set, and stored their predictions at \(G\) test inputs in the array <code>P</code> of shape \((K, G)\). The true function at those inputs is <code>f_true</code>. Complete <code>bias_variance(P, f_true)</code> so it returns bias² and variance, each averaged over the test inputs. Use the plain variance (<code>ddof=0</code>), so that the two numbers add up to <code>np.mean((P - f_true)**2)</code>.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def bias_variance(P, f_true):
+    """P[k, j]: prediction of model k at test input j.   f_true[j]: the truth at test input j.
+    Return (bias2, variance), each averaged over the test inputs."""
+    # TODO: average the K models at each test input, then compute the two terms
+    bias2 = 0.0
+    variance = 0.0
+    return bias2, variance
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(P, f):
+    m = P.mean(axis=0)
+    return float(_np.mean((m - f) ** 2)), float(_np.mean(P.var(axis=0)))
+_P1 = _np.array([[1.0, 2.0], [3.0, 2.0]]); _f1 = _np.array([1.0, 2.0])
+_out = bias_variance(_P1, _f1)
+check("returns two numbers", len(_out) == 2, "return a tuple (bias2, variance)")
+check("small example: bias2 is 0.5", abs(_out[0] - 0.5) < 1e-9, "average the models at each test input first: the mean fit is [2, 2] and the truth is [1, 2], so the squared gaps are [1, 0]")
+check("small example: variance is 0.5", abs(_out[1] - 0.5) < 1e-9, "at input 0 the predictions 1 and 3 have variance 1, at input 1 the variance is 0; average the two")
+_rng = _np.random.default_rng(0)
+_f = _np.linspace(0, 1, 30)
+_P = _rng.normal(size=(200, 30)) * 0.4 + _f + 0.3
+_b, _v = bias_variance(_P, _f)
+check("bias2 on 200 random models", abs(_b - _ref(_P, _f)[0]) < 1e-9, "bias2 is the mean over inputs of (mean over models - truth)^2: take P.mean(axis=0) before you square")
+check("variance on 200 random models", abs(_v - _ref(_P, _f)[1]) < 1e-9, "variance is the mean over inputs of P.var(axis=0)")
+check("the two terms add up to the mean squared distance from the truth", abs(_b + _v - _np.mean((_P - _f) ** 2)) < 1e-9, "bias2 + variance must equal np.mean((P - f_true)**2)")
+</script>
+    <script type="text/x-python" class="solution">
+def bias_variance(P, f_true):
+    mean_fit = P.mean(axis=0)                       # the average model at each test input
+    bias2 = np.mean((mean_fit - f_true) ** 2)
+    variance = np.mean(P.var(axis=0))               # disagreement among the models
+    return bias2, variance
+</script>
+  </div>
+  <div class="speaker">Five minutes. The usual mistake is squaring before averaging over models, which returns the total instead of the bias. The last test catches a wrong axis.</div>
+</section>
+
+<section class="unit" data-id="c09-s01-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c09-s01-q1" data-answer="1">
+    <p class="pq">A team doubles its training set from 10,000 to 20,000 examples. Training error and test error both stay near 18 %, while a human expert makes 5 % errors on the same task. What is the main problem?</p>
+    <ul>
+      <li>High variance: collect even more data</li>
+      <li>High bias: the model is too limited for the task</li>
+      <li>Irreducible noise: nothing can be done</li>
+      <li>The test set is too small</li>
+    </ul>
+  </div>
+  <div class="speaker">B. Training error is already high, and it equals the test error, so there is no gap for data to close. The expert's 5 % shows the noise floor is far below 18 %. The fix is a more capable model or better features, not more data.</div>
+</section>
+
+<section class="unit" data-id="c09-s01-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Expected squared test error = bias² + variance + noise. Bias: the average model is wrong. Variance: the model depends on its sample.</li>
+    <li class="f">More flexibility trades bias for variance. The sum is U-shaped in model capacity.</li>
+    <li class="f">More data lowers variance, roughly like \(1/n\), and leaves bias alone.</li>
+    <li class="f">More features without more data spread the examples thin: the curse of dimensionality.</li>
+    <li class="f"><b>Next:</b> how to tell, from one training run, which of the two problems you have.</li>
+  </ul>
+  <div class="speaker">Bridge to 9.2: we cannot draw 500 training sets in real life. We get training error and validation error from one run, and we have to diagnose from those.</div>
+</section>
