@@ -3,6 +3,7 @@
    c1agent    an agent loop, step by step: goal, model, tool calls, results, answer
    c1booms    AI's booms and winters, 1950 to today, drawn as it goes (an illustration, not data)
    c1imagenet ImageNet challenge winners' top-5 error by year, with the human estimate
+   c1million  time for online services to reach one million users (Statista, 2023)
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), destroy?() }
    Animations play once when they first scroll into view (or when their slide opens), have a Replay
    button, and jump straight to the end state when the reader prefers reduced motion.
@@ -343,6 +344,39 @@ html.slides .c1-trace { max-height: 9.5em; }`;
       });
       note.style.opacity = u > 3.2 / (n + 1.5) ? 1 : 0;
       hum.style.opacity = u >= 1 ? 1 : 0;
+    });
+    el.querySelector('[data-a=replay]').onclick = A.play;
+    return { redraw() {}, onSlide() {}, destroy: A.destroy };
+  };
+  /* ====================================================================
+     c1million: time to one million users
+     ==================================================================== */
+  // Statista (K. Buchholz, 7 July 2023), https://www.statista.com/chart/29174/time-to-one-million-users/
+  // Days use 30.4 days per month and 365 per year.
+  const MILLION = [['Netflix', 1999, 3.5 * 365, '3.5 years', 'p-slate'], ['Dropbox', 2008, 7 * 30.4, '7 months', 'p-blue'], ['Spotify', 2008, 5 * 30.4, '5 months', 'p-green'],
+    ['Instagram', 2010, 2.5 * 30.4, '2.5 months', 'p-purple'], ['ChatGPT', 2022, 5, '5 days', 'p-orange']];
+  W.c1million = function (el) {
+    const x0 = 150, x1 = 640, max = MILLION[0][2], X = d => x0 + d / max * (x1 - x0), rh = 40;
+    const rows = MILLION.map(([n, yr, d, lab, c], i) => {
+      const y = 22 + i * rh;
+      return `<g class="${c} row" data-d="${d}"><text class="ink h" x="${x0 - 12}" y="${y + 18}" text-anchor="end">${n}</text><text class="sm" x="${x0 - 12}" y="${y + 32}" text-anchor="end">launched ${yr}</text><rect class="pd" x="${x0}" y="${y + 6}" width="${X(d) - x0}" height="22" rx="4"/><text class="pt h vl" x="${X(d) + 8}" y="${y + 22}">${lab}</text></g>`;
+    }).join('');
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'Time to one million users')}</b><span class="mini">Statista, 2023</span></div>
+      <div class="c1b-wrap">
+        <svg class="fig big" viewBox="0 0 760 236" role="img" aria-label="Time to reach one million users: Netflix 3.5 years, Dropbox 7 months, Spotify 5 months, Instagram 2.5 months, ChatGPT 5 days.">
+          <line x1="${x0}" y1="18" x2="${x0}" y2="${22 + MILLION.length * rh}" style="stroke:var(--ink-2)"/>
+          ${rows}
+        </svg>
+        <div class="btns"><button class="btn" data-a="replay">Replay</button><span class="mini" style="align-self:center">Bars are drawn to scale in days. ChatGPT's bar is a sliver.</span></div>
+      </div>`;
+    const R = [...el.querySelectorAll('.row')];
+    const A = animator(el, 3600, u => {
+      R.forEach((g, i) => {
+        const d = +g.dataset.d, k = Math.max(0, Math.min(1, u * (R.length + 1) - i)), w = (X(d) - x0) * (1 - Math.pow(1 - k, 3));
+        g.querySelector('rect').setAttribute('width', Math.max(0.0001, w));
+        const t = g.querySelector('.vl'); t.setAttribute('x', x0 + w + 8); t.style.opacity = k >= 1 ? 1 : 0;
+      });
     });
     el.querySelector('[data-a=replay]').onclick = A.play;
     return { redraw() {}, onSlide() {}, destroy: A.destroy };
