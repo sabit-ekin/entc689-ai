@@ -1,0 +1,382 @@
+<!-- Section 1.7 · Generative AI at work: applications across domains (Chapter 1, Foundations) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {},
+  "glossary": {
+    "verifier": "Anything that can check a proposed answer independently of the model that proposed it: a test suite, a simulator, a proof checker, a lab measurement, an expert review.",
+    "ensemble forecast": "A set of many forecasts started from slightly different conditions. Their spread shows how certain the forecast is.",
+    "inverse design": "Starting from the properties you want and searching for a design (a molecule, a material, a part) that has them, instead of analysing a given design.",
+    "vision-language-action model": "A model that takes images and text instructions as input and outputs robot actions, written as tokens like words.",
+    "coding agent": "A language model in a loop with tools for reading, editing and running code, given a goal such as fixing a reported bug."
+  },
+  "references": [
+    { "text": "K. Singhal et al., Large language models encode clinical knowledge, Nature 620, 172-180, 2023.", "url": "https://arxiv.org/abs/2212.13138" },
+    { "text": "K. Singhal et al., Towards expert-level medical question answering with large language models (Med-PaLM 2), 2023.", "url": "https://arxiv.org/abs/2305.09617" },
+    { "text": "T. Tu et al., Towards conversational diagnostic AI (AMIE), 2024.", "url": "https://arxiv.org/abs/2401.05654" },
+    { "text": "J. Abramson et al., Accurate structure prediction of biomolecular interactions with AlphaFold 3, Nature 630, 493-500, 2024." },
+    { "text": "J. L. Watson et al., De novo design of protein structure and function with RFdiffusion, Nature 620, 1089-1100, 2023." },
+    { "text": "T. Hayes et al., Simulating 500 million years of evolution with a language model (ESM3), Science 387, 850-858, 2025." },
+    { "text": "C. Zeni et al., MatterGen: a generative model for inorganic materials design, 2023 (Nature, 2025).", "url": "https://arxiv.org/abs/2312.03687" },
+    { "text": "I. Price et al., GenCast: diffusion-based ensemble forecasting for medium-range weather, 2023 (Nature, 2024).", "url": "https://arxiv.org/abs/2312.15796" },
+    { "text": "A. Novikov et al., AlphaEvolve: a coding agent for scientific and algorithmic discovery, 2025.", "url": "https://arxiv.org/abs/2506.13131" },
+    { "text": "C. E. Jimenez et al., SWE-bench: can language models resolve real-world GitHub issues?, ICLR 2024.", "url": "https://arxiv.org/abs/2310.06770" },
+    { "text": "A. Brohan et al., RT-2: vision-language-action models transfer web knowledge to robotic control, 2023.", "url": "https://arxiv.org/abs/2307.15818" },
+    { "text": "L. Regenwetter, A. H. Nobari, F. Ahmed, Deep generative models in engineering design: a review, Journal of Mechanical Design 144 (7), 2022.", "url": "https://arxiv.org/abs/2110.10863" },
+    { "text": "H. Zhou et al., Large language model (LLM) for telecommunications: a comprehensive survey on principles, key techniques, and opportunities, 2024.", "url": "https://arxiv.org/abs/2405.10825" },
+    { "text": "C. Lu et al., The AI Scientist: towards fully automated open-ended scientific discovery, 2024.", "url": "https://arxiv.org/abs/2408.06292" },
+    { "text": "A. Cheng et al., Barbarians at the gate: how AI is upending systems research, 2025.", "url": "https://arxiv.org/abs/2510.06189" },
+    { "text": "D. Foster, Generative Deep Learning, 2nd ed., O'Reilly, 2023. Chapter 14 (conclusion: the future of generative AI)." }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c01-s07-head" data-title="Generative AI at work: applications across domains">
+  <h2>Generative AI at work: applications across domains</h2>
+  <p>Generative models are no longer only chatbots and image makers. The same recipe, a large model pretrained on a large amount of data and then adapted, now proposes protein designs, new materials, weather forecasts, algorithms and code fixes. This section tours state-of-the-art examples and finds the pattern they share.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul><li>describe one leading generative-AI application in medicine, life sciences, materials, weather, mathematics, software, robotics, engineering, networks and research,</li><li>say what each one generates and how its output is checked,</li><li>explain why a reliable <dfn>verifier</dfn> decides where generative AI is most useful,</li><li>run a small propose-and-verify loop in Python.</li></ul>
+  </div>
+  <div class="speaker">Frame it as a tour. Students should leave able to name one example in their own field and say how its output gets checked.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-map" data-title="One recipe, many domains">
+  <h3 class="sub">One recipe, many domains</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 720 372" role="img" aria-label="A hub diagram: generative models in the center, connected to ten domains: medicine, life sciences, materials, weather, mathematics and algorithms, software, robotics, engineering design, networks and signals, and research itself, each with an example system.">
+      <g style="stroke:var(--line);stroke-width:1.6">
+        <line x1="360" y1="185" x2="360" y2="45"/><line x1="360" y1="185" x2="525" y2="72"/><line x1="360" y1="185" x2="626" y2="142"/><line x1="360" y1="185" x2="626" y2="228"/><line x1="360" y1="185" x2="525" y2="298"/>
+        <line x1="360" y1="185" x2="360" y2="325"/><line x1="360" y1="185" x2="195" y2="298"/><line x1="360" y1="185" x2="94" y2="228"/><line x1="360" y1="185" x2="94" y2="142"/><line x1="360" y1="185" x2="195" y2="72"/>
+      </g>
+      <g class="p-purple"><circle class="pf" cx="360" cy="185" r="62" style="stroke-width:2.4"/><text class="pt h" x="360" y="180" text-anchor="middle">Generative</text><text class="pt h" x="360" y="199" text-anchor="middle">models</text></g>
+      <g class="p-rose"><rect class="pf" x="295" y="25" width="130" height="40" rx="10"/><text class="pt h" x="360" y="42" text-anchor="middle">Medicine</text><text class="sm" x="360" y="58" text-anchor="middle">Med-PaLM 2, AMIE</text></g>
+      <g class="p-green"><rect class="pf" x="460" y="52" width="130" height="40" rx="10"/><text class="pt h" x="525" y="69" text-anchor="middle">Life sciences</text><text class="sm" x="525" y="85" text-anchor="middle">AlphaFold 3, RFdiffusion</text></g>
+      <g class="p-teal"><rect class="pf" x="561" y="122" width="130" height="40" rx="10"/><text class="pt h" x="626" y="139" text-anchor="middle">Materials</text><text class="sm" x="626" y="155" text-anchor="middle">MatterGen</text></g>
+      <g class="p-blue"><rect class="pf" x="561" y="208" width="130" height="40" rx="10"/><text class="pt h" x="626" y="225" text-anchor="middle">Weather</text><text class="sm" x="626" y="241" text-anchor="middle">GenCast</text></g>
+      <g class="p-purple"><rect class="pf" x="450" y="278" width="150" height="40" rx="10"/><text class="pt h" x="525" y="295" text-anchor="middle">Math and algorithms</text><text class="sm" x="525" y="311" text-anchor="middle">AlphaEvolve</text></g>
+      <g class="p-slate"><rect class="pf" x="295" y="305" width="130" height="40" rx="10"/><text class="pt h" x="360" y="322" text-anchor="middle">Software</text><text class="sm" x="360" y="338" text-anchor="middle">coding agents</text></g>
+      <g class="p-orange"><rect class="pf" x="130" y="278" width="130" height="40" rx="10"/><text class="pt h" x="195" y="295" text-anchor="middle">Robotics</text><text class="sm" x="195" y="311" text-anchor="middle">RT-2</text></g>
+      <g class="p-gold"><rect class="pf" x="22" y="208" width="144" height="40" rx="10"/><text class="pt h" x="94" y="225" text-anchor="middle">Engineering design</text><text class="sm" x="94" y="241" text-anchor="middle">generative design</text></g>
+      <g class="p-teal"><rect class="pf" x="22" y="122" width="144" height="40" rx="10"/><text class="pt h" x="94" y="139" text-anchor="middle">Networks, signals</text><text class="sm" x="94" y="155" text-anchor="middle">LLMs for telecom</text></g>
+      <g class="p-orange"><rect class="pf" x="130" y="52" width="130" height="40" rx="10"/><text class="pt h" x="195" y="69" text-anchor="middle">Research itself</text><text class="sm" x="195" y="85" text-anchor="middle">The AI Scientist</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> Ten domains where generative models are changing practice. Each has its own slide in this section, with the source cited.</figcaption>
+  </figure>
+  <p class="notes-only">The examples are leading published systems at the time of writing, chosen because their results are documented in papers you can read. Some are research prototypes, not products. What they have in common matters more than any single name: a model trained on a large body of domain data proposes candidates (an answer, a structure, a forecast, a program), and something else checks them.</p>
+  <div class="speaker">Ask each student to pick the node closest to their own field before you go through the slides.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-med" data-title="Medicine">
+  <h3 class="sub">Medicine: exam questions and diagnostic dialogue</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 700 250" role="img" aria-label="Left: bar chart of accuracy on MedQA, US medical licensing style questions: Med-PaLM 67.2 percent, Med-PaLM 2 86.5 percent. Right: a diagnostic conversation between a patient actor and the AMIE system, with a note that specialists rated AMIE better than primary care physicians on 28 of 32 axes in a text-chat study.">
+      <text x="150" y="20" text-anchor="middle" class="h ink">MedQA accuracy (licensing-exam style)</text>
+      <line x1="50" y1="210" x2="270" y2="210" style="stroke:var(--ink-2)"/>
+      <g class="p-slate"><rect class="pd" x="75" y="89" width="60" height="121" rx="4"/><text class="pt h" x="105" y="81" text-anchor="middle">67.2%</text><text class="sm ink" x="105" y="227" text-anchor="middle" style="font-weight:700">Med-PaLM</text><text class="sm" x="105" y="241" text-anchor="middle">Dec 2022</text></g>
+      <g class="p-rose"><rect class="pd" x="170" y="54" width="60" height="156" rx="4"/><text class="pt h" x="200" y="46" text-anchor="middle">86.5%</text><text class="sm ink" x="200" y="227" text-anchor="middle" style="font-weight:700">Med-PaLM 2</text><text class="sm" x="200" y="241" text-anchor="middle">2023</text></g>
+      <text x="500" y="20" text-anchor="middle" class="h ink">Diagnostic dialogue (AMIE)</text>
+      <g class="p-blue"><rect class="pf" x="330" y="34" width="250" height="40" rx="12"/><text x="342" y="52" class="sm ink">Patient actor: "I've had chest pain</text><text x="342" y="66" class="sm ink">since yesterday, worse when I breathe."</text></g>
+      <g class="p-rose"><rect class="pf" x="400" y="82" width="290" height="40" rx="12"/><text x="412" y="100" class="sm ink">AMIE: "Does it change when you lean</text><text x="412" y="114" class="sm ink">forward? Any fever or recent illness?"</text></g>
+      <g class="p-green"><rect class="pf" x="330" y="140" width="360" height="70" rx="12"/><text x="344" y="160" class="sm ink" style="font-weight:700">Study: 149 text-chat cases, 20 primary-care physicians</text><text x="344" y="178" class="sm ink">Specialists rated AMIE better on 28 of 32 axes</text><text x="344" y="196" class="sm ink">Patient actors rated it better on 24 of 26 axes</text></g>
+      <text x="510" y="232" text-anchor="middle" class="sm">Illustrative dialogue. Text chat only; not yet tested in real clinical care.</text>
+    </svg>
+    <figcaption><b>Figure.</b> Left: two medical language models on licensing-exam style questions (Singhal et al., 2023). Right: a diagnostic-dialogue system compared with physicians in a controlled study (Tu et al., 2024).</figcaption>
+  </figure>
+  <p class="notes-only">Med-PaLM was the first model reported to exceed a passing score on US medical-licensing style questions, at 67.2% on the MedQA dataset; its successor Med-PaLM 2 reached 86.5% a few months later. Exam questions are only a proxy for clinical skill, so the same group built AMIE, a system tuned for the conversation in which a physician takes a history and reaches a diagnosis. In a randomized, double-blind study with actors playing patients across 149 scenarios, specialist physicians rated AMIE better than 20 primary-care physicians on 28 of 32 axes, and the patient actors rated it better on 24 of 26. The authors list the limits plainly: the physicians had to work through an unfamiliar text chat, and real clinical use would need much more testing. Other active uses include drafting clinical notes from a recorded visit, summarizing records, and generating synthetic medical images for training other models.</p>
+  <div class="speaker">Stress the caveat as much as the result: a controlled text-chat study is not a hospital. Ask what a clinic would need to see before relying on such a system.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-bio" data-title="Life sciences">
+  <h3 class="sub">Life sciences: predicting and designing proteins</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 700 220" role="img" aria-label="Four panels from left to right: a cloud of random points, the points partly organized, a rough chain, and a smooth protein backbone, showing a diffusion model turning noise into a new protein design.">
+      <defs><marker id="c1s7ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink-2)"/></marker></defs>
+      <g class="p-green">
+        <rect class="pf" x="10" y="20" width="140" height="140" rx="12" style="stroke-width:1"/><rect class="pf" x="190" y="20" width="140" height="140" rx="12" style="stroke-width:1"/><rect class="pf" x="370" y="20" width="140" height="140" rx="12" style="stroke-width:1"/><rect class="pf" x="550" y="20" width="140" height="140" rx="12" style="stroke-width:1"/>
+      </g>
+      <g style="fill:var(--p-green)"><circle cx="35" cy="50" r="3.5"/><circle cx="70" cy="40" r="3.5"/><circle cx="120" cy="58" r="3.5"/><circle cx="50" cy="95" r="3.5"/><circle cx="95" cy="80" r="3.5"/><circle cx="130" cy="120" r="3.5"/><circle cx="40" cy="140" r="3.5"/><circle cx="85" cy="130" r="3.5"/><circle cx="110" cy="100" r="3.5"/><circle cx="65" cy="65" r="3.5"/><circle cx="30" cy="115" r="3.5"/><circle cx="125" cy="40" r="3.5"/></g>
+      <g style="fill:var(--p-green)"><circle cx="215" cy="60" r="3.5"/><circle cx="240" cy="48" r="3.5"/><circle cx="268" cy="56" r="3.5"/><circle cx="290" cy="75" r="3.5"/><circle cx="300" cy="102" r="3.5"/><circle cx="282" cy="125" r="3.5"/><circle cx="255" cy="132" r="3.5"/><circle cx="230" cy="120" r="3.5"/><circle cx="222" cy="95" r="3.5"/><circle cx="250" cy="90" r="3.5"/><circle cx="305" cy="140" r="3.5"/><circle cx="208" cy="138" r="3.5"/></g>
+      <path d="M392,60 L415,46 L440,55 L462,72 L478,98 L470,125 L445,138 L420,128 L405,104 L425,88 L452,92 L488,140" style="fill:none;stroke:var(--p-green);stroke-width:2.2;stroke-linejoin:round"/>
+      <path d="M572,62 C580,40 600,40 606,58 C612,76 590,80 596,98 C602,116 624,112 630,94 C636,76 656,80 660,100 C664,124 640,138 620,140 C600,142 584,128 580,110" style="fill:none;stroke:var(--p-green);stroke-width:6;stroke-linecap:round;opacity:.85"/>
+      <path d="M152,90 L186,90" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/><path d="M332,90 L366,90" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/><path d="M512,90 L546,90" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/>
+      <text x="80" y="180" text-anchor="middle" class="sm ink" style="font-weight:700">random noise</text><text x="260" y="180" text-anchor="middle" class="sm ink" style="font-weight:700">denoise</text><text x="440" y="180" text-anchor="middle" class="sm ink" style="font-weight:700">denoise</text><text x="620" y="180" text-anchor="middle" class="sm ink" style="font-weight:700">new protein backbone</text>
+      <text x="350" y="208" text-anchor="middle" class="sm">The diffusion idea behind RFdiffusion: start from noise and refine it, step by step, into a structure that meets a design goal.</text>
+    </svg>
+    <figcaption><b>Figure.</b> A schematic of protein design by diffusion. Real systems work with the 3D coordinates of every residue.</figcaption>
+  </figure>
+  <div class="ccards">
+    <div class="ccard p-green f"><b>Predict</b>AlphaFold 3 predicts how proteins, DNA, RNA and small molecules fit together.</div>
+    <div class="ccard p-teal f"><b>Design</b>RFdiffusion generates new protein shapes, for example binders for a chosen target.</div>
+    <div class="ccard p-blue f"><b>Write sequences</b>ESM3, a language model over protein sequences, designed a new fluorescent protein.</div>
+  </div>
+  <p class="notes-only">Proteins are chains of amino acids, and their 3D shape decides what they do. AlphaFold 3 extends structure prediction from single proteins to the complexes that proteins form with DNA, RNA and drug-like molecules, using a diffusion module to generate the atom positions. RFdiffusion turns the problem around: instead of predicting the shape of a known sequence, it generates new backbones that satisfy a design goal, such as binding to a particular viral protein, and many of its designs have been confirmed in the lab. ESM3 treats sequence, structure and function as tokens of one language model; its authors used it to generate a working fluorescent protein that is far from any known natural one. In each case the computer proposes and the wet lab verifies.</p>
+  <div class="speaker">Connect to Section 1.3: tokens are not only words. Amino acids, image patches and atom coordinates can all be modelled the same way.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-mat" data-title="Materials">
+  <h3 class="sub">Materials: generating crystals with the properties you want</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 700 200" role="img" aria-label="Pipeline: target properties go into a diffusion model that refines a noisy crystal into an ordered lattice; candidates are screened by simulation, and the best are made in the lab.">
+      <g class="p-gold"><rect class="pf" x="6" y="40" width="130" height="100" rx="12"/><text class="pt h" x="71" y="62" text-anchor="middle">Target</text><text class="sm ink" x="18" y="84">chemistry</text><text class="sm ink" x="18" y="102">symmetry</text><text class="sm ink" x="18" y="120">stiffness, magnetism</text></g>
+      <path d="M138,90 L164,90" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/>
+      <g class="p-teal"><rect class="pf" x="168" y="20" width="300" height="150" rx="12" style="stroke-width:1"/><text class="pt h" x="318" y="40" text-anchor="middle">Diffusion: refine atoms, positions, lattice</text></g>
+      <g transform="translate(188,58)"><path d="M0,10 L70,0 L80,72 L8,84 Z" style="fill:none;stroke:var(--p-teal);stroke-dasharray:4 3"/><g style="fill:var(--p-orange)"><circle cx="14" cy="20" r="5"/><circle cx="52" cy="14" r="5"/><circle cx="30" cy="58" r="5"/></g><g style="fill:var(--p-blue)"><circle cx="60" cy="50" r="4"/><circle cx="20" cy="40" r="4"/><circle cx="44" cy="70" r="4"/></g></g>
+      <g transform="translate(286,58)"><path d="M0,4 L72,0 L76,74 L4,80 Z" style="fill:none;stroke:var(--p-teal)"/><g style="fill:var(--p-orange)"><circle cx="6" cy="6" r="5"/><circle cx="70" cy="4" r="5"/><circle cx="38" cy="40" r="5"/><circle cx="8" cy="76" r="5"/></g><g style="fill:var(--p-blue)"><circle cx="38" cy="8" r="4"/><circle cx="72" cy="40" r="4"/><circle cx="6" cy="42" r="4"/></g></g>
+      <g transform="translate(384,58)"><rect x="0" y="0" width="76" height="76" style="fill:none;stroke:var(--p-teal);stroke-width:1.6"/><g style="fill:var(--p-orange)"><circle cx="0" cy="0" r="5"/><circle cx="76" cy="0" r="5"/><circle cx="0" cy="76" r="5"/><circle cx="76" cy="76" r="5"/><circle cx="38" cy="38" r="5"/></g><g style="fill:var(--p-blue)"><circle cx="38" cy="0" r="4"/><circle cx="0" cy="38" r="4"/><circle cx="76" cy="38" r="4"/><circle cx="38" cy="76" r="4"/></g></g>
+      <path d="M470,90 L496,90" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/>
+      <g class="p-blue"><rect class="pf" x="500" y="40" width="88" height="100" rx="12"/><text class="pt h" x="544" y="80" text-anchor="middle">Simulate</text><text class="sm" x="544" y="98" text-anchor="middle">stable?</text><text class="sm" x="544" y="114" text-anchor="middle">properties?</text></g>
+      <path d="M590,90 L606,90" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/>
+      <g class="p-green"><rect class="pf" x="610" y="40" width="84" height="100" rx="12"/><text class="pt h" x="652" y="84" text-anchor="middle">Make it</text><text class="sm" x="652" y="102" text-anchor="middle">in the lab</text></g>
+      <text x="350" y="192" text-anchor="middle" class="sm">Inverse design: start from the properties, generate candidates, check them.</text>
+    </svg>
+    <figcaption><b>Figure.</b> The MatterGen approach to materials design (Zeni et al., 2023), redrawn as a schematic.</figcaption>
+  </figure>
+  <p class="f">MatterGen proposes stable new crystals more than twice as often as earlier generative models, and can be steered toward requested properties.</p>
+  <p class="notes-only">Finding a material with a given property used to mean screening known compounds one by one. <dfn>Inverse design</dfn> starts from the property instead. MatterGen is a diffusion model for crystals: it starts from random atom types, positions and a random lattice and refines all three together, and adapter modules let it be fine-tuned toward constraints such as a chemical system, a symmetry, or a mechanical or magnetic property. Candidates are then checked with physics simulation before anyone tries to make them, and the authors synthesized one of the generated materials to confirm the approach. Batteries, catalysts and carbon capture are among the motivating applications.</p>
+  <div class="speaker">The key word is "inverse": not "what does this material do?" but "which material does this?".</div>
+</section>
+
+<section class="unit" data-id="c01-s07-weather" data-title="Weather">
+  <h3 class="sub">Weather: many possible futures, in minutes</h3>
+  <div class="bench" data-widget="c1ensemble" data-title="Animation · One forecast or an ensemble"></div>
+  <p class="notes-only">A weather forecast is uncertain, so forecasters run an <dfn>ensemble</dfn>: many forecasts from slightly different starting points, whose spread shows how confident the prediction is. GenCast is a diffusion model trained on decades of past weather data that generates such ensembles directly. It produces 15-day global forecasts at 0.25° resolution for more than 80 variables in about 8 minutes, and in its authors' evaluation it was more skillful than the leading operational ensemble (ECMWF's ENS) on 97.4% of 1,320 targets, including extreme weather and tropical-cyclone tracks. The animation above is an illustration of what an ensemble looks like, not GenCast output. The check here is unusually clean: tomorrow's observations.</p>
+  <div class="speaker">Ask: why generate many forecasts instead of one best one? Because decisions such as evacuations or energy trading depend on the range of outcomes, not just the most likely one.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-math" data-title="Math and algorithms">
+  <h3 class="sub">Mathematics and algorithms: evolving better code</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 700 220" role="img" aria-label="A loop: a database of programs feeds a language model that proposes code changes; an evaluator runs and scores them; the best return to the database. A callout notes that this found a way to multiply four by four complex matrices with 48 multiplications.">
+      <g class="p-slate"><rect class="pf" x="20" y="80" width="140" height="60" rx="12"/><text class="pt h" x="90" y="106" text-anchor="middle">Program pool</text><text class="sm" x="90" y="124" text-anchor="middle">best so far</text></g>
+      <g class="p-purple"><rect class="pf" x="250" y="14" width="160" height="60" rx="12"/><text class="pt h" x="330" y="40" text-anchor="middle">Language models</text><text class="sm" x="330" y="58" text-anchor="middle">propose code changes</text></g>
+      <g class="p-green"><rect class="pf" x="250" y="146" width="160" height="60" rx="12"/><text class="pt h" x="330" y="172" text-anchor="middle">Evaluator</text><text class="sm" x="330" y="190" text-anchor="middle">runs it, gives a score</text></g>
+      <path d="M160,96 C200,60 220,46 248,44" style="fill:none;stroke:var(--ink-2);stroke-width:1.8" marker-end="url(#c1s7ar)"/>
+      <path d="M410,44 C460,60 470,150 412,174" style="fill:none;stroke:var(--ink-2);stroke-width:1.8" marker-end="url(#c1s7ar)"/>
+      <path d="M248,176 C210,176 190,160 162,128" style="fill:none;stroke:var(--ink-2);stroke-width:1.8" marker-end="url(#c1s7ar)"/>
+      <text x="470" y="112" class="sm ink">new program</text><text x="150" y="182" class="sm ink">keep the best</text>
+      <g class="p-orange"><rect class="pf" x="500" y="50" width="190" height="120" rx="12" style="stroke-width:2.2"/><text class="pt h" x="595" y="76" text-anchor="middle">A discovery</text><text class="sm ink" x="512" y="100">4 × 4 complex matrices:</text><text class="sm ink" x="512" y="118">48 multiplications instead of 49</text><text class="sm ink" x="512" y="136">first improvement over Strassen's</text><text class="sm ink" x="512" y="154">approach in 56 years</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> The evolutionary coding loop of AlphaEvolve (Novikov et al., 2025), redrawn.</figcaption>
+  </figure>
+  <p class="f">The model only proposes. A program that runs the code and measures it decides what survives.</p>
+  <p class="notes-only">AlphaEvolve keeps a pool of programs for a problem. Language models propose edits to promising programs, an automatic evaluator runs each new version and scores it, and the best versions are kept and edited again, in the spirit of evolution. Because every candidate is executed and measured, a plausible-looking but wrong idea simply scores badly. Its authors report new, provably correct results in mathematics and computer science, among them a procedure that multiplies two 4 × 4 complex-valued matrices with 48 scalar multiplications, the first improvement in 56 years over applying Strassen's 1969 method (which needs 49). Inside Google it also found a better data-center scheduling rule, simplified part of a hardware accelerator circuit, and sped up the training of the language model it runs on. You will build a miniature version of this loop at the end of this section.</p>
+  <div class="speaker">Ask why hallucination is less of a problem here than in a chatbot. Because nothing is accepted on the model's word: every proposal is run and scored.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-code" data-title="Software">
+  <h3 class="sub">Software: agents that fix real bugs</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 700 200" role="img" aria-label="A real GitHub issue goes to a coding agent that reads the code, edits files and runs tests in a loop; it produces a pull request, which hidden tests check.">
+      <g class="p-rose"><rect class="pf" x="10" y="50" width="150" height="90" rx="12"/><text class="pt h" x="85" y="74" text-anchor="middle">GitHub issue</text><text class="sm ink" x="22" y="96">"Date parser fails</text><text class="sm ink" x="22" y="112">on leap years"</text><text class="sm" x="22" y="130">a real project</text></g>
+      <path d="M162,95 L196,95" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/>
+      <g class="p-purple"><rect class="pf" x="200" y="20" width="270" height="150" rx="12" style="stroke-width:1"/><text class="pt h" x="335" y="42" text-anchor="middle">Coding agent</text></g>
+      <g class="p-blue"><rect class="pf" x="216" y="60" width="74" height="40" rx="8"/><text class="pt h" x="253" y="85" text-anchor="middle">read</text></g>
+      <g class="p-teal"><rect class="pf" x="298" y="60" width="74" height="40" rx="8"/><text class="pt h" x="335" y="85" text-anchor="middle">edit</text></g>
+      <g class="p-green"><rect class="pf" x="380" y="60" width="74" height="40" rx="8"/><text class="pt h" x="417" y="85" text-anchor="middle">run tests</text></g>
+      <path d="M417,102 C417,140 253,140 253,104" style="fill:none;stroke:var(--p-purple);stroke-width:2" marker-end="url(#c1s7ar)"/><text x="335" y="152" text-anchor="middle" class="sm ink">repeat until the tests pass</text>
+      <path d="M472,95 L506,95" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/>
+      <g class="p-green"><rect class="pf" x="510" y="50" width="180" height="90" rx="12"/><text class="pt h" x="600" y="76" text-anchor="middle">Pull request</text><text class="sm" x="600" y="98" text-anchor="middle">checked by the project's</text><text class="sm" x="600" y="114" text-anchor="middle">own hidden tests</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> How coding agents are evaluated on SWE-bench (Jimenez et al., 2024), redrawn. The issue text is an invented example.</figcaption>
+  </figure>
+  <p class="f">SWE-bench: 2,294 real issues from 12 Python projects. In 2023 the best model solved 1.96% of them; agents have improved steeply since.</p>
+  <p class="notes-only">Writing a function from a description is one thing; fixing a bug in a large, unfamiliar code base is another. SWE-bench measures the second. Each task is a real issue from a popular open-source Python project, and a proposed fix counts only if the project's own tests, hidden from the model, pass afterward. When the benchmark appeared, the best model resolved fewer than 2 in 100 issues. Coding agents of the kind described in Section 1.6, which read files, run the tests and try again, have raised that number dramatically since; check the benchmark's site for current results, because the figure changes month to month. Software is where generative AI pays off fastest, for the same reason as in the previous slide: tests are a cheap, automatic verifier.</p>
+  <div class="speaker">Avoid quoting a current leaderboard number in class; it will be stale by the exam. The 1.96% starting point is the memorable part.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-robot" data-title="Robotics">
+  <h3 class="sub">Robotics: from words and pictures to actions</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 700 210" role="img" aria-label="A camera image of a table with a toy dinosaur, a cup and a ball, plus the instruction 'pick up the extinct animal', go into a vision-language-action model, which outputs action tokens that move a robot arm.">
+      <g class="p-slate"><rect class="pf" x="10" y="20" width="170" height="120" rx="10"/></g>
+      <rect x="20" y="104" width="150" height="26" rx="3" style="fill:var(--p-gold-soft);stroke:var(--p-gold)"/>
+      <path d="M40,104 L44,88 L58,84 L64,72 L74,72 L72,84 L84,92 L80,104 Z" style="fill:var(--p-green)"/><circle cx="72" cy="76" r="1.6" style="fill:var(--surface)"/>
+      <rect x="104" y="84" width="20" height="20" rx="3" style="fill:var(--p-blue)"/><circle cx="148" cy="94" r="10" style="fill:var(--p-rose)"/>
+      <text x="95" y="38" text-anchor="middle" class="sm ink" style="font-weight:700">camera image</text>
+      <g class="p-blue"><rect class="pf" x="10" y="150" width="170" height="44" rx="12"/><text class="sm ink" x="20" y="168">"Pick up the</text><text class="sm ink" x="20" y="184">extinct animal."</text></g>
+      <path d="M182,105 L226,105" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/>
+      <g class="p-purple"><rect class="pf" x="230" y="60" width="170" height="90" rx="12" style="stroke-width:2.2"/><text class="pt h" x="315" y="96" text-anchor="middle">Vision-language-</text><text class="pt h" x="315" y="114" text-anchor="middle">action model</text></g>
+      <path d="M402,105 L436,105" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/>
+      <g class="p-orange"><rect class="pf" x="440" y="78" width="120" height="54" rx="10"/><text class="pt h" x="500" y="100" text-anchor="middle">action tokens</text><text class="sm" x="500" y="120" text-anchor="middle" style="font-family:var(--mono)">move · grip · lift</text></g>
+      <path d="M562,105 L590,105" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/>
+      <g style="stroke:var(--ink);stroke-width:6;stroke-linecap:round;fill:none"><path d="M610,180 L620,130 L660,90 L680,110"/></g><rect x="596" y="178" width="40" height="12" rx="3" style="fill:var(--ink)"/><path d="M676,104 L690,100 M680,114 L694,118" style="stroke:var(--ink);stroke-width:3"/>
+    </svg>
+    <figcaption><b>Figure.</b> The vision-language-action idea of RT-2 (Brohan et al., 2023), redrawn. The scene is a schematic.</figcaption>
+  </figure>
+  <p class="f">RT-2 writes robot actions as text tokens, so one model trained on web images and text can also drive a robot arm.</p>
+  <p class="notes-only">A <dfn>vision-language-action model</dfn> starts from a model pretrained on images and text from the web and is trained further on robot data, with each motor command written as a short string of tokens, exactly like words. The payoff is transfer: the robot can follow instructions involving objects and ideas that never appeared in its robot training data, because it knows them from the web. "Pick up the extinct animal" works if the model knows that a toy dinosaur is one. Real-world robotics is still much harder than text: mistakes break things, and every test takes time on a physical machine.</p>
+  <div class="speaker">Link back to Section 1.3: once actions are tokens, a robot policy is a language model with an unusual vocabulary.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-design" data-title="Engineering design">
+  <h3 class="sub">Engineering design: generate, simulate, refine</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 700 220" role="img" aria-label="Design loop: requirements feed a generative model, which proposes several bracket shapes; a simulator colors them by stress; the best are kept and refined.">
+      <g class="p-gold"><rect class="pf" x="6" y="60" width="130" height="100" rx="12"/><text class="pt h" x="71" y="84" text-anchor="middle">Requirements</text><text class="sm ink" x="18" y="106">loads, supports</text><text class="sm ink" x="18" y="124">weight, cost</text><text class="sm ink" x="18" y="142">how it is made</text></g>
+      <path d="M138,110 L164,110" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/>
+      <g class="p-purple"><rect class="pf" x="168" y="70" width="110" height="80" rx="12"/><text class="pt h" x="223" y="106" text-anchor="middle">Generative</text><text class="pt h" x="223" y="124" text-anchor="middle">model</text></g>
+      <path d="M280,110 L306,110" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/>
+      <g transform="translate(312,24)">
+        <path d="M0,10 L70,10 L70,24 L30,40 L30,70 L0,70 Z" style="fill:var(--p-green-soft);stroke:var(--p-green);stroke-width:1.6"/>
+        <path d="M0,90 L70,90 L70,104 C40,106 36,120 34,150 L0,150 Z" style="fill:var(--p-gold-soft);stroke:var(--p-gold);stroke-width:1.6"/>
+        <path d="M100,10 L170,10 L170,22 C130,26 150,48 120,52 L118,70 L100,70 Z" style="fill:var(--p-rose-soft);stroke:var(--p-rose);stroke-width:1.6"/>
+        <path d="M100,90 L170,90 L170,102 L136,106 L150,130 L128,150 L100,150 Z" style="fill:var(--p-green-soft);stroke:var(--p-green);stroke-width:1.6"/>
+        <text x="85" y="176" text-anchor="middle" class="sm ink" style="font-weight:700">candidate designs, colored by stress</text>
+      </g>
+      <path d="M488,110 L514,110" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/>
+      <g class="p-blue"><rect class="pf" x="518" y="60" width="176" height="100" rx="12"/><text class="pt h" x="606" y="86" text-anchor="middle">Simulate and rank</text><text class="sm" x="606" y="108" text-anchor="middle">finite elements, CFD</text><text class="sm" x="606" y="126" text-anchor="middle">keep the best, refine</text><text class="sm" x="606" y="144" text-anchor="middle">an engineer decides</text></g>
+      <path d="M606,162 C606,206 223,206 223,154" style="fill:none;stroke:var(--p-purple);stroke-width:2;stroke-dasharray:6 4" marker-end="url(#c1s7ar)"/>
+    </svg>
+    <figcaption><b>Figure.</b> A generic generative-design loop, after the review by Regenwetter, Nobari and Ahmed (2022). Shapes are schematic.</figcaption>
+  </figure>
+  <p class="f">Generative models propose many shapes; simulation and the engineer decide which ones are good.</p>
+  <p class="notes-only">In engineering design, generative models learn from libraries of existing designs (curves, 2D profiles, 3D parts) and propose new ones that meet requirements: brackets that are lighter for the same load, airfoils with more lift, heat sinks that cool better. A useful design must also be manufacturable and safe, which the training data alone cannot guarantee, so every candidate goes through simulation and an engineer's judgement. The review by Regenwetter and colleagues also warns that a design that merely looks like the training data is not the goal; performance, novelty and the constraints are. You will see this loop again in your projects if you combine a model with a simulator.</p>
+  <div class="speaker">Ask the engineering-technology students for a part in their own work that could be designed this way, and what simulation would check it.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-net" data-title="Networks and signals">
+  <h3 class="sub">Networks and signals: language models in telecom</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 700 210" role="img" aria-label="An operator's goal in plain language goes to a language-model agent, which uses tools such as a coverage simulator, a configuration generator and a log analyser, and proposes a network plan. A side panel shows a transformer predicting masked symbols in a received signal.">
+      <g class="p-blue"><rect class="pf" x="6" y="30" width="170" height="80" rx="12"/><text class="pt h" x="91" y="52" text-anchor="middle">Operator's goal</text><text class="sm ink" x="16" y="74">"Cover the stadium with 5G;</text><text class="sm ink" x="16" y="90">keep latency low."</text></g>
+      <path d="M178,70 L204,70" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/>
+      <g class="p-purple"><rect class="pf" x="208" y="30" width="120" height="80" rx="12" style="stroke-width:2.2"/><text class="pt h" x="268" y="66" text-anchor="middle">LLM agent</text><text class="sm" x="268" y="84" text-anchor="middle">plans, calls tools</text></g>
+      <g class="p-teal"><rect class="pf" x="360" y="10" width="140" height="30" rx="8"/><text class="pt h" x="430" y="30" text-anchor="middle">coverage simulator</text><rect class="pf" x="360" y="56" width="140" height="30" rx="8"/><text class="pt h" x="430" y="76" text-anchor="middle">config generator</text><rect class="pf" x="360" y="102" width="140" height="30" rx="8"/><text class="pt h" x="430" y="122" text-anchor="middle">log analyser</text></g>
+      <path d="M330,62 L358,26 M330,70 L358,71 M330,78 L358,116" style="stroke:var(--ink-2);stroke-width:1.4"/>
+      <g class="p-green"><rect class="pf" x="530" y="30" width="164" height="80" rx="12"/><text class="pt h" x="612" y="62" text-anchor="middle">Proposed plan</text><text class="sm" x="612" y="80" text-anchor="middle">checked in simulation</text><text class="sm" x="612" y="96" text-anchor="middle">before deployment</text></g>
+      <path d="M502,71 L526,71" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/>
+      <text x="350" y="160" text-anchor="middle" class="sm ink" style="font-weight:700">Transformers on signals: hide some received symbols, train the model to fill them in</text>
+      <g transform="translate(130,170)">
+        <g style="fill:var(--p-blue)"><rect x="0" y="0" width="30" height="24" rx="4"/><rect x="36" y="0" width="30" height="24" rx="4"/><rect x="108" y="0" width="30" height="24" rx="4"/><rect x="144" y="0" width="30" height="24" rx="4"/><rect x="216" y="0" width="30" height="24" rx="4"/><rect x="288" y="0" width="30" height="24" rx="4"/><rect x="324" y="0" width="30" height="24" rx="4"/><rect x="396" y="0" width="30" height="24" rx="4"/></g>
+        <g style="fill:var(--p-orange-soft);stroke:var(--p-orange);stroke-dasharray:3 3"><rect x="72" y="0" width="30" height="24" rx="4"/><rect x="180" y="0" width="30" height="24" rx="4"/><rect x="252" y="0" width="30" height="24" rx="4"/><rect x="360" y="0" width="30" height="24" rx="4"/></g>
+        <g class="sm" style="fill:var(--p-orange);font-weight:700"><text x="87" y="17" text-anchor="middle">?</text><text x="195" y="17" text-anchor="middle">?</text><text x="267" y="17" text-anchor="middle">?</text><text x="375" y="17" text-anchor="middle">?</text></g>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> Two uses of generative models in communications: language-model agents for network planning and operation (see the survey by Zhou et al., 2024), and transformers trained on signals by masked prediction. Schematic.</figcaption>
+  </figure>
+  <p class="notes-only">Telecommunications produces mountains of text and data: standards documents thousands of pages long, configuration files, alarm logs, measurement reports. Language models are being used to answer questions about standards, to turn an operator's goal into device configurations, to summarize faults from logs, and, as agents with access to simulators, to propose network deployments that are then checked before anything is switched on. A second line of work trains transformers directly on signals: hide part of a received sequence and teach the model to predict it, the same self-supervised trick that pretrains BERT on text, so that one pretrained model can be adapted to many signal-processing tasks. This is an active research area.</p>
+  <div class="speaker">For the communications students: the masked-prediction idea here is exactly BERT's pretraining objective from Section 1.2, applied to symbols instead of words.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-research" data-title="Research itself">
+  <h3 class="sub">Research itself: AI that runs experiments and writes papers</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 700 220" role="img" aria-label="Left: the AI Scientist loop of idea, code and experiments, paper, and automated review. Right: AI-driven research for systems: generate solutions, evaluate them in a simulator, refine, which needs a reliable verifier.">
+      <text x="185" y="18" text-anchor="middle" class="h ink">The AI Scientist</text>
+      <g class="p-orange"><rect class="pf" x="120" y="30" width="130" height="38" rx="10"/><text class="pt h" x="185" y="54" text-anchor="middle">Idea</text></g>
+      <g class="p-blue"><rect class="pf" x="230" y="96" width="130" height="38" rx="10"/><text class="pt h" x="295" y="120" text-anchor="middle">Code, experiments</text></g>
+      <g class="p-green"><rect class="pf" x="120" y="162" width="130" height="38" rx="10"/><text class="pt h" x="185" y="186" text-anchor="middle">Write the paper</text></g>
+      <g class="p-purple"><rect class="pf" x="10" y="96" width="130" height="38" rx="10"/><text class="pt h" x="75" y="120" text-anchor="middle">Automated review</text></g>
+      <path d="M252,52 C290,58 300,76 298,94" style="fill:none;stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/><path d="M296,136 C296,160 280,176 252,180" style="fill:none;stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/>
+      <path d="M118,182 C80,178 74,160 74,136" style="fill:none;stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/><path d="M74,94 C74,70 90,54 118,50" style="fill:none;stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/>
+      <text x="185" y="118" text-anchor="middle" class="sm ink" style="font-weight:700">under $15</text><text x="185" y="132" text-anchor="middle" class="sm">per paper</text>
+      <line x1="390" y1="20" x2="390" y2="205" style="stroke:var(--line)"/>
+      <text x="545" y="18" text-anchor="middle" class="h ink">AI-driven research for systems</text>
+      <g class="p-purple"><rect class="pf" x="420" y="40" width="110" height="40" rx="10"/><text class="pt h" x="475" y="65" text-anchor="middle">Generate</text></g>
+      <g class="p-green"><rect class="pf" x="570" y="40" width="120" height="40" rx="10"/><text class="pt h" x="630" y="65" text-anchor="middle">Evaluate</text></g>
+      <g class="p-teal"><rect class="pf" x="495" y="120" width="110" height="40" rx="10"/><text class="pt h" x="550" y="145" text-anchor="middle">Refine</text></g>
+      <path d="M532,60 L566,60" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/><path d="M630,82 C630,110 620,136 608,140" style="fill:none;stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/><path d="M493,140 C470,136 470,100 474,82" style="fill:none;stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s7ar)"/>
+      <text x="630" y="98" class="sm">in a real</text><text x="630" y="110" class="sm">system or simulator</text>
+      <text x="545" y="190" text-anchor="middle" class="sm ink" style="font-weight:700">works when a reliable verifier exists</text>
+    </svg>
+    <figcaption><b>Figure.</b> Left: the pipeline of The AI Scientist (Lu et al., 2024). Right: the generate-evaluate-refine loop described in "Barbarians at the gate" (Cheng et al., 2025). Both redrawn.</figcaption>
+  </figure>
+  <p class="notes-only">The AI Scientist chains language models through a whole research cycle in machine learning: it proposes an idea, writes and runs the code, plots the results, writes a full paper, and then grades the paper with an automated reviewer, at a reported cost of under $15 per paper. Its own authors and later critics point out the weak spots: the automated reviewer is not a real peer review, experiments can be shallow, and the system can misreport what it did. "Barbarians at the gate" argues that research areas with a trustworthy automatic check, such as computer-systems performance, where a proposed algorithm can be run against a workload and measured, are the ones most ready for this kind of automation. The lesson generalizes beyond research, and it is the subject of the next slide.</p>
+  <div class="speaker">Be candid with graduate students: these tools will change how research is done, and the part that stays human is choosing good questions and judging whether an answer is true.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-pattern" data-title="The common pattern: propose, verify, refine">
+  <h3 class="sub">The common pattern: propose, verify, refine</h3>
+  <div class="ccards">
+    <div class="ccard p-slate f"><b>Software</b>Verifier: the test suite.</div>
+    <div class="ccard p-purple f"><b>Math and algorithms</b>Verifier: run and score, or check the proof.</div>
+    <div class="ccard p-teal f"><b>Materials, proteins</b>Verifier: simulation, then the lab.</div>
+    <div class="ccard p-blue f"><b>Weather</b>Verifier: what actually happens.</div>
+    <div class="ccard p-gold f"><b>Engineering design</b>Verifier: simulation and the engineer.</div>
+    <div class="ccard p-rose f"><b>Medicine</b>Verifier: clinicians and clinical trials. Slow and costly.</div>
+  </div>
+  <p class="f">Generative AI is most useful where a reliable, cheap <dfn>verifier</dfn> can check every proposal.</p>
+  <p class="notes-only">Every success story in this section has the same shape: the model proposes many candidates, and something independent of the model checks them, and only the checked candidates are kept. Where the check is automatic and trustworthy (tests, simulators, measurement), progress has been fast. Where checking is slow, expensive or subjective (patient outcomes, legal judgements, the quality of a research idea), the human checker becomes the bottleneck and the risks of Section 1.4 matter most. When you plan a project for this course, ask early: how will I know whether the model's output is right?</p>
+  <div class="speaker">This is the slide to remember from the tour. Make students say, for their own project idea, what the verifier is.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-loop" data-title="A propose-and-verify loop in Python">
+  <h3 class="sub">A propose-and-verify loop in Python</h3>
+  <p class="notes-only">Here is the loop in miniature, on an engineering problem. A rectangular beam of width \(w\) and height \(h\) carries a bending moment \(M = 10\) kN·m. The bending stress is \(6M/(w h^2)\) and must stay below \(150\) MPa, and the height may be at most three times the width. We want the design that uses the least material, the smallest cross-section area \(wh\). A random "generator" proposes designs, a verifier rejects the infeasible ones, and the best survivors are mutated to make the next round, as in AlphaEvolve. The exact optimum, which you can derive by hand, is \(h = 3w\) with \(w \approx 3.54\) cm, an area of about 37.6 cm².</p>
+  <div class="cell" data-cell="c01-s07-evolve"><script type="text/x-python">
+import numpy as np
+
+M, SIGMA_MAX = 1e4, 1.5e8            # bending moment (N·m), allowed stress (Pa)
+
+def is_feasible(w, h):               # the verifier: independent of the generator
+    return w > 0 and h > 0 and h <= 3 * w and 6 * M / (w * h * h) <= SIGMA_MAX
+
+rng = np.random.default_rng(0)
+pop = [(rng.uniform(0.01, 0.2), rng.uniform(0.01, 0.3)) for _ in range(40)]   # random proposals (m)
+best = None
+for gen in range(1, 31):
+    ok = sorted([p for p in pop if is_feasible(*p)], key=lambda p: p[0] * p[1])
+    if ok and (best is None or ok[0][0] * ok[0][1] < best[0] * best[1]):
+        best = ok[0]
+    parents = ok[:8] if ok else pop[:8]
+    pop = [(max(1e-3, w * np.exp(rng.normal(0, 0.15))), max(1e-3, h * np.exp(rng.normal(0, 0.15))))
+           for (w, h) in parents for _ in range(5)]                             # mutate the best
+    if gen in (1, 5, 10, 20, 30):
+        print(f"generation {gen:2d}: w = {best[0]*100:5.2f} cm, h = {best[1]*100:5.2f} cm, "
+              f"area = {best[0]*best[1]*1e4:6.2f} cm²")
+print("exact optimum: area = 37.64 cm² at h = 3w")
+</script></div>
+  <p class="notes-only">The area falls from about 89 cm² for the best random guess to about 38 cm² after 30 generations, close to the exact optimum. The generator never needed to know the stress formula; the verifier did all the checking. Replace the random generator by a language model that proposes designs or programs, and replace the verifier by a simulator or a test suite, and you have the structure of the systems in this section.</p>
+  <div class="speaker">Run it, then change the seed. The answer moves a little but always respects the constraints, because nothing infeasible is ever kept.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-exercise" data-title="Exercise: write the verifier">
+  <h3 class="sub">Exercise: write the verifier</h3>
+  <div class="exercise" data-ex="c01-s07-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Write <code>is_feasible(w, h, M=1e4, sigma_max=1.5e8)</code>. Return <code>True</code> only if the width and height are positive, the height is at most three times the width, and the bending stress <code>6*M/(w*h**2)</code> is at most <code>sigma_max</code>.</p></div>
+    <script type="text/x-python" class="starter">
+def is_feasible(w, h, M=1e4, sigma_max=1.5e8):
+    """True if the beam design meets every constraint."""
+    # TODO: check positivity, h <= 3w, and the stress limit
+    return True
+</script>
+    <script type="text/x-python" class="tests">
+def _ref(w, h, M=1e4, s=1.5e8):
+    return w > 0 and h > 0 and h <= 3 * w and 6 * M / (w * h * h) <= s
+check("accepts a safe design", is_feasible(0.04, 0.11) is True or is_feasible(0.04, 0.11) == True, "w = 4 cm, h = 11 cm has stress below 150 MPa and h <= 3w")
+check("rejects a beam that is too thin", not is_feasible(0.02, 0.05), "compute the stress 6*M/(w*h**2) and compare it with sigma_max")
+check("rejects a beam taller than three widths", not is_feasible(0.03, 0.2), "add the condition h <= 3*w")
+check("rejects zero or negative sizes", not is_feasible(0.0, 0.1) and not is_feasible(0.05, -0.1), "check w > 0 and h > 0 before dividing")
+_cases = [(0.0354, 0.1063), (0.05, 0.08), (0.03, 0.09), (0.1, 0.05), (0.04, 0.12)]
+check("agrees with the definition on several designs", all(bool(is_feasible(w, h)) == _ref(w, h) for w, h in _cases), "all three conditions must hold at once")
+check("uses the M and sigma_max arguments", is_feasible(0.02, 0.05, M=1e3) == _ref(0.02, 0.05, M=1e3), "use the M and sigma_max parameters, not fixed numbers")
+</script>
+    <script type="text/x-python" class="solution">
+def is_feasible(w, h, M=1e4, sigma_max=1.5e8):
+    if w <= 0 or h <= 0:
+        return False
+    return h <= 3 * w and 6 * M / (w * h * h) <= sigma_max
+</script>
+  </div>
+  <div class="speaker">Three minutes. The common slip is dividing before checking that w and h are positive.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c01-s07-q1" data-answer="1">
+    <p class="pq">Which generative-AI output can be checked most reliably and automatically?</p>
+    <ul><li>A diagnosis suggested in a chat with a patient</li><li>A bug fix for a project with a good test suite</li><li>A summary of a news article</li><li>A proposal for a new research direction</li></ul>
+  </div>
+  <div class="speaker">B. The tests are an automatic verifier. The diagnosis needs clinicians and outcomes, the summary needs a careful human reader, and a research direction may take years to judge.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">The same recipe, a large pretrained model adapted to a domain, now proposes answers, proteins, materials, forecasts, algorithms, code and robot actions.</li>
+    <li class="f">State-of-the-art results are real and documented, and many are still research prototypes with stated limits.</li>
+    <li class="f">The pattern is propose, verify, refine. Generative AI helps most where a reliable, cheap verifier exists.</li>
+    <li class="f">For your project: decide early how you will check the model's output.</li>
+    <li class="f"><b>Next chapter:</b> the linear algebra and probability the rest of the course relies on.</li>
+  </ul>
+  <div class="speaker">Close Chapter 1 by asking students to write down one application in their field and its verifier. Collect them as seeds for project proposals in Week 8.</div>
+</section>

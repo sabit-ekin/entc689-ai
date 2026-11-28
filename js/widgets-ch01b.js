@@ -290,13 +290,13 @@ html.slides .c1-trace { max-height: 9.5em; }`;
     el.innerHTML = `
       <div class="bench-h"><b>${esc(el.dataset.title || 'Booms and winters')}</b><span class="mini">an illustration of the pattern, not measured data</span></div>
       <div class="c1b-wrap">
-        <svg class="fig big" viewBox="0 0 760 274" role="img" aria-label="A curve of enthusiasm and funding for AI from 1950 to today: rising in the 1960s, falling in the first winter (1974 to 1980), rising with expert systems, falling in the second winter (1987 to 1993), then climbing through machine learning, deep learning from 2012 and generative AI from 2022.">
+        <div class="c1b-scroll"><svg class="fig big" viewBox="0 0 760 274" role="img" aria-label="A curve of enthusiasm and funding for AI from 1950 to today: rising in the 1960s, falling in the first winter (1974 to 1980), rising with expert systems, falling in the second winter (1987 to 1993), then climbing through machine learning, deep learning from 2012 and generative AI from 2022.">
           ${winters}
           <line x1="50" y1="222" x2="742" y2="222" style="stroke:var(--ink-2);stroke-width:1.4"/>${ticks}
           <text x="16" y="130" text-anchor="middle" class="sm" transform="rotate(-90 16 130)">enthusiasm and funding</text>
           <path class="bcurve" d="${d}" style="fill:none;stroke:var(--maroon-ink);stroke-width:3.4;stroke-linecap:round"/>
           ${evs}${eras}
-        </svg>
+        </svg></div>
         <div class="btns"><button class="btn" data-a="replay">Replay</button><span class="mini" style="align-self:center">Two winters followed promises that outran results.</span></div>
       </div>`;
     const path = el.querySelector('.bcurve'), L = path.getTotalLength(), ev = [...el.querySelectorAll('.ev')];
@@ -327,12 +327,12 @@ html.slides .c1-trace { max-height: 9.5em; }`;
     el.innerHTML = `
       <div class="bench-h"><b>${esc(el.dataset.title || 'ImageNet error by year')}</b><span class="mini">winning entry each year · top-5 error, lower is better</span></div>
       <div class="c1b-wrap">
-        <svg class="fig big" viewBox="0 0 760 262" role="img" aria-label="Winning top-5 error in the ImageNet challenge: 28.2 percent in 2010, 25.8 in 2011, 16.4 in 2012 with AlexNet, 11.7 in 2013, 6.7 in 2014, 3.57 in 2015 and 2.25 in 2017. A dashed line marks the human estimate of 5.1 percent.">
+        <div class="c1b-scroll"><svg class="fig big" viewBox="0 0 760 262" role="img" aria-label="Winning top-5 error in the ImageNet challenge: 28.2 percent in 2010, 25.8 in 2011, 16.4 in 2012 with AlexNet, 11.7 in 2013, 6.7 in 2014, 3.57 in 2015 and 2.25 in 2017. A dashed line marks the human estimate of 5.1 percent.">
           ${[0, 10, 20, 30].map(v => `<line x1="${x0 - 8}" y1="${Y(v)}" x2="${xr}" y2="${Y(v)}" style="stroke:var(--line)"/><text x="${x0 - 14}" y="${Y(v) + 4}" text-anchor="end" class="sm">${v}%</text>`).join('')}
           ${bars}
           <g class="p-rose hum" style="opacity:0"><line class="ps" x1="${x0 - 8}" y1="${Y(5.1)}" x2="${xr}" y2="${Y(5.1)}" style="stroke-dasharray:7 5"/><line class="ps" x1="${xr - 200}" y1="34" x2="${xr - 170}" y2="34" style="stroke-dasharray:7 5"/><text class="pt h" x="${xr - 164}" y="39">human estimate, 5.1%</text></g>
           <g class="p-orange note" style="opacity:0"><text class="pt sm" x="${x0 + 2 * (bw + gap) + bw / 2}" y="${Y(16.4) - 30}" text-anchor="middle" style="font-weight:700">deep network on GPUs</text></g>
-        </svg>
+        </svg></div>
         <div class="btns"><button class="btn" data-a="replay">Replay</button><span class="mini" style="align-self:center">Before 2012, hand-designed features. From 2012, learned ones.</span></div>
       </div>`;
     const bars$ = [...el.querySelectorAll('.bar')], hum = el.querySelector('.hum'), note = el.querySelector('.note');
@@ -364,10 +364,10 @@ html.slides .c1-trace { max-height: 9.5em; }`;
     el.innerHTML = `
       <div class="bench-h"><b>${esc(el.dataset.title || 'Time to one million users')}</b><span class="mini">Statista, 2023</span></div>
       <div class="c1b-wrap">
-        <svg class="fig big" viewBox="0 0 760 236" role="img" aria-label="Time to reach one million users: Netflix 3.5 years, Dropbox 7 months, Spotify 5 months, Instagram 2.5 months, ChatGPT 5 days.">
+        <div class="c1b-scroll"><svg class="fig big" viewBox="0 0 760 236" role="img" aria-label="Time to reach one million users: Netflix 3.5 years, Dropbox 7 months, Spotify 5 months, Instagram 2.5 months, ChatGPT 5 days.">
           <line x1="${x0}" y1="18" x2="${x0}" y2="${22 + MILLION.length * rh}" style="stroke:var(--ink-2)"/>
           ${rows}
-        </svg>
+        </svg></div>
         <div class="btns"><button class="btn" data-a="replay">Replay</button><span class="mini" style="align-self:center">Bars are drawn to scale in days. ChatGPT's bar is a sliver.</span></div>
       </div>`;
     const R = [...el.querySelectorAll('.row')];

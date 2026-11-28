@@ -1,0 +1,361 @@
+/* Chapter 1 interactive figures (third file).
+   c1demand     demand for AI skills: AI job postings by country, US skill clusters, top skills (AI Index 2026, Lightcast data)
+   c1family     the transformer family: a year-by-branch map of models; click one for details, filter open/closed
+   c1everywhere before 2017 every field had its own network; after, the transformer everywhere
+   c1ensemble   one forecast versus an ensemble: why generative weather models produce many futures (illustration)
+   c1cheat      a question-by-question version of the scikit-learn "choosing the right estimator" map
+   Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), destroy?() } */
+(function () {
+  'use strict';
+  const root = typeof window !== 'undefined' ? window : globalThis;
+  const W = (root.Widgets = root.Widgets || {});
+  let uid = 0;
+  const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  /* ---------------- data (pure; testable with node) ---------------- */
+  // Stanford AI Index Report 2026, Chapter 4 (Economy), Section 4.4, data from Lightcast.
+  const DEMAND = {
+    countries: { title: 'AI job postings as a share of all job postings, 2025', unit: '%', rows: [
+      ['Singapore', 4.69], ['Hong Kong', 3.48], ['Luxembourg', 3.43], ['Spain', 3.31], ['Canada', 3.00], ['Poland', 2.92], ['United Arab Emirates', 2.87],
+      ['Sweden', 2.77], ['United States', 2.56], ['Chile', 2.41], ['United Kingdom', 1.93], ['Australia', 1.78], ['Germany', 1.13], ['France', 0.99]] },
+    skills: { title: 'United States: share of all job postings asking for each AI skill cluster, 2025', unit: '%', rows: [
+      ['Artificial intelligence', 1.70], ['Machine learning', 0.99], ['Generative AI', 0.41], ['AI agents', 0.23], ['Natural language processing', 0.22],
+      ['Neural networks', 0.20], ['Autonomous driving', 0.14], ['Visual image recognition', 0.09], ['Robotics', 0.08], ['AI ethics and governance', 0.05]] },
+    top: { title: 'United States: specialized skills most often listed in AI job postings (number of postings)', unit: '', pairs: [
+      ['Python', 52678, 258674], ['Computer science', 97085, 257127], ['Scalability', 23727, 197744], ['Automation', 26870, 190758], ['Workflow management', 20295, 186325],
+      ['Data analysis', 54942, 170396], ['SQL', 65300, 151191], ['Project management', 60745, 149865], ['Data science', 26767, 142120], ['Amazon Web Services', 9742, 142037]] }
+  };
+  const FAMILY = [
+    // [name, year, branch, maker, size, open, note]
+    ['BERT', 2018, 'enc', 'Google', '110 to 340 million', 'open', 'Reads a sentence in both directions at once. Pretrained by filling in masked words, then fine-tuned for tasks such as classification and search.'],
+    ['RoBERTa', 2019, 'enc', 'Meta', '355 million', 'open', 'BERT trained longer, on more data, with a tuned recipe. Showed that BERT had been undertrained.'],
+    ['ALBERT', 2019, 'enc', 'Google', '12 to 235 million', 'open', 'Shares weights across layers to shrink the parameter count.'],
+    ['DistilBERT', 2019, 'enc', 'Hugging Face', '66 million', 'open', 'A smaller student model trained to imitate BERT: about 40% smaller and faster to run.'],
+    ['ELECTRA', 2020, 'enc', 'Google', '14 to 335 million', 'open', 'Learns to spot words that were swapped out, instead of predicting masked ones. Efficient to train.'],
+    ['DeBERTa', 2020, 'enc', 'Microsoft', 'up to 1.5 billion', 'open', 'Keeps a word\'s content and its position separate inside attention.'],
+    ['T5', 2019, 'ed', 'Google', '60 million to 11 billion', 'open', 'Casts every task as text in, text out: translate, summarize, answer, classify.'],
+    ['BART', 2019, 'ed', 'Meta', 'about 400 million', 'open', 'Trained to repair corrupted text. Strong at summarization.'],
+    ['Flan-T5', 2022, 'ed', 'Google', '80 million to 11 billion', 'open', 'T5 fine-tuned on more than 1,800 tasks phrased as instructions.'],
+    ['GPT', 2018, 'dec', 'OpenAI', '117 million', 'open', 'Showed that pretraining on plain text and then fine-tuning works for language tasks.'],
+    ['GPT-2', 2019, 'dec', 'OpenAI', '1.5 billion', 'open', 'Weights released in stages during 2019. Generated surprisingly fluent paragraphs.'],
+    ['GPT-3', 2020, 'dec', 'OpenAI', '175 billion', 'closed', 'Few-shot learning: performs a new task from a few examples written in the prompt. Offered through an API.'],
+    ['PaLM', 2022, 'dec', 'Google', '540 billion', 'closed', 'One of the largest dense language models of its time.'],
+    ['InstructGPT', 2022, 'dec', 'OpenAI', '1.3 to 175 billion', 'closed', 'Fine-tuned with human feedback (RLHF) to follow instructions. The recipe behind ChatGPT.'],
+    ['ChatGPT', 2022, 'dec', 'OpenAI', 'not disclosed', 'closed', 'A chat interface on an instruction-tuned GPT-3.5 model, released November 2022.'],
+    ['LLaMA', 2023, 'dec', 'Meta', '7 to 65 billion', 'open', 'Weights shared with researchers under a research license. Set off a wave of open models.'],
+    ['GPT-4', 2023, 'dec', 'OpenAI', 'not disclosed', 'closed', 'Accepts images as well as text.'],
+    ['Claude', 2023, 'dec', 'Anthropic', 'not disclosed', 'closed', 'Trained with an approach Anthropic calls Constitutional AI.'],
+    ['Llama 2', 2023, 'dec', 'Meta', '7 to 70 billion', 'open', 'Open weights under a license that allows commercial use.'],
+    ['Mistral 7B', 2023, 'dec', 'Mistral AI', '7.3 billion', 'open', 'A small open model (Apache 2.0 license) that beat larger open models of its time.'],
+    ['Gemini', 2023, 'dec', 'Google DeepMind', 'not disclosed', 'closed', 'Built to handle text, images, audio and video from the start.'],
+    ['Llama 3', 2024, 'dec', 'Meta', '8 to 405 billion', 'open', 'The 405-billion version (Llama 3.1) is one of the largest open-weight models.'],
+    ['DeepSeek-R1', 2025, 'dec', 'DeepSeek', '671 billion (37 billion used per token)', 'open', 'A reasoning model trained largely with reinforcement learning. A mixture-of-experts design: each token uses only part of the network. MIT license.'],
+    ['ViT', 2020, 'mm', 'Google', '86 to 632 million', 'open', 'Vision transformer: cuts an image into patches and treats them like words.'],
+    ['CLIP', 2021, 'mm', 'OpenAI', 'about 400 million', 'open', 'Learns images and their captions together, so it can match pictures to text.'],
+    ['Whisper', 2022, 'mm', 'OpenAI', '39 million to 1.55 billion', 'open', 'Speech recognition and translation, trained on 680,000 hours of audio.']
+  ];
+  const BRANCH = { enc: ['Encoder-only', 'understand: classify, search', 'p-rose'], ed: ['Encoder-decoder', 'transform: translate, summarize', 'p-green'],
+    dec: ['Decoder-only', 'generate: chat, write, code', 'p-blue'], mm: ['Beyond text', 'images, sound', 'p-purple'] };
+  // scikit-learn "choosing the right estimator" map, as a question tree.
+  const CHEAT = {
+    start: { q: 'Do you have more than 50 samples?', yes: 'cat', no: 'more' },
+    more: { leaf: 'Get more data', fam: 'none', why: 'With fewer than about 50 samples no model can be trusted. Collect more data first.' },
+    cat: { q: 'Are you predicting a category?', yes: 'lab', no: 'qty' },
+    lab: { q: 'Do you have labelled data?', yes: 'c100k', no: 'known' },
+    c100k: { q: 'Fewer than 100,000 samples?', yes: 'linsvc', no: 'sgdc' },
+    linsvc: { leaf: 'Linear SVC', fam: 'cls', link: 'svm.html', fail: 'text' },
+    text: { q: 'Is it text data?', yes: 'nb', no: 'knn' },
+    nb: { leaf: 'Naive Bayes', fam: 'cls', link: 'naive_bayes.html' },
+    knn: { leaf: 'k-nearest neighbors classifier', fam: 'cls', link: 'neighbors.html', fail: 'svcens' },
+    svcens: { leaf: 'SVC with a kernel, or ensemble classifiers (random forest, boosting)', fam: 'cls', link: 'ensemble.html' },
+    sgdc: { leaf: 'SGD classifier', fam: 'cls', link: 'sgd.html', fail: 'kapc' },
+    kapc: { leaf: 'Kernel approximation, then a linear classifier', fam: 'cls', link: 'kernel_approximation.html' },
+    known: { q: 'Do you know the number of categories?', yes: 'k10', no: 'u10' },
+    k10: { q: 'Fewer than 10,000 samples?', yes: 'km', no: 'mbkm' },
+    km: { leaf: 'k-means', fam: 'clu', link: 'clustering.html', fail: 'spec' },
+    spec: { leaf: 'Spectral clustering or a Gaussian mixture model', fam: 'clu', link: 'mixture.html' },
+    mbkm: { leaf: 'Mini-batch k-means', fam: 'clu', link: 'clustering.html' },
+    u10: { q: 'Fewer than 10,000 samples?', yes: 'ms', no: 'tough' },
+    ms: { leaf: 'Mean shift or a variational Gaussian mixture', fam: 'clu', link: 'clustering.html' },
+    qty: { q: 'Are you predicting a quantity?', yes: 'r100k', no: 'look' },
+    r100k: { q: 'Fewer than 100,000 samples?', yes: 'few', no: 'sgdr' },
+    few: { q: 'Should only a few features matter?', yes: 'lasso', no: 'ridge' },
+    lasso: { leaf: 'Lasso or ElasticNet', fam: 'reg', link: 'linear_model.html' },
+    ridge: { leaf: 'Ridge regression, or SVR with a linear kernel', fam: 'reg', link: 'linear_model.html', fail: 'svrens' },
+    svrens: { leaf: 'SVR with an RBF kernel, or ensemble regressors', fam: 'reg', link: 'ensemble.html' },
+    sgdr: { leaf: 'SGD regressor', fam: 'reg', link: 'sgd.html' },
+    look: { q: 'Are you just looking (exploring the data)?', yes: 'pca', no: 'tough' },
+    pca: { leaf: 'Randomized PCA', fam: 'dim', link: 'decomposition.html', fail: 'd10' },
+    d10: { q: 'Fewer than 10,000 samples?', yes: 'iso', no: 'kapd' },
+    iso: { leaf: 'Isomap or spectral embedding', fam: 'dim', link: 'manifold.html', fail: 'lle' },
+    lle: { leaf: 'Locally linear embedding (LLE)', fam: 'dim', link: 'manifold.html' },
+    kapd: { leaf: 'Kernel approximation', fam: 'dim', link: 'kernel_approximation.html' },
+    tough: { leaf: 'Tough luck: no simple recipe', fam: 'none', why: 'The map has no standard estimator for this case. Rethink the question, or look beyond scikit-learn.' }
+  };
+  const FAM = { cls: ['classification', 'p-rose'], reg: ['regression', 'p-blue'], clu: ['clustering', 'p-purple'], dim: ['dimensionality reduction', 'p-gold'], none: ['', 'p-slate'] };
+  W.c1clib = { DEMAND, FAMILY, CHEAT };
+  if (typeof document === 'undefined') return;
+
+  const G = () => root.GD;
+  const reduced = () => (G() && G().reducedMotion) ? G().reducedMotion() : false;
+  function whenSeen(el, cb) {
+    if (!('IntersectionObserver' in root)) { cb(); return { disconnect() {} }; }
+    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); cb(); } }, { threshold: 0.35 });
+    io.observe(el); return io;
+  }
+  function tween(el, dur, frame) {
+    let raf = 0, t0 = 0;
+    const stop = () => { cancelAnimationFrame(raf); raf = 0; };
+    function play() {
+      stop();
+      if (reduced()) { frame(1); return; }
+      t0 = 0;
+      const f = ts => { if (!el.offsetParent) { frame(1); return; } if (!t0) t0 = ts; const u = Math.min(1, (ts - t0) / dur); frame(u); if (u < 1) raf = requestAnimationFrame(f); };
+      raf = requestAnimationFrame(f);
+    }
+    return { play, stop };
+  }
+
+  if (!document.getElementById('c1c-style')) {
+    const st = document.createElement('style'); st.id = 'c1c-style';
+    st.textContent = `
+.c1c-wrap { padding: .8em .9em; display: grid; gap: .6em; }
+.c1c-tabs { display: flex; flex-wrap: wrap; gap: .35em; }
+.c1c-tabs button { font: 600 .8em var(--ui); padding: .42em .75em; border-radius: 999px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.c1c-tabs button.on { background: var(--ink); color: var(--surface); border-color: var(--ink); }
+.c1c-cap { font: 600 .8em/1.4 var(--ui); color: var(--ink-2); }
+.c1c-src { font: 400 .74em/1.4 var(--ui); color: var(--ink-2); }
+.c1-fam { display: grid; grid-template-columns: 3.4em repeat(4, minmax(0, 1fr)); gap: .25em .35em; align-items: start; font: 600 .78em var(--ui); }
+.c1-fam .hd { text-align: center; padding: .3em .2em; border-radius: 8px; background: var(--ps); color: var(--pc); line-height: 1.2; }
+.c1-fam .hd small { display: block; font-weight: 500; color: var(--ink-2); font-size: .82em; }
+.c1-fam .yr { font: 700 .95em var(--mono); color: var(--ink-2); padding-top: .3em; }
+.c1-fam .fc { display: flex; flex-wrap: wrap; gap: .25em; justify-content: center; min-height: 1.6em; border-left: 1px dashed var(--line); padding: .1em .2em; }
+.c1-fam button { font: 700 1em var(--ui); padding: .22em .55em; border-radius: 999px; cursor: pointer; color: var(--pc); background: var(--ps); border: 1.6px solid var(--pc); transition: opacity .2s, transform .15s; }
+.c1-fam button.closed { background: var(--surface); border-style: dashed; }
+.c1-fam button.on { background: var(--pc); color: var(--surface); }
+.c1-fam button.dim { opacity: .18; }
+.c1-fam .root { grid-column: 2 / -1; text-align: center; }
+.c1-fam .root span { display: inline-block; padding: .3em .9em; border-radius: 999px; background: var(--p-slate-soft); border: 1.6px solid var(--p-slate); color: var(--ink); }
+.c1-faminfo { font: 400 .86em/1.5 var(--ui); background: var(--sunk); border-radius: 8px; padding: .55em .8em; min-height: 4.4em; }
+.c1-faminfo b { color: var(--ink); }
+.c1-faminfo .tag { display: inline-block; font: 700 .72em var(--ui); letter-spacing: .06em; text-transform: uppercase; padding: .1em .5em; border-radius: 999px; margin-left: .4em; background: var(--ps); color: var(--pc); border: 1px solid var(--pc); }
+html.slides .c1-faminfo { min-height: 0; }
+.c1-ev { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .6em; }
+.c1-ev .tile { border: 1px solid var(--line); border-radius: 12px; padding: .5em .6em .55em; background: var(--surface); text-align: center; transition: border-color .4s, background .4s; }
+.c1-ev .tile b { display: block; font: 700 .92em var(--ui); color: var(--ink); }
+.c1-ev .tile i { display: block; font: 600 .76em var(--ui); font-style: normal; color: var(--pc); min-height: 2.5em; transition: color .4s; }
+.c1-ev .tile svg { width: 100%; height: 4.6em; display: block; margin: .25em 0; }
+.c1-ev.after .tile { border-color: var(--p-blue); background: var(--p-blue-soft); }
+.c1-ev.after .tile i { color: var(--p-blue); }
+.c1-ev .tile .bf, .c1-ev .tile .af { transition: opacity .5s; }
+.c1-ev .tile .af { opacity: 0; } .c1-ev.after .tile .bf { opacity: 0; } .c1-ev.after .tile .af { opacity: 1; }
+@media (max-width: 560px) { .c1-ev { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+.c1-cheat { display: grid; gap: .55em; }
+.c1-crumbs { display: flex; flex-wrap: wrap; gap: .3em; font: 600 .74em var(--ui); }
+.c1-crumbs span { background: var(--sunk); border-radius: 999px; padding: .2em .6em; color: var(--ink-2); }
+.c1-crumbs span b { color: var(--ink); }
+.c1-q { font: 700 1.05em/1.35 var(--ui); color: var(--ink); background: var(--p-blue-soft); border: 1px solid color-mix(in srgb, var(--p-blue) 40%, transparent); border-radius: 12px; padding: .7em .9em; }
+.c1-leaf { border-radius: 12px; padding: .7em .9em; background: var(--ps); border: 1.6px solid var(--pc); }
+.c1-leaf .fam { font: 700 .72em var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--pc); }
+.c1-leaf b { display: block; font: 700 1.1em/1.3 var(--ui); color: var(--ink); margin: .15em 0 .25em; }
+.c1-leaf p { font: 400 .86em/1.45 var(--ui) !important; margin: 0; }
+.c1-leaf a { color: var(--pc); font-weight: 700; }`;
+    document.head.appendChild(st);
+  }
+
+  /* ====================================================================
+     c1demand
+     ==================================================================== */
+  W.c1demand = function (el) {
+    let view = el.dataset.view || 'countries';
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'Demand for AI skills')}</b><span class="mini">AI Index 2026 · data from Lightcast</span></div>
+      <div class="c1c-wrap">
+        <div class="c1c-tabs" role="tablist"><button data-v="countries">By country</button><button data-v="skills">US: AI skill clusters</button><button data-v="top">US: top skills, then and now</button></div>
+        <div class="c1c-cap"></div>
+        <svg class="fig big" viewBox="0 0 760 300" role="img"></svg>
+        <div class="c1c-src">Source: Stanford HAI, AI Index Report 2026, Chapter 4 (Economy), Section 4.4, using Lightcast job-posting data.</div>
+      </div>`;
+    const svg = el.querySelector('svg'), cap = el.querySelector('.c1c-cap');
+    let bars = [], T = null;
+    function build() {
+      el.querySelectorAll('[data-v]').forEach(b => b.classList.toggle('on', b.dataset.v === view));
+      const D = DEMAND[view]; cap.textContent = D.title;
+      const x0 = 190, x1 = 690;
+      let html = '';
+      bars = [];
+      if (view === 'top') {
+        const max = 260000, rh = 28, X = v => x0 + v / max * (x1 - x0);
+        D.pairs.forEach(([n, a, b], i) => {
+          const y = 12 + i * rh;
+          html += `<text class="ink sm" x="${x0 - 10}" y="${y + 15}" text-anchor="end" style="font-weight:700">${esc(n)}</text>
+            <g class="p-slate"><rect class="pd b" data-w="${X(a) - x0}" x="${x0}" y="${y + 2}" height="9" rx="2" width="0"/></g>
+            <g class="p-teal"><rect class="pd b" data-w="${X(b) - x0}" x="${x0}" y="${y + 12}" height="11" rx="2" width="0"/><text class="pt sm v" x="${X(b) + 6}" y="${y + 22}" style="font-weight:700;opacity:0">${b.toLocaleString('en-US')} (+${Math.round((b / a - 1) * 100)}%)</text></g>`;
+        });
+        html += `<g transform="translate(${x1 - 210},${12 + D.pairs.length * rh + 6})"><rect width="12" height="9" rx="2" style="fill:var(--p-slate)"/><text class="sm" x="16" y="9">2013 to 2015</text><rect x="110" width="12" height="11" rx="2" style="fill:var(--p-teal)"/><text class="sm" x="126" y="10">2025</text></g>`;
+        svg.setAttribute('viewBox', `0 0 760 ${12 + D.pairs.length * 28 + 26}`);
+      } else {
+        const max = view === 'countries' ? 5 : 1.8, rh = view === 'countries' ? 20 : 26, X = v => x0 + v / max * (x1 - x0);
+        D.rows.forEach(([n, v], i) => {
+          const y = 8 + i * rh, us = n === 'United States', col = view === 'countries' ? (us ? 'p-orange' : 'p-blue') : (i < 2 ? 'p-purple' : /Generative|agents/.test(n) ? 'p-rose' : 'p-teal');
+          html += `<text class="ink sm" x="${x0 - 10}" y="${y + rh * 0.62}" text-anchor="end" style="font-weight:${us ? 800 : 600}">${esc(n)}</text>
+            <g class="${col}"><rect class="pd b" data-w="${X(v) - x0}" x="${x0}" y="${y + 3}" height="${rh - 7}" rx="3" width="0"/><text class="pt sm v" x="${X(v) + 6}" y="${y + rh * 0.62}" style="font-weight:700;opacity:0">${v.toFixed(2)}%</text></g>`;
+        });
+        svg.setAttribute('viewBox', `0 0 760 ${8 + D.rows.length * rh + 8}`);
+      }
+      svg.innerHTML = html;
+      svg.setAttribute('aria-label', D.title);
+      bars = [...svg.querySelectorAll('.b')];
+      const vals = [...svg.querySelectorAll('.v')];
+      T = tween(el, 1600, u => {
+        bars.forEach((r, i) => { const k = Math.max(0, Math.min(1, u * 1.6 - i * 0.05)); r.setAttribute('width', (+r.dataset.w * (1 - Math.pow(1 - k, 3))).toFixed(1)); });
+        vals.forEach(t => { t.style.opacity = u >= 1 ? 1 : 0; });
+      });
+    }
+    el.querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => { view = b.dataset.v; build(); T.play(); }));
+    build(); T.play();
+    const seen = whenSeen(el, () => T.play());
+    return { redraw() {}, onSlide() {}, destroy() { T && T.stop(); seen.disconnect(); } };
+  };
+
+  /* ====================================================================
+     c1family
+     ==================================================================== */
+  W.c1family = function (el) {
+    const years = [2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025], order = ['enc', 'ed', 'dec', 'mm'];
+    const head = order.map(b => `<div class="hd ${BRANCH[b][2]}">${BRANCH[b][0]}<small>${BRANCH[b][1]}</small></div>`).join('');
+    const rows = years.map(y => `<div class="yr">${y}</div>` + order.map(b => `<div class="fc">${FAMILY.map((m, i) => [m, i]).filter(([m]) => m[1] === y && m[2] === b)
+      .map(([m, i]) => `<button class="${BRANCH[b][2]} ${m[5]}" data-i="${i}" title="${esc(m[3])}, ${m[1]}">${esc(m[0])}</button>`).join('')}</div>`).join('')).join('');
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'The transformer family')}</b><span class="mini">solid = open weights · dashed = closed</span></div>
+      <div class="c1c-wrap">
+        <div class="c1c-tabs"><button class="on" data-f="all">All</button><button data-f="open">Open weights</button><button data-f="closed">Closed</button></div>
+        <div class="c1-fam"><div></div>${head}<div class="yr">2017</div><div class="root"><span>Transformer, Google, "Attention Is All You Need"</span></div>${rows}</div>
+        <div class="c1-faminfo" aria-live="polite"></div>
+      </div>`;
+    const btns = [...el.querySelectorAll('.c1-fam button')], info = el.querySelector('.c1-faminfo');
+    function show(i) {
+      const m = FAMILY[i], br = BRANCH[m[2]];
+      btns.forEach(b => b.classList.toggle('on', +b.dataset.i === i));
+      info.className = 'c1-faminfo ' + br[2];
+      info.innerHTML = `<b>${esc(m[0])}</b> · ${esc(m[3])}, ${m[1]}<span class="tag">${br[0]}</span><span class="tag">${m[5] === 'open' ? 'open weights' : 'closed'}</span><br>Size: ${esc(m[4])} parameters. ${esc(m[6])}`;
+    }
+    btns.forEach(b => b.addEventListener('click', () => show(+b.dataset.i)));
+    el.querySelectorAll('[data-f]').forEach(f => f.addEventListener('click', () => {
+      el.querySelectorAll('[data-f]').forEach(x => x.classList.toggle('on', x === f));
+      btns.forEach(b => { const m = FAMILY[+b.dataset.i]; b.classList.toggle('dim', f.dataset.f !== 'all' && m[5] !== f.dataset.f); });
+    }));
+    show(FAMILY.findIndex(m => m[0] === 'ChatGPT'));
+    return { redraw() {} };
+  };
+
+  /* ====================================================================
+     c1everywhere
+     ==================================================================== */
+  const TF = `<g class="af"><rect x="38" y="6" width="44" height="58" rx="6" style="fill:var(--p-blue-soft);stroke:var(--p-blue);stroke-width:1.6"/>
+    <rect x="44" y="12" width="32" height="10" rx="2" style="fill:var(--p-orange)"/><rect x="44" y="26" width="32" height="10" rx="2" style="fill:var(--p-teal)"/>
+    <rect x="44" y="40" width="32" height="10" rx="2" style="fill:var(--p-orange)"/><rect x="44" y="54" width="32" height="6" rx="2" style="fill:var(--p-teal)"/>
+    <text x="96" y="30" class="sm" style="fill:var(--p-blue);font-weight:700">attention</text><text x="96" y="46" class="sm" style="fill:var(--p-blue);font-weight:700">+ MLP</text></g>`;
+  const BEFORE = {
+    cv: '<g class="bf"><rect x="14" y="14" width="28" height="40" rx="2" style="fill:var(--p-rose-soft);stroke:var(--p-rose)"/><rect x="50" y="20" width="20" height="30" rx="2" style="fill:var(--p-rose-soft);stroke:var(--p-rose)"/><rect x="78" y="25" width="14" height="20" rx="2" style="fill:var(--p-rose-soft);stroke:var(--p-rose)"/><rect x="100" y="28" width="8" height="14" rx="2" style="fill:var(--p-rose)"/><path d="M42,34 L50,34 M70,34 L78,34 M92,34 L100,34" style="stroke:var(--p-rose)"/></g>',
+    nlp: '<g class="bf"><rect x="14" y="22" width="18" height="24" rx="3" style="fill:var(--p-green-soft);stroke:var(--p-green)"/><rect x="44" y="22" width="18" height="24" rx="3" style="fill:var(--p-green-soft);stroke:var(--p-green)"/><rect x="74" y="22" width="18" height="24" rx="3" style="fill:var(--p-green-soft);stroke:var(--p-green)"/><rect x="104" y="22" width="18" height="24" rx="3" style="fill:var(--p-green-soft);stroke:var(--p-green)"/><path d="M32,34 L44,34 M62,34 L74,34 M92,34 L104,34" style="stroke:var(--p-green);stroke-width:2"/><text x="23" y="62" class="sm" text-anchor="middle">h</text><text x="53" y="62" class="sm" text-anchor="middle">e</text><text x="83" y="62" class="sm" text-anchor="middle">l</text><text x="113" y="62" class="sm" text-anchor="middle">l</text></g>',
+    speech: '<g class="bf"><rect x="20" y="44" width="30" height="16" rx="2" style="fill:var(--p-gold-soft);stroke:var(--p-gold)"/><rect x="50" y="26" width="30" height="16" rx="2" style="fill:var(--p-gold-soft);stroke:var(--p-gold)"/><rect x="80" y="8" width="30" height="16" rx="2" style="fill:var(--p-gold-soft);stroke:var(--p-gold)"/><path d="M14,62 L18,56 L22,64 L26,52 L30,62" style="stroke:var(--p-gold);fill:none"/><text x="96" y="48" class="sm">stacked</text><text x="96" y="60" class="sm">layers</text></g>',
+    tr: '<g class="bf"><rect x="10" y="26" width="14" height="18" rx="2" style="fill:var(--p-purple-soft);stroke:var(--p-purple)"/><rect x="28" y="26" width="14" height="18" rx="2" style="fill:var(--p-purple-soft);stroke:var(--p-purple)"/><rect x="46" y="26" width="14" height="18" rx="2" style="fill:var(--p-purple-soft);stroke:var(--p-purple)"/><rect x="70" y="26" width="14" height="18" rx="2" style="fill:var(--p-purple)"/><rect x="88" y="26" width="14" height="18" rx="2" style="fill:var(--p-purple)"/><rect x="106" y="26" width="14" height="18" rx="2" style="fill:var(--p-purple)"/><text x="35" y="60" class="sm" text-anchor="middle">hello</text><text x="95" y="60" class="sm" text-anchor="middle">salut</text></g>',
+    rl: '<g class="bf"><rect x="40" y="6" width="44" height="18" rx="4" style="fill:var(--p-orange-soft);stroke:var(--p-orange)"/><text x="62" y="19" class="sm" text-anchor="middle">agent</text><rect x="30" y="46" width="64" height="18" rx="4" style="fill:var(--p-orange-soft);stroke:var(--p-orange)"/><text x="62" y="59" class="sm" text-anchor="middle">world</text><path d="M86,16 C108,22 108,48 96,54 M28,54 C14,46 16,22 38,16" style="stroke:var(--p-orange);fill:none"/></g>',
+    sci: '<g class="bf"><circle cx="30" cy="20" r="6" style="fill:var(--p-teal)"/><circle cx="70" cy="14" r="6" style="fill:var(--p-teal)"/><circle cx="96" cy="40" r="6" style="fill:var(--p-teal)"/><circle cx="50" cy="52" r="6" style="fill:var(--p-teal)"/><circle cx="20" cy="50" r="6" style="fill:var(--p-teal)"/><path d="M30,20 L70,14 L96,40 L50,52 L20,50 L30,20 L50,52" style="stroke:var(--p-teal);fill:none;stroke-width:1.6"/></g>'
+  };
+  const FIELDS = [['cv', 'Computer vision', 'convolutional networks (ResNet)', 'Vision Transformer (ViT)'], ['nlp', 'Language', 'recurrent networks (LSTM)', 'BERT, GPT'],
+    ['speech', 'Speech', 'deep belief nets with hidden Markov models', 'Whisper'], ['tr', 'Translation', 'sequence-to-sequence RNNs', 'the original transformer'],
+    ['rl', 'Reinforcement learning', 'policy networks, imitation learning', 'Decision Transformer'], ['sci', 'Graphs and science', 'graph neural networks', 'attention-based models such as AlphaFold 2']];
+  W.c1everywhere = function (el) {
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'Transformers are everywhere')}</b><span class="mini">one architecture took over</span></div>
+      <div class="c1c-wrap">
+        <div class="c1c-tabs"><button class="on" data-s="0">Before 2017: each field its own network</button><button data-s="1">Today: transformers everywhere</button></div>
+        <div class="c1-ev">${FIELDS.map(([k, n, b, a]) => `<div class="tile"><b>${n}</b><svg viewBox="0 0 140 70" aria-hidden="true">${BEFORE[k]}${TF}</svg><i data-b="${esc(b)}" data-a="${esc(a)}">${esc(b)}</i></div>`).join('')}</div>
+      </div>`;
+    const box = el.querySelector('.c1-ev'), labs = [...el.querySelectorAll('.tile i')];
+    let timer = 0;
+    function set(after) {
+      box.classList.toggle('after', after);
+      el.querySelectorAll('[data-s]').forEach(b => b.classList.toggle('on', (b.dataset.s === '1') === after));
+      labs.forEach(l => { l.textContent = after ? l.dataset.a : l.dataset.b; });
+    }
+    el.querySelectorAll('[data-s]').forEach(b => b.addEventListener('click', () => { clearTimeout(timer); set(b.dataset.s === '1'); }));
+    set(true);
+    const seen = whenSeen(el, () => { if (reduced()) return; set(false); timer = setTimeout(() => set(true), 2600); });
+    return { redraw() {}, destroy() { clearTimeout(timer); seen.disconnect(); } };
+  };
+
+  /* ====================================================================
+     c1ensemble: one forecast or many (an illustration, not real model output)
+     ==================================================================== */
+  function mulberry(a) { return function () { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  W.c1ensemble = function (el) {
+    const N = 24, days = 15, rnd = mulberry(7), gauss = () => { let u = 0, v = 0; while (!u) u = rnd(); v = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+    const base = d => 22 + 3 * Math.sin(d / 2.6);
+    const runs = [...Array(N)].map(() => { let x = 0; const p = [base(0)]; for (let d = 1; d <= days * 2; d++) { x += gauss() * 0.55 * Math.sqrt(d / 4); p.push(base(d / 2) + x); } return p; });
+    const X = i => 60 + i / (days * 2) * 650, Y = v => 210 - (v - 8) / 26 * 190;
+    const path = p => p.map((v, i) => (i ? 'L' : 'M') + X(i).toFixed(1) + ',' + Y(v).toFixed(1)).join(' ');
+    const lo = [], hi = [];
+    for (let i = 0; i <= days * 2; i++) { const col = runs.map(r => r[i]).sort((a, b) => a - b); lo.push(col[1]); hi.push(col[N - 2]); }
+    const band = 'M' + lo.map((v, i) => X(i).toFixed(1) + ',' + Y(v).toFixed(1)).join(' L') + ' L' + hi.map((v, i) => X(i).toFixed(1) + ',' + Y(v).toFixed(1)).reverse().join(' L') + ' Z';
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'One forecast or many')}</b><span class="mini">illustration, not real forecast output</span></div>
+      <div class="c1c-wrap">
+        <div class="c1c-tabs"><button data-m="1">One forecast</button><button class="on" data-m="n">Ensemble of ${N}</button></div>
+        <svg class="fig big" viewBox="0 0 740 240" role="img" aria-label="Forecast of temperature over 15 days. A single line, or an ensemble of ${N} lines that spread apart as the days pass, with a shaded band showing the likely range.">
+          ${[10, 20, 30].map(v => `<line x1="60" y1="${Y(v)}" x2="712" y2="${Y(v)}" style="stroke:var(--line)"/><text x="52" y="${Y(v) + 4}" text-anchor="end" class="sm">${v} °C</text>`).join('')}
+          ${[0, 5, 10, 15].map(d => `<text x="${X(d * 2)}" y="232" text-anchor="middle" class="sm">day ${d}</text>`).join('')}
+          <path class="bd" d="${band}" style="fill:var(--p-blue);opacity:0"/>
+          ${runs.map((r, k) => `<path class="run${k ? ' ens' : ''}" d="${path(r)}" style="fill:none;stroke:${k ? 'var(--p-blue)' : 'var(--p-orange)'};stroke-width:${k ? 1.2 : 2.6};opacity:${k ? 0.55 : 1}"/>`).join('')}
+          <text x="712" y="20" text-anchor="end" class="sm ink" style="font-weight:700" data-lab></text>
+        </svg>
+      </div>`;
+    const paths = [...el.querySelectorAll('.run')], bd = el.querySelector('.bd'), lab = el.querySelector('[data-lab]');
+    const L = paths.map(p => p.getTotalLength());
+    paths.forEach((p, i) => { p.style.strokeDasharray = L[i]; });
+    let mode = 'n';
+    const T = tween(el, 3200, u => {
+      paths.forEach((p, i) => { p.style.strokeDashoffset = L[i] * (1 - u); p.style.display = (mode === '1' && i) ? 'none' : ''; });
+      bd.style.opacity = mode === 'n' && u >= 1 ? 0.14 : 0;
+      lab.textContent = u < 1 ? '' : mode === 'n' ? 'the spread shows how sure the forecast is' : 'one line hides the uncertainty';
+    });
+    el.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => { mode = b.dataset.m; el.querySelectorAll('[data-m]').forEach(x => x.classList.toggle('on', x === b)); T.play(); }));
+    T.play();
+    const seen = whenSeen(el, () => T.play());
+    return { redraw() {}, onSlide() {}, destroy() { T.stop(); seen.disconnect(); } };
+  };
+  /* ====================================================================
+     c1cheat
+     ==================================================================== */
+  W.c1cheat = function (el) {
+    let path = [], cur = 'start';
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'Which estimator?')}</b><span class="mini">after the scikit-learn estimator map</span></div>
+      <div class="c1c-wrap c1-cheat"><div class="c1-crumbs"></div><div class="c1-body"></div>
+        <div class="btns"><button class="btn" data-a="back">Back</button><button class="btn" data-a="restart">Start over</button></div></div>`;
+    const body = el.querySelector('.c1-body'), crumbs = el.querySelector('.c1-crumbs');
+    function render() {
+      const n = CHEAT[cur];
+      crumbs.innerHTML = path.length ? path.map(p => `<span>${esc(CHEAT[p.node].q || CHEAT[p.node].leaf)} <b>${p.ans}</b></span>`).join('') : '<span>Answer the questions about your data.</span>';
+      if (n.q) {
+        body.innerHTML = `<div class="c1-q">${esc(n.q)}</div><div class="btns" style="margin-top:.5em"><button class="btn primary" data-ans="yes">Yes</button><button class="btn" data-ans="no">No</button></div>`;
+      } else {
+        const f = FAM[n.fam];
+        body.innerHTML = `<div class="c1-leaf ${f[1]}">${f[0] ? `<span class="fam">${f[0]}</span>` : ''}<b>${esc(n.leaf)}</b>
+          <p>${n.why ? esc(n.why) : `Try this first. <a href="https://scikit-learn.org/stable/modules/${n.link}" target="_blank" rel="noopener">Read the scikit-learn guide</a>.`}</p></div>
+          ${n.fail ? '<div class="btns" style="margin-top:.5em"><button class="btn" data-ans="fail">Not working? Next suggestion</button></div>' : ''}`;
+      }
+      body.querySelectorAll('[data-ans]').forEach(b => b.addEventListener('click', () => {
+        const a = b.dataset.ans, nxt = a === 'yes' ? n.yes : a === 'no' ? n.no : n.fail;
+        path.push({ node: cur, ans: a === 'fail' ? 'not working' : a }); cur = nxt; render();
+      }));
+      el.querySelector('[data-a=back]').disabled = !path.length;
+    }
+    el.querySelector('[data-a=back]').onclick = () => { const p = path.pop(); if (p) { cur = p.node; render(); } };
+    el.querySelector('[data-a=restart]').onclick = () => { path = []; cur = 'start'; render(); };
+    render();
+    return { redraw() {} };
+  };
+})();
