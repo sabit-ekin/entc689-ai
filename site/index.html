@@ -532,6 +532,30 @@ html.slides .unit > h2, html.slides .unit > h1 { padding-right: 0; }
 .fb-reply { margin-top: 10px; display: grid; gap: 6px; }
 @media print { .fb-btn, .fb-panel { display: none !important; } }
 
+
+/* chapters > sections in the sidebar, references, simulation index, read-only code */
+.side-nav .secs { margin: 2px 0 8px 14px; border-left: 2px solid var(--line); }
+.side-nav .secs a.sec { font-size: 13px; font-weight: 600; color: var(--ink); padding: 5px 8px; border-radius: 0 4px 4px 0; margin-left: -2px; border-left: 2px solid transparent; gap: 6px; }
+.side-nav .secs a.sec .tn { font: 600 11px var(--mono); color: var(--ink-2); min-width: 26px; }
+.side-nav .secs a.sec.on { color: var(--maroon-ink); border-left-color: var(--maroon-ink); background: var(--maroon-soft); }
+.side-nav .secs a.sec.lock { color: var(--ink-2); opacity: .6; cursor: default; }
+.side-nav .secs .toc { margin: 0 0 4px 30px; }
+ol.refs { margin: .4em 0 0; padding-left: 1.4em; display: grid; gap: .45em; }
+ol.refs li { font: 400 .92em/1.5 var(--ui); }
+ol.refs a.where { font: 600 .8em var(--mono); margin-left: .4em; }
+.refs-unit ol.refs li { font-size: .88em; }
+.simlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
+.simlist a { display: block; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--maroon); border-radius: 6px; padding: 10px 12px; text-decoration: none; color: var(--ink); }
+.simlist a:hover { border-color: var(--maroon-ink); }
+.simlist b { display: block; font-size: 14.5px; }
+.simlist span { font-size: 12.5px; color: var(--ink-2); }
+.nextprev .btn { white-space: normal; text-align: left; max-width: 48%; line-height: 1.3; }
+.nextprev .btn.off { opacity: .5; pointer-events: none; }
+.cell.static .static-note { font: 600 .74em var(--ui); color: var(--ink-2); padding: .5em .9em 0; }
+.cell.static pre.static-code { margin: 0; padding: .7em 1em 1em; overflow-x: auto; font: 400 .78em/1.6 var(--mono); color: var(--ink); }
+.unit.section-head .kick { margin-bottom: .2em; }
+html.slides .unit.section-head .goals { font-size: .95em; }
+
 /* ---------- printing ---------- */
 html.printing .chap { width: 680px !important; max-width: 680px; }
 html.printing.print-slides .chap { width: 960px !important; max-width: 960px; font-size: 16.5px; }
@@ -571,9 +595,10 @@ html.print-solutions .exercise .print-sol { display: block; }
     <a class="brand" href="#home"><span class="mk">∇</span><b>ENTC 689 · ML to AI</b></a>
     <nav aria-label="Course">
       <a href="#home" data-nav="home">Home</a>
-      <a href="#lecture-4" data-nav="lecture">Chapters</a>
-      <a href="#lab" data-nav="lab">Simulation lab</a>
+      <a href="#lecture-1" data-nav="lecture">Chapters</a>
+      <a href="#lab" data-nav="lab">Simulations</a>
       <a href="#glossary" data-nav="glossary">Glossary</a>
+      <a href="#references" data-nav="references">References</a>
       <a href="#feedback" data-nav="feedback" id="navFeedback">Feedback</a>
       <a href="#guide" data-nav="guide">Authoring guide</a>
     </nav>
@@ -669,18 +694,21 @@ html.print-solutions .exercise .print-sol { display: block; }
   </div>
 </div>
 
-<!-- LAB -->
+<!-- SIMULATIONS (index of every simulation in the notes) -->
 <main id="v-lab" class="gut view" hidden>
-  <div class="page">
-    <h1>Simulation lab</h1>
-    <p class="sub">Interactive simulations for upcoming chapters. Each one will also appear inside its chapter.</p>
-    <div class="labgrid">
-      <div><div class="tag">Chapter 4 · Supervised learning: logistic regression</div><div class="bench" data-widget="logreg"></div></div>
-      <div><div class="tag">Chapter 9 · Generalization</div><div class="bench" data-widget="overfit"></div></div>
-      <div><div class="tag">Chapter 6 · Neural networks</div><div class="bench" data-widget="nnplay"></div></div>
-      <div><div class="tag">Chapter 5 · Unsupervised learning: clustering</div><div class="bench" data-widget="kmeans"></div></div>
-      <div><div class="tag">Chapter 5 · Unsupervised learning: dimensionality reduction</div><div class="bench" data-widget="pca"></div></div>
-    </div>
+  <div class="page guide">
+    <h1>Simulations</h1>
+    <p class="sub">Every interactive simulation in the notes, by chapter. Each link opens the simulation inside its section.</p>
+    <div id="labList"></div>
+  </div>
+</main>
+
+<!-- REFERENCES -->
+<main id="v-references" class="gut view" hidden>
+  <div class="page guide">
+    <h1>References</h1>
+    <p class="sub">Books, papers and websites cited in the notes, by chapter. Each section also lists its own references at the end.</p>
+    <div id="refList"></div>
   </div>
 </main>
 
@@ -697,15 +725,23 @@ html.print-solutions .exercise .print-sol { display: block; }
 <main id="v-guide" class="gut view" hidden>
   <div class="page guide">
     <h1>Authoring guide</h1>
-    <p class="sub">How to add a lecture. Each lecture is one HTML file in <code>lectures/</code>. Every section becomes one block of notes and one slide.</p>
+    <p class="sub">How the notes are organized and how to add to them. The outline has three levels: chapter → section → subsection. Each <b>section</b> is one file, one web page and one slide deck.</p>
 
-    <h2>1 · Create the file</h2>
-    <p>Copy <code>lectures/_template.html</code> to a new file in <code>lectures/</code>, then add or update the chapter in the list at the top of <code>js/app.js</code>:</p>
-    <pre>{ n: 5, w: [5, 6], title: 'Unsupervised machine learning', file: 'lectures/l-unsupervised.html', desc: 'One sentence for the home page.' },</pre>
+    <h2>1 · Add a section</h2>
+    <p>Copy <code>lectures/_template.html</code> to <code>lectures/ch04/11-my-topic.html</code> (chapter folder, two-digit order, short name). Then add one line to that chapter in <code>js/course-plan.js</code> and list it under <code>ready</code>:</p>
+    <pre>{ slug: 'my-topic', title: 'My topic' },      // in the chapter's sections list
+ready: [ ..., '4.11' ]</pre>
+    <p>Numbers (4.11, 4.11.1, …) are added automatically from the position in the list.</p>
 
-    <h2>2 · Write sections</h2>
-    <pre>&lt;section class="unit" data-id="l6-intro" data-title="Short slide title"&gt;
-  &lt;h3 class="sub"&gt;Subsection heading&lt;/h3&gt;   (or &lt;h2&gt; for a section heading)
+    <h2>2 · Write units</h2>
+    <p>A section file is a list of units. Each unit is one block of notes and one slide.</p>
+    <pre>&lt;section class="unit section-head" data-id="c04-s11-head" data-title="My topic"&gt;
+  &lt;h2&gt;My topic&lt;/h2&gt;
+  &lt;p&gt;What this section covers.&lt;/p&gt;
+&lt;/section&gt;
+
+&lt;section class="unit" data-id="c04-s11-idea" data-title="Short slide title"&gt;
+  &lt;h3 class="sub"&gt;Subsection heading&lt;/h3&gt;
   &lt;p class="f"&gt;Shown in notes; revealed step by step in slides.&lt;/p&gt;
   &lt;p class="notes-only"&gt;Only in the notes.&lt;/p&gt;
   &lt;aside class="aside"&gt;Margin note (notes only).&lt;/aside&gt;
@@ -713,26 +749,27 @@ html.print-solutions .exercise .print-sol { display: block; }
 &lt;/section&gt;</pre>
     <div class="tw"><table>
       <tr><th>You write</th><th>You get</th></tr>
-      <tr><td><code>&lt;h2&gt;</code> in a section, or <code>&lt;h3 class="sub"&gt;</code></td><td>Outline up to three levels: chapter → section (4.1) → subsection (4.1.1). Numbers are added automatically; a section opener can use <code>class="unit section-head"</code>.</td></tr>
       <tr><td><code>\( ... \)</code>, <code>$$ ... $$</code></td><td>Inline and display math (LaTeX).</td></tr>
       <tr><td><code>\class{sym-eta}{\eta}</code> + <code>"symbols"</code> in the lecture-meta block</td><td>Hover explanation of a symbol.</td></tr>
       <tr><td><code>&lt;dfn&gt;gradient&lt;/dfn&gt;</code> + <code>"glossary"</code> entry</td><td>Hover definition, listed in the Glossary.</td></tr>
+      <tr><td><code>"references"</code> in the lecture-meta block</td><td>A references list at the end of the section and on the References page.</td></tr>
       <tr><td><code>&lt;div class="box def|thm|pit"&gt;</code></td><td>Definition, theorem, pitfall boxes.</td></tr>
       <tr><td><code>&lt;div class="cell" data-cell="id"&gt;&lt;script type="text/x-python"&gt;…&lt;/script&gt;&lt;/div&gt;</code></td><td>Editable, runnable Python cell with Reset to default. matplotlib figures appear below it.</td></tr>
+      <tr><td>the same with <code>data-static</code></td><td>A read-only listing with a Copy button, for code that cannot run in a browser (PyTorch).</td></tr>
       <tr><td><code>&lt;div class="exercise" data-ex="id"&gt;</code> with <code>starter</code>, <code>tests</code>, <code>solution</code> scripts</td><td>Auto-graded exercise. Tests call <code>check("name", condition, "hint")</code>.</td></tr>
-      <tr><td><code>&lt;div data-widget="predict" data-answer="1"&gt;</code> + a following <code>.reveal-target</code></td><td>Predict-then-reveal question.</td></tr>
+      <tr><td><code>&lt;div data-widget="predict" data-answer="1"&gt;</code> + a following <code>.reveal-target</code></td><td>Predict-then-reveal question (answers count from 0).</td></tr>
       <tr><td><code>&lt;div data-widget="poll" data-poll="id" data-answer="2"&gt;</code></td><td>Class poll with live bars.</td></tr>
-      <tr><td><code>&lt;div class="bench" data-widget="gdbench|sgd|logreg|overfit|kmeans|nnplay|pca"&gt;</code></td><td>Any of the simulations.</td></tr>
+      <tr><td><code>&lt;div class="bench" data-widget="name"&gt;</code></td><td>A simulation. Each chapter's simulations live in <code>js/widgets-chNN.js</code>.</td></tr>
     </table></div>
 
-    <h2>3 · Hosting</h2>
-    <p>Put the whole <code>site</code> folder on any static web host (GitHub Pages, your department server). Include the <code>pyodide</code> folder so Python runs without an internet connection to the Python CDN, or delete it and the site loads Python from the public CDN.</p>
+    <h2>3 · Check before publishing</h2>
+    <p>Run <code>uv run tools/check_lecture.py</code> from the course folder. It runs every Python cell, checks that each exercise fails on its starter and passes on its solution, and looks for structural mistakes. Then open the section in Notes and Slides.</p>
 
-    <h2>4 · Polls from students' phones</h2>
+    <h2>4 · Hosting</h2>
+    <p>The <code>site</code> folder is a complete static website. <code>publish-site.sh</code> publishes it to GitHub Pages. The <code>pyodide</code> folder holds the in-browser Python, so the notes do not depend on outside services.</p>
+
+    <h2>5 · Polls from students' phones</h2>
     <p>Polls currently count clicks and votes from other windows on the same computer. Collecting votes from phones needs a small shared database, for example Firebase or a university-hosted service. Only the poll widget would change.</p>
-
-    <h2>5 · Bringing in existing lectures</h2>
-    <p>Existing PowerPoint, LaTeX or PDF lectures can be converted section by section into this format: slide titles become sections, bullet points become revealed steps, and equations become LaTeX.</p>
   </div>
 </main>
 
@@ -801,5 +838,6 @@ html.print-solutions .exercise .print-sol { display: block; }
 <script src="js/widgets-gd.js?v=202611272352"></script>
 <script src="js/sims.js?v=202611272352"></script>
 <script src="js/feedback.js?v=202611272352"></script>
+<script src="js/course-plan.js?v=202611272352"></script>
 <script src="js/app.js?v=202611272352"></script>
 </body></html>

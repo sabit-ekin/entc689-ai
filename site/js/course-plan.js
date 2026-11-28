@@ -1,0 +1,142 @@
+/* The course plan: the ONE place that lists chapters and their sections.
+   - A chapter is numbered in order (n). w = [first week, last week] from the syllabus.
+   - A section is one file in lectures/chNN/ and is one web page and one slide deck.
+     Sections are numbered automatically: chapter 4, second section = 4.2.
+   - scripts: extra simulation files this chapter needs (loaded only when the chapter opens).
+   To add a section: create the file (copy lectures/_template.html) and add a line here. */
+window.COURSE_PLAN = {
+  course: { code: 'ENTC 689', start: '2027-01-18', firstClass: 'January 20, 2027', term: 'Spring 2027' },
+  parts: [
+    { title: 'Introduction', chapters: [1, 2] },
+    { title: 'Machine learning', chapters: [3, 4, 5] },
+    { title: 'Deep learning', chapters: [6, 7, 8, 9, 10] },
+    { title: 'Generative AI', chapters: [11, 12, 13] },
+    { title: 'Projects', chapters: [14, 15] }
+  ],
+  chapters: [
+    { n: 1, w: [1, 1], title: 'Foundations of AI, ML, generative AI and tools',
+      topics: 'AI vs ML vs DL vs generative AI · responsible AI · prompt engineering · Hugging Face · coding and agentic tools',
+      desc: 'What AI, machine learning, deep learning and generative AI are, how we got here, and the tools you will use all semester.',
+      scripts: ['js/widgets-ch01.js'],
+      sections: [
+        { slug: 'what-is-ai', title: 'AI, machine learning, deep learning and generative AI' },
+        { slug: 'history', title: 'A short history of AI' },
+        { slug: 'genai-today', title: 'Generative AI and large language models today' },
+        { slug: 'responsible-ai', title: 'Responsible AI: bias, fairness, privacy and security' },
+        { slug: 'prompting', title: 'Prompt engineering' },
+        { slug: 'tools', title: 'Tools: Hugging Face, coding assistants and agents' }
+      ] },
+    { n: 2, review: true, week: 'Review', title: 'Linear algebra and probability refreshers',
+      topics: 'Vectors, matrices, eigenvalues · derivatives and gradients · probability, expectation, variance, common distributions',
+      desc: 'The math the rest of the course leans on, with pictures you can drag and code you can run.',
+      scripts: ['js/widgets-ch02.js'],
+      sections: [
+        { slug: 'vectors-matrices', title: 'Vectors and matrices' },
+        { slug: 'eigen-svd', title: 'Eigenvalues, eigenvectors and the SVD' },
+        { slug: 'calculus', title: 'Derivatives, gradients and the chain rule' },
+        { slug: 'probability', title: 'Probability, expectation and common distributions' },
+        { slug: 'likelihood-entropy', title: 'Likelihood, entropy and KL divergence' }
+      ] },
+    { n: 3, w: [2, 2], title: 'Machine learning fundamentals',
+      topics: 'Types of ML · ML pipeline and data · training, validation, testing, generalization',
+      desc: 'What it means for a machine to learn, the kinds of learning, and the pipeline from raw data to a deployed model.',
+      scripts: ['js/widgets-ch03.js'],
+      sections: [
+        { slug: 'what-is-ml', title: 'What is machine learning?' },
+        { slug: 'types-of-ml', title: 'Supervised, unsupervised and reinforcement learning' },
+        { slug: 'pipeline', title: 'The machine learning pipeline' },
+        { slug: 'data', title: 'Data: features, labels and splits' },
+        { slug: 'generalization', title: 'Training, validation, testing and generalization' }
+      ] },
+    { n: 4, w: [3, 4], title: 'Supervised machine learning',
+      topics: 'Linear and logistic regression · loss functions and gradient descent · k-NN, decision trees, random forests · XGBoost, SVM, naive Bayes · model comparison and evaluation',
+      desc: 'Learning a mapping from inputs to labeled outputs: regression, classification, and the classic models every practitioner should know.',
+      scripts: ['js/widgets-ch04a.js', 'js/widgets-ch04b.js'],
+      sections: [
+        { slug: 'linear-regression', title: 'Linear regression and least squares' },
+        { slug: 'gradient-descent', title: 'Gradient descent' },
+        { slug: 'logistic-regression', title: 'Logistic regression' },
+        { slug: 'classification-metrics', title: 'Evaluating classifiers' },
+        { slug: 'knn', title: 'k-nearest neighbors' },
+        { slug: 'decision-trees', title: 'Decision trees' },
+        { slug: 'ensembles', title: 'Random forests and gradient boosting' },
+        { slug: 'svm', title: 'Support vector machines' },
+        { slug: 'naive-bayes', title: 'Naive Bayes' },
+        { slug: 'model-comparison', title: 'Comparing models' }
+      ] },
+    { exam: true, week: 'After W4', title: 'Exam 1 · Machine learning' },
+    { n: 5, w: [5, 6], title: 'Unsupervised machine learning',
+      topics: 'k-means, hierarchical clustering, DBSCAN, Gaussian mixtures · association rules · PCA, t-SNE, UMAP · anomaly detection',
+      desc: 'Finding structure in data without labels: clusters, association rules, low-dimensional views and anomalies.',
+      scripts: ['js/widgets-ch05a.js', 'js/widgets-ch05b.js'],
+      sections: [
+        { slug: 'kmeans', title: 'k-means clustering' },
+        { slug: 'hierarchical', title: 'Hierarchical clustering' },
+        { slug: 'dbscan', title: 'DBSCAN: density-based clustering' },
+        { slug: 'gmm', title: 'Gaussian mixture models' },
+        { slug: 'association-rules', title: 'Association rule mining' },
+        { slug: 'pca', title: 'Principal component analysis' },
+        { slug: 'manifold', title: 't-SNE, UMAP and autoencoders' },
+        { slug: 'anomaly-detection', title: 'Anomaly detection' }
+      ] },
+    { n: 6, w: [7, 7], title: 'Neural network fundamentals',
+      topics: 'Perceptrons and MLPs · activation and loss functions · forward propagation',
+      desc: 'From a single artificial neuron to multi-layer networks: what each piece computes and why it is there.',
+      scripts: ['js/widgets-ch06.js'],
+      sections: [
+        { slug: 'perceptron', title: 'The perceptron' },
+        { slug: 'mlp', title: 'Multi-layer perceptrons' },
+        { slug: 'activations', title: 'Activation functions' },
+        { slug: 'losses', title: 'Loss functions' },
+        { slug: 'forward-propagation', title: 'Forward propagation' }
+      ] },
+    { n: 7, w: [8, 8], title: 'Neural network training', due: 'Project proposal (Fri, W8)',
+      topics: 'Backpropagation · batch, stochastic and mini-batch GD · epochs and learning curves',
+      desc: 'How neural networks are actually trained: backpropagation, mini-batches, epochs and reading learning curves.',
+      scripts: ['js/widgets-ch07.js'],
+      sections: [
+        { slug: 'backpropagation', title: 'Backpropagation' },
+        { slug: 'minibatch-sgd', title: 'Batch, stochastic and mini-batch gradient descent' },
+        { slug: 'learning-curves', title: 'Epochs, batches and learning curves' }
+      ] },
+    { n: 8, w: [9, 9], title: 'Deep learning optimization',
+      topics: 'Vanishing/exploding gradients · initialization and regularization · momentum, RMSProp, Adam, schedules',
+      desc: 'Why deep networks are hard to train, and the tricks that make it work: good initialization, adaptive optimizers and schedules.',
+      scripts: ['js/widgets-ch08.js'],
+      sections: [
+        { slug: 'vanishing-gradients', title: 'Vanishing and exploding gradients' },
+        { slug: 'initialization', title: 'Weight initialization and normalization' },
+        { slug: 'optimizers', title: 'Momentum, RMSProp and Adam' },
+        { slug: 'lr-schedules', title: 'Learning-rate schedules' }
+      ] },
+    { n: 9, w: [10, 10], title: 'Generalization and model selection',
+      topics: 'Bias–variance · over/underfitting · double descent · cross-validation and regularization',
+      desc: 'Why a model that fits the training data can still fail, and how to choose and regularize models that generalize.',
+      scripts: ['js/widgets-ch09.js'],
+      sections: [
+        { slug: 'bias-variance', title: 'The bias–variance tradeoff' },
+        { slug: 'overfitting', title: 'Overfitting and underfitting' },
+        { slug: 'double-descent', title: 'Overparameterization and double descent' },
+        { slug: 'cross-validation', title: 'Cross-validation and model selection' },
+        { slug: 'regularization', title: 'Regularization' }
+      ] },
+    { n: 10, w: [11, 11], title: 'Deep learning architectures',
+      topics: 'CNNs · RNNs, LSTMs, GRUs · graph neural networks',
+      desc: 'Architectures that build in structure: convolutions for images, recurrence for sequences, message passing for graphs.',
+      scripts: ['js/widgets-ch10.js'],
+      sections: [
+        { slug: 'cnn', title: 'Convolutional neural networks' },
+        { slug: 'rnn', title: 'Recurrent networks: RNNs, LSTMs and GRUs' },
+        { slug: 'gnn', title: 'Graph neural networks' }
+      ] },
+    { exam: true, week: 'After W11', title: 'Exam 2 · Deep learning' },
+    { n: 11, w: [12, 12], title: 'Transformers and LLMs I', topics: 'Tokenization and embeddings · positional encoding · self-attention (Q, K, V)' },
+    { n: 12, w: [13, 13], title: 'Transformers and LLMs II', topics: 'Multi-head attention · encoder/decoder models · LLM pretraining and fine-tuning' },
+    { n: 13, w: [14, 14], title: 'Modern AI models', topics: 'VAEs, GANs, diffusion models · multimodal and agentic AI' },
+    { exam: true, week: 'After W14', title: 'Exam 3 · Advanced techniques' },
+    { n: 14, w: [15, 15], title: 'Project development', due: 'Final project', topics: 'Model implementation and evaluation · application development' },
+    { n: 15, w: [16, 16], title: 'Final presentations and wrap-up', due: 'Presentations', topics: 'Project showcase · future learning and careers in generative AI' }
+  ],
+  // Section files that exist. Generated by tools/update_ready.py; a section not listed here shows as "coming soon".
+  ready: ['4.2', '7.2']
+};

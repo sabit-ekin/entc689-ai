@@ -1,65 +1,98 @@
-# ENTC 689 · AI & Machine Learning — interactive course notes
+# ENTC 689 · From Machine Learning to Modern AI — interactive course notes
 
-Static course website: course hub, lectures that work as both **notes** and **slides** from one source, simulations, runnable/auto-graded **Python** (Pyodide), pen annotations, class polls, presenter view, student questions & comments, print/save.
+Static course website: course hub, chapters split into **sections** that each work as **notes** and as **slides** from one source, simulations, runnable and auto-graded **Python** (Pyodide), pen annotations, class polls, presenter view, student questions, print/save.
 
 ## Fixed decisions (do not change without asking)
-- **Python only.** No MATLAB anywhere (removed by request).
-- **TAMU look:** Aggie maroon `#500000` (`--maroon`), Oswald headings, Open Sans UI, Source Serif 4 reading text, JetBrains Mono code. Light and dark themes; every color is a CSS token in `site/index.html`.
-- No institutional logos; the mark is a ∇ in a square.
-- **Public on GitHub** (instructor's decision): repo `sabit-ekin/entc689-ai`, live at https://sabit-ekin.github.io/entc689-ai/. Never put graded homework/exam solutions, copyrighted third-party figures, or any student information in this repo; everything here is public.
-- This is one of 4–5 courses. Each course is its own folder under `Dropbox/TAMU/Claude/Courses/` and its own repo/Pages site; start new ones with the `interactive-lecture` skill.
+- **Python only.** No MATLAB anywhere.
+- **TAMU look:** Aggie maroon `#500000` (`--maroon`), Oswald headings, Open Sans UI, Source Serif 4 reading text, JetBrains Mono code. Light and dark themes; every color is a CSS token in `site/index.html`. No institutional logos.
+- **Public on GitHub:** repo `sabit-ekin/entc689-ai`, live at https://sabit-ekin.github.io/entc689-ai/. Everything under `site/` is public. Never put there: graded homework/exam content, copied third-party figures or text, student information, the instructor's email/phone/office. `slides/` and `syllabus/` are git-ignored private reference material.
+- **Publishing needs the instructor's go-ahead every time.** `main` is what `publish-site.sh` publishes; do content work on a branch and merge only finished, checked work.
+- One of 4–5 courses; each course is its own folder under `Dropbox/TAMU/Claude/Courses/` and its own repo (see the `interactive-lecture` skill).
 
-## Publishing to GitHub Pages
-Pages serves the `gh-pages` branch, which is generated from `site/` (the token cannot push workflow files, so no GitHub Actions). After committing on `main`, run `sh publish-site.sh` (pushes `main`, then splits `site/` into `gh-pages`). Ask before pushing; pushing publishes publicly.
+## Course facts (Spring 2027 syllabus)
+Mon/Wed 10:20–11:35 AM · AIEN M113 · first class Jan 20, 2027 · 16 weeks; exams after Weeks 4, 11, 14; project proposal Week 8; final project Weeks 15–16. Recommended books: Watt/Borhani/Katsaggelos *Machine Learning Refined* (2nd ed.); Bishop & Bishop *Deep Learning: Foundations and Concepts* (2024); Goodfellow/Bengio/Courville *Deep Learning* (2016); Foster *Generative Deep Learning* (2nd ed.).
+
+## Outline: chapter → section → subsection (three levels, numbered automatically)
+- The plan lives in **`site/js/course-plan.js`**: chapters (numbered in order, with the syllabus weeks they cover) and each chapter's sections. Supervised ML and Unsupervised ML are ONE chapter each (never "I/II"). Chapter 2 is self-paced review.
+- A **section** is one file `site/lectures/chNN/MM-slug.html`, one web page (`#lecture-N-M`) and one slide deck (`#lecture-N-M-slides`). Its number N.M comes from its position in the plan; subsections are N.M.1, N.M.2… **Never type heading numbers.**
+- `python3 tools/update_ready.py` rewrites the plan's `ready` list from the files that exist. A section not in `ready` shows as "coming soon".
 
 ## Layout
 ```
-site/                     the website (deploy this folder as-is)
-  index.html              shell: CSS tokens + all views (home, lecture, lab, glossary, feedback, guide, presenter, vote)
-  js/app.js               LECTURES list, router, notes/slides engine, class tools, search, print/save, pen dock
-  js/widgets-gd.js        gdstory, gdmult, gdbench, sgd, predict, poll widgets
-  js/sims.js              logreg, overfit, kmeans, nnplay, pca widgets
-  js/code.js              Python editor, runner (Pyodide + numpy + matplotlib), auto-graded exercises
-  js/ink.js               pen / highlighter / eraser layers per section
-  js/feedback.js          student questions & comments (shared db on claude.ai, localStorage elsewhere)
-  js/gd-lib.js            shared math/drawing helpers + the 40-point dataset (`course` module data)
-  lectures/lN.html        one fragment per lecture; lectures/_template.html is the starting point
-  pyodide/                self-hosted Python runtime + wheels (numpy, matplotlib and deps)
-design-concepts/          the four early design options (reference only)
+site/                      the website (deployed as-is)
+  index.html               shell: CSS tokens + all views
+  js/course-plan.js        THE course plan (chapters, sections, ready list)
+  js/app.js                router, section loading, notes/slides engine, class tools, search, print/save
+  js/gd-lib.js             GD.* canvas helpers + the 40-point dataset
+  js/widgets-gd.js         gdstory, gdmult, gdbench, sgd, predict, poll
+  js/sims.js               logreg, overfit, kmeans, nnplay, pca
+  js/widgets-chNN[a|b].js  each chapter's own simulations (loaded only when that chapter opens)
+  js/code.js               Python editor/runner, exercises, read-only listings
+  js/ink.js, js/feedback.js
+  py/course.py             datasets + plotting helpers shared by browser, checks and students
+  lectures/chNN/MM-slug.html   section files;  lectures/_template.html = starting point
+  pyodide/                 in-browser Python 3.12: numpy 1.26, matplotlib 3.5, scipy 1.12, scikit-learn 1.4
+tools/check_lecture.py     structure + Python checks (run with `uv run`)
+tools/update_ready.py      refresh the ready list
+tools/serve.py             local preview without caching (port 8770)
+slides/extracted/*.md      text of the instructor's old decks (private; outlines only, no equations/figures)
 ```
 
-## Course facts (from the Spring 2027 syllabus, kept privately in `syllabus/`, git-ignored)
-Title: *From Machine Learning to Modern AI: Fundamentals, Tools, and Applications* · Spring 2027 · Mon/Wed 10:20–11:35 AM · AIEN M113 · first class Jan 20, 2027 · 16 weeks; exams after Weeks 4, 11, 14; project proposal Week 8; final project Weeks 15–16. Content is organized in **chapters numbered in order** (`n` in `LECTURES`; `#lecture-4` = Chapter 4); each chapter lists the syllabus weeks it covers in `w: [first, last]`. Supervised ML (Weeks 3–4) and Unsupervised ML (Weeks 5–6) are each ONE chapter, never "I/II". Chapter 2, Linear algebra and probability refreshers, is self-paced review (`review: true`, no class week). Figure, definition, theorem and exercise labels use the chapter number (Figure 4.1, Exercise 4.1); heading numbers are automatic. The schedule lives in `LECTURES` in `site/js/app.js`. Never publish the instructor's email, phone or office, or the syllabus PDF, on the public site.
+## Writing a section
+Start from `site/lectures/_template.html`; `ch04/02-gradient-descent.html` and `ch07/02-minibatch-sgd.html` are complete worked examples.
 
-## Adding a lecture
-1. Copy `site/lectures/_template.html` → `site/lectures/lN.html`.
-2. Add one entry to `LECTURES` at the top of `site/js/app.js` (`file`, `desc`; move `current: true` to the week's lecture).
-3. Outline is at most **three levels**: chapter (title unit with `<h1>`) → section (unit with `<h2>`, optionally `class="unit section-head"` as an opener slide) → subsection (unit with `<h3 class="sub">`). Leave `<span class="no"></span>` empty: `numberHeadings()` in app.js fills 4.1 / 4.1.1 automatically and the sidebar nests them. Each `<section class="unit" data-id="lN-..." data-title="...">` = one notes block and one slide. Unit ids must be unique across the site (prefix with `lN-`).
-4. Markup vocabulary (full table in the Authoring guide view, `#guide`):
-   - `.f` revealed step-by-step in slides · `.notes-only` · `.aside` margin note · `.speaker` speaker notes
-   - math `\( \)` / `$$ $$`; symbol hover `\class{sym-KEY}{...}` + `"symbols"` in the `lecture-meta` JSON; `<dfn>` + `"glossary"` entry
-   - boxes `.box.def|thm|pit`
-   - `<div class="cell" data-cell="id"><script type="text/x-python">…</script></div>` (add `data-plot="gd"` to draw `ws`/`bs` paths)
-   - `<div class="exercise" data-ex="id">` with `script.starter`, `script.tests` (use `check(name, cond, hint)`), `script.solution`; add new exercise ids to `exIds` in `renderHome()` in app.js
-   - widgets: `<div class="bench" data-widget="gdbench|sgd|logreg|overfit|kmeans|nnplay|pca">`, `data-widget="predict"` (+ a following `.reveal-target`), `data-widget="poll"`
-5. Keep each unit small enough to fit a 16:9 slide; long explanations go in `.notes-only`.
+**Units.** A file is a `lecture-meta` JSON block followed by `<section class="unit" data-id="cNN-sMM-name" data-title="Short slide title">` blocks. Each unit is one block of notes AND one slide.
+- First unit: `class="unit section-head"` with the only `<h2>` (the section title from the plan), a 2–3 sentence intro and a `.goals` list. Every other unit has exactly one `<h3 class="sub">`.
+- `.f` = revealed one at a time in slides · `.notes-only` = hidden in slides · `<aside class="aside">` = margin note (notes only) · `<div class="speaker">` = speaker notes (never shown to students in notes).
+- **A unit must fit a 16:9 slide** (what is not `.notes-only`): a heading plus about five short lines, OR a heading plus one figure and two lines, OR a heading plus one simulation and nothing else. Put the longer explanation in `.notes-only` paragraphs: the notes should read like a good textbook section, the slides like a clean deck.
+- End each section with a "Check your understanding" unit (poll) and a "Take-aways" unit.
 
-## Checks before calling something done
-- `node --check site/js/*.js`
-- Preview: `python3 -m http.server 8766 --directory site` (run in the background) and open `http://localhost:8766/#lecture-N` and `#lecture-N-slides`. After edits, force-refresh: the browser caches the JS and lecture files.
-- In each new lecture: math renders; every widget draws; each exercise **fails on the starter and passes on the solution**; Python cells run; slides fit (no clipped bottoms) at 1280×800; no horizontal scroll at 375px; dark mode readable.
-- No duplicate element ids (a past bug: a duplicate `id` silently broke a slider).
+**Math.** `\( … \)` inline, `$$ … $$` display inside `<div class="eq">`. Define every symbol. Hover explanations: `\class{sym-KEY}{\eta}` plus `"symbols": {"KEY": "…"}`. Terms: `<dfn>term</dfn>` plus a `"glossary"` entry with the same text.
 
-## Publishing to claude.ai (Artifact)
-- Course site: `https://claude.ai/artifact/Vxng77AN8gZYLnDvEXkGSY` — publish `site/index.html` with `root` = `site`, `files` = every `js/*.js` and `lectures/*.html`, and `url` = that link. **Do not include `pyodide/`**: the host rejects `.zip`/`.whl`, so Python cannot run there (the cell says so). Do not rename or re-encode those files to get around it.
-- Capabilities (keep on republish by omitting `capabilities`, or restate exactly):
-  `db` rules `feedback` read view / write admin, `feedback/{self}` write interact, `answers` read view / write admin; `user` scopes `["profile"]`; `downloads: true`.
-- Students need **Contributor** access to post questions. Printing is blocked on the Claude host.
-- Design gallery: `https://claude.ai/artifact/6JGtusPW9XVgKQDPP1gSnd` (source now `design-concepts/index.html`; pass the `url` when republishing).
+**Figures.** Redraw as inline SVG (`<svg class="fig" viewBox=…>` using `var(--ink)`, `var(--maroon-ink)`, `var(--ink-blue)`, `var(--ink-2)`, `var(--line)`; classes `.axis .curve .tan .step .lbl`) or as a simulation. No `<img>`, no copied pictures, no hard-coded colors that only work in one theme.
+
+**Boxes.** `<div class="box def">`, `box thm`, `box pit` with a leading `<b>Label</b>`.
+
+**Python cells.** `<div class="cell" data-cell="cNN-sMM-x"><script type="text/x-python">…</script></div>`
+- Runs in the browser: Python 3.12, **numpy 1.26, matplotlib 3.5, scipy 1.12, scikit-learn 1.4** only. No pandas, seaborn, torch, tensorflow, internet access or file downloads. Use plain matplotlib calls that exist in 3.5.
+- Prefer from-scratch NumPy (instant). A scikit-learn cell makes the student's browser download ~75 MB once, so use at most one or two per section, say so in the text, and mark them `class="cell notes-only"`.
+- Keep each cell under ~3 seconds and ~40 lines, seeded and deterministic, with printed output or a figure worth looking at.
+- `from course import …` (see `site/py/course.py`): `x, y` (40 points), `linear_data, blobs, two_classes, moons, circles, xor, spiral, shapes_image, train_test_split, standardize, accuracy, plot_points, plot_decision_boundary, COLORS`. Do not edit `course.py`; define any other data inside the cell.
+- Code that cannot run in a browser (PyTorch, Hugging Face): add `data-static` and a `data-note`; it becomes a read-only listing with a Copy button.
+
+**Exercises.** `<div class="exercise" data-ex="cNN-sMM-ex1" data-title="Exercise · auto-graded">` with `.ex-q`, `script.starter` (runs without error, clear `# TODO`), `script.tests` (several `check("what", condition, "hint that names the mistake")`, with a reference implementation in `_`-prefixed names), `script.solution` (only the corrected function; it is run after the starter). The starter must fail at least one test and the solution must pass all.
+
+**Interactions.** `data-widget="predict"` (+ `data-answer`, counted from 0, + `data-why`, followed by a `.reveal-target`), `data-widget="poll"` (+ `data-poll` id, `data-answer`), and simulations `<div class="bench" data-widget="NAME" data-title="Simulation · …"></div>`. Add interactivity where it teaches something ("what happens if…"), not as decoration.
+
+**References.** `"references": [{"text": "Author, Title, publisher/venue, year. Chapter/section.", "url": "https://…"}]` in the meta block; they render at the end of the section and on the References page. Anchor on the four course books. Only cite works you are certain exist; give a URL only for stable official pages (scikit-learn.org, numpy.org, pytorch.org, huggingface.co, distill.pub, arxiv.org/abs/…, playground.tensorflow.org), and every URL is checked before publishing.
+
+**Voice.** Plain, direct, second person where natural; short sentences; one idea per paragraph; concrete examples before formulas. Write fresh prose: the old decks are outlines to draw topics from, not text to copy. No emoji.
+
+## Writing a simulation (`site/js/widgets-chNN.js`)
+```js
+(function () {
+  const W = (window.Widgets = window.Widgets || {});
+  W.c4knn = function (el, ctx) { /* build DOM inside el */ return { redraw() {}, onSlide() {}, play() {}, destroy() {} }; };
+})();
+```
+- Name widgets `cN…` (chapter prefix) so names never collide. Build all inner DOM yourself using host classes: `.bench-h` (header; put `<b>` + `el.dataset.title`), `.bench-b` (two-column body: visual left, controls right), `.panel`, `.ctl` > `.r` (`<label for>` + `<output>`) + `<input type=range>`, `.btns`, `.btn`/`.btn.primary`, `.metrics` (three stat tiles), `.mini`, `.chk`. Extra CSS goes in ONE injected `<style>` with classes prefixed `.cN-`, sized in `em`.
+- Helpers on `window.GD`: `GD.fit(canvas, aspect)` → `{ctx, w, h, dpr}` (handles devicePixelRatio; call at the start of every draw), `GD.css('--token')`, `GD.reducedMotion()`, `GD.onTheme(cb)`.
+- Read colors from tokens at draw time (`--ink --ink-2 --line --sunk --surface --maroon-ink --ink-blue --good --warn --c-low --c-high`). Light and dark must both work.
+- Draw a complete initial state immediately (seeded data); `redraw()` re-measures and repaints and must return quietly when the canvas is hidden (`!canvas.offsetParent`). Stop timers when hidden and in `destroy()`. Respect reduced motion (no autoplay; Play jumps to the end). Unique input ids (use a counter). Pointer events for dragging, `touch-action:none` only on draggable canvases. Keep canvases ≤ ~19em tall so the widget fits a slide.
+
+## Checks before calling a section done
+1. `node --check site/js/*.js`
+2. `uv run tools/check_lecture.py site/lectures/chNN` — zero errors (it runs every cell, and each exercise on starter and solution).
+3. Browser (`python3 tools/serve.py`, http://localhost:8770): notes and slides for each section; no console errors; math renders (no red MathJax errors); every simulation draws and responds; each Python cell runs **in the browser** (the harness uses a newer matplotlib); slides do not overflow at 1280×800; no horizontal scroll at 375 px; dark mode readable.
+4. Every numeric claim, worked example and answer key is computed, not asserted.
+
+## Publishing
+- GitHub Pages serves the `gh-pages` branch, generated from `site/` by `sh publish-site.sh` (stamps a version so browsers fetch fresh files, pushes `main`, updates `gh-pages`). Ask first, every time.
+- claude.ai Artifact copies (older, secondary): course site `https://claude.ai/artifact/Vxng77AN8gZYLnDvEXkGSY`, design gallery `https://claude.ai/artifact/6JGtusPW9XVgKQDPP1gSnd`. The Claude host rejects `.zip/.whl/.py`, so Python cannot run there. Do not republish them unless asked.
 
 ## Known gotchas
-- Standalone HTML needs `[hidden]{display:none!important}` or elements with `display:grid/flex` ignore `hidden`.
-- Canvases inside grid cells need `width:100%` or they stay at 300px.
-- matplotlib in Pyodide needs `six` loaded explicitly (done in `code.js`); every wheel listed in `pyodide-lock.json` for matplotlib must exist in `site/pyodide/`.
-- MathJax `\class{}` needs the `[tex]/html` extension (configured in `index.html`).
-- Lecture fragments are fetched and inserted with `innerHTML`; their `<script>` blocks never execute (they hold Python/JSON data).
+- Standalone HTML needs `[hidden]{display:none!important}`; canvases in grid cells need `width:100%`.
+- Lecture fragments are inserted with `innerHTML`; their `<script>` blocks never execute (they hold Python/JSON).
+- Duplicate element ids silently break controls. The harness checks ids across the whole site.
+- `git add -A` can be blocked when the tree holds files this session did not write; stage explicit paths.
+- The app's `.claude/launch.json` preview may serve a stale folder; use `tools/serve.py`.
