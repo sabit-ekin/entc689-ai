@@ -1,0 +1,348 @@
+<!-- Section 8.4 · Learning-rate schedules (Chapter 8, Deep learning optimization) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "eta": "η_t: the learning rate used at step t.",
+    "eta0": "η₀: the base learning rate, the largest value the schedule reaches.",
+    "t": "t: the training step (one mini-batch update), counted from 0. Some schedules count epochs instead.",
+    "T": "T: the total number of steps planned for the run.",
+    "gamma": "γ (gamma): the factor by which step decay multiplies the learning rate at each drop, for example 0.5 or 0.1.",
+    "S": "S: the number of steps between two drops in step decay.",
+    "k": "k: the decay rate of exponential decay. The rate halves every ln 2 / k steps.",
+    "tau": "τ (tau): the time constant of inverse-time decay. After τ steps the rate has halved.",
+    "etamin": "η_min: the floor of the schedule, the value reached at the end. Often 0.",
+    "Tw": "T_w: the number of warm-up steps.",
+    "J": "J: the loss being minimized."
+  },
+  "glossary": {
+    "learning-rate schedule": "A rule that sets the learning rate as a function of the training step or epoch.",
+    "step decay": "A schedule that multiplies the learning rate by a fixed factor at regular intervals.",
+    "exponential decay": "A schedule that multiplies the learning rate by the same factor at every step, η₀ e^(−kt).",
+    "inverse-time decay": "The schedule η₀ / (1 + t/τ): fast decay at first, slower and slower later.",
+    "cosine annealing": "A schedule that lowers the learning rate along half a cosine wave, from η₀ at the start to η_min at the end.",
+    "warm-up": "A short phase at the start of training in which the learning rate rises from near zero to its base value.",
+    "reduce on plateau": "A schedule that lowers the learning rate by a factor whenever the validation loss has stopped improving for a set number of checks.",
+    "one-cycle policy": "A schedule with one rise to a high learning rate followed by one long descent to a value far below the start.",
+    "learning-rate range test": "A short run in which the learning rate grows from tiny to large, used to find the largest rate at which training is still stable."
+  },
+  "references": [
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Section 8.3.1 (stochastic gradient descent and the decay of its learning rate)." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 7 (gradient descent: learning rate schedules)." },
+    { "text": "H. Robbins, S. Monro, A stochastic approximation method, The Annals of Mathematical Statistics 22, 1951." },
+    { "text": "I. Loshchilov, F. Hutter, SGDR: stochastic gradient descent with warm restarts, International Conference on Learning Representations, 2017.", "url": "https://arxiv.org/abs/1608.03983" },
+    { "text": "L. N. Smith, Cyclical learning rates for training neural networks, IEEE Winter Conference on Applications of Computer Vision, 2017.", "url": "https://arxiv.org/abs/1506.01186" },
+    { "text": "L. N. Smith, N. Topin, Super-convergence: very fast training of neural networks using large learning rates, 2017.", "url": "https://arxiv.org/abs/1708.07120" },
+    { "text": "P. Goyal et al., Accurate, large minibatch SGD: training ImageNet in 1 hour, 2017.", "url": "https://arxiv.org/abs/1706.02677" },
+    { "text": "PyTorch documentation: torch.optim, how to adjust the learning rate.", "url": "https://pytorch.org/docs/stable/optim.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c08-s04-head" data-title="Learning-rate schedules">
+  <h2>Learning-rate schedules</h2>
+  <p>The best learning rate at the start of training is not the best one at the end. A schedule changes it along the way: large steps while there is distance to cover, small steps when it is time to settle. This section covers the schedules in common use, the warm-up that large models need, and a recipe for putting them together.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>explain why any fixed learning rate is a compromise,</li>
+      <li>write and compare step, exponential, inverse-time and cosine schedules, with and without warm-up,</li>
+      <li>choose a base learning rate with a range test and combine a schedule with an optimizer.</li>
+    </ul>
+  </div>
+  <div class="speaker">7.2 introduced the idea in one slide. The noisy bowl at the end of 8.3 showed the need: at a constant rate every optimizer keeps jittering. Today is the systematic treatment.</div>
+</section>
+
+<section class="unit" data-id="c08-s04-why" data-title="A fixed rate is a compromise">
+  <h3 class="sub">A fixed learning rate is a compromise</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 220" role="img" aria-label="Sketch of three loss curves: a large constant learning rate falls fast and then stays at a high level, a small constant rate falls slowly, and a decayed rate falls fast and ends lowest.">
+      <line class="axis" x1="50" y1="200" x2="620" y2="200"/><line class="axis" x1="50" y1="200" x2="50" y2="14"/>
+      <path d="M60,30 C80,104 104,118 150,120 L164,116 L178,124 L192,117 L206,123 L220,116 L600,120" style="fill:none;stroke:var(--warn);stroke-width:2.4"/>
+      <path class="tan" d="M60,30 C200,62 400,128 600,146"/>
+      <path class="step" d="M60,30 C80,104 104,120 150,126 C300,150 450,180 600,186"/>
+      <text x="420" y="110" style="fill:var(--warn)">large constant η: fast, then stuck</text>
+      <text x="300" y="80" style="fill:var(--ink-blue)">small constant η: slow</text>
+      <text x="300" y="186" style="fill:var(--maroon-ink)">large, then decayed</text>
+      <text x="586" y="216">step</text><text x="14" y="26">loss</text>
+    </svg>
+    <figcaption><b>Figure.</b> A sketch of the three cases. The simulation later in this section produces these curves from real runs.</figcaption>
+  </figure>
+  <ul>
+    <li class="f">Early on the parameters are far from a minimum: large steps save time.</li>
+    <li class="f">Late, mini-batch noise keeps a large step bouncing around the minimum at a level that grows with \(\eta\).</li>
+  </ul>
+  <p class="notes-only">Section 4.2 showed the first half of the trade-off: a small learning rate is safe and slow. Section 7.2 showed the second half: with mini-batches the gradient is a noisy estimate, and a constant learning rate turns that noise into a permanent jitter around the minimum. The loss stops falling at a floor, and the floor is higher for a larger \(\eta\). So a constant rate forces a choice between getting there quickly and ending up close.</p>
+  <p class="notes-only">A <dfn>learning-rate schedule</dfn> removes the need to choose. It makes the learning rate a function of the step, \(\class{sym-eta}{\eta_t}\), large at first and small at the end. Nothing else about training changes: the optimizer computes its update as before and simply uses the current \(\eta_t\). One way to keep the roles apart: the optimizer decides the direction of each step, the schedule decides how hard to press the accelerator.</p>
+  <aside class="aside"><b>Step or epoch?</b> A schedule can be indexed by the step \(\class{sym-t}{t}\) (one mini-batch update) or by the epoch. Formulas are the same. When you read a recipe, check which one is meant: 30 epochs and 30 steps are very different.</aside>
+  <div class="speaker">Ask which of the two constant curves the class would pick, then show the third. The slogan: you do not have to choose, because the learning rate does not have to be constant.</div>
+</section>
+
+<section class="unit" data-id="c08-s04-decays" data-title="Three classic decays">
+  <h3 class="sub">Three classic decays</h3>
+  <table class="c8-tbl f">
+    <tr><th>Schedule</th><th>\(\eta_t\)</th><th>Shape</th></tr>
+    <tr><td><b>Step decay</b></td><td>\(\class{sym-eta0}{\eta_0}\,\class{sym-gamma}{\gamma}^{\lfloor t/\class{sym-S}{S} \rfloor}\)</td><td>constant, with a drop by the factor \(\gamma\) every \(S\) steps</td></tr>
+    <tr><td><b>Exponential decay</b></td><td>\(\eta_0\,e^{-\class{sym-k}{k}\,t}\)</td><td>the same percentage drop at every step</td></tr>
+    <tr><td><b>Inverse-time decay</b></td><td>\(\dfrac{\eta_0}{1 + t/\class{sym-tau}{\tau}}\)</td><td>fast at first, then slower and slower</td></tr>
+  </table>
+  <p class="f">With \(\eta_0 = 0.1\) over 300 steps: step decay with \(\gamma = 0.5\), \(S = 60\) ends at 0.0063; exponential with \(k = 0.01\) at 0.0050; inverse-time with \(\tau = 30\) at 0.0091.</p>
+  <p class="notes-only"><dfn>Step decay</dfn> holds the rate constant and cuts it at fixed intervals; \(\lfloor t/S \rfloor\) counts how many cuts have happened. Its loss curve has a recognizable staircase look: progress flattens, the rate drops, and the loss takes another step down as the jitter shrinks. A common version for image models divides the rate by 10 two or three times during training. It is simple and it works, but the timing of the drops is one more thing to choose.</p>
+  <p class="notes-only"><dfn>Exponential decay</dfn> is the smooth version of the same idea: the rate is multiplied by \(e^{-k}\) at every step and halves every \(\ln 2 / k\) steps, which is 69 steps for \(k = 0.01\). It never stops shrinking, so over a long run it can become so small that training freezes before the model has finished learning. <dfn>Inverse-time decay</dfn> is the schedule of 7.2. It falls quickly at the start, having halved after \(\tau\) steps, and then ever more slowly. It is the classic choice in the theory of stochastic gradient descent: the steps shrink fast enough for the noise to average out, yet slowly enough that their sum is unbounded, so the parameters can still travel any distance.</p>
+  <div class="speaker">Three formulas, one idea. Put the three end values side by side: all are between ten and twenty times below the start. The differences are in how they get there, which the plot in the code cell shows.</div>
+</section>
+
+<section class="unit" data-id="c08-s04-cosine" data-title="Cosine annealing">
+  <h3 class="sub">Cosine annealing</h3>
+  <div class="box def f"><b>Definition · Cosine annealing</b>
+    <div class="eq">$$ \eta_t = \class{sym-etamin}{\eta_{\min}} + \tfrac12\,(\eta_0 - \eta_{\min})\Bigl(1 + \cos\frac{\pi\,t}{\class{sym-T}{T}}\Bigr), \qquad t = 0, 1, \dots, T. $$</div>
+  </div>
+  <ul>
+    <li class="f">Starts at \(\eta_0\), ends at \(\eta_{\min}\) (often 0), and passes the midpoint between them at \(t = T/2\).</li>
+    <li class="f">Flat at both ends: a long stretch near the full rate, a gentle landing at the end.</li>
+    <li class="f">One number to choose besides \(\eta_0\): the length of the run, \(T\).</li>
+  </ul>
+  <p class="notes-only"><dfn>Cosine annealing</dfn> traces half a cosine wave. With \(\eta_0 = 0.1\), \(\eta_{\min} = 0\) and \(T = 300\) the rate is 0.085 after a quarter of the run, 0.05 at half and 0.015 at three quarters. Compared with exponential decay it stays high for longer at the start, which is when large steps are useful, and it reaches its floor exactly when training ends. It has no drop times or decay rates to tune. That combination has made it the default schedule for a wide range of models, usually together with the warm-up of the next unit.</p>
+  <p class="notes-only">Two things to know. The schedule is tied to \(T\): if you stop early, the rate is still high and the model has not settled, and if you decide to train longer you need a new schedule. And there is a variant with warm restarts, in which the rate jumps back to \(\eta_0\) at the end of each cosine and descends again, often over a longer period each time. The jumps cost some loss for a while but can move the model to a better region.</p>
+  <div class="speaker">Draw half a cosine on the board and mark the three values. Its appeal is practical: no knobs besides the base rate and the length of the run.</div>
+</section>
+
+<section class="unit" data-id="c08-s04-warmup" data-title="Warm-up">
+  <h3 class="sub">Warm-up</h3>
+  <p class="f">Begin with a rate near zero and raise it linearly to \(\eta_0\) over the first \(\class{sym-Tw}{T_w}\) steps. Then let the main schedule take over.</p>
+  <div class="eq f">$$ \eta_t = \eta_0\,\frac{t+1}{T_w} \quad \text{for } t \lt T_w. $$</div>
+  <ul>
+    <li class="f">The first gradients come from random weights. They are large and say little about where training should go.</li>
+    <li class="f">Adam's averages (8.3) and the statistics of normalization layers (8.2) are built from only a few batches at that point.</li>
+    <li class="f">Small first steps let all of these settle before the full rate is applied.</li>
+  </ul>
+  <p class="notes-only">It can seem odd to begin with small steps after arguing that training should start with large ones. The reason is that the very beginning is special. The weights are random, so the loss is high and the gradients are large. The running averages that Adam divides by have seen a handful of gradients and are poor estimates, so some parameters get steps that are far too long. Batch-normalization statistics are equally unsettled. A full-size step in this state can throw the network into a region from which it recovers slowly or not at all. A <dfn>warm-up</dfn> of a few hundred to a few thousand steps, typically the first one to five percent of training, avoids this at almost no cost.</p>
+  <p class="notes-only">How much it matters depends on the model. Small networks with SGD usually train fine without it. Large models trained with large batches and high base rates, and transformers in particular (Chapter 11), often diverge in the first steps without warm-up and train smoothly with it. This is an empirical finding more than a theorem, but a reliable one: "linear warm-up, then cosine decay" is the schedule you will see in most current training recipes.</p>
+  <div class="speaker">Address the apparent contradiction head-on: large steps early, yes, but not in the first few hundred updates, when gradients and optimizer statistics are both unreliable. Transformers are the standard example.</div>
+</section>
+
+<section class="unit" data-id="c08-s04-sim" data-title="Simulation: schedules">
+  <h3 class="sub">Plot a schedule, then train with it</h3>
+  <p class="slides-only">A constant \(\eta_0 = 0.1\) hovers near 0.14. Predict before choosing <b>Cosine annealing</b> from the same \(\eta_0\): how much lower will it end?</p>
+  <div class="notes-only" data-widget="predict" data-answer="2" data-why="The constant run hovers at a noise floor. Cosine annealing shrinks the steps and the noise averages out: its final excess loss is about 59 times lower.">
+    <p class="pq">The simulation opens with a constant \(\eta_0 = 0.1\): mini-batch SGD fits a line to the 40 points and the excess loss ends near 0.14. Now choose <b>Cosine annealing</b> from the same \(\eta_0\) down to zero. After 300 steps, its excess loss will be…</p>
+    <ul><li>about the same</li><li>about 2 times lower</li><li>more than 10 times lower</li></ul>
+  </div>
+  <div class="bench" data-widget="c8sched" data-schedule="constant" data-title="Simulation · Learning-rate schedules"></div>
+  <p class="notes-only">The top panel plots the learning rate at every step for the schedule you choose (solid) and for a constant \(\eta_0\) (dashed). The bottom panel trains the line of 4.2 on the 40 points with mini-batches of 4, from the same start as in 4.2, and plots the excess loss \(\class{sym-J}{J} - J_{\min}\) on all the data. Each curve is the average of 32 runs with different random batches, so what you see is the typical behavior and not one lucky run. The tiles give the average over the last 20 steps.</p>
+  <p class="notes-only">Things to try. It opens with the constant rate, so the two curves coincide. With \(\eta_0 = 0.1\), every schedule in the list beats the constant rate, cosine by a factor of about 59. Now lower \(\eta_0\) to 0.03 with cosine: the schedule ends almost 6 times <b>higher</b> than constant. The rate was not large enough to finish the journey in 300 steps, and decaying it made that worse. Go back to 0.1 and choose exponential decay with \(k = 0.05\): the rate collapses within 100 steps and training freezes at a loss 5 times higher than constant. Set a cosine floor of 0.5: the schedule now ends only about 4.5 times below constant, because the rate never becomes small. Raise \(\eta_0\) to 0.14: the constant run is unstable, the scheduled runs are fine. On this small problem a warm-up changes little; it earns its place on large models, as the previous unit explained.</p>
+  <div class="speaker">Vote, then choose Cosine annealing and read the factor. Then the two failure modes, both worth showing: a base rate that is too small, and a decay that is too fast. A schedule is not a substitute for choosing the base rate well.</div>
+</section>
+
+<section class="unit" data-id="c08-s04-plateau" data-title="Reduce on plateau">
+  <h3 class="sub">Reduce on plateau: let the loss decide</h3>
+  <ul>
+    <li class="f">Watch the validation loss (7.3) after every epoch.</li>
+    <li class="f">If it has not improved for \(p\) checks in a row (the patience), multiply \(\eta\) by a factor such as 0.5 or 0.1.</li>
+    <li class="f">No need to know the length of the run in advance.</li>
+  </ul>
+  <p class="notes-only">The schedules so far are clocks: they depend only on the step count. <dfn>Reduce on plateau</dfn> reacts to what training is doing. It keeps the rate where it is for as long as the validation loss keeps improving and cuts it when progress stalls, which is the moment a smaller step is needed. The result looks like step decay with the drop times chosen automatically. Use it when you cannot say beforehand how many epochs the model needs, or as a safe first choice on a new problem.</p>
+  <p class="notes-only">It has two settings. The factor says how hard to cut. The patience says how long to wait, and it needs care: validation loss is noisy, and with a patience of one a single unlucky epoch triggers a cut that was not needed. A patience of 5 to 10 epochs is common. The method pairs naturally with early stopping (7.3), which uses the same signal with a longer patience to end the run. In the simulation, choose <b>Reduce on plateau</b>: the learning-rate curve is an average over 32 runs that each cut at slightly different times, which is why its steps look rounded.</p>
+  <div class="speaker">Contrast clock-driven and loss-driven schedules. The practical hint is the patience: too small and noise triggers needless cuts.</div>
+</section>
+
+<section class="unit" data-id="c08-s04-onecycle" data-title="One-cycle">
+  <h3 class="sub">The one-cycle policy</h3>
+  <ul>
+    <li class="f">Rise from a low rate to a high maximum during roughly the first third of training.</li>
+    <li class="f">Then descend, usually along a cosine, to a value far below where you started.</li>
+    <li class="f">The maximum can be higher than any constant rate that would be stable.</li>
+  </ul>
+  <p class="notes-only">The <dfn>one-cycle policy</dfn> is warm-up and annealing merged into one shape, with a longer and higher rise than an ordinary warm-up. The stretch at a high rate moves the model quickly and seems to act as a regularizer, and the long descent then lets it settle. Its promoters reported reaching the same accuracy in far fewer epochs on some image tasks. The maximum rate is found with the range test described below. Many implementations also vary the momentum in the opposite direction, lower while the rate is high. In the simulation the one-cycle option rises from \(\eta_0/10\) to \(\eta_0\) and falls to \(\eta_0/100\).</p>
+  <div class="speaker">One sentence: a big warm-up and a cosine descent in a single curve. Worth knowing because libraries offer it as a ready-made schedule.</div>
+</section>
+
+<section class="unit" data-id="c08-s04-together" data-title="Schedules and optimizers">
+  <h3 class="sub">Schedules and adaptive optimizers work together</h3>
+  <table class="c8-tbl f">
+    <tr><th></th><th>Adaptive optimizer (8.3)</th><th>Schedule (this section)</th></tr>
+    <tr><td><b>Adjusts</b></td><td>the step of each parameter relative to the others</td><td>the size of all steps over time</td></tr>
+    <tr><td><b>Based on</b></td><td>recent gradients of that parameter</td><td>the step count, or the validation loss</td></tr>
+    <tr><td><b>Fixes</b></td><td>badly scaled directions</td><td>gradient noise late in training, instability early</td></tr>
+  </table>
+  <div class="eq f">$$ \text{gradient} \;\longrightarrow\; \text{optimizer's direction} \;\longrightarrow\; \times\ \eta_t \text{ from the schedule} \;\longrightarrow\; \text{update} $$</div>
+  <p class="notes-only">It is tempting to think that Adam, with its "adaptive learning rates", makes a schedule unnecessary. It does not, because the two adapt different things. Adam rescales parameters relative to each other, so that a weight with tiny gradients and one with huge gradients both take steps of about \(\eta\). It does nothing to make \(\eta\) itself smaller as training proceeds. The race in 8.3 showed the consequence: at a constant rate, RMSProp and Adam keep hopping around the minimum with steps of about \(\eta\), because their step does not shrink when the gradient does. Only a smaller \(\eta\) stops that.</p>
+  <p class="notes-only">So in practice the two are combined. For Adam the update of 8.3 becomes \(\theta_t = \theta_{t-1} - \eta_t\,\hat{\mathbf{m}}_t / (\sqrt{\hat{\mathbf{s}}_t} + \varepsilon)\): the same rule, with the constant \(\eta\) replaced by the scheduled \(\eta_t\). In code the optimizer and the scheduler are two objects, and the scheduler's only job is to overwrite the optimizer's learning rate before each step or each epoch.</p>
+  <div class="speaker">Clear up the common confusion: adaptive means per parameter, not over time. Adam plus warm-up plus cosine is not redundant; each of the three does a different job.</div>
+</section>
+
+<section class="unit" data-id="c08-s04-recipe" data-title="A practical recipe">
+  <h3 class="sub">A practical recipe, and the range test</h3>
+  <ol>
+    <li class="f"><b>Find the base rate.</b> Run a <dfn>learning-rate range test</dfn>: a short run in which \(\eta\) grows from tiny to large. Take \(\eta_0\) a factor of about 3 below the value at which the loss blows up.</li>
+    <li class="f"><b>Warm up</b> for the first few percent of the steps if the model is large or uses Adam.</li>
+    <li class="f"><b>Decay</b> with cosine annealing over the planned length, or reduce on plateau if the length is unknown.</li>
+    <li class="f"><b>Check the learning curves</b> (7.3) and adjust \(\eta_0\) before anything else.</li>
+  </ol>
+  <p class="notes-only">The range test replaces guessing. Train for a hundred steps or so while multiplying the learning rate by a constant factor at each step, and record the loss. At first the rate is too small to do anything, then the loss falls faster and faster, and at some point it shoots up. The useful region is the stretch of steep descent before the blow-up. The cell runs the test on the 40-point line fit.</p>
+  <div class="cell notes-only" data-cell="c08-s04-range"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+from course import x, y
+
+loss = lambda w, b: np.mean((w * x + b - y) ** 2)
+
+def range_test(eta_lo=1e-4, eta_hi=1.0, steps=100, batch=4, seed=0):
+    """One short run in which the learning rate grows by a constant factor per step."""
+    rng = np.random.default_rng(seed)
+    etas = eta_lo * (eta_hi / eta_lo) ** (np.arange(steps) / (steps - 1))
+    w, b, losses = -0.5, 4.0, []
+    for eta in etas:
+        i = rng.integers(0, len(x), batch)                     # a random mini-batch
+        r = w * x[i] + b - y[i]
+        w, b = w - eta * 2 * np.mean(r * x[i]), b - eta * 2 * np.mean(r)
+        losses.append(loss(w, b))
+        if losses[-1] > 4 * losses[0]:                         # the run has blown up: stop
+            break
+    return etas[:len(losses)], np.array(losses)
+
+for seed in range(3):
+    etas, losses = range_test(seed=seed)
+    plt.semilogx(etas, losses, label=f"run {seed}")
+    print(f"run {seed}: lowest loss at eta = {etas[np.argmin(losses)]:.3f}, blows up at eta = {etas[-1]:.3f}")
+plt.ylim(0, 8); plt.xlabel("learning rate (log scale)"); plt.ylabel("loss"); plt.legend()
+plt.title("Learning-rate range test")
+plt.show()
+</script></div>
+  <p class="notes-only">The three runs blow up at rates between 0.2 and 0.3, and a third of that is about 0.1, the base rate at which the schedules in the simulation worked well. For this problem you can check the answer against theory: 4.2 gave the full-batch limit \(2/\lambda_{\max} \approx 0.156\), and noisy mini-batches need to stay somewhat below it. For a deep network there is no formula, and the range test is how the number is found.</p>
+  <div class="cell notes-only" data-cell="c08-s04-torch" data-static data-note="PyTorch does not run in the browser. A scheduler wraps an optimizer and changes its learning rate when you call scheduler.step()."><script type="text/x-python">
+import torch
+
+optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3)
+scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=num_epochs)
+# scheduler = torch.optim.lr_scheduler.ReduceLROnPlateau(optimizer, factor=0.5, patience=5)
+# scheduler = torch.optim.lr_scheduler.OneCycleLR(optimizer, max_lr=1e-2, total_steps=total_steps)
+
+for epoch in range(num_epochs):
+    train_one_epoch(model, optimizer)   # the loop of 8.3: zero_grad, backward, step
+    scheduler.step()                    # once per epoch here; ReduceLROnPlateau takes the validation loss,
+                                        # and OneCycleLR is stepped after every batch instead
+</script></div>
+  <div class="speaker">Four steps to write down. Spend the time on step one: the range test costs a minute and replaces a grid search over learning rates.</div>
+</section>
+
+<section class="unit" data-id="c08-s04-code" data-title="Schedules in NumPy">
+  <h3 class="sub">Schedules in NumPy</h3>
+  <p class="notes-only">The first cell computes five schedules as arrays and plots them. The second trains with three of them. Each learning rate is just a number looked up at step <code>t</code>, which is all a schedule is.</p>
+  <div class="cell" data-cell="c08-s04-plot"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+T, eta0 = 300, 0.1
+t = np.arange(T)
+schedules = {
+    "constant":     np.full(T, eta0),
+    "step":         eta0 * 0.5 ** (t // 60),                   # halve every 60 steps
+    "exponential":  eta0 * np.exp(-0.01 * t),
+    "inverse-time": eta0 / (1 + t / 30),
+    "cosine":       0.5 * eta0 * (1 + np.cos(np.pi * t / T)),
+}
+print("step          " + "".join(f"{s:>9d}" for s in (0, 75, 150, 225, 299)))
+for name, eta in schedules.items():
+    plt.plot(t, eta, label=name)
+    print(f"{name:14s}" + "".join(f"{eta[s]:9.4f}" for s in (0, 75, 150, 225, 299)))
+plt.xlabel("step"); plt.ylabel("learning rate"); plt.legend()
+plt.title("Five schedules with the same starting rate")
+plt.show()
+</script></div>
+  <div class="cell notes-only" data-cell="c08-s04-train"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+from course import x, y
+
+T, eta0 = 300, 0.1
+t = np.arange(T)
+schedules = {"constant": np.full(T, eta0), "step": eta0 * 0.5 ** (t // 60),
+             "cosine": 0.5 * eta0 * (1 + np.cos(np.pi * t / T))}
+
+w_best, b_best = np.polyfit(x, y, 1)                           # the least-squares line (4.1)
+loss = lambda w, b: np.mean((w * x + b - y) ** 2)
+J_min = loss(w_best, b_best)
+
+def train(eta, batch=4, runs=20):
+    """Mini-batch SGD with learning rate eta[t] at step t. Returns the excess loss, averaged over runs."""
+    out = np.zeros(len(eta))
+    for seed in range(runs):
+        rng = np.random.default_rng(seed)
+        w, b = -0.5, 4.0
+        for t in range(len(eta)):
+            i = rng.integers(0, len(x), batch)                 # a random mini-batch
+            r = w * x[i] + b - y[i]
+            w, b = w - eta[t] * 2 * np.mean(r * x[i]), b - eta[t] * 2 * np.mean(r)
+            out[t] += (loss(w, b) - J_min) / runs
+    return out
+
+for name, eta in schedules.items():
+    ex = train(eta)
+    plt.semilogy(ex, label=name)
+    print(f"{name:9s} excess loss after 100 steps: {ex[99]:.4f}   mean of the last 20 steps: {ex[-20:].mean():.4f}")
+plt.xlabel("step"); plt.ylabel("excess loss (average of 20 runs)"); plt.legend()
+plt.title("Same optimizer, same start, three schedules")
+plt.show()
+</script></div>
+  <p class="notes-only">After 100 steps the three runs are within a factor of three of each other. By the end the constant run is still hovering near 0.13, while step decay has reached 0.004 and cosine 0.002: about 30 and 80 times lower. Note the staircase in the step-decay curve at steps 60, 120, 180 and 240, where the rate halves.</p>
+  <div class="speaker">Run the first cell to compare shapes, the second to compare results. Point at the staircase in the step-decay loss: each drop in the rate is visible as a drop in the loss.</div>
+</section>
+
+<section class="unit" data-id="c08-s04-ex" data-title="Exercise: cosine with warm-up">
+  <h3 class="sub">Exercise: cosine schedule with warm-up</h3>
+  <div class="exercise" data-ex="c08-s04-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Write <code>cosine_lr(t, T, eta_max, eta_min=0.0, warmup=0)</code>, the learning rate at step <code>t</code>. During warm-up (<code>t &lt; warmup</code>) it rises linearly: <code>eta_max * (t + 1) / warmup</code>. After that it follows a cosine from <code>eta_max</code> at <code>t = warmup</code> down to <code>eta_min</code> at <code>t = T</code>:</p>
+    <div class="eq">$$ \eta_t = \eta_{\min} + \tfrac12\,(\eta_{\max} - \eta_{\min})\Bigl(1 + \cos\frac{\pi\,(t - T_w)}{T - T_w}\Bigr), \qquad T_w = \texttt{warmup}. $$</div></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def cosine_lr(t, T, eta_max, eta_min=0.0, warmup=0):
+    """Learning rate at step t: linear warm-up for `warmup` steps, then cosine decay to eta_min at step T."""
+    # TODO: the warm-up branch, then the cosine formula
+    return eta_max
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(t, T, eta_max, eta_min=0.0, warmup=0):
+    if t < warmup:
+        return eta_max * (t + 1) / warmup
+    return eta_min + 0.5 * (eta_max - eta_min) * (1 + _np.cos(_np.pi * (t - warmup) / (T - warmup)))
+check("starts at eta_max when there is no warm-up", abs(cosine_lr(0, 300, 0.1) - 0.1) < 1e-12, "at t = 0 the cosine is 1, so the rate is eta_max")
+check("is halfway at t = T / 2", abs(cosine_lr(150, 300, 0.1) - 0.05) < 1e-12, "use 0.5 * (1 + cos(pi * t / T))")
+check("ends at eta_min", abs(cosine_lr(300, 300, 0.1) - 0.0) < 1e-12 and abs(cosine_lr(300, 300, 0.1, eta_min=0.01) - 0.01) < 1e-12, "at t = T the rate must equal eta_min")
+check("eta_min shifts the whole curve", abs(cosine_lr(150, 300, 0.1, eta_min=0.02) - 0.06) < 1e-12, "eta_min + 0.5 * (eta_max - eta_min) * (1 + cos(...))")
+check("warm-up rises linearly", all(abs(cosine_lr(t, 300, 0.1, warmup=30) - 0.1 * (t + 1) / 30) < 1e-12 for t in (0, 14, 29)), "for t < warmup return eta_max * (t + 1) / warmup")
+check("the cosine starts where the warm-up ends", abs(cosine_lr(30, 300, 0.1, warmup=30) - 0.1) < 1e-12 and abs(cosine_lr(165, 300, 0.1, warmup=30) - 0.05) < 1e-12, "after warm-up, measure progress as (t - warmup) / (T - warmup)")
+check("matches the reference at many steps", all(abs(cosine_lr(t, 200, 0.03, 0.001, 20) - _ref(t, 200, 0.03, 0.001, 20)) < 1e-12 for t in range(0, 201, 7)), "check both branches against the formula")
+</script>
+    <script type="text/x-python" class="solution">
+def cosine_lr(t, T, eta_max, eta_min=0.0, warmup=0):
+    if t < warmup:
+        return eta_max * (t + 1) / warmup
+    progress = (t - warmup) / (T - warmup)
+    return eta_min + 0.5 * (eta_max - eta_min) * (1 + np.cos(np.pi * progress))
+</script>
+  </div>
+  <div class="speaker">Two branches. The detail that trips people is the progress variable after warm-up: it must run from 0 to 1 over the remaining steps, not over all of them.</div>
+</section>
+
+<section class="unit" data-id="c08-s04-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c08-s04-q1" data-answer="1">
+    <p class="pq">A model trained with Adam at a constant learning rate improves quickly for ten epochs. After that the training loss fluctuates around the same level, without diverging. What should you try first?</p>
+    <ul><li>A larger constant learning rate</li><li>Decaying the learning rate from here on</li><li>Switching from Adam to plain SGD at the same rate</li><li>Removing the bias correction from Adam</li></ul>
+  </div>
+  <div class="speaker">B. Fluctuating around a level is the noise floor of a constant rate; Adam's per-parameter scaling does not shrink the overall step. A raises the floor. C and D change the optimizer without touching the cause.</div>
+</section>
+
+<section class="unit" data-id="c08-s04-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">A constant learning rate must trade speed early against a noise floor late. A schedule gives you both.</li>
+    <li class="f">Step, exponential and inverse-time decay shrink the rate in different shapes; cosine annealing needs only \(\eta_0\) and the run length.</li>
+    <li class="f">Warm-up protects the first steps of large models. Reduce on plateau lets the validation loss set the timing.</li>
+    <li class="f">A schedule changes all steps over time; an adaptive optimizer balances parameters against each other. Use both.</li>
+    <li class="f">Find \(\eta_0\) with a range test. A schedule cannot rescue a base rate that is too small or a decay that is too fast.</li>
+    <li class="f"><b>Next chapter:</b> a low training loss is not the goal. Generalization and model selection.</li>
+  </ul>
+  <div class="speaker">Close the chapter: a signal that reaches every layer (8.1, 8.2), an update rule that uses it well (8.3), and a step size that changes with the stage of training (8.4). Chapter 9 asks what all this optimization is for.</div>
+</section>
