@@ -1,0 +1,197 @@
+<title>Lecture Notes Design Studio</title>
+<meta name="claude:viewport-fit-sides" content="cover">
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Space+Grotesk:wght@500;700&family=Inter:wght@400;500;600&family=JetBrains+Mono:wght@500&display=swap">
+<style>
+/* Layout: intro + 2×2 concept cards with wireframe thumbnails, then a comparison table and a recommendation. */
+:root {
+  --bg: #f4f5f7; --surface: #ffffff; --ink: #161a22; --ink-2: #5b6272; --line: #dadde4;
+  --accent: #2a50d6; --accent-soft: #e4e9fb; --yes: #13804a; --part: #a76400;
+  --wf: #c9ced9; --wf-strong: #8790a3;
+  --display: "Space Grotesk", "Avenir Next", "Segoe UI", sans-serif;
+  --body: "Inter", system-ui, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+}
+@media (prefers-color-scheme: dark) { :root:not([data-theme="light"]) {
+  --bg: #0f1218; --surface: #171b23; --ink: #e8ebf1; --ink-2: #9aa2b4; --line: #2a303c;
+  --accent: #8ea6ff; --accent-soft: #1e2744; --yes: #4ade80; --part: #f5b04f; --wf: #2f3644; --wf-strong: #5f6a80; color-scheme: dark } }
+:root[data-theme="dark"] {
+  --bg: #0f1218; --surface: #171b23; --ink: #e8ebf1; --ink-2: #9aa2b4; --line: #2a303c;
+  --accent: #8ea6ff; --accent-soft: #1e2744; --yes: #4ade80; --part: #f5b04f; --wf: #2f3644; --wf-strong: #5f6a80; color-scheme: dark }
+* { box-sizing: border-box; }
+body { background: var(--bg); color: var(--ink); font: 400 15px/1.55 var(--body); padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 2px; }
+.page { max-width: 1120px; margin: 0 auto; padding-block: 40px 64px; }
+.eyebrow { font: 500 12px var(--mono); letter-spacing: .08em; text-transform: uppercase; color: var(--accent); }
+h1 { font: 700 clamp(30px, 5vw, 48px)/1.05 var(--display); letter-spacing: -.02em; margin: 10px 0 12px; text-wrap: balance; }
+.lede { font-size: 17px; color: var(--ink-2); max-width: 44rem; margin: 0; }
+.checks { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 18px; }
+.checks span { font: 600 12px var(--body); padding: 5px 10px; border-radius: 999px; background: var(--surface); border: 1px solid var(--line); }
+h2 { font: 700 22px/1.2 var(--display); margin: 44px 0 14px; }
+
+.grid { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 18px; }
+@media (max-width: 760px) { .grid { grid-template-columns: minmax(0, 1fr); } }
+.card { background: var(--surface); border: 1px solid var(--line); border-radius: 14px; overflow: hidden; display: flex; flex-direction: column; text-decoration: none; color: inherit; transition: border-color .2s, transform .2s; }
+.card:hover { border-color: var(--accent); transform: translateY(-2px); }
+.thumb { background: var(--bg); border-bottom: 1px solid var(--line); padding: 18px; }
+.thumb svg { width: 100%; height: auto; display: block; }
+.thumb .f { fill: var(--wf); } .thumb .s { fill: var(--wf-strong); } .thumb .a { fill: var(--accent); } .thumb .o { fill: none; stroke: var(--wf-strong); stroke-width: 2; }
+.thumb .bg { fill: var(--surface); stroke: var(--line); }
+.thumb .al { fill: none; stroke: var(--accent); stroke-width: 2.5; }
+.body { padding: 16px 18px 18px; display: flex; flex-direction: column; gap: 8px; flex: 1; }
+.tag { font: 500 11px var(--mono); color: var(--ink-2); letter-spacing: .06em; text-transform: uppercase; display: flex; justify-content: space-between; gap: 8px; }
+.tag b { color: var(--accent); font-weight: 500; }
+.card h3 { font: 700 20px/1.2 var(--display); margin: 0; }
+.card p { margin: 0; color: var(--ink-2); }
+.best { font-size: 14px; }
+.best b { color: var(--ink); font-weight: 600; }
+.open { margin-top: auto; padding-top: 6px; font-weight: 600; color: var(--accent); }
+
+.tbl { overflow-x: auto; background: var(--surface); border: 1px solid var(--line); border-radius: 12px; }
+table { width: 100%; border-collapse: collapse; min-width: 720px; }
+th, td { padding: 11px 14px; text-align: left; border-bottom: 1px solid var(--line); vertical-align: top; font-size: 14px; }
+th { font: 600 12px var(--body); color: var(--ink-2); background: var(--bg); }
+tr:last-child td { border-bottom: 0; }
+td:first-child { font-weight: 600; white-space: nowrap; }
+.y { color: var(--yes); font-weight: 600; } .p { color: var(--part); font-weight: 600; }
+
+.rec { background: var(--accent-soft); border-radius: 14px; padding: 20px 22px; display: grid; gap: 10px; }
+.rec h3 { font: 700 19px var(--display); margin: 0; }
+.rec ol { margin: 0; padding-left: 1.2em; display: grid; gap: 6px; }
+.rec p { margin: 0; }
+.stack { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 14px; margin-top: 14px; }
+.stack div { background: var(--surface); border: 1px solid var(--line); border-radius: 12px; padding: 14px 16px; min-width: 0; }
+.stack b { font: 700 16px var(--display); display: block; margin-bottom: 4px; }
+.stack small { font: 500 11px var(--mono); color: var(--accent); text-transform: uppercase; letter-spacing: .06em; }
+.stack p { margin: 6px 0 0; color: var(--ink-2); font-size: 14px; }
+@media (max-width: 760px) { .stack { grid-template-columns: minmax(0, 1fr); } }
+.foot { margin-top: 36px; font-size: 13px; color: var(--ink-2); }
+@media (prefers-reduced-motion: reduce) { .card { transition: none; } .card:hover { transform: none; } }
+</style>
+
+<div class="page">
+  <div class="eyebrow">AI &amp; Machine Learning · lecture notes</div>
+  <h1>Four ways to build interactive lecture notes</h1>
+  <p class="lede">Each concept presents the same sample lecture, <b>Lecture 4: Gradient Descent</b>, so you can compare the designs and not the content. Concepts A–C share one 40-point dataset; Codex built D on its own two-point example, so its learning-rate limit differs. Open one, play with it, then use the table below to decide which parts you want.</p>
+  <div class="checks" aria-label="Every concept includes">
+    <span>Rendered math</span><span>Static figures</span><span>Animations</span><span>Interactive simulations</span><span>Python + MATLAB code tabs</span><span>Light &amp; dark</span><span>Phone layout</span>
+  </div>
+
+  <h2>The concepts</h2>
+  <div class="grid">
+    <a class="card" href="designs/article/index.html">
+      <div class="thumb"><svg viewBox="0 0 400 200" aria-hidden="true">
+        <rect class="bg" x="0.5" y="0.5" width="399" height="199" rx="8"/>
+        <rect class="s" x="30" y="20" width="190" height="14" rx="3"/>
+        <rect class="f" x="30" y="44" width="230" height="6" rx="3"/><rect class="f" x="30" y="56" width="210" height="6" rx="3"/>
+        <rect class="f" x="30" y="70" width="230" height="22" rx="3"/>
+        <rect class="a" x="290" y="70" width="80" height="3"/><rect class="f" x="290" y="78" width="80" height="5" rx="2"/><rect class="f" x="290" y="88" width="64" height="5" rx="2"/>
+        <rect class="f" x="0" y="108" width="400" height="74" style="opacity:.55"/>
+        <rect class="bg" x="30" y="118" width="110" height="26" rx="4"/><rect class="bg" x="30" y="150" width="110" height="26" rx="4" style="opacity:.6"/>
+        <rect class="bg" x="170" y="116" width="200" height="60" rx="4"/>
+        <path class="al" d="M190,128 L230,150 L262,160 L300,164"/>
+      </svg></div>
+      <div class="body">
+        <div class="tag"><span>Concept A</span><b>by Claude</b></div>
+        <h3>Long-form article</h3>
+        <p>A readable essay with margin notes. Halfway through, the figure sticks to the screen and changes as the reader scrolls through five steps. Ends with a full playground, synced code and exercises.</p>
+        <p class="best"><b>Best for:</b> notes students read before or after class.</p>
+        <span class="open">Open concept A →</span>
+      </div>
+    </a>
+
+    <a class="card" href="designs/deck/index.html">
+      <div class="thumb"><svg viewBox="0 0 400 200" aria-hidden="true">
+        <rect class="bg" x="0.5" y="0.5" width="399" height="199" rx="8"/>
+        <rect class="s" x="30" y="22" width="180" height="18" rx="3"/>
+        <rect class="f" x="30" y="56" width="160" height="96" rx="5"/>
+        <path class="al" d="M40,70 L80,110 L120,128 L160,134"/>
+        <rect class="f" x="214" y="60" width="150" height="8" rx="3"/><rect class="f" x="214" y="76" width="130" height="8" rx="3"/><rect class="f" x="214" y="92" width="110" height="8" rx="3" style="opacity:.45"/>
+        <rect class="o" x="214" y="116" width="66" height="22" rx="5"/><rect class="a" x="290" y="116" width="66" height="22" rx="5"/>
+        <rect class="a" x="30" y="174" width="210" height="4" rx="2"/><rect class="f" x="240" y="174" width="130" height="4" rx="2"/>
+      </svg></div>
+      <div class="body">
+        <div class="tag"><span>Concept B</span><b>by Claude</b></div>
+        <h3>In-class slide deck</h3>
+        <p>A 16:9 deck that runs in the browser: arrow keys, step-by-step reveals, speaker notes, an overview grid, a pen for drawing on slides, a live poll and simulations you drive in front of the class.</p>
+        <p class="best"><b>Best for:</b> replacing PowerPoint during the lecture itself.</p>
+        <span class="open">Open concept B →</span>
+      </div>
+    </a>
+
+    <a class="card" href="designs/hub/index.html">
+      <div class="thumb"><svg viewBox="0 0 400 200" aria-hidden="true">
+        <rect class="bg" x="0.5" y="0.5" width="399" height="199" rx="8"/>
+        <rect class="f" x="0.5" y="0.5" width="399" height="22" rx="8"/><rect class="a" x="12" y="6" width="12" height="11" rx="3"/><rect class="s" x="32" y="9" width="70" height="5" rx="2"/>
+        <rect class="f" x="14" y="36" width="70" height="6" rx="3"/><rect class="a" x="14" y="50" width="70" height="8" rx="3" style="opacity:.5"/><rect class="f" x="14" y="66" width="60" height="6" rx="3"/><rect class="f" x="14" y="80" width="64" height="6" rx="3"/>
+        <rect class="s" x="104" y="36" width="160" height="12" rx="3"/>
+        <rect class="a" x="104" y="58" width="200" height="30" rx="4" style="opacity:.25"/>
+        <rect class="f" x="104" y="96" width="200" height="6" rx="3"/><rect class="f" x="104" y="108" width="180" height="6" rx="3"/>
+        <rect class="f" x="104" y="122" width="200" height="60" rx="4"/>
+        <rect class="f" x="324" y="36" width="56" height="5" rx="2"/><rect class="a" x="324" y="48" width="3" height="10"/><rect class="f" x="330" y="50" width="46" height="5" rx="2"/><rect class="f" x="330" y="62" width="40" height="5" rx="2"/>
+      </svg></div>
+      <div class="body">
+        <div class="tag"><span>Concept C</span><b>by Claude</b></div>
+        <h3>Course hub + textbook chapters</h3>
+        <p>The whole course website: a home page with this week's lecture, schedule, announcements and resources, plus a chapter view with definition and theorem boxes, an animated flow field, a simulation race and self-check quizzes.</p>
+        <p class="best"><b>Best for:</b> the site students visit all semester.</p>
+        <span class="open">Open concept C →</span>
+      </div>
+    </a>
+
+    <a class="card" href="designs/codex-workbench/index.html">
+      <div class="thumb"><svg viewBox="0 0 400 200" aria-hidden="true">
+        <rect class="bg" x="0.5" y="0.5" width="399" height="199" rx="8"/>
+        <rect class="s" x="20" y="18" width="150" height="16" rx="3"/>
+        <rect class="o" x="20" y="48" width="160" height="136" rx="5"/>
+        <rect class="f" x="32" y="60" width="120" height="6" rx="3"/><rect class="f" x="32" y="72" width="136" height="6" rx="3"/><rect class="f" x="32" y="88" width="136" height="20" rx="3"/><rect class="f" x="32" y="116" width="100" height="6" rx="3"/>
+        <rect class="o" x="190" y="48" width="190" height="136" rx="5"/>
+        <ellipse class="o" cx="285" cy="92" rx="70" ry="30"/><ellipse class="o" cx="285" cy="92" rx="36" ry="15"/>
+        <path class="al" d="M220,70 L250,100 L270,86 L285,92"/>
+        <rect class="a" x="202" y="134" width="70" height="5" rx="2"/><rect class="f" x="272" y="134" width="90" height="5" rx="2"/>
+        <rect class="f" x="202" y="150" width="166" height="26" rx="3"/>
+      </svg></div>
+      <div class="body">
+        <div class="tag"><span>Concept D</span><b>by Codex</b></div>
+        <h3>Notebook + workbench</h3>
+        <p>Notes on the left, a live lab on the right. Sliders, the update equation, metrics, the loss chart and the Python/MATLAB listing all change together. The start point can be moved with the keyboard.</p>
+        <p class="best"><b>Best for:</b> lab sessions and topics built around one experiment.</p>
+        <span class="open">Open concept D →</span>
+      </div>
+    </a>
+  </div>
+
+  <h2>How they compare</h2>
+  <div class="tbl">
+    <table>
+      <thead><tr><th></th><th>A · Article</th><th>B · Deck</th><th>C · Hub + chapters</th><th>D · Workbench</th></tr></thead>
+      <tbody>
+        <tr><td>Use during lecture</td><td class="p">Scroll through it</td><td class="y">Built for it</td><td class="p">Scroll through it</td><td class="p">One demo at a time</td></tr>
+        <tr><td>Self-study</td><td class="y">Strongest</td><td class="p">Needs speaker notes</td><td class="y">Strong</td><td class="y">Strong for one topic</td></tr>
+        <tr><td>Whole-course structure</td><td>Single lecture</td><td>Single lecture</td><td class="y">Home, schedule, nav</td><td>Single lecture</td></tr>
+        <tr><td>Interactivity style</td><td>Scroll-driven story + playground</td><td>Live demos, pen, poll</td><td>Embedded widgets + quizzes</td><td>Everything synced to sliders</td></tr>
+        <tr><td>Phone experience</td><td class="y">Good</td><td class="p">Usable, small text</td><td class="y">Good</td><td class="y">Good</td></tr>
+        <tr><td>Effort per new lecture</td><td>Medium</td><td>Medium</td><td>Medium (shell built once)</td><td>High (custom lab each time)</td></tr>
+      </tbody>
+    </table>
+  </div>
+
+  <h2>A practical recommendation</h2>
+  <div class="rec">
+    <h3>Combine them instead of picking one</h3>
+    <ol>
+      <li>Use <b>C</b> as the website shell: home page, schedule, lecture list, resources.</li>
+      <li>Write each lecture as an <b>A</b>-style chapter, with definition and theorem boxes from <b>C</b>.</li>
+      <li>Generate a <b>B</b>-style deck from the same source file for class, so slides and notes never drift apart.</li>
+      <li>Drop <b>D</b>-style workbench widgets into chapters for the topics that deserve a full experiment.</li>
+    </ol>
+  </div>
+  <div class="stack">
+    <div><small>Option 1 · easiest</small><b>Quarto</b><p>Write Markdown with LaTeX math. Run Python cells or show MATLAB code, and turn the same file into a website and a reveal.js slide deck. Add interactive widgets with Observable JS.</p></div>
+    <div><small>Option 2</small><b>Jupyter Book / MyST</b><p>A textbook-style site built from notebooks, with numbered equations, admonition boxes and cross-references. Thebe or JupyterLite can make Python cells runnable in the browser.</p></div>
+    <div><small>Option 3 · most control</small><b>Hand-built site (Astro + MDX)</b><p>What these prototypes are: custom HTML, KaTeX or MathJax, and hand-written canvas simulations. Most flexible, but the most to maintain.</p></div>
+  </div>
+  <p class="foot">The simulations are drawn live with plain JavaScript. Math uses MathJax and code uses highlight.js. MATLAB can't run in a browser, so its code is shown but not executed. Python can run in the browser on a real course host via Pyodide or JupyterLite.</p>
+</div>

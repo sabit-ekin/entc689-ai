@@ -1,0 +1,411 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gradient Descent Article</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Newsreader:ital,opsz,wght@0,6..72,400;0,6..72,600;1,6..72,400&family=Inter+Tight:wght@500;600;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<script>
+  window.MathJax = {
+    tex: { inlineMath: [['\\(', '\\)']], displayMath: [['$$', '$$']] },
+    svg: { fontCache: 'global' },
+    options: { enableMenu: false }
+  };
+</script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/matlab.min.js"></script>
+<style>
+/* Layout: one reading column (~64ch) with a right margin rail for sidenotes;
+   a full-bleed scrollytelling band where the figure sticks while steps scroll. */
+:root {
+  --paper: #f7f8fa;
+  --paper-2: #eef0f5;
+  --ink: #18213a;
+  --ink-2: #4a5470;
+  --rule: #d5d9e4;
+  --cobalt: #2448c8;
+  --mark: #ffe26a;
+  --mark-ink: #18213a;
+  --warn: #c2410c;
+  --good: #15803d;
+  --c-low: #fdfdfb;
+  --c-high: #9fb2e8;
+  --c-line: #5b6b99;
+  --code-bg: #eceff6;
+  --tok-kw: #a2269d;
+  --tok-str: #1a7f4b;
+  --tok-num: #b45309;
+  --tok-com: #7a8399;
+  --tok-fn: #2448c8;
+  --serif: "Newsreader", "Iowan Old Style", Georgia, serif;
+  --sans: "Inter Tight", "Helvetica Neue", Arial, sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --paper: #12151f; --paper-2: #1a1f2d; --ink: #e7eaf3; --ink-2: #a3abc2; --rule: #2c3346;
+    --cobalt: #8ea6ff; --mark: #6b5a12; --mark-ink: #fff6cc; --warn: #fb923c; --good: #4ade80;
+    --c-low: #141826; --c-high: #3b4f93; --c-line: #8b9bd1;
+    --code-bg: #1a1f2d; --tok-kw: #e48ee0; --tok-str: #7ee0a8; --tok-num: #fbbf6a; --tok-com: #7d869e; --tok-fn: #8ea6ff;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --paper: #12151f; --paper-2: #1a1f2d; --ink: #e7eaf3; --ink-2: #a3abc2; --rule: #2c3346;
+  --cobalt: #8ea6ff; --mark: #6b5a12; --mark-ink: #fff6cc; --warn: #fb923c; --good: #4ade80;
+  --c-low: #141826; --c-high: #3b4f93; --c-line: #8b9bd1;
+  --code-bg: #1a1f2d; --tok-kw: #e48ee0; --tok-str: #7ee0a8; --tok-num: #fbbf6a; --tok-com: #7d869e; --tok-fn: #8ea6ff;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html { -webkit-text-size-adjust: 100%; }
+body {
+  margin: 0; background: var(--paper); color: var(--ink);
+  font: 400 1.14rem/1.62 var(--serif);
+  padding-top: env(safe-area-inset-top, 0px); padding-bottom: env(safe-area-inset-bottom, 0px);
+}
+a { color: var(--cobalt); }
+:focus-visible { outline: 2px solid var(--cobalt); outline-offset: 2px; }
+.wrap { padding-left: max(16px, env(safe-area-inset-left, 0px)); padding-right: max(16px, env(safe-area-inset-right, 0px)); }
+
+.concept {
+  font: 500 0.78rem/1 var(--sans); letter-spacing: .06em; text-transform: uppercase;
+  display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap;
+  border-bottom: 1px solid var(--rule); padding-block: 12px; color: var(--ink-2);
+}
+.concept a { color: inherit; }
+
+.grid { max-width: 1060px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 40rem) minmax(0, 14rem); gap: 0 3rem; }
+.grid > * { grid-column: 1; min-width: 0; }
+.side { grid-column: 2; font: 400 .86rem/1.45 var(--sans); color: var(--ink-2); align-self: start; border-top: 2px solid var(--cobalt); padding-top: .5rem; margin-top: .4rem; }
+.side b { color: var(--ink); font-weight: 600; }
+@media (max-width: 860px) {
+  .grid { grid-template-columns: minmax(0, 1fr); }
+  .side { grid-column: 1; margin: .2rem 0 1.2rem; padding: .6rem .8rem; border-top: 0; border-left: 3px solid var(--cobalt); background: var(--paper-2); }
+}
+
+header.title { padding-block: 3.2rem 1.4rem; }
+.kicker { font: 600 .8rem/1 var(--sans); letter-spacing: .12em; text-transform: uppercase; color: var(--cobalt); }
+h1 { font: 700 clamp(2.3rem, 6vw, 3.9rem)/1.02 var(--sans); letter-spacing: -.03em; margin: .5rem 0 1rem; text-wrap: balance; }
+.dek { font-size: 1.32rem; color: var(--ink-2); margin: 0; font-style: italic; max-width: 36rem; }
+.byline { font: 500 .85rem/1.4 var(--sans); color: var(--ink-2); margin-top: 1.2rem; display: flex; gap: 1.2rem; flex-wrap: wrap; }
+h2 { font: 700 1.6rem/1.15 var(--sans); letter-spacing: -.015em; margin: 2.6rem 0 .6rem; text-wrap: balance; }
+h2 .sec { color: var(--cobalt); margin-right: .4rem; font-variant-numeric: tabular-nums; }
+p { margin: 0 0 1rem; }
+mark { background: var(--mark); color: var(--mark-ink); padding: 0 .15em; border-radius: 2px; }
+.eq { overflow-x: auto; overflow-y: hidden; margin: .4rem 0 1.2rem; padding: .2rem 0; }
+mjx-container[display="true"] { margin: .6em 0 !important; }
+
+figure { margin: 1.2rem 0 1.6rem; }
+figcaption { font: 400 .85rem/1.45 var(--sans); color: var(--ink-2); margin-top: .5rem; }
+figcaption b { color: var(--ink); }
+.svgfig { width: 100%; height: auto; display: block; }
+.svgfig .axis { stroke: var(--ink-2); stroke-width: 1.2; fill: none; }
+.svgfig .curve { stroke: var(--ink); stroke-width: 2.4; fill: none; }
+.svgfig .tan { stroke: var(--cobalt); stroke-width: 2; fill: none; stroke-dasharray: 6 5; }
+.svgfig .step { stroke: var(--warn); stroke-width: 2.4; fill: none; }
+.svgfig .dot { fill: var(--cobalt); }
+.svgfig .dot2 { fill: var(--warn); }
+.svgfig text { fill: var(--ink-2); font: 500 13px var(--sans); }
+.svgfig .lbl { fill: var(--ink); font-style: italic; font-family: var(--serif); font-size: 15px; }
+
+/* scrollytelling band */
+.scrolly { background: var(--paper-2); border-block: 1px solid var(--rule); margin: 2.4rem 0; }
+.scrolly-in { max-width: 1060px; margin: 0 auto; display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1.25fr); gap: 2.5rem; padding-block: 2rem; }
+.steps { min-width: 0; }
+.step { min-height: 62vh; display: flex; align-items: center; }
+.step:last-child { min-height: 40vh; }
+.step .card { background: var(--paper); border: 1px solid var(--rule); border-radius: 6px; padding: 1rem 1.2rem; transition: border-color .3s, box-shadow .3s; }
+.step.on .card { border-color: var(--cobalt); box-shadow: 0 6px 24px -14px var(--cobalt); }
+.step h3 { font: 700 1.05rem/1.2 var(--sans); margin: 0 0 .4rem; }
+.step .n { font: 600 .75rem var(--mono); color: var(--cobalt); display: block; margin-bottom: .3rem; }
+.stick { position: sticky; top: calc(env(safe-area-inset-top, 0px) + 1.5rem); align-self: start; min-width: 0; }
+.stick canvas { width: 100%; display: block; border-radius: 6px; border: 1px solid var(--rule); }
+.legend { font: 500 .8rem/1.4 var(--sans); color: var(--ink-2); display: flex; gap: 1rem; flex-wrap: wrap; margin-top: .5rem; }
+.legend span::before { content: ""; display: inline-block; width: .7rem; height: .7rem; border-radius: 50%; background: var(--cobalt); margin-right: .35rem; vertical-align: -1px; }
+.legend .x::before { background: none; border: 2px solid var(--ink); border-radius: 0; transform: rotate(45deg); width: .5rem; height: .5rem; }
+@media (max-width: 860px) {
+  .scrolly-in { grid-template-columns: minmax(0, 1fr); gap: 1rem; }
+  .stick { top: env(safe-area-inset-top, 0px); z-index: 2; background: var(--paper-2); padding-block: .6rem; order: -1; }
+  .stick canvas { max-height: 42vh; object-fit: contain; }
+  .step { min-height: 48vh; }
+}
+
+/* playground */
+.play { max-width: 1060px; margin: 0 auto; border: 1px solid var(--rule); border-radius: 8px; background: var(--paper); padding: 1rem; display: grid; grid-template-columns: minmax(0, 1.4fr) minmax(0, 1fr); gap: 1rem; }
+.play canvas { width: 100%; display: block; border-radius: 4px; }
+#pgMain { cursor: crosshair; border: 1px solid var(--rule); }
+.panel { display: grid; gap: .8rem; align-content: start; min-width: 0; }
+.ctrl { display: grid; gap: .2rem; font: 500 .85rem var(--sans); }
+.ctrl .row { display: flex; justify-content: space-between; }
+.ctrl output { font-family: var(--mono); font-variant-numeric: tabular-nums; }
+input[type=range] { width: 100%; accent-color: var(--cobalt); }
+.btns { display: flex; gap: .5rem; flex-wrap: wrap; }
+button { font: 600 .85rem var(--sans); border: 1px solid var(--rule); background: var(--paper-2); color: var(--ink); padding: .45rem .8rem; border-radius: 5px; cursor: pointer; }
+button:hover { border-color: var(--cobalt); }
+button.primary { background: var(--cobalt); color: var(--paper); border-color: var(--cobalt); }
+.readout { font: 400 .85rem/1.5 var(--mono); background: var(--paper-2); border-radius: 5px; padding: .6rem .7rem; font-variant-numeric: tabular-nums; }
+.readout .bad { color: var(--warn); font-weight: 600; }
+.readout .ok { color: var(--good); font-weight: 600; }
+.mini { font: 500 .75rem var(--sans); color: var(--ink-2); text-transform: uppercase; letter-spacing: .08em; margin-bottom: .2rem; }
+@media (max-width: 760px) { .play { grid-template-columns: minmax(0, 1fr); } }
+
+/* code */
+.code { border: 1px solid var(--rule); border-radius: 8px; overflow: hidden; margin: 1rem 0 2rem; background: var(--code-bg); }
+.code .bar { display: flex; align-items: center; gap: .25rem; padding: .35rem .4rem; border-bottom: 1px solid var(--rule); background: var(--paper-2); }
+.code .bar button { border: 0; background: none; padding: .35rem .7rem; font-weight: 600; color: var(--ink-2); }
+.code .bar button[aria-selected="true"] { color: var(--ink); background: var(--code-bg); }
+.code .bar .sp { flex: 1; }
+.code .bar .tag { font: 500 .72rem var(--sans); color: var(--ink-2); padding-right: .4rem; }
+.code pre { margin: 0; overflow-x: auto; padding: 1rem 1.1rem; }
+.code code { font: 400 .82rem/1.6 var(--mono); color: var(--ink); background: none; }
+.hljs-keyword, .hljs-meta { color: var(--tok-kw); }
+.hljs-string { color: var(--tok-str); }
+.hljs-number, .hljs-literal { color: var(--tok-num); }
+.hljs-comment { color: var(--tok-com); font-style: italic; }
+.hljs-built_in, .hljs-title, .hljs-title.function_ { color: var(--tok-fn); }
+
+details { border-top: 1px solid var(--rule); padding-block: .7rem; }
+details:last-of-type { border-bottom: 1px solid var(--rule); }
+summary { cursor: pointer; font: 600 1rem var(--sans); }
+details .sol { margin-top: .6rem; padding-left: 1rem; border-left: 2px solid var(--good); }
+footer { margin-block: 3rem 2rem; font: 400 .85rem var(--sans); color: var(--ink-2); }
+@media (prefers-reduced-motion: reduce) { * { transition: none !important; } }
+</style>
+</head>
+<body>
+<div class="wrap">
+  <div class="concept" style="max-width:1060px;margin:0 auto"><span>Concept A · Long-form article</span><a href="../../index.html" onclick="if(history.length>1){history.back();return false}">← All designs</a></div>
+</div>
+
+<main class="wrap">
+  <div class="grid">
+    <header class="title">
+      <div class="kicker">Lecture 4 · Optimization</div>
+      <h1>Gradient descent, one step at a time</h1>
+      <p class="dek">How a model learns by repeatedly asking which way is downhill, and why the size of each step decides everything.</p>
+      <div class="byline"><span>AI &amp; Machine Learning</span><span>Reading time ≈ 20 min</span><span>Prereq: partial derivatives</span></div>
+    </header>
+
+    <h2><span class="sec">4.1</span>Learning is minimizing a loss</h2>
+    <p>We fit a line \(\hat y = w x + b\) to forty noisy points. A choice of parameters \(\theta = (w, b)\) is good when its predictions are close to the data, which we measure with the <mark>mean squared error</mark>:</p>
+    <div class="eq">$$ L(w,b) \;=\; \frac{1}{n}\sum_{i=1}^{n}\bigl(w x_i + b - y_i\bigr)^2 . $$</div>
+    <aside class="side"><b>Why squared?</b> It is smooth, it punishes large errors more than small ones, and for a linear model it gives a bowl-shaped loss with a single minimum.</aside>
+    <p>Training means finding the \(\theta\) at the bottom of this bowl. For linear regression we could solve for it in closed form, but almost no other model allows that. Gradient descent works for all of them.</p>
+
+    <h2><span class="sec">4.2</span>The update rule</h2>
+    <p>The gradient \(\nabla L\) points in the direction of steepest increase. So we take a small step the other way, scaled by the <mark>learning rate</mark> \(\eta\):</p>
+    <div class="eq">$$ \theta_{t+1} \;=\; \theta_t \;-\; \eta\,\nabla_\theta L(\theta_t) $$</div>
+    <aside class="side"><b>Notation.</b> \(t\) counts iterations, not time. \(\eta\) (eta) is a hyperparameter you choose; it is not learned.</aside>
+    <p>For our loss the two partial derivatives are</p>
+    <div class="eq">$$ \frac{\partial L}{\partial w} = \frac{2}{n}\sum_i (w x_i + b - y_i)\,x_i, \qquad \frac{\partial L}{\partial b} = \frac{2}{n}\sum_i (w x_i + b - y_i). $$</div>
+
+    <figure>
+      <svg class="svgfig" viewBox="0 0 640 260" role="img" aria-labelledby="f1t">
+        <title id="f1t">A one-dimensional loss curve with the tangent at the current point and the resulting step</title>
+        <line class="axis" x1="50" y1="225" x2="620" y2="225"/>
+        <line class="axis" x1="50" y1="225" x2="50" y2="15"/>
+        <path class="curve" d="M70,30 Q330,420 600,40"/>
+        <line class="tan" x1="100" y1="40" x2="300" y2="236"/>
+        <circle class="dot" cx="170" cy="108" r="6"/>
+        <path class="step" d="M170,108 L262,108" marker-end="url(#ah)"/>
+        <circle class="dot2" cx="268" cy="172" r="6"/>
+        <line class="axis" x1="268" y1="114" x2="268" y2="166" stroke-dasharray="3 3"/>
+        <defs><marker id="ah" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--warn)"/></marker></defs>
+        <text class="lbl" x="128" y="96">θ<tspan baseline-shift="sub" font-size="11">t</tspan></text>
+        <text class="lbl" x="278" y="190">θ<tspan baseline-shift="sub" font-size="11">t+1</tspan></text>
+        <text x="300" y="100">step = −η · slope</text>
+        <text x="212" y="250">slope = L′(θ<tspan baseline-shift="sub" font-size="9">t</tspan>)</text>
+        <text x="560" y="245">θ</text>
+        <text x="20" y="28">L(θ)</text>
+      </svg>
+      <figcaption><b>Figure 4.1</b> In one dimension the gradient is just the slope. A negative slope sends us right, a positive slope sends us left, and steep regions produce big steps.</figcaption>
+    </figure>
+  </div>
+</main>
+
+<section class="scrolly wrap" aria-label="Gradient descent, step by step">
+  <div class="scrolly-in">
+    <div class="steps">
+      <div class="step" data-k="start"><div class="card"><span class="n">STEP 1 / 5</span><h3>Start at a guess</h3><p>The shaded map is \(L(w,b)\) seen from above: each band is a level of loss, and the bands tighten around the lowest point. We start far from the minimum (✕) at \(w=-0.5,\ b=4\).</p></div></div>
+      <div class="step" data-k="good"><div class="card"><span class="n">STEP 2 / 5</span><h3>Walk downhill</h3><p>With \(\eta = 0.1\) each step moves against the gradient. The path drops quickly into the valley, then crawls along its floor.</p></div></div>
+      <div class="step" data-k="small"><div class="card"><span class="n">STEP 3 / 5</span><h3>Too small a step</h3><p>With \(\eta = 0.02\) every step is safe but tiny. After 100 iterations we are still far from the ✕.</p></div></div>
+      <div class="step" data-k="big"><div class="card"><span class="n">STEP 4 / 5</span><h3>Too large a step</h3><p>With \(\eta = 0.16\) we overshoot across the narrow direction of the valley and bounce further out each time. For a quadratic loss, gradient descent converges only if \(0 < \eta < 2/\lambda_{\max}\); here \(2/\lambda_{\max} \approx 0.156\).</p></div></div>
+      <div class="step" data-k="mom"><div class="card"><span class="n">STEP 5 / 5</span><h3>Add momentum</h3><p>Keeping a running velocity \(v_{t+1} = \beta v_t + \nabla L\) damps the zig-zag and speeds up travel along the valley floor. With \(\beta = 0.8\) we arrive in a fraction of the iterations.</p></div></div>
+    </div>
+    <div class="stick">
+      <canvas id="scv" aria-label="Contour map of the loss with the optimizer path"></canvas>
+      <div class="legend"><span>optimizer path</span><span class="x">minimum</span><span id="scInfo" style="margin-left:auto" aria-live="polite"></span></div>
+    </div>
+  </div>
+</section>
+
+<main class="wrap">
+  <div class="grid">
+    <h2><span class="sec">4.3</span>Try it yourself</h2>
+    <p>Click anywhere on the map to choose a starting point. Change the learning rate and momentum, then press <b>Run</b>. The plot on the right shows the line that the current parameters draw through the data.</p>
+  </div>
+</main>
+
+<div class="wrap">
+  <div class="play">
+    <div style="min-width:0">
+      <canvas id="pgMain" aria-label="Interactive contour map; click to set the start point"></canvas>
+    </div>
+    <div class="panel">
+      <div><div class="mini">Current fit</div><canvas id="pgFit"></canvas></div>
+      <div class="ctrl"><div class="row"><label for="eta">Learning rate η</label><output id="etaO"></output></div><input id="eta" type="range" min="0.005" max="0.2" step="0.005" value="0.1"></div>
+      <div class="ctrl"><div class="row"><label for="beta">Momentum β</label><output id="betaO"></output></div><input id="beta" type="range" min="0" max="0.95" step="0.05" value="0"></div>
+      <div class="ctrl"><div class="row"><label for="steps">Iterations</label><output id="stepsO"></output></div><input id="steps" type="range" min="10" max="200" step="10" value="80"></div>
+      <div class="btns"><button class="primary" id="run">Run</button><button id="stepB">Step</button><button id="reset">Reset</button></div>
+      <div class="readout" id="readout" aria-live="polite"></div>
+      <div><div class="mini">Loss vs. iteration (log scale)</div><canvas id="pgLoss"></canvas></div>
+    </div>
+  </div>
+</div>
+
+<main class="wrap">
+  <div class="grid">
+    <h2><span class="sec">4.4</span>The same thing in code</h2>
+    <p>The code below always uses the settings from the playground above, so you can paste it into Python or MATLAB and reproduce what you just saw.</p>
+    <div class="code" id="codebox">
+      <div class="bar" role="tablist" aria-label="Language">
+        <button role="tab" data-lang="python" aria-selected="true">Python</button>
+        <button role="tab" data-lang="matlab" aria-selected="false">MATLAB</button>
+        <span class="sp"></span><span class="tag">synced with playground</span>
+        <button data-copy>Copy</button>
+      </div>
+      <pre><code class="language-python"></code></pre>
+    </div>
+    <aside class="side"><b>Note.</b> Python and MATLAB use different random generators, so their data points differ slightly from the page. The algorithm is identical.</aside>
+
+    <h2><span class="sec">4.5</span>Check your understanding</h2>
+    <details><summary>1. Why does a large \(\eta\) diverge along one direction but not the other?</summary>
+      <div class="sol"><p>Near a minimum the loss is approximately quadratic with Hessian \(H\). Along an eigenvector with eigenvalue \(\lambda\), each step multiplies the error by \(1 - \eta\lambda\). Divergence happens when \(|1-\eta\lambda| > 1\), which first occurs for the largest eigenvalue, the steep direction across the valley.</p></div>
+    </details>
+    <details><summary>2. What does momentum do when the gradient keeps the same sign?</summary>
+      <div class="sol"><p>The velocity accumulates: with constant gradient \(g\), \(v\) approaches \(g/(1-\beta)\). With \(\beta = 0.8\) that is a 5× longer effective step along consistent directions, while alternating components cancel.</p></div>
+    </details>
+    <footer>Sample lecture for design comparison. Figures and simulations are drawn live in the browser.</footer>
+  </div>
+</main>
+
+<script src="../shared/gd-lib.js"></script>
+<script>
+(function () {
+  const G = window.GD;
+  const pal = () => ({
+    low: G.css('--c-low'), high: G.css('--c-high'), line: G.css('--c-line'),
+    accent: G.css('--cobalt'), ink: G.css('--ink'), ink2: G.css('--ink-2'), rule: G.css('--rule'), warn: G.css('--warn'),
+    font: G.css('--sans')
+  });
+  const motion = !G.reducedMotion();
+
+  /* ---------- scrollytelling ---------- */
+  const START = { w0: -0.5, b0: 4 };
+  const SCENES = {
+    start: { path: [{ w: START.w0, b: START.b0, L: G.loss(START.w0, START.b0) }], info: 'iteration 0' },
+    good: { eta: 0.1, beta: 0, steps: 60 },
+    small: { eta: 0.02, beta: 0, steps: 100 },
+    big: { eta: 0.16, beta: 0, steps: 60 },
+    mom: { eta: 0.05, beta: 0.8, steps: 60 }
+  };
+  Object.values(SCENES).forEach(s => { if (!s.path) s.path = G.run(Object.assign({}, START, s)); });
+  const scv = document.getElementById('scv'), scInfo = document.getElementById('scInfo');
+  let scene = 'start', shown = 0, raf = 0;
+
+  function drawScene() {
+    const { ctx, w, h, dpr } = G.fit(scv, 1.25);
+    const c = pal(); const m = G.mapper(G.VIEW, w, h);
+    G.contour(ctx, w, h, dpr, c);
+    G.drawStar(ctx, m, c.ink);
+    const s = SCENES[scene];
+    const path = s.path.filter(p => Math.abs(p.w) < 50 && Math.abs(p.b) < 50);
+    G.drawPath(ctx, m, path, shown, scene === 'big' ? c.warn : c.accent);
+    if (scene === 'start') {
+      const g = G.grad(START.w0, START.b0), len = Math.hypot(g[0], g[1]);
+      const x = m.x(START.w0), y = m.y(START.b0), dx = -g[0] / len * 50, dy = g[1] / len * 50;
+      ctx.strokeStyle = c.warn; ctx.lineWidth = 2.5; ctx.beginPath(); ctx.moveTo(x, y); ctx.lineTo(x + dx, y + dy); ctx.stroke();
+      ctx.fillStyle = c.warn; ctx.font = '600 12px ' + c.font; ctx.fillText('−∇L', x + dx + 6, y + dy + 4);
+    }
+    const p = path[Math.min(shown, path.length - 1)];
+    scInfo.textContent = s.eta ? `η = ${s.eta}${s.beta ? ', β = ' + s.beta : ''} · iteration ${Math.min(shown, path.length - 1)} · L = ${p.L.toFixed(3)}` : SCENES.start.info;
+  }
+  function playScene(k) {
+    scene = k; cancelAnimationFrame(raf);
+    const n = SCENES[k].path.length - 1;
+    if (!motion || n === 0) { shown = n; drawScene(); return; }
+    shown = 0; let last = 0;
+    const tick = t => { if (t - last > 40) { shown++; last = t; drawScene(); } if (shown < n) raf = requestAnimationFrame(tick); };
+    drawScene(); raf = requestAnimationFrame(tick);
+  }
+  const steps = [...document.querySelectorAll('.step')];
+  const io = new IntersectionObserver(es => {
+    es.forEach(e => {
+      if (e.isIntersecting) {
+        steps.forEach(s => s.classList.toggle('on', s === e.target));
+        if (e.target.dataset.k !== scene) playScene(e.target.dataset.k);
+      }
+    });
+  }, { rootMargin: '-45% 0px -45% 0px' });
+  steps.forEach(s => io.observe(s));
+  steps[0].classList.add('on');
+  shown = 0; drawScene();
+
+  /* ---------- playground ---------- */
+  const $ = id => document.getElementById(id);
+  const state = { w0: -0.5, b0: 4, path: [], i: 0, timer: 0 };
+  const P = () => ({ w0: state.w0, b0: state.b0, eta: +$('eta').value, beta: +$('beta').value, steps: +$('steps').value });
+  function recompute() { state.path = G.run(P()); }
+  function drawPlay() {
+    const c = pal();
+    const A = G.fit($('pgMain'), 1.3), m = G.mapper(G.VIEW, A.w, A.h);
+    G.contour(A.ctx, A.w, A.h, A.dpr, c); G.drawStar(A.ctx, m, c.ink);
+    const vis = state.path.filter(p => Math.abs(p.w) < 50 && Math.abs(p.b) < 50);
+    G.drawPath(A.ctx, m, vis, state.i, c.accent);
+    A.ctx.fillStyle = c.ink2; A.ctx.font = '11px ' + c.font;
+    A.ctx.fillText('w (slope) →', A.w - 80, A.h - 8); A.ctx.fillText('↑ b (intercept)', 8, 16);
+    const cur = state.path[Math.min(state.i, state.path.length - 1)];
+    const F = G.fit($('pgFit'), 1.7);
+    G.drawFit(F.ctx, F.w, F.h, cur, { grid: c.rule, text: c.ink2, point: c.ink2, line: c.accent, font: c.font });
+    const Lc = G.fit($('pgLoss'), 2.1);
+    G.drawLossCurve(Lc.ctx, Lc.w, Lc.h, [{ path: state.path, color: c.accent }], { grid: c.rule, text: c.ink2, font: c.font }, state.i);
+    const r = P().eta * G.lmax, ok = r < 2;
+    $('readout').innerHTML = `iteration ${Math.min(state.i, state.path.length - 1)}<br>w = ${cur.w.toFixed(3)}, b = ${cur.b.toFixed(3)}<br>loss = ${isFinite(cur.L) ? cur.L.toFixed(4) : '∞'}<br>η·λ<sub>max</sub> = ${r.toFixed(2)} <span class="${ok ? 'ok' : 'bad'}">${ok ? '< 2 (stable)' : '≥ 2 (diverges)'}</span>`;
+  }
+  function stop() { clearInterval(state.timer); state.timer = 0; $('run').textContent = 'Run'; }
+  function run() {
+    if (state.timer) { stop(); return; }
+    if (state.i >= state.path.length - 1) state.i = 0;
+    if (!motion) { state.i = state.path.length - 1; drawPlay(); return; }
+    $('run').textContent = 'Pause';
+    state.timer = setInterval(() => { state.i++; drawPlay(); if (state.i >= state.path.length - 1) stop(); }, 35);
+  }
+  ['eta', 'beta', 'steps'].forEach(id => $(id).addEventListener('input', () => {
+    $(id + 'O').textContent = $(id).value; stop(); recompute(); state.i = state.path.length - 1; drawPlay(); updateCode();
+  }));
+  $('run').addEventListener('click', run);
+  $('stepB').addEventListener('click', () => { stop(); state.i = Math.min(state.i + 1, state.path.length - 1); drawPlay(); });
+  $('reset').addEventListener('click', () => { stop(); state.i = 0; drawPlay(); });
+  $('pgMain').addEventListener('click', e => {
+    const r = $('pgMain').getBoundingClientRect(), m = G.mapper(G.VIEW, r.width, r.height);
+    [state.w0, state.b0] = m.inv(e.clientX - r.left, e.clientY - r.top);
+    stop(); recompute(); state.i = 0; drawPlay(); updateCode(); run();
+  });
+  ['eta', 'beta', 'steps'].forEach(id => ($(id + 'O').textContent = $(id).value));
+  recompute(); state.i = state.path.length - 1;
+
+  const updateCode = G.codeTabs($('codebox'), P);
+  const redrawAll = () => { drawScene(); drawPlay(); };
+  window.addEventListener('resize', redrawAll);
+  G.onTheme(() => setTimeout(redrawAll, 30));
+  drawPlay();
+})();
+</script>
+</body>
+</html>

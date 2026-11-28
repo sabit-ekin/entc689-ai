@@ -1,0 +1,476 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Gradient Descent Deck</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Bricolage+Grotesque:opsz,wght@12..96,500;12..96,700;12..96,800&family=Atkinson+Hyperlegible:wght@400;700&family=JetBrains+Mono:wght@400;600&display=swap">
+<script>
+  window.MathJax = { tex: { inlineMath: [['\\(', '\\)']] }, svg: { fontCache: 'global' }, options: { enableMenu: false } };
+</script>
+<script defer src="https://cdnjs.cloudflare.com/ajax/libs/mathjax/3.2.2/es5/tex-svg.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/highlight.min.js"></script>
+<script src="https://cdnjs.cloudflare.com/ajax/libs/highlight.js/11.9.0/languages/matlab.min.js"></script>
+<style>
+/* Layout: a fixed 1280×720 stage scaled to the window, with a thin control rail below.
+   Light theme = whiteboard + markers, dark theme = blackboard + chalk. */
+:root {
+  --board: #fbfbf8;
+  --board-2: #f0f1ec;
+  --ink: #1d1f22;
+  --ink-2: #5d6168;
+  --edge: #d8dad3;
+  --m-blue: #1f5fbf;
+  --m-red: #c62f2f;
+  --m-green: #1d8a4a;
+  --m-yellow: #a86f00;
+  --c-low: #ffffff;
+  --c-high: #a9c4ef;
+  --c-line: #4d6c9e;
+  --chrome: #e7e8e2;
+  --display: "Bricolage Grotesque", "Avenir Next", "Segoe UI", sans-serif;
+  --body: "Atkinson Hyperlegible", "Verdana", sans-serif;
+  --mono: "JetBrains Mono", ui-monospace, Menlo, monospace;
+  color-scheme: light;
+}
+@media (prefers-color-scheme: dark) {
+  :root:not([data-theme="light"]) {
+    --board: #16261f; --board-2: #1d3029; --ink: #eef2e6; --ink-2: #a9b8ad; --edge: #2f4a3f;
+    --m-blue: #8cc8ee; --m-red: #ff9b8f; --m-green: #9fe0a8; --m-yellow: #f2d65c;
+    --c-low: #16261f; --c-high: #3f6d5c; --c-line: #9cc7b4; --chrome: #0f1c17;
+    color-scheme: dark;
+  }
+}
+:root[data-theme="dark"] {
+  --board: #16261f; --board-2: #1d3029; --ink: #eef2e6; --ink-2: #a9b8ad; --edge: #2f4a3f;
+  --m-blue: #8cc8ee; --m-red: #ff9b8f; --m-green: #9fe0a8; --m-yellow: #f2d65c;
+  --c-low: #16261f; --c-high: #3f6d5c; --c-line: #9cc7b4; --chrome: #0f1c17;
+  color-scheme: dark;
+}
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { height: 100%; }
+body {
+  margin: 0; background: var(--chrome); color: var(--ink); font-family: var(--body);
+  display: flex; flex-direction: column; overflow: hidden;
+  padding: env(safe-area-inset-top, 0px) max(16px, env(safe-area-inset-right, 0px)) env(safe-area-inset-bottom, 0px) max(16px, env(safe-area-inset-left, 0px));
+}
+:focus-visible { outline: 3px solid var(--m-blue); outline-offset: 2px; }
+.top { display: flex; justify-content: space-between; align-items: center; gap: 12px; padding-block: 8px; font: 700 12px var(--body); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); }
+.top a { color: inherit; }
+.viewport { flex: 1; min-height: 0; position: relative; display: grid; place-items: center; }
+.stage-wrap { position: relative; }
+.stage {
+  width: 1280px; height: 720px; transform-origin: 0 0; position: absolute; left: 0; top: 0;
+  background: var(--board); border-radius: 10px; box-shadow: 0 20px 60px -30px rgba(0,0,0,.45); overflow: hidden;
+}
+.slide { position: absolute; inset: 0; padding: 64px 80px; display: none; flex-direction: column; }
+.slide.on { display: flex; }
+.slide h2 { font: 800 54px/1.05 var(--display); letter-spacing: -.02em; margin: 0 0 28px; text-wrap: balance; }
+.slide h2 .u { box-shadow: inset 0 -14px 0 color-mix(in srgb, var(--m-yellow) 30%, transparent); }
+.slide p, .slide li { font-size: 28px; line-height: 1.45; margin: 0 0 14px; }
+.slide ul { margin: 0; padding-left: 1.1em; }
+.small { font-size: 20px !important; color: var(--ink-2); }
+.f { opacity: 0; transform: translateY(8px); transition: opacity .35s, transform .35s; }
+.f.shown { opacity: 1; transform: none; }
+.blue { color: var(--m-blue); } .red { color: var(--m-red); } .green { color: var(--m-green); } .yellow { color: var(--m-yellow); }
+.cols { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; flex: 1; min-height: 0; }
+.cols > * { min-width: 0; }
+.slidenum { position: absolute; right: 28px; bottom: 20px; font: 700 16px var(--mono); color: var(--ink-2); }
+.course { position: absolute; left: 80px; bottom: 22px; font: 700 15px var(--body); color: var(--ink-2); letter-spacing: .06em; text-transform: uppercase; }
+.slide canvas { width: 100%; display: block; }
+canvas.ink { position: absolute; inset: 0; width: 100%; height: 100%; pointer-events: none; z-index: 5; }
+.pen-on canvas.ink { pointer-events: auto; cursor: crosshair; }
+
+/* title slide */
+.title-slide { justify-content: center; }
+.title-slide .eyebrow { font: 700 22px var(--body); letter-spacing: .14em; text-transform: uppercase; color: var(--m-blue); }
+.title-slide h1 { font: 800 120px/0.92 var(--display); letter-spacing: -.04em; margin: 18px 0 28px; }
+.title-slide h1 span { color: var(--m-red); }
+.scribble { position: absolute; right: 70px; top: 90px; width: 430px; height: 430px; }
+.scribble path { fill: none; stroke-linecap: round; stroke-linejoin: round; }
+
+.bigeq { font-size: 46px; text-align: center; margin: 30px 0 36px; }
+.callouts { display: grid; grid-template-columns: repeat(3, 1fr); gap: 28px; }
+.callouts div { border-top: 5px solid currentColor; padding-top: 12px; font-size: 24px; line-height: 1.35; }
+.callouts b { display: block; font: 800 28px var(--display); margin-bottom: 6px; }
+
+svg.fig { width: 100%; height: 100%; }
+svg.fig .axis { stroke: var(--ink-2); stroke-width: 2; fill: none; }
+svg.fig .curve { stroke: var(--ink); stroke-width: 4; fill: none; }
+svg.fig text { fill: var(--ink-2); font: 700 20px var(--body); }
+
+.ctrlrow { display: flex; gap: 22px; align-items: center; font-size: 20px; flex-wrap: wrap; }
+.ctrlrow label { display: flex; align-items: center; gap: 10px; }
+.ctrlrow input[type=range] { width: 200px; accent-color: var(--m-blue); }
+.ctrlrow output { font: 700 20px var(--mono); min-width: 3.5em; }
+.btn { font: 700 18px var(--body); background: var(--board-2); color: var(--ink); border: 2px solid var(--edge); border-radius: 8px; padding: 8px 16px; cursor: pointer; }
+.btn:hover { border-color: var(--m-blue); }
+.btn.primary { background: var(--m-blue); border-color: var(--m-blue); color: var(--board); }
+.verdict { font: 800 26px var(--display); }
+
+.multiples { display: grid; grid-template-columns: repeat(3, 1fr); gap: 26px; flex: 1; min-height: 0; }
+.multiples figure { margin: 0; display: flex; flex-direction: column; gap: 10px; }
+.multiples canvas { width: 100%; border-radius: 8px; border: 2px solid var(--edge); }
+.multiples figcaption { font-size: 22px; text-align: center; }
+
+.code { display: flex; flex-direction: column; flex: 1; min-height: 0; border: 2px solid var(--edge); border-radius: 10px; overflow: hidden; }
+.code .bar { display: flex; gap: 6px; padding: 8px; background: var(--board-2); border-bottom: 2px solid var(--edge); align-items: center; }
+.code .bar button { font: 700 18px var(--body); background: none; border: 0; color: var(--ink-2); padding: 6px 14px; border-radius: 6px; cursor: pointer; }
+.code .bar button[aria-selected="true"] { background: var(--board); color: var(--ink); }
+.code .bar .sp { flex: 1; }
+.code pre { margin: 0; flex: 1; overflow: auto; padding: 14px 20px; }
+.code code { font: 400 17px/1.5 var(--mono); color: var(--ink); }
+.hljs-keyword { color: var(--m-red); } .hljs-string { color: var(--m-green); } .hljs-number, .hljs-literal { color: var(--m-yellow); }
+.hljs-comment { color: var(--ink-2); font-style: italic; } .hljs-built_in, .hljs-title { color: var(--m-blue); }
+
+.poll { display: grid; grid-template-columns: repeat(2, 1fr); gap: 20px; margin-top: 10px; }
+.poll button { font: 700 28px var(--body); text-align: left; padding: 22px 26px; border-radius: 12px; border: 3px solid var(--edge); background: var(--board-2); color: var(--ink); cursor: pointer; }
+.poll button.right { border-color: var(--m-green); background: color-mix(in srgb, var(--m-green) 16%, var(--board)); }
+.poll button.wrong { border-color: var(--m-red); opacity: .7; }
+
+/* rail */
+.rail { display: flex; align-items: center; gap: 8px; padding-block: 10px; flex-wrap: wrap; justify-content: center; }
+.rail button { font: 700 14px var(--body); background: var(--board); color: var(--ink); border: 1px solid var(--edge); border-radius: 6px; padding: 7px 12px; cursor: pointer; }
+.rail button[aria-pressed="true"] { background: var(--m-blue); color: var(--board); border-color: var(--m-blue); }
+.rail .count { font: 700 14px var(--mono); color: var(--ink-2); min-width: 64px; text-align: center; }
+.progress { height: 4px; background: var(--edge); border-radius: 2px; overflow: hidden; }
+.progress i { display: block; height: 100%; background: var(--m-blue); width: 0; transition: width .25s; }
+.notes { font: 400 15px/1.5 var(--body); background: var(--board); border: 1px solid var(--edge); border-radius: 8px; padding: 10px 14px; margin-bottom: 8px; max-height: 22vh; overflow: auto; }
+.notes b { color: var(--m-blue); }
+.overview { position: absolute; inset: 0; overflow: auto; display: grid; grid-template-columns: repeat(auto-fill, minmax(220px, 1fr)); gap: 14px; padding: 10px; background: var(--chrome); z-index: 20; align-content: start; }
+.overview button { aspect-ratio: 16/9; border: 2px solid var(--edge); border-radius: 8px; background: var(--board); color: var(--ink); font: 700 15px var(--body); text-align: left; padding: 12px; cursor: pointer; display: flex; flex-direction: column; justify-content: space-between; }
+.overview button span { font: 700 12px var(--mono); color: var(--ink-2); }
+.overview button.cur { border-color: var(--m-blue); }
+.keys { font-size: 12px; color: var(--ink-2); text-align: center; padding-bottom: 6px; }
+@media (prefers-reduced-motion: reduce) { .f, .progress i { transition: none; } }
+</style>
+</head>
+<body>
+<div class="top"><span>Concept B · In-class deck</span><a href="../../index.html" onclick="if(history.length>1){history.back();return false}">← All designs</a></div>
+<div class="progress" aria-hidden="true"><i id="prog"></i></div>
+
+<div class="viewport" id="vp">
+  <div class="stage-wrap" id="wrap">
+    <div class="stage" id="stage">
+
+      <section class="slide title-slide" data-title="Title" data-notes="Welcome. Today: how models actually learn. Ask: who has rolled a ball down a hill? That's the whole lecture.">
+        <div class="eyebrow">Lecture 4 · AI &amp; Machine Learning</div>
+        <h1>Gradient<br><span>descent</span></h1>
+        <p style="max-width:640px">Learning, one downhill step at a time.</p>
+        <svg class="scribble" viewBox="0 0 430 430" aria-hidden="true">
+          <path d="M20,60 C120,420 310,420 410,60" style="stroke:var(--ink);stroke-width:6"/>
+          <path d="M70,190 L120,300 L160,330 L190,352 L210,362" style="stroke:var(--m-red);stroke-width:5;stroke-dasharray:4 12"/>
+          <circle cx="70" cy="190" r="14" style="fill:var(--m-blue)"/>
+          <circle cx="215" cy="364" r="10" style="fill:var(--m-green)"/>
+        </svg>
+        <div class="course">Press → or click Next to begin</div>
+      </section>
+
+      <section class="slide" data-title="What is learning?" data-notes="Emphasize: the loss is a function of the parameters, not of x. Students mix these up every year.">
+        <h2>Learning = <span class="u">minimizing a loss</span></h2>
+        <p class="f">Model: \(\hat y = w x + b\) &nbsp; with parameters \(\theta = (w, b)\)</p>
+        <p class="f">Loss: how wrong are we on the data?</p>
+        <div class="f bigeq">\( L(w,b) = \dfrac{1}{n}\displaystyle\sum_{i=1}^{n} \bigl(\,w x_i + b - y_i\,\bigr)^2 \)</div>
+        <p class="f red">Training = find the \((w,b)\) that makes \(L\) as small as possible.</p>
+      </section>
+
+      <section class="slide" data-title="The update rule" data-notes="Reveal one term at a time. Pause after the minus sign and ask why it is there.">
+        <h2>The update rule</h2>
+        <div class="bigeq">\( \color{#888}{\theta_{t+1}} = \theta_t \;\mathbf{-}\; \eta \, \nabla_\theta L(\theta_t) \)</div>
+        <div class="callouts">
+          <div class="f blue"><b>\(\nabla L\)</b>points uphill, in the direction of steepest increase.</div>
+          <div class="f red"><b>minus sign</b>so we walk the other way: downhill.</div>
+          <div class="f green"><b>\(\eta\)</b>the learning rate. How far each step goes. You choose it.</div>
+        </div>
+        <p class="f small" style="margin-top:34px">Gradients for our loss: \(\;\partial_w L = \tfrac{2}{n}\sum_i r_i x_i,\;\; \partial_b L = \tfrac{2}{n}\sum_i r_i,\;\;\) with residual \(r_i = w x_i + b - y_i\).</p>
+      </section>
+
+      <section class="slide" data-title="Slope picture" data-notes="Draw on this slide with the pen (P). Mark a point on the right side and ask which way the step goes.">
+        <h2>In 1-D the gradient is just the slope</h2>
+        <div class="cols">
+          <svg class="fig" viewBox="0 0 560 420" role="img" aria-label="Loss curve with tangent line and step">
+            <line class="axis" x1="40" y1="380" x2="540" y2="380"/><line class="axis" x1="40" y1="380" x2="40" y2="20"/>
+            <path class="curve" d="M60,40 Q290,700 520,40"/>
+            <g class="f"><line x1="60" y1="70" x2="270" y2="330" style="stroke:var(--m-blue);stroke-width:3;stroke-dasharray:10 8"/><text x="70" y="330" style="fill:var(--m-blue)">slope L′(θ) &lt; 0</text></g>
+            <circle cx="140" cy="166" r="11" style="fill:var(--m-blue)"/>
+            <g class="f"><path d="M140,166 L250,166" style="stroke:var(--m-red);stroke-width:5"/><path d="M250,154 L268,166 L250,178 z" style="fill:var(--m-red)"/><text x="160" y="150" style="fill:var(--m-red)">−η L′(θ)</text></g>
+            <g class="f"><circle cx="262" cy="268" r="11" style="fill:var(--m-green)"/><line x1="262" y1="180" x2="262" y2="255" style="stroke:var(--ink-2);stroke-width:2;stroke-dasharray:4 4"/></g>
+            <text x="520" y="408">θ</text><text x="6" y="30">L</text>
+          </svg>
+          <div>
+            <p class="f">Negative slope → step <b class="red">right</b>.</p>
+            <p class="f">Positive slope → step <b class="red">left</b>.</p>
+            <p class="f">Steep → <b>big</b> step. Flat → <b>small</b> step.</p>
+            <p class="f small">Near the minimum the slope vanishes, so the steps shrink automatically.</p>
+          </div>
+        </div>
+      </section>
+
+      <section class="slide" data-title="Rolling in 1-D" data-notes="Live demo. Start at 0.3 (smooth), then 0.8 (oscillates but converges), then 1.0 (bounces forever) vs 1.05 (diverges). The boundary is η = 1. Ask class to predict before pressing Play.">
+        <h2>Watch it move: \(L(\theta) = \theta^2\)</h2>
+        <div class="cols" style="grid-template-columns: 1.4fr 1fr">
+          <canvas id="c1d" aria-label="Animated 1-D gradient descent"></canvas>
+          <div style="display:flex;flex-direction:column;gap:22px">
+            <div class="ctrlrow"><label for="eta1">η <input id="eta1" type="range" min="0.05" max="1.1" step="0.05" value="0.3"></label><output id="eta1o">0.30</output></div>
+            <div class="ctrlrow"><button class="btn primary" id="play1">Play</button><button class="btn" id="reset1">Reset</button></div>
+            <p class="small">Each step multiplies θ by \((1 - 2\eta)\).</p>
+            <div class="verdict" id="v1" aria-live="polite"></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="slide" data-title="Live: 2-D loss" data-notes="Click the map to choose a start. Turn up eta until it diverges, then add momentum. Use the scatter on the right to connect parameters to the fitted line.">
+        <h2>Live: fitting a line to 40 points</h2>
+        <div class="cols" style="grid-template-columns: 1.25fr 1fr; gap: 30px">
+          <canvas id="c2d" style="cursor:crosshair;border-radius:8px;border:2px solid var(--edge)" aria-label="Loss contour; click to set start"></canvas>
+          <div style="display:flex;flex-direction:column;gap:14px;min-width:0">
+            <canvas id="cfit" aria-label="Current fitted line"></canvas>
+            <div class="ctrlrow"><label for="eta2">η <input id="eta2" type="range" min="0.01" max="0.18" step="0.005" value="0.1"></label><output id="eta2o">0.100</output></div>
+            <div class="ctrlrow"><label for="beta2">β <input id="beta2" type="range" min="0" max="0.95" step="0.05" value="0"></label><output id="beta2o">0.00</output></div>
+            <div class="ctrlrow"><button class="btn primary" id="play2">Play</button><button class="btn" id="reset2">Reset</button><span class="small" id="it2" style="font-family:var(--mono)"></span></div>
+          </div>
+        </div>
+      </section>
+
+      <section class="slide" data-title="Choosing η" data-notes="The rule: converge iff 0 < eta < 2/lambda_max for a quadratic. Here 2/lambda_max ≈ 0.156.">
+        <h2>Choosing \(\eta\): the Goldilocks problem</h2>
+        <div class="multiples">
+          <figure><canvas id="m0"></canvas><figcaption class="yellow">\(\eta = 0.02\) · too slow</figcaption></figure>
+          <figure><canvas id="m1"></canvas><figcaption class="green">\(\eta = 0.10\) · good</figcaption></figure>
+          <figure><canvas id="m2"></canvas><figcaption class="red">\(\eta = 0.16\) · diverges</figcaption></figure>
+        </div>
+        <p class="f" style="text-align:center;margin-top:18px">Quadratic loss converges iff \(\;0 < \eta < 2/\lambda_{\max}(H)\;\approx 0.156\)</p>
+      </section>
+
+      <section class="slide" data-title="Code" data-notes="The code uses the current settings from the live slide. Switch to MATLAB for the students who prefer it.">
+        <h2>In code (uses the live slide's settings)</h2>
+        <div class="code" id="codebox">
+          <div class="bar" role="tablist" aria-label="Language"><button role="tab" data-lang="python" aria-selected="true">Python</button><button role="tab" data-lang="matlab" aria-selected="false">MATLAB</button><span class="sp"></span><button data-copy>Copy</button></div>
+          <pre><code class="language-python"></code></pre>
+        </div>
+      </section>
+
+      <section class="slide" data-title="Quick check" data-notes="Give 30 seconds. Then click an answer to reveal. Answer: 0.2 (eta*lambda_max = 2.56 > 2).">
+        <h2>Quick check</h2>
+        <p>For our loss, \(\lambda_{\max} \approx 12.8\). Which learning rate <b>diverges</b>?</p>
+        <div class="poll" id="poll">
+          <button data-ok="0">A. &nbsp;\(\eta = 0.01\)</button>
+          <button data-ok="0">B. &nbsp;\(\eta = 0.05\)</button>
+          <button data-ok="0">C. &nbsp;\(\eta = 0.15\)</button>
+          <button data-ok="1">D. &nbsp;\(\eta = 0.20\)</button>
+        </div>
+        <p class="small" id="pollWhy" style="margin-top:20px" aria-live="polite"></p>
+      </section>
+
+      <section class="slide" data-title="Summary" data-notes="Next lecture: stochastic gradient descent and mini-batches.">
+        <h2>Take-aways</h2>
+        <ul>
+          <li class="f">Gradient descent: \(\theta \leftarrow \theta - \eta \nabla L\). Works for any differentiable loss.</li>
+          <li class="f">\(\eta\) too small: slow. Too large: diverges. Limit set by the steepest direction.</li>
+          <li class="f">Momentum smooths zig-zags and speeds up long, narrow valleys.</li>
+          <li class="f blue">Next time: <b>stochastic</b> gradient descent on mini-batches.</li>
+        </ul>
+      </section>
+
+      <canvas class="ink" id="ink"></canvas>
+    </div>
+  </div>
+  <div class="overview" id="overview" hidden></div>
+</div>
+
+<div class="notes" id="notes" hidden></div>
+<div class="rail">
+  <button id="prev" aria-label="Previous">← Prev</button>
+  <span class="count" id="count">1 / 10</span>
+  <button id="next" aria-label="Next">Next →</button>
+  <button id="penB" aria-pressed="false">Pen (P)</button>
+  <button id="notesB" aria-pressed="false">Notes (N)</button>
+  <button id="ovB" aria-pressed="false">Overview (O)</button>
+  <button id="fsB">Fullscreen (F)</button>
+</div>
+<div class="keys">Keys: ← → space · P draw · C clear ink · N notes · O overview</div>
+
+<script src="../shared/gd-lib.js"></script>
+<script>
+(function () {
+  const G = window.GD, $ = id => document.getElementById(id);
+  const slides = [...document.querySelectorAll('.slide')];
+  const stage = $('stage'), wrap = $('wrap'), vp = $('vp');
+  const motion = !G.reducedMotion();
+  let cur = 0, scale = 1;
+  const C = () => ({ low: G.css('--c-low'), high: G.css('--c-high'), line: G.css('--c-line'), ink: G.css('--ink'), ink2: G.css('--ink-2'), edge: G.css('--edge'), blue: G.css('--m-blue'), red: G.css('--m-red'), green: G.css('--m-green'), yellow: G.css('--m-yellow'), font: G.css('--body') });
+
+  function fitStage() {
+    const r = vp.getBoundingClientRect();
+    scale = Math.min(r.width / 1280, r.height / 720);
+    stage.style.transform = `scale(${scale})`;
+    wrap.style.width = 1280 * scale + 'px'; wrap.style.height = 720 * scale + 'px';
+  }
+
+  /* ---------- navigation with fragments ---------- */
+  const frags = s => [...s.querySelectorAll('.f')];
+  function show(i, fragsShown) {
+    cur = Math.max(0, Math.min(slides.length - 1, i));
+    slides.forEach((s, k) => s.classList.toggle('on', k === cur));
+    const fs = frags(slides[cur]);
+    fs.forEach((f, k) => f.classList.toggle('shown', fragsShown === 'all' || k < (fragsShown || 0)));
+    $('count').textContent = `${cur + 1} / ${slides.length}`;
+    $('prog').style.width = ((cur + 1) / slides.length * 100) + '%';
+    $('notes').innerHTML = '<b>Speaker notes · </b>' + (slides[cur].dataset.notes || '');
+    try { history.replaceState(null, '', '#s' + (cur + 1)); } catch (e) {}
+    clearInk();
+    onEnter(slides[cur]);
+  }
+  function next() {
+    const hidden = frags(slides[cur]).filter(f => !f.classList.contains('shown'));
+    if (hidden.length) hidden[0].classList.add('shown'); else if (cur < slides.length - 1) show(cur + 1, 0);
+  }
+  function prev() { if (cur > 0) show(cur - 1, 'all'); }
+  $('next').onclick = next; $('prev').onclick = prev;
+
+  /* ---------- pen ---------- */
+  const ink = $('ink'); let ictx, drawing = false, penOn = false;
+  function sizeInk() { ink.width = 1280 * 2; ink.height = 720 * 2; ictx = ink.getContext('2d'); ictx.setTransform(2, 0, 0, 2, 0, 0); }
+  function clearInk() { if (ictx) ictx.clearRect(0, 0, 1280, 720); }
+  function togglePen(on) { penOn = on == null ? !penOn : on; stage.classList.toggle('pen-on', penOn); $('penB').setAttribute('aria-pressed', String(penOn)); }
+  const pt = e => { const r = stage.getBoundingClientRect(); return [(e.clientX - r.left) / scale, (e.clientY - r.top) / scale]; };
+  ink.addEventListener('pointerdown', e => { drawing = true; ink.setPointerCapture(e.pointerId); const [x, y] = pt(e); ictx.strokeStyle = G.css('--m-red'); ictx.lineWidth = 4; ictx.lineCap = 'round'; ictx.beginPath(); ictx.moveTo(x, y); });
+  ink.addEventListener('pointermove', e => { if (!drawing) return; const [x, y] = pt(e); ictx.lineTo(x, y); ictx.stroke(); });
+  ink.addEventListener('pointerup', () => (drawing = false));
+  $('penB').onclick = () => togglePen();
+
+  /* ---------- notes / overview / fullscreen ---------- */
+  function toggleNotes() { const n = $('notes'); n.hidden = !n.hidden; $('notesB').setAttribute('aria-pressed', String(!n.hidden)); fitStage(); }
+  function toggleOverview() {
+    const o = $('overview');
+    if (o.hidden) {
+      o.innerHTML = slides.map((s, k) => `<button data-k="${k}" class="${k === cur ? 'cur' : ''}"><span>${k + 1}</span>${s.dataset.title}</button>`).join('');
+      o.querySelectorAll('button').forEach(b => (b.onclick = () => { o.hidden = true; $('ovB').setAttribute('aria-pressed', 'false'); show(+b.dataset.k, 'all'); }));
+    }
+    o.hidden = !o.hidden; $('ovB').setAttribute('aria-pressed', String(!o.hidden));
+  }
+  $('notesB').onclick = toggleNotes; $('ovB').onclick = toggleOverview;
+  $('fsB').onclick = () => { const d = document.documentElement; const p = document.fullscreenElement ? document.exitFullscreen() : d.requestFullscreen && d.requestFullscreen(); if (p && p.catch) p.catch(() => {}); };
+  document.addEventListener('keydown', e => {
+    if (e.target.closest && e.target.closest('input, textarea')) return;
+    const k = e.key;
+    if (k === 'ArrowRight' || k === ' ' || k === 'PageDown') { e.preventDefault(); next(); }
+    else if (k === 'ArrowLeft' || k === 'PageUp') { e.preventDefault(); prev(); }
+    else if (k === 'p' || k === 'P') togglePen();
+    else if (k === 'c' || k === 'C') clearInk();
+    else if (k === 'n' || k === 'N') toggleNotes();
+    else if (k === 'o' || k === 'O') toggleOverview();
+    else if (k === 'f' || k === 'F') $('fsB').click();
+  });
+  let tx = null;
+  stage.addEventListener('touchstart', e => { tx = (penOn || e.target.closest('input, button, canvas, pre')) ? null : e.touches[0].clientX; }, { passive: true });
+  stage.addEventListener('touchend', e => { if (tx == null) return; const dx = e.changedTouches[0].clientX - tx; if (Math.abs(dx) > 50) (dx < 0 ? next : prev)(); tx = null; });
+
+  /* ---------- slide 5: 1-D animation ---------- */
+  const s1 = { th: 0.9, timer: 0, trail: [] };
+  function draw1d() {
+    const c = C(), { ctx, w, h } = G.fit($('c1d'), 1.35);
+    ctx.clearRect(0, 0, w, h);
+    const xm = t => w / 2 + t * (w * 0.42), ym = L => h - 30 - L * (h * 0.75);
+    ctx.strokeStyle = c.ink2; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(10, h - 30); ctx.lineTo(w - 10, h - 30); ctx.stroke();
+    ctx.strokeStyle = c.ink; ctx.lineWidth = 4; ctx.beginPath();
+    for (let t = -1.1; t <= 1.1; t += 0.02) { const X = xm(t), Y = ym(t * t); t === -1.1 ? ctx.moveTo(X, Y) : ctx.lineTo(X, Y); }
+    ctx.stroke();
+    ctx.strokeStyle = c.red; ctx.lineWidth = 2.5; ctx.setLineDash([6, 6]); ctx.beginPath();
+    s1.trail.forEach((t, i) => { const tt = Math.max(-1.1, Math.min(1.1, t)); const X = xm(tt), Y = ym(tt * tt); i ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); });
+    ctx.stroke(); ctx.setLineDash([]);
+    const t = Math.max(-1.1, Math.min(1.1, s1.th));
+    ctx.fillStyle = c.blue; ctx.beginPath(); ctx.arc(xm(t), ym(t * t), 13, 0, 7); ctx.fill();
+    ctx.fillStyle = c.ink2; ctx.font = '700 18px ' + c.font; ctx.fillText(`θ = ${s1.th.toFixed(3)}   step ${s1.trail.length - 1}`, 14, 26);
+    const eta = +$('eta1').value, f = 1 - 2 * eta;
+    $('v1').innerHTML = Math.abs(f) < 1 ? (f < 0 ? '<span class="yellow">Oscillates, but converges</span>' : '<span class="green">Converges smoothly</span>') : '<span class="red">Diverges (|1 − 2η| ≥ 1)</span>';
+  }
+  function reset1() { clearInterval(s1.timer); s1.timer = 0; s1.th = 0.9; s1.trail = [0.9]; $('play1').textContent = 'Play'; draw1d(); }
+  $('eta1').oninput = () => { $('eta1o').textContent = (+$('eta1').value).toFixed(2); reset1(); };
+  $('reset1').onclick = reset1;
+  $('play1').onclick = () => {
+    if (s1.timer) { clearInterval(s1.timer); s1.timer = 0; $('play1').textContent = 'Play'; return; }
+    $('play1').textContent = 'Pause';
+    const stepOnce = () => { s1.th = s1.th - (+$('eta1').value) * 2 * s1.th; s1.trail.push(s1.th); draw1d(); if (s1.trail.length > 30 || Math.abs(s1.th) > 5) { clearInterval(s1.timer); s1.timer = 0; $('play1').textContent = 'Play'; } };
+    if (!motion) { for (let i = 0; i < 30 && Math.abs(s1.th) < 5; i++) { s1.th -= (+$('eta1').value) * 2 * s1.th; s1.trail.push(s1.th); } draw1d(); $('play1').textContent = 'Play'; return; }
+    s1.timer = setInterval(stepOnce, 380);
+  };
+
+  /* ---------- slide 6: 2-D live ---------- */
+  const s2 = { w0: -0.5, b0: 4, path: [], i: 0, timer: 0 };
+  const P2 = () => ({ w0: s2.w0, b0: s2.b0, eta: +$('eta2').value, beta: +$('beta2').value, steps: 80 });
+  function draw2d() {
+    const c = C(), A = G.fit($('c2d'), 1.25), m = G.mapper(G.VIEW, A.w, A.h);
+    G.contour(A.ctx, A.w, A.h, A.dpr, c); G.drawStar(A.ctx, m, c.ink);
+    G.drawPath(A.ctx, m, s2.path.filter(p => Math.abs(p.w) < 50 && Math.abs(p.b) < 50), s2.i, c.red, { width: 3 });
+    const p = s2.path[Math.min(s2.i, s2.path.length - 1)];
+    const F = G.fit($('cfit'), 1.7);
+    G.drawFit(F.ctx, F.w, F.h, p, { grid: c.edge, text: c.ink2, point: c.ink2, line: c.red, font: c.font });
+    $('it2').textContent = `it ${Math.min(s2.i, s2.path.length - 1)} · L=${isFinite(p.L) ? p.L.toFixed(3) : '∞'}`;
+  }
+  function recompute2() { s2.path = G.run(P2()); }
+  function stop2() { clearInterval(s2.timer); s2.timer = 0; $('play2').textContent = 'Play'; }
+  function play2() {
+    if (s2.timer) return stop2();
+    if (s2.i >= s2.path.length - 1) s2.i = 0;
+    if (!motion) { s2.i = s2.path.length - 1; return draw2d(); }
+    $('play2').textContent = 'Pause';
+    s2.timer = setInterval(() => { s2.i++; draw2d(); if (s2.i >= s2.path.length - 1) stop2(); }, 45);
+  }
+  ['eta2', 'beta2'].forEach(id => ($(id).oninput = () => { $(id + 'o').textContent = (+$(id).value).toFixed(id === 'eta2' ? 3 : 2); stop2(); recompute2(); s2.i = s2.path.length - 1; draw2d(); updCode(); }));
+  $('play2').onclick = play2; $('reset2').onclick = () => { stop2(); s2.i = 0; draw2d(); };
+  $('c2d').addEventListener('click', e => {
+    if (penOn) return;
+    const r = $('c2d').getBoundingClientRect(), m = G.mapper(G.VIEW, r.width, r.height);
+    [s2.w0, s2.b0] = m.inv(e.clientX - r.left, e.clientY - r.top);
+    stop2(); recompute2(); s2.i = 0; updCode(); play2();
+  });
+  recompute2(); s2.i = s2.path.length - 1;
+
+  /* ---------- slide 7: small multiples ---------- */
+  const MULT = [0.02, 0.1, 0.16].map(eta => G.run({ w0: -0.5, b0: 4, eta, steps: 80 }));
+  let multT = 0, multI = 0;
+  function drawMult() {
+    const c = C(), cols = [c.yellow, c.green, c.red];
+    ['m0', 'm1', 'm2'].forEach((id, k) => {
+      const A = G.fit($(id), 1.15), m = G.mapper(G.VIEW, A.w, A.h);
+      G.contour(A.ctx, A.w, A.h, A.dpr, c); G.drawStar(A.ctx, m, c.ink);
+      G.drawPath(A.ctx, m, MULT[k].filter(p => Math.abs(p.w) < 50 && Math.abs(p.b) < 50), multI, cols[k], { width: 2.5 });
+    });
+  }
+  function startMult() {
+    clearInterval(multT);
+    if (!motion) { multI = 80; return drawMult(); }
+    multI = 0; multT = setInterval(() => { multI++; drawMult(); if (multI >= 80) clearInterval(multT); }, 50);
+  }
+
+  /* ---------- slide 9: poll ---------- */
+  document.querySelectorAll('#poll button').forEach(b => (b.onclick = () => {
+    document.querySelectorAll('#poll button').forEach(x => x.classList.add(x.dataset.ok === '1' ? 'right' : 'wrong'));
+    $('pollWhy').textContent = 'D: η·λmax = 0.20 × 12.8 ≈ 2.56 > 2, so the steep direction blows up. C is just under the limit (≈ 1.92).';
+  }));
+
+  const updCode = G.codeTabs($('codebox'), P2);
+
+  function onEnter(s) {
+    clearInterval(multT);
+    const t = s.dataset.title;
+    if (t === 'Rolling in 1-D') draw1d();
+    if (t === 'Live: 2-D loss') draw2d();
+    if (t === 'Choosing η') startMult();
+  }
+  function redraw() { fitStage(); onEnter(slides[cur]); }
+
+  sizeInk(); fitStage(); reset1();
+  const h = location.hash.match(/^#s(\d+)$/);
+  show(h ? +h[1] - 1 : 0, h ? 'all' : 0);
+  window.addEventListener('resize', redraw);
+  G.onTheme(() => setTimeout(redraw, 30));
+  if (document.fonts && document.fonts.ready) document.fonts.ready.then(redraw);
+})();
+</script>
+</body>
+</html>

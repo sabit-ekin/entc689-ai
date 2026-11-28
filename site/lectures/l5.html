@@ -1,0 +1,169 @@
+<!-- Lecture 5 · Stochastic gradient descent -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "eta": "η (eta): the learning rate (step size).",
+    "B": "B: a mini-batch, a random subset of the training examples used for one step.",
+    "gB": "g_B: the mini-batch gradient, an estimate of the full gradient.",
+    "grad": "∇L: the full gradient over all n examples.",
+    "ell": "ℓᵢ: the loss on a single example i.",
+    "sigma": "σ²: the variance of a single-example gradient around the full gradient."
+  },
+  "glossary": {
+    "mini-batch": "A small random subset of the training data used to estimate the gradient for one step.",
+    "epoch": "One full pass over the training data. With batch size B and n examples, one epoch is n/B steps.",
+    "unbiased estimator": "An estimate whose average over many draws equals the true value.",
+    "learning-rate schedule": "A rule that changes the learning rate during training, usually decreasing it.",
+    "stochastic gradient descent": "Gradient descent where each step uses the gradient of a random mini-batch instead of all the data."
+  }
+}
+</script>
+
+<section class="unit title-unit" data-id="l5-title" data-title="Stochastic gradient descent">
+  <div class="kick">Lecture 5 · Part II · Optimization</div>
+  <h1>Stochastic gradient descent</h1>
+  <p class="dek">Why the workhorse of deep learning looks at only a handful of examples per step, and why the noise is a feature, not a bug.</p>
+  <div class="goals f"><b>After this lecture you can</b>
+    <ul><li>explain why full-batch gradients are too expensive for large data,</li><li>show that a mini-batch gradient is an unbiased estimate, and how its noise scales with batch size,</li><li>implement mini-batch SGD with a learning-rate schedule.</li></ul>
+  </div>
+  <div class="speaker">Recap last lecture in one sentence: step downhill with step size eta. Today: what if computing "downhill" is too expensive?</div>
+  <div class="slidefoot"><span>AI &amp; Machine Learning</span><span>Lecture 5</span></div>
+</section>
+
+<section class="unit" data-id="l5-why" data-title="Why not use all the data?">
+  <h2><span class="no">5.1</span>Why not use all the data?</h2>
+  <p class="f">The training loss is an average over \(n\) examples, so its gradient is too:</p>
+  <div class="eq f">$$ \class{sym-grad}{\nabla L}(\theta) = \frac{1}{n}\sum_{i=1}^{n} \nabla \class{sym-ell}{\ell_i}(\theta). $$</div>
+  <p class="f">One step costs \(n\) gradient evaluations. With \(n = 10^6\) images, a single step touches every image.</p>
+  <aside class="aside"><b>Scale.</b> ImageNet has about 1.3 million training images. Language models train on trillions of tokens.</aside>
+  <p class="notes-only">Stochastic gradient descent replaces the average by a cheap, noisy estimate. Thousands of cheap noisy steps beat a few expensive exact ones.</p>
+  <div class="speaker">Ask: if you want to know the average height in this room, do you need to measure everyone?</div>
+</section>
+
+<section class="unit" data-id="l5-mb" data-title="The mini-batch gradient">
+  <h2><span class="no">5.2</span>The mini-batch gradient</h2>
+  <div class="box def"><b>Definition 5.1 · Mini-batch SGD</b>
+    <p>At each step draw a random <dfn>mini-batch</dfn> \(\class{sym-B}{B}\) of \(|B|\) examples and update</p>
+    <div class="eq">$$ \class{sym-gB}{g_B} = \frac{1}{|B|}\sum_{i\in B}\nabla\ell_i(\theta_t), \qquad \theta_{t+1} = \theta_t - \class{sym-eta}{\eta}\, g_B . $$</div>
+  </div>
+  <div class="box thm f"><b>Fact 5.2 · Unbiased, with shrinking noise</b>
+    <p>If \(B\) is drawn uniformly, \(g_B\) is an <dfn>unbiased estimator</dfn>: \(\mathbb{E}[g_B] = \nabla L\). Its variance is roughly \(\class{sym-sigma}{\sigma^2}/|B|\), so doubling the batch halves the variance.</p>
+  </div>
+  <p class="notes-only">One <dfn>epoch</dfn> is a full pass over the data, which takes \(n/|B|\) steps. The simulation below counts both.</p>
+  <div class="speaker">Key takeaway: same direction on average, noise shrinks like 1 over batch size.</div>
+</section>
+
+<section class="unit" data-id="l5-lab" data-title="Simulation: batch size">
+  <h2><span class="no">5.3</span>Simulation: batch size and noise</h2>
+  <div data-widget="predict" data-answer="0" data-why="With one example per step the gradient estimate is noisiest, so the path wanders most.">
+    <p class="pq">Which batch size gives the most jagged path?</p>
+    <ul><li>1 example</li><li>8 examples</li><li>40 examples (all)</li></ul>
+  </div>
+  <div class="bench reveal-target" data-widget="sgd" data-title="Simulation 5.3 · Mini-batch SGD vs. full batch"></div>
+  <p class="notes-only">The blue path is full-batch gradient descent with the same η. Turn on decay to see the noisy path settle near the minimum.</p>
+  <div class="speaker">Slide the batch size from 1 to 40. Then set batch size 1 and turn on decay.</div>
+</section>
+
+<section class="unit" data-id="l5-sched" data-title="Learning-rate schedules">
+  <h2><span class="no">5.4</span>Learning-rate schedules</h2>
+  <p class="f">With constant \(\eta\), SGD keeps bouncing around the minimum because the noise never goes away. A <dfn>learning-rate schedule</dfn> shrinks the step over time:</p>
+  <div class="eq f">$$ \eta_t = \frac{\eta_0}{1 + t/\tau} \quad\text{(decay)}, \qquad \eta_t = \eta_0 \cdot \tfrac12\bigl(1+\cos\tfrac{\pi t}{T}\bigr) \quad\text{(cosine)}. $$</div>
+  <div class="box pit f"><b>In practice</b><p>Start with the largest \(\eta\) that does not diverge, use batch sizes of 32 to 512, and decay the learning rate when the loss stops improving.</p></div>
+  <div class="speaker">Mention that warm-up plus cosine decay is the default for most deep-learning training today.</div>
+</section>
+
+<section class="unit" data-id="l5-code" data-title="SGD in Python">
+  <h2><span class="no">5.5</span>SGD in Python</h2>
+  <p class="notes-only">This cell trains with three batch sizes and plots the full-data loss. Change <code>batch_sizes</code> or <code>eta</code> and run it again.</p>
+  <div class="cell" data-cell="l5-sgd"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+from course import x, y
+
+def loss(w, b):
+    return np.mean((w * x + b - y) ** 2)
+
+def sgd(batch, eta=0.05, epochs=10, seed=0):
+    rng = np.random.default_rng(seed)
+    w, b, history = -0.5, 4.0, []
+    n = len(x)
+    for epoch in range(epochs):
+        order = rng.permutation(n)                 # shuffle once per epoch
+        for start in range(0, n, batch):
+            i = order[start:start + batch]          # indices of this mini-batch
+            r = w * x[i] + b - y[i]
+            w -= eta * 2 * np.mean(r * x[i])
+            b -= eta * 2 * np.mean(r)
+            history.append(loss(w, b))
+    return np.array(history), w, b
+
+batch_sizes = [1, 8, 40]
+for B in batch_sizes:
+    h, w, b = sgd(B)
+    steps_per_epoch = int(np.ceil(len(x) / B))
+    plt.semilogy(np.arange(len(h)) / steps_per_epoch, h, label=f"batch {B}")
+    print(f"batch {B:2d}: {len(h):4d} steps, final loss {h[-1]:.4f}")
+
+plt.xlabel("epoch"); plt.ylabel("full-data loss"); plt.legend()
+plt.title("Same number of epochs, different batch sizes")
+plt.show()
+</script></div>
+  <div class="speaker">Point out: batch 1 takes 40× more steps per epoch but each step is 40× cheaper.</div>
+</section>
+
+<section class="unit" data-id="l5-ex" data-title="Exercise: mini-batch gradient">
+  <h2><span class="no">5.6</span>Exercise: the mini-batch gradient</h2>
+  <div class="exercise" data-ex="l5-mbgrad" data-title="Exercise 5.1 · auto-graded">
+    <div class="ex-q"><p>Write <code>batch_grad(w, b, idx)</code> that returns the gradient of the MSE using only the examples whose indices are in <code>idx</code> (a NumPy array). With <code>idx</code> containing every index it must equal the full gradient.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+from course import x, y
+
+def batch_grad(w, b, idx):
+    """Gradient of the MSE on the mini-batch x[idx], y[idx]."""
+    # TODO
+    return 0.0, 0.0
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(w, b, idx):
+    r = w * x[idx] + b - y[idx]
+    return 2 * _np.mean(r * x[idx]), 2 * _np.mean(r)
+_all = _np.arange(len(x))
+_g = batch_grad(1.0, 1.0, _all)
+check("full batch equals the full gradient", _np.allclose(_g, _ref(1.0, 1.0, _all)), "average over all examples, and remember the factor 2")
+_idx = _np.array([3, 7, 11, 19])
+check("a 4-example batch is correct", _np.allclose(batch_grad(0.5, 2.0, _idx), _ref(0.5, 2.0, _idx)), "use x[idx] and y[idx], not all of x and y")
+check("a single example works", _np.allclose(batch_grad(-1.0, 0.0, _np.array([5])), _ref(-1.0, 0.0, _np.array([5]))), "with one index the mean is just that term")
+_rng = _np.random.default_rng(1)
+_avg = _np.mean([batch_grad(1.0, 1.0, _rng.choice(len(x), 5, replace=False)) for _ in range(4000)], axis=0)
+check("unbiased: random batches average to the full gradient", _np.allclose(_avg, _ref(1.0, 1.0, _all), atol=0.15), "a uniform random batch should be correct on average")
+</script>
+    <script type="text/x-python" class="solution">
+def batch_grad(w, b, idx):
+    r = w * x[idx] + b - y[idx]
+    return 2 * np.mean(r * x[idx]), 2 * np.mean(r)
+</script>
+  </div>
+  <div class="speaker">The last test checks unbiasedness numerically: a nice moment to connect code and Fact 5.2.</div>
+</section>
+
+<section class="unit" data-id="l5-check" data-title="Class poll">
+  <h2><span class="no">5.7</span>Check your understanding</h2>
+  <div data-widget="poll" data-poll="l5-var" data-answer="1">
+    <p class="pq">You increase the batch size from 16 to 64. The variance of the gradient estimate becomes about…</p>
+    <ul><li>4× larger</li><li>4× smaller</li><li>2× smaller</li><li>unchanged</li></ul>
+  </div>
+  <div class="speaker">Variance scales like 1/|B|: 4× the batch gives 1/4 the variance (the standard deviation halves).</div>
+</section>
+
+<section class="unit" data-id="l5-sum" data-title="Take-aways">
+  <h2><span class="no">5.8</span>Take-aways</h2>
+  <ul>
+    <li class="f">SGD estimates the gradient from a random mini-batch: cheap, unbiased, noisy.</li>
+    <li class="f">Noise variance falls like \(1/|B|\); bigger batches are smoother but cost more per step.</li>
+    <li class="f">Decay the learning rate so the noise stops bouncing you around the minimum.</li>
+    <li class="f"><b>Next lecture:</b> logistic regression and classification.</li>
+  </ul>
+  <div class="speaker">HW2 asks for a batch-size sweep; due next week.</div>
+</section>

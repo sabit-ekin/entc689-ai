@@ -1,0 +1,217 @@
+<!-- Lecture 4 · Gradient descent. Each <section class="unit"> is one slide and one block of notes. -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "eta": "η (eta): the learning rate. How far each step moves. You choose it.",
+    "theta": "θ (theta): all model parameters, here (w, b).",
+    "grad": "∇L: the gradient. A vector of partial derivatives that points uphill.",
+    "L": "L: the loss. Average squared error of the model on the data.",
+    "beta": "β (beta): momentum. How much of the previous velocity carries over.",
+    "lmax": "λmax: the largest eigenvalue of the Hessian, i.e. the steepest curvature."
+  },
+  "glossary": {
+    "loss function": "A number that measures how badly a model fits the data. Training minimizes it.",
+    "gradient": "The vector of partial derivatives of a function. It points in the direction of steepest increase.",
+    "learning rate": "The step size η in gradient descent. Too small is slow; too large diverges.",
+    "momentum": "A running average of past gradients that smooths and speeds up gradient descent.",
+    "Hessian": "The matrix of second derivatives. Its eigenvalues describe how curved the loss is in each direction.",
+    "residual": "The difference between a prediction and the true value, r = ŷ − y."
+  }
+}
+</script>
+
+<section class="unit title-unit" data-id="l4-title" data-title="Gradient descent">
+  <div class="kick">Lecture 4 · Part II · Optimization</div>
+  <h1>Gradient descent</h1>
+  <p class="dek">How a model learns by repeatedly asking which way is downhill, and why the size of each step decides everything.</p>
+  <div class="goals f"><b>After this lecture you can</b>
+    <ul><li>write the update rule and compute the gradients of a squared-error loss,</li><li>predict when a learning rate converges or diverges,</li><li>explain what momentum adds, and implement it in Python.</li></ul>
+  </div>
+  <div class="speaker">Welcome. Today: how models actually learn. Ask who has walked downhill in fog: that is the whole algorithm.</div>
+  <div class="slidefoot"><span>AI &amp; Machine Learning</span><span>Lecture 4</span></div>
+</section>
+
+<section class="unit" data-id="l4-loss" data-title="Learning = minimizing a loss">
+  <h2><span class="no">4.1</span>Learning = minimizing a loss</h2>
+  <p class="f">We fit a line \(\hat y = w x + b\) to forty noisy points. A choice of parameters \(\class{sym-theta}{\theta} = (w,b)\) is good when its predictions are close to the data, as measured by a <dfn>loss function</dfn>:</p>
+  <div class="eq f">$$ \class{sym-L}{L}(w,b) \;=\; \frac{1}{n}\sum_{i=1}^{n}\bigl(w x_i + b - y_i\bigr)^2 $$</div>
+  <aside class="aside"><b>Why squared?</b> It is smooth, punishes large errors more than small ones, and for a linear model gives a bowl with one minimum.</aside>
+  <p class="f">Training means finding the \((w,b)\) at the bottom of this bowl.</p>
+  <p class="notes-only">For linear regression a closed-form answer exists, but almost no other model allows that. Gradient descent works for all of them, which is why it powers nearly all of modern machine learning.</p>
+  <div class="speaker">Stress: the loss is a function of the parameters, not of x. Students mix these up every year.</div>
+</section>
+
+<section class="unit" data-id="l4-rule" data-title="The update rule">
+  <h2><span class="no">4.2</span>The update rule</h2>
+  <div class="box def"><b>Definition 4.1 · Gradient descent</b>
+    <p>Pick a start \(\theta_0\) and a <dfn>learning rate</dfn> \(\class{sym-eta}{\eta}>0\). Repeat</p>
+    <div class="eq">$$ \theta_{t+1} = \theta_t - \class{sym-eta}{\eta}\,\class{sym-grad}{\nabla_\theta L}(\theta_t). $$</div>
+  </div>
+  <aside class="aside"><b>Tip.</b> Hover any symbol in an equation to see what it means.</aside>
+  <p class="notes-only">The <dfn>gradient</dfn> collects the partial derivatives. With <dfn>residual</dfn> \(r_i = w x_i + b - y_i\):</p>
+  <div class="eq notes-only">$$ \class{sym-grad}{\nabla L} = \begin{bmatrix} \tfrac{2}{n}\sum_i r_i x_i \\[2pt] \tfrac{2}{n}\sum_i r_i \end{bmatrix}. $$</div>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 250" role="img" aria-label="Loss curve with the tangent at the current point and the resulting step">
+      <line class="axis" x1="50" y1="220" x2="620" y2="220"/><line class="axis" x1="50" y1="220" x2="50" y2="14"/>
+      <path class="curve" d="M70,28 Q330,410 600,36"/>
+      <g class="f"><line class="tan" x1="100" y1="40" x2="300" y2="234"/><text x="232" y="246" style="fill:var(--ink-blue)">slope L′(θ) &lt; 0</text></g>
+      <circle cx="170" cy="106" r="7" style="fill:var(--ink-blue)"/>
+      <g class="f"><path class="step" d="M170,106 L258,106"/><path d="M256,98 L270,106 L256,114 z" style="fill:var(--maroon-ink)"/><text x="186" y="94" style="fill:var(--maroon-ink)">−η L′(θ)</text></g>
+      <g class="f"><circle cx="268" cy="168" r="7" style="fill:var(--maroon-ink)"/><line x1="268" y1="114" x2="268" y2="160" stroke-dasharray="3 3" class="axis"/></g>
+      <text class="lbl" x="130" y="96">θ<tspan baseline-shift="sub" font-size="11">t</tspan></text>
+      <text class="lbl" x="280" y="186">θ<tspan baseline-shift="sub" font-size="11">t+1</tspan></text>
+      <text x="602" y="242">θ</text><text x="18" y="26">L</text>
+    </svg>
+    <figcaption><b>Figure 4.1</b> In one dimension the gradient is the slope: negative slope steps right, positive slope steps left, steep slope steps far.</figcaption>
+  </figure>
+  <div class="speaker">Reveal the tangent, then the step, then the new point. Ask which way the step goes for a point on the right side.</div>
+</section>
+
+<section class="unit" data-id="l4-story" data-title="One step at a time">
+  <h2><span class="no">4.3</span>One step at a time</h2>
+  <p class="notes-only">The map shows \(L(w,b)\) from above, as level bands around the minimum (✕). Scroll through the five steps.</p>
+  <div class="story" data-widget="gdstory">
+    <div class="steps">
+      <div class="step f" data-k="start"><div class="card2"><span class="n">1 / 5</span><h3>Start at a guess</h3><p>We begin far from the minimum, at \(w=-0.5,\ b=4\). The arrow is \(-\nabla L\).</p></div></div>
+      <div class="step f" data-k="good"><div class="card2"><span class="n">2 / 5</span><h3>Walk downhill</h3><p>With \(\eta=0.1\) the path drops into the valley, then crawls along its floor.</p></div></div>
+      <div class="step f" data-k="small"><div class="card2"><span class="n">3 / 5</span><h3>Too small a step</h3><p>With \(\eta=0.02\) every step is safe but tiny. After 100 steps we are still far away.</p></div></div>
+      <div class="step f" data-k="big"><div class="card2"><span class="n">4 / 5</span><h3>Too large a step</h3><p>With \(\eta=0.16\) we overshoot across the narrow direction and bounce further out each time.</p></div></div>
+      <div class="step f" data-k="mom"><div class="card2"><span class="n">5 / 5</span><h3>Add momentum</h3><p>A running velocity \(v_{t+1}=\class{sym-beta}{\beta} v_t+\nabla L\) damps the zig-zag. With \(\beta=0.8\) we arrive much sooner.</p></div></div>
+    </div>
+  </div>
+  <div class="speaker">Press → to move through the five scenes. Pause on scene 4 and ask why it diverges along one direction only.</div>
+</section>
+
+<section class="unit" data-id="l4-eta" data-title="Choosing η">
+  <h2><span class="no">4.4</span>Choosing the learning rate</h2>
+  <div data-widget="predict" data-answer="2" data-why="Only η = 0.16 is above the limit 2/λmax ≈ 0.156.">
+    <p class="pq">Three runs start at the same point. Which learning rate will <b>diverge</b>?</p>
+    <ul><li>η = 0.02</li><li>η = 0.10</li><li>η = 0.16</li></ul>
+  </div>
+  <div class="reveal-target" data-widget="gdmult"></div>
+  <div class="box thm f"><b>Theorem 4.2 · Convergence on a quadratic</b>
+    <p>If \(L(\theta)=\tfrac12\theta^\top H\theta + c^\top\theta\) with \(H \succ 0\), gradient descent converges from every start if and only if \(0<\eta<2/\class{sym-lmax}{\lambda_{\max}}(H)\). Here \(2/\lambda_{\max}\approx 0.156\).</p>
+    <details class="proof notes-only"><summary>Show proof sketch</summary><p>The error \(e_t=\theta_t-\theta^\star\) obeys \(e_{t+1}=(I-\eta H)e_t\). In the eigenbasis of the <dfn>Hessian</dfn> \(H\) each component is multiplied by \(1-\eta\lambda_i\), so we need \(|1-\eta\lambda_i|<1\) for every \(i\). The largest eigenvalue binds. ∎</p></details>
+  </div>
+  <div class="box pit notes-only"><b>Common pitfall</b><p>A loss that falls and then explodes usually means \(\eta\) is just above the limit. Halve it before changing anything else.</p></div>
+  <div class="speaker">Ask the class to predict before clicking. The three panels then animate together.</div>
+</section>
+
+<section class="unit" data-id="l4-lab" data-title="Workbench">
+  <h2><span class="no">4.5</span>Workbench</h2>
+  <p class="notes-only">Click the map to choose a start. Every control updates the path, the equation, the numbers and the fitted line together. This uses <dfn>momentum</dfn>.</p>
+  <div class="bench" data-widget="gdbench" data-title="Simulation 4.3 · Momentum gradient descent"></div>
+  <div class="speaker">Live demo: raise η past 0.156 with β = 0, then bring momentum back. Click the map to restart from a corner.</div>
+</section>
+
+<section class="unit" data-id="l4-code" data-title="Run it in Python">
+  <h2><span class="no">4.6</span>Run it in Python</h2>
+  <p class="notes-only">Real Python with NumPy, running in your browser. Edit anything and press <b>Run</b>. If the code leaves lists named <code>ws</code> and <code>bs</code>, the path is drawn on the map.</p>
+  <div class="cell" data-cell="l4-gd" data-plot="gd"><script type="text/x-python">
+import numpy as np
+from course import x, y    # the 40 data points shown on this page
+
+def loss(w, b):
+    return np.mean((w * x + b - y) ** 2)
+
+def grad(w, b):
+    r = w * x + b - y                    # residuals
+    return 2 * np.mean(r * x), 2 * np.mean(r)
+
+w, b = -0.5, 4.0           # starting point
+eta, beta = 0.05, 0.8      # learning rate, momentum
+vw = vb = 0.0
+ws, bs = [w], [b]          # the page draws this path
+
+for t in range(80):
+    gw, gb = grad(w, b)
+    vw = beta * vw + gw
+    vb = beta * vb + gb
+    w, b = w - eta * vw, b - eta * vb
+    ws.append(w); bs.append(b)
+    if t % 10 == 0:
+        print(f"step {t:3d}   w = {w:6.3f}   b = {b:6.3f}   loss = {loss(w, b):.4f}")
+
+print(f"final: w = {w:.3f}, b = {b:.3f}, loss = {loss(w, b):.4f}")
+</script></div>
+  <p class="notes-only">matplotlib works too. This cell compares learning rates on one plot:</p>
+  <div class="cell notes-only" data-cell="l4-plot"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+from course import x, y
+
+def run(eta, steps=60):
+    w, b, out = -0.5, 4.0, []
+    for _ in range(steps):
+        r = w * x + b - y
+        w, b = w - eta * 2 * np.mean(r * x), b - eta * 2 * np.mean(r)
+        out.append(np.mean((w * x + b - y) ** 2))
+    return out
+
+for eta in [0.02, 0.05, 0.1, 0.15]:
+    plt.semilogy(run(eta), label=f"η = {eta}")
+plt.xlabel("iteration"); plt.ylabel("loss"); plt.legend(); plt.title("Loss for four learning rates")
+plt.show()
+</script></div>
+  <details class="local notes-only"><summary>Running this on your own computer? Save this as course.py next to your script.</summary><pre class="course-py"></pre></details>
+  <div class="speaker">Change the learning rate in the code to 0.2 and run it; then press Reset to default.</div>
+</section>
+
+<section class="unit" data-id="l4-ex" data-title="Exercise: the gradient">
+  <h2><span class="no">4.7</span>Exercise: write the gradient</h2>
+  <div class="exercise" data-ex="l4-grad" data-title="Exercise 4.1 · auto-graded">
+    <div class="ex-q"><p>Complete <code>grad(w, b)</code> so it returns the two partial derivatives of the MSE loss \(L(w,b)=\frac1n\sum_i (w x_i + b - y_i)^2\). Press <b>Check my code</b>: hidden tests compare your answer with the true gradient at several points.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+from course import x, y
+
+def grad(w, b):
+    """Return (dL/dw, dL/db) for the mean squared error."""
+    r = w * x + b - y        # residuals
+    # TODO: replace the zeros with the two partial derivatives
+    dw = 0.0
+    db = 0.0
+    return dw, db
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _true(w, b):
+    r = w * x + b - y
+    return 2 * _np.mean(r * x), 2 * _np.mean(r)
+_pts = [(0.0, 0.0), (1.5, 0.8), (-0.5, 4.0), (3.0, -2.0)]
+_out = [grad(w, b) for (w, b) in _pts]
+check("grad returns two numbers", all(len(g) == 2 for g in _out), "return a tuple (dw, db)")
+check("dL/db is correct", all(abs(g[1] - _true(*p)[1]) < 1e-6 for g, p in zip(_out, _pts)), "the derivative of r² is 2r; average over the data")
+check("dL/dw is correct", all(abs(g[0] - _true(*p)[0]) < 1e-6 for g, p in zip(_out, _pts)), "by the chain rule each term gets an extra factor x_i")
+check("gradient is zero at the minimum", abs(grad(1.65018, 0.54293)[0]) < 1e-3, "at the best (w, b) both derivatives vanish")
+</script>
+    <script type="text/x-python" class="solution">
+def grad(w, b):
+    r = w * x + b - y
+    dw = 2 * np.mean(r * x)
+    db = 2 * np.mean(r)
+    return dw, db
+</script>
+  </div>
+  <div class="speaker">Give students five minutes. The hints tell them which derivative is wrong.</div>
+</section>
+
+<section class="unit" data-id="l4-check" data-title="Class poll">
+  <h2><span class="no">4.8</span>Check your understanding</h2>
+  <div data-widget="poll" data-poll="l4-diverge" data-answer="3">
+    <p class="pq">For our loss \(\lambda_{\max}\approx 12.8\). Which learning rate <b>diverges</b>?</p>
+    <ul><li>η = 0.01</li><li>η = 0.05</li><li>η = 0.15</li><li>η = 0.20</li></ul>
+  </div>
+  <div class="speaker">Give 30 seconds, then reveal. D: 0.20 × 12.8 = 2.56 &gt; 2. C is just under (1.92).</div>
+</section>
+
+<section class="unit" data-id="l4-sum" data-title="Take-aways">
+  <h2><span class="no">4.9</span>Take-aways</h2>
+  <ul>
+    <li class="f">Gradient descent: \(\theta \leftarrow \theta - \eta\nabla L\). It works for any differentiable loss.</li>
+    <li class="f">\(\eta\) too small is slow; too large diverges. The steepest direction sets the limit \(2/\lambda_{\max}\).</li>
+    <li class="f">Momentum smooths zig-zags and speeds travel along long, narrow valleys.</li>
+    <li class="f"><b>Next lecture:</b> stochastic gradient descent on mini-batches.</li>
+  </ul>
+  <div class="speaker">Preview HW2: implement momentum and compare iteration counts.</div>
+</section>

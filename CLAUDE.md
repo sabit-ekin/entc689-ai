@@ -1,0 +1,58 @@
+# ENTC 689 · AI & Machine Learning — interactive course notes
+
+Static course website: course hub, lectures that work as both **notes** and **slides** from one source, simulations, runnable/auto-graded **Python** (Pyodide), pen annotations, class polls, presenter view, student questions & comments, print/save.
+
+## Fixed decisions (do not change without asking)
+- **Python only.** No MATLAB anywhere (removed by request).
+- **TAMU look:** Aggie maroon `#500000` (`--maroon`), Oswald headings, Open Sans UI, Source Serif 4 reading text, JetBrains Mono code. Light and dark themes; every color is a CSS token in `site/index.html`.
+- No institutional logos; the mark is a ∇ in a square.
+- Hosting is deferred: do not push to GitHub / GitHub Pages unless the instructor asks.
+
+## Layout
+```
+site/                     the website (deploy this folder as-is)
+  index.html              shell: CSS tokens + all views (home, lecture, lab, glossary, feedback, guide, presenter, vote)
+  js/app.js               LECTURES list, router, notes/slides engine, class tools, search, print/save, pen dock
+  js/widgets-gd.js        gdstory, gdmult, gdbench, sgd, predict, poll widgets
+  js/sims.js              logreg, overfit, kmeans, nnplay, pca widgets
+  js/code.js              Python editor, runner (Pyodide + numpy + matplotlib), auto-graded exercises
+  js/ink.js               pen / highlighter / eraser layers per section
+  js/feedback.js          student questions & comments (shared db on claude.ai, localStorage elsewhere)
+  js/gd-lib.js            shared math/drawing helpers + the 40-point dataset (`course` module data)
+  lectures/lN.html        one fragment per lecture; lectures/_template.html is the starting point
+  pyodide/                self-hosted Python runtime + wheels (numpy, matplotlib and deps)
+design-concepts/          the four early design options (reference only)
+```
+
+## Adding a lecture
+1. Copy `site/lectures/_template.html` → `site/lectures/lN.html`.
+2. Add one entry to `LECTURES` at the top of `site/js/app.js` (`file`, `desc`; move `current: true` to the week's lecture).
+3. Each `<section class="unit" data-id="lN-..." data-title="...">` = one notes block and one slide. Unit ids must be unique across the site (prefix with `lN-`).
+4. Markup vocabulary (full table in the Authoring guide view, `#guide`):
+   - `.f` revealed step-by-step in slides · `.notes-only` · `.aside` margin note · `.speaker` speaker notes
+   - math `\( \)` / `$$ $$`; symbol hover `\class{sym-KEY}{...}` + `"symbols"` in the `lecture-meta` JSON; `<dfn>` + `"glossary"` entry
+   - boxes `.box.def|thm|pit`
+   - `<div class="cell" data-cell="id"><script type="text/x-python">…</script></div>` (add `data-plot="gd"` to draw `ws`/`bs` paths)
+   - `<div class="exercise" data-ex="id">` with `script.starter`, `script.tests` (use `check(name, cond, hint)`), `script.solution`; add new exercise ids to `exIds` in `renderHome()` in app.js
+   - widgets: `<div class="bench" data-widget="gdbench|sgd|logreg|overfit|kmeans|nnplay|pca">`, `data-widget="predict"` (+ a following `.reveal-target`), `data-widget="poll"`
+5. Keep each unit small enough to fit a 16:9 slide; long explanations go in `.notes-only`.
+
+## Checks before calling something done
+- `node --check site/js/*.js`
+- Preview: start the `course-site` config in `.claude/launch.json` (plain static server on port 8765) and open `/index.html#lecture-N` and `#lecture-N-slides`.
+- In each new lecture: math renders; every widget draws; each exercise **fails on the starter and passes on the solution**; Python cells run; slides fit (no clipped bottoms) at 1280×800; no horizontal scroll at 375px; dark mode readable.
+- No duplicate element ids (a past bug: a duplicate `id` silently broke a slider).
+
+## Publishing to claude.ai (Artifact)
+- Course site: `https://claude.ai/artifact/Vxng77AN8gZYLnDvEXkGSY` — publish `site/index.html` with `root` = `site`, `files` = every `js/*.js` and `lectures/*.html`, and `url` = that link. **Do not include `pyodide/`**: the host rejects `.zip`/`.whl`, so Python cannot run there (the cell says so). Do not rename or re-encode those files to get around it.
+- Capabilities (keep on republish by omitting `capabilities`, or restate exactly):
+  `db` rules `feedback` read view / write admin, `feedback/{self}` write interact, `answers` read view / write admin; `user` scopes `["profile"]`; `downloads: true`.
+- Students need **Contributor** access to post questions. Printing is blocked on the Claude host.
+- Design gallery: `https://claude.ai/artifact/6JGtusPW9XVgKQDPP1gSnd` (source now `design-concepts/index.html`; pass the `url` when republishing).
+
+## Known gotchas
+- Standalone HTML needs `[hidden]{display:none!important}` or elements with `display:grid/flex` ignore `hidden`.
+- Canvases inside grid cells need `width:100%` or they stay at 300px.
+- matplotlib in Pyodide needs `six` loaded explicitly (done in `code.js`); every wheel listed in `pyodide-lock.json` for matplotlib must exist in `site/pyodide/`.
+- MathJax `\class{}` needs the `[tex]/html` extension (configured in `index.html`).
+- Lecture fragments are fetched and inserted with `innerHTML`; their `<script>` blocks never execute (they hold Python/JSON data).
