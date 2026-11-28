@@ -1,6 +1,8 @@
 /* Chapter 1 animations and figures (second file).
    c1gpu      CPU vs GPU: the same pile of tasks on a few fast cores or many simple ones
    c1agent    an agent loop, step by step: goal, model, tool calls, results, answer
+   c1booms    AI's booms and winters, 1950 to today, drawn as it goes (an illustration, not data)
+   c1imagenet ImageNet challenge winners' top-5 error by year, with the human estimate
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), destroy?() }
    Animations play once when they first scroll into view (or when their slide opens), have a Replay
    button, and jump straight to the end state when the reader prefers reduced motion.
@@ -233,5 +235,116 @@ html.slides .c1-trace { max-height: 9.5em; }`;
     show(STEPS.length - 1);
     seen = whenSeen(el, () => { if (!reduced()) { show(-1); play(); } });
     return { redraw() {}, onSlide() {}, destroy() { stop(); cancelAnimationFrame(anim); seen && seen.disconnect(); } };
+  };
+  /* ====================================================================
+     shared: a replayable SVG animation driver
+     ==================================================================== */
+  function animator(el, dur, frame) {
+    let raf = 0, t0 = 0, seen = null;
+    const stop = () => { cancelAnimationFrame(raf); raf = 0; };
+    const end = () => { stop(); frame(1); };
+    function play() {
+      stop();
+      if (reduced()) { frame(1); return; }
+      t0 = 0;
+      const f = ts => {
+        if (!el.offsetParent) { end(); return; }
+        if (!t0) t0 = ts;
+        const u = Math.min(1, (ts - t0) / dur);
+        frame(u);
+        if (u < 1) raf = requestAnimationFrame(f); else raf = 0;
+      };
+      raf = requestAnimationFrame(f);
+    }
+    frame(1);
+    seen = whenSeen(el, () => { if (!reduced()) play(); });
+    return { play, end, destroy() { stop(); seen && seen.disconnect(); } };
+  }
+
+  /* ====================================================================
+     c1booms: booms and winters
+     ==================================================================== */
+  const BOOM_CURVE = [[1950, .08], [1956, .32], [1962, .5], [1968, .58], [1972, .5], [1974, .3], [1977, .18], [1980, .3], [1984, .62], [1987, .62], [1989, .35], [1993, .22],
+    [1997, .32], [2003, .34], [2009, .42], [2012, .55], [2016, .72], [2020, .78], [2022, .93], [2025, 1]];
+  const BOOM_EVENTS = [[1956, 'Dartmouth', -8, -16, 'end'], [1958, 'Perceptron', 4, 24, 'start'], [1969, 'Perceptrons book', 0, -16, 'middle'], [1986, 'Backpropagation', 0, 26, 'middle'], [1997, 'Deep Blue', 0, -16, 'middle'],
+    [2012, 'AlexNet', 8, 22, 'start'], [2017, 'Transformer', -10, -14, 'end'], [2022, 'ChatGPT', 16, 36, 'end']];
+  const BOOM_ERAS = [[1956, 1974, 'Symbolic AI', 'p-purple'], [1980, 1987, 'Expert systems', 'p-orange'], [1993, 2012, 'Machine learning', 'p-teal'], [2012, 2022, 'Deep learning', 'p-green'], [2022, 2025.6, 'Gen AI', 'p-rose']];
+  W.c1booms = function (el) {
+    const X = y => 50 + (y - 1950) / 76 * 690, Y = v => 222 - v * 170;
+    const pts = BOOM_CURVE.map(([y, v]) => [X(y), Y(v)]);
+    let d = `M${pts[0][0].toFixed(1)},${pts[0][1].toFixed(1)}`;
+    for (let i = 1; i < pts.length; i++) {           // smooth curve through the points (Catmull-Rom to Bezier)
+      const p0 = pts[i - 2] || pts[i - 1], p1 = pts[i - 1], p2 = pts[i], p3 = pts[i + 1] || p2;
+      const c1 = [p1[0] + (p2[0] - p0[0]) / 6, p1[1] + (p2[1] - p0[1]) / 6], c2 = [p2[0] - (p3[0] - p1[0]) / 6, p2[1] - (p3[1] - p1[1]) / 6];
+      d += ` C${c1[0].toFixed(1)},${c1[1].toFixed(1)} ${c2[0].toFixed(1)},${c2[1].toFixed(1)} ${p2[0].toFixed(1)},${p2[1].toFixed(1)}`;
+    }
+    const winters = [[1974, 1980, 'First AI winter'], [1987, 1993, 'Second AI winter']].map(([a, b, t]) =>
+      `<g class="p-blue"><rect x="${X(a)}" y="40" width="${X(b) - X(a)}" height="182" rx="4" style="fill:var(--ps);opacity:.9"/><text class="pt sm" x="${(X(a) + X(b)) / 2}" y="54" text-anchor="middle" style="font-weight:700">${t.split(' ')[0]}</text><text class="pt sm" x="${(X(a) + X(b)) / 2}" y="67" text-anchor="middle" style="font-weight:700">winter</text></g>`).join('');
+    const eras = BOOM_ERAS.map(([a, b, t, c]) => `<g class="${c}"><rect class="pd" x="${X(a) + 1}" y="246" width="${X(Math.min(b, 2026)) - X(a) - 2}" height="8" rx="3"/><text class="pt sm" x="${(X(a) + X(Math.min(b, 2026))) / 2}" y="268" text-anchor="middle" style="font-weight:700">${t}</text></g>`).join('');
+    const evs = BOOM_EVENTS.map(([y, t, dx, dy, anc]) => {
+      const v = (() => { for (let k = 1; k < BOOM_CURVE.length; k++) if (BOOM_CURVE[k][0] >= y) { const [y0, v0] = BOOM_CURVE[k - 1], [y1, v1] = BOOM_CURVE[k]; return v0 + (v1 - v0) * (y - y0) / (y1 - y0); } return 1; })();
+      return `<g class="ev" data-x="${X(y)}" style="opacity:0"><circle cx="${X(y)}" cy="${Y(v)}" r="5" style="fill:var(--surface);stroke:var(--ink);stroke-width:2"/><text x="${X(y) + dx}" y="${Y(v) + dy}" text-anchor="${anc}" class="ink sm" style="font-weight:700">${y} ${t}</text></g>`;
+    }).join('');
+    const ticks = [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020].map(y => `<line x1="${X(y)}" y1="222" x2="${X(y)}" y2="227" style="stroke:var(--ink-2)"/><text x="${X(y)}" y="238" text-anchor="middle" class="sm">${y}</text>`).join('');
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'Booms and winters')}</b><span class="mini">an illustration of the pattern, not measured data</span></div>
+      <div class="c1b-wrap">
+        <svg class="fig big" viewBox="0 0 760 274" role="img" aria-label="A curve of enthusiasm and funding for AI from 1950 to today: rising in the 1960s, falling in the first winter (1974 to 1980), rising with expert systems, falling in the second winter (1987 to 1993), then climbing through machine learning, deep learning from 2012 and generative AI from 2022.">
+          ${winters}
+          <line x1="50" y1="222" x2="742" y2="222" style="stroke:var(--ink-2);stroke-width:1.4"/>${ticks}
+          <text x="16" y="130" text-anchor="middle" class="sm" transform="rotate(-90 16 130)">enthusiasm and funding</text>
+          <path class="bcurve" d="${d}" style="fill:none;stroke:var(--maroon-ink);stroke-width:3.4;stroke-linecap:round"/>
+          ${evs}${eras}
+        </svg>
+        <div class="btns"><button class="btn" data-a="replay">Replay</button><span class="mini" style="align-self:center">Two winters followed promises that outran results.</span></div>
+      </div>`;
+    const path = el.querySelector('.bcurve'), L = path.getTotalLength(), ev = [...el.querySelectorAll('.ev')];
+    path.style.strokeDasharray = L;
+    const A = animator(el, 5200, u => {
+      path.style.strokeDashoffset = L * (1 - u);
+      const xNow = 50 + u * 690;
+      ev.forEach(g => { g.style.opacity = +g.dataset.x <= xNow + 1 ? 1 : 0; });
+    });
+    el.querySelector('[data-a=replay]').onclick = A.play;
+    return { redraw() {}, onSlide() {}, destroy: A.destroy };
+  };
+
+  /* ====================================================================
+     c1imagenet: winners' top-5 error by year
+     ==================================================================== */
+  // Russakovsky et al. 2015 (IJCV), Table 6: 2010-2014 winners; He et al. 2016 (ResNet): 3.57%; Hu et al. 2018 (SENet): 2.251%.
+  // Human: one trained annotator, 5.1% (Russakovsky et al. 2015, Section 6.4).
+  const IMAGENET = [[2010, 28.2, 'NEC', 'p-slate'], [2011, 25.8, 'XRCE', 'p-slate'], [2012, 16.4, 'AlexNet', 'p-orange'], [2013, 11.7, 'Clarifai', 'p-teal'],
+    [2014, 6.7, 'GoogLeNet', 'p-teal'], [2015, 3.57, 'ResNet', 'p-teal'], [2017, 2.25, 'SENet', 'p-teal']];
+  W.c1imagenet = function (el) {
+    const n = IMAGENET.length, bw = 64, gap = 30, x0 = 70, Y = v => 220 - v / 30 * 180;
+    const bars = IMAGENET.map(([yr, v, who, c], i) => {
+      const x = x0 + i * (bw + gap);
+      return `<g class="${c} bar" data-v="${v}" data-x="${x}"><rect class="pd" x="${x}" y="${Y(v)}" width="${bw}" height="${220 - Y(v)}" rx="4"/><text class="pt h vl" x="${x + bw / 2}" y="${Y(v) - 7}" text-anchor="middle">${v}%</text><text class="ink sm" x="${x + bw / 2}" y="238" text-anchor="middle" style="font-weight:700">${yr}</text><text class="sm" x="${x + bw / 2}" y="253" text-anchor="middle">${who}</text></g>`;
+    }).join('');
+    const xr = x0 + n * (bw + gap) - gap + 6;
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'ImageNet error by year')}</b><span class="mini">winning entry each year · top-5 error, lower is better</span></div>
+      <div class="c1b-wrap">
+        <svg class="fig big" viewBox="0 0 760 262" role="img" aria-label="Winning top-5 error in the ImageNet challenge: 28.2 percent in 2010, 25.8 in 2011, 16.4 in 2012 with AlexNet, 11.7 in 2013, 6.7 in 2014, 3.57 in 2015 and 2.25 in 2017. A dashed line marks the human estimate of 5.1 percent.">
+          ${[0, 10, 20, 30].map(v => `<line x1="${x0 - 8}" y1="${Y(v)}" x2="${xr}" y2="${Y(v)}" style="stroke:var(--line)"/><text x="${x0 - 14}" y="${Y(v) + 4}" text-anchor="end" class="sm">${v}%</text>`).join('')}
+          ${bars}
+          <g class="p-rose hum" style="opacity:0"><line class="ps" x1="${x0 - 8}" y1="${Y(5.1)}" x2="${xr}" y2="${Y(5.1)}" style="stroke-dasharray:7 5"/><line class="ps" x1="${xr - 200}" y1="34" x2="${xr - 170}" y2="34" style="stroke-dasharray:7 5"/><text class="pt h" x="${xr - 164}" y="39">human estimate, 5.1%</text></g>
+          <g class="p-orange note" style="opacity:0"><text class="pt sm" x="${x0 + 2 * (bw + gap) + bw / 2}" y="${Y(16.4) - 30}" text-anchor="middle" style="font-weight:700">deep network on GPUs</text></g>
+        </svg>
+        <div class="btns"><button class="btn" data-a="replay">Replay</button><span class="mini" style="align-self:center">Before 2012, hand-designed features. From 2012, learned ones.</span></div>
+      </div>`;
+    const bars$ = [...el.querySelectorAll('.bar')], hum = el.querySelector('.hum'), note = el.querySelector('.note');
+    const A = animator(el, 4200, u => {
+      bars$.forEach((g, i) => {
+        const v = +g.dataset.v, k = Math.max(0, Math.min(1, u * (n + 1.5) - i)), vv = v * (1 - Math.pow(1 - k, 3));
+        const r = g.querySelector('rect'), t = g.querySelector('.vl');
+        r.setAttribute('y', Y(vv)); r.setAttribute('height', 220 - Y(vv)); t.setAttribute('y', Y(vv) - 7); t.style.opacity = k >= 1 ? 1 : 0;
+      });
+      note.style.opacity = u > 3.2 / (n + 1.5) ? 1 : 0;
+      hum.style.opacity = u >= 1 ? 1 : 0;
+    });
+    el.querySelector('[data-a=replay]').onclick = A.play;
+    return { redraw() {}, onSlide() {}, destroy: A.destroy };
   };
 })();
