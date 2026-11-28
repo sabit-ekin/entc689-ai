@@ -1,0 +1,266 @@
+<!-- Section 1.5 · Prompt engineering (Chapter 1, Foundations) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {},
+  "glossary": {
+    "prompt": "Everything a language model receives as input: instructions, background, examples, pasted material and the question.",
+    "prompt engineering": "Writing, testing and revising prompts so that a model produces useful, checkable output.",
+    "system prompt": "Instructions set by the developer of an application that are placed ahead of the user's messages and shape the model's behavior for the whole conversation.",
+    "zero-shot prompting": "Asking a model to do a task from an instruction alone, with no worked examples in the prompt.",
+    "few-shot prompting": "Including a few worked examples of the task in the prompt, so the model can infer the pattern.",
+    "chain-of-thought prompting": "Asking a model to write out its reasoning step by step before giving the final answer.",
+    "delimiter": "A marker, such as a line of dashes or a pair of tags, that separates instructions from the material they apply to."
+  },
+  "references": [
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 12 (large language models)." },
+    { "text": "D. Foster, Generative Deep Learning, 2nd ed., O'Reilly, 2023. Chapter 9." },
+    { "text": "T. Brown et al., Language models are few-shot learners, Advances in Neural Information Processing Systems 33, 2020.", "url": "https://arxiv.org/abs/2005.14165" },
+    { "text": "J. Wei et al., Chain-of-thought prompting elicits reasoning in large language models, Advances in Neural Information Processing Systems 35, 2022.", "url": "https://arxiv.org/abs/2201.11903" },
+    { "text": "T. Kojima et al., Large language models are zero-shot reasoners, Advances in Neural Information Processing Systems 35, 2022.", "url": "https://arxiv.org/abs/2205.11916" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c01-s05-head" data-title="Prompt engineering">
+  <h2>Prompt engineering</h2>
+  <p>A language model knows only what is in its input, so the quality of what you get back depends on what you put in. Prompt engineering is the practical skill of writing that input well, then testing and revising it.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul><li>name the six ingredients of a good prompt and rewrite a vague prompt into a specific one,</li><li>choose between zero-shot and few-shot prompting,</li><li>use step-by-step reasoning, iteration and verification to get reliable results,</li><li>recognize common ways prompts fail.</li></ul>
+  </div>
+  <div class="speaker">Start with a live demonstration if you can: type "Write about sensors." into an assistant, then a specific version, and compare. The rest of the section explains the difference.</div>
+</section>
+
+<section class="unit" data-id="c01-s05-what" data-title="The prompt is all the model has">
+  <h3 class="sub">The prompt is all the model has</h3>
+  <p class="f">A <dfn>prompt</dfn> is everything the model receives: instructions, background, examples, pasted material and your question.</p>
+  <p class="f">The model cannot see your screen, your files, your course or your intentions. If it is not in the prompt, it does not exist.</p>
+  <p class="f">Write for a capable new colleague who knows nothing about your situation.</p>
+  <p class="f"><dfn>Prompt engineering</dfn> is writing, testing and revising: the same cycle as debugging code.</p>
+  <aside class="aside"><b>Two layers.</b> Applications usually add a hidden <dfn>system prompt</dfn> written by the developer ahead of your message. It sets the assistant's general behavior. You control the rest.</aside>
+  <p class="notes-only">Section 1.3 showed what a model does with its input: it produces the continuation it finds most probable. A short, vague prompt is compatible with thousands of different continuations, and the model picks a generic one. Each detail you add rules out continuations you do not want. That is the whole mechanism. There are no magic words.</p>
+  <p class="notes-only">The colleague test is the most useful single habit. Imagine handing your prompt to a smart person who has just joined the team and cannot ask you questions. Would they know who the result is for? What "good" looks like? What they must not do? If they would have to guess, so will the model, and a model does not tell you that it is guessing.</p>
+  <p class="notes-only">Specific tricks come and go as models change. Clear writing does not go out of date, so that is what this section concentrates on.</p>
+  <div class="speaker">Ask the class what a new intern would need to be told to do this week's homework. Their list is the list on the next slide.</div>
+</section>
+
+<section class="unit" data-id="c01-s05-anatomy" data-title="Anatomy of a good prompt">
+  <h3 class="sub">Anatomy of a good prompt</h3>
+  <table class="c1-table">
+    <thead><tr><th>Ingredient</th><th>What it tells the model</th></tr></thead>
+    <tbody>
+      <tr class="f"><td><b>Role</b></td><td>Whose expertise and voice to use</td></tr>
+      <tr class="f"><td><b>Context</b></td><td>Who you are, what you have, why you need it</td></tr>
+      <tr class="f"><td><b>Task</b></td><td>The one specific thing to do</td></tr>
+      <tr class="f"><td><b>Constraints</b></td><td>Limits: length, sources, what not to do</td></tr>
+      <tr class="f"><td><b>Output format</b></td><td>The shape of the answer: bullets, table, code block</td></tr>
+      <tr class="f"><td><b>Examples</b></td><td>One or two samples of what you want</td></tr>
+    </tbody>
+  </table>
+  <p class="notes-only">Not every prompt needs all six. A quick factual question needs only the task. But when an answer disappoints, the cause is nearly always that one of these was left for the model to guess. The task is the only ingredient that is never optional, and it should be a single clear action: "write", "compare", "find the error in", "convert". The role sets vocabulary and level. Context is usually the ingredient that improves an answer most, because it is the information the model could not possibly have. Constraints prevent the common annoyances: answers that are too long, that use tools you do not have, or that invent facts. A stated format saves you from reformatting. An example settles questions you did not think to answer in words.</p>
+  <div class="box pit notes-only"><b>Order and separation</b><p>Put the instructions first and the material they apply to after them, and mark the boundary with a <dfn>delimiter</dfn> such as a line of dashes. This helps the model, and it helps you: you can see at a glance what is instruction and what is data. It does not make pasted material safe. Recall prompt injection from Section 1.4.</p></div>
+  <div class="speaker">Reveal one row at a time and ask what goes wrong without it. Role: wrong level. Context: generic answer. Task: it guesses. Constraints: too long, invented facts. Format: an essay when you wanted a table. Examples: edge cases left open.</div>
+</section>
+
+<section class="unit" data-id="c01-s05-builder" data-title="Simulation: build a prompt">
+  <h3 class="sub">Simulation: build a prompt</h3>
+  <p class="notes-only">Tick ingredients to add them to the prompt for a fixed scenario. Each unticked ingredient shows what tends to go wrong without it. The page only assembles text. It does not send anything anywhere and does not run a model. Use <b>Copy prompt</b> to try the result in an assistant of your choice.</p>
+  <div class="bench" data-widget="c1prompt" data-title="Simulation · Prompt builder"></div>
+  <div class="speaker">Start with everything off and read the prompt aloud: "Fix my sensor data." Ask the class which ingredient to add first, and why. Add them in the order the class proposes. If you have an assistant open in another window, paste the vague and the complete versions and compare the answers.</div>
+</section>
+
+<section class="unit" data-id="c01-s05-beforeafter" data-title="Before and after">
+  <h3 class="sub">Before and after</h3>
+  <div class="c1-two">
+    <div><div class="mini">Before</div><div class="c1-prompt bad">Summarize this article.</div></div>
+    <div class="f"><div class="mini">After</div><div class="c1-prompt good">I am preparing a five-minute briefing for plant technicians with no machine learning background.
+
+Summarize the article between the dashed lines.
+- Three bullet points, each under 20 words.
+- Then one sentence on what it means for people who maintain equipment.
+- Use only what the article says. If it does not say, write "not stated".
+-----
+[article text]
+-----</div></div>
+  </div>
+  <p class="notes-only">The first version leaves everything open: how long, for whom, in what form, and whether the model may add what it "knows". The second names the audience (context), states one task, sets limits, fixes the format, and tells the model what to do when the article is silent. That last line matters. It gives the model a permitted alternative to making something up.</p>
+  <p class="notes-only"><b>A debugging request.</b> The weak version gives the model nothing to work with. The strong version says what should happen, what happens instead, and what kind of help is wanted.</p>
+  <div class="c1-two notes-only">
+    <div><div class="mini">Before</div><div class="c1-prompt bad">My code doesn't work. Fix it.</div></div>
+    <div><div class="mini">After</div><div class="c1-prompt good">This Python function should return the moving average of a list with window size k. For the input ([1, 2, 3, 4], k=2) I expect [1.5, 2.5, 3.5] but I get [1.5, 2.5].
+
+First explain the cause in one or two sentences. Then show the smallest change that fixes it. Do not rewrite the rest.
+
+[code]</div></div>
+  </div>
+  <p class="notes-only"><b>A study request.</b> Here the improvement is mostly context about you, plus a format that makes you do some of the work.</p>
+  <div class="c1-two notes-only">
+    <div><div class="mini">Before</div><div class="c1-prompt bad">Explain gradient descent.</div></div>
+    <div><div class="mini">After</div><div class="c1-prompt good">I am a first-year graduate student in engineering technology. I know derivatives but have not taken an optimization course.
+
+Explain gradient descent in under 150 words, using the picture of walking downhill in fog. Then ask me two short questions to check my understanding. Do not give the answers until I reply.</div></div>
+  </div>
+  <div class="speaker">Have students mark, in the "after" prompt, which words are context, task, constraints and format. There is no role and no example here, and the prompt is still good: not every ingredient is always needed.</div>
+</section>
+
+<section class="unit" data-id="c01-s05-shots" data-title="Zero-shot and few-shot">
+  <h3 class="sub">Zero-shot and few-shot prompting</h3>
+  <p class="f"><dfn>Zero-shot prompting</dfn>: an instruction alone. <dfn>Few-shot prompting</dfn>: add a few worked examples, and the model continues the pattern.</p>
+  <div class="c1-prompt good f">Classify each maintenance ticket as mechanical, electrical or question.
+
+Ticket: Pump 3 makes a grinding noise at startup.
+Category: mechanical
+
+Ticket: Display shows E42 and the controller restarts.
+Category: electrical
+
+Ticket: Conveyor belt slips when the load is above 40 kg.
+Category:</div>
+  <p class="notes-only">Few-shot prompting works because of what a language model is. It continues text in the most probable way, and after two tickets each followed by a one-word category, the most probable continuation of a third ticket is a one-word category of the same kind. No weights change. The "learning" happens entirely inside the prompt, which is why it is sometimes called in-context learning.</p>
+  <p class="notes-only">Start zero-shot. It is shorter, and modern models handle many tasks from a clear instruction alone. Add examples when the output format is unusual, when the categories are specific to your organization, or when the boundary between cases is hard to describe but easy to show. Choose the examples with care, because the model imitates them closely: cover every category, include a hard case, and keep the formatting identical from one example to the next. If all your examples have short answers, expect short answers. If two of three examples are "mechanical", expect a lean toward "mechanical".</p>
+  <div class="speaker">Ask what the model will output and why it will be exactly one word. Then ask what would happen if both examples were "mechanical".</div>
+</section>
+
+<section class="unit" data-id="c01-s05-code" data-title="Prompts are strings: build them in code">
+  <h3 class="sub">Prompts are strings: build them in code</h3>
+  <p class="notes-only">When a prompt is used more than once, write it as a function. The template stays fixed, the examples and the query are data, and you can test the result like any other code. This cell needs no model: it only assembles and prints the text. Add a third example, or a fourth category, and run it again.</p>
+  <div class="cell" data-cell="c01-s05-fewshot"><script type="text/x-python">
+examples = [
+    ("Pump 3 makes a grinding noise at startup.", "mechanical"),
+    ("Display shows E42 and the controller restarts.", "electrical"),
+    ("Operator asks how to export the weekly report.", "question"),
+]
+
+def few_shot_prompt(labels, examples, query):
+    """Assemble an instruction, worked examples, and the new case."""
+    lines = [f"Classify each maintenance ticket as one of: {', '.join(labels)}.",
+             "Answer with the category only.", ""]
+    for text, label in examples:
+        lines += [f"Ticket: {text}", f"Category: {label}", ""]
+    lines += [f"Ticket: {query}", "Category:"]
+    return "\n".join(lines)
+
+labels = ["mechanical", "electrical", "question"]
+query = "Conveyor belt slips when the load is above 40 kg."
+
+zero_shot = few_shot_prompt(labels, [], query)
+few_shot = few_shot_prompt(labels, examples, query)
+
+print("--- zero-shot ---"); print(zero_shot); print()
+print("--- few-shot ---"); print(few_shot); print()
+print(f"zero-shot: {len(zero_shot.split())} words    few-shot: {len(few_shot.split())} words")
+
+# A check you can automate: does every label appear in at least one example?
+shown = {label for _, label in examples}
+print("labels with no example:", [l for l in labels if l not in shown] or "none")
+</script></div>
+  <p class="notes-only">The last two lines are a small instance of a large idea. Once prompts are built by code, you can check them by code: every category has an example, no example is duplicated, the prompt is under a length limit. The exercise that follows is another check of this kind.</p>
+  <div class="speaker">The point for engineers: a prompt in an application is a program artifact. It belongs in version control, it has tests, and changes to it are reviewed.</div>
+</section>
+
+<section class="unit" data-id="c01-s05-exercise" data-title="Exercise: check a prompt template">
+  <h3 class="sub">Exercise: check a prompt template</h3>
+  <div class="exercise" data-ex="c01-s05-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Your team writes prompts with labelled parts such as <code>Role:</code>, <code>Task:</code> and <code>Output format:</code>. Write <code>missing_parts(prompt, required)</code> that returns the list of required part names that do <b>not</b> appear in the prompt. A part counts as present when its name, followed directly by a colon, occurs anywhere in the prompt, ignoring upper and lower case. Keep the order of <code>required</code>.</p></div>
+    <script type="text/x-python" class="starter">
+def missing_parts(prompt, required):
+    """Names in `required` that have no 'Name:' label in the prompt (case-insensitive)."""
+    missing = []
+    # TODO: for each name, look for name + ":" in the prompt, ignoring case
+    return missing
+</script>
+    <script type="text/x-python" class="tests">
+_req = ["Role", "Context", "Task", "Constraints", "Output format"]
+_full = "Role: Python tutor.\nContext: first-year student.\nTask: explain the bug.\nConstraints: under 100 words.\nOutput format: two bullet points."
+check("a complete prompt has nothing missing", missing_parts(_full, _req) == [], "return an empty list when every label is found")
+_part = "Task: explain the bug.\nContext: first-year student."
+check("reports the missing parts", sorted(missing_parts(_part, _req)) == ["Constraints", "Output format", "Role"], "add a name to the list when name + ':' is not in the prompt")
+check("keeps the order of `required`", missing_parts(_part, _req) == ["Role", "Constraints", "Output format"], "loop over `required` in order and append as you go")
+check("ignores upper and lower case", missing_parts("ROLE: tutor\ntask: explain\nOUTPUT FORMAT: bullets", ["Role", "Task", "Output format"]) == [], "compare prompt.lower() with name.lower()")
+check("the colon is required", missing_parts("This task is hard and my role is unclear.", ["Role", "Task"]) == ["Role", "Task"], "look for the name followed by ':', not the bare word")
+</script>
+    <script type="text/x-python" class="solution">
+def missing_parts(prompt, required):
+    text = prompt.lower()
+    return [name for name in required if name.lower() + ":" not in text]
+</script>
+  </div>
+  <div class="speaker">Three minutes. Mention that a check like this tells you a label is present, not that what follows it is any good. Structure can be tested by code. Quality needs test cases and people.</div>
+</section>
+
+<section class="unit" data-id="c01-s05-steps" data-title="Ask for the steps">
+  <h3 class="sub">Ask for the steps</h3>
+  <div data-widget="predict" data-answer="1" data-why="Writing out intermediate steps gives the model its own partial results to build on, and gives you something to check.">
+    <p class="pq">A model gets a multi-step word problem wrong. Which change to the prompt is most likely to help?</p>
+    <ul><li>Add "please" and "this is very important"</li><li>Ask it to work through the problem step by step before giving the answer</li><li>Ask for a one-word answer</li></ul>
+  </div>
+  <div class="reveal-target">
+    <p class="f"><dfn>Chain-of-thought prompting</dfn>: ask for the reasoning first and the answer last.</p>
+    <p class="f">For a large job, split it yourself: outline first, then one part per prompt.</p>
+  </div>
+  <p class="notes-only">Remember the generation loop: each token is predicted from everything before it. If you demand the final answer immediately, the model must produce it in one jump. If it first writes "the tank holds 500 liters, 40% is 200 liters, so 300 remain", each later token can build on the intermediate results already on the page. Studies have found that this improves accuracy on arithmetic and multi-step reasoning problems. Many current assistants do some of this on their own before answering, so the instruction matters less than it once did, but it remains useful when you want to see and check the path.</p>
+  <p class="notes-only">Two cautions. The written steps are text generated by the same process as everything else. They can contain errors, and they are not guaranteed to be the real reason the model arrived at its answer. Read them as a draft to verify, not as proof. Second, step-by-step reasoning makes answers longer and slower, so do not ask for it when the task is a simple lookup or a format conversion.</p>
+  <p class="notes-only">Decomposition is the same idea applied by you instead of by the model. "Write a detailed report on AI in manufacturing" asks for too much at once. Ask for an outline, correct it, then ask for one section at a time with the outline as context. Each prompt has one task, each answer is short enough to check, and an error in one part does not spread to the others.</p>
+  <div class="speaker">Connect to Section 1.3: the model has no scratchpad except the text it writes. Asking for steps gives it one.</div>
+</section>
+
+<section class="unit" data-id="c01-s05-iterate" data-title="Iterate and verify">
+  <h3 class="sub">Iterate and verify</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 120" role="img" aria-label="Cycle: write the prompt, run it, inspect the output, revise, and back to run.">
+      <rect x="10" y="30" width="130" height="46" rx="6" style="fill:var(--surface);stroke:var(--ink-2)"/><text x="75" y="58" text-anchor="middle" style="fill:var(--ink)">Write the prompt</text>
+      <path class="axis" d="M142,53 L170,53"/><path d="M168,47 L180,53 L168,59 z" style="fill:var(--gray)"/>
+      <rect x="182" y="30" width="110" height="46" rx="6" style="fill:var(--surface);stroke:var(--ink-2)"/><text x="237" y="58" text-anchor="middle" style="fill:var(--ink)">Run it</text>
+      <path class="axis" d="M294,53 L322,53"/><path d="M320,47 L332,53 L320,59 z" style="fill:var(--gray)"/>
+      <rect x="334" y="30" width="140" height="46" rx="6" style="fill:var(--maroon-soft);stroke:var(--maroon-ink)"/><text x="404" y="58" text-anchor="middle" style="fill:var(--maroon-ink)">Inspect and verify</text>
+      <path class="axis" d="M476,53 L504,53"/><path d="M502,47 L514,53 L502,59 z" style="fill:var(--gray)"/>
+      <rect x="516" y="30" width="114" height="46" rx="6" style="fill:var(--surface);stroke:var(--ink-2)"/><text x="573" y="58" text-anchor="middle" style="fill:var(--ink)">Revise</text>
+      <path class="step" d="M573,78 L573,104 L237,104 L237,86"/><path d="M230,88 L237,76 L244,88 z" style="fill:var(--maroon-ink)"/>
+    </svg>
+    <figcaption><b>Figure.</b> The first prompt is a draft. Read the output, find what is wrong, and change the prompt to address that specific problem.</figcaption>
+  </figure>
+  <p class="f"><b>Iterate.</b> Change one thing at a time. If the answer is too long, add a length limit; do not start over.</p>
+  <p class="f"><b>Verify.</b> Run the code. Check the numbers. Open the cited sources. Try a second input.</p>
+  <p class="notes-only">Nobody writes the right prompt the first time, for the same reason nobody writes a correct program the first time. Treat a disappointing answer as information. Too generic means missing context. Wrong format means the format was not stated. An invented fact means the model lacked the source. Each diagnosis points to a specific edit. You can also ask the model to help: "What information would you need to answer this better?" or "Rewrite my prompt so that it is unambiguous" are legitimate and often useful prompts.</p>
+  <p class="notes-only">Verification is the half of prompt engineering that is easy to skip. The checks depend on the output. Code is the easy case, because you can run it, and you should, on more than one input. For numbers, recompute at least one by hand or in a cell. For facts and citations, find the source yourself and confirm it says what the answer claims. A reference that looks perfectly formatted can be invented. For summaries, compare against the original for anything omitted or added. And when a prompt will be reused, in a script or an application, test it on a set of varied inputs and keep those tests, exactly as you would for a function.</p>
+  <div class="box pit notes-only"><b>Asking the model to check itself</b><p>"Are you sure?" is a weak test. A model may change a correct answer because the question suggests it was wrong, or defend an incorrect one. Independent checks, such as running the code or reading the source, are worth far more than a second opinion from the same model.</p></div>
+  <div class="speaker">Tell a story of a plausible wrong answer you caught by checking, ideally in your own field. Students remember the story longer than the rule.</div>
+</section>
+
+<section class="unit" data-id="c01-s05-failures" data-title="Common failure patterns">
+  <h3 class="sub">Common failure patterns</h3>
+  <table class="c1-table">
+    <thead><tr><th>What you see</th><th>Likely cause</th><th>What to change</th></tr></thead>
+    <tbody>
+      <tr class="f"><td>A generic, textbook answer</td><td>No context or audience</td><td>Say who it is for and why</td></tr>
+      <tr class="f"><td>Wrong length or layout</td><td>Format not stated</td><td>State the format or show one</td></tr>
+      <tr class="f"><td>Confident but wrong details</td><td>The model lacks the facts</td><td>Supply the source</td></tr>
+      <tr class="f"><td>Part of the request ignored</td><td>Too many tasks at once</td><td>Split into steps</td></tr>
+      <tr class="f"><td>It agrees with whatever you say</td><td>A leading question</td><td>Ask for the case against</td></tr>
+    </tbody>
+  </table>
+  <p class="notes-only">For the third row, supplying the source works best together with permission to say "not stated", as in the summary example earlier. The last row deserves a comment. Models are tuned to be helpful, and one side effect is a tendency to go along with the user. "This design is safe, right?" invites a yes. "List the ways this design could fail" gets you a more useful answer from the same model. If you want an evaluation, do not reveal which answer you are hoping for.</p>
+  <p class="notes-only">Two further patterns are about the conversation, not the single prompt. In a long chat, early instructions can lose their grip as the context fills with later material. If the answers drift, restate the key requirements or start a fresh conversation with a clean summary. And pasted material can carry instructions of its own, by accident or by design. Keep it clearly separated from your instructions, and be alert when an answer suddenly does something you did not ask for.</p>
+  <div class="speaker">Use this as a diagnostic chart. Put a weak answer on the screen and have the class find its row.</div>
+</section>
+
+<section class="unit" data-id="c01-s05-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c01-s05-q1" data-answer="1">
+    <p class="pq">"Write about sensors." returns a generic essay. Which revision improves it most?</p>
+    <ul><li>"Write about sensors. Please make it really good."</li><li>"For maintenance technicians, explain in three bullet points how a thermocouple measures temperature."</li><li>"WRITE ABOUT SENSORS!"</li><li>"Write about sensors. Think step by step."</li></ul>
+  </div>
+  <div class="speaker">B adds an audience, a specific task and a format. A and C add emphasis but no information. D asks for reasoning on a task that has no steps to reason through.</div>
+</section>
+
+<section class="unit" data-id="c01-s05-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">The model has only the prompt. Write for a capable colleague who knows nothing about your situation.</li>
+    <li class="f">Six ingredients: role, context, task, constraints, output format, examples. Only the task is always required.</li>
+    <li class="f">Start zero-shot. Add examples when the pattern is easier to show than to describe.</li>
+    <li class="f">For multi-step problems, ask for the steps, or split the job yourself.</li>
+    <li class="f">Iterate one change at a time, and verify with checks that do not depend on the model.</li>
+    <li class="f"><b>Next section:</b> the tools you will use in this course.</li>
+  </ul>
+  <div class="speaker">Suggest a habit for the week: before sending any prompt, check it against the six ingredients and add the one that is missing.</div>
+</section>
