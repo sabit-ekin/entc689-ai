@@ -16,9 +16,9 @@ Then open <http://localhost:8765/>. (Opening `site/index.html` by double-clickin
 
 Open a lecture, click **Slides**, and use the arrow keys or a clicker. **Presenter view** opens a second window with notes and a timer. Keys: P pen, H highlighter, E eraser, Z undo, B blank screen, L spotlight, T timer, F fullscreen.
 
-## Put it online
+## Online
 
-Upload the `site` folder to any static web host (GitHub Pages, a department server). Keep `site/pyodide` so Python runs without depending on an outside service.
+Live at **https://sabit-ekin.github.io/entc689-ai/** (public). After committing changes, run `sh publish-site.sh` to update it.
 
 ## Write a new lecture
 

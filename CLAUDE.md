@@ -6,7 +6,11 @@ Static course website: course hub, lectures that work as both **notes** and **sl
 - **Python only.** No MATLAB anywhere (removed by request).
 - **TAMU look:** Aggie maroon `#500000` (`--maroon`), Oswald headings, Open Sans UI, Source Serif 4 reading text, JetBrains Mono code. Light and dark themes; every color is a CSS token in `site/index.html`.
 - No institutional logos; the mark is a ∇ in a square.
-- Hosting is deferred: do not push to GitHub / GitHub Pages unless the instructor asks.
+- **Public on GitHub** (instructor's decision): repo `sabit-ekin/entc689-ai`, live at https://sabit-ekin.github.io/entc689-ai/. Never put graded homework/exam solutions, copyrighted third-party figures, or any student information in this repo; everything here is public.
+- This is one of 4–5 courses. Each course is its own folder under `Dropbox/TAMU/Claude/Courses/` and its own repo/Pages site; start new ones with the `interactive-lecture` skill.
+
+## Publishing to GitHub Pages
+Pages serves the `gh-pages` branch, which is generated from `site/` (the token cannot push workflow files, so no GitHub Actions). After committing on `main`, run `sh publish-site.sh` (pushes `main`, then splits `site/` into `gh-pages`). Ask before pushing; pushing publishes publicly.
 
 ## Layout
 ```
