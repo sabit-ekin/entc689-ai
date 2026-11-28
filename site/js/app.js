@@ -540,7 +540,7 @@
           const html = await fetchSection(s), m = parseMeta(html);
           const d = new DOMParser().parseFromString(html, 'text/html');
           d.querySelectorAll('.unit').forEach((u, k) => {
-            u.querySelectorAll('[data-widget]').forEach(w => { if (!/^(predict|poll)$/.test(w.dataset.widget)) out.sims.push({ sec: s, id: u.dataset.id, title: w.dataset.title || u.dataset.title || 'Simulation' }); });
+            u.querySelectorAll('[data-widget]').forEach(w => { if (!/^(predict|poll|logos)$/.test(w.dataset.widget)) out.sims.push({ sec: s, id: u.dataset.id, title: w.dataset.title || u.dataset.title || 'Simulation' }); });
             u.querySelectorAll('.speaker, script').forEach(x => x.remove());
             out.units.push({ sec: s, k, id: u.dataset.id, title: u.dataset.title || '', text: u.textContent.replace(/\\class\{[^}]*\}\{([^}]*)\}/g, '$1').replace(/\s+/g, ' ').trim() });
           });
