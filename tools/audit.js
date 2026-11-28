@@ -69,7 +69,7 @@
       if (!cv.offsetParent) return;
       if (!canvasDrawn(cv)) { const u = cv.closest('.unit'); out.blankCanvases.push((u ? u.dataset.id : '?') + ' <' + ((cv.closest('[data-widget]') || {}).dataset || {}).widget + '>'); }
     });
-    chap.querySelectorAll('[data-widget]').forEach(w => { if (!/^(predict|poll)$/.test(w.dataset.widget) && !w.querySelector('canvas, svg') && !w.dataset.widgetError) out.notes.push('widget without canvas/svg: ' + w.dataset.widget); });
+    chap.querySelectorAll('[data-widget]').forEach(w => { if (!/^(predict|poll|logos)$/.test(w.dataset.widget) && !w.querySelector('canvas, svg') && !w.dataset.widgetError) out.notes.push('widget without canvas/svg: ' + w.dataset.widget); });
     // horizontal overflow in notes
     if (document.documentElement.scrollWidth > innerWidth + 1) out.notesOverflowX.push('page scrolls sideways: ' + document.documentElement.scrollWidth + ' > ' + innerWidth);
     chap.querySelectorAll('.unit *').forEach(e => {

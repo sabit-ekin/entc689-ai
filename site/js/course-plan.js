@@ -17,7 +17,7 @@ window.COURSE_PLAN = {
     { n: 1, w: [1, 1], title: 'Foundations of AI, ML, generative AI and tools',
       topics: 'AI vs ML vs DL vs generative AI · responsible AI · prompt engineering · Hugging Face · coding and agentic tools',
       desc: 'What AI, machine learning, deep learning and generative AI are, how we got here, and the tools you will use all semester.',
-      scripts: ['js/widgets-ch01.js'],
+      scripts: ['js/widgets-ch01.js', 'js/widgets-ch01b.js'],
       sections: [
         { slug: 'what-is-ai', title: 'AI, machine learning, deep learning and generative AI' },
         { slug: 'history', title: 'A short history of AI' },

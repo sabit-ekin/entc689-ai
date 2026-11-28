@@ -198,8 +198,28 @@ def check_file(path, run, seen_ids, known_widgets):
         errs.append(f"unbalanced inline math delimiters: {body.count(chr(92) + '(')} opening vs {body.count(chr(92) + ')')} closing")
     if body.count("$$") % 2:
         errs.append("odd number of $$ delimiters")
-    if re.search(r'<img\b', body):
-        warns.append("<img> found: figures should be redrawn as inline SVG or canvas, not copied images")
+    # images: only credited, openly licensed files in site/img/ (see CLAUDE.md, "Images from other sources")
+    credits_path = os.path.join(ROOT, "site", "img", "CREDITS.md")
+    credits = open(credits_path, encoding="utf-8").read() if os.path.exists(credits_path) else ""
+    for fm in re.finditer(r'<figure class="photo[^"]*">(.*?)</figure>|(<img\b[^>]*>)', body, re.S):
+        if fm.group(2):
+            errs.append("<img> outside <figure class=\"photo\">: images need a figure with a credit"); continue
+        inner = fm.group(1)
+        if 'class="credit"' not in inner:
+            errs.append("photo figure without <span class=\"credit\">")
+        for im in re.finditer(r'<img\b[^>]*>', inner):
+            tag = im.group(0)
+            src_m = re.search(r'src="([^"]+)"', tag)
+            srcp = src_m.group(1) if src_m else ""
+            if not srcp.startswith("img/"):
+                errs.append(f"image {srcp!r} must live in site/img/")
+            elif not os.path.exists(os.path.join(ROOT, "site", srcp)):
+                errs.append(f"image file missing: site/{srcp}")
+            elif os.path.basename(srcp) not in credits:
+                errs.append(f"image {srcp} is not listed in site/img/CREDITS.md")
+            for att in ("alt", "width", "height"):
+                if not re.search(r'\s%s="[^"]*"' % att, tag):
+                    errs.append(f"image {srcp} needs a {att} attribute")
 
     # python cells and exercises
     for cm in re.finditer(r'<div class="cell[^"]*"([^>]*)>(.*?)</div>', src, re.S):
