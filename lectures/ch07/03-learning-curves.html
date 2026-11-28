@@ -1,0 +1,427 @@
+<!-- Section 7.3 · Epochs, batches and learning curves (Chapter 7, Neural network training) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "N": "N: the number of training samples. Section 7.2 wrote n.",
+    "m": "m: the batch size, the number of samples used for one gradient. Section 7.2 wrote |B|.",
+    "E": "E: the number of epochs, full passes over the training set.",
+    "eta": "η (eta): the learning rate (step size).",
+    "T": "T: the total number of weight updates in a training run."
+  },
+  "glossary": {
+    "batch size": "The number of samples used to compute one gradient and make one weight update.",
+    "iteration": "One weight update: a forward pass, a backward pass and a gradient-descent step on one mini-batch. Also called a step.",
+    "epoch": "One full pass over the training set. With N samples and batch size m it takes ⌈N/m⌉ iterations.",
+    "learning curve": "A plot of the loss (or accuracy) against training time, usually one point per epoch, for the training set and for a validation set.",
+    "training loss": "The average loss on the data the weights are fitted to.",
+    "validation loss": "The average loss on held-out data that is never used to compute a gradient.",
+    "validation set": "Data held out from training and used to monitor it and to make choices such as when to stop.",
+    "overfitting": "Fitting the particular training samples, including their noise, so well that performance on new data gets worse.",
+    "underfitting": "Failing to fit even the training data well, because the model is too simple or training has not gone far enough.",
+    "early stopping": "Ending training when the validation loss has stopped improving, and keeping the weights from its best epoch.",
+    "patience": "In early stopping, the number of epochs without improvement that are tolerated before training stops."
+  },
+  "references": [
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Sections 7.8 (early stopping) and 8.1.3 (batch and minibatch algorithms); Chapter 11 (practical methodology)." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapters 7 (gradient descent) and 9 (regularization)." },
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Chapters 11 and 13." },
+    { "text": "L. Prechelt, Early stopping - but when?, in Neural Networks: Tricks of the Trade, Springer, 1998." },
+    { "text": "PyTorch documentation: torch.utils.data (datasets, DataLoader, shuffling and batching).", "url": "https://pytorch.org/docs/stable/data.html" },
+    { "text": "scikit-learn documentation: MLPClassifier (batch_size, max_iter, early_stopping).", "url": "https://scikit-learn.org/stable/modules/generated/sklearn.neural_network.MLPClassifier.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c07-s03-head" data-title="Epochs, batches and learning curves">
+  <h2>Epochs, batches and learning curves</h2>
+  <p>Training a network is one loop repeated thousands of times: take a mini-batch, run forward and backward, update the weights. This section gives the vocabulary for counting how much training has happened, assembles the full loop, and shows how to read the plot that tells you whether it is working: the learning curve.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>convert between samples, batches, iterations and epochs,</li>
+      <li>write the complete training loop, with shuffling and a validation check,</li>
+      <li>read a pair of learning curves and name the most likely problem,</li>
+      <li>apply early stopping with a patience.</li>
+    </ul>
+  </div>
+  <div class="speaker">7.1 gave the gradient, 7.2 said to compute it on a mini-batch. Today: how the mini-batches are organized over a whole run, and how to tell from one plot whether the run is healthy.</div>
+</section>
+
+<section class="unit" data-id="c07-s03-vocab" data-title="Sample, batch, iteration, epoch">
+  <h3 class="sub">Sample, batch, iteration, epoch</h3>
+  <table class="c7-tbl f">
+    <tr><th>Term</th><th>What it is</th><th>With \(N = 50{,}000\), \(m = 64\)</th></tr>
+    <tr><td>Sample</td><td>one training example \((\mathbf{x}, y)\)</td><td>50,000 of them</td></tr>
+    <tr><td>Batch</td><td>the \(\class{sym-m}{m}\) samples used for one gradient</td><td>64 samples</td></tr>
+    <tr><td><dfn>Iteration</dfn> (step)</td><td>forward, backward and update on one batch</td><td>one weight update</td></tr>
+    <tr><td><dfn>Epoch</dfn></td><td>one pass over all \(\class{sym-N}{N}\) samples</td><td>782 iterations</td></tr>
+  </table>
+  <div class="eq f">$$ \text{iterations per epoch} = \left\lceil \frac{N}{m} \right\rceil, \qquad \class{sym-T}{T} = \class{sym-E}{E} \cdot \left\lceil \frac{N}{m} \right\rceil \ \text{updates in } E \text{ epochs} $$</div>
+  <p class="notes-only">Section 7.2 replaced the gradient over all the data by the gradient over a random mini-batch. A training run is a long sequence of such steps, and four words describe where you are in it. A sample is one example. A batch is the group of samples that share one gradient computation, and the <dfn>batch size</dfn> \(m\) is how many there are (7.2 wrote \(|B|\); here \(m\) is the number of rows in the batch matrix, as in 6.5). An iteration, or step, is one weight update. An epoch is over when every training sample has been used once.</p>
+  <p class="notes-only">The brackets \(\lceil\ \rceil\) mean "round up". With \(N = 10{,}000\) samples and \(m = 100\), an epoch is exactly 100 iterations, and 20 epochs make 2,000 updates. When \(m\) does not divide \(N\), the last batch is smaller: \(50{,}000 / 64 = 781.25\), so an epoch has 781 full batches and one final batch with the remaining 16 samples, 782 iterations in all. Ten such epochs are 7,820 updates.</p>
+  <p class="notes-only">Both ways of counting are useful. An epoch measures how much data the network has seen, so it lets you compare runs with different batch sizes fairly: each epoch costs about \(N\) forward and backward passes whatever \(m\) is. Iterations measure how many times the weights have changed. With full-batch gradient descent (\(m = N\)) an epoch is a single update. With \(m = 1\) it is \(N\) updates. That difference is why small batches often make faster progress per epoch (7.2).</p>
+  <div class="speaker">Have the class compute 50,000 over 64 and decide what happens to the remainder. Then the two extremes: batch size N gives one update per epoch, batch size 1 gives N.</div>
+</section>
+
+<section class="unit" data-id="c07-s03-epochsim" data-title="Simulation: one epoch">
+  <h3 class="sub">Watch one epoch, batch by batch</h3>
+  <p class="slides-only">50 samples, batch size 16. How many iterations make one epoch? Press Play to check.</p>
+  <div class="notes-only" data-widget="predict" data-answer="1" data-why="50 / 16 = 3.125, rounded up: three batches of 16 and a last batch with the remaining 2 samples.">
+    <p class="pq">A training set has 50 samples and the batch size is 16. How many iterations are there in one epoch?</p>
+    <ul><li>3</li><li>4</li><li>16</li></ul>
+  </div>
+  <div class="bench" data-widget="c7epochs" data-title="Simulation · Samples, batches, iterations and epochs"></div>
+  <p class="notes-only">Each dot is one training sample. <b>Play</b> walks through the epochs: at every iteration one mini-batch lights up, and dots that have already been used in the current epoch stay lightly shaded. The bar under the grid shows the epoch as a row of batches, so a smaller last batch is easy to spot. When every dot has been used, the epoch counter goes up and the samples are dealt into new batches. Turn off shuffling to see the same batches return in the same order, and change \(N\) and \(m\) to check the formula.</p>
+  <div class="speaker">Run three epochs with shuffling, then untick the box and run again: the batches become fixed blocks. Set the batch size to the maximum to show one iteration per epoch.</div>
+</section>
+
+<section class="unit" data-id="c07-s03-shuffle" data-title="Shuffle every epoch">
+  <h3 class="sub">Shuffle every epoch</h3>
+  <ul>
+    <li class="f">Before each epoch, put the training samples in a new random order. Then cut that order into batches of \(m\).</li>
+    <li class="f">Every sample is used exactly once per epoch, and the batches are different in every epoch.</li>
+    <li class="f">Without shuffling, the same batches return in the same order. If the file is sorted by class, each batch contains a single class.</li>
+    <li class="f">The last batch may be smaller. Keep it, or drop it if you need equal sizes.</li>
+  </ul>
+  <p class="notes-only">Section 7.2 showed that a mini-batch gradient is a good stand-in for the full gradient when the batch is a random sample of the data. Shuffling is how that randomness is produced in practice. Drawing the batches from a shuffled order, without replacement, has one advantage over drawing each batch independently: within an epoch no sample is skipped and none is used twice.</p>
+  <p class="notes-only">To see what goes wrong without it, imagine 1,000 samples stored as 500 of class 0 followed by 500 of class 1, and a batch size of 100. Unshuffled, the first five batches of every epoch say "everything is class 0" and the next five say "everything is class 1". Each gradient points toward a network that predicts a single class, and the weights swing back and forth. After shuffling, every batch holds about half of each class and the gradients agree with the full gradient on average.</p>
+  <p class="notes-only">Two practical notes. Fix the seed of the random generator when you want a run to be repeatable. And shuffle only the training set: the validation set is never used for updates, so its order does not matter.</p>
+  <div class="speaker">Ask what a batch looks like if the data file is sorted by label and nobody shuffles. This bug is common with real datasets, which are often stored class by class.</div>
+</section>
+
+<section class="unit" data-id="c07-s03-loop" data-title="The training loop">
+  <h3 class="sub">The training loop</h3>
+<pre class="c7-pseudo f">initialize the weights
+<b>for</b> epoch = 1, 2, ..., E:
+    shuffle the training set
+    <b>for each</b> mini-batch of m samples:            <i># one iteration</i>
+        forward pass     <i># predictions; keep every z and a   (6.5)</i>
+        loss             <i># one number J                      (6.4)</i>
+        backward pass    <i># the gradient of J for every weight (7.1)</i>
+        update           <i># w = w - eta * gradient            (4.2, 7.2)</i>
+    measure the loss on the training set and on the validation set
+    keep a copy of the weights if the validation loss is the best so far</pre>
+  <p class="f">Three numbers are yours to choose: the learning rate \(\class{sym-eta}{\eta}\), the batch size \(m\) and the number of epochs \(E\).</p>
+  <p class="notes-only">Everything from Chapter 6 and this chapter fits into these ten lines. The inner loop is one iteration: a forward pass on the mini-batch, the loss, the backward pass that turns the loss into a gradient, and the gradient-descent update. The outer loop is one epoch. The last two lines do no learning. They measure. Once per epoch the current weights are scored on the training data and on a <dfn>validation set</dfn>, data held out from the start and never used to compute a gradient. Those two numbers per epoch are the raw material of a learning curve.</p>
+  <p class="notes-only">The quantities you choose yourself, as opposed to the weights that training finds, are called hyperparameters. The loop has three, plus everything about the network: the number of layers, their widths and the activation functions. How the weights are initialized is the subject of 8.2, better update rules than plain gradient descent come in 8.3, and changing \(\eta\) during the run is taken up in 8.4.</p>
+  <aside class="aside"><b>Three sets.</b> Training data fit the weights. Validation data guide choices such as when to stop. A test set, touched once at the very end, reports how good the final model is (Chapter 9).</aside>
+  <div class="speaker">Point at each line and name the section it came from. The whole chapter so far is the four lines of the inner loop; today adds the bookkeeping around them.</div>
+</section>
+
+<section class="unit" data-id="c07-s03-curve" data-title="What a learning curve plots">
+  <h3 class="sub">What a learning curve plots</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 250" role="img" aria-label="Sketch of two learning curves against the epoch number. The training loss falls steadily. The validation loss falls with it at first, reaches a minimum, and then rises. A dashed vertical line marks the epoch with the lowest validation loss.">
+      <line class="axis" x1="60" y1="215" x2="616" y2="215"/><line class="axis" x1="60" y1="215" x2="60" y2="16"/>
+      <text x="612" y="238" text-anchor="end">epoch</text><text x="16" y="26">loss</text>
+      <path d="M60,40 C120,150 260,178 610,192" style="fill:none;stroke:var(--ink-blue);stroke-width:2.6"/>
+      <text x="604" y="178" text-anchor="end" style="fill:var(--ink-blue)">training loss</text>
+      <g class="f">
+        <path d="M60,40 C105,135 180,146 250,146 C340,146 480,124 610,96" style="fill:none;stroke:var(--maroon-ink);stroke-width:2.8"/>
+        <text x="604" y="84" text-anchor="end" style="fill:var(--maroon-ink)">validation loss</text>
+      </g>
+      <g class="f">
+        <line x1="250" y1="20" x2="250" y2="215" style="stroke:var(--good);stroke-width:1.6;stroke-dasharray:6 5"/>
+        <circle cx="250" cy="146" r="5.5" style="fill:var(--good)"/>
+        <text x="258" y="206" style="fill:var(--good)">lowest validation loss</text>
+        <text x="242" y="34" text-anchor="end">both fall: still learning</text>
+        <text x="258" y="34">training falls, validation rises: overfitting</text>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> A typical pair of learning curves (a sketch). The gap between them is the price of having seen the training data.</figcaption>
+  </figure>
+  <p class="f">A <dfn>learning curve</dfn> plots the loss against training time, one point per epoch, for two sets: the <dfn>training loss</dfn> and the <dfn>validation loss</dfn>.</p>
+  <p class="f">Training loss says how well the weights fit the data they were fitted to. Validation loss estimates how well they do on data they have not seen.</p>
+  <p class="notes-only">During training the loss on the training set usually goes down: that is what the updates are designed to achieve. The number you care about is different. You want the network to do well on new inputs, and the validation loss is your running estimate of that. Early in training the two fall together, because the network is learning patterns that hold for all the data. Later the network can keep lowering the training loss by fitting the quirks of the particular training samples, including their noise. That does not help on new data, and often hurts: the validation loss levels off and then rises. This is <dfn>overfitting</dfn>, and Chapter 9 studies it properly.</p>
+  <p class="notes-only"><b>How the points are measured.</b> In these notes each point is the average loss over the whole set, computed with the weights as they are at the end of the epoch. Libraries often report something cheaper for the training curve: the average of the mini-batch losses seen during the epoch. That running average is taken while the weights are still changing, so early in training it sits a little above the end-of-epoch value. Curves can also be plotted per iteration. They are then much noisier, because each point comes from one mini-batch.</p>
+  <p class="notes-only"><b>Accuracy curves.</b> For classification you can plot the training and validation accuracy in the same way, and accuracy is usually what you report in the end. It is a blunter instrument for watching training, though. Accuracy changes only when a prediction crosses the decision threshold, while the loss registers every change in confidence. A validation loss that climbs while the validation accuracy stays flat means the network is becoming more confident about the examples it gets wrong.</p>
+  <div class="speaker">Draw the training curve first and ask what the validation curve will do. Then reveal it. The vertical line is the answer to "when should I have stopped?".</div>
+</section>
+
+<section class="unit" data-id="c07-s03-shapes" data-title="Reading the curves">
+  <h3 class="sub">Reading the curves: six common shapes</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 680 296" role="img" aria-label="Six small sketches of training and validation loss against epochs. Healthy: both fall and flatten close together. Underfitting: both flatten early at a high value. Overfitting: training keeps falling while validation turns upward. Learning rate too high: both jump up and down without settling. Learning rate too low: both decrease very slowly in an almost straight line. Noisy, very small batches: both fall overall but with a jagged outline.">
+      <g transform="translate(14,8)"><path class="axis" d="M10,6 L10,102 L196,102"/><path d="M10,16 C40,78 90,88 190,90" style="fill:none;stroke:var(--ink-blue);stroke-width:2.2"/><path d="M10,16 C40,68 90,78 190,80" style="fill:none;stroke:var(--maroon-ink);stroke-width:2.6"/><text x="103" y="124" text-anchor="middle" style="fill:var(--ink)">Healthy</text></g>
+      <g transform="translate(236,8)"><path class="axis" d="M10,6 L10,102 L196,102"/><path d="M10,16 C28,40 70,45 190,46" style="fill:none;stroke:var(--ink-blue);stroke-width:2.2"/><path d="M10,16 C28,36 70,40 190,41" style="fill:none;stroke:var(--maroon-ink);stroke-width:2.6"/><text x="103" y="124" text-anchor="middle" style="fill:var(--ink)">Underfitting</text></g>
+      <g transform="translate(458,8)"><path class="axis" d="M10,6 L10,102 L196,102"/><path d="M10,16 C50,80 110,92 190,96" style="fill:none;stroke:var(--ink-blue);stroke-width:2.2"/><path d="M10,16 C40,64 70,68 90,68 C120,68 160,50 190,34" style="fill:none;stroke:var(--maroon-ink);stroke-width:2.6"/><text x="103" y="124" text-anchor="middle" style="fill:var(--ink)">Overfitting</text></g>
+      <g transform="translate(14,158)"><path class="axis" d="M10,6 L10,102 L196,102"/><path d="M10,42 L25,70 L40,30 L55,62 L70,22 L85,58 L100,35 L115,66 L130,26 L145,50 L160,18 L175,44 L190,24" style="fill:none;stroke:var(--ink-blue);stroke-width:2.2"/><path d="M10,40 L25,64 L40,26 L55,58 L70,18 L85,52 L100,30 L115,60 L130,22 L145,44 L160,14 L175,38 L190,20" style="fill:none;stroke:var(--maroon-ink);stroke-width:2.6"/><text x="103" y="124" text-anchor="middle" style="fill:var(--ink)">Learning rate too high</text></g>
+      <g transform="translate(236,158)"><path class="axis" d="M10,6 L10,102 L196,102"/><path d="M10,16 L190,34" style="fill:none;stroke:var(--ink-blue);stroke-width:2.2"/><path d="M10,16 L190,31" style="fill:none;stroke:var(--maroon-ink);stroke-width:2.6"/><text x="103" y="124" text-anchor="middle" style="fill:var(--ink)">Learning rate too low</text></g>
+      <g transform="translate(458,158)"><path class="axis" d="M10,6 L10,102 L196,102"/><path d="M10,16 L22,44 L34,38 L46,60 L58,50 L70,70 L82,60 L94,77 L106,68 L118,83 L130,73 L142,86 L154,78 L166,89 L178,81 L190,90" style="fill:none;stroke:var(--ink-blue);stroke-width:2.2"/><path d="M10,16 L22,40 L34,35 L46,54 L58,46 L70,63 L82,55 L94,69 L106,62 L118,74 L130,66 L142,77 L154,70 L166,79 L178,73 L190,80" style="fill:none;stroke:var(--maroon-ink);stroke-width:2.6"/><text x="103" y="124" text-anchor="middle" style="fill:var(--ink)">Noisy: very small batches</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> Loss against epoch in six situations (sketches). Blue: training loss. Maroon: validation loss.</figcaption>
+  </figure>
+  <p class="f">Look at three things: the level both curves reach, the gap between them, and how smooth they are.</p>
+  <table class="c7-tbl notes-only">
+    <tr><th>What you see</th><th>Likely cause</th><th>First thing to try</th></tr>
+    <tr><td>Both curves fall and flatten close together</td><td>healthy training</td><td>nothing; stop when the validation loss is flat</td></tr>
+    <tr><td>Both flatten early at a high loss</td><td><dfn>underfitting</dfn>: the network is too small, or the inputs do not carry the information</td><td>more hidden units or layers, better features, longer training</td></tr>
+    <tr><td>Training keeps falling, validation turns upward</td><td>overfitting</td><td>stop at the validation minimum; then more data or regularization (Chapter 9)</td></tr>
+    <tr><td>Loss jumps up and down, grows, or becomes NaN</td><td>learning rate too high (4.2)</td><td>divide \(\eta\) by 3 to 10</td></tr>
+    <tr><td>Loss falls in a slow, almost straight line</td><td>learning rate too low</td><td>multiply \(\eta\) by 3 to 10</td></tr>
+    <tr><td>Loss falls overall but the curve is jagged</td><td>noisy gradients from very small batches (7.2)</td><td>a larger batch, or a smaller or decaying \(\eta\) (8.4)</td></tr>
+  </table>
+  <p class="notes-only">The level tells you whether the network has learned the task at all. The gap tells you how much of what it learned is specific to the training samples. The smoothness tells you about the optimization: the step size and the gradient noise. Change one thing at a time and look at the curves again. When two problems are present at once, fix the optimization first, because a learning rate that is far off hides everything else.</p>
+  <div class="box pit notes-only"><b>Common pitfall</b><p>Check the first point of the curve before reading the rest. A two-class network with small random weights predicts about 0.5 for everything, so its cross-entropy should start near \(\ln 2 \approx 0.69\). With \(K\) balanced classes it should start near \(\ln K\). A first value far from that usually means a bug in the data or the loss, not a training problem.</p></div>
+  <div class="speaker">Cover the labels and have students name each panel. Then ask for the first thing they would change in each case. The table in the notes is the answer key.</div>
+</section>
+
+<section class="unit" data-id="c07-s03-curvesim" data-title="Simulation: learning curves">
+  <h3 class="sub">Train a network and watch its curves</h3>
+  <p class="slides-only">A real network trains in the page. Try each preset and name the shape before reading the note.</p>
+  <div class="notes-only" data-widget="predict" data-answer="1" data-why="With η = 10 every step overshoots. The training loss jumps as high as 2.1 and ends at 1.15, above its starting value of 0.64.">
+    <p class="pq">The healthy run uses a learning rate of \(\eta = 0.1\). Everything else unchanged, what do the curves do with \(\eta = 10\)?</p>
+    <ul><li>They fall faster and end lower</li><li>They jump around and end above where they started</li><li>They barely move</li></ul>
+  </div>
+  <div class="bench" data-widget="c7curves" data-title="Simulation · Learning curves of a network trained in your browser"></div>
+  <p class="notes-only">The simulation trains the network of 7.1, two inputs, one ReLU hidden layer and a sigmoid output, with mini-batch gradient descent. The data are two interleaved half-moons with noise, and 8% of the labels are deliberately wrong. There are 80 training points and 120 validation points; the validation set is larger than usual so that its curve is smooth. After every epoch both losses are measured on the whole sets and added to the plot. The dashed green line marks the epoch with the lowest validation loss so far.</p>
+  <p class="notes-only">The presets reproduce the shapes of the previous figure with real training runs:</p>
+  <ul class="notes-only">
+    <li><b>Healthy</b> (8 hidden units, \(\eta = 0.1\), batch 16, 150 epochs): training loss 0.64 to 0.27, validation loss 0.65 to 0.34, both still drifting down together.</li>
+    <li><b>Overfitting</b> (40 hidden units, 1000 epochs): the training loss falls to 0.12. The validation loss is lowest, 0.36, at epoch 123 and then climbs to 0.55.</li>
+    <li><b>Underfitting</b> (1 hidden unit): both losses stall near 0.5, and the accuracy stays around 80%.</li>
+    <li><b>Learning rate too high</b> (\(\eta = 10\)): the loss jumps between epochs and ends at 1.15, higher than at the start.</li>
+    <li><b>Learning rate too low</b> (\(\eta = 0.002\)): after 150 epochs the training loss has only moved from 0.64 to 0.58.</li>
+    <li><b>Noisy</b> (batch size 1): 80 updates per epoch. Fast progress and a jagged curve; the validation loss is already at its best after 18 epochs.</li>
+  </ul>
+  <p class="notes-only">Switch the view to <b>Data and boundary</b> to see what overfitting looks like in the input plane: the 40-unit network bends its boundary to fit more of the individual training points, mislabeled ones among them. Its training accuracy is 96%, against 90% for the healthy run, while its validation accuracy is lower, 87% against 90%. Then move the sliders yourself. <b>New weights</b> repeats a run from a different random start, which shows how much of a curve is luck.</p>
+  <div class="speaker">Healthy first, then Overfitting: let it run and ask the class to shout when they would stop. Then the two learning-rate presets after the vote. Finish with the boundary view of the overfitted network.</div>
+</section>
+
+<section class="unit" data-id="c07-s03-early" data-title="Early stopping">
+  <h3 class="sub">Early stopping</h3>
+  <div class="box def f"><b>Definition · Early stopping</b>
+    <p>After every epoch, measure the validation loss. Keep a copy of the weights whenever it reaches a new minimum. Stop when it has not improved for <dfn>patience</dfn> epochs in a row, and return the saved weights.</p>
+  </div>
+  <p class="f">Example with patience 3. Validation losses: 0.90, 0.70, <b>0.60</b>, 0.65, 0.62, 0.61. Three epochs after the minimum there is still no improvement, so training stops and the weights behind 0.60 are restored.</p>
+  <p class="f">It costs nothing extra, and it chooses the number of epochs for you.</p>
+  <p class="notes-only"><dfn>Early stopping</dfn> is the practical response to an overfitting curve: if the validation loss is the best estimate of performance on new data, use the weights from the epoch where it was lowest. In the overfitting run of the simulation that is epoch 123, not epoch 1000.</p>
+  <p class="notes-only">The patience is there because real curves are noisy. A validation loss that goes up for one epoch has not necessarily turned for good, so you wait a number of epochs before giving up, more of them the more jagged the curve is. Waiting costs a little time and loses nothing, because the best weights were saved when they occurred. With a patience of 3 in the example above, the loss would have to drop below 0.60 at one of the next three checks to keep the run alive.</p>
+  <p class="notes-only">Two cautions. First, once the validation set has been used to decide when to stop, it is no longer an untouched estimate of performance, which is why a separate test set is kept for the final report (9.4). Second, early stopping treats the symptom. Why a network overfits, how the size of the model and the amount of data enter, and the other remedies, such as weight decay and dropout, are the subject of Chapter 9. The same idea appeared for boosted trees in 4.7.</p>
+  <div class="speaker">Walk through the six numbers and count the patience aloud. Emphasize "restore the best weights": stopping late and keeping the last weights is a common mistake.</div>
+</section>
+
+<section class="unit" data-id="c07-s03-code" data-title="The training loop in NumPy">
+  <h3 class="sub">The training loop in NumPy</h3>
+  <p class="notes-only">The cell is the pseudocode above, line for line, with the forward and backward passes of 7.1. It trains on 80 noisy two-moons points, holds out another 80 for validation, and records both losses after every epoch. Index 0 of each list is the loss before any training.</p>
+  <div class="cell" data-cell="c07-s03-loop"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+from course import moons, train_test_split
+
+def forward(X, P):
+    Z1 = X @ P["W1"].T + P["b1"]
+    A1 = np.maximum(0, Z1)                                           # ReLU hidden layer
+    return 1 / (1 + np.exp(-(A1 @ P["W2"].T + P["b2"]))), Z1, A1     # sigmoid output
+
+def gradients(X, y, P):                              # forward pass, then the backward pass of 7.1
+    A2, Z1, A1 = forward(X, P)
+    D2 = A2 - y.reshape(-1, 1)
+    D1 = (D2 @ P["W2"]) * (Z1 > 0)
+    return {"W1": D1.T @ X / len(X), "b1": D1.mean(axis=0), "W2": D2.T @ A1 / len(X), "b2": D2.mean(axis=0)}
+
+def loss(X, y, P):                                   # mean cross-entropy on a whole set
+    p = np.clip(forward(X, P)[0].ravel(), 1e-12, 1 - 1e-12)
+    return -np.mean(y * np.log(p) + (1 - y) * np.log(1 - p))
+
+X, y = moons(n=160, noise=0.35, seed=0)
+X_tr, X_va, y_tr, y_va = train_test_split(X, y, test=0.5, seed=0)    # 80 to train on, 80 held out
+N, m, epochs, eta, h = len(X_tr), 32, 400, 0.3, 32
+rng = np.random.default_rng(0)
+P = {"W1": rng.normal(0, 1, (h, 2)), "b1": np.zeros(h), "W2": rng.normal(0, 1 / np.sqrt(h), (1, h)), "b2": np.zeros(1)}
+
+train_loss, val_loss = [loss(X_tr, y_tr, P)], [loss(X_va, y_va, P)]
+for epoch in range(epochs):
+    order = rng.permutation(N)                       # shuffle once per epoch
+    for start in range(0, N, m):                     # one iteration per mini-batch
+        idx = order[start:start + m]
+        G = gradients(X_tr[idx], y_tr[idx], P)
+        for k in P:
+            P[k] -= eta * G[k]                       # gradient-descent update
+    train_loss.append(loss(X_tr, y_tr, P))           # once per epoch, on the whole set
+    val_loss.append(loss(X_va, y_va, P))
+
+best, per_epoch = int(np.argmin(val_loss)), int(np.ceil(N / m))
+print(f"{per_epoch} iterations per epoch, {epochs * per_epoch} updates in {epochs} epochs")
+print(f"training loss   {train_loss[0]:.3f} -> {train_loss[-1]:.3f}")
+print(f"validation loss {val_loss[0]:.3f} -> {val_loss[-1]:.3f}, lowest {val_loss[best]:.3f} after epoch {best}")
+plt.plot(train_loss, label="training")
+plt.plot(val_loss, label="validation")
+plt.axvline(best, color="gray", linestyle="--", label=f"lowest validation loss (epoch {best})")
+plt.xlabel("epoch"); plt.ylabel("loss"); plt.legend()
+plt.show()
+</script></div>
+  <p class="notes-only">With 80 training samples and a batch size of 32 an epoch has \(\lceil 80/32\rceil = 3\) iterations: two batches of 32 and one of 16. The plot shows the overfitting shape: the training loss keeps falling for all 400 epochs, while the validation loss is lowest after about 20 epochs and rises from there. The next cell adds early stopping to the same loop. It stops 30 epochs after the best validation loss and goes back to the saved weights.</p>
+  <div class="cell notes-only" data-cell="c07-s03-early"><script type="text/x-python">
+import numpy as np
+from course import moons, train_test_split
+
+def forward(X, P):
+    Z1 = X @ P["W1"].T + P["b1"]
+    A1 = np.maximum(0, Z1)                                           # ReLU hidden layer
+    return 1 / (1 + np.exp(-(A1 @ P["W2"].T + P["b2"]))), Z1, A1     # sigmoid output
+
+def gradients(X, y, P):                              # forward pass, then the backward pass of 7.1
+    A2, Z1, A1 = forward(X, P)
+    D2 = A2 - y.reshape(-1, 1)
+    D1 = (D2 @ P["W2"]) * (Z1 > 0)
+    return {"W1": D1.T @ X / len(X), "b1": D1.mean(axis=0), "W2": D2.T @ A1 / len(X), "b2": D2.mean(axis=0)}
+
+def loss(X, y, P):                                   # mean cross-entropy on a whole set
+    p = np.clip(forward(X, P)[0].ravel(), 1e-12, 1 - 1e-12)
+    return -np.mean(y * np.log(p) + (1 - y) * np.log(1 - p))
+
+accuracy = lambda X, y, P: np.mean((forward(X, P)[0].ravel() >= 0.5) == y)
+
+X, y = moons(n=160, noise=0.35, seed=0)
+X_tr, X_va, y_tr, y_va = train_test_split(X, y, test=0.5, seed=0)
+N, m, max_epochs, eta, h, patience = len(X_tr), 32, 400, 0.3, 32, 30
+rng = np.random.default_rng(0)
+P = {"W1": rng.normal(0, 1, (h, 2)), "b1": np.zeros(h), "W2": rng.normal(0, 1 / np.sqrt(h), (1, h)), "b2": np.zeros(1)}
+
+best_val, best_epoch, best_P = loss(X_va, y_va, P), 0, {k: w.copy() for k, w in P.items()}
+for epoch in range(1, max_epochs + 1):
+    order = rng.permutation(N)
+    for start in range(0, N, m):
+        idx = order[start:start + m]
+        G = gradients(X_tr[idx], y_tr[idx], P)
+        for k in P:
+            P[k] -= eta * G[k]
+    v = loss(X_va, y_va, P)
+    if v < best_val:                                 # a new minimum: remember these weights
+        best_val, best_epoch, best_P = v, epoch, {k: w.copy() for k, w in P.items()}
+    elif epoch - best_epoch >= patience:             # no improvement for `patience` epochs
+        break
+
+print(f"stopped after epoch {epoch} of {max_epochs}; best epoch {best_epoch}")
+print(f"last weights:     validation loss {loss(X_va, y_va, P):.3f}, accuracy {accuracy(X_va, y_va, P):.3f}")
+print(f"restored weights: validation loss {loss(X_va, y_va, best_P):.3f}, accuracy {accuracy(X_va, y_va, best_P):.3f}")
+</script></div>
+  <p class="notes-only">In PyTorch the same loop is a few lines, because the library supplies the shuffled mini-batches (<code>DataLoader</code>), the backward pass (7.1) and the update (<code>optimizer.step()</code>). What remains for you to write is exactly the structure of this section: two nested loops, a validation check per epoch, and early stopping.</p>
+  <div class="cell notes-only" data-cell="c07-s03-torch" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python. It expects float tensors X_tr, X_va of shape (N, 2) and y_tr, y_va of shape (N, 1)."><script type="text/x-python">
+import torch
+from torch import nn
+from torch.utils.data import TensorDataset, DataLoader
+
+loader = DataLoader(TensorDataset(X_tr, y_tr), batch_size=32, shuffle=True)   # reshuffles every epoch
+model = nn.Sequential(nn.Linear(2, 32), nn.ReLU(), nn.Linear(32, 1))
+loss_fn = nn.BCEWithLogitsLoss()                     # sigmoid and cross-entropy, from the logits
+optimizer = torch.optim.SGD(model.parameters(), lr=0.3)
+
+best_val, best_state, patience, waited = float("inf"), None, 30, 0
+for epoch in range(400):
+    model.train()
+    for xb, yb in loader:                            # one iteration per mini-batch
+        optimizer.zero_grad()
+        loss_fn(model(xb), yb).backward()            # forward pass, loss, backward pass
+        optimizer.step()                             # update
+    model.eval()
+    with torch.no_grad():                            # measuring only: no graph is recorded
+        val = loss_fn(model(X_va), y_va).item()
+    if val < best_val:                               # a new minimum: remember these weights
+        best_val, waited = val, 0
+        best_state = {k: v.clone() for k, v in model.state_dict().items()}
+    else:
+        waited += 1
+        if waited >= patience:
+            break                                    # early stopping
+model.load_state_dict(best_state)                    # go back to the best weights
+print(f"stopped after epoch {epoch}, best validation loss {best_val:.3f}")
+</script></div>
+  <div class="speaker">Run the cell and connect each block to a line of the pseudocode. Then change m to 80 (one update per epoch) and to 1, and compare the curves and the number of updates.</div>
+</section>
+
+<section class="unit" data-id="c07-s03-ex" data-title="Exercise: count and stop">
+  <h3 class="sub">Exercise: count iterations, decide when to stop</h3>
+  <div class="exercise" data-ex="c07-s03-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Write two small functions. <code>iterations_per_epoch(N, batch)</code> returns the number of mini-batches needed to use \(N\) samples once, when the last batch is allowed to be smaller. <code>early_stopping_epoch(val_losses, patience)</code> receives the validation loss after epochs 0, 1, 2, … and returns the pair <code>(stop_epoch, best_epoch)</code>: training stops at the first epoch that lies <code>patience</code> epochs after the best one so far without an improvement, where an improvement means a strictly smaller loss. If that never happens, <code>stop_epoch</code> is the last epoch in the list. For the losses 0.90, 0.70, 0.60, 0.65, 0.62, 0.61 and patience 3 the answer is <code>(5, 2)</code>.</p></div>
+    <script type="text/x-python" class="starter">
+import math
+
+def iterations_per_epoch(N, batch):
+    """Mini-batches needed to see N samples once (the last batch may be smaller)."""
+    return N // batch          # TODO: wrong when batch does not divide N
+
+def early_stopping_epoch(val_losses, patience):
+    """val_losses[i] is the validation loss after epoch i. Returns (stop_epoch, best_epoch)."""
+    # TODO: walk through the list, remember the lowest loss so far and its epoch,
+    # and stop at the first epoch that is `patience` epochs past it without a new minimum
+    return len(val_losses) - 1, 0
+</script>
+    <script type="text/x-python" class="tests">
+def _ref_stop(v, patience):
+    best, at = float("inf"), 0
+    for i, x in enumerate(v):
+        if x < best:
+            best, at = x, i
+        elif i - at >= patience:
+            return i, at
+    return len(v) - 1, at
+def _it(N, b):
+    try:
+        return iterations_per_epoch(N, b)
+    except Exception:
+        return None
+def _es(v, p):
+    try:
+        r = early_stopping_epoch(list(v), p)
+        return (int(r[0]), int(r[1]))
+    except Exception:
+        return None
+check("10,000 samples in batches of 100: 100 iterations", _it(10000, 100) == 100, "N / batch when it divides evenly")
+check("50 samples in batches of 16: 4 iterations", _it(50, 16) == 4, "round up: the last 2 samples still need a batch (math.ceil)")
+check("50,000 samples in batches of 64: 782 iterations", _it(50000, 64) == 782, "781 full batches and one batch of 16")
+check("a batch larger than the data set: 1 iteration", _it(7, 10) == 1 and _it(64, 64) == 1, "there is always at least one batch")
+check("the result is an integer", isinstance(_it(50, 16), int), "return an int, for example int(math.ceil(N / batch))")
+_v = [0.90, 0.70, 0.60, 0.65, 0.62, 0.61, 0.50]
+check("the example: patience 3 stops at epoch 5 with best epoch 2", _es(_v[:6], 3) == (5, 2), "best is epoch 2 (0.60); epochs 3, 4 and 5 bring no new minimum, so stop at epoch 5")
+check("a longer patience survives the plateau", _es(_v, 4) == (6, 6), "with patience 4 the run reaches epoch 6, where 0.50 is a new minimum; the list ends there")
+check("a loss that always falls never triggers a stop", _es([5, 4, 3, 2, 1], 2) == (4, 4), "if the stop never triggers, return the last epoch and the best epoch")
+check("a loss that always rises stops after `patience` epochs", _es([1, 2, 3, 4, 5], 2) == (2, 0), "best epoch 0; stop when epoch - best_epoch reaches the patience")
+check("an equal loss is not an improvement", _es([1.0, 1.0, 1.0, 1.0], 2) == (2, 0), "use a strict comparison: loss < best")
+import random as _random
+_r = _random.Random(4)
+_cases = [([round(_r.random(), 3) for _ in range(_r.randint(1, 30))], _r.randint(1, 6)) for _ in range(200)]
+check("agrees with the reference on 200 random curves", all(_es(v, p) == _ref_stop(v, p) for v, p in _cases), "update the best loss and its epoch on every strict improvement, and measure the patience from the best epoch")
+</script>
+    <script type="text/x-python" class="solution">
+def iterations_per_epoch(N, batch):
+    return int(math.ceil(N / batch))
+
+def early_stopping_epoch(val_losses, patience):
+    best, best_epoch = float("inf"), 0
+    for epoch, v in enumerate(val_losses):
+        if v < best:                                 # a new minimum
+            best, best_epoch = v, epoch
+        elif epoch - best_epoch >= patience:         # waited long enough
+            return epoch, best_epoch
+    return len(val_losses) - 1, best_epoch
+</script>
+  </div>
+  <div class="speaker">Five minutes. The first function is one line; the second is the logic of the early-stopping cell without the training. The tie test catches the less-than-or-equal slip.</div>
+</section>
+
+<section class="unit" data-id="c07-s03-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c07-s03-q1" data-answer="2">
+    <p class="pq">After 50 epochs the training loss is 0.05 and still falling. The validation loss reached 0.30 at epoch 20 and is now 0.55. What is the most sensible next step?</p>
+    <ul>
+      <li>Train longer: the training loss is still improving</li>
+      <li>Raise the learning rate to speed things up</li>
+      <li>Use the weights from around epoch 20, and look at more data or regularization</li>
+      <li>Shuffle the validation set</li>
+    </ul>
+  </div>
+  <div class="speaker">C. Falling training loss with rising validation loss is overfitting; the best weights were at epoch 20. A makes it worse. B addresses a problem this run does not have. D changes nothing: an average does not depend on the order.</div>
+</section>
+
+<section class="unit" data-id="c07-s03-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">One iteration is one update on one mini-batch. One epoch is one pass over the data: \(\lceil N/m \rceil\) iterations.</li>
+    <li class="f">The training loop: shuffle, then for each batch run forward, loss, backward, update. Measure training and validation loss once per epoch.</li>
+    <li class="f">Read the curves by level, gap and smoothness: underfitting, overfitting, and a learning rate that is too high or too low each leave a recognizable shape.</li>
+    <li class="f">Early stopping keeps the weights from the epoch with the lowest validation loss.</li>
+    <li class="f"><b>Next chapter:</b> why deep networks are harder to train, and the initializations, optimizers and schedules that fix it.</li>
+  </ul>
+  <div class="speaker">Chapter 7 in one sentence: backpropagation gives the gradient, mini-batches make it affordable, and the learning curve tells you whether the loop is working. Chapter 8 improves each part of the loop.</div>
+</section>
