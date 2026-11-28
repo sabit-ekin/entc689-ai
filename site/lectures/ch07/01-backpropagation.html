@@ -1,0 +1,509 @@
+<!-- Section 7.1 · Backpropagation (Chapter 7, Neural network training) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "J": "J: the loss being differentiated. For one example it is the per-example loss of 6.4; for a batch it is the average over the batch.",
+    "delta": "δ⁽ˡ⁾ = ∂J/∂z⁽ˡ⁾: the error signal of layer l, one number per neuron. It says how much the loss changes when that neuron's pre-activation changes.",
+    "Delta": "Δ⁽ˡ⁾: the error signals of a whole batch, one example per row. Shape m × n_l.",
+    "W": "W⁽ˡ⁾: the weight matrix of layer l. Shape n_l × n_(l−1): one row per neuron of layer l, one column per input of that layer.",
+    "bv": "b⁽ˡ⁾: the bias vector of layer l, one number per neuron.",
+    "zv": "z⁽ˡ⁾ = W⁽ˡ⁾ a⁽ˡ⁻¹⁾ + b⁽ˡ⁾: the pre-activations of layer l, stored during the forward pass.",
+    "a": "a⁽ˡ⁾ = f(z⁽ˡ⁾): the activations of layer l, stored during the forward pass. a⁽⁰⁾ is the input x.",
+    "fp": "f′: the derivative of the activation function, evaluated at the stored pre-activation z. For ReLU it is 1 where z > 0 and 0 elsewhere.",
+    "L": "L: the number of layers with weights. Layer L is the output layer.",
+    "eta": "η (eta): the learning rate (step size).",
+    "m": "m: the number of examples in a batch.",
+    "odot": "⊙: the element-wise product of two vectors or matrices of the same shape.",
+    "yhat": "ŷ = a⁽ᴸ⁾: the output of the network.",
+    "y": "y: the target, the correct answer for the example."
+  },
+  "glossary": {
+    "backpropagation": "The algorithm that computes the gradient of the loss with respect to every weight and bias by applying the chain rule layer by layer, from the output back to the input.",
+    "local derivative": "The derivative of one node of a computational graph with respect to one of its direct inputs.",
+    "backward pass": "The sweep from the loss back to the inputs that turns stored forward values into gradients.",
+    "error signal": "δ = ∂J/∂z: the derivative of the loss with respect to a neuron's pre-activation.",
+    "Hadamard product": "The element-wise product of two arrays of the same shape, written ⊙.",
+    "automatic differentiation": "Computing exact derivatives of a program by applying the chain rule to the elementary operations it executes.",
+    "reverse-mode differentiation": "Automatic differentiation that sweeps from the output back to the inputs. Backpropagation is reverse mode applied to a network's loss."
+  },
+  "references": [
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Section 6.5 (back-propagation and other differentiation algorithms)." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 8 (backpropagation)." },
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Chapter 13 and Appendix B (derivatives and automatic differentiation)." },
+    { "text": "D. E. Rumelhart, G. E. Hinton, R. J. Williams, Learning representations by back-propagating errors, Nature 323, 533-536, 1986." },
+    { "text": "A. G. Baydin, B. A. Pearlmutter, A. A. Radul, J. M. Siskind, Automatic differentiation in machine learning: a survey, Journal of Machine Learning Research 18, 2018.", "url": "https://arxiv.org/abs/1502.05767" },
+    { "text": "PyTorch documentation: Autograd mechanics.", "url": "https://pytorch.org/docs/stable/notes/autograd.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c07-s01-head" data-title="Backpropagation">
+  <h2>Backpropagation</h2>
+  <p>A forward pass and a loss tell you how wrong a network is. Training needs more: for every weight, which way to move it and how strongly the loss responds. Backpropagation computes all of those numbers in one sweep from the loss back to the input, and it is how every neural network is trained.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>apply the chain rule on a computational graph, forward and then backward,</li>
+      <li>state the four backpropagation equations with their shapes and carry them out by hand on a small network,</li>
+      <li>implement the backward pass in NumPy and verify it with a gradient check,</li>
+      <li>explain what <code>loss.backward()</code> does in a deep-learning library.</li>
+    </ul>
+  </div>
+  <div class="speaker">Pick up exactly where 6.5 stopped: we can compute the loss, but which of the weights should move, and which way? Today the forward pass they already know runs backward.</div>
+</section>
+
+<section class="unit" data-id="c07-s01-problem" data-title="Which weight is to blame?">
+  <h3 class="sub">Which weight is to blame?</h3>
+  <ul>
+    <li class="f">Gradient descent (4.2) needs \(\partial \class{sym-J}{J} / \partial w\) for <b>every</b> weight \(w\): the update is \(w \leftarrow w - \class{sym-eta}{\eta}\, \partial J/\partial w\).</li>
+    <li class="f">The small image network of 6.2 has 109,386 weights and biases. Each one affects the loss through every layer that comes after it.</li>
+    <li class="f">Brute force: nudge one weight, rerun the forward pass, see how the loss moved. That is one extra forward pass per weight.</li>
+    <li class="f"><dfn>Backpropagation</dfn>: one forward pass and one backward pass give all 109,386 derivatives.</li>
+  </ul>
+  <p class="notes-only">Section 6.5 ended with a network that can compute a prediction and a loss. The loss is one number. The network has thousands of adjustable numbers, and gradient descent wants to know, for each of them separately, how the loss would change if that weight changed a little. A weight in the first layer does not touch the loss directly. It changes a pre-activation, which changes an activation, which feeds every neuron of the next layer, and so on to the output. Working out how much each weight is responsible for the error is sometimes called the credit assignment problem.</p>
+  <p class="notes-only">You could measure each derivative numerically, as in 2.3: change one weight by a tiny amount and run the network again. For 109,386 parameters that means 109,386 additional forward passes to get a single gradient, and training takes many thousands of gradients. Backpropagation gets the same numbers, exactly, for the price of about two to three forward passes in total. The saving comes from one observation: the derivatives for different weights share most of their work, and the shared parts can be computed once and reused.</p>
+  <p class="notes-only"><b>A note on symbols.</b> Chapter 6 wrote \(\ell\) for the loss on one example and \(L\) for its average. In this section \(\ell\) is needed as the layer index and \(L\) as the number of layers, exactly as in 6.5. So the quantity being differentiated gets its own letter, \(J\): the loss on the example at hand, or the average loss over a batch.</p>
+  <div class="speaker">Do the count aloud: 109,386 weights means 109,386 extra forward passes per gradient with finite differences. Then promise: we will get all of them for about the cost of two or three.</div>
+</section>
+
+<section class="unit" data-id="c07-s01-graph" data-title="The chain rule on a graph">
+  <h3 class="sub">The chain rule on a graph</h3>
+  <p class="f">Write the calculation as a graph of simple steps. Forward fills in every value, left to right. Backward gives every node its gradient, right to left.</p>
+  <figure>
+    <svg class="fig" viewBox="0 0 690 256" role="img" aria-label="A computational graph. Inputs w equals 1.5 and x equals 2 give h equals 3. The value h feeds two nodes: r1 equals 1 and r2 equals 2. Their squares add to J equals 5. Local derivatives are written on the edges and gradients of J at the nodes. The gradient at h is the sum of two contributions, 2 times 1 plus 4 times minus 1, which is minus 2.">
+      <rect x="20" y="54" width="84" height="36" rx="6" style="fill:none;stroke:var(--ink);stroke-width:1.8"/><text x="62" y="77" text-anchor="middle" style="fill:var(--ink)">w = 1.5</text>
+      <rect x="20" y="170" width="84" height="36" rx="6" style="fill:none;stroke:var(--ink);stroke-width:1.8"/><text x="62" y="193" text-anchor="middle" style="fill:var(--ink)">x = 2</text>
+      <rect x="176" y="112" width="116" height="36" rx="6" style="fill:none;stroke:var(--ink);stroke-width:1.8"/><text x="234" y="135" text-anchor="middle" style="fill:var(--ink)">h = w·x = 3</text>
+      <rect x="366" y="38" width="150" height="36" rx="6" style="fill:none;stroke:var(--ink);stroke-width:1.8"/><text x="441" y="61" text-anchor="middle" style="fill:var(--ink)">r₁ = v₁·h − 2 = 1</text>
+      <rect x="366" y="186" width="150" height="36" rx="6" style="fill:none;stroke:var(--ink);stroke-width:1.8"/><text x="441" y="209" text-anchor="middle" style="fill:var(--ink)">r₂ = v₂·h + 5 = 2</text>
+      <rect x="552" y="112" width="130" height="36" rx="6" style="fill:none;stroke:var(--ink);stroke-width:1.8"/><text x="617" y="135" text-anchor="middle" style="fill:var(--ink)">J = r₁² + r₂² = 5</text>
+      <line class="axis" x1="104" y1="76" x2="167.5" y2="114.8"/><path d="M176,120 L165.1,118.6 L169.8,110.9 z" style="fill:var(--gray)"/>
+      <line class="axis" x1="104" y1="184" x2="167.5" y2="145.2"/><path d="M176,140 L169.8,149.1 L165.1,141.4 z" style="fill:var(--gray)"/>
+      <line class="axis" x1="292" y1="120" x2="357.9" y2="71.9"/><path d="M366,66 L360.6,75.5 L355.3,68.3 z" style="fill:var(--gray)"/>
+      <line class="axis" x1="292" y1="140" x2="357.9" y2="188.1"/><path d="M366,194 L355.3,191.7 L360.6,184.5 z" style="fill:var(--gray)"/>
+      <line class="axis" x1="516" y1="66" x2="558.6" y2="105.2"/><path d="M566,112 L555.6,108.5 L561.7,101.9 z" style="fill:var(--gray)"/>
+      <line class="axis" x1="516" y1="194" x2="558.6" y2="154.8"/><path d="M566,148 L561.7,158.1 L555.6,151.5 z" style="fill:var(--gray)"/>
+      <g class="f">
+        <text x="150" y="84" style="fill:var(--ink-blue)">∂h/∂w = x = 2</text>
+        <text x="150" y="206" style="fill:var(--ink-blue)">∂h/∂x = w = 1.5</text>
+        <text x="338" y="106" style="fill:var(--ink-blue)">∂r₁/∂h = v₁ = 1</text>
+        <text x="338" y="160" style="fill:var(--ink-blue)">∂r₂/∂h = v₂ = −1</text>
+        <text x="548" y="82" style="fill:var(--ink-blue)">2r₁ = 2</text>
+        <text x="548" y="186" style="fill:var(--ink-blue)">2r₂ = 4</text>
+      </g>
+      <g class="f">
+        <text x="441" y="28" text-anchor="middle" style="fill:var(--maroon-ink)">∂J/∂r₁ = 2</text>
+        <text x="441" y="242" text-anchor="middle" style="fill:var(--maroon-ink)">∂J/∂r₂ = 4</text>
+        <text x="234" y="176" text-anchor="middle" style="fill:var(--maroon-ink)">∂J/∂h = 2·1 + 4·(−1) = −2</text>
+        <text x="66" y="42" text-anchor="middle" style="fill:var(--maroon-ink)">∂J/∂w = −2·2 = −4</text>
+        <text x="74" y="230" text-anchor="middle" style="fill:var(--maroon-ink)">∂J/∂x = −2·1.5 = −3</text>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> A value that feeds two branches (here \(v_1 = 1\), \(v_2 = -1\)). Blue: the local derivative on each edge. Maroon: the gradient of \(J\) at each node. At \(h\) the two paths add.</figcaption>
+  </figure>
+  <div class="box thm f"><b>Rule · One backward step</b>
+    <p>The gradient at a node is the sum, over the edges leaving it, of the gradient at the far end times the <dfn>local derivative</dfn> on that edge: \(\;\dfrac{\partial J}{\partial u} = \sum_{v} \dfrac{\partial J}{\partial v}\cdot\dfrac{\partial v}{\partial u}\).</p>
+  </div>
+  <p class="notes-only">Start with the single chain of 2.3: \(J = (w x + b - y)^2\) with \(w = 2\), \(x = 3\), \(b = 1\), \(y = 5\). The forward pass computes \(z = wx + b = 7\), then \(r = z - y = 2\), then \(J = r^2 = 4\). The <dfn>backward pass</dfn> starts from \(\partial J/\partial J = 1\) and multiplies by one local derivative per step: \(\partial J/\partial r = 2r = 4\), then \(\partial J/\partial z = 4 \cdot 1 = 4\), then \(\partial J/\partial w = 4 \cdot x = 12\) and \(\partial J/\partial b = 4 \cdot 1 = 4\). Every local derivative is easy, because each node is a single simple operation, and each one is evaluated at the values the forward pass already produced.</p>
+  <p class="notes-only">A network adds one thing that this chain lacks: a value that is used more than once. In the figure, \(h = w\cdot x = 3\) feeds two outputs with their own errors, \(r_1 = 1\) and \(r_2 = 2\), and \(J = r_1^2 + r_2^2 = 5\). A small change in \(h\) reaches \(J\) along both paths, so the two effects add: \(\partial J/\partial h = 2\cdot 1 + 4\cdot(-1) = -2\). The first output would like \(h\) smaller, the second would like it larger and feels twice as strongly about it, and the sum settles the matter. This is the multivariable chain rule, and it is exactly what happens to a hidden neuron whose activation feeds every neuron of the next layer.</p>
+  <p class="notes-only">Notice the order. Once \(\partial J/\partial h = -2\) is known, both \(\partial J/\partial w = -2\cdot x = -4\) and \(\partial J/\partial x = -2\cdot w = -3\) follow with one multiplication each. Nothing downstream of \(h\) has to be looked at again. Going backward, every intermediate gradient is computed once and reused by everything that feeds into it. That reuse is the whole idea of backpropagation.</p>
+  <div class="speaker">Reveal the blue local derivatives first, then the maroon gradients from right to left. Stop at h and ask what to do with two incoming messages. They add: that is the one new idea beyond 2.3.</div>
+</section>
+
+<section class="unit" data-id="c07-s01-graphsim" data-title="Simulation: forward, then backward">
+  <h3 class="sub">Step through a graph, forward and backward</h3>
+  <p class="slides-only">Step forward to fill in the values. Before each backward step, predict the number that will appear.</p>
+  <div class="notes-only" data-widget="predict" data-answer="0" data-why="With v₂ = 1 the second output becomes r₂ = 3 + 5 = 8, and now both outputs want h smaller: ∂J/∂h = 2·1 + 16·1 = 18.">
+    <p class="pq">In the two-path graph, the gradient at \(h\) is \(-2\) because the two outputs disagree. Change \(v_2\) from \(-1\) to \(1\). What happens to \(\partial J/\partial h\)?</p>
+    <ul><li>It becomes large and positive</li><li>It stays at −2</li><li>It becomes exactly 0</li></ul>
+  </div>
+  <div class="bench" data-widget="c7graph" data-title="Simulation · The chain rule on a computational graph"></div>
+  <p class="notes-only">The first graph is the single chain \(J = (wx + b - y)^2\) with the numbers used above. <b>Step forward</b> computes one node at a time. Once every value is known, <b>Step backward</b> computes one gradient at a time, starting from the output: the local derivatives on the edges leaving a node appear in blue, and the node's gradient appears in maroon. The line under the buttons shows the arithmetic of the current step. Choose the second graph to see a node with two outgoing edges, and move the sliders to change the inputs.</p>
+  <div class="speaker">Run the single chain once without stopping. Then switch to the two-path graph, step slowly, and have the class call out each gradient before you press the button.</div>
+</section>
+
+<section class="unit" data-id="c07-s01-neuron" data-title="One neuron, backward">
+  <h3 class="sub">Backward through one neuron</h3>
+  <p class="f">Take the output neuron: \(z = \mathbf{w}^\top\mathbf{a} + b\), \(\;\class{sym-yhat}{\hat y} = \sigma(z)\), then the loss \(J\). Call \(\class{sym-delta}{\delta} = \partial J/\partial z\) its <dfn>error signal</dfn>.</p>
+  <div class="eq f">$$ \frac{\partial J}{\partial w_k} = \delta\, a_k, \qquad \frac{\partial J}{\partial b} = \delta, \qquad \frac{\partial J}{\partial a_k} = w_k\, \delta $$</div>
+  <p class="f">The gradient of a weight is the error signal of the neuron it feeds, times the input it carries.</p>
+  <div class="box thm f"><b>Fact · The matched pairs of 6.4</b>
+    <p>For a sigmoid or softmax output with cross-entropy, and for a linear output with squared error, \(\;\delta = \hat y - \class{sym-y}{y}\): prediction minus target.</p>
+  </div>
+  <p class="notes-only">All three formulas come from the graph rule. The pre-activation \(z = w_1 a_1 + \dots + w_n a_n + b\) depends on \(w_k\) through a single term, so the local derivative is \(\partial z/\partial w_k = a_k\). In the same way \(\partial z/\partial b = 1\) and \(\partial z/\partial a_k = w_k\). Multiply each by \(\delta\), the gradient at \(z\), and you have the gradients of the weights, the bias and the inputs. The first two are what gradient descent needs. The third is the message this neuron sends back to the layer before it.</p>
+  <p class="notes-only">Read the first formula as a statement about blame. A weight is adjusted in proportion to two things: how wrong its neuron is (\(\delta\)) and how active its input was (\(a_k\)). If the input was 0, the weight had no effect on this example and gets no gradient from it.</p>
+  <p class="notes-only"><b>Why the error signal is so simple.</b> For a sigmoid output with the binary cross-entropy \(J = -[\,y\ln\hat y + (1-y)\ln(1-\hat y)\,]\), the chain rule gives two factors. The loss contributes \(\partial J/\partial \hat y = (\hat y - y)/\bigl(\hat y(1-\hat y)\bigr)\). The sigmoid contributes \(\sigma'(z) = \hat y(1-\hat y)\). Their product is \(\delta = \hat y - y\): the awkward factor cancels. The softmax with categorical cross-entropy gives the same result for each output, \(\delta_k = \hat y_k - y_k\), and so does a linear output with the loss \(\tfrac12(\hat y - y)^2\). This is the last column of the table in 6.4, and the reason those pairs are the standard ones.</p>
+  <p class="notes-only">For any other combination, keep both factors: \(\delta = \dfrac{\partial J}{\partial \hat y}\, f'(z)\). A sigmoid output trained with squared error, for example, has \(\delta = (\hat y - y)\,\hat y(1 - \hat y)\), which is tiny whenever the sigmoid is saturated, even if the prediction is badly wrong (6.4).</p>
+  <aside class="aside"><b>The sign.</b> If \(\hat y\) is too large, \(\delta > 0\). A weight with a positive input then has a positive gradient, and gradient descent makes it smaller, which lowers \(\hat y\).</aside>
+  <div class="speaker">Derive the three formulas on the board from z = w·a + b. Then show the cancellation for sigmoid plus cross-entropy in two lines. Students have seen the result in 6.4; now they see where it starts the backward pass.</div>
+</section>
+
+<section class="unit" data-id="c07-s01-four" data-title="The four equations">
+  <h3 class="sub">Backward through a layer: the four equations</h3>
+  <div class="box def f"><b>Definition · The backpropagation equations</b>
+    <p>With \(\class{sym-delta}{\delta^{(\ell)}} = \partial J/\partial \mathbf{z}^{(\ell)}\), for one example:</p>
+    <div class="eq">$$ \begin{aligned}
+      \delta^{(\class{sym-L}{L})} &= \mathbf{a}^{(L)} - \mathbf{y} && \text{output error} \\
+      \delta^{(\ell)} &= \bigl(\class{sym-W}{W}^{(\ell+1)\top}\,\delta^{(\ell+1)}\bigr) \class{sym-odot}{\odot} \class{sym-fp}{f'}\bigl(\class{sym-zv}{\mathbf{z}}^{(\ell)}\bigr) && \text{one step back} \\
+      \frac{\partial J}{\partial W^{(\ell)}} &= \delta^{(\ell)}\,\class{sym-a}{\mathbf{a}}^{(\ell-1)\top} && \text{weight gradient, } n_\ell \times n_{\ell-1} \\
+      \frac{\partial J}{\partial \class{sym-bv}{\mathbf{b}}^{(\ell)}} &= \delta^{(\ell)} && \text{bias gradient, } n_\ell
+    \end{aligned} $$</div>
+  </div>
+  <p class="f">Everything on the right is already known: \(\mathbf{z}\) and \(\mathbf{a}\) from the forward pass, \(\delta^{(\ell+1)}\) from the step before. So one backward pass costs about as much as one forward pass.</p>
+  <p class="notes-only">These are the one-neuron formulas written for a whole layer at once, in the notation of 6.5. The error signal \(\delta^{(\ell)}\) is a vector with one entry per neuron of layer \(\ell\). The first line starts the recursion at the output, for the matched pairs of 6.4. The third and fourth lines are \(\partial J/\partial w_k = \delta\,a_k\) and \(\partial J/\partial b = \delta\) for every neuron of the layer: entry \((j, k)\) of the weight gradient is \(\delta^{(\ell)}_j\, a^{(\ell-1)}_k\), the error of neuron \(j\) times the input \(k\) that the weight carries. The product of a column and a row gives a matrix with the same shape as \(W^{(\ell)}\), as it must, since gradient descent subtracts one from the other.</p>
+  <p class="notes-only">The second line moves the error one layer back, and it has two parts. First, \(W^{(\ell+1)\top}\delta^{(\ell+1)}\) is the gradient with respect to the activations \(\mathbf{a}^{(\ell)}\). Its entry \(k\) is \(\sum_j W^{(\ell+1)}_{jk}\,\delta^{(\ell+1)}_j\): neuron \(k\) feeds every neuron \(j\) of the next layer, and the contributions of those paths add, as in the two-path graph. Second, to get from \(\mathbf{a}^{(\ell)}\) to \(\mathbf{z}^{(\ell)}\), multiply each entry by the slope of the activation function at the stored pre-activation. The symbol \(\odot\) is the <dfn>Hadamard product</dfn>: multiply two vectors entry by entry. It is not a matrix product and not a dot product.</p>
+  <table class="c7-tbl notes-only">
+    <tr><th>Quantity</th><th>Shape</th><th>Where it comes from</th></tr>
+    <tr><td>\(\mathbf{a}^{(\ell-1)}\), \(\mathbf{z}^{(\ell)}\)</td><td>\(n_{\ell-1}\), \(n_\ell\)</td><td>stored during the forward pass</td></tr>
+    <tr><td>\(\delta^{(\ell)}\)</td><td>\(n_\ell\)</td><td>from \(\delta^{(\ell+1)}\), one step back</td></tr>
+    <tr><td>\(W^{(\ell+1)\top}\delta^{(\ell+1)}\)</td><td>\((n_\ell \times n_{\ell+1})\) times \(n_{\ell+1}\) gives \(n_\ell\)</td><td>the error sent back through the weights</td></tr>
+    <tr><td>\(\partial J/\partial W^{(\ell)}\)</td><td>\(n_\ell \times n_{\ell-1}\), the shape of \(W^{(\ell)}\)</td><td>column \(\delta^{(\ell)}\) times row \(\mathbf{a}^{(\ell-1)\top}\)</td></tr>
+  </table>
+  <p class="notes-only"><b>Why it is cheap.</b> Count the multiplications for layer \(\ell\). The weight gradient needs \(n_\ell\, n_{\ell-1}\) of them, one per weight. Sending the error back through \(W^{(\ell)\top}\) needs another \(n_\ell\, n_{\ell-1}\), except in the first layer, which has nothing further back to send it to. The forward pass through the same layer needed \(n_\ell\, n_{\ell-1}\) (6.5). So a backward pass costs between one and two forward passes, and a forward and a backward pass together cost two to three, whatever the number of weights. For the 784-128-64-10 network of 6.2 the count is 109,184 multiplications forward and about 118,000 backward. Perturbing each weight separately costs one forward pass per weight: more than 100,000 passes for that network, against the equivalent of two or three.</p>
+  <aside class="aside"><b>The price is memory.</b> The backward pass needs every \(\mathbf{z}^{(\ell)}\) and \(\mathbf{a}^{(\ell)}\), so the forward pass must keep them all until the gradients are done.</aside>
+  <aside class="aside"><b>The transpose.</b> \(W^{(\ell+1)}\) carries activations from layer \(\ell\) to layer \(\ell+1\). Its transpose carries errors from layer \(\ell+1\) back to layer \(\ell\).</aside>
+  <div class="speaker">Four lines. Point at each right-hand side and ask where its ingredients come from: stored forward values, or the delta just computed. That is why it is one sweep, and why the forward pass must keep its intermediate values.</div>
+</section>
+
+<section class="unit" data-id="c07-s01-hand" data-title="Backward by hand">
+  <h3 class="sub">A backward pass by hand</h3>
+  <p class="f">The network and input of 6.5: \(\mathbf{z}^{(1)} = (1.5,\ 0.5,\ -1)\), \(\mathbf{a}^{(1)} = (1.5,\ 0.5,\ 0)\), \(z^{(2)} = 1\), \(\hat y = 0.731\). Let the correct label be \(y = 0\), so \(J = -\ln(1 - 0.731) = 1.313\).</p>
+  <div class="eq f">$$ \delta^{(2)} = \hat y - y = 0.731, \qquad \frac{\partial J}{\partial W^{(2)}} = \delta^{(2)}\,\mathbf{a}^{(1)\top} = \begin{bmatrix} 1.097 & 0.366 & 0 \end{bmatrix}, \qquad \frac{\partial J}{\partial b^{(2)}} = 0.731 $$</div>
+  <div class="eq f">$$ \delta^{(1)} = \underbrace{\begin{bmatrix} 0.731 \\ -1.462 \\ 2.193 \end{bmatrix}}_{W^{(2)\top}\delta^{(2)}} \odot \underbrace{\begin{bmatrix} 1 \\ 1 \\ 0 \end{bmatrix}}_{\text{relu}'(\mathbf{z}^{(1)})} = \begin{bmatrix} 0.731 \\ -1.462 \\ 0 \end{bmatrix}, \qquad \frac{\partial J}{\partial W^{(1)}} = \delta^{(1)}\,\mathbf{x}^\top = \begin{bmatrix} 1.462 & 0.731 \\ -2.924 & -1.462 \\ 0 & 0 \end{bmatrix} $$</div>
+  <p class="f">One gradient-descent step with \(\eta = 0.1\): \(\hat y\) goes from 0.731 to 0.193, and the loss from 1.313 to 0.214.</p>
+  <p class="notes-only">The forward numbers are the ones computed by hand in 6.5, with \(W^{(1)} = \begin{bmatrix} 1 & -1 \\ 0.5 & 0.5 \\ -1 & 2 \end{bmatrix}\), \(\mathbf{b}^{(1)} = (0.5, -1, -1)\), \(W^{(2)} = \begin{bmatrix} 1 & -2 & 3 \end{bmatrix}\), \(b^{(2)} = 0.5\) and \(\mathbf{x} = (2, 1)\). The network says class 1 with probability 0.731, the label says class 0, and the cross-entropy is \(-\ln(0.269) = 1.313\).</p>
+  <p class="notes-only"><b>Output layer.</b> The error signal is prediction minus target, \(0.731\). Each output weight gets that error times the activation it carries: \(0.731 \cdot 1.5 = 1.097\), \(0.731\cdot 0.5 = 0.366\) and \(0.731 \cdot 0 = 0\). The bias gets the error itself.</p>
+  <p class="notes-only"><b>Hidden layer.</b> Send the error back through the output weights: \((1, -2, 3)\cdot 0.731 = (0.731, -1.462, 2.193)\). Then multiply by the slope of the ReLU at each stored \(z\): 1 for the first two units and 0 for the third, whose \(z = -1\) is negative. That gives \(\delta^{(1)} = (0.731, -1.462, 0)\), and the bias gradient \(\partial J/\partial \mathbf{b}^{(1)}\) is the same vector. Each first-layer weight gets the error of its neuron times its input, \(x_1 = 2\) or \(x_2 = 1\).</p>
+  <p class="notes-only">The third hidden unit deserves a second look. It is switched off for this input, so nudging its weights changes nothing downstream, and its row of the gradient is exactly zero. The weight leaving it gets zero as well, because the activation it carries is 0. A zero gradient here is correct, and it does not mean the weight is good. It means this example has nothing to say about it. Throughout these notes the slope of the ReLU is taken as 1 for \(z > 0\) and 0 for \(z \le 0\).</p>
+  <p class="notes-only"><b>The update.</b> Subtract \(\eta = 0.1\) times each gradient. The new weights are \(W^{(1)} = \begin{bmatrix} 0.854 & -1.073 \\ 0.792 & 0.646 \\ -1 & 2 \end{bmatrix}\), \(\mathbf{b}^{(1)} = (0.427, -0.854, -1)\), \(W^{(2)} = \begin{bmatrix} 0.890 & -2.037 & 3 \end{bmatrix}\) and \(b^{(2)} = 0.427\). A new forward pass gives \(\mathbf{z}^{(1)} = (1.061, 1.377, -1)\), \(z^{(2)} = -1.433\) and \(\hat y = 0.193\): the network now favors the correct class, and the loss has dropped to \(-\ln(1 - 0.193) = 0.214\). The signs make sense. The second hidden unit feeds the output through a weight of \(-2\), so making that unit more active pulls the output down, and the negative gradients in its row did exactly that.</p>
+  <div class="speaker">Do the output layer on the board, then ask the class for the hidden error before revealing it. Dwell on the zero row: the unit was off, so this example cannot tell us anything about its weights.</div>
+</section>
+
+<section class="unit" data-id="c07-s01-bpsim" data-title="Simulation: backpropagation">
+  <h3 class="sub">Watch the error flow backward</h3>
+  <p class="slides-only">Forward twice, Backward twice, then Update weights. Which edges get no gradient, and why?</p>
+  <div class="notes-only" data-widget="predict" data-answer="0" data-why="The output error becomes δ = 0.731 − 1 = −0.269: the opposite sign and about 0.37 times the size. Every gradient is proportional to it.">
+    <p class="pq">The worked example used the target \(y = 0\). Suppose the correct label is \(y = 1\) instead, so the network already leans the right way. How do the gradients change?</p>
+    <ul><li>They all flip sign and shrink</li><li>They stay the same</li><li>They all become zero</li></ul>
+  </div>
+  <div class="bench" data-widget="c7backprop" data-title="Simulation · Backpropagation on the 2-3-1 network"></div>
+  <p class="notes-only">The diagram starts with the weights and input of the worked example. <b>Forward</b> computes one layer per press and ends with the loss. <b>Backward</b> then moves right to left: first the output error \(\delta^{(2)}\) and the gradients of the three output weights, then the hidden errors \(\delta^{(1)}\) and the gradients of the six first-layer weights. After the backward pass an edge shows its gradient in place of its weight: maroon for positive, blue for negative, thicker for larger, and a thin dashed line for exactly zero. <b>Update weights</b> applies one gradient-descent step and reports the loss before and after. Repeat Backward and Update to keep training on this one example, change the learning rate, or draw new weights with <b>Randomize</b> and work the pass by hand first.</p>
+  <div class="speaker">Step through once matching the hand example exactly. Then press Backward, Backward, Update a few times and watch the loss tiles. Switch the target to 1 after the vote.</div>
+</section>
+
+<section class="unit" data-id="c07-s01-numpy" data-title="In NumPy, with a gradient check">
+  <h3 class="sub">The worked example in NumPy, with a gradient check</h3>
+  <p class="notes-only">The cell runs the forward pass, the four equations and one update on the network of the worked example, and prints every intermediate value. Compare the output with the hand calculation line by line.</p>
+  <div class="cell" data-cell="c07-s01-numpy"><script type="text/x-python">
+import numpy as np
+
+relu = lambda z: np.maximum(0, z)
+sigmoid = lambda z: 1 / (1 + np.exp(-z))
+
+W1 = np.array([[ 1.0, -1.0],
+               [ 0.5,  0.5],
+               [-1.0,  2.0]])           # shape (3, 2)
+b1 = np.array([0.5, -1.0, -1.0])
+W2 = np.array([[1.0, -2.0, 3.0]])      # shape (1, 3)
+b2 = np.array([0.5])
+x, y = np.array([2.0, 1.0]), 0.0       # the input of 6.5 and its target
+
+def forward(W1, b1, W2, b2):
+    z1 = W1 @ x + b1
+    a1 = relu(z1)
+    z2 = W2 @ a1 + b2
+    a2 = sigmoid(z2)
+    J = -(y * np.log(a2) + (1 - y) * np.log(1 - a2)).item()     # cross-entropy
+    return z1, a1, z2, a2, J
+
+# forward pass: compute and keep every z and a
+z1, a1, z2, a2, J = forward(W1, b1, W2, b2)
+print("forward   z1 =", z1, " a1 =", a1, " z2 =", z2, " y_hat =", a2.round(4), " J =", round(J, 4))
+
+# backward pass: the four equations
+d2 = a2 - y                            # output error
+dW2, db2 = np.outer(d2, a1), d2        # weight and bias gradients of layer 2
+d1 = (W2.T @ d2) * (z1 > 0)            # error sent back through W2, gated by relu'(z1)
+dW1, db1 = np.outer(d1, x), d1         # weight and bias gradients of layer 1
+print("backward  d2 =", d2.round(4), " W2.T @ d2 =", (W2.T @ d2).round(4), " d1 =", d1.round(4))
+print("dJ/dW2 =", dW2.round(4), "  dJ/db2 =", db2.round(4))
+print("dJ/dW1 =", dW1.round(4).tolist(), "  dJ/db1 =", db1.round(4))
+
+# one gradient-descent step, then a new forward pass
+eta = 0.1
+new = forward(W1 - eta * dW1, b1 - eta * db1, W2 - eta * dW2, b2 - eta * db2)
+print(f"update    loss {J:.4f} -> {new[4]:.4f},  y_hat {a2.item():.4f} -> {new[3].item():.4f}")
+</script></div>
+  <p class="notes-only"><b>Check it.</b> A backward pass is easy to get subtly wrong: a missing transpose, a forgotten \(f'\), a factor in the wrong place. The loss may still go down, only more slowly, so the mistake can hide for a long time. The remedy is the gradient check of 2.3: estimate each derivative with a central difference, \(\bigl(J(\theta + h\,\mathbf{e}_i) - J(\theta - h\,\mathbf{e}_i)\bigr)/(2h)\), and compare with what backpropagation returned. The next cell does this for all 13 parameters of the small network, and then for a version with a typical bug.</p>
+  <div class="cell notes-only" data-cell="c07-s01-gradcheck"><script type="text/x-python">
+import numpy as np
+
+relu = lambda z: np.maximum(0, z)
+sigmoid = lambda z: 1 / (1 + np.exp(-z))
+x, y = np.array([2.0, 1.0]), 0.0
+
+def unpack(p):                         # 13 numbers -> W1 (3, 2), b1 (3,), W2 (1, 3), b2 (1,)
+    return p[:6].reshape(3, 2), p[6:9], p[9:12].reshape(1, 3), p[12:]
+
+def loss(p):                           # one forward pass
+    W1, b1, W2, b2 = unpack(p)
+    a2 = sigmoid(W2 @ relu(W1 @ x + b1) + b2)
+    return -(y * np.log(a2) + (1 - y) * np.log(1 - a2)).item()
+
+def backprop(p, forget_gate=False):    # one forward and one backward pass
+    W1, b1, W2, b2 = unpack(p)
+    z1 = W1 @ x + b1
+    a1 = relu(z1)
+    d2 = sigmoid(W2 @ a1 + b2) - y
+    d1 = (W2.T @ d2) * (1.0 if forget_gate else (z1 > 0))    # the bug: leaving out relu'(z1)
+    return np.concatenate([np.outer(d1, x).ravel(), d1, np.outer(d2, a1).ravel(), d2])
+
+p = np.array([1, -1, 0.5, 0.5, -1, 2,   0.5, -1, -1,   1, -2, 3,   0.5])
+h = 1e-5
+numeric = np.zeros(13)
+for i in range(13):                    # two forward passes per parameter
+    e = np.zeros(13)
+    e[i] = h
+    numeric[i] = (loss(p + e) - loss(p - e)) / (2 * h)
+
+print("numeric :", numeric.round(4))
+for name, g in [("backprop", backprop(p)), ("with bug", backprop(p, forget_gate=True))]:
+    rel = np.linalg.norm(g - numeric) / np.linalg.norm(numeric)
+    print(f"{name}: {g.round(4)}\n   relative difference {rel:.1e}  ->", "OK" if rel < 1e-6 else "BUG")
+print("forward passes used by the numerical gradient:", 2 * 13)
+</script></div>
+  <div class="box pit notes-only"><b>Common pitfall</b><p>Use a gradient check to test code, never to train. It needs two forward passes per parameter, so it is only practical on a tiny network and a handful of examples. Keep \(h\) near \(10^{-5}\) (2.3), and expect small disagreements if some pre-activation sits almost exactly at 0, where the ReLU has a kink and a finite difference straddles it.</p></div>
+  <div class="speaker">Run the cell and match the printout to the board. Then scroll to the gradient check in the notes: the correct version agrees to about ten digits, the buggy one has a relative difference above 1.</div>
+</section>
+
+<section class="unit" data-id="c07-s01-batch" data-title="A whole batch, any depth">
+  <h3 class="sub">A whole batch, any number of layers</h3>
+  <p class="f">Store \(\class{sym-m}{m}\) examples as rows (6.5). The loss \(J\) is the average over the batch, so its gradient is the average of the per-example gradients.</p>
+  <div class="eq f">$$ \begin{aligned}
+    \class{sym-Delta}{\Delta}^{(L)} &= A^{(L)} - Y, &\qquad \Delta^{(\ell)} &= \bigl(\Delta^{(\ell+1)}\,W^{(\ell+1)}\bigr) \odot f'\bigl(Z^{(\ell)}\bigr), \\
+    \frac{\partial J}{\partial W^{(\ell)}} &= \frac{1}{m}\,\Delta^{(\ell)\top} A^{(\ell-1)}, &\qquad \frac{\partial J}{\partial \mathbf{b}^{(\ell)}} &= \frac{1}{m}\sum_{i=1}^{m} \Delta^{(\ell)}_{i}
+  \end{aligned} $$</div>
+  <p class="f">Row \(i\) of \(\Delta^{(\ell)}\) is the error signal of example \(i\). The transposes moved only because examples are rows.</p>
+  <p class="notes-only">These are the same four equations. In 6.5 the batch version of the forward pass was \(Z^{(\ell)} = A^{(\ell-1)} W^{(\ell)\top} + \mathbf{b}^{(\ell)}\), with one example per row. The matrix \(\Delta^{(\ell)}\) stacks the error signals in the same way and has shape \(m \times n_\ell\). Check the shapes: \(\Delta^{(\ell+1)}\) is \(m \times n_{\ell+1}\) and \(W^{(\ell+1)}\) is \(n_{\ell+1} \times n_\ell\), so their product is \(m \times n_\ell\), like \(Z^{(\ell)}\). And \(\Delta^{(\ell)\top} A^{(\ell-1)}\) is \((n_\ell \times m)\) times \((m \times n_{\ell-1})\), which is \(n_\ell \times n_{\ell-1}\), the shape of \(W^{(\ell)}\). That product adds up the per-example gradients \(\delta\,\mathbf{a}^\top\) over the batch, and the factor \(1/m\) turns the sum into an average. The bias gradient is the average of the rows of \(\Delta^{(\ell)}\).</p>
+  <p class="notes-only">Because every layer obeys the same equations, a network of any depth needs only a loop. The cell below trains a network with two hidden layers on the two-moons data, using nothing but the forward pass of 6.5 and the backward pass above. It uses the whole training set for every step; mini-batches are the subject of 7.2 and 7.3. The starting weights are small random numbers with a scale that 8.2 explains.</p>
+  <div class="cell notes-only" data-cell="c07-s01-train"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+from course import moons, plot_decision_boundary
+
+relu = lambda z: np.maximum(0, z)
+sigmoid = lambda z: 1 / (1 + np.exp(-z))
+
+def forward(X, Ws, bs):                           # A[0] = X, then Z[l] and A[l] for l = 1..L
+    A, Z = [X], [None]
+    for l, (W, b) in enumerate(zip(Ws, bs), start=1):
+        Z.append(A[-1] @ W.T + b)
+        A.append(sigmoid(Z[-1]) if l == len(Ws) else relu(Z[-1]))
+    return A, Z
+
+def backward(y, Ws, A, Z):
+    m, L = len(y), len(Ws)
+    dWs, dbs = [None] * L, [None] * L
+    D = A[L] - y.reshape(-1, 1)                    # output error, shape (m, 1)
+    for l in range(L, 0, -1):                      # layers L, L-1, ..., 1
+        dWs[l - 1] = D.T @ A[l - 1] / m            # weight gradient of layer l
+        dbs[l - 1] = D.mean(axis=0)                # bias gradient of layer l
+        if l > 1:
+            D = (D @ Ws[l - 1]) * (Z[l - 1] > 0)   # error of layer l-1: back through W, gate by relu'
+    return dWs, dbs
+
+X, y = moons(n=200, noise=0.15, seed=0)
+sizes = [2, 8, 8, 1]                               # two hidden layers of 8 units
+rng = np.random.default_rng(0)
+Ws = [rng.normal(0, np.sqrt(2 / n_in), (n_out, n_in)) for n_in, n_out in zip(sizes[:-1], sizes[1:])]
+bs = [np.zeros(n) for n in sizes[1:]]
+
+eta, losses = 0.3, []
+for step in range(1500):                           # gradient descent on the whole training set
+    A, Z = forward(X, Ws, bs)
+    p = np.clip(A[-1].ravel(), 1e-12, 1 - 1e-12)
+    losses.append(-np.mean(y * np.log(p) + (1 - y) * np.log(1 - p)))
+    dWs, dbs = backward(y, Ws, A, Z)
+    Ws = [W - eta * dW for W, dW in zip(Ws, dWs)]
+    bs = [b - eta * db for b, db in zip(bs, dbs)]
+
+predict = lambda P: forward(P, Ws, bs)[0][-1].ravel()
+print(f"loss {losses[0]:.3f} -> {losses[-1]:.3f},  training accuracy {np.mean((predict(X) >= 0.5) == y):.3f}")
+fig, ax = plt.subplots(1, 2, figsize=(9, 3.6))
+ax[0].plot(losses)
+ax[0].set_xlabel("step"); ax[0].set_ylabel("training loss")
+plot_decision_boundary(predict, X, y, ax=ax[1], title="Trained with hand-written backpropagation")
+plt.show()
+</script></div>
+  <div class="box pit notes-only"><b>Common pitfall</b><p>Shapes that broadcast silently. The course datasets return labels with shape \((m,)\), while the output \(A^{(L)}\) has shape \((m, 1)\). Subtracting one from the other gives an \(m \times m\) matrix without any error message. Reshape the labels to a column first, as the cell does with <code>y.reshape(-1, 1)</code>.</p></div>
+  <div class="speaker">The loop over layers is the point: three lines inside it, the same three for every layer. Mention that this is all a deep-learning library does for a dense layer, only faster.</div>
+</section>
+
+<section class="unit" data-id="c07-s01-autodiff" data-title="Automatic differentiation">
+  <h3 class="sub">Automatic differentiation: what <code>loss.backward()</code> does</h3>
+  <ul>
+    <li class="f">A library never asks you for a derivative. Every operation it offers knows its own local derivative.</li>
+    <li class="f">Forward: as your code runs, the library records the graph of operations and keeps the values.</li>
+    <li class="f"><code>loss.backward()</code> walks that graph in reverse, applies the one-step rule at every node, and leaves each parameter's gradient in its <code>.grad</code>.</li>
+    <li class="f">The result is exact, and it is the backward pass of this section, done for you.</li>
+  </ul>
+  <p class="notes-only">The listing repeats the worked example in PyTorch. No derivative appears anywhere in it, and the printed gradients are the ones computed by hand above.</p>
+  <div class="cell notes-only" data-cell="c07-s01-torch" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python. The numbers in the comments are the ones from the worked example."><script type="text/x-python">
+import torch
+
+W1 = torch.tensor([[1.0, -1.0], [0.5, 0.5], [-1.0, 2.0]], requires_grad=True)
+b1 = torch.tensor([0.5, -1.0, -1.0], requires_grad=True)
+W2 = torch.tensor([[1.0, -2.0, 3.0]], requires_grad=True)
+b2 = torch.tensor([0.5], requires_grad=True)
+x, y = torch.tensor([2.0, 1.0]), torch.tensor([0.0])
+
+y_hat = torch.sigmoid(W2 @ torch.relu(W1 @ x + b1) + b2)     # forward pass: the graph is recorded
+loss = torch.nn.functional.binary_cross_entropy(y_hat, y)     # 1.3133
+loss.backward()                                               # backward pass over the recorded graph
+print(W2.grad)        # [[1.0966, 0.3655, 0.0000]]
+print(W1.grad)        # [[1.4621, 0.7311], [-2.9242, -1.4621], [0.0000, 0.0000]]
+
+with torch.no_grad():                                         # one gradient-descent step
+    for p in (W1, b1, W2, b2):
+        p -= 0.1 * p.grad
+        p.grad.zero_()                                        # gradients accumulate: reset them
+</script></div>
+  <p class="notes-only">This is <dfn>automatic differentiation</dfn>. It is not the numerical differentiation of 2.3, which is approximate and needs a forward pass per parameter, and it is not a computer-algebra system that manipulates formulas. It applies the chain rule to the actual numbers, one elementary operation at a time, and the result is exact up to floating-point rounding. Going from the output back to the inputs is called <dfn>reverse-mode differentiation</dfn>. For a function with many inputs and a single output, such as a loss as a function of millions of weights, one reverse sweep delivers the entire gradient. Backpropagation is reverse-mode differentiation applied to a network's loss.</p>
+  <p class="notes-only">That is why you can write almost any forward computation in PyTorch, with loops, branches and your own layers, and still train it: as long as it is built from operations the library knows, the backward pass comes for free. Understanding the four equations still pays off. They tell you what must be stored (every intermediate value, so memory grows with depth and batch size), why you switch the recording off with <code>torch.no_grad()</code> when you only want predictions, and what to suspect when a gradient is zero or enormous (8.1).</p>
+  <div class="box pit notes-only"><b>Common pitfall</b><p>In PyTorch, gradients add up across calls to <code>backward()</code>. If you do not reset them before the next step, with <code>optimizer.zero_grad()</code> or <code>p.grad.zero_()</code>, each update uses the sum of all gradients so far.</p></div>
+  <div class="speaker">Same network, same numbers, no derivative written by hand. Ask where the graph is: nowhere in the code, the library builds it while the forward line runs.</div>
+</section>
+
+<section class="unit" data-id="c07-s01-ex" data-title="Exercise: the backward pass">
+  <h3 class="sub">Exercise: write the backward pass</h3>
+  <div class="exercise" data-ex="c07-s01-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>The <code>forward</code> function of 6.5 now also returns a <code>cache</code> with the stored values. Complete <code>backward(X, y, params, cache)</code> for the same network: ReLU hidden layer, one sigmoid output, and the mean binary cross-entropy over the batch as the loss. <code>X</code> has shape \((m, d)\) and <code>y</code> has shape \((m,)\) with labels 0 or 1. Return the four gradients, each with the shape of its parameter. Hidden tests compare your result with finite differences.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def relu(z):
+    return np.maximum(0, z)
+
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+def forward(X, params):
+    """The forward pass of 6.5. Also returns the values the backward pass needs."""
+    Z1 = X @ params["W1"].T + params["b1"]       # (m, h)
+    A1 = relu(Z1)
+    Z2 = A1 @ params["W2"].T + params["b2"]      # (m, 1)
+    A2 = sigmoid(Z2)
+    return A2, {"Z1": Z1, "A1": A1, "Z2": Z2, "A2": A2}
+
+def backward(X, y, params, cache):
+    """Gradients of the mean cross-entropy. Returns dW1 (h, d), db1 (h,), dW2 (1, h), db2 (1,)."""
+    m = X.shape[0]
+    Y = y.reshape(-1, 1)                          # (m, 1), so that it lines up with A2
+    # TODO: the output error D2, then dW2 and db2; the hidden error D1, then dW1 and db1
+    dW1 = np.zeros_like(params["W1"])
+    db1 = np.zeros_like(params["b1"])
+    dW2 = np.zeros_like(params["W2"])
+    db2 = np.zeros_like(params["b2"])
+    return {"dW1": dW1, "db1": db1, "dW2": dW2, "db2": db2}
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+_KEYS = ("dW1", "db1", "dW2", "db2")
+def _fwd(X, P):
+    Z1 = X @ P["W1"].T + P["b1"]
+    A1 = _np.maximum(0, Z1)
+    return Z1, A1, A1 @ P["W2"].T + P["b2"]
+def _loss(X, y, P):                      # mean cross-entropy, computed from the logits
+    z = _fwd(X, P)[2].ravel()
+    return float(_np.mean(_np.maximum(z, 0) + _np.log1p(_np.exp(-_np.abs(z))) - y * z))
+def _ref(X, y, P):                       # reference implementation
+    Z1, A1, Z2 = _fwd(X, P)
+    D2 = 1 / (1 + _np.exp(-Z2)) - y.reshape(-1, 1)
+    D1 = (D2 @ P["W2"]) * (Z1 > 0)
+    return {"dW1": D1.T @ X / len(X), "db1": D1.mean(axis=0), "dW2": D2.T @ A1 / len(X), "db2": D2.mean(axis=0)}
+def _numeric(X, y, P, h=1e-5):           # central differences, one parameter at a time
+    out = {}
+    for k in ("W1", "b1", "W2", "b2"):
+        g = _np.zeros_like(P[k])
+        for i in _np.ndindex(*P[k].shape):
+            old = P[k][i]
+            P[k][i] = old + h; up = _loss(X, y, P)
+            P[k][i] = old - h; dn = _loss(X, y, P)
+            P[k][i] = old
+            g[i] = (up - dn) / (2 * h)
+        out["d" + k] = g
+    return out
+def _run(X, y, P):                       # the student's gradients, or None if the call fails
+    try:
+        Q = {k: v.copy() for k, v in P.items()}
+        G = backward(X.copy(), y.copy(), Q, forward(X, Q)[1])
+        return {k: _np.asarray(G[k], dtype=float) for k in _KEYS}
+    except Exception:
+        return None
+def _same(G, R, keys=_KEYS, tol=1e-6):
+    return G is not None and all(G[k].shape == R[k].shape and _np.allclose(G[k], R[k], atol=tol) for k in keys)
+
+_hand = {"W1": _np.array([[1.0, -1.0], [0.5, 0.5], [-1.0, 2.0]]), "b1": _np.array([0.5, -1.0, -1.0]),
+         "W2": _np.array([[1.0, -2.0, 3.0]]), "b2": _np.array([0.5])}
+_X1, _y1 = _np.array([[2.0, 1.0]]), _np.array([0.0])
+_G1 = _run(_X1, _y1, _hand)
+check("worked example: output layer gives dW2 = [1.097, 0.366, 0] and db2 = 0.731",
+      _same(_G1, {"dW2": _np.array([[1.09659, 0.36553, 0.0]]), "db2": _np.array([0.731059])}, ("dW2", "db2"), 1e-4),
+      "D2 = A2 - Y, then dW2 = D2.T @ A1 / m and db2 = the mean of D2 over the batch")
+check("worked example: hidden layer gives dW1 = [[1.462, 0.731], [-2.924, -1.462], [0, 0]]",
+      _same(_G1, {"dW1": _np.array([[1.46212, 0.73106], [-2.92423, -1.46212], [0.0, 0.0]]), "db1": _np.array([0.73106, -1.46212, 0.0])}, ("dW1", "db1"), 1e-4),
+      "D1 = (D2 @ W2) * (Z1 > 0): send the error back through W2, then gate it with the slope of the ReLU; dW1 = D1.T @ X / m")
+
+_rng = _np.random.default_rng(3)
+_P = {"W1": _rng.normal(size=(6, 4)), "b1": _rng.normal(size=6), "W2": _rng.normal(size=(1, 6)), "b2": _rng.normal(size=1)}
+_X, _y = _rng.normal(size=(7, 4)), (_rng.random(7) < 0.5).astype(float)
+_G = _run(_X, _y, _P)
+check("every gradient has the shape of its parameter", _G is not None and all(_G["d" + k].shape == _P[k].shape for k in ("W1", "b1", "W2", "b2")),
+      "dW1 is (h, d), db1 is (h,), dW2 is (1, h), db2 is (1,). If y is not reshaped to a column, A2 - y becomes an m by m matrix")
+check("matches finite differences on a random batch", _same(_G, _numeric(_X, _y, _P)),
+      "compare with the four batch equations; a common slip is a missing transpose or a missing (Z1 > 0)")
+check("matches the reference implementation", _same(_G, _ref(_X, _y, _P), tol=1e-9), "check each of the four lines against the batch equations")
+_G5 = _run(_np.repeat(_X1, 5, axis=0), _np.repeat(_y1, 5), _hand)
+check("the gradient is an average: five copies of one example give the same gradient as one", _same(_G5, _ref(_X1, _y1, _hand), tol=1e-9),
+      "divide by m (or use the mean over the batch): the loss is the mean over examples, so its gradient is too")
+</script>
+    <script type="text/x-python" class="solution">
+def backward(X, y, params, cache):
+    m = X.shape[0]
+    Y = y.reshape(-1, 1)
+    D2 = cache["A2"] - Y                                    # output error, (m, 1)
+    dW2 = D2.T @ cache["A1"] / m
+    db2 = D2.mean(axis=0)
+    D1 = (D2 @ params["W2"]) * (cache["Z1"] > 0)            # hidden error, (m, h)
+    dW1 = D1.T @ X / m
+    db1 = D1.mean(axis=0)
+    return {"dW1": dW1, "db1": db1, "dW2": dW2, "db2": db2}
+</script>
+  </div>
+  <div class="speaker">Ten minutes. Most first attempts fail the shape test or the average test; both hints name the fix. Keep this function: the training loop of 7.3 calls it once per mini-batch.</div>
+</section>
+
+<section class="unit" data-id="c07-s01-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c07-s01-q1" data-answer="1">
+    <p class="pq">Which information does backpropagation need to compute the weight gradient \(\partial J/\partial W^{(\ell)}\) of one layer?</p>
+    <ul>
+      <li>Only the value of the loss</li>
+      <li>The error signal \(\delta^{(\ell)}\) of that layer and the activations \(\mathbf{a}^{(\ell-1)}\) that entered it</li>
+      <li>The activations of every layer after it, but no error signals</li>
+      <li>One extra forward pass for every weight in the layer</li>
+    </ul>
+  </div>
+  <div class="speaker">B: the gradient is delta of the layer times the transposed input of the layer. A is the brute-force mindset, D is finite differences. Follow up: where does delta of the layer come from? From the delta of the next layer, through W transposed and f prime.</div>
+</section>
+
+<section class="unit" data-id="c07-s01-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Backpropagation is the chain rule on the network's graph, run from the loss back to the input. Where paths split, gradients add.</li>
+    <li class="f">The error signal \(\delta^{(\ell)} = \partial J/\partial \mathbf{z}^{(\ell)}\) starts as \(\mathbf{a}^{(L)} - \mathbf{y}\) and moves back through \(W^\top\) and \(f'\).</li>
+    <li class="f">Weight gradient = error signal of the layer times its input: \(\delta^{(\ell)}\mathbf{a}^{(\ell-1)\top}\). Bias gradient = \(\delta^{(\ell)}\).</li>
+    <li class="f">It reuses the stored \(\mathbf{z}\) and \(\mathbf{a}\), so the full gradient costs about as much as two to three forward passes. Verify hand-written code with a gradient check.</li>
+    <li class="f"><b>Next section:</b> computing this gradient on a random mini-batch instead of the whole training set.</li>
+  </ul>
+  <div class="speaker">One sentence to leave them with: forward computes and stores, backward multiplies and reuses, the update subtracts. Section 7.2 asks how many examples to use for each of those steps.</div>
+</section>
