@@ -1,0 +1,350 @@
+<!-- Section 1.6 · Tools: Hugging Face, coding assistants and agents (Chapter 1, Foundations) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {},
+  "glossary": {
+    "NumPy": "The Python library for fast arithmetic on arrays. Nearly every other machine learning library is built on it or imitates it.",
+    "scikit-learn": "A Python library of classical machine learning methods that share one interface: fit, predict, score.",
+    "PyTorch": "A Python library for building and training neural networks. It runs array arithmetic on GPUs and computes gradients automatically.",
+    "Hugging Face Hub": "A website where people publish and download pretrained models, datasets and demo applications.",
+    "model card": "The page that documents a published model: what it is for, what data it was trained on, its known limits and its license.",
+    "pipeline": "In the Hugging Face transformers library, one object that wraps a tokenizer, a model and the post-processing for a task.",
+    "inference": "Using a trained model to produce outputs for new inputs, as opposed to training it.",
+    "coding assistant": "An AI tool that helps write software by suggesting, explaining or editing code.",
+    "agent": "A system in which a language model works toward a goal in a loop: it chooses an action, uses a tool, reads the result and decides what to do next.",
+    "tool": "A function that a language model can ask its host program to run, such as a web search, a calculator, or reading a file.",
+    "notebook": "A document that mixes text, runnable code cells and their output. Jupyter and Google Colab are common examples."
+  },
+  "references": [
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Chapter 1." },
+    { "text": "D. Foster, Generative Deep Learning, 2nd ed., O'Reilly, 2023. Chapters 2 and 9." },
+    { "text": "NumPy: the absolute basics for beginners.", "url": "https://numpy.org/doc/stable/user/absolute_beginners.html" },
+    { "text": "scikit-learn: getting started.", "url": "https://scikit-learn.org/stable/getting_started.html" },
+    { "text": "PyTorch tutorials.", "url": "https://pytorch.org/tutorials/" },
+    { "text": "Hugging Face Transformers documentation.", "url": "https://huggingface.co/docs/transformers" },
+    { "text": "Hugging Face Hub documentation.", "url": "https://huggingface.co/docs/hub" },
+    { "text": "Hugging Face Datasets documentation.", "url": "https://huggingface.co/docs/datasets" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c01-s06-head" data-title="Tools: Hugging Face, coding assistants and agents">
+  <h2>Tools: Hugging Face, coding assistants and agents</h2>
+  <p>Modern AI work rests on a small set of shared tools. This section is a map: the Python libraries, the hub where pretrained models are published, the assistants and agents that work alongside you, and these course pages.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul><li>say what NumPy, scikit-learn and PyTorch or TensorFlow are each for,</li><li>describe the Hugging Face Hub and the three steps inside a <code>pipeline</code>,</li><li>distinguish kinds of coding assistants and say what makes a system an agent,</li><li>use the interactive features of this course site.</li></ul>
+  </div>
+  <div class="speaker">This is an orientation, not a tutorial. The aim is that no name on these slides is a mystery when it shows up later in the course.</div>
+</section>
+
+<section class="unit" data-id="c01-s06-ecosystem" data-title="The Python ML ecosystem at a glance">
+  <h3 class="sub">The Python ML ecosystem at a glance</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 196" role="img" aria-label="Layers from bottom to top: Python; NumPy with matplotlib; scikit-learn beside PyTorch and TensorFlow; Hugging Face libraries; your application.">
+      <rect x="40" y="4" width="560" height="32" rx="6" style="fill:var(--surface);stroke:var(--ink-2)"/><text x="320" y="25" text-anchor="middle" style="fill:var(--ink)">Your notebook, script or application</text>
+      <rect x="320" y="42" width="280" height="32" rx="6" style="fill:var(--maroon-soft);stroke:var(--maroon-ink)"/><text x="460" y="63" text-anchor="middle" style="fill:var(--maroon-ink)">Hugging Face: pretrained models</text>
+      <rect x="40" y="42" width="270" height="70" rx="6" style="fill:var(--surface);stroke:var(--ink-2)"/><text x="175" y="72" text-anchor="middle" style="fill:var(--ink)">scikit-learn</text><text x="175" y="92" text-anchor="middle" style="font-weight:400">classical machine learning</text>
+      <rect x="320" y="80" width="280" height="32" rx="6" style="fill:var(--surface);stroke:var(--ink-2)"/><text x="460" y="101" text-anchor="middle" style="fill:var(--ink)">PyTorch · TensorFlow: deep learning</text>
+      <rect x="40" y="118" width="400" height="32" rx="6" style="fill:var(--surface);stroke:var(--ink-2)"/><text x="240" y="139" text-anchor="middle" style="fill:var(--ink)">NumPy: fast arrays</text>
+      <rect x="450" y="118" width="150" height="32" rx="6" style="fill:var(--surface);stroke:var(--ink-2)"/><text x="525" y="139" text-anchor="middle" style="fill:var(--ink)">matplotlib: plots</text>
+      <rect x="40" y="156" width="560" height="32" rx="6" style="fill:var(--sunk);stroke:var(--ink-2)"/><text x="320" y="177" text-anchor="middle" style="fill:var(--ink)">Python</text>
+    </svg>
+    <figcaption><b>Figure.</b> Each layer builds on the ones below it. The course moves up this picture: NumPy and scikit-learn in Chapters 3 to 5, deep-learning libraries from Chapter 6, pretrained models from Chapter 11.</figcaption>
+  </figure>
+  <p class="f"><dfn>NumPy</dfn> for arrays, <dfn>scikit-learn</dfn> for classical models, <dfn>PyTorch</dfn> or TensorFlow for neural networks, Hugging Face for pretrained ones.</p>
+  <p class="notes-only">Python became the common language of machine learning because of these libraries, not because the language itself is fast. NumPy stores numbers in compact arrays and hands the arithmetic to compiled code, so a line like <code>X @ w</code> runs at the speed of C. Almost everything else is built on that idea. matplotlib draws the plots.</p>
+  <p class="notes-only">scikit-learn collects the classical methods of Chapters 4 and 5 (linear models, trees, support vector machines, clustering, dimensionality reduction) behind one consistent interface. PyTorch and TensorFlow are the two major deep-learning libraries. Both do two things NumPy does not: they run array arithmetic on GPUs, and they compute gradients automatically, which is what makes training a deep network a few lines of code. Research code today is mostly written in PyTorch, and this course's deep-learning listings use it.</p>
+  <p class="notes-only">You will also meet <dfn>notebooks</dfn>: documents that mix text, runnable code and output. Cloud notebook services such as Google Colab give you a Python environment with these libraries installed and, when you need one, a GPU, with nothing to set up on your own computer. The cells on these pages are the same idea, running inside your browser.</p>
+  <div class="speaker">Ask who has used each library. Reassure the rest: the first chapters need only NumPy, and every example runs on the page.</div>
+</section>
+
+<section class="unit" data-id="c01-s06-libs" data-title="One interface: fit, predict">
+  <h3 class="sub">One interface: fit, then predict</h3>
+  <p class="f"><b>scikit-learn.</b> Every model has the same three verbs: <code>fit(X, y)</code>, <code>predict(X)</code>, <code>score(X, y)</code>. Swap the model, keep the code.</p>
+  <p class="f"><b>PyTorch.</b> You write the forward computation. The library works out the gradients and updates the weights.</p>
+  <p class="f">Using a trained model on new inputs is called <dfn>inference</dfn>.</p>
+  <p class="notes-only">The cell below trains and tests a classifier with scikit-learn on a toy dataset from this course. Note how little of it is specific to logistic regression: replace that one line with another scikit-learn model and the rest still works. The first time you run a scikit-learn cell, your browser downloads the library once (about 75 MB), so it may take a minute.</p>
+  <div class="cell notes-only" data-cell="c01-s06-sklearn"><script type="text/x-python">
+import numpy as np
+from sklearn.linear_model import LogisticRegression
+from course import two_classes, train_test_split
+
+X, y = two_classes(n=200, separation=2.0, seed=0)          # two clouds of points
+X_train, X_test, y_train, y_test = train_test_split(X, y, test=0.25, seed=0)
+
+model = LogisticRegression()        # try: from sklearn.tree import DecisionTreeClassifier
+model.fit(X_train, y_train)         # training
+print("test accuracy:", round(model.score(X_test, y_test), 3))
+
+new_point = np.array([[1.0, 0.5]])  # inference on a new input
+print("predicted class:", model.predict(new_point)[0],
+      "  class probabilities:", model.predict_proba(new_point).round(3)[0])
+</script></div>
+  <p class="notes-only">The same job in PyTorch is more explicit, because PyTorch is built for models that no library has packaged yet. This listing fits \(y = wx + b\) to three points by gradient descent. You write the loss; <code>loss.backward()</code> computes every gradient by backpropagation, and the optimizer takes the step. Chapters 6 and 7 explain each line.</p>
+  <div class="cell notes-only" data-cell="c01-s06-torch" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python."><script type="text/x-python">
+import torch
+
+x = torch.tensor([[1.0], [2.0], [3.0]])
+y = torch.tensor([[2.0], [4.0], [6.0]])              # the data follow y = 2x
+
+model = torch.nn.Linear(1, 1)                        # y = w x + b, with random starting w and b
+optimizer = torch.optim.SGD(model.parameters(), lr=0.05)
+
+for step in range(2000):
+    loss = torch.mean((model(x) - y) ** 2)           # forward pass and loss
+    optimizer.zero_grad()
+    loss.backward()                                  # gradients, by backpropagation
+    optimizer.step()                                 # one gradient-descent update
+
+print(model.weight.item(), model.bias.item())        # w approaches 2 and b approaches 0
+</script></div>
+  <div class="speaker">The message is the pattern, not the syntax: data in arrays, a model object, a training call, then predictions. Students will see it fifty times this semester.</div>
+</section>
+
+<section class="unit" data-id="c01-s06-hub" data-title="Hugging Face">
+  <h3 class="sub">Hugging Face: a hub for models and datasets</h3>
+  <p class="f">The <dfn>Hugging Face Hub</dfn> is a public website where people publish pretrained <b>models</b>, <b>datasets</b> and small demo apps.</p>
+  <p class="f">Each model has a <dfn>model card</dfn>: what it is for, what it was trained on, its limits, its license.</p>
+  <p class="f">Open-source libraries download and run what is on the Hub: <code>transformers</code> for models, <code>datasets</code> for data.</p>
+  <aside class="aside"><b>Why it matters.</b> Pretraining a large model costs more than any course or most companies can spend. The Hub lets you start from someone else's pretrained model and adapt it.</aside>
+  <p class="notes-only">Think of the Hub as doing for trained models what code-hosting sites did for source code. A research group that trains a model can publish its weights, and anyone can load them by name with one line of Python. You will find language models of every size, image classifiers and generators, speech recognizers and much more, alongside public datasets for training and evaluation.</p>
+  <p class="notes-only">Read the model card before you use a model. Section 1.4 gave the reasons: you want to know what data the model learned from, what it was evaluated on, and what its authors say it should not be used for. Check the license too. Some models may be used for anything, some for research only. And treat downloads as you would any software from the internet: prefer well-known publishers, because a model file is code and data from a stranger.</p>
+  <div class="speaker">If you are online, open the Hub and search for a task such as "sentiment". Show a model card and point at the sections on training data and limitations.</div>
+</section>
+
+<section class="unit" data-id="c01-s06-pipeline" data-title="A pretrained model in three lines">
+  <h3 class="sub">A pretrained model in three lines</h3>
+  <div class="cell" data-cell="c01-s06-hf-pipeline" data-static data-note="Hugging Face models do not run in the browser. Copy this into Colab or your own Python (pip install transformers torch)."><script type="text/x-python">
+from transformers import pipeline
+
+classifier = pipeline("sentiment-analysis",
+                      model="distilbert/distilbert-base-uncased-finetuned-sst-2-english")
+result = classifier("The new pump is reliable and easy to service.")
+print(result)        # a list with one dictionary: a label and a score between 0 and 1
+</script></div>
+  <p class="f">A <dfn>pipeline</dfn> downloads the named model from the Hub and wraps every step from raw text to a readable answer.</p>
+  <p class="notes-only">The first argument names a task. The second names a model on the Hub: here a small transformer that was fine-tuned to label English sentences as positive or negative. The first call downloads the model and stores it on your disk; later calls reuse it. The same three lines work for dozens of tasks, among them summarization, translation, question answering, speech recognition and image classification. Only the task name and the model change.</p>
+  <p class="notes-only">The listing below shows three more things you will use later in the course: generating text with a small language model (note the temperature from Section 1.3), looking at how a real tokenizer splits a word, and loading a few rows of a public dataset.</p>
+  <div class="cell notes-only" data-cell="c01-s06-hf-more" data-static data-note="Read-only listing. Copy it into Colab or your own Python (pip install transformers datasets torch)."><script type="text/x-python">
+from transformers import pipeline, AutoTokenizer
+from datasets import load_dataset
+
+# 1. Text generation with a small, older language model
+generator = pipeline("text-generation", model="openai-community/gpt2")
+out = generator("The first rule of machine learning is", max_new_tokens=20,
+                do_sample=True, temperature=0.8)
+print(out[0]["generated_text"])
+
+# 2. What the model actually reads: tokens and their numbers
+tokenizer = AutoTokenizer.from_pretrained("openai-community/gpt2")
+print(tokenizer.tokenize("unbelievable"))            # the pieces this tokenizer uses
+print(tokenizer("unbelievable")["input_ids"])        # the numbers the model sees
+
+# 3. A public dataset: the first five movie reviews, with their labels
+reviews = load_dataset("stanfordnlp/imdb", split="train[:5]")
+print(reviews[0]["text"][:200], "| label:", reviews[0]["label"])
+</script></div>
+  <div class="speaker">If you have Colab open, run the three lines live. Then change the sentence to something negative, and to something that is neither, and look at the scores.</div>
+</section>
+
+<section class="unit" data-id="c01-s06-inside" data-title="Inside a pipeline">
+  <h3 class="sub">Inside a pipeline</h3>
+  <div data-widget="predict" data-answer="0" data-why="The tokenizer cuts the text into tokens and replaces each with its number. The model only ever receives numbers.">
+    <p class="pq">A pipeline has three stages. Which one turns the words into numbers?</p>
+    <ul><li>The tokenizer</li><li>The model</li><li>The post-processing</li></ul>
+  </div>
+  <figure class="reveal-target">
+    <svg class="fig" viewBox="0 0 640 96" role="img" aria-label="Text goes into a tokenizer, token numbers go into the model, scores go into post-processing, which outputs a label and a score.">
+      <text x="46" y="38" text-anchor="middle" style="fill:var(--ink)">"The pump</text><text x="46" y="55" text-anchor="middle" style="fill:var(--ink)">works well"</text>
+      <path class="axis" d="M92,44 L112,44"/><path d="M110,38 L122,44 L110,50 z" style="fill:var(--gray)"/>
+      <rect x="124" y="20" width="110" height="48" rx="6" style="fill:var(--surface);stroke:var(--ink-2)"/><text x="179" y="41" text-anchor="middle" style="fill:var(--ink)">1 Tokenizer</text><text x="179" y="58" text-anchor="middle" style="font-weight:400">text → numbers</text>
+      <path class="axis" d="M236,44 L256,44"/><path d="M254,38 L266,44 L254,50 z" style="fill:var(--gray)"/>
+      <rect x="268" y="20" width="110" height="48" rx="6" style="fill:var(--maroon-soft);stroke:var(--maroon-ink)"/><text x="323" y="41" text-anchor="middle" style="fill:var(--maroon-ink)">2 Model</text><text x="323" y="58" text-anchor="middle" style="font-weight:400">numbers → scores</text>
+      <path class="axis" d="M380,44 L400,44"/><path d="M398,38 L410,44 L398,50 z" style="fill:var(--gray)"/>
+      <rect x="412" y="20" width="136" height="48" rx="6" style="fill:var(--surface);stroke:var(--ink-2)"/><text x="480" y="41" text-anchor="middle" style="fill:var(--ink)">3 Post-processing</text><text x="480" y="58" text-anchor="middle" style="font-weight:400">scores → answer</text>
+      <path class="axis" d="M550,44 L560,44"/><path d="M558,38 L570,44 L558,50 z" style="fill:var(--gray)"/>
+      <text x="604" y="38" text-anchor="middle" style="fill:var(--ink)">POSITIVE</text><text x="604" y="55" text-anchor="middle" style="fill:var(--ink)">+ a score</text>
+    </svg>
+    <figcaption><b>Figure.</b> The three stages a pipeline hides. For a classifier, the post-processing is a softmax followed by picking the largest probability.</figcaption>
+  </figure>
+  <p class="notes-only">You have met all three stages already. The tokenizer is the first step of the loop in Section 1.3. The model is the trained network, here one that outputs two scores instead of a score for every token in the vocabulary. The post-processing is the softmax you wrote as an exercise, followed by looking up the name of the winning class. A pipeline is a convenience, not a mystery, and when a result looks wrong it helps to know which stage to inspect.</p>
+  <div class="speaker">Tie each box to something the class has already done this week: tokens in 1.3, a model as a function with learned numbers in 1.1, the softmax exercise in 1.3.</div>
+</section>
+
+<section class="unit" data-id="c01-s06-code" data-title="A toy pipeline you can run">
+  <h3 class="sub">A toy pipeline you can run</h3>
+  <p class="notes-only">The real pipeline cannot run in your browser, so here is a miniature with the same three stages and the same output format. Its "model" is ten hand-set weights instead of millions of learned ones. Run it and look closely at the last two sentences.</p>
+  <div class="cell" data-cell="c01-s06-toy"><script type="text/x-python">
+import numpy as np
+
+# 1. Tokenizer: text -> token numbers (a real vocabulary has tens of thousands of entries)
+vocab = ["good", "great", "love", "reliable", "bad", "poor", "broken", "slow", "not", "very"]
+index = {word: i for i, word in enumerate(vocab)}
+
+def tokenize(text):
+    words = text.lower().replace(".", " ").replace(",", " ").split()
+    return [index[w] for w in words if w in index]
+
+# 2. Model: token numbers -> two scores. One hand-set weight per token and class.
+#    A real model learns its weights and reads every token in the context of the others.
+W = np.array([[-2.0, -2.5, -2.0, -1.5,  2.0,  1.5,  2.5,  1.0,  0.5, 0.0],    # NEGATIVE
+              [ 2.0,  2.5,  2.0,  1.5, -2.0, -1.5, -2.5, -1.0, -0.5, 0.0]])   # POSITIVE
+
+def model(token_ids):
+    counts = np.bincount(token_ids, minlength=len(vocab))    # how often each token occurs
+    return W @ counts
+
+# 3. Post-processing: scores -> probabilities -> label and score
+def postprocess(scores, labels=("NEGATIVE", "POSITIVE")):
+    p = np.exp(scores - scores.max()); p = p / p.sum()
+    k = int(np.argmax(p))
+    return {"label": labels[k], "score": round(float(p[k]), 4)}
+
+def toy_pipeline(text):
+    return postprocess(model(tokenize(text)))
+
+for text in ["The new pump is reliable and very good.", "Slow, and the display is broken.",
+             "Not good.", "The meeting is on Tuesday."]:
+    print(f"{text!r}\n    tokens {tokenize(text)}  ->  {toy_pipeline(text)}")
+</script></div>
+  <p class="notes-only">"Not good." comes out positive. The toy model adds up word weights and has no way to let "not" reverse the meaning of the word after it. Handling that requires reading each token in the context of the others, which is exactly what the attention mechanism of a transformer provides (Chapter 11). The last sentence contains no word the model knows, so both scores are zero and the answer is a coin flip reported with a score of 0.5. A classifier always returns one of its labels, even for input that has nothing to do with the task. The score, not the label, tells you how much to trust it.</p>
+  <div class="speaker">Two lessons in the output: bag-of-words cannot handle "not good", and a classifier must answer even when the input is off-topic. Ask what score should make you distrust the label.</div>
+</section>
+
+<section class="unit" data-id="c01-s06-exercise" data-title="Exercise: the last stage of a pipeline">
+  <h3 class="sub">Exercise: the last stage of a pipeline</h3>
+  <div class="exercise" data-ex="c01-s06-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Write <code>postprocess(scores, labels)</code>. Turn the raw <code>scores</code> into probabilities with a softmax, find the most probable class, and return a dictionary <code>{"label": ..., "score": ...}</code> holding that class's name and its probability as a float. It must work for any number of classes.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def postprocess(scores, labels):
+    """Softmax, then the most probable label and its probability."""
+    scores = np.asarray(scores, dtype=float)
+    # TODO: softmax, argmax, and the matching label
+    return {"label": labels[0], "score": 0.0}
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(scores, labels):
+    s = _np.asarray(scores, dtype=float); p = _np.exp(s - s.max()); p = p / p.sum(); k = int(_np.argmax(p))
+    return labels[k], float(p[k])
+_lab2 = ["NEGATIVE", "POSITIVE"]
+_o = postprocess([-1.0, 3.0], _lab2)
+check("returns a dictionary with 'label' and 'score'", isinstance(_o, dict) and set(_o) == {"label", "score"}, "return {'label': name, 'score': probability}")
+check("picks the class with the larger score", _o.get("label") == "POSITIVE", "use np.argmax on the probabilities and look the name up in labels")
+check("the score is the softmax probability", abs(float(_o.get("score", 0)) - _ref([-1.0, 3.0], _lab2)[1]) < 1e-6, "score = exp(s_k) / sum of exp(s); for scores (-1, 3) it is about 0.982")
+check("equal scores give probability 0.5", abs(float(postprocess([0.0, 0.0], _lab2).get("score", 0)) - 0.5) < 1e-9, "the score is a probability, not the raw score")
+_lab4 = ["bearing", "belt", "motor", "sensor"]; _s4 = [0.2, 2.9, -1.0, 2.1]
+_o4 = postprocess(_s4, _lab4)
+check("works for four classes", _o4.get("label") == "belt" and abs(float(_o4.get("score", 0)) - _ref(_s4, _lab4)[1]) < 1e-6, "do not assume two classes")
+</script>
+    <script type="text/x-python" class="solution">
+def postprocess(scores, labels):
+    scores = np.asarray(scores, dtype=float)
+    p = np.exp(scores - scores.max())
+    p = p / p.sum()
+    k = int(np.argmax(p))
+    return {"label": labels[k], "score": float(p[k])}
+</script>
+  </div>
+  <div class="speaker">Four minutes. This is the softmax from Section 1.3 with one more step, so most students should finish quickly.</div>
+</section>
+
+<section class="unit" data-id="c01-s06-assistants" data-title="Coding assistants">
+  <h3 class="sub">Coding assistants</h3>
+  <table class="c1-table">
+    <thead><tr><th>Kind</th><th>What it does</th><th>Examples</th></tr></thead>
+    <tbody>
+      <tr class="f"><td>Chat assistant</td><td>Answers questions, drafts code</td><td>ChatGPT, Claude, Gemini</td></tr>
+      <tr class="f"><td>In-editor assistant</td><td>Completes code as you type</td><td>GitHub Copilot, Cursor</td></tr>
+      <tr class="f"><td>Agentic command-line tool</td><td>Edits files, runs commands and tests</td><td>Claude Code, Codex</td></tr>
+    </tbody>
+  </table>
+  <p class="f">From top to bottom the tool sees and does more on its own, so your review matters more.</p>
+  <p class="notes-only">A <dfn>coding assistant</dfn> is a language model applied to software. The three kinds differ in how much they can see and do. A chat assistant sees only what you paste. An in-editor assistant sees the file you are working on and often the rest of the project, and proposes completions or edits that you accept or reject. An agentic tool is given a goal such as "add a test for this function and make it pass" and then works in a loop: it reads files, changes them, runs the tests, reads the errors and tries again. The products named here are examples that are well known at the time of writing. The names will change. The categories are more durable.</p>
+  <p class="notes-only">All of them inherit the strengths and weaknesses of Section 1.3. They are quick and often right about common patterns, and they will also call functions that do not exist, miss an edge case, or quietly change something you did not ask them to touch. Working habits that keep you in control:</p>
+  <ul class="notes-only">
+    <li>Keep the project under version control, and read every change before you accept it.</li>
+    <li>Ask for small steps. A twenty-line change can be reviewed. A two-thousand-line change cannot.</li>
+    <li>Run the code and the tests. An assistant's statement that something works is a prediction, not a result.</li>
+    <li>Never paste passwords, access keys or private data, and give an agentic tool only the permissions the task needs.</li>
+    <li>In this course, follow the rules for each assignment and disclose what you used (Section 1.4).</li>
+  </ul>
+  <div class="speaker">Be practical. These tools are part of professional work now, and the skill that distinguishes a good engineer is reviewing and testing what they produce.</div>
+</section>
+
+<section class="unit" data-id="c01-s06-agents" data-title="Agents and workflow automation">
+  <h3 class="sub">Agents and workflow automation</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 130" role="img" aria-label="Agent loop: a goal goes to a language model, which chooses an action; a tool runs it; the result returns to the model; the loop repeats until the model gives an answer. A person approves consequential actions.">
+      <rect x="6" y="38" width="86" height="44" rx="6" style="fill:var(--surface);stroke:var(--ink-2)"/><text x="49" y="65" text-anchor="middle" style="fill:var(--ink)">Goal</text>
+      <path class="axis" d="M94,60 L118,60"/><path d="M116,54 L128,60 L116,66 z" style="fill:var(--gray)"/>
+      <rect x="130" y="30" width="150" height="60" rx="6" style="fill:var(--maroon-soft);stroke:var(--maroon-ink)"/><text x="205" y="56" text-anchor="middle" style="fill:var(--maroon-ink)">Language model</text><text x="205" y="74" text-anchor="middle" style="font-weight:400">chooses an action</text>
+      <path class="step" d="M282,46 L352,46"/><path d="M350,39 L364,46 L350,53 z" style="fill:var(--maroon-ink)"/><text x="322" y="36" text-anchor="middle" style="fill:var(--maroon-ink)">call</text>
+      <rect x="366" y="30" width="150" height="60" rx="6" style="fill:var(--surface);stroke:var(--ink-2)"/><text x="441" y="56" text-anchor="middle" style="fill:var(--ink)">Tools</text><text x="441" y="74" text-anchor="middle" style="font-weight:400">search · code · files</text>
+      <path class="tan" d="M364,76 L294,76"/><path d="M296,69 L282,76 L296,83 z" style="fill:var(--ink-blue)"/><text x="322" y="96" text-anchor="middle" style="fill:var(--ink-blue)">result</text>
+      <path class="axis" d="M518,60 L542,60"/><path d="M540,54 L552,60 L540,66 z" style="fill:var(--gray)"/>
+      <rect x="554" y="38" width="80" height="44" rx="6" style="fill:var(--surface);stroke:var(--ink-2)"/><text x="594" y="65" text-anchor="middle" style="fill:var(--ink)">Answer</text>
+      <g class="f"><text x="441" y="122" text-anchor="middle" style="fill:var(--warn)">a person approves actions that matter</text><path d="M441,108 L441,94" style="stroke:var(--warn);stroke-width:2;fill:none"/></g>
+    </svg>
+    <figcaption><b>Figure.</b> An agent is a language model in a loop with tools. It keeps choosing actions and reading results until it decides the goal is met.</figcaption>
+  </figure>
+  <p class="f">An <dfn>agent</dfn> = a language model + <dfn>tools</dfn> + a loop. Workflow tools connect such steps to email, spreadsheets and other services.</p>
+  <p class="notes-only">A plain language model can only write text. Give it a list of tools it may request, such as "search the web", "run this Python code" or "read this file", and a program that carries out the requests and feeds the results back, and it can gather information and take actions. Put that in a loop and you have an agent. The agentic coding tools of the previous slide are agents whose tools are a file system and a command line.</p>
+  <p class="notes-only">Two families of software help you build such systems. Agent libraries for programmers, for example LangChain, LangGraph, LlamaIndex and CrewAI, supply the loop, the tool definitions and ways to coordinate several models. Workflow-automation platforms, for example n8n and Zapier, let you connect triggers and steps in a visual editor: when a form is submitted, have a model summarize it, then add a row to a spreadsheet and send a message. The second family needs little or no code.</p>
+  <p class="notes-only">Agents raise the stakes of everything in Section 1.4. An error in a chat answer is an error on your screen. An error in an agent's action may be a deleted file or a sent email. Errors also compound: if each step is right 95% of the time, a ten-step task succeeds about 60% of the time when the steps fail independently. And because an agent reads web pages and documents as part of its work, it is exposed to prompt injection. Start with read-only tools, keep a person's approval in front of anything that cannot be undone, and log what the agent did.</p>
+  <div class="speaker">Trace one pass around the loop with a concrete goal: "What is the weather where the next exam is held?" needs a search for the place, a weather tool, then an answer. Then ask what could go wrong at each arrow.</div>
+</section>
+
+<section class="unit" data-id="c01-s06-match" data-title="Which tool for which job?">
+  <h3 class="sub">Which tool for which job?</h3>
+  <div class="bench" data-widget="c1match" data-title="Practice · Match the tool to the job" data-cats="NumPy|scikit-learn|PyTorch|Hugging Face Hub|In-editor assistant|Agent" data-prompt="Choose the best tool for each job, then check.">
+    <ul>
+      <li data-cat="NumPy" data-why="Plain array arithmetic needs nothing more than NumPy.">Multiply a matrix of sensor readings by a vector of weights</li>
+      <li data-cat="scikit-learn" data-why="A classical model with fit and predict is scikit-learn's territory.">Fit a random forest to a table of labelled measurements</li>
+      <li data-cat="PyTorch" data-why="A custom network trained on a GPU needs automatic gradients.">Train your own neural network on a GPU</li>
+      <li data-cat="Hugging Face Hub" data-why="Published pretrained models and their model cards live on the Hub.">Download a pretrained sentiment model and read its model card</li>
+      <li data-cat="In-editor assistant" data-why="Completion as you type happens inside the editor.">Get a suggested next line while you type a function</li>
+      <li data-cat="Agent" data-why="Several steps, with tools, toward a goal: that is the agent loop.">Search three websites and write a summary with links</li>
+    </ul>
+  </div>
+  <div class="speaker">Do it as a class. For each line ask what makes the runner-up wrong: you could multiply matrices in PyTorch, but nothing in the job needs gradients or a GPU.</div>
+</section>
+
+<section class="unit" data-id="c01-s06-site" data-title="How this course site works">
+  <h3 class="sub">How this course site works</h3>
+  <ul>
+    <li class="f"><b>Notes and Slides.</b> Every section is both. Switch at the top of the page.</li>
+    <li class="f"><b>Run the code.</b> Edit any Python cell and press Run. It executes in your browser.</li>
+    <li class="f"><b>Exercises.</b> "Check my code" runs tests and tells you which one failed and why.</li>
+    <li class="f"><b>Simulations.</b> Move the controls and watch what changes. Predict first.</li>
+    <li class="f"><b>Pen and questions.</b> Draw on any page, and attach a question to the part you are stuck on.</li>
+  </ul>
+  <p class="notes-only">The Python on these pages is real Python with NumPy, matplotlib, SciPy and scikit-learn, running inside your browser. Nothing is installed, and your code is not sent to a server. The first time you press Run, the browser downloads Python once (about 25 MB), and scikit-learn cells add a larger one-time download. You can change any cell freely: Reset to default brings the original back. Pressing Ctrl or Cmd with Enter runs the cell you are in. PyTorch and Hugging Face code is shown as read-only listings with a Copy button, for use in a cloud notebook or on your own computer.</p>
+  <p class="notes-only">A few features are easy to miss. Hover a symbol in an equation, or a term with a dotted underline, to see what it means. The Glossary, References and Simulations pages collect these for the whole course. Press the slash key to search all sections. The Print / Save menu produces a PDF handout, and it can also download a section's code as a Jupyter notebook or a Python file together with <code>course.py</code>, the small helper module that the cells import.</p>
+  <p class="notes-only">Your progress, your edits to cells and your pen marks are stored in your own browser, so they stay on that device. Depending on how the site is hosted, a question you attach to a section is either shared with the instructor or also kept only in your browser. The page says which. Class polls count clicks on the presenter's screen and votes from voting windows opened on the same computer.</p>
+  <div class="speaker">Demonstrate each item once: switch to Slides and back, edit and run a cell, fail and then pass an exercise, draw with the pen, leave a question.</div>
+</section>
+
+<section class="unit" data-id="c01-s06-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c01-s06-q1" data-answer="2">
+    <p class="pq">What turns a language model into an agent?</p>
+    <ul><li>A larger context window</li><li>A lower temperature</li><li>Tools it can call, in a loop that feeds the results back</li><li>Fine-tuning on more data</li></ul>
+  </div>
+  <div class="speaker">C. The model itself is unchanged. What is added is the ability to request actions and a program that carries them out and returns the results.</div>
+</section>
+
+<section class="unit" data-id="c01-s06-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">NumPy for arrays, scikit-learn for classical models, PyTorch or TensorFlow for neural networks.</li>
+    <li class="f">The Hugging Face Hub publishes pretrained models and datasets. Read the model card before you use one.</li>
+    <li class="f">A pipeline is tokenizer, model and post-processing in one call.</li>
+    <li class="f">Coding assistants range from chat to agents that edit and run code. The more they do, the more your review matters.</li>
+    <li class="f">On these pages: run the code, try the exercises, predict before you look.</li>
+    <li class="f"><b>Next chapter:</b> the linear algebra and probability the rest of the course relies on.</li>
+  </ul>
+  <div class="speaker">End the week by having every student run one cell and pass one exercise on their own device, so that technical problems surface now and not in week three.</div>
+</section>

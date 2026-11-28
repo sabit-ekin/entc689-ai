@@ -24,6 +24,7 @@ You are writing sections of the interactive course notes for **ENTC 689 · From 
 ## Hard rules
 - Create ONLY the files named in your assignment. Do not edit `site/index.html`, `site/js/app.js`, `site/js/course-plan.js`, `site/js/code.js`, `site/py/course.py`, `CLAUDE.md`, or any other chapter's files. If you need something those files lack, work around it and say so in your report.
 - Do not use the browser, do not start servers, do not run git commands, do not install anything globally.
+- Other authors are working at the same time and share the scratchpad. Put ALL your temporary files in your own subfolder named after your chapter (for example `<scratchpad>/ch08/`), give them distinctive names, and never write test output to a path inside `site/`. One author's test script has already overwritten another's widget file.
 - Ids: units `cNN-sMM-name`, cells `cNN-sMM-name`, exercises `cNN-sMM-exK`, polls `cNN-sMM-qK` (NN = chapter, MM = section, two digits). Element `id` attributes inside widgets must be generated with a counter.
 - Widget names start with your chapter prefix (given in the assignment) and live only in your widget file.
 - In-browser Python has numpy 1.26, matplotlib 3.5, scipy 1.12, scikit-learn 1.4 and nothing else. Keep matplotlib usage basic (figure/subplots, plot, scatter, bar, hist, imshow, contour/contourf, legend, labels, titles). scikit-learn cells: at most one or two per section, `class="cell notes-only"`, and the text says the first run downloads about 75 MB. PyTorch code is allowed only as `data-static` listings.

@@ -1,0 +1,299 @@
+<!-- Section 1.3 · Generative AI and large language models today (Chapter 1, Foundations) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "P": "P(w | v): the probability that the next word is w, given that the current word is v.",
+    "c": "c(v, w): how many times word w follows word v in the corpus. c(v) is how many times v is followed by anything.",
+    "alpha": "α (alpha): the smoothing constant, a small number added to every count so that no probability is exactly zero. Here α = 0.01.",
+    "V": "V: the vocabulary size, the number of different tokens the model knows. Here V = 26.",
+    "z": "z: the logits, one raw score per token. Larger means more likely.",
+    "T": "T: the temperature. Below 1 sharpens the distribution, above 1 flattens it.",
+    "p": "p: a probability assigned by the model to one token.",
+    "loss": "The loss on one prediction: minus the natural logarithm of the probability the model gave to the token that actually came next."
+  },
+  "glossary": {
+    "large language model": "A neural network with billions of parameters, trained on very large amounts of text to predict the next token. Abbreviated LLM.",
+    "token": "The unit of text a language model reads and writes: a word, a piece of a word, a punctuation mark or a space.",
+    "vocabulary": "The fixed list of all tokens a model can read or produce.",
+    "bigram model": "A language model that predicts the next word from the current word only, using counts of word pairs.",
+    "smoothing": "Adding a small constant to every count so that word pairs never seen in the data still get a small, non-zero probability.",
+    "logit": "A raw score that a model gives to a possible output before the scores are turned into probabilities.",
+    "softmax": "The function that turns a list of scores into probabilities: exponentiate each score, then divide by the sum.",
+    "temperature": "A number that divides the scores before the softmax. Low values make the output more predictable, high values more varied.",
+    "pretraining": "The first, expensive stage of training a language model: predicting the next token on a very large collection of unlabelled text.",
+    "self-supervised learning": "Training in which the correct answers come from the data itself, for example the next word of a sentence, so no person has to label anything.",
+    "fine-tuning": "Continuing to train a pretrained model on a smaller, specific dataset to adapt it to a task or a style of behavior.",
+    "foundation model": "A large model pretrained on broad data that can be adapted to many different tasks.",
+    "multimodal": "Able to take in or produce more than one kind of data, such as text, images and audio.",
+    "hallucination": "Output from a generative model that is fluent and confident but false or unsupported.",
+    "context window": "The maximum number of tokens a language model can take into account at once: the prompt plus what it has generated so far."
+  },
+  "references": [
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 12 (transformers and language models)." },
+    { "text": "D. Foster, Generative Deep Learning, 2nd ed., O'Reilly, 2023. Chapters 1 and 9." },
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Section 12.4 (n-gram and neural language models)." },
+    { "text": "D. Jurafsky, J. H. Martin, Speech and Language Processing, 3rd ed. draft. Chapter on n-gram language models." },
+    { "text": "T. Brown et al., Language models are few-shot learners, Advances in Neural Information Processing Systems 33, 2020.", "url": "https://arxiv.org/abs/2005.14165" },
+    { "text": "R. Bommasani et al., On the opportunities and risks of foundation models, 2021.", "url": "https://arxiv.org/abs/2108.07258" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c01-s03-head" data-title="Generative AI and large language models today">
+  <h2>Generative AI and large language models today</h2>
+  <p>A chatbot looks like it is thinking and typing. Underneath, it repeats one operation: given the text so far, assign a probability to every possible next token and pick one. This section builds that operation in miniature.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul><li>describe the loop from text to tokens to probabilities to sampled text,</li><li>compute next-word probabilities from counts, and a softmax with temperature,</li><li>distinguish pretraining from fine-tuning, and define foundation model and multimodal,</li><li>explain why language models hallucinate.</li></ul>
+  </div>
+  <div class="speaker">Promise the class one thing: by the end of this hour they will have run a language model that fits in a table, and everything a large model does will be recognizable as a scaled-up version of it.</div>
+</section>
+
+<section class="unit" data-id="c01-s03-loop" data-title="One operation, repeated">
+  <h3 class="sub">One operation, repeated</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 170" role="img" aria-label="Loop: text so far is split into tokens, the model outputs a probability for every possible next token, one token is picked and appended to the text, and the loop repeats.">
+      <rect x="6" y="40" width="112" height="50" rx="6" style="fill:var(--surface);stroke:var(--ink-2)"/><text x="62" y="62" text-anchor="middle">Text so far</text><text x="62" y="79" text-anchor="middle" style="font-weight:400">"The cat sat"</text>
+      <path class="axis" d="M120,65 L140,65"/><path d="M138,59 L150,65 L138,71 z" style="fill:var(--gray)"/>
+      <rect x="152" y="40" width="96" height="50" rx="6" style="fill:var(--surface);stroke:var(--ink-2)"/><text x="200" y="62" text-anchor="middle">Tokens</text><text x="200" y="79" text-anchor="middle" style="font-weight:400">The|cat|sat</text>
+      <path class="axis" d="M250,65 L270,65"/><path d="M268,59 L280,65 L268,71 z" style="fill:var(--gray)"/>
+      <rect x="282" y="34" width="92" height="62" rx="6" style="fill:var(--maroon-soft);stroke:var(--maroon-ink)"/><text x="328" y="70" text-anchor="middle" style="fill:var(--maroon-ink)">Model</text>
+      <path class="axis" d="M376,65 L396,65"/><path d="M394,59 L406,65 L394,71 z" style="fill:var(--gray)"/>
+      <rect x="408" y="26" width="118" height="78" rx="6" style="fill:var(--surface);stroke:var(--ink-2)"/>
+      <text x="416" y="44" style="font-weight:400">on</text><rect x="446" y="35" width="66" height="10" style="fill:var(--maroon-ink)"/>
+      <text x="416" y="62" style="font-weight:400">down</text><rect x="456" y="53" width="30" height="10" style="fill:var(--maroon-ink);opacity:.7"/>
+      <text x="416" y="80" style="font-weight:400">up</text><rect x="446" y="71" width="14" height="10" style="fill:var(--maroon-ink);opacity:.5"/>
+      <text x="416" y="98" style="font-weight:400">… every token</text>
+      <path class="axis" d="M528,65 L548,65"/><path d="M546,59 L558,65 L546,71 z" style="fill:var(--gray)"/>
+      <rect x="560" y="40" width="74" height="50" rx="6" style="fill:var(--surface);stroke:var(--ink-2)"/><text x="597" y="62" text-anchor="middle">Pick one</text><text x="597" y="79" text-anchor="middle" style="font-weight:400">"on"</text>
+      <g class="f"><path class="step" d="M597,92 L597,140 L62,140 L62,100"/><path d="M55,102 L62,90 L69,102 z" style="fill:var(--maroon-ink)"/><text x="330" y="158" text-anchor="middle" style="fill:var(--maroon-ink)">append the token and repeat</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> Text generation is a loop. Each pass through the model produces one token.</figcaption>
+  </figure>
+  <p class="f">A <dfn>large language model</dfn> (LLM) is a network trained to do the middle step well: output a probability for every possible next token.</p>
+  <p class="notes-only">Everything a chat assistant writes comes out of this loop. A paragraph of 200 tokens is 200 passes through the model, each one conditioned on the prompt and on every token written so far. The model itself never changes during the conversation: the same fixed function is applied again and again to a growing text. The amount of text it can take into account at once is limited and is called its <dfn>context window</dfn>.</p>
+  <p class="notes-only">Two things in this picture are worth separating. The model computes probabilities; that part is deterministic. A separate, simple rule picks one token from those probabilities; that part usually involves chance. This is why the same question can get different answers on different days.</p>
+  <div class="speaker">Reveal the loop arrow last. Ask: how many times does the model run to write a 500-word answer? (Roughly once per token, so several hundred times.)</div>
+</section>
+
+<section class="unit" data-id="c01-s03-tokens" data-title="Tokens">
+  <h3 class="sub">Tokens: the alphabet of a language model</h3>
+  <p class="f">A model cannot read letters or words directly. Text is first cut into <dfn>tokens</dfn> from a fixed <dfn>vocabulary</dfn>.</p>
+  <p class="f">Common words are one token. Rare words are split into pieces, for example <code>un</code> · <code>believ</code> · <code>able</code>.</p>
+  <p class="f">Each token is replaced by its number in the vocabulary. The model only ever sees those numbers.</p>
+  <aside class="aside"><b>Illustration only.</b> The exact pieces depend on the tokenizer, and each model family has its own. Chapter 11 shows how a tokenizer is built.</aside>
+  <p class="notes-only">Why pieces of words? A vocabulary of whole words would need millions of entries and would still meet words it has never seen. A vocabulary of single letters would be tiny, but every sentence would become a very long sequence. Word pieces are the compromise: a vocabulary of some tens of thousands of tokens can spell out any text, and frequent words still cost one token each. For ordinary English a token averages roughly three quarters of a word.</p>
+  <p class="notes-only">Tokens explain some odd behavior. Ask a model how many times the letter r appears in a long word and it may get it wrong. It does not see the letters. It sees two or three token numbers, and nothing in those numbers says how the pieces are spelled. Limits and prices of commercial models are also stated in tokens, not words.</p>
+  <p class="notes-only">The toy model on the next slides keeps things simple: its tokens are whole words, plus the period that ends a sentence.</p>
+  <div class="speaker">Use the letter-counting failure as the hook: it is a consequence of the input format, not a sign of stupidity.</div>
+</section>
+
+<section class="unit" data-id="c01-s03-bigram" data-title="The smallest language model">
+  <h3 class="sub">The smallest language model: count pairs</h3>
+  <p class="f">Take a small corpus. For every word, count which words follow it. In ours, "the" occurs 44 times and is followed by "student" 10 times.</p>
+  <div class="eq f">$$ \class{sym-P}{P}(w \mid v) \;=\; \frac{\class{sym-c}{c}(v, w) + \class{sym-alpha}{\alpha}}{\class{sym-c}{c}(v) + \class{sym-alpha}{\alpha}\,\class{sym-V}{V}} \qquad\Rightarrow\qquad P(\text{student} \mid \text{the}) = \frac{10 + 0.01}{44 + 0.01 \cdot 26} \approx 0.226 $$</div>
+  <p class="f">That table of probabilities is a complete language model. It is called a <dfn>bigram model</dfn>.</p>
+  <aside class="aside"><b>Symbols.</b> \(c(v,w)\) counts how often \(w\) follows \(v\). \(c(v)\) counts how often \(v\) is followed by anything. \(V\) is the number of different words. Hover a symbol for a reminder.</aside>
+  <p class="notes-only">The corpus used on this page has 34 short sentences about a student, a teacher and a model, with a vocabulary of \(V = 26\) tokens (25 words and the period). Without the constant \(\alpha\) the estimate would simply be the fraction \(10/44\). The trouble with plain fractions is that any pair of words that never occurs in the corpus gets probability exactly zero, and the model could then never produce it or score a sentence that contains it. <dfn>Smoothing</dfn> adds a small \(\alpha\) to every count. With \(\alpha = 0.01\) each of the 18 words that never follow "the" gets probability \(0.01/44.26 \approx 0.0002\), and together they take about 0.4% of the total.</p>
+  <p class="notes-only">A bigram model looks back exactly one word. That is its entire memory. A large language model does the same job, estimating the probability of the next token, but it conditions on thousands of previous tokens, and instead of a table of counts it uses a neural network with billions of parameters. The table cannot scale: with a vocabulary of 50,000 tokens there are 2.5 billion possible pairs, and for a context of five tokens about \(3 \times 10^{23}\) possible rows, far more than any corpus could fill. A network can generalize to contexts it has never seen. A table cannot.</p>
+  <div class="speaker">Do the arithmetic on the board: 10 out of 44. Then ask what probability "the the" gets without smoothing, and why zero is a problem.</div>
+</section>
+
+<section class="unit" data-id="c01-s03-sim" data-title="Simulation: next-word prediction">
+  <h3 class="sub">Simulation: predict, sample, repeat</h3>
+  <p class="notes-only">The bars show the model's probabilities for the word after the current one. <b>Next word</b> picks one at random according to the bars and makes it the current word. <b>Whole sentence</b> repeats that until a period. Try typing a word the model has never seen.</p>
+  <div class="bench" data-widget="c1nexttoken" data-title="Simulation · A tiny next-word model"></div>
+  <div class="speaker">Press Whole sentence four or five times at T = 1 and read the results aloud. Some are in the corpus, most are new, a few are nonsense. Then tick "always take the most likely word": the output never changes. Leave temperature for the next slide.</div>
+</section>
+
+<section class="unit" data-id="c01-s03-temp" data-title="Temperature">
+  <h3 class="sub">Temperature: how adventurous is the choice?</h3>
+  <div class="eq f">$$ \class{sym-p}{p_i} \;=\; \frac{e^{\class{sym-z}{z_i}/\class{sym-T}{T}}}{\sum_j e^{\class{sym-z}{z_j}/\class{sym-T}{T}}} $$</div>
+  <div data-widget="predict" data-answer="0" data-why="Dividing the scores by a small T stretches the gaps between them, so the largest one takes most of the probability.">
+    <p class="pq">You lower the temperature from 1 to 0.2. The probability of the most likely word…</p>
+    <ul><li>goes up</li><li>goes down</li><li>stays the same</li></ul>
+  </div>
+  <table class="c1-table reveal-target">
+    <thead><tr><th>After "the"</th><th>T = 0.2</th><th>T = 1</th><th>T = 2</th></tr></thead>
+    <tbody>
+      <tr><td>P(student), the top word</td><td>63.3%</td><td>22.6%</td><td>15.9%</td></tr>
+      <tr><td>All 18 never-seen pairs together</td><td>0.0%</td><td>0.4%</td><td>9.0%</td></tr>
+    </tbody>
+  </table>
+  <p class="notes-only">A network does not output probabilities directly. It outputs one raw score per token, called a <dfn>logit</dfn> and written \(z_i\). The <dfn>softmax</dfn> function turns scores into probabilities: exponentiate each one and divide by the total. The <dfn>temperature</dfn> \(T\) divides every score first. For the scores \((2, 1, 0)\) the probabilities are \((0.665, 0.245, 0.090)\) at \(T = 1\), \((0.867, 0.117, 0.016)\) at \(T = 0.5\), and \((0.506, 0.307, 0.186)\) at \(T = 2\).</p>
+  <p class="notes-only">As \(T\) approaches 0 the model always picks the single most likely token, which gives repeatable but often dull or repetitive text. At \(T = 1\) it samples from the probabilities it learned. Above 1 the distribution flattens and unlikely tokens are chosen more often: more variety, and more nonsense. In the toy model the 18 word pairs that never occurred take 0.4% of the probability at \(T = 1\) and 9.0% at \(T = 2\). For the bigram table the scores are the logarithms of the table's probabilities, \(z_i = \ln p_i\), which is what the simulation and the code below use. Move the temperature slider in the simulation above and watch the bars against the blue ticks, which mark \(T = 1\).</p>
+  <div class="speaker">After the predict, go back one slide and drag the temperature slider from 0.1 to 2.5, generating a sentence at each end. Low T repeats itself. High T falls apart.</div>
+</section>
+
+<section class="unit" data-id="c01-s03-code" data-title="A language model in NumPy">
+  <h3 class="sub">A language model in NumPy</h3>
+  <p class="notes-only">This is the simulation's model in NumPy, with the same corpus and the same smoothing. "Training" is the loop that fills the table of counts. Add a sentence of your own to the corpus, or change the temperatures, and run it again.</p>
+  <div class="cell" data-cell="c01-s03-lm"><script type="text/x-python">
+import numpy as np
+
+corpus = """the student asks a question . the student asks a good question . the student asks the teacher .
+the student reads the text . the student writes the code . the student checks the answer .
+the student trains a model . a student asks a short question . a good student checks the code .
+the student learns from the text . the teacher asks a question . the teacher reads the answer .
+the teacher checks the code . the teacher helps the student . the teacher trains a model .
+the teacher reads the next question . the model reads the text . the model predicts the next word .
+the model predicts a word . the model learns from data . the model writes a short answer .
+the model writes the code . a model learns from text . a good model predicts the next word .
+a model predicts the answer . the next word is a guess . the answer is a guess . the answer is short .
+the code is short . the text is data . the question is good . data helps the model .
+a good question helps the student . a short answer helps the teacher ."""
+
+words = ["."] + corpus.split()                       # a period also marks "start of sentence"
+vocab = sorted(set(words)); V = len(vocab)
+idx = {w: i for i, w in enumerate(vocab)}
+
+counts = np.zeros((V, V))                            # training = counting pairs
+for prev, nxt in zip(words[:-1], words[1:]):
+    counts[idx[prev], idx[nxt]] += 1
+alpha = 0.01
+P = (counts + alpha) / (counts.sum(axis=1, keepdims=True) + alpha * V)   # P[i, j] = P(word j | word i)
+
+def with_temperature(p, T):
+    z = np.log(p) / T                                # logits divided by T
+    e = np.exp(z - z.max())
+    return e / e.sum()
+
+def generate(T, rng, max_words=14):
+    out, w = [], "."
+    while w != "." or not out:
+        w = vocab[rng.choice(V, p=with_temperature(P[idx[w]], T))]
+        out.append(w)
+        if len(out) == max_words: break
+    return " ".join(out)
+
+p = P[idx["the"]]
+print('after "the":', ", ".join(f"{vocab[j]} {p[j]:.3f}" for j in np.argsort(-p)[:5]))
+seen = set(s.strip() + " ." for s in corpus.replace("\n", " ").split(" .") if s.strip())
+rng = np.random.default_rng(0)
+for T in [0.3, 1.0, 2.0]:
+    print(f"T = {T}")
+    for _ in range(4):
+        s = generate(T, rng)
+        print("   ", s, "" if s in seen else "   <- not in the corpus")
+</script></div>
+  <p class="notes-only">Look at the lines marked as not in the corpus. The model was never shown those sentences, yet it produces them, because every neighboring pair of words in them is a pair it has seen. With the seed above, one of them is "the teacher reads the student asks a question .": built entirely from familiar pairs, and still not a sentence. With a memory of one word, the model has forgotten the teacher by the time it reaches the student. A large language model fixes this with a long context.</p>
+  <p class="notes-only">A long context does not fix the other lesson of this output. The model stores which tokens tend to follow which. It stores nothing about whether a sentence is true, so a fluent false sentence and a fluent true one look the same to it. Keep this in mind for the discussion of hallucination below.</p>
+  <div class="speaker">Run it. Point at a line marked as new and ask: every pair of words in it was seen in training, so why is the whole thing wrong? One word of memory. Then ask how the model could know whether a fluent sentence is true. It cannot. That is the seed of hallucination.</div>
+</section>
+
+<section class="unit" data-id="c01-s03-exercise" data-title="Exercise: softmax with temperature">
+  <h3 class="sub">Exercise: softmax with temperature</h3>
+  <div class="exercise" data-ex="c01-s03-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Write <code>softmax_T(z, T)</code>: divide the scores <code>z</code> by the temperature <code>T</code>, exponentiate, and normalize so the result sums to 1. Large scores must not overflow: subtract the largest value before calling <code>np.exp</code>.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def softmax_T(z, T=1.0):
+    """Probabilities from scores z at temperature T."""
+    z = np.asarray(z, dtype=float)
+    # TODO: replace the uniform answer below
+    return np.ones(len(z)) / len(z)
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(z, T):
+    z = _np.asarray(z, dtype=float) / T
+    e = _np.exp(z - z.max())
+    return e / e.sum()
+_z = _np.array([2.0, 1.0, 0.0])
+check("sums to 1", abs(float(_np.sum(softmax_T(_z, 0.7))) - 1) < 1e-9, "divide by the sum of the exponentials")
+check("T = 1 is the ordinary softmax", _np.allclose(softmax_T(_z, 1.0), _ref(_z, 1.0)), "p_i = exp(z_i) / sum_j exp(z_j); for (2, 1, 0) the first entry is about 0.665")
+check("T = 0.5 sharpens", _np.allclose(softmax_T(_z, 0.5), _ref(_z, 0.5)), "divide z by T BEFORE exponentiating; do not divide the probabilities")
+check("T = 2 flattens", _np.allclose(softmax_T(_z, 2.0), _ref(_z, 2.0)), "the scores are divided by T, not multiplied")
+_big = softmax_T(_np.array([1000.0, 1001.0, 1002.0]), 1.0)
+check("large scores do not overflow", bool(_np.all(_np.isfinite(_big))) and _np.allclose(_big, _ref([1000.0, 1001.0, 1002.0], 1.0)), "subtract z.max() before np.exp; it does not change the result")
+check("works for any length", _np.allclose(softmax_T(_np.arange(7.0), 1.3), _ref(_np.arange(7.0), 1.3)), "do not assume three scores")
+</script>
+    <script type="text/x-python" class="solution">
+def softmax_T(z, T=1.0):
+    z = np.asarray(z, dtype=float) / T
+    e = np.exp(z - z.max())
+    return e / e.sum()
+</script>
+  </div>
+  <div class="speaker">Five minutes. The overflow test is there on purpose: exp(1000) is infinite in floating point, and subtracting the maximum is the standard fix.</div>
+</section>
+
+<section class="unit" data-id="c01-s03-pretrain" data-title="Stage one: pretraining">
+  <h3 class="sub">Stage one: pretraining</h3>
+  <p class="f"><dfn>Pretraining</dfn>: show the network a huge amount of text and, at every position, ask it to predict the next token.</p>
+  <p class="f">The text supplies its own answers. No one labels anything. This is <dfn>self-supervised learning</dfn>.</p>
+  <div class="eq f">$$ \class{sym-loss}{\text{loss}} = -\ln \class{sym-p}{p}(\text{the token that actually came next}) $$</div>
+  <p class="f">Confident and right, \(p = 0.9\): loss 0.105. Unsure, \(p = 0.25\): loss 1.386. Confident and wrong, \(p = 0.01\): loss 4.605.</p>
+  <p class="notes-only">For the bigram model, training was counting. A neural network cannot be filled in by counting, so it is trained by gradient descent (Chapter 4). At each position the network outputs a probability for every token. The loss is small when the token that really came next received high probability and large when it did not. The weights are then nudged to reduce the loss, and the process is repeated over billions of positions.</p>
+  <p class="notes-only">Nothing in this objective mentions grammar, facts or reasoning. But to predict the next token well across a large and varied collection of text, it helps to have picked up all three: the end of "The capital of France is" is easier to predict if the network has absorbed some geography, and the next line of a proof is easier if it has absorbed some logic. How much real understanding this produces is debated. What is not debated is that next-token prediction at scale produces models with broad and useful abilities, and that pretraining is by far the most expensive stage, needing large clusters of GPUs running for weeks or months.</p>
+  <div class="speaker">Make the link explicit: our counting loop and a large model's pretraining optimize the same thing, the probability of the actual next token. Only the model family and the scale differ.</div>
+</section>
+
+<section class="unit" data-id="c01-s03-finetune" data-title="Stage two: fine-tuning">
+  <h3 class="sub">Stage two: fine-tuning</h3>
+  <p class="f">A pretrained model continues any text. It is not yet an assistant that follows instructions.</p>
+  <p class="f"><dfn>Fine-tuning</dfn>: keep training the same network on a much smaller, carefully chosen dataset.</p>
+  <p class="f">For chat models: examples of instructions with good answers, plus human feedback on which answers are better.</p>
+  <p class="f">For a specialty: your own domain's documents, code or question-answer pairs.</p>
+  <aside class="aside"><b>Not the only way to adapt.</b> Often you do not change the weights at all. You put instructions, examples or reference documents into the prompt. Section 1.5 is about doing that well.</aside>
+  <p class="notes-only">Give a purely pretrained model the text "What is the boiling point of water?" and it might continue with another question, because lists of questions are common in its training data. Fine-tuning changes the model's habits without starting over. The network keeps what it learned in pretraining, and a comparatively small number of additional training steps on dialogues, instructions and rated answers teaches it to respond helpfully, to follow a requested format and to decline some requests. The same mechanism adapts a general model to a narrow field.</p>
+  <p class="notes-only">The economics matter. Pretraining is done once, by organizations with very large budgets. Fine-tuning is cheap by comparison and can be done by a small team, sometimes on a single GPU. Chapter 12 looks at both stages in more detail.</p>
+  <div class="speaker">Ask what the cheapest way to specialize a model is. Answer: often no training at all, only a good prompt with the right context in it.</div>
+</section>
+
+<section class="unit" data-id="c01-s03-stack" data-title="Foundation models and the generative-AI stack">
+  <h3 class="sub">Foundation models and the generative-AI stack</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 180" role="img" aria-label="Four stacked layers, bottom to top: hardware, models, tooling, applications.">
+      <rect x="40" y="6" width="560" height="36" rx="6" style="fill:var(--surface);stroke:var(--ink-2)"/><text x="54" y="29" style="fill:var(--ink)">Applications</text><text x="586" y="29" text-anchor="end" style="font-weight:400">chat assistants · coding assistants · search · design tools</text>
+      <rect x="40" y="50" width="560" height="36" rx="6" style="fill:var(--surface);stroke:var(--ink-2)"/><text x="54" y="73" style="fill:var(--ink)">Tooling</text><text x="586" y="73" text-anchor="end" style="font-weight:400">frameworks · model hubs · APIs · retrieval · agent libraries</text>
+      <rect x="40" y="94" width="560" height="36" rx="6" style="fill:var(--maroon-soft);stroke:var(--maroon-ink)"/><text x="54" y="117" style="fill:var(--maroon-ink)">Models</text><text x="586" y="117" text-anchor="end" style="font-weight:400">foundation models for text, images, audio, video</text>
+      <rect x="40" y="138" width="560" height="36" rx="6" style="fill:var(--surface);stroke:var(--ink-2)"/><text x="54" y="161" style="fill:var(--ink)">Hardware</text><text x="586" y="161" text-anchor="end" style="font-weight:400">GPUs and other accelerators · data centers · energy</text>
+    </svg>
+    <figcaption><b>Figure.</b> The generative-AI stack. Each layer is built on the one below it. Most people, and most of this course's projects, work in the top two layers.</figcaption>
+  </figure>
+  <p class="f">A <dfn>foundation model</dfn> is pretrained once on broad data and then adapted to many tasks. A <dfn>multimodal</dfn> model handles more than one kind of data: text, images, audio.</p>
+  <p class="notes-only">The name foundation model describes a change in how AI systems are built. Before about 2018 you trained a separate model for each task: one for translation, one for sentiment, one for summarizing. Now one large pretrained model serves as the base for all of them, adapted by fine-tuning or simply by prompting. Large language models are the best-known foundation models. The same recipe has produced foundation models for images, speech, video, computer code and scientific data such as protein sequences.</p>
+  <p class="notes-only">Multimodal models bring these together. Images and audio are also cut into tokens of a kind, so a single network can read a photograph of a circuit board together with a question about it, or produce a spoken answer. The stack in the figure is a useful map of who does what. A few organizations build hardware and train foundation models. A much larger community builds tooling, and a larger one still builds applications on top. Section 1.6 introduces the tooling you will use.</p>
+  <p class="notes-only">Generative models are being applied well beyond chat: drafting and summarizing clinical documentation and proposing candidate molecules in medicine, suggesting new compounds and structures in materials science, producing design alternatives, code and test cases in engineering, and modelling signals and network behavior in communications. In all of these the pattern is the same. The model proposes, and people or other programs check.</p>
+  <div class="speaker">Ask where the class expects to work in this stack. Almost everyone will be in tooling or applications, which is why Sections 1.5 and 1.6 focus there.</div>
+</section>
+
+<section class="unit" data-id="c01-s03-limits" data-title="Strengths, limits and hallucination">
+  <h3 class="sub">What language models do well, and where they fail</h3>
+  <table class="c1-table">
+    <thead><tr><th>Usually good at</th><th>Unreliable at</th></tr></thead>
+    <tbody>
+      <tr class="f"><td>Drafting, rewriting, summarizing, translating</td><td>Exact arithmetic and counting, unless given a tool</td></tr>
+      <tr class="f"><td>Explaining a concept at a chosen level</td><td>Facts that are rare, recent or private</td></tr>
+      <tr class="f"><td>Writing and explaining common code</td><td>Citing sources: references can be invented</td></tr>
+      <tr class="f"><td>Turning messy text into a requested format</td><td>Knowing when it does not know</td></tr>
+    </tbody>
+  </table>
+  <div class="box pit f"><b>Hallucination</b><p>The model is trained to produce likely text. No step in generation checks whether the text is true.</p></div>
+  <p class="notes-only">A <dfn>hallucination</dfn> is output that is fluent and confident but false or unsupported: a quotation nobody said, a function that does not exist in the library, a reference with plausible authors and a made-up title. It is not a rare malfunction. It follows from how the system works. The model generates the continuation that is most plausible given its training, and when it has the relevant fact, the plausible continuation is usually the true one. When it does not have the fact, the generation loop does not stop. It still produces the most plausible-looking text, in the same assured style. Your bigram model did exactly this when it wrote sentences that were never in its corpus.</p>
+  <p class="notes-only">Three practical consequences follow. First, fluency is not evidence of correctness: a wrong answer reads as smoothly as a right one. Second, errors concentrate where the training data was thin: specialized topics, recent events, exact numbers, anything about you or your organization. Third, the remedies all work by supplying what the model lacks. Put the source document in the prompt and ask the model to answer from it. Give it a calculator, a search tool or a code interpreter. And check anything that matters against an independent source. Newer systems hallucinate less often than early ones, and tools remove some whole classes of error, but no current system removes the need to verify.</p>
+  <div class="speaker">Be even-handed. These tools are useful for a large range of work, and they are wrong often enough that unverified output should never go into a report, a design or a medical decision.</div>
+</section>
+
+<section class="unit" data-id="c01-s03-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c01-s03-q1" data-answer="1">
+    <p class="pq">A chat assistant confidently cites a research paper that does not exist. What is the best explanation?</p>
+    <ul><li>The temperature was set to exactly 0</li><li>It generates likely-looking text, and nothing in generation checks facts</li><li>The paper was deleted from its database after training</li><li>The tokenizer split the title into too many pieces</li></ul>
+  </div>
+  <div class="speaker">B. There is no database of papers inside the model. It has learned what citations look like, and it can produce one that looks right without any paper behind it.</div>
+</section>
+
+<section class="unit" data-id="c01-s03-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">A language model outputs a probability for every possible next token. Generation is a loop: pick a token, append it, repeat.</li>
+    <li class="f">Temperature reshapes those probabilities: low is predictable, high is varied and error-prone.</li>
+    <li class="f">Pretraining on plain text gives broad ability. Fine-tuning and prompting adapt it.</li>
+    <li class="f">A foundation model is one pretrained model adapted to many tasks. Multimodal models extend this to images and audio.</li>
+    <li class="f">Fluent is not the same as true. Verify anything that matters.</li>
+    <li class="f"><b>Next section:</b> the risks that come with deploying these systems, and how to use them responsibly.</li>
+  </ul>
+  <div class="speaker">Chapters 11 and 12 open the box labelled "Model" in the first figure. Until then the picture from this section is enough to use these tools with judgment.</div>
+</section>
