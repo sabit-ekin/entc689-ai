@@ -400,7 +400,7 @@
      ===================================================================== */
   const G = root.GD;
   const CSS = `
-.c8 .bench-h b { flex: none; }
+.c8 .bench-h b { flex: 0 1 auto; min-width: 0; }
 .c8-hint { flex: 1 1 18em; font: 400 .78em/1.4 var(--ui); color: var(--ink-2); }
 .c8 canvas { outline: 1px solid var(--line); outline-offset: -1px; background: var(--surface); }
 .c8 canvas + canvas { margin-top: .5em; }

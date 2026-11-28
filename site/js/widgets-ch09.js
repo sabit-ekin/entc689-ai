@@ -538,7 +538,7 @@
      ===================================================================== */
   const G = root.GD;
   const CSS = `
-.c9 .bench-h b { flex: none; }
+.c9 .bench-h b { flex: 0 1 auto; min-width: 0; }
 .c9-hint { flex: 1 1 18em; font: 400 .78em/1.4 var(--ui); color: var(--ink-2); }
 .c9 canvas { outline: 1px solid var(--line); outline-offset: -1px; background: var(--surface); }
 .c9 canvas[hidden], .c9 [hidden] { display: none; }

@@ -178,7 +178,7 @@
   const CSS = `
 .c4a canvas { outline: 1px solid var(--line); outline-offset: -1px; background: var(--surface); }
 .c4a canvas.c4a-drag { touch-action: none; }
-.c4a .bench-h b { flex: none; }
+.c4a .bench-h b { flex: 0 1 auto; min-width: 0; }
 .c4a .metrics b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .c4a-seg { display: flex; border: 1px solid var(--line); border-radius: 6px; overflow: hidden; }
 .c4a-seg button { flex: 1 1 0; min-width: 0; font: 600 .8em/1.2 var(--ui); padding: .55em .3em; border: 0; background: var(--surface); color: var(--ink); cursor: pointer; }
