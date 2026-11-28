@@ -1,0 +1,315 @@
+<!-- Section 6.4 · Loss functions (Chapter 6, Neural network fundamentals) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "ell": "ℓ: the loss on one example. It compares one prediction with one target.",
+    "L": "L: the cost. The average of the per-example losses over the training set; this is what training minimizes.",
+    "theta": "θ (theta): all the parameters of the model, every weight and bias.",
+    "y": "y: the target, the correct answer for an example.",
+    "yhat": "ŷ: the model's prediction for an example.",
+    "r": "r = ŷ − y: the residual, the signed error of one prediction.",
+    "delta": "δ (delta): the Huber threshold. Errors smaller than δ are squared; larger ones are penalized linearly.",
+    "p": "p: the probability the model assigns to class 1 (two classes), or p_k to class k (K classes).",
+    "K": "K: the number of classes.",
+    "z": "z: the logit, the output-layer score before the sigmoid or softmax."
+  },
+  "glossary": {
+    "cost function": "The average of the per-example losses over the training set, as a function of the parameters. Training minimizes it.",
+    "mean squared error": "The average of the squared residuals. It punishes large errors heavily and is minimized by the mean.",
+    "mean absolute error": "The average of the absolute residuals. It grows linearly with the error and is minimized by the median.",
+    "Huber loss": "A regression loss that is quadratic for residuals smaller than δ and linear for larger ones.",
+    "outlier": "A data point far from the rest, often caused by a measurement or recording error.",
+    "cross-entropy": "A classification loss: minus the logarithm of the probability the model gave to the correct class.",
+    "binary cross-entropy": "Cross-entropy for two classes: −[y ln p + (1 − y) ln(1 − p)].",
+    "categorical cross-entropy": "Cross-entropy for K classes: −Σ y_k ln p_k, which equals −ln of the probability of the true class.",
+    "one-hot vector": "A vector with a single 1 in the position of the true class and 0 everywhere else.",
+    "hinge loss": "The margin-based classification loss max(0, 1 − y·z) with labels ±1, used by support vector machines."
+  },
+  "references": [
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Sections 5.5 (maximum likelihood) and 6.2 (cost functions and output units)." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapters 4 to 6 (error functions for regression and classification)." },
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Chapters 5 to 7." },
+    { "text": "P. J. Huber, Robust estimation of a location parameter, The Annals of Mathematical Statistics, 1964." },
+    { "text": "PyTorch documentation: torch.nn.CrossEntropyLoss.", "url": "https://pytorch.org/docs/stable/generated/torch.nn.CrossEntropyLoss.html" },
+    { "text": "PyTorch documentation: torch.nn.HuberLoss.", "url": "https://pytorch.org/docs/stable/generated/torch.nn.HuberLoss.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c06-s04-head" data-title="Loss functions">
+  <h2>Loss functions</h2>
+  <p>A network's output is only useful if we can say how good it is. A loss function turns "how wrong is this prediction?" into one number, and that number is what training pushes down. Different losses punish different mistakes, so the choice shapes what the network learns.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>compute MSE, MAE, Huber and cross-entropy losses by hand and in NumPy,</li>
+      <li>explain why squared error is sensitive to outliers and why cross-entropy punishes confident mistakes,</li>
+      <li>pair each output activation with the loss that belongs to it.</li>
+    </ul>
+  </div>
+  <div class="speaker">We met squared error in 4.1 and 4.2 and cross-entropy in 4.3. This section puts them side by side and explains when each is the right one.</div>
+</section>
+
+<section class="unit" data-id="c06-s04-what" data-title="What a loss function does">
+  <h3 class="sub">What a loss function does</h3>
+  <p class="f">A loss \(\class{sym-ell}{\ell}(\class{sym-yhat}{\hat y}, \class{sym-y}{y})\) scores one prediction against one target: zero when they agree, larger the worse the prediction.</p>
+  <p class="f">The <dfn>cost function</dfn> is the average loss over the \(n\) training examples. It depends on the parameters \(\class{sym-theta}{\theta}\) through the predictions:</p>
+  <div class="eq f">$$ \class{sym-L}{L}(\theta) = \frac{1}{n}\sum_{i=1}^{n} \ell\bigl(\hat y_i(\theta),\, y_i\bigr). $$</div>
+  <p class="f">Training means finding the \(\theta\) that makes \(L\) small, by gradient descent (4.2).</p>
+  <p class="notes-only">The two words are often used loosely, and many texts say "loss" for both. The distinction is worth keeping in mind anyway. The loss is local: one example, one number. The cost is the surface that gradient descent walks on, and its gradient is the average of the per-example gradients. That is what makes mini-batch training possible (7.2).</p>
+  <p class="notes-only">A loss is not the same thing as the metric you report. You may care about accuracy, but accuracy is a count of right and wrong answers: it does not change when a weight changes slightly, so it has no useful gradient. The loss is a smooth stand-in that gradient descent can follow. Choosing it means deciding what kind of mistake is expensive.</p>
+  <aside class="aside"><b>Notation.</b> In 4.2 the loss of the line-fitting problem was written \(L(w, b)\). Here \(\theta\) stands for all the weights and biases of a network at once.</aside>
+  <div class="speaker">Stress again that the cost is a function of the parameters, not of the data. The data are fixed; the weights move.</div>
+</section>
+
+<section class="unit" data-id="c06-s04-sqabs" data-title="Squared and absolute error">
+  <h3 class="sub">Squared and absolute error</h3>
+  <p class="f">For regression, start from the residual \(\class{sym-r}{r} = \hat y - y\).</p>
+  <div class="eq f">$$ \text{MSE} = \frac{1}{n}\sum_{i=1}^{n} r_i^{\,2}, \qquad\qquad \text{MAE} = \frac{1}{n}\sum_{i=1}^{n} |r_i| . $$</div>
+  <table class="c6-tbl f">
+    <tr><th>Residual \(r\)</th><th>0.5</th><th>1</th><th>2</th><th>6</th></tr>
+    <tr><td>Squared, \(r^2\)</td><td>0.25</td><td>1</td><td>4</td><td>36</td></tr>
+    <tr><td>Absolute, \(|r|\)</td><td>0.5</td><td>1</td><td>2</td><td>6</td></tr>
+  </table>
+  <p class="f">One error of 6 costs as much as 36 errors of 1 under MSE, and as much as 6 of them under MAE.</p>
+  <p class="notes-only"><dfn>Mean squared error</dfn> is the default regression loss. It is smooth everywhere, and its gradient, \(2r\), shrinks as the prediction gets close, so gradient descent settles gently. The price is its sensitivity to large errors. Squaring makes one bad point count for more than many good ones, so a single <dfn>outlier</dfn>, such as a sensor glitch or a typo in the data, can drag the whole fit toward itself.</p>
+  <p class="notes-only"><dfn>Mean absolute error</dfn> treats all errors in proportion to their size. Its gradient is \(+1\) or \(-1\) whatever the size of the error, so an outlier pulls no harder than any other point. The downside is the corner at \(r = 0\): the gradient does not shrink near the minimum, and gradient descent with a fixed step size keeps hopping across it.</p>
+  <p class="notes-only">There is a compact way to remember the difference. If the model could only predict one constant for every example, MSE would be minimized by the <em>mean</em> of the targets and MAE by their <em>median</em>. The mean follows an outlier; the median barely notices it. The simulation two slides ahead lets you see this.</p>
+  <div class="speaker">Ask: you are predicting delivery times and one record says 600 minutes instead of 60. Which loss lets that one record ruin the model?</div>
+</section>
+
+<section class="unit" data-id="c06-s04-huber" data-title="Huber loss">
+  <h3 class="sub">Huber loss: the best of both</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 240" role="img" aria-label="Three loss curves against the residual: a parabola for squared error, a V for absolute error, and the Huber loss, which is a parabola near zero and a straight line further out">
+      <line class="axis" x1="40" y1="210" x2="610" y2="210"/><line class="axis" x1="320" y1="225" x2="320" y2="12"/>
+      <text class="lbl" x="560" y="232">residual r</text><text class="lbl" x="330" y="24">loss</text>
+      <text x="224" y="228">−1</text><text x="405" y="228">1</text><text x="134" y="228">−2</text><text x="495" y="228">2</text>
+      <line class="axis" x1="230" y1="206" x2="230" y2="214"/><line class="axis" x1="410" y1="206" x2="410" y2="214"/><line class="axis" x1="140" y1="206" x2="140" y2="214"/><line class="axis" x1="500" y1="206" x2="500" y2="214"/>
+      <path class="step" d="M122,16.4 Q320,403.6 518,16.4"/><text x="528" y="30" style="fill:var(--maroon-ink)">squared: r²</text>
+      <g class="f"><path class="tan" d="M50,90 L320,210 L590,90"/><text x="538" y="84" style="fill:var(--ink-blue)">absolute: |r|</text></g>
+      <g class="f"><path d="M50,110 L230,190 Q320,230 410,190 L590,110" style="fill:none;stroke:var(--good);stroke-width:3"/><text x="520" y="150" style="fill:var(--good)">Huber, δ = 1</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> Loss as a function of the residual. Huber follows half the squared error for \(|r| \le 1\) and a straight line with slope 1 beyond.</figcaption>
+  </figure>
+  <div class="eq f">$$ \ell_{\class{sym-delta}{\delta}}(r) = \begin{cases} \tfrac12 r^2 & \text{if } |r| \le \delta \\[2pt] \delta\bigl(|r| - \tfrac12\delta\bigr) & \text{if } |r| > \delta \end{cases} $$</div>
+  <p class="f">Smooth at zero like MSE. Linear in the tails like MAE.</p>
+  <p class="notes-only">The <dfn>Huber loss</dfn> switches between the two behaviours at a threshold \(\delta\) that you choose. Small residuals are squared, so the minimum is smooth and the gradient fades near it. Large residuals are penalized linearly, so an outlier's pull is capped: the gradient is \(r\) inside the threshold and \(\pm\delta\) outside. The two pieces are built to meet with the same value and the same slope at \(|r| = \delta\). With \(\delta = 1\), a residual of 0.5 costs 0.125, a residual of 2 costs 1.5 and a residual of 6 costs 5.5.</p>
+  <p class="notes-only">Think of \(\delta\) as the size of error you still consider normal noise. Anything larger is treated as a possible outlier and stops gaining influence. A very large \(\delta\) turns Huber into half the squared error everywhere; a very small one makes it behave like a scaled absolute error.</p>
+  <div class="speaker">Reveal absolute, then Huber. Trace the Huber curve with a finger: parabola in the middle, straight outside.</div>
+</section>
+
+<section class="unit" data-id="c06-s04-simreg" data-title="Simulation: one outlier">
+  <h3 class="sub">What one outlier does</h3>
+  <p class="slides-only">Seven targets have mean 3.0 and median 3.0. Add the outlier at 9: whose best single prediction moves the most?</p>
+  <div class="notes-only" data-widget="predict" data-answer="0" data-why="The mean moves from 3.00 to 3.75. The median moves only to 3.10 and the Huber minimizer to about 3.17.">
+    <p class="pq">Seven targets have mean 3.0 and median 3.0. One outlier at 9 is added. Whose best single prediction moves the most?</p>
+    <ul><li>MSE (the mean)</li><li>MAE (the median)</li><li>They move equally</li></ul>
+  </div>
+  <div class="bench" data-widget="c6loss" data-mode="reg" data-title="Simulation · Loss explorer"></div>
+  <p class="notes-only">The dots on the horizontal axis are the targets. The model here is as simple as possible: one number \(\hat y\) used as the prediction for every point. Each curve shows the average loss as a function of that number, and the small triangles mark where each curve is lowest. Tick the outlier box and watch which triangle moves.</p>
+  <div class="speaker">Tick the outlier box after the vote. The MSE curve jumps up and its minimum slides right; the other two barely move.</div>
+</section>
+
+<section class="unit" data-id="c06-s04-bce" data-title="Cross-entropy for two classes">
+  <h3 class="sub">Cross-entropy for two classes</h3>
+  <p class="f">The label is \(y \in \{0, 1\}\) and the network outputs \(\class{sym-p}{p}\), its probability that \(y = 1\).</p>
+  <div class="box def f"><b>Definition · Binary cross-entropy</b>
+    <div class="eq">$$ \ell(p, y) = -\bigl[\,y \ln p + (1 - y)\ln(1 - p)\,\bigr] $$</div>
+  </div>
+  <p class="f">Only one term is ever active. The loss is \(-\ln\) of the probability given to the correct answer.</p>
+  <table class="c6-tbl f">
+    <tr><th>Probability given to the true class</th><th>0.99</th><th>0.9</th><th>0.5</th><th>0.1</th><th>0.01</th></tr>
+    <tr><td>Loss</td><td>0.010</td><td>0.105</td><td>0.693</td><td>2.303</td><td>4.605</td></tr>
+  </table>
+  <p class="notes-only"><dfn>Binary cross-entropy</dfn> is the loss of logistic regression from 4.3. When \(y = 1\) it reduces to \(-\ln p\), and when \(y = 0\) to \(-\ln(1 - p)\). A confident correct answer costs almost nothing. A coin-flip answer costs \(\ln 2 \approx 0.693\). A confident wrong answer is punished severely: every time the probability of the true class drops by a factor of ten, the loss grows by another 2.303, with no upper limit.</p>
+  <p class="notes-only">This is the behaviour you want from a model that reports probabilities. A model that says "1% chance" about something that then happens should pay much more than one that said "10%". Squared error on the probability cannot express this: it is 0.81 for the 10% answer and 0.98 for the 1% answer, nearly the same.</p>
+  <aside class="aside"><b>Natural log.</b> Losses are measured with \(\ln\) by convention. Using \(\log_2\) instead would only multiply every loss by a constant.</aside>
+  <div class="speaker">Read the table right to left. The loss does not level off: 0.001 would cost 6.9, and a probability of exactly zero costs infinity.</div>
+</section>
+
+<section class="unit" data-id="c06-s04-simclass" data-title="Simulation: confident and wrong">
+  <h3 class="sub">Confident and wrong</h3>
+  <p class="slides-only">The true label is 1. One model says p = 0.1, another p = 0.01. How do their cross-entropy losses compare?</p>
+  <div class="notes-only" data-widget="predict" data-answer="0" data-why="−ln 0.1 = 2.30 and −ln 0.01 = 4.61. Each factor of ten in probability adds 2.30 to the loss, so the second is about double the first.">
+    <p class="pq">The true label is 1. Model A predicts p = 0.1 and model B predicts p = 0.01. How do their cross-entropy losses compare?</p>
+    <ul><li>B's loss is about 2 times A's</li><li>B's loss is about 10 times A's</li><li>They are nearly equal</li></ul>
+  </div>
+  <div class="bench" data-widget="c6loss" data-mode="class" data-title="Simulation · Cross-entropy"></div>
+  <p class="notes-only">Slide the predicted probability toward the wrong end and compare the two curves. The dashed curve is the squared error \((p - y)^2\), which can never exceed 1. Clear the checkbox to make the true label 0: the picture flips left to right.</p>
+  <div class="speaker">Drag p from 0.9 down to 0.01 and have the class read the two numbers. Squared error crawls from 0.01 to 0.98; cross-entropy goes from 0.1 to 4.6.</div>
+</section>
+
+<section class="unit" data-id="c06-s04-cce" data-title="Cross-entropy for K classes">
+  <h3 class="sub">Cross-entropy for K classes</h3>
+  <p class="f">The network outputs a probability \(p_k\) for each of \(\class{sym-K}{K}\) classes (softmax, 6.3). The label is a <dfn>one-hot vector</dfn> \(\mathbf{y}\).</p>
+  <div class="box def f"><b>Definition · Categorical cross-entropy</b>
+    <div class="eq">$$ \ell(\mathbf{p}, \mathbf{y}) = -\sum_{k=1}^{K} y_k \ln p_k = -\ln p_{\text{true class}} $$</div>
+  </div>
+  <p class="f">Example: \(\mathbf{p} = (0.7,\ 0.2,\ 0.1)\). If class 1 is correct the loss is \(-\ln 0.7 = 0.357\). If class 3 is correct it is \(-\ln 0.1 = 2.303\).</p>
+  <p class="notes-only">Because the label has a single 1, the sum picks out one term: <dfn>categorical cross-entropy</dfn> only looks at the probability assigned to the correct class. The other probabilities matter indirectly, since all \(K\) must add to 1 and any probability spent on a wrong class is taken from the right one. With \(K = 2\) the formula is exactly the binary cross-entropy above. Both are simply called <dfn>cross-entropy</dfn>.</p>
+  <p class="notes-only">In code, a predicted probability of exactly 0 for the true class would give \(\ln 0 = -\infty\). Implementations avoid this either by clipping probabilities to a tiny positive number before taking the logarithm, or better, by computing the loss directly from the logits, as PyTorch's <code>CrossEntropyLoss</code> does.</p>
+  <p class="notes-only"><b>A loss without probabilities.</b> The <dfn>hinge loss</dfn>, \(\max(0,\ 1 - y z)\) with labels \(y = \pm 1\) and score \(z\), is zero once a point is on the correct side with a margin of at least 1, and grows linearly otherwise. It asks for separation with room to spare instead of calibrated probabilities. It is the loss behind support vector machines (4.8) and is rarely used to train neural networks.</p>
+  <div class="speaker">Do the two example losses. Then ask what the loss is if the network is certain and right: minus log of 1, which is zero.</div>
+</section>
+
+<section class="unit" data-id="c06-s04-match" data-title="Match the output to the loss">
+  <h3 class="sub">Match the output activation to the loss</h3>
+  <table class="c6-tbl f">
+    <tr><th>Task</th><th>Output activation</th><th>Loss</th><th>\(\partial \ell / \partial \class{sym-z}{z}\)</th></tr>
+    <tr><td>Regression</td><td>none (linear): \(\hat y = z\)</td><td>squared error, \(\tfrac12(\hat y - y)^2\)</td><td>\(\hat y - y\)</td></tr>
+    <tr><td>Two classes</td><td>sigmoid: \(p = \sigma(z)\)</td><td>binary cross-entropy</td><td>\(p - y\)</td></tr>
+    <tr><td>\(K\) classes</td><td>softmax: \(p_k\)</td><td>categorical cross-entropy</td><td>\(p_k - y_k\)</td></tr>
+  </table>
+  <p class="f">In each matched pair the gradient at the output is simply prediction minus target.</p>
+  <p class="notes-only">Here \(z\) is the logit, the score of the output layer before its activation. The last column is the slope of the loss with respect to that score, which is where backpropagation starts (7.1). For all three pairs it comes out as the error itself: large when the prediction is far off, small when it is close. The logarithm in the cross-entropy cancels the exponential inside the sigmoid or softmax, and what is left is linear in the error.</p>
+  <p class="notes-only">A mismatched pair loses this property. Put a sigmoid output together with squared error and the gradient picks up an extra factor \(\sigma'(z) = p(1 - p)\). Suppose the label is 1 and the network is confidently wrong, with \(z = -5\), so \(p = 0.0067\). With cross-entropy the gradient is \(p - 1 = -0.993\): a strong push in the right direction. With squared error \((p - 1)^2\) it is \(2(p - 1)\,p\,(1 - p) = -0.013\), about 75 times weaker. The sigmoid is saturated (6.3), and the squared error does nothing to undo it. The worse the mistake, the slower the learning, which is the opposite of what you want.</p>
+  <div class="box pit notes-only"><b>Common pitfall</b><p>Applying the activation twice. Library losses such as PyTorch's <code>CrossEntropyLoss</code> and <code>BCEWithLogitsLoss</code> expect raw logits and apply the softmax or sigmoid internally. If your network already ends in a softmax, you are feeding probabilities where logits are expected, and training quietly gets worse.</p></div>
+  <div class="speaker">The table is the summary of 6.3 and 6.4 together. The last column is the reason these pairs are the standard ones.</div>
+</section>
+
+<section class="unit" data-id="c06-s04-mle" data-title="Where losses come from">
+  <h3 class="sub">Where losses come from</h3>
+  <p class="f">Most losses are a negative log-likelihood: a statement about the kind of noise you expect in the targets.</p>
+  <ul>
+    <li class="f">Gaussian noise around the prediction → squared error.</li>
+    <li class="f">Heavier-tailed (Laplace) noise → absolute error.</li>
+    <li class="f">Class labels drawn with the predicted probabilities → cross-entropy.</li>
+  </ul>
+  <p class="notes-only">Section 2.5 introduced maximum likelihood: choose the parameters that make the observed data most probable. Take the negative logarithm of that probability, and maximizing likelihood becomes minimizing a sum of per-example terms. Those terms are the loss. If the target is the prediction plus bell-shaped noise, the term is the squared error. If the noise has heavier tails, so that large deviations are not so surprising, it is the absolute error, which is why MAE tolerates outliers. If the target is a class label and the network outputs class probabilities, it is the cross-entropy. So choosing a loss is the same as choosing a noise model, and asking "which loss?" is really asking "what kind of errors do I believe are in my data?"</p>
+  <p class="notes-only"><b>Kullback–Leibler divergence.</b> Cross-entropy has a second reading. Section 2.5 defined the KL divergence \(D_{\mathrm{KL}}(q \,\|\, p) = \sum_k q_k \ln (q_k / p_k)\), a measure of how far a distribution \(p\) is from a reference distribution \(q\). It splits as \(\text{cross-entropy}(q, p) - \text{entropy}(q)\). In classification \(q\) is the label distribution and \(p\) the network's prediction. The entropy of the labels does not depend on the network, so minimizing cross-entropy is the same as minimizing the KL divergence between the label distribution and the predicted one. For one-hot labels the entropy is zero and the two are equal. KL divergence appears as a loss in its own right when the target is itself a distribution, as in the variational autoencoders of Chapter 13.</p>
+  <div class="speaker">One idea: a loss encodes a belief about the noise. If your data has gross outliers, the Gaussian belief behind MSE is wrong, and that is why MSE behaves badly there.</div>
+</section>
+
+<section class="unit" data-id="c06-s04-code" data-title="Losses in NumPy">
+  <h3 class="sub">Losses in NumPy</h3>
+  <p class="notes-only">The first cell repeats the outlier experiment from the simulation: eight targets, one of them far from the rest, and a search for the best single prediction under each loss. MAE is flat between the two middle targets, 3.0 and 3.2, so the search may report any value in that range.</p>
+  <div class="cell" data-cell="c06-s04-regression"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+y = np.array([2.0, 2.4, 2.7, 3.0, 3.2, 3.6, 4.1, 9.0])    # the last target is an outlier
+
+def mse(pred):
+    return np.mean((pred - y) ** 2)
+
+def mae(pred):
+    return np.mean(np.abs(pred - y))
+
+def huber(pred, delta=1.0):
+    r = np.abs(pred - y)
+    return np.mean(np.where(r <= delta, 0.5 * r ** 2, delta * (r - 0.5 * delta)))
+
+grid = np.linspace(0, 10, 2001)                  # candidate predictions
+for name, loss in [("MSE", mse), ("MAE", mae), ("Huber", huber)]:
+    values = np.array([loss(p) for p in grid])
+    print(f"{name:5s}  best single prediction = {grid[np.argmin(values)]:.2f}   loss there = {values.min():.3f}")
+    plt.plot(grid, values, label=name)
+
+print(f"mean = {y.mean():.2f}, median = {np.median(y):.2f}   (without the outlier: {y[:-1].mean():.2f} and {np.median(y[:-1]):.2f})")
+plt.ylim(0, 8); plt.xlabel("prediction"); plt.ylabel("average loss"); plt.legend()
+plt.title("One outlier at 9")
+plt.show()
+</script></div>
+  <p class="notes-only">The second cell checks the last column of the matching table with finite differences, and repeats the comparison between cross-entropy and squared error for a confidently wrong sigmoid output.</p>
+  <div class="cell notes-only" data-cell="c06-s04-gradients"><script type="text/x-python">
+import numpy as np
+
+sigmoid = lambda z: 1 / (1 + np.exp(-z))
+def softmax(z):
+    e = np.exp(z - np.max(z))
+    return e / e.sum()
+
+def slope(f, z, h=1e-6):                 # numerical derivative of f at z
+    return (f(z + h) - f(z - h)) / (2 * h)
+
+# sigmoid + binary cross-entropy, label y = 1
+for z in [-5.0, 0.0, 2.0]:
+    p = sigmoid(z)
+    ce = slope(lambda t: -np.log(sigmoid(t)), z)
+    se = slope(lambda t: (sigmoid(t) - 1) ** 2, z)
+    print(f"z = {z:4.1f}  p = {p:.4f}   d(cross-entropy)/dz = {ce:7.4f}  (p - y = {p - 1:7.4f})   d(squared error)/dz = {se:7.4f}")
+
+# softmax + categorical cross-entropy, true class is the second one
+z = np.array([2.0, 1.0, 0.1]); y = np.array([0.0, 1.0, 0.0])
+loss = lambda t: -np.sum(y * np.log(softmax(t)))
+numeric = np.array([slope(lambda s: loss(z + s * np.eye(3)[k]), 0.0) for k in range(3)])
+print("numerical gradient:", np.round(numeric, 4))
+print("p - y:             ", np.round(softmax(z) - y, 4))
+</script></div>
+  <div class="cell notes-only" data-cell="c06-s04-torch" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python. The losses take raw logits, not probabilities."><script type="text/x-python">
+import torch
+from torch import nn
+
+logits = torch.tensor([[2.0, 1.0, 0.1]])       # one example, three classes: raw scores
+target = torch.tensor([0])                     # index of the true class
+print(nn.CrossEntropyLoss()(logits, target))   # tensor(0.4170)  softmax + cross-entropy in one step
+
+z = torch.tensor([2.0]); y = torch.tensor([1.0])
+print(nn.BCEWithLogitsLoss()(z, y))            # tensor(0.1269)  sigmoid + binary cross-entropy
+
+pred = torch.tensor([5.0]); true = torch.tensor([3.0])
+print(nn.MSELoss()(pred, true))                # tensor(4.)
+print(nn.L1Loss()(pred, true))                 # tensor(2.)      mean absolute error
+print(nn.HuberLoss(delta=1.0)(pred, true))     # tensor(1.5000)
+</script></div>
+  <div class="speaker">Run the first cell, then delete the 9.0 from the data and run it again: all three answers agree at 3.0.</div>
+</section>
+
+<section class="unit" data-id="c06-s04-ex" data-title="Exercise: cross-entropy">
+  <h3 class="sub">Exercise: categorical cross-entropy</h3>
+  <div class="exercise" data-ex="c06-s04-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Write <code>cross_entropy(P, Y)</code>. <code>P</code> has shape \((n, K)\): row \(i\) holds the predicted probabilities for example \(i\). <code>Y</code> has the same shape and holds one-hot labels. Return the average over the \(n\) examples of \(-\sum_k y_k \ln p_k\). Clip the probabilities to the range \([\texttt{eps}, 1]\) before taking the logarithm, so a predicted probability of 0 does not produce infinity.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def cross_entropy(P, Y, eps=1e-12):
+    """P: (n, K) predicted probabilities. Y: (n, K) one-hot labels. Returns a float."""
+    # TODO: clip P, take logs, pick out the true class, average over the examples
+    return 0.0
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(P, Y, eps=1e-12):
+    return float(-_np.mean(_np.sum(Y * _np.log(_np.clip(P, eps, 1.0)), axis=1)))
+_P1, _Y1 = _np.array([[0.7, 0.2, 0.1]]), _np.array([[1.0, 0.0, 0.0]])
+check("one example: -ln 0.7", abs(cross_entropy(_P1, _Y1) - 0.356675) < 1e-5, "the loss is minus the log of the probability of the true class; use the natural log, np.log")
+_P2, _Y2 = _np.array([[0.7, 0.2, 0.1], [0.7, 0.2, 0.1]]), _np.array([[1.0, 0, 0], [0, 0, 1.0]])
+check("two examples are averaged", abs(cross_entropy(_P2, _Y2) - 1.329630) < 1e-5, "sum over the K classes, then average over the n examples (do not divide by n*K, and do not just sum)")
+check("a perfect prediction costs 0", abs(cross_entropy(_np.array([[0.0, 1.0]]), _np.array([[0.0, 1.0]]))) < 1e-9, "where y = 0 the term must contribute nothing, even if p = 0 there; clip before the log")
+_bad = cross_entropy(_np.array([[1.0, 0.0]]), _np.array([[0.0, 1.0]]))
+check("probability 0 for the true class gives a finite loss", _np.isfinite(_bad) and abs(_bad - 27.631021) < 1e-4, "clip P to [eps, 1] with np.clip before taking the log; the loss should be -ln(1e-12)")
+_rng = _np.random.default_rng(0)
+_R = _rng.random((6, 4)); _R = _R / _R.sum(axis=1, keepdims=True)
+_T = _np.eye(4)[_rng.integers(0, 4, 6)]
+check("matches the reference on random data", abs(cross_entropy(_R, _T) - _ref(_R, _T)) < 1e-9, "sum along axis=1 (classes), then take the mean over the rows")
+</script>
+    <script type="text/x-python" class="solution">
+def cross_entropy(P, Y, eps=1e-12):
+    P = np.clip(P, eps, 1.0)
+    per_example = -np.sum(Y * np.log(P), axis=1)
+    return float(np.mean(per_example))
+</script>
+  </div>
+  <div class="speaker">The clipping test is the interesting one: without it the loss is infinite, and in a real training loop that turns every weight into NaN on the next step.</div>
+</section>
+
+<section class="unit" data-id="c06-s04-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c06-s04-q1" data-answer="3">
+    <p class="pq">The true label is 1 and the model predicts \(p = 0.5\). What is the binary cross-entropy loss?</p>
+    <ul><li>0</li><li>0.25</li><li>0.5</li><li>0.69</li></ul>
+  </div>
+  <div class="speaker">D: minus ln 0.5 is ln 2, about 0.693. B (0.25) is the squared error for the same prediction. Follow-up: what is the loss of a three-class model that predicts 1/3 for every class? ln 3, about 1.10.</div>
+</section>
+
+<section class="unit" data-id="c06-s04-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">The loss scores one prediction; the cost averages it over the data. Training minimizes the cost.</li>
+    <li class="f">MSE punishes large errors heavily and follows outliers. MAE and Huber resist them.</li>
+    <li class="f">Cross-entropy is \(-\ln\) of the probability given to the true class. Confident mistakes are very expensive.</li>
+    <li class="f">Matched pairs (linear + squared error, sigmoid + binary cross-entropy, softmax + categorical cross-entropy) give the output gradient \(\hat y - y\).</li>
+    <li class="f"><b>Next section:</b> computing the network's output, layer by layer.</li>
+  </ul>
+  <div class="speaker">We now have every piece of a network except the procedure that runs it. That is forward propagation.</div>
+</section>

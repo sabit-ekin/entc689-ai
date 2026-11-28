@@ -1,0 +1,335 @@
+<!-- Section 4.1 · Linear regression and least squares (Chapter 4, Supervised machine learning) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "w": "w: the weight (slope). How much the prediction changes when x grows by one unit.",
+    "b": "b: the bias (intercept). The prediction when every input is zero.",
+    "yhat": "ŷ (y-hat): the model's prediction for an input.",
+    "r": "r: a residual, the prediction minus the true value, r = ŷ − y.",
+    "L": "L: the loss. Here the mean squared error of the model on the data.",
+    "n": "n: the number of training examples.",
+    "X": "X: the design matrix. One row per example; a column of ones, then one column per feature.",
+    "wv": "w (bold): all parameters stacked in one vector, bias first: (b, w₁, …, w_d)."
+  },
+  "glossary": {
+    "linear regression": "A model that predicts a number as a weighted sum of the input features plus a bias.",
+    "weight": "A parameter that multiplies a feature. In one dimension it is the slope of the line.",
+    "bias": "The constant term of a linear model (the intercept): the prediction when all features are zero.",
+    "residual": "The difference between a prediction and the true value, r = ŷ − y.",
+    "mean squared error": "The average of the squared residuals. The usual loss for regression.",
+    "least squares": "Choosing the parameters that make the sum (or mean) of squared residuals as small as possible.",
+    "closed-form solution": "An answer given by a formula that can be evaluated directly, with no iteration.",
+    "design matrix": "The matrix X that stacks all examples as rows: a column of ones for the bias, then one column per feature.",
+    "normal equations": "The linear system XᵀX w = Xᵀy whose solution is the least-squares parameter vector.",
+    "convex": "Bowl-shaped: a function whose only local minimum is the global one."
+  },
+  "references": [
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Chapter 5 (Linear regression)." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 4 (Single-layer networks: regression)." },
+    { "text": "T. Hastie, R. Tibshirani, J. Friedman, The Elements of Statistical Learning, 2nd ed., Springer, 2009. Section 3.2 (Linear regression models and least squares)." },
+    { "text": "scikit-learn user guide: Linear models, ordinary least squares.", "url": "https://scikit-learn.org/stable/modules/linear_model.html" },
+    { "text": "NumPy reference: numpy.linalg.lstsq.", "url": "https://numpy.org/doc/stable/reference/generated/numpy.linalg.lstsq.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c04-s01-head" data-title="Linear regression and least squares">
+  <h2>Linear regression and least squares</h2>
+  <p>Linear regression predicts a number as a weighted sum of its inputs. It is the simplest supervised model, and one of the few whose best parameters come from a formula. Its recipe (a model, a loss, a way to minimize the loss) returns in every later model.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul><li>write the linear model for one feature and for many,</li><li>compute the residuals and the mean squared error of a line,</li><li>derive and use the least-squares formulas for slope and intercept,</li><li>solve the normal equations in NumPy and say when the formula is impractical.</li></ul>
+  </div>
+  <div class="speaker">Open with the three-part recipe: model, loss, minimizer. Tell them the same recipe is used for logistic regression in 4.3 and for neural networks in Chapter 6.</div>
+</section>
+
+<section class="unit" data-id="c04-s01-model" data-title="A line as a model">
+  <h3 class="sub">A line as a model</h3>
+  <p class="f">We have \(\class{sym-n}{n}\) examples \((x_i, y_i)\): an input and the number we want to predict. Say \(x\) is the hours a machine has run and \(y\) is the energy it has used. <dfn>Linear regression</dfn> assumes the answer is close to a straight line:</p>
+  <div class="eq f">$$ \class{sym-yhat}{\hat y} \;=\; \class{sym-w}{w}\,x + \class{sym-b}{b} $$</div>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 240" role="img" aria-label="A straight line through scattered points, with the intercept b marked on the vertical axis and the slope w shown as the rise over a run of one">
+      <line class="axis" x1="60" y1="210" x2="620" y2="210"/><line class="axis" x1="60" y1="210" x2="60" y2="14"/>
+      <g style="fill:var(--ink-2)"><circle cx="110" cy="172" r="5"/><circle cx="160" cy="130" r="5"/><circle cx="215" cy="150" r="5"/><circle cx="262" cy="104" r="5"/><circle cx="330" cy="122" r="5"/><circle cx="372" cy="78" r="5"/><circle cx="446" cy="92" r="5"/><circle cx="492" cy="50" r="5"/><circle cx="556" cy="62" r="5"/></g>
+      <line class="curve" x1="60" y1="170" x2="600" y2="40"/>
+      <g class="f"><line class="step" x1="52" y1="210" x2="52" y2="170"/><text class="lbl" x="28" y="196" style="fill:var(--maroon-ink)">b</text></g>
+      <g class="f"><path class="tan" d="M300,112.2 L400,112.2 L400,88.2"/><text x="344" y="130" style="fill:var(--ink-blue)">1</text><text class="lbl" x="410" y="106" style="fill:var(--ink-blue)">w</text></g>
+      <text x="604" y="232">x</text><text x="22" y="24">y</text>
+    </svg>
+    <figcaption><b>Figure.</b> The bias \(b\) is where the line crosses \(x = 0\). The weight \(w\) is the rise for one unit of run.</figcaption>
+  </figure>
+  <p class="notes-only">The <dfn>weight</dfn> \(w\) is the slope: the change in the prediction when \(x\) grows by one unit (kilowatt-hours per extra hour). The <dfn>bias</dfn> \(b\) is the prediction at \(x = 0\) (the energy used just to start up). These two numbers are the parameters. Training means choosing them from the data.</p>
+  <p class="notes-only">"Linear" refers to the parameters: the prediction is a weighted sum of them. That is what makes the mathematics of this section work, and it still holds when we add more features later in this section.</p>
+  <aside class="aside"><b>Vocabulary.</b> Input = feature = independent variable. Output = target = label = dependent variable. Section 3.4 introduced these words.</aside>
+  <div class="speaker">Ask for the units of w and b in the machine example. Students who can state the units understand the model.</div>
+</section>
+
+<section class="unit" data-id="c04-s01-resid" data-title="Residuals">
+  <h3 class="sub">Residuals: how wrong is a line?</h3>
+  <p class="f">For each example, compare the prediction with the truth. The gap is the <dfn>residual</dfn>:</p>
+  <div class="eq f">$$ \class{sym-r}{r_i} \;=\; \hat y_i - y_i \;=\; w x_i + b - y_i $$</div>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 262" role="img" aria-label="Five data points and a line. A vertical segment joins each point to the line, and a square is drawn on each segment">
+      <line class="axis" x1="56" y1="250" x2="617" y2="250"/><line class="axis" x1="56" y1="250" x2="56" y2="5"/>
+      <g class="f" style="fill:var(--maroon-ink);fill-opacity:.14;stroke:var(--maroon-ink);stroke-width:1">
+        <rect x="86.8" y="140" width="46.2" height="46.2"/><rect x="221" y="151" width="44" height="44"/><rect x="271.6" y="63" width="48.4" height="48.4"/><rect x="419" y="71.8" width="40.7" height="40.7"/><rect x="499.3" y="13.5" width="18.7" height="18.7"/>
+      </g>
+      <line class="curve" x1="56" y1="217" x2="573" y2="10.2"/>
+      <g style="stroke:var(--maroon-ink);stroke-width:2.4">
+        <line x1="133" y1="140" x2="133" y2="186.2"/><line x1="221" y1="195" x2="221" y2="151"/><line x1="320" y1="63" x2="320" y2="111.4"/><line x1="419" y1="112.5" x2="419" y2="71.8"/><line x1="518" y1="13.5" x2="518" y2="32.2"/>
+      </g>
+      <g style="fill:var(--ink-blue)"><circle cx="133" cy="140" r="6"/><circle cx="221" cy="195" r="6"/><circle cx="320" cy="63" r="6"/><circle cx="419" cy="112.5" r="6"/><circle cx="518" cy="13.5" r="6"/></g>
+      <text class="lbl" x="330" y="56">y<tspan baseline-shift="sub" font-size="11">i</tspan></text>
+      <text class="lbl" x="330" y="130">ŷ<tspan baseline-shift="sub" font-size="11">i</tspan></text>
+      <text x="330" y="92" style="fill:var(--maroon-ink)">r<tspan baseline-shift="sub" font-size="10">i</tspan> &lt; 0</text>
+      <text x="232" y="216" style="fill:var(--maroon-ink)">r &gt; 0</text>
+      <text x="600" y="242">x</text><text x="20" y="18">y</text>
+    </svg>
+    <figcaption><b>Figure.</b> Each residual is a vertical gap. The square drawn on it has area \(r_i^2\). A good line makes the total area small.</figcaption>
+  </figure>
+  <p class="notes-only">A residual is negative when the line passes below the point and positive when it passes above. We need one number that says how bad the whole line is. Adding the residuals does not work, because positive and negative gaps cancel: a terrible line can have residuals that sum to zero. Squaring each gap first removes the sign.</p>
+  <p class="notes-only">In the figure the line is \(\hat y = 0.4x + 0.6\) and the five residuals are \(-0.84,\ 0.80,\ -0.88,\ 0.74,\ -0.34\). Their squares average to about 0.557.</p>
+  <div class="speaker">Reveal the squares last. Ask why we cannot just add up the residuals: they cancel.</div>
+</section>
+
+<section class="unit" data-id="c04-s01-mse" data-title="The mean squared error">
+  <h3 class="sub">The loss: mean squared error</h3>
+  <div class="box def f"><b>Definition · Mean squared error</b>
+    <p>The <dfn>mean squared error</dfn> (MSE) of the line with parameters \((w, b)\) is the average squared residual:</p>
+    <div class="eq">$$ \class{sym-L}{L}(w,b) \;=\; \frac{1}{n}\sum_{i=1}^{n} \bigl(w x_i + b - y_i\bigr)^2 . $$</div>
+  </div>
+  <ul>
+    <li class="f">It is smooth, so we can take derivatives.</li>
+    <li class="f">It is <dfn>convex</dfn>: a bowl in \((w, b)\) with a single minimum.</li>
+    <li class="f">Large misses count much more than small ones.</li>
+  </ul>
+  <p class="notes-only">The data are fixed. The loss is a function of the parameters: every choice of \((w, b)\) gets one number, and smaller is better. Choosing the parameters that minimize a sum of squares is called <dfn>least squares</dfn>.</p>
+  <p class="notes-only"><b>A small example.</b> Take three points \((1,2),\ (2,3),\ (3,5)\) and guess the line \(\hat y = x + 1\). The predictions are \(2, 3, 4\), the residuals are \(0, 0, -1\), and \(L = (0 + 0 + 1)/3 \approx 0.333\). We will beat this guess below.</p>
+  <p class="notes-only"><b>Why squares and not absolute values?</b> Besides the three reasons above, there is a statistical one. If the data really are a line plus Gaussian noise, then the least-squares line is also the maximum-likelihood line (Section 2.5 explains likelihood). Absolute values are a legitimate alternative and are less sensitive to outliers, but they give no formula.</p>
+  <div class="box pit notes-only"><b>Pitfall · Outliers</b><p>Because errors are squared, a single point that is 10 units off costs as much as 100 points that are 1 unit off. One bad measurement can drag the whole line. Always look at a scatter plot before trusting a fit.</p></div>
+  <aside class="aside"><b>Same loss as 4.2.</b> Section 4.2 minimizes this exact function by gradient descent. Here we minimize it with algebra.</aside>
+  <div class="speaker">Stress again that L is a function of (w, b), not of x. The picture of a bowl over the (w, b) plane comes back in 4.2.</div>
+</section>
+
+<section class="unit" data-id="c04-s01-sim" data-title="Simulation: beat the formula">
+  <h3 class="sub">Simulation: can you beat the formula?</h3>
+  <div data-widget="predict" data-answer="1" data-why="The loss is a bowl in (w, b) and the least-squares line is its lowest point. Every other setting costs more.">
+    <p class="pq">The sliders can produce any slope and intercept. Can some setting give a smaller MSE than the least-squares line?</p>
+    <ul><li>Yes, with enough patience</li><li>No, never</li><li>Only for some datasets</li></ul>
+  </div>
+  <div class="bench reveal-target" data-widget="c4lsq" data-title="Simulation · Your line against least squares"></div>
+  <p class="notes-only">Try to push the gap to zero with the sliders, then press <b>Least-squares line</b> to see where the formula puts it. Dragging a point changes the data, and the formula follows it at once. Drag one point far away from the rest and watch how strongly a single outlier pulls the least-squares line.</p>
+  <div class="speaker">Let a student call out slider moves for 30 seconds. Then switch to the least-squares line. Finish by dragging one point to a corner to show the outlier effect.</div>
+</section>
+
+<section class="unit" data-id="c04-s01-closed" data-title="Setting the gradient to zero">
+  <h3 class="sub">The closed form: set the gradient to zero</h3>
+  <p class="f">At the bottom of the bowl the loss is flat in both directions:</p>
+  <div class="eq f">$$ \frac{\partial L}{\partial b} = \frac{2}{n}\sum_{i} (w x_i + b - y_i) = 0, \qquad \frac{\partial L}{\partial w} = \frac{2}{n}\sum_{i} (w x_i + b - y_i)\,x_i = 0 . $$</div>
+  <div class="box thm f"><b>Result · The least-squares line</b>
+    <p>With the means \(\bar x = \frac1n\sum_i x_i\) and \(\bar y = \frac1n\sum_i y_i\),</p>
+    <div class="eq">$$ w^\star = \frac{\sum_i (x_i - \bar x)(y_i - \bar y)}{\sum_i (x_i - \bar x)^2}, \qquad b^\star = \bar y - w^\star \bar x . $$</div>
+    <details class="proof notes-only"><summary>Show the derivation</summary>
+      <p>The first equation says \(w\bar x + b - \bar y = 0\), so \(b = \bar y - w\bar x\). Put this into the second equation: \(\sum_i \bigl(w(x_i - \bar x) - (y_i - \bar y)\bigr)x_i = 0\), which gives \(w \sum_i (x_i - \bar x)x_i = \sum_i (y_i - \bar y)x_i\). Because \(\sum_i (x_i - \bar x) = 0\) and \(\sum_i (y_i - \bar y) = 0\), we may replace the last factor \(x_i\) by \(x_i - \bar x\) on both sides without changing either sum. Dividing gives \(w^\star\). ∎</p>
+    </details>
+  </div>
+  <p class="notes-only">This is a <dfn>closed-form solution</dfn>: two formulas, no iteration, no learning rate. Read the slope as "how \(x\) and \(y\) vary together, divided by how much \(x\) varies": the sample covariance over the sample variance. (It does not matter whether those use \(1/n\) or \(1/(n-1)\); the factor cancels.)</p>
+  <p class="notes-only">The intercept formula says \(\bar y = w^\star \bar x + b^\star\): the least-squares line always passes through the centroid \((\bar x, \bar y)\) of the data. The first equation also says that the residuals of the best line add up to zero.</p>
+  <aside class="aside"><b>Why a minimum?</b> A zero gradient could also be a maximum or a saddle. Here it cannot: the loss is convex, so the flat point is the lowest point.</aside>
+  <div class="speaker">Do the b equation on the board: it is one line. Leave the w algebra to the notes, but say the result in words: covariance over variance.</div>
+</section>
+
+<section class="unit" data-id="c04-s01-worked" data-title="A worked example">
+  <h3 class="sub">A worked example by hand</h3>
+  <p class="f">Three points: \((1,2),\ (2,3),\ (3,5)\).</p>
+  <ul>
+    <li class="f"><b>Means.</b> \(\bar x = 2\), \(\ \bar y = 10/3 \approx 3.333\).</li>
+    <li class="f"><b>Slope.</b> \(w^\star = \dfrac{(-1)(-1.333) + (0)(-0.333) + (1)(1.667)}{(-1)^2 + 0^2 + 1^2} = \dfrac{3}{2} = 1.5\).</li>
+    <li class="f"><b>Intercept.</b> \(b^\star = 3.333 - 1.5 \times 2 = 0.333\).</li>
+    <li class="f"><b>Check.</b> Predictions \(1.833,\ 3.333,\ 4.833\); residuals \(-0.167,\ 0.333,\ -0.167\); MSE \(= 1/18 \approx 0.056\).</li>
+  </ul>
+  <p class="notes-only">The guess \(\hat y = x + 1\) from before had an MSE of 0.333. The least-squares line \(\hat y = 1.5x + 0.333\) cuts that by a factor of six, and no other line does better. Notice that the three residuals add up to zero, as promised.</p>
+  <p class="notes-only"><b>The chapter's 40 points.</b> For the data used in the simulation above and in Section 4.2: \(\bar x = 2.118\), \(\bar y = 4.038\), the covariance sum divided by \(n\) is 1.790 and the variance is 1.085, so \(w^\star = 1.790 / 1.085 = 1.650\) and \(b^\star = 4.038 - 1.650 \times 2.118 = 0.543\). The minimum MSE is 0.340. These are the values gradient descent crawls toward in Section 4.2.</p>
+  <div class="speaker">Have students compute the slope themselves before revealing it. The numerator terms are 4/3, 0 and 5/3.</div>
+</section>
+
+<section class="unit" data-id="c04-s01-matrix" data-title="Many features: matrix form">
+  <h3 class="sub">Many features: the matrix form</h3>
+  <p class="f">Real problems have several inputs. With \(d\) features, each gets its own weight:</p>
+  <div class="eq f">$$ \hat y = b + w_1 x_1 + w_2 x_2 + \dots + w_d x_d . $$</div>
+  <p class="f">Stack the examples as rows of a <dfn>design matrix</dfn>, with a column of ones for the bias:</p>
+  <div class="eq f">$$ \class{sym-X}{X} = \begin{bmatrix} 1 & x_{11} & \cdots & x_{1d} \\ \vdots & \vdots & & \vdots \\ 1 & x_{n1} & \cdots & x_{nd} \end{bmatrix}, \quad \class{sym-wv}{\mathbf{w}} = \begin{bmatrix} b \\ w_1 \\ \vdots \\ w_d \end{bmatrix} $$</div>
+  <div class="eq f">$$ \hat{\mathbf{y}} = X\mathbf{w}, \qquad L(\mathbf{w}) = \frac1n \lVert X\mathbf{w} - \mathbf{y} \rVert^2 . $$</div>
+  <p class="notes-only">Row \(i\) of \(X\) is example \(i\); column \(j\) is feature \(j\) for all examples. \(X\) has \(n\) rows and \(d + 1\) columns, \(\mathbf{w}\) has \(d + 1\) entries, so \(X\mathbf{w}\) has \(n\) entries: one prediction per example. The column of ones is a bookkeeping trick. It multiplies \(b\), so the bias no longer needs separate treatment.</p>
+  <p class="notes-only">\(\lVert \mathbf{v} \rVert^2\) is the squared length of a vector, the sum of its squared entries (Section 2.1). So \(\lVert X\mathbf{w} - \mathbf{y} \rVert^2\) is the sum of squared residuals, and the loss is the same MSE as before, written for all examples at once. The model is now a plane (for \(d = 2\)) or a hyperplane, but nothing else changes.</p>
+  <p class="notes-only">For the three points of the worked example there is one feature, so \(X\) has two columns: \(X = \begin{bmatrix} 1 & 1 \\ 1 & 2 \\ 1 & 3 \end{bmatrix}\) and \(\mathbf{y} = (2, 3, 5)\).</p>
+  <aside class="aside"><b>Polynomials too.</b> The columns can be any fixed functions of the inputs, such as \(x\) and \(x^2\). The model stays linear in the parameters, so everything in this section still applies. Chapter 9 uses this to study overfitting.</aside>
+  <div class="speaker">Do the dimension check out loud: n by (d+1) times (d+1) by 1 gives n by 1.</div>
+</section>
+
+<section class="unit" data-id="c04-s01-normal" data-title="The normal equations">
+  <h3 class="sub">The normal equations</h3>
+  <p class="f">The gradient of the matrix-form loss is \(\nabla L = \frac{2}{n} X^\top (X\mathbf{w} - \mathbf{y})\). Setting it to zero:</p>
+  <div class="box thm f"><b>Result · Normal equations</b>
+    <div class="eq">$$ X^\top X\,\mathbf{w} = X^\top \mathbf{y} \qquad\Longrightarrow\qquad \mathbf{w}^\star = (X^\top X)^{-1} X^\top \mathbf{y} \quad \text{(when } X^\top X \text{ is invertible).} $$</div>
+  </div>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 230" role="img" aria-label="The vector y above a plane. Its shadow on the plane is the prediction vector, and the residual is perpendicular to the plane">
+      <path d="M70,196 L420,196 L560,112 L210,112 z" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/>
+      <text x="96" y="186">all vectors X w (column space of X)</text>
+      <line x1="190" y1="172" x2="400" y2="142" style="stroke:var(--maroon-ink);stroke-width:2.8"/><path d="M400,142 L388.8,148.6 L387.4,138.7 z" style="fill:var(--maroon-ink)"/>
+      <line x1="190" y1="172" x2="400" y2="32" style="stroke:var(--ink-blue);stroke-width:2.8"/><path d="M400,32 L392.8,42.8 L387.2,34.5 z" style="fill:var(--ink-blue)"/>
+      <g class="f"><line x1="400" y1="142" x2="400" y2="34" class="axis" stroke-dasharray="5 4"/><path d="M388.1,143.7 L388.1,131.7 L400,130" class="axis"/><text x="410" y="92">residual, perpendicular to the plane</text></g>
+      <text class="lbl" x="380" y="26" style="fill:var(--ink-blue)">y</text>
+      <text class="lbl" x="296" y="176" style="fill:var(--maroon-ink)">ŷ = X w*</text>
+    </svg>
+    <figcaption><b>Figure.</b> Least squares picks the point \(X\mathbf{w}\) closest to \(\mathbf{y}\). The leftover part is perpendicular to every column of \(X\).</figcaption>
+  </figure>
+  <p class="notes-only">These are the <dfn>normal equations</dfn>: \(d + 1\) linear equations in \(d + 1\) unknowns. "Normal" means perpendicular. Rewrite them as \(X^\top (X\mathbf{w}^\star - \mathbf{y}) = \mathbf{0}\): the residual vector has zero dot product with every column of \(X\). The predictions \(X\mathbf{w}\) can only reach vectors that are combinations of the columns of \(X\); the closest reachable vector to \(\mathbf{y}\) is its perpendicular projection.</p>
+  <p class="notes-only"><b>The three points again.</b> \(X^\top X = \begin{bmatrix} 3 & 6 \\ 6 & 14 \end{bmatrix}\), \(X^\top \mathbf{y} = \begin{bmatrix} 10 \\ 23 \end{bmatrix}\). The determinant is \(3 \times 14 - 6 \times 6 = 6\), so \((X^\top X)^{-1} = \frac16 \begin{bmatrix} 14 & -6 \\ -6 & 3 \end{bmatrix}\) and \(\mathbf{w}^\star = \frac16 \begin{bmatrix} 140 - 138 \\ -60 + 69 \end{bmatrix} = \begin{bmatrix} 1/3 \\ 3/2 \end{bmatrix}\). Bias 0.333 and slope 1.5, the same line as before. With one feature the matrix formula reduces to the covariance-over-variance formula.</p>
+  <aside class="aside"><b>Check the first column.</b> The first column of \(X\) is all ones, so perpendicularity to it says the residuals sum to zero.</aside>
+  <div class="speaker">The picture is the whole idea: predictions live in a plane, y usually does not, and the best we can do is drop a perpendicular.</div>
+</section>
+
+<section class="unit" data-id="c04-s01-code" data-title="In Python">
+  <h3 class="sub">In Python</h3>
+  <p class="notes-only">The cell fits the chapter's 40 points twice: with the one-feature formulas and with the normal equations. Edit it and press <b>Run</b>.</p>
+  <div class="cell" data-cell="c04-s01-fit"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+from course import x, y              # the 40 points used in this chapter
+
+# 1) one feature: slope = covariance / variance, intercept from the means
+xbar, ybar = x.mean(), y.mean()
+w = np.sum((x - xbar) * (y - ybar)) / np.sum((x - xbar) ** 2)
+b = ybar - w * xbar
+print(f"formulas:          w = {w:.4f}   b = {b:.4f}")
+
+# 2) the same fit from the normal equations  (X^T X) w_all = X^T y
+X = np.column_stack([np.ones_like(x), x])       # a column of ones, then x
+w_all = np.linalg.solve(X.T @ X, X.T @ y)       # w_all = [b, w]
+print(f"normal equations:  w = {w_all[1]:.4f}   b = {w_all[0]:.4f}")
+
+r = X @ w_all - y                               # residuals
+print(f"MSE = {np.mean(r ** 2):.4f}")
+print("residuals perpendicular to the columns of X:", np.allclose(X.T @ r, 0))
+
+xs = np.linspace(0, 4.2, 50)
+plt.scatter(x, y, s=18, label="data")
+plt.plot(xs, w * xs + b, color="#500000", label=f"y = {w:.2f} x + {b:.2f}")
+plt.xlabel("x"); plt.ylabel("y"); plt.legend(); plt.title("Least-squares line")
+plt.show()
+</script></div>
+  <p class="notes-only">Note the call <code>np.linalg.solve(A, c)</code>. It solves \(A\mathbf{w} = \mathbf{c}\) directly, which is faster and more accurate than computing the inverse and multiplying. The next cell uses three features. The data are generated from known weights, so you can see how well least squares recovers them.</p>
+  <div class="cell notes-only" data-cell="c04-s01-multi"><script type="text/x-python">
+import numpy as np
+
+rng = np.random.default_rng(0)
+n = 200
+F = rng.normal(size=(n, 3))                               # three features
+target = 4.0 + F @ np.array([2.0, -1.0, 0.5]) + rng.normal(0, 0.3, n)
+
+X = np.column_stack([np.ones(n), F])                      # 200 rows, 4 columns
+w_all = np.linalg.solve(X.T @ X, X.T @ target)
+print("true      [b, w1, w2, w3] = [4.0, 2.0, -1.0, 0.5]")
+print("estimated [b, w1, w2, w3] =", np.round(w_all, 3))
+print("MSE =", round(float(np.mean((X @ w_all - target) ** 2)), 4), "(the noise variance is 0.09)")
+
+# np.linalg.lstsq solves the same problem and also copes with a singular X^T X
+print("lstsq                     =", np.round(np.linalg.lstsq(X, target, rcond=None)[0], 3))
+</script></div>
+  <p class="notes-only">In practice you will call a library. The scikit-learn version is below; the first run downloads about 75 MB, so it takes a while. <code>score</code> returns \(R^2\), the fraction of the variance of \(y\) that the line explains (1 is a perfect fit, 0 is no better than predicting \(\bar y\)).</p>
+  <div class="cell notes-only" data-cell="c04-s01-sklearn"><script type="text/x-python">
+import numpy as np
+from sklearn.linear_model import LinearRegression
+from course import x, y
+
+X = x.reshape(-1, 1)                       # scikit-learn wants shape (n, features)
+model = LinearRegression().fit(X, y)       # adds the bias for you
+print(f"w = {model.coef_[0]:.4f}   b = {model.intercept_:.4f}")
+print(f"R^2 = {model.score(X, y):.4f}")
+print("prediction at x = 2.5:", np.round(model.predict([[2.5]]), 3))
+</script></div>
+  <div class="speaker">Run the first cell live. Then change one y value to 30 and run it again to show the outlier effect in numbers.</div>
+</section>
+
+<section class="unit" data-id="c04-s01-ex" data-title="Exercise: normal equations">
+  <h3 class="sub">Exercise: fit with the normal equations</h3>
+  <div class="exercise" data-ex="c04-s01-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>fit_normal(F, y)</code>. <code>F</code> has one row per example and one column per feature, <b>without</b> the column of ones. Build the design matrix, solve the normal equations, and return the bias (a number) and the weights (an array with one entry per feature).</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+from course import x, y
+
+def fit_normal(F, y):
+    """Least squares. F: shape (n, d), y: shape (n,). Returns (b, w) with w of shape (d,)."""
+    n, d = F.shape
+    # TODO: build X with a leading column of ones, then solve (X^T X) w_all = X^T y
+    w_all = np.zeros(d + 1)
+    return w_all[0], w_all[1:]
+
+b, w = fit_normal(x.reshape(-1, 1), y)
+print("b =", round(float(b), 4), "  w =", np.round(w, 4))
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(F, t):
+    X = _np.column_stack([_np.ones(len(F)), F])
+    s = _np.linalg.lstsq(X, t, rcond=None)[0]
+    return s[0], s[1:]
+_b, _w = fit_normal(x.reshape(-1, 1), y)
+check("returns a bias and a weight array", _np.ndim(_b) == 0 and _np.shape(_w) == (1,), "return w_all[0] and w_all[1:]")
+check("slope on the 40 points is about 1.650", abs(float(_np.ravel(_w)[0]) - 1.65018) < 1e-3, "solve (X^T X) w_all = X^T y with np.linalg.solve")
+check("bias on the 40 points is about 0.543", abs(float(_b) - 0.54295) < 1e-3, "the first column of X must be all ones, so the first entry of the solution is the bias")
+_F3 = _np.array([[1.0], [2.0], [3.0]]); _y3 = _np.array([2.0, 3.0, 5.0])
+_b3, _w3 = fit_normal(_F3, _y3)
+check("three-point example gives b = 1/3, w = 3/2", abs(float(_b3) - 1 / 3) < 1e-8 and abs(float(_np.ravel(_w3)[0]) - 1.5) < 1e-8, "use the arguments F and y, not the global x")
+_rng = _np.random.default_rng(3)
+_F = _rng.normal(size=(60, 4)); _t = 1.5 + _F @ _np.array([0.5, -2.0, 0.0, 3.0]) + _rng.normal(0, 0.2, 60)
+_bm, _wm = fit_normal(_F, _t)
+_rb, _rw = _ref(_F, _t)
+check("works with four features", _np.shape(_wm) == (4,) and abs(float(_bm) - _rb) < 1e-6 and _np.allclose(_wm, _rw, atol=1e-6), "X needs d + 1 columns: np.column_stack([np.ones(n), F])")
+</script>
+    <script type="text/x-python" class="solution">
+def fit_normal(F, y):
+    n, d = F.shape
+    X = np.column_stack([np.ones(n), F])
+    w_all = np.linalg.solve(X.T @ X, X.T @ y)
+    return w_all[0], w_all[1:]
+</script>
+  </div>
+  <div class="speaker">Five minutes. The most common mistake is forgetting the column of ones, which forces the line through the origin.</div>
+</section>
+
+<section class="unit" data-id="c04-s01-limits" data-title="When the formula is not enough">
+  <h3 class="sub">When the formula is not enough</h3>
+  <ul>
+    <li class="f"><b>Cost.</b> Building \(X^\top X\) takes about \(n d^2\) operations, solving about \(d^3\). With \(d = 100{,}000\) features, \(X^\top X\) has \(10^{10}\) entries: 80 GB.</li>
+    <li class="f"><b>No unique answer.</b> \(X^\top X\) cannot be inverted when features are copies or combinations of each other, or when \(d + 1 \gt n\).</li>
+    <li class="f"><b>No formula at all.</b> For other models and losses (logistic regression, neural networks) the gradient equations cannot be solved by algebra.</li>
+  </ul>
+  <p class="f">One remedy covers all three: walk downhill step by step. That is <b>gradient descent</b>, the next section.</p>
+  <p class="notes-only">For a few hundred features and any number of examples that fits in memory, the closed form is the right tool: it is exact and has nothing to tune. The trouble starts when \(d\) is large, when the data arrive as a stream, or when the model is no longer linear in its parameters.</p>
+  <div class="box pit notes-only"><b>Pitfall · Nearly dependent features</b><p>Features that are almost copies of each other (temperature in °C and in °F, with rounding) make \(X^\top X\) nearly singular. The solution then swings wildly with tiny changes in the data. Drop one of the features, use <code>np.linalg.lstsq</code>, or add the small penalty on the weights described in Section 9.5.</p></div>
+  <div class="speaker">Bridge to 4.2: same loss, same data, same answer (w = 1.65, b = 0.54), but found by iteration. Gradient descent is the method that still works when these three limits bite.</div>
+</section>
+
+<section class="unit" data-id="c04-s01-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c04-s01-q1" data-answer="1">
+    <p class="pq">You add 10 to every \(y_i\) in the data and fit again. What happens to the least-squares line?</p>
+    <ul><li>Slope and intercept both change</li><li>The slope stays the same; the intercept rises by 10</li><li>The slope rises by 10; the intercept stays the same</li><li>Nothing changes</li></ul>
+  </div>
+  <div class="speaker">B. The differences y_i minus y-bar do not change, so the slope formula gives the same value. y-bar rises by 10, and b = y-bar minus w x-bar rises with it.</div>
+</section>
+
+<section class="unit" data-id="c04-s01-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Linear regression: \(\hat y = wx + b\), or \(\hat{\mathbf{y}} = X\mathbf{w}\) with many features.</li>
+    <li class="f">The loss is the mean squared residual. It is a convex bowl with one minimum.</li>
+    <li class="f">One feature: slope = covariance / variance, and the line passes through \((\bar x, \bar y)\).</li>
+    <li class="f">Many features: solve the normal equations \(X^\top X\,\mathbf{w} = X^\top \mathbf{y}\).</li>
+    <li class="f"><b>Next section:</b> gradient descent, for when the formula is too costly or does not exist.</li>
+  </ul>
+  <div class="speaker">Recap the recipe: model, loss, minimizer. Only the minimizer changes in the next section.</div>
+</section>

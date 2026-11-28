@@ -1,0 +1,325 @@
+<!-- Section 4.4 · Evaluating classifiers (Chapter 4, Supervised machine learning) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "TP": "TP: true positives. Actual positives that the model called positive.",
+    "FP": "FP: false positives. Actual negatives that the model called positive (false alarms).",
+    "FN": "FN: false negatives. Actual positives that the model called negative (misses).",
+    "TN": "TN: true negatives. Actual negatives that the model called negative.",
+    "t": "t: the decision threshold. Scores at or above it are called positive."
+  },
+  "glossary": {
+    "confusion matrix": "A table that counts the examples for every combination of actual class and predicted class.",
+    "accuracy": "The fraction of all predictions that are correct.",
+    "class imbalance": "A dataset in which one class is much more common than the other.",
+    "precision": "Of the examples the model called positive, the fraction that really are positive: TP / (TP + FP).",
+    "recall": "Of the examples that really are positive, the fraction the model found: TP / (TP + FN). Also called sensitivity or true positive rate.",
+    "F1 score": "The harmonic mean of precision and recall. It is high only when both are high.",
+    "decision threshold": "The cut-off applied to a model's score or probability to turn it into a class label.",
+    "false positive rate": "Of the examples that really are negative, the fraction the model wrongly called positive: FP / (FP + TN).",
+    "ROC curve": "The curve of true positive rate against false positive rate as the decision threshold sweeps over all values.",
+    "AUC": "Area under the ROC curve. The probability that a random positive example gets a higher score than a random negative one.",
+    "precision-recall curve": "The curve of precision against recall as the decision threshold sweeps over all values.",
+    "macro average": "The plain average of a per-class metric over the classes, so every class counts equally."
+  },
+  "references": [
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 5 (Single-layer networks: classification), the sections on decision theory and the ROC curve." },
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Chapter 6 (Linear two-class classification), the section on classification quality metrics." },
+    { "text": "T. Fawcett, An introduction to ROC analysis, Pattern Recognition Letters 27(8), 2006, pp. 861-874." },
+    { "text": "J. Davis, M. Goadrich, The relationship between precision-recall and ROC curves, Proceedings of the 23rd International Conference on Machine Learning (ICML), 2006." },
+    { "text": "scikit-learn user guide: Metrics and scoring, classification metrics.", "url": "https://scikit-learn.org/stable/modules/model_evaluation.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c04-s04-head" data-title="Evaluating classifiers">
+  <h2>Evaluating classifiers</h2>
+  <p>A classifier that is right 95% of the time can still be useless. This section gives you the numbers that tell a good classifier from a bad one: the confusion matrix and the metrics built from it, and the curves that show every possible trade-off at once.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul><li>fill in a confusion matrix and compute accuracy, precision, recall and F1 from it,</li><li>explain why accuracy misleads when one class is rare,</li><li>describe what moving the decision threshold does to each metric,</li><li>read a ROC curve, an AUC value and a precision-recall curve.</li></ul>
+  </div>
+  <div class="speaker">Open with the 95% claim and let it hang. The answer comes two slides later. All numbers in this section are measured on held-out data, as set up in Section 3.5.</div>
+</section>
+
+<section class="unit" data-id="c04-s04-conf" data-title="The confusion matrix">
+  <h3 class="sub">Four kinds of outcome: the confusion matrix</h3>
+  <p class="f">A vision system inspects 1000 parts; 50 are defective. "Positive" means the class we are looking for: a defect. Every prediction lands in one of four cells.</p>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 226" role="img" aria-label="Confusion matrix for 1000 parts. Of 50 defective parts, 40 are flagged (true positives) and 10 are missed (false negatives). Of 950 good parts, 30 are flagged (false positives) and 920 are passed (true negatives)">
+      <text x="325" y="24" text-anchor="middle">model says: defect</text><text x="505" y="24" text-anchor="middle">model says: OK</text>
+      <text x="226" y="84" text-anchor="end">actually defective (50)</text><text x="226" y="164" text-anchor="end">actually OK (950)</text>
+      <rect x="240" y="40" width="170" height="74" rx="6" style="fill:var(--good);fill-opacity:.16;stroke:var(--line)"/>
+      <rect x="420" y="40" width="170" height="74" rx="6" style="fill:var(--warn);fill-opacity:.2;stroke:var(--line)"/>
+      <rect x="240" y="122" width="170" height="74" rx="6" style="fill:var(--warn);fill-opacity:.2;stroke:var(--line)"/>
+      <rect x="420" y="122" width="170" height="74" rx="6" style="fill:var(--good);fill-opacity:.16;stroke:var(--line)"/>
+      <g style="font:600 28px var(--mono);fill:var(--ink)" text-anchor="middle"><text x="325" y="80" style="font:600 28px var(--mono);fill:var(--ink)">40</text><text x="505" y="80" style="font:600 28px var(--mono);fill:var(--ink)">10</text><text x="325" y="162" style="font:600 28px var(--mono);fill:var(--ink)">30</text><text x="505" y="162" style="font:600 28px var(--mono);fill:var(--ink)">920</text></g>
+      <g text-anchor="middle"><text x="325" y="103">TP · caught</text><text x="505" y="103">FN · missed</text><text x="325" y="185">FP · false alarm</text><text x="505" y="185">TN · passed</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> The confusion matrix of the inspection system. Green cells are correct decisions, orange cells are the two kinds of error.</figcaption>
+  </figure>
+  <p class="notes-only">The <dfn>confusion matrix</dfn> counts examples by actual class (rows) and predicted class (columns). The names combine two words. The second word is what the model said (positive or negative). The first word says whether that was right (true or false). So a false negative is an example the model called negative, wrongly: a missed defect. The four counts are written \(\class{sym-TP}{TP}\), \(\class{sym-FN}{FN}\), \(\class{sym-FP}{FP}\) and \(\class{sym-TN}{TN}\), and they always add up to the number of examples.</p>
+  <p class="notes-only">The two errors rarely cost the same. A false alarm sends a good part to manual re-inspection. A miss ships a defective part to a customer. Every metric below is a different way of weighing these two errors.</p>
+  <aside class="aside"><b>Check the layout.</b> Books and libraries order the rows and columns differently. scikit-learn puts the negative class first, so its matrix reads TN, FP on the first row and FN, TP on the second.</aside>
+  <div class="speaker">Have students say in words what each cell means for this factory. Ask which error is more expensive here, and in a medical screening test.</div>
+</section>
+
+<section class="unit" data-id="c04-s04-acc" data-title="Accuracy and its blind spot">
+  <h3 class="sub">Accuracy, and why it misleads</h3>
+  <div class="eq f">$$ \text{accuracy} = \frac{TP + TN}{TP + TN + FP + FN} = \frac{40 + 920}{1000} = 0.96 $$</div>
+  <div data-widget="predict" data-answer="2" data-why="It gets all 950 good parts right and all 50 defective parts wrong: 950 / 1000 = 0.95, while catching nothing.">
+    <p class="pq">A lazy "model" passes every part without looking. What is its accuracy on the same 1000 parts?</p>
+    <ul><li>5%</li><li>50%</li><li>95%</li><li>0%</li></ul>
+  </div>
+  <div class="box pit reveal-target"><b>Pitfall · Accuracy on imbalanced data</b>
+    <p>With <dfn>class imbalance</dfn>, always predicting the common class scores high and finds nothing. Compare accuracy with the share of the largest class: here 96% against 95%.</p>
+  </div>
+  <p class="notes-only"><dfn>Accuracy</dfn> is the fraction of predictions that are correct, and it treats every correct answer as equally valuable. When 95% of the answers are the easy "OK", they drown out the 5% we actually care about. The same happens with fraud (a fraction of a percent of transactions), rare diseases and network intrusions. Accuracy is a fine summary only when the classes are roughly balanced and the two kinds of error cost about the same.</p>
+  <div class="speaker">Take the vote before revealing. The point of the slide: 96% sounded impressive until we knew the baseline was 95%.</div>
+</section>
+
+<section class="unit" data-id="c04-s04-pr" data-title="Precision and recall">
+  <h3 class="sub">Precision and recall</h3>
+  <div class="box def f"><b>Definition · Precision and recall</b>
+    <div class="eq">$$ \text{precision} = \frac{TP}{TP + FP}, \qquad \text{recall} = \frac{TP}{TP + FN} . $$</div>
+  </div>
+  <ul>
+    <li class="f"><b>Precision:</b> when the model raises a flag, how often is it right? Here \(40 / 70 = 0.571\).</li>
+    <li class="f"><b>Recall:</b> of the real defects, how many did it catch? Here \(40 / 50 = 0.80\).</li>
+    <li class="f">The lazy model has recall 0. Neither metric uses \(TN\), so the mass of easy negatives cannot hide a failure.</li>
+  </ul>
+  <p class="notes-only"><dfn>Precision</dfn> looks down a column of the confusion matrix (everything the model flagged). <dfn>Recall</dfn> looks along a row (everything that really is positive). Which one matters more depends on the costs. For cancer screening or safety-critical inspection a miss is the expensive error, so you want high recall and accept false alarms. For a spam filter a false alarm (a real message thrown away) is the expensive error, so you want high precision.</p>
+  <p class="notes-only">Either metric alone is easy to game. Flag every part and recall is 1.0, with a precision of only 0.05. Flag only the one part you are most sure about and precision is probably 1.0, with a recall of 0.02. A useful classifier needs both to be acceptable at the same time.</p>
+  <aside class="aside"><b>Other names.</b> Recall is also called sensitivity, hit rate, or true positive rate (TPR). Precision is also called positive predictive value.</aside>
+  <div class="speaker">Draw the column for precision and the row for recall on the confusion matrix from the previous slide.</div>
+</section>
+
+<section class="unit" data-id="c04-s04-f1" data-title="F1: one number for both">
+  <h3 class="sub">F1: one number for both</h3>
+  <div class="box def f"><b>Definition · F1 score</b>
+    <div class="eq">$$ F_1 = \frac{2 \cdot \text{precision} \cdot \text{recall}}{\text{precision} + \text{recall}} = \frac{2\,TP}{2\,TP + FP + FN} $$</div>
+  </div>
+  <p class="f">For the inspection system: \(F_1 = \dfrac{2 \times 40}{80 + 30 + 10} = 0.667\).</p>
+  <p class="f">It is a harmonic mean, so it stays low unless <b>both</b> precision and recall are high.</p>
+  <p class="notes-only">Why not the ordinary average? Take the model that flags every part: precision 0.05, recall 1.0. The ordinary average is 0.525, which sounds acceptable. The <dfn>F1 score</dfn> is \(2 \times 0.05 \times 1 / 1.05 = 0.095\), which is honest. A harmonic mean is pulled toward the smaller of its two inputs.</p>
+  <p class="notes-only">F1 weighs precision and recall equally. If recall matters more, use \(F_\beta = (1 + \beta^2)\,\frac{\text{precision} \cdot \text{recall}}{\beta^2\,\text{precision} + \text{recall}}\) with \(\beta = 2\); for our system \(F_2 = 0.741\), closer to the recall of 0.80. With \(\beta = 0.5\) precision matters more and \(F_{0.5} = 0.606\).</p>
+  <div class="speaker">The flag-everything example is the one to say out loud: the arithmetic mean gives 0.525, F1 gives 0.095.</div>
+</section>
+
+<section class="unit" data-id="c04-s04-thr" data-title="The threshold is a choice">
+  <h3 class="sub">The threshold is a choice</h3>
+  <p class="f">Most classifiers output a score or probability (Section 4.3). A <dfn>decision threshold</dfn> \(\class{sym-t}{t}\) turns it into a label: positive if the score is at least \(t\).</p>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 150" role="img" aria-label="Ten scores on a line from 0 to 1, five from positive and five from negative examples, with three possible thresholds. A high threshold gives precision 1.00 and recall 0.40; a middle one 0.80 and 0.80; a low one 0.63 and 1.00">
+      <line class="axis" x1="70" y1="96" x2="590" y2="96"/>
+      <text x="70" y="118" text-anchor="middle">0</text><text x="330" y="118" text-anchor="middle">0.5</text><text x="590" y="118" text-anchor="middle">1</text><text x="330" y="142" text-anchor="middle">model score</text>
+      <g style="fill:var(--ink-blue)"><circle cx="564" cy="96" r="7"/><circle cx="538" cy="96" r="7"/><circle cx="434" cy="96" r="7"/><circle cx="382" cy="96" r="7"/><circle cx="226" cy="96" r="7"/></g>
+      <g style="fill:var(--surface);stroke:var(--maroon-ink);stroke-width:3"><circle cx="486" cy="96" r="6"/><circle cx="330" cy="96" r="6"/><circle cx="278" cy="96" r="6"/><circle cx="174" cy="96" r="6"/><circle cx="122" cy="96" r="6"/></g>
+      <g class="f"><line class="step" x1="512" y1="46" x2="512" y2="110"/><text x="512" y="18" text-anchor="middle" style="fill:var(--maroon-ink)">t = 0.85</text><text x="512" y="36" text-anchor="middle">P 1.00 · R 0.40</text></g>
+      <g class="f"><line class="step" x1="356" y1="46" x2="356" y2="110"/><text x="356" y="18" text-anchor="middle" style="fill:var(--maroon-ink)">t = 0.55</text><text x="356" y="36" text-anchor="middle">P 0.80 · R 0.80</text></g>
+      <g class="f"><line class="step" x1="200" y1="46" x2="200" y2="110"/><text x="200" y="18" text-anchor="middle" style="fill:var(--maroon-ink)">t = 0.25</text><text x="200" y="36" text-anchor="middle">P 0.63 · R 1.00</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> Ten scores: filled dots are actual positives, open dots actual negatives. Everything to the right of a threshold is called positive. P = precision, R = recall.</figcaption>
+  </figure>
+  <p class="f">Lowering the threshold catches more positives (recall up) and lets in more false alarms (precision usually down).</p>
+  <p class="notes-only">Count along the figure. At \(t = 0.85\) only the two highest scores are flagged, both positive: precision \(2/2\), recall \(2/5\). At \(t = 0.55\) five are flagged, four of them positive: precision \(4/5\), recall \(4/5\). At \(t = 0.25\) eight are flagged, including all five positives: precision \(5/8 = 0.625\), recall \(5/5\). The model and its scores never changed. Only the cut-off did.</p>
+  <p class="notes-only">The default threshold of 0.5 is a convention, not a law. Choose the threshold from the costs of the two errors, and choose it on validation data, never on the test set (Sections 3.5 and 9.4).</p>
+  <div class="speaker">Walk the threshold from right to left and have the class count TP and FP each time.</div>
+</section>
+
+<section class="unit" data-id="c04-s04-sim" data-title="Simulation: move the threshold">
+  <h3 class="sub">Simulation: move the threshold</h3>
+  <div class="bench" data-widget="c4metrics" data-title="Simulation · Threshold, confusion matrix and ROC"></div>
+  <p class="notes-only">Drag the threshold across the two score distributions and watch all four counts and all metrics change together. Three things to try. (1) Set <b>Positives in the data</b> to 5% and push the threshold far to the right: accuracy climbs to 95% while recall falls to zero. (2) Leave the threshold alone and change only the share of positives: recall and the false positive rate stay put (up to rounding of the counts), while precision collapses. (3) Switch between the ROC curve and the precision-recall curve while changing the share of positives: one of the two curves does not move.</p>
+  <div class="speaker">Do experiment 1 live: 5% positives, threshold to the far right. Accuracy rises above everything else on the panel while the model finds nothing. Then raise the separation slider to show what a better model does to both curves.</div>
+</section>
+
+<section class="unit" data-id="c04-s04-roc" data-title="The ROC curve and AUC">
+  <h3 class="sub">Every threshold at once: the ROC curve and AUC</h3>
+  <p class="f">Sweep the threshold from high to low and plot recall (the true positive rate) against the <dfn>false positive rate</dfn>, \(FPR = \dfrac{FP}{FP + TN}\).</p>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 232" role="img" aria-label="ROC curve of the ten scores as a staircase from the bottom left to the top right corner, above the diagonal of random guessing. The shaded area under it is 0.80">
+      <path d="M250,205 L250,167 L250,129 L288,129 L288,91 L288,53 L326,53 L364,53 L364,15 L402,15 L440,15 L440,205 z" style="fill:var(--maroon-ink);fill-opacity:.12"/>
+      <line class="axis" x1="250" y1="205" x2="446" y2="205"/><line class="axis" x1="250" y1="205" x2="250" y2="9"/>
+      <line class="axis" x1="250" y1="205" x2="440" y2="15" stroke-dasharray="5 4"/>
+      <path class="step" d="M250,205 L250,167 L250,129 L288,129 L288,91 L288,53 L326,53 L364,53 L364,15 L402,15 L440,15"/>
+      <g class="f" style="fill:var(--ink-blue)"><circle cx="250" cy="129" r="6"/><circle cx="288" cy="53" r="6"/><circle cx="364" cy="15" r="6"/></g>
+      <g class="f"><text x="240" y="133" text-anchor="end" style="fill:var(--ink-blue)">t = 0.85</text><text x="278" y="50" text-anchor="end" style="fill:var(--ink-blue)">t = 0.55</text><text x="372" y="36" style="fill:var(--ink-blue)">t = 0.25</text></g>
+      <text x="345" y="150" text-anchor="middle" style="fill:var(--maroon-ink)">area = AUC = 0.80</text>
+      <text x="345" y="226" text-anchor="middle">false positive rate</text><text x="238" y="24" text-anchor="end">recall (TPR)</text>
+      <text x="250" y="222" text-anchor="middle">0</text><text x="440" y="222" text-anchor="middle">1</text><text x="238" y="209" text-anchor="end">0</text>
+      <text x="462" y="24">top-left corner: perfect</text><text x="462" y="112">dashed diagonal:</text><text x="462" y="130">random guessing</text>
+    </svg>
+    <figcaption><b>Figure.</b> The ROC curve of the ten scores from the previous figure. Each positive example moves the curve up one step, each negative one step to the right.</figcaption>
+  </figure>
+  <p class="f"><dfn>AUC</dfn>, the area under the curve, is the probability that a random positive scores higher than a random negative. 1.0 is perfect, 0.5 is guessing.</p>
+  <p class="notes-only">The <dfn>ROC curve</dfn> (receiver operating characteristic, a name inherited from radar engineering) shows the trade-off for every threshold in one picture. A very high threshold flags nothing: the point \((0, 0)\). A very low one flags everything: \((1, 1)\). A model whose scores carry no information lands on the diagonal, because it flags positives and negatives at the same rate. Better models bend toward the top-left corner, where recall is high and false alarms are few.</p>
+  <p class="notes-only">For the ten scores, compare every positive with every negative: \(5 \times 5 = 25\) pairs. In 20 of them the positive has the higher score, so \(AUC = 20/25 = 0.80\), the same as the shaded area. This reading explains why AUC does not depend on any threshold: it measures how well the model <b>ranks</b> the examples.</p>
+  <p class="notes-only">AUC is useful for comparing models before a threshold has been chosen. It has limits. It summarizes the whole curve, including regions you would never operate in (a detector that raises false alarms on half the good parts is of no use, whatever its recall). And it says nothing about whether the scores are well-calibrated probabilities.</p>
+  <aside class="aside"><b>Below 0.5?</b> An AUC under 0.5 means the scores are informative but upside down. Flip the sign of the score and you get 1 − AUC.</aside>
+  <div class="speaker">Build the staircase by hand: read the scores from highest to lowest, go up for a positive and right for a negative. Then count the 20 winning pairs.</div>
+</section>
+
+<section class="unit" data-id="c04-s04-prc" data-title="The precision-recall curve">
+  <h3 class="sub">Rare positives: the precision-recall curve</h3>
+  <p class="f">TPR and FPR are each computed inside one class, so the ROC curve does not change when positives become rare. Precision does.</p>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 236" role="img" aria-label="Two precision-recall curves for the same model. With 50 percent positives the curve stays near the top. With 5 percent positives it drops quickly as recall increases">
+      <line class="axis" x1="80" y1="205" x2="588" y2="205"/><line class="axis" x1="80" y1="205" x2="80" y2="12"/>
+      <line class="axis" x1="80" y1="112.5" x2="580" y2="112.5" stroke-dasharray="5 4"/><line class="axis" x1="80" y1="195.8" x2="580" y2="195.8" stroke-dasharray="5 4"/>
+      <path class="curve" d="M82.3,20.1 L102.3,20.4 L147.8,21.3 L185.9,22.2 L234.3,23.6 L290.4,25.9 L349.9,29.3 L407.7,34.3 L459.0,40.9 L500.7,49.4 L531.6,59.1 L552.6,69.4 L565.6,79.5 L573.0,88.5 L576.9,95.9 L578.7,101.7 L579.5,105.8 L580.0,112.5"/>
+      <g class="f"><path class="step" d="M82.3,21.6 L85.4,22.8 L91.4,24.8 L102.3,28.1 L120.4,33.6 L147.8,42.1 L185.9,54.5 L234.3,71.2 L290.4,91.4 L349.9,113.0 L407.7,133.5 L459.0,151.0 L500.7,164.6 L531.6,174.6 L552.6,181.7 L565.6,186.5 L573.0,189.8 L576.9,192.0 L580.0,195.7"/><text x="296" y="152" style="fill:var(--maroon-ink)">5% positives</text></g>
+      <text x="300" y="50" style="fill:var(--ink)">50% positives</text>
+      <text x="92" y="190">baseline = share of positives</text>
+      <text x="330" y="230" text-anchor="middle">recall</text><text x="70" y="104" text-anchor="end">precision</text>
+      <text x="80" y="222" text-anchor="middle">0</text><text x="580" y="222" text-anchor="middle">1</text><text x="68" y="209" text-anchor="end">0</text><text x="68" y="24" text-anchor="end">1</text>
+    </svg>
+    <figcaption><b>Figure.</b> The same model (ROC AUC 0.92) on balanced data and on data with 5% positives. Its ROC curve is identical in both cases. Its precision-recall curve is not.</figcaption>
+  </figure>
+  <p class="f">When positives are rare and you care about them, look at the <dfn>precision-recall curve</dfn>.</p>
+  <p class="notes-only">The figure uses the score model of the simulation (class separation 2.0). At a recall of 0.80, precision is 0.87 with balanced classes and 0.25 with 5% positives. Nothing about the model changed. There are simply 19 negatives for every positive, so even a small false positive rate produces more false alarms than true detections. The ROC curve cannot show this, because FPR divides the false alarms by the huge number of negatives.</p>
+  <p class="notes-only">The baseline of a precision-recall curve is a horizontal line at the share of positives: a model that flags at random has that precision at every recall. The area under the curve is called average precision; here it is about 0.92 on balanced data and 0.53 with 5% positives. Report it next to the ROC AUC whenever the positive class is rare.</p>
+  <div class="box pit notes-only"><b>Pitfall · A high AUC on rare events</b><p>An AUC of 0.92 sounds excellent. On a problem with 5% positives it can still mean that three out of four alarms are false at the recall you need. Check precision at your operating point before you promise anything.</p></div>
+  <div class="speaker">Connect to experiment 3 of the simulation: the ROC curve stood still, the PR curve sank.</div>
+</section>
+
+<section class="unit" data-id="c04-s04-multi" data-title="More than two classes">
+  <h3 class="sub">More than two classes</h3>
+  <p class="f">With \(K\) classes the confusion matrix is \(K \times K\). Compute precision, recall and F1 for each class in turn (that class against all the others), then average.</p>
+  <ul>
+    <li class="f"><b>Macro average:</b> the plain mean over classes. Every class counts equally, however rare.</li>
+    <li class="f"><b>Weighted average:</b> the mean weighted by class size. Dominated by the common classes.</li>
+    <li class="f"><b>Micro average:</b> pool all decisions first. For single-label problems it equals accuracy.</li>
+  </ul>
+  <p class="notes-only"><b>Example.</b> A classifier sorts 100 parts into grades A, B and C. The rows of its confusion matrix (actual A, B, C; columns predicted A, B, C) are \((72, 6, 2)\), \((5, 9, 1)\) and \((2, 1, 2)\). Accuracy is \((72 + 9 + 2)/100 = 0.83\). Per class, the F1 scores are 0.906 for A, 0.581 for B and 0.400 for C. The <dfn>macro average</dfn> is \((0.906 + 0.581 + 0.400)/3 = 0.629\). The weighted average is \(0.80 \times 0.906 + 0.15 \times 0.581 + 0.05 \times 0.400 = 0.832\).</p>
+  <p class="notes-only">The gap between 0.83 and 0.63 is the message: the classifier is good on the common grade and poor on the rare ones. Weighted F1 and accuracy hide that, macro F1 exposes it. Report the macro average when every class matters, and always look at the per-class numbers and the confusion matrix itself, which shows which classes get mixed up with which.</p>
+  <div class="speaker">Ask which average a manager would prefer to hear and which one an engineer responsible for grade C should look at.</div>
+</section>
+
+<section class="unit" data-id="c04-s04-code" data-title="In Python">
+  <h3 class="sub">In Python</h3>
+  <p class="notes-only">The cell builds 1000 scores with 5% positives, prints the metrics at four thresholds, then sweeps every threshold to draw the ROC and precision-recall curves.</p>
+  <div class="cell" data-cell="c04-s04-metrics"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(0)
+n_neg, n_pos = 950, 50                                            # 5% positives
+score = np.r_[rng.normal(0, 1, n_neg), rng.normal(2, 1, n_pos)]   # a model's scores
+y = np.r_[np.zeros(n_neg, int), np.ones(n_pos, int)]              # the true labels
+
+def counts(y, pred):
+    tp = np.sum((pred == 1) & (y == 1)); fp = np.sum((pred == 1) & (y == 0))
+    fn = np.sum((pred == 0) & (y == 1)); tn = np.sum((pred == 0) & (y == 0))
+    return tp, fp, fn, tn
+
+print(" thr   TP   FP   FN   TN    acc   prec  recall    F1")
+for t in [0.0, 1.0, 2.0, 3.0]:
+    tp, fp, fn, tn = counts(y, (score >= t).astype(int))
+    prec, rec = tp / max(tp + fp, 1), tp / (tp + fn)
+    f1 = 2 * tp / max(2 * tp + fp + fn, 1)
+    print(f"{t:4.1f} {tp:4d} {fp:4d} {fn:4d} {tn:4d}   {(tp + tn) / len(y):.3f}  {prec:.3f}  {rec:.3f}  {f1:.3f}")
+
+# every threshold at once: sort by score, highest first, and count as we go down
+order = np.argsort(-score)
+tps, fps = np.cumsum(y[order] == 1), np.cumsum(y[order] == 0)
+tpr, fpr = np.r_[0, tps / n_pos], np.r_[0, fps / n_neg]
+auc = np.sum(np.diff(fpr) * (tpr[1:] + tpr[:-1]) / 2)             # trapezoid rule
+pairs = np.mean(score[y == 1][:, None] > score[y == 0][None, :])  # positive beats negative
+print(f"AUC as an area = {auc:.4f}    AUC by counting pairs = {pairs:.4f}")
+
+fig, ax = plt.subplots(1, 2, figsize=(8, 3.4))
+ax[0].plot(fpr, tpr); ax[0].plot([0, 1], [0, 1], "--", color="gray")
+ax[0].set_xlabel("false positive rate"); ax[0].set_ylabel("recall (TPR)"); ax[0].set_title(f"ROC, AUC = {auc:.3f}")
+ax[1].plot(tps / n_pos, tps / (tps + fps)); ax[1].plot([0, 1], [0.05, 0.05], "--", color="gray")
+ax[1].set_xlabel("recall"); ax[1].set_ylabel("precision"); ax[1].set_title("Precision-recall")
+plt.tight_layout(); plt.show()
+</script></div>
+  <p class="notes-only">Read the table from top to bottom. Accuracy keeps rising, to 0.952 at threshold 3, where recall is 0.06: the model with the best accuracy finds three of the fifty positives. F1 peaks in between. The two AUC numbers agree, as the pair-counting argument says they must.</p>
+  <p class="notes-only">scikit-learn has all of this built in. The first run downloads about 75 MB.</p>
+  <div class="cell notes-only" data-cell="c04-s04-sklearn"><script type="text/x-python">
+import numpy as np
+from sklearn.metrics import (confusion_matrix, classification_report,
+                             roc_curve, roc_auc_score, average_precision_score)
+
+rng = np.random.default_rng(0)
+score = np.r_[rng.normal(0, 1, 950), rng.normal(2, 1, 50)]      # the same scores as above
+y = np.r_[np.zeros(950, int), np.ones(50, int)]
+pred = (score >= 2.0).astype(int)
+
+print(confusion_matrix(y, pred))            # rows: actual 0, 1   columns: predicted 0, 1
+print(classification_report(y, pred, digits=3))
+fpr, tpr, thresholds = roc_curve(y, score)  # the points of the ROC curve
+print("ROC AUC =", round(roc_auc_score(y, score), 4),
+      "  average precision =", round(average_precision_score(y, score), 4))
+</script></div>
+  <p class="notes-only">The report lists precision, recall and F1 for each class, then the macro and weighted averages. Compare the row for class 1 with the threshold-2 line of the table above.</p>
+  <div class="speaker">Ask which threshold they would deploy and why. There is no single right answer without the costs.</div>
+</section>
+
+<section class="unit" data-id="c04-s04-ex" data-title="Exercise: precision and recall">
+  <h3 class="sub">Exercise: precision and recall</h3>
+  <div class="exercise" data-ex="c04-s04-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>precision_recall(y_true, y_pred)</code>. Both arguments are arrays of 0s and 1s, and 1 is the positive class. Return the two numbers as a tuple. If a denominator is zero, return 0.0 for that metric.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def precision_recall(y_true, y_pred):
+    """Return (precision, recall) for the positive class 1."""
+    y_true, y_pred = np.asarray(y_true), np.asarray(y_pred)
+    # TODO: count TP, FP and FN, then form the two ratios (0.0 if a denominator is zero)
+    return 0.0, 0.0
+
+print(precision_recall([1, 1, 1, 1, 0, 0, 0, 0, 0, 0],
+                       [1, 1, 1, 0, 1, 1, 0, 0, 0, 0]))
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(a, b):
+    a, b = _np.asarray(a), _np.asarray(b)
+    tp = int(_np.sum((a == 1) & (b == 1))); fp = int(_np.sum((a == 0) & (b == 1))); fn = int(_np.sum((a == 1) & (b == 0)))
+    return (tp / (tp + fp) if tp + fp else 0.0, tp / (tp + fn) if tp + fn else 0.0)
+_a = [1, 1, 1, 1, 0, 0, 0, 0, 0, 0]; _b = [1, 1, 1, 0, 1, 1, 0, 0, 0, 0]
+_out = precision_recall(_a, _b)
+check("returns two numbers", len(_out) == 2, "return a tuple (precision, recall)")
+check("precision is TP / (TP + FP) = 3/5", abs(float(_out[0]) - 0.6) < 1e-9, "divide by the number of PREDICTED positives; here TP = 3 and FP = 2")
+check("recall is TP / (TP + FN) = 3/4", abs(float(_out[1]) - 0.75) < 1e-9, "divide by the number of ACTUAL positives; here TP = 3 and FN = 1")
+check("a perfect prediction scores (1, 1)", _np.allclose(precision_recall([0, 1, 1, 0], [0, 1, 1, 0]), (1.0, 1.0)), "with no errors both ratios are TP / TP")
+check("no positive predictions gives (0, 0), not an error", _np.allclose(precision_recall([1, 0, 1, 0], [0, 0, 0, 0]), (0.0, 0.0)), "guard the division: return 0.0 when TP + FP is zero")
+_rng = _np.random.default_rng(4)
+_t = _rng.integers(0, 2, 300); _p = _np.where(_rng.random(300) < 0.7, _t, 1 - _t)
+check("agrees with the reference on 300 random labels", _np.allclose(precision_recall(_t, _p), _ref(_t, _p)), "count with boolean masks, for example np.sum((y_true == 1) & (y_pred == 1))")
+</script>
+    <script type="text/x-python" class="solution">
+def precision_recall(y_true, y_pred):
+    y_true, y_pred = np.asarray(y_true), np.asarray(y_pred)
+    tp = np.sum((y_true == 1) & (y_pred == 1))
+    fp = np.sum((y_true == 0) & (y_pred == 1))
+    fn = np.sum((y_true == 1) & (y_pred == 0))
+    precision = float(tp / (tp + fp)) if tp + fp > 0 else 0.0
+    recall = float(tp / (tp + fn)) if tp + fn > 0 else 0.0
+    return precision, recall
+</script>
+  </div>
+  <div class="speaker">Five minutes. The hints say which denominator is wrong. Swapping FP and FN is the classic mistake.</div>
+</section>
+
+<section class="unit" data-id="c04-s04-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c04-s04-q1" data-answer="1">
+    <p class="pq">A fraud detector uses threshold 0.5. You raise the threshold to 0.9 and change nothing else. What do you expect?</p>
+    <ul><li>Recall goes up, precision goes down</li><li>Recall goes down, precision usually goes up</li><li>Both go up</li><li>The ROC curve and its AUC change</li></ul>
+  </div>
+  <div class="speaker">B. Fewer transactions are flagged, so some real fraud is missed (recall down), and the ones still flagged are the most suspicious (precision usually up). D is wrong: the curve belongs to the model, and the threshold only picks a point on it.</div>
+</section>
+
+<section class="unit" data-id="c04-s04-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Start from the confusion matrix: TP, FP, FN, TN.</li>
+    <li class="f">Accuracy misleads on imbalanced data. Compare it with the share of the largest class.</li>
+    <li class="f">Precision: are the alarms right? Recall: are the positives found? F1 needs both.</li>
+    <li class="f">The threshold trades one for the other. ROC and precision-recall curves show every threshold.</li>
+    <li class="f"><b>Next section:</b> k-nearest neighbors, a classifier with no training at all.</li>
+  </ul>
+  <div class="speaker">One sentence to leave them with: never report a single accuracy number for a problem with a rare class.</div>
+</section>

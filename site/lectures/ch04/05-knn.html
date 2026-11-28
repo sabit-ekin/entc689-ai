@@ -1,0 +1,302 @@
+<!-- Section 4.5 · k-nearest neighbors (Chapter 4, Supervised machine learning) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "k": "k: the number of neighbors that vote. A hyperparameter you choose.",
+    "q": "q: the query point, the new example we want to classify.",
+    "dist": "d(a, b): the distance between two points a and b.",
+    "n": "n: the number of stored training examples.",
+    "Nk": "N_k(q): the set of the k training points closest to the query q."
+  },
+  "glossary": {
+    "k-nearest neighbors": "A method that predicts the label of a new point from the labels of the k closest training points.",
+    "lazy learning": "Learning that does no work at training time beyond storing the data; all computation happens at prediction time.",
+    "non-parametric": "Describes a model with no fixed set of parameters; its complexity grows with the amount of training data.",
+    "Euclidean distance": "Straight-line distance: the square root of the sum of squared coordinate differences.",
+    "Manhattan distance": "City-block distance: the sum of the absolute coordinate differences.",
+    "hyperparameter": "A setting chosen before training (such as k) rather than learned from the training data.",
+    "standardization": "Rescaling each feature to mean 0 and standard deviation 1, using statistics of the training set.",
+    "distance-weighted voting": "A vote in which closer neighbors count more, for example with weight 1 / distance.",
+    "curse of dimensionality": "The collection of problems that appear when data have many features; in particular, distances between points become nearly equal."
+  },
+  "references": [
+    { "text": "T. Hastie, R. Tibshirani, J. Friedman, The Elements of Statistical Learning, 2nd ed., Springer, 2009. Section 13.3 (k-nearest-neighbor classifiers) and Section 2.5 (Local methods in high dimensions)." },
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Section 5.7.3 (Other simple supervised learning algorithms) and Section 5.11.1 (The curse of dimensionality)." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 3, the section on nonparametric methods (nearest neighbours)." },
+    { "text": "T. Cover, P. Hart, Nearest neighbor pattern classification, IEEE Transactions on Information Theory 13(1), 1967, pp. 21-27." },
+    { "text": "K. Beyer, J. Goldstein, R. Ramakrishnan, U. Shaft, When is \"nearest neighbor\" meaningful?, International Conference on Database Theory (ICDT), 1999." },
+    { "text": "scikit-learn user guide: Nearest neighbors.", "url": "https://scikit-learn.org/stable/modules/neighbors.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c04-s05-head" data-title="k-nearest neighbors">
+  <h2>k-nearest neighbors</h2>
+  <p>To label a new example, find the stored examples most like it and let them vote. That is the whole method: no formula to fit, no training loop, and curved decision boundaries for free. It is the baseline every other classifier should beat.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul><li>classify a point by hand with k-nearest neighbors, using Euclidean or Manhattan distance,</li><li>explain what small and large values of k do to the decision boundary,</li><li>say why features must be scaled before distances are computed,</li><li>describe the cost of a prediction and why the method struggles with many features.</li></ul>
+  </div>
+  <div class="speaker">Contrast with 4.3: logistic regression compresses the data into a few weights and throws the data away. k-NN keeps all the data and has no weights.</div>
+</section>
+
+<section class="unit" data-id="c04-s05-idea" data-title="Ask the neighbors">
+  <h3 class="sub">The idea: ask the neighbors</h3>
+  <p class="f">Nearby points tend to share a label. So to classify the new point "?", look at the \(\class{sym-k}{k}\) closest training points and take a majority vote.</p>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 240" role="img" aria-label="A query point surrounded by points of two classes. A small circle encloses its 3 nearest neighbors, two of class B. A larger circle encloses 7 neighbors, four of class A">
+      <g class="f"><circle cx="250" cy="120" r="51" style="fill:var(--ink-blue);fill-opacity:.08;stroke:var(--ink-blue);stroke-width:2;stroke-dasharray:6 4"/><text x="446" y="72" style="fill:var(--ink-blue)">k = 3: B wins 2 to 1</text></g>
+      <g class="f"><circle cx="250" cy="120" r="90" style="fill:none;stroke:var(--maroon-ink);stroke-width:2;stroke-dasharray:6 4"/><text x="446" y="100" style="fill:var(--maroon-ink)">k = 7: A wins 4 to 3</text></g>
+      <g style="fill:var(--maroon-ink)"><circle cx="235" cy="78.7" r="6"/><circle cx="280" cy="172" r="6"/><circle cx="186.1" cy="96.7" r="6"/><circle cx="321.4" cy="94" r="6"/><circle cx="343.5" cy="174" r="6"/><circle cx="176.5" cy="46.5" r="6"/><circle cx="376.1" cy="97.8" r="6"/><circle cx="132.2" cy="52" r="6"/></g>
+      <g style="fill:var(--ink-blue)"><circle cx="269.7" cy="106.2" r="6"/><circle cx="216.2" cy="132.3" r="6"/><circle cx="222.6" cy="195.2" r="6"/><circle cx="275.9" cy="23.4" r="6"/><circle cx="155" cy="186.5" r="6"/><circle cx="118" cy="120" r="6"/><circle cx="285.6" cy="217.7" r="6"/><circle cx="385.2" cy="156.2" r="6"/></g>
+      <circle cx="250" cy="120" r="9" style="fill:var(--surface);stroke:var(--ink);stroke-width:2"/><text x="250" y="125" text-anchor="middle" style="fill:var(--ink)">?</text>
+      <circle cx="452" cy="150" r="6" style="fill:var(--maroon-ink)"/><text x="466" y="155">class A</text><circle cx="452" cy="174" r="6" style="fill:var(--ink-blue)"/><text x="466" y="179">class B</text>
+    </svg>
+    <figcaption><b>Figure.</b> The same query gets a different answer for \(k = 3\) and \(k = 7\). The choice of \(k\) is part of the model.</figcaption>
+  </figure>
+  <p class="notes-only">This is <dfn>k-nearest neighbors</dfn>, k-NN for short. It rests on one assumption: examples that are close together in feature space usually have the same label. When that holds, the method works with any shape of class region, because it never commits to a line or a curve. When it fails (because the features do not capture what matters, or because "close" is measured badly) nothing can save it.</p>
+  <p class="notes-only">In the figure the three nearest points are two of class B and one of class A, so \(k = 3\) answers B. Widening the circle to seven neighbors brings in three more A points and one more B, and the answer flips to A.</p>
+  <div class="speaker">Reveal the small circle, ask for the vote, then the large circle. The flip is the motivation for the "choosing k" slide.</div>
+</section>
+
+<section class="unit" data-id="c04-s05-algo" data-title="The algorithm">
+  <h3 class="sub">The algorithm</h3>
+  <p class="f"><b>Training:</b> store the \(\class{sym-n}{n}\) labeled examples. Nothing else.</p>
+  <p class="f"><b>Prediction</b> for a query \(\class{sym-q}{\mathbf{q}}\):</p>
+  <ul>
+    <li class="f">compute the distance from \(\mathbf{q}\) to every stored example,</li>
+    <li class="f">keep the \(k\) closest: the set \(\class{sym-Nk}{N_k}(\mathbf{q})\),</li>
+    <li class="f">return the most common label among them.</li>
+  </ul>
+  <div class="eq f">$$ \hat y = \arg\max_{c}\ \sum_{i \in N_k(\mathbf{q})} [\,y_i = c\,] $$</div>
+  <p class="notes-only">The bracket \([\,y_i = c\,]\) is 1 when neighbor \(i\) has label \(c\) and 0 otherwise, so the sum counts the votes for class \(c\). The vote shares double as rough probabilities: with 4 of 7 neighbors in class A, the model says \(P(A) \approx 0.57\).</p>
+  <p class="notes-only">Compare this with the models of Sections 4.1 and 4.3. Those are eager learners: they work hard during training to find a few parameters, and predictions are then one dot product. k-NN is <dfn>lazy learning</dfn>: there is no loss function, no gradient and no weights, and all the work is postponed until a query arrives. It is also <dfn>non-parametric</dfn>: the "model" is the stored data itself, so it grows with the training set.</p>
+  <p class="notes-only">The method still has choices that must be made before it can run: the number of neighbors, the distance, and how votes are weighted. Such choices are called <dfn>hyperparameter</dfn> settings. They are not learned from the training set; they are selected by checking performance on validation data (Sections 3.5 and 9.4).</p>
+  <aside class="aside"><b>Ties.</b> With two classes, use an odd \(k\) so the vote cannot tie. With more classes ties are still possible; a common rule is to pick the class of the nearest neighbor among those tied.</aside>
+  <div class="speaker">Ask: where is the training loop? There is none. Then ask what that means for the cost of a prediction; we return to it at the end.</div>
+</section>
+
+<section class="unit" data-id="c04-s05-dist" data-title="Measuring distance">
+  <h3 class="sub">What does "nearest" mean? Distance metrics</h3>
+  <div class="eq f">$$ \class{sym-dist}{d}_{\text{Euclid}}(\mathbf{a}, \mathbf{b}) = \sqrt{\sum_{j} (a_j - b_j)^2}, \qquad d_{\text{Manhattan}}(\mathbf{a}, \mathbf{b}) = \sum_{j} \lvert a_j - b_j \rvert $$</div>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 240" role="img" aria-label="Two points on a grid. The straight line between them has length 5. The path along the grid lines, 3 across and 4 up, has length 7">
+      <g style="stroke:var(--line);stroke-width:1">
+        <line x1="150" y1="226" x2="150" y2="14"/><line x1="184" y1="226" x2="184" y2="14"/><line x1="218" y1="226" x2="218" y2="14"/><line x1="252" y1="226" x2="252" y2="14"/><line x1="286" y1="226" x2="286" y2="14"/><line x1="320" y1="226" x2="320" y2="14"/>
+        <line x1="142" y1="226" x2="328" y2="226"/><line x1="142" y1="192" x2="328" y2="192"/><line x1="142" y1="158" x2="328" y2="158"/><line x1="142" y1="124" x2="328" y2="124"/><line x1="142" y1="90" x2="328" y2="90"/><line x1="142" y1="56" x2="328" y2="56"/><line x1="142" y1="22" x2="328" y2="22"/>
+      </g>
+      <g class="f"><line class="step" x1="184" y1="158" x2="286" y2="22"/><text x="370" y="76" style="fill:var(--maroon-ink)">Euclidean: √(3² + 4²) = 5</text></g>
+      <g class="f"><path class="tan" d="M184,158 L286,158 L286,22"/><text x="228" y="176" style="fill:var(--ink-blue)">3</text><text x="296" y="96" style="fill:var(--ink-blue)">4</text><text x="370" y="106" style="fill:var(--ink-blue)">Manhattan: 3 + 4 = 7</text></g>
+      <circle cx="184" cy="158" r="7" style="fill:var(--ink)"/><circle cx="286" cy="22" r="7" style="fill:var(--ink)"/>
+      <text class="lbl" x="150" y="150">a = (1, 2)</text><text class="lbl" x="296" y="28">b = (4, 6)</text>
+    </svg>
+    <figcaption><b>Figure.</b> Euclidean distance is the straight line. Manhattan distance is the walk along a street grid.</figcaption>
+  </figure>
+  <p class="notes-only"><dfn>Euclidean distance</dfn> is the default and suits features that are continuous and measured on comparable scales. <dfn>Manhattan distance</dfn> adds the coordinate differences without squaring them, so one large difference in a single feature counts for less than under Euclidean distance. Both are members of the Minkowski family \(\bigl(\sum_j \lvert a_j - b_j \rvert^p\bigr)^{1/p}\), with \(p = 2\) and \(p = 1\).</p>
+  <p class="notes-only">Other data call for other measures: cosine distance compares directions and is common for text and embedding vectors, and Hamming distance counts positions that differ in binary or categorical data. The distance is where your knowledge of the problem enters the method. Different metrics can pick different neighbors, and so give different predictions.</p>
+  <div class="speaker">The points with equal Euclidean distance from a query form a circle; with Manhattan distance they form a diamond. The simulation on the next slide draws both.</div>
+</section>
+
+<section class="unit" data-id="c04-s05-sim" data-title="Simulation: k-NN regions">
+  <h3 class="sub">Simulation: neighbors, votes and regions</h3>
+  <div data-widget="predict" data-answer="2" data-why="With k = 1 every training point is its own nearest neighbor, so it is always right. That says nothing about new points.">
+    <p class="pq">Set \(k = 1\) and classify the training points themselves. What accuracy do you get?</p>
+    <ul><li>About 50%</li><li>About 90%</li><li>Exactly 100%</li></ul>
+  </div>
+  <div class="bench reveal-target" data-widget="c4knn" data-title="Simulation · k-nearest neighbors"></div>
+  <p class="notes-only">Move over the plot to place the query and see its neighbors and their vote. Slide \(k\) from 1 to 25 and watch the regions: at \(k = 1\) every stray point owns a small island, and at large \(k\) the boundary smooths out and starts to ignore the shape of the data. The "leave-one-out" tile classifies each point using all the others, which is an honest estimate of accuracy on new data (Section 9.4). With the starting points it reads 83.8% at \(k = 1\), 92.5% at \(k = 5\) and 85.0% at \(k = 25\), while the training accuracy at \(k = 1\) is a meaningless 100%.</p>
+  <p class="notes-only">Switch to Manhattan distance and the neighborhood becomes a diamond. Add a few points of the wrong class inside a region to see how much damage one mislabeled example does at \(k = 1\) and how little at \(k = 9\).</p>
+  <div class="speaker">Sweep k slowly from 1 to 25 with the query parked between the two moons. Then add three class-A points inside the B region at k = 1 and at k = 9.</div>
+</section>
+
+<section class="unit" data-id="c04-s05-k" data-title="Choosing k">
+  <h3 class="sub">Choosing k</h3>
+  <ul>
+    <li class="f"><b>Small k</b> follows every training point, including the noisy ones: a jagged boundary that <b>overfits</b>.</li>
+    <li class="f"><b>Large k</b> averages over a wide area and blurs real structure: a boundary that <b>underfits</b>.</li>
+    <li class="f">At \(k = n\) every query gets the same answer: the most common class.</li>
+    <li class="f">Pick \(k\) by accuracy on <b>validation</b> data, not on the training set.</li>
+  </ul>
+  <p class="notes-only"><b>Numbers.</b> On the two-moons data of the Python cell below (210 training points, 90 test points): \(k = 1\) scores 100% on the training set and 91.1% on the test set; \(k = 15\) scores 92.4% and 92.2%; \(k = 151\) scores 81.0% and 73.3%. The gap between training and test accuracy at \(k = 1\) is the signature of overfitting. The low numbers on both sets at \(k = 151\) are the signature of underfitting.</p>
+  <p class="notes-only">This is the bias-variance trade-off, treated properly in Section 9.1. A small \(k\) gives a flexible model whose predictions change a lot if the training set changes (high variance). A large \(k\) gives a stiff model that cannot follow the true boundary (high bias). Notice that complexity runs backwards here: the <b>smaller</b> \(k\) is, the more complex the model.</p>
+  <p class="notes-only">In practice, try a range of odd values, measure each on validation data or by cross-validation (Sections 3.5 and 9.4), and keep the best. A common starting point is \(k\) near \(\sqrt{n}\), which is a rule of thumb and no more.</p>
+  <div class="speaker">Stress the reversed direction: small k = complex model. Students expect bigger numbers to mean more complex.</div>
+</section>
+
+<section class="unit" data-id="c04-s05-scale" data-title="Feature scaling matters">
+  <h3 class="sub">Feature scaling matters</h3>
+  <p class="f">A motor is described by speed (rpm) and vibration (mm/s). Query: \((1500,\ 2.0)\). Which stored motor is nearer?</p>
+  <ul>
+    <li class="f">Motor 1, faulty: \((1510,\ 8.0)\). Raw distance \(\sqrt{10^2 + 6^2} = 11.7\).</li>
+    <li class="f">Motor 2, healthy: \((1700,\ 2.2)\). Raw distance \(\sqrt{200^2 + 0.2^2} = 200.0\).</li>
+  </ul>
+  <div class="box pit f"><b>Pitfall · Units decide the neighbors</b>
+    <p>Raw distances are ruled by the feature with the largest numbers. Here rpm drowns out vibration, and the query is matched to a motor that vibrates four times as much.</p>
+  </div>
+  <p class="notes-only">The cure is to put every feature on the same scale before computing distances. The usual choice is <dfn>standardization</dfn>: subtract the feature's mean and divide by its standard deviation, \(z_j = (x_j - \mu_j)/\sigma_j\). Suppose the training set has standard deviations of 500 rpm and 2.0 mm/s. In standardized units motor 1 is at distance \(\sqrt{0.02^2 + 3^2} = 3.00\) and motor 2 at \(\sqrt{0.4^2 + 0.1^2} = 0.41\). Now the healthy motor is the near one, which matches engineering sense.</p>
+  <p class="notes-only">Two rules. Compute \(\mu_j\) and \(\sigma_j\) from the <b>training</b> set only, store them, and apply the same numbers to validation data, test data and every future query (otherwise information leaks from the test set, Section 3.5). And remember that scaling is a modeling decision: giving every feature equal weight is a sensible default, not a law. An irrelevant feature still adds noise to every distance, even after scaling.</p>
+  <aside class="aside"><b>Not only k-NN.</b> Any method built on distances or dot products is sensitive to feature scales: k-means (Chapter 5), support vector machines (Section 4.8), and gradient descent itself (Section 4.2).</aside>
+  <div class="speaker">Ask which motor "should" be the neighbor before showing the distances. The second Python cell repeats this with data: accuracy drops from about 91% to 69% when one feature is recorded in different units.</div>
+</section>
+
+<section class="unit" data-id="c04-s05-weighted" data-title="Weighted votes and regression">
+  <h3 class="sub">Weighted votes, and k-NN for regression</h3>
+  <p class="f"><b>Weighted vote.</b> Let closer neighbors count more, for example with weight \(1/d\):</p>
+  <div class="eq f">$$ \hat y = \arg\max_{c}\ \sum_{i \in N_k(\mathbf{q})} \frac{1}{d(\mathbf{q}, \mathbf{x}_i)}\,[\,y_i = c\,] $$</div>
+  <p class="f">Three neighbors at distances 1, 2, 4 with labels A, B, B. Plain vote: B wins 2 to 1. Weighted: A gets 1.0, B gets \(0.5 + 0.25 = 0.75\). A wins.</p>
+  <p class="f"><b>Regression.</b> To predict a number, average the neighbors' target values instead of voting.</p>
+  <p class="notes-only"><dfn>Distance-weighted voting</dfn> makes the result less sensitive to the exact value of \(k\): far neighbors are still counted, but they matter little. It also removes most ties.</p>
+  <p class="notes-only">For regression the prediction is \(\hat y = \frac{1}{k}\sum_{i \in N_k(\mathbf{q})} y_i\), or the weighted average \(\hat y = \sum_i w_i y_i / \sum_i w_i\) with \(w_i = 1/d(\mathbf{q}, \mathbf{x}_i)\). Example: the three nearest neighbors have targets 10, 14 and 18. The plain average is 14. With distances 1, 2 and 4 the weighted average is \((10 + 7 + 4.5)/1.75 = 12.3\), pulled toward the closest neighbor. A k-NN regression curve is a staircase: it is constant wherever the set of neighbors does not change, and it can never predict a value outside the range of the training targets.</p>
+  <div class="speaker">The weighted example flips the plain vote: one very close neighbor outweighs two distant ones.</div>
+</section>
+
+<section class="unit" data-id="c04-s05-cost" data-title="Cost and high dimensions">
+  <h3 class="sub">The price: slow predictions and many dimensions</h3>
+  <ul>
+    <li class="f"><b>Prediction cost.</b> One query needs \(n\) distances over all features. With \(10^6\) stored examples and 100 features that is \(10^8\) operations per prediction.</li>
+    <li class="f"><b>Memory.</b> The whole training set must be kept and shipped with the model.</li>
+    <li class="f"><b>Many features.</b> In high dimensions all points are about equally far apart, so "nearest" stops meaning much.</li>
+  </ul>
+  <p class="notes-only">The first two points are the bill for lazy learning: training is free and prediction is expensive, the opposite of logistic regression. Search structures such as k-d trees and ball trees avoid computing every distance when there are few features, and approximate nearest-neighbor indexes trade a little accuracy for large speed-ups. Those indexes are what vector databases use to search millions of embedding vectors.</p>
+  <p class="notes-only">The third point is the <dfn>curse of dimensionality</dfn>. Take 1000 random points in the unit cube and a random query, and divide the distance to the nearest point by the distance to the farthest. In 2 dimensions the ratio is 0.007: the nearest neighbor really is near. In 10 dimensions it is 0.22, in 100 dimensions 0.72, and in 1000 dimensions 0.90: the nearest neighbor is almost as far away as the farthest point. Another view: to enclose 1% of uniformly spread data, a cube around the query needs a side of 0.10 in 2 dimensions, 0.63 in 10 dimensions and 0.955 in 100 dimensions. The "neighborhood" covers nearly the whole range of every feature.</p>
+  <p class="notes-only">Real data are rarely spread uniformly. They often lie near a surface of much lower dimension, which is why k-NN works far better on, say, good embedding vectors than this experiment suggests. Still, the remedy is always the same: fewer, more informative features, by selecting them or by reducing the dimension first (Chapter 5).</p>
+  <div class="speaker">Summarize when to use k-NN: small or medium data, few meaningful features, a quick baseline. And when not: millions of rows with hard latency limits, or hundreds of raw features.</div>
+</section>
+
+<section class="unit" data-id="c04-s05-code" data-title="In Python">
+  <h3 class="sub">In Python</h3>
+  <p class="notes-only">k-NN from scratch is five lines of NumPy. The cell classifies the two-moons data for several values of \(k\) and draws three of the decision boundaries.</p>
+  <div class="cell" data-cell="c04-s05-knn"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+from course import moons, train_test_split, accuracy, plot_decision_boundary
+
+X, y = moons(n=300, noise=0.3, seed=0)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test=0.3, seed=0)
+
+def knn_predict(X_train, y_train, X_query, k=5):
+    """Label each row of X_query by a majority vote of its k nearest training points."""
+    diff = X_query[:, None, :] - X_train[None, :, :]       # shape (queries, train, features)
+    dist = np.sqrt((diff ** 2).sum(axis=2))                 # Euclidean distance to every training point
+    nearest = np.argsort(dist, axis=1)[:, :k]               # indices of the k closest
+    votes = y_train[nearest]                                # their labels, shape (queries, k)
+    return (votes.mean(axis=1) > 0.5).astype(int)           # majority vote for labels 0 and 1
+
+for k in [1, 5, 15, 51, 151]:
+    train_acc = accuracy(y_train, knn_predict(X_train, y_train, X_train, k))
+    test_acc = accuracy(y_test, knn_predict(X_train, y_train, X_test, k))
+    print(f"k = {k:3d}   train accuracy = {train_acc:.3f}   test accuracy = {test_acc:.3f}")
+
+fig, axes = plt.subplots(1, 3, figsize=(10, 3.2))
+for ax, k in zip(axes, [1, 15, 151]):
+    plot_decision_boundary(lambda Q: knn_predict(X_train, y_train, Q, k), X_train, y_train,
+                           ax=ax, steps=70, title=f"k = {k}")
+plt.tight_layout(); plt.show()
+</script></div>
+  <p class="notes-only">The next cell shows the scaling pitfall with data. Feature 0 is multiplied by 100, as if it had been recorded in different units, and k-NN is run with and without standardization.</p>
+  <div class="cell notes-only" data-cell="c04-s05-scaling"><script type="text/x-python">
+import numpy as np
+from course import moons, train_test_split, accuracy, standardize
+
+X, y = moons(n=300, noise=0.3, seed=0)
+X = X * np.array([100.0, 1.0])                 # feature 0 now has numbers 100 times larger
+X_train, X_test, y_train, y_test = train_test_split(X, y, test=0.3, seed=0)
+
+def knn_predict(X_train, y_train, X_query, k=15):
+    dist = np.sqrt(((X_query[:, None, :] - X_train[None, :, :]) ** 2).sum(axis=2))
+    return (y_train[np.argsort(dist, axis=1)[:, :k]].mean(axis=1) > 0.5).astype(int)
+
+raw = accuracy(y_test, knn_predict(X_train, y_train, X_test))
+Z_train, mean, std = standardize(X_train)      # statistics from the training set only
+Z_test, _, _ = standardize(X_test, mean, std)  # the same statistics reused on the test set
+scaled = accuracy(y_test, knn_predict(Z_train, y_train, Z_test))
+print(f"raw features:           test accuracy = {raw:.3f}")
+print(f"standardized features:  test accuracy = {scaled:.3f}")
+</script></div>
+  <p class="notes-only">With scikit-learn the same model is two lines. <code>fit</code> only stores the data (and builds a search index). The first run downloads about 75 MB.</p>
+  <div class="cell notes-only" data-cell="c04-s05-sklearn"><script type="text/x-python">
+import numpy as np
+from sklearn.neighbors import KNeighborsClassifier
+from course import moons, train_test_split
+
+X, y = moons(n=300, noise=0.3, seed=0)
+X_train, X_test, y_train, y_test = train_test_split(X, y, test=0.3, seed=0)
+
+for k in [1, 15, 151]:
+    model = KNeighborsClassifier(n_neighbors=k).fit(X_train, y_train)
+    print(f"k = {k:3d}   train = {model.score(X_train, y_train):.3f}   test = {model.score(X_test, y_test):.3f}")
+
+model = KNeighborsClassifier(n_neighbors=15, weights="distance", metric="manhattan").fit(X_train, y_train)
+print("distance-weighted votes, Manhattan metric: test =", round(model.score(X_test, y_test), 3))
+print("vote shares for the first three test points:")
+print(np.round(model.predict_proba(X_test[:3]), 3))
+</script></div>
+  <div class="speaker">Run the first cell and compare the three pictures: islands at k = 1, a smooth boundary at 15, almost a straight line at 151.</div>
+</section>
+
+<section class="unit" data-id="c04-s05-ex" data-title="Exercise: knn_predict">
+  <h3 class="sub">Exercise: write knn_predict</h3>
+  <div class="exercise" data-ex="c04-s05-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>knn_predict(X_train, y_train, x_query, k)</code> for <b>one</b> query point. Use Euclidean distance and a plain majority vote. The labels are small non-negative integers and there may be more than two classes. The tests never produce a tied vote.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def knn_predict(X_train, y_train, x_query, k=3):
+    """X_train: (n, d) array, y_train: (n,) integer labels, x_query: (d,) array. Returns one label."""
+    X_train, y_train, x_query = np.asarray(X_train, float), np.asarray(y_train), np.asarray(x_query, float)
+    # TODO: 1) distances from x_query to every row of X_train
+    #       2) indices of the k smallest distances (np.argsort)
+    #       3) the most common label among them (np.bincount(...).argmax())
+    return 0
+
+X_demo = np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [5.0, 5.0], [6.0, 5.0]])
+y_demo = np.array([0, 0, 0, 1, 1])
+print(knn_predict(X_demo, y_demo, [5.2, 4.8], k=3))
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(Xt, yt, q, k):
+    d = _np.sqrt(((_np.asarray(Xt, float) - _np.asarray(q, float)) ** 2).sum(axis=1))
+    return int(_np.bincount(_np.asarray(yt)[_np.argsort(d, kind="stable")[:k]]).argmax())
+_X = _np.array([[0.0, 0.0], [1.0, 0.0], [0.0, 1.0], [5.0, 5.0], [6.0, 5.0]]); _y = _np.array([0, 0, 0, 1, 1])
+check("k = 1 returns the label of the nearest point", int(knn_predict(_X, _y, [5.2, 4.8], 1)) == 1, "find the row with the smallest distance and return its label")
+check("the vote follows the majority of the k nearest", int(knn_predict(_X, _y, [5.2, 4.8], 3)) == 1 and int(knn_predict(_X, _y, [5.2, 4.8], 5)) == 0, "near (5.2, 4.8) the 3 nearest labels are 1, 1, 0, so class 1 wins; with k = 5 all five points vote and class 0 wins 3 to 2")
+_X2 = _np.array([[0.0, 0.0], [0.1, 3.0], [2.0, 0.2], [2.2, 0.0]]); _y2 = _np.array([1, 0, 2, 2])
+check("uses every feature in the distance", int(knn_predict(_X2, _y2, [0.0, 2.6], 1)) == 0, "the distance must use all coordinates: sum the squared differences over axis 1")
+check("works with three classes", int(knn_predict(_X2, _y2, [2.0, 0.0], 3)) == 2, "np.bincount(labels).argmax() handles any number of classes")
+_rng = _np.random.default_rng(7)
+_Xr = _np.r_[_rng.normal(0, 1, (30, 2)), _rng.normal(2.5, 1, (30, 2))]; _yr = _np.r_[_np.zeros(30, int), _np.ones(30, int)]
+_Q = _rng.normal(1.2, 1.5, (40, 2))
+check("agrees with the reference on 40 random queries (k = 5)", all(int(knn_predict(_Xr, _yr, q, 5)) == _ref(_Xr, _yr, q, 5) for q in _Q), "take exactly the k smallest distances: np.argsort(dist)[:k]")
+check("k = 1 on a training point returns its own label", all(int(knn_predict(_Xr, _yr, _Xr[i], 1)) == int(_yr[i]) for i in range(60)), "a point is at distance 0 from itself")
+</script>
+    <script type="text/x-python" class="solution">
+def knn_predict(X_train, y_train, x_query, k=3):
+    X_train, y_train, x_query = np.asarray(X_train, float), np.asarray(y_train), np.asarray(x_query, float)
+    dist = np.sqrt(((X_train - x_query) ** 2).sum(axis=1))
+    nearest = np.argsort(dist)[:k]
+    return int(np.bincount(y_train[nearest]).argmax())
+</script>
+  </div>
+  <div class="speaker">Ten minutes. Broadcasting does the distance computation in one line: (X_train - x_query) subtracts the query from every row.</div>
+</section>
+
+<section class="unit" data-id="c04-s05-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c04-s05-q1" data-answer="2">
+    <p class="pq">Your k-NN classifier scores 100% on the training set and 78% on the validation set. What is the most sensible first change?</p>
+    <ul><li>Decrease \(k\)</li><li>Collect more features</li><li>Increase \(k\)</li><li>Switch from Euclidean to Manhattan distance</li></ul>
+  </div>
+  <div class="speaker">C. A large gap between training and validation accuracy means overfitting, and 100% on the training set suggests k = 1. A larger k smooths the boundary. More features (B) would make distances less meaningful, not more.</div>
+</section>
+
+<section class="unit" data-id="c04-s05-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">k-NN stores the data and predicts by a vote (or an average) of the \(k\) nearest examples.</li>
+    <li class="f">Small \(k\) overfits, large \(k\) underfits. Choose \(k\) on validation data.</li>
+    <li class="f">Scale the features first: the distance is the model.</li>
+    <li class="f">Training is free, prediction is costly, and many features make "nearest" meaningless.</li>
+    <li class="f"><b>Next section:</b> decision trees, which learn a set of if-then rules.</li>
+  </ul>
+  <div class="speaker">k-NN is the baseline to beat. If a complicated model cannot beat it, the complicated model is not earning its keep.</div>
+</section>
