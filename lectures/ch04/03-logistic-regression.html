@@ -1,0 +1,330 @@
+<!-- Section 4.3 · Logistic regression (Chapter 4, Supervised machine learning) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "sigma": "σ (sigma): the sigmoid function, σ(z) = 1 / (1 + e^(−z)). It maps any number to a value between 0 and 1.",
+    "z": "z: the score (logit), a weighted sum of the features plus the bias.",
+    "p": "p: the predicted probability that the label is 1.",
+    "w": "w: the weight vector, one weight per feature.",
+    "b": "b: the bias.",
+    "L": "L: the loss. Here the average log loss (cross-entropy) over the data.",
+    "eta": "η (eta): the learning rate of gradient descent.",
+    "K": "K: the number of classes.",
+    "T": "T: the temperature. It divides the logits before the softmax; large T flattens the probabilities."
+  },
+  "glossary": {
+    "classification": "Predicting a category (a class label) instead of a number.",
+    "logistic regression": "A linear classifier: a weighted sum of the features passed through the sigmoid and read as the probability of class 1.",
+    "sigmoid": "The S-shaped function σ(z) = 1 / (1 + e^(−z)), which maps any real number into (0, 1).",
+    "logit": "The raw score z before the sigmoid or softmax. For two classes it equals the log-odds ln(p / (1 − p)).",
+    "decision boundary": "The set of inputs where the classifier switches from one class to another. For logistic regression it is a line or hyperplane.",
+    "log loss": "The loss −[y ln p + (1 − y) ln(1 − p)] for a predicted probability p and a 0/1 label y. Also called binary cross-entropy.",
+    "softmax": "The function that turns K scores into K positive numbers that sum to 1, by exponentiating and normalizing.",
+    "one-hot vector": "A vector of zeros with a single 1 at the position of the true class.",
+    "categorical cross-entropy": "The loss −ln p_c, where p_c is the probability the model gave to the true class c.",
+    "temperature": "A positive number that divides the logits before the softmax. High temperature gives flatter probabilities, low temperature sharper ones."
+  },
+  "references": [
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Chapter 6 (Linear two-class classification) and Chapter 7 (Linear multi-class classification)." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 5 (Single-layer networks: classification)." },
+    { "text": "T. Hastie, R. Tibshirani, J. Friedman, The Elements of Statistical Learning, 2nd ed., Springer, 2009. Section 4.4 (Logistic regression)." },
+    { "text": "scikit-learn user guide: Linear models, logistic regression.", "url": "https://scikit-learn.org/stable/modules/linear_model.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c04-s03-head" data-title="Logistic regression">
+  <h2>Logistic regression</h2>
+  <p>Many predictions are a yes or a no: faulty or healthy, spam or not. Logistic regression passes the weighted sum of linear regression through an S-shaped function and reads the result as a probability. It is also the last layer of almost every neural-network classifier.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul><li>explain why a straight line is the wrong model for a yes/no label,</li><li>turn a score into a probability with the sigmoid and locate the decision boundary,</li><li>write the log loss and its gradient, and train the model by gradient descent,</li><li>extend the model to several classes with softmax and cross-entropy.</li></ul>
+  </div>
+  <div class="speaker">Same recipe as 4.1: model, loss, minimizer. The model gains a sigmoid, the loss changes to log loss, and the minimizer is gradient descent from 4.2.</div>
+</section>
+
+<section class="unit" data-id="c04-s03-why" data-title="From numbers to classes">
+  <h3 class="sub">From numbers to classes</h3>
+  <p class="f">In <dfn>classification</dfn> the label is a category. With two classes we code it as \(y \in \{0, 1\}\). Why not fit a line to the 0s and 1s?</p>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 240" role="img" aria-label="Points labeled 0 on a lower line and 1 on an upper line. A straight fitted line runs below 0 on the left and above 1 on the right. An S-shaped curve stays between 0 and 1">
+      <line class="axis" x1="60" y1="179.4" x2="610" y2="179.4" stroke-dasharray="4 4"/><line class="axis" x1="60" y1="60.6" x2="610" y2="60.6" stroke-dasharray="4 4"/><line class="axis" x1="60" y1="228" x2="60" y2="10"/>
+      <text x="22" y="184">y = 0</text><text x="22" y="65">y = 1</text>
+      <g style="fill:var(--maroon-ink)"><circle cx="387.8" cy="179.4" r="5"/><circle cx="143.2" cy="179.4" r="5"/><circle cx="214.4" cy="179.4" r="5"/><circle cx="152.3" cy="179.4" r="5"/><circle cx="246.3" cy="179.4" r="5"/><circle cx="316" cy="179.4" r="5"/><circle cx="213.4" cy="179.4" r="5"/><circle cx="253.3" cy="179.4" r="5"/><circle cx="391.6" cy="179.4" r="5"/><circle cx="150.2" cy="179.4" r="5"/><circle cx="183.1" cy="179.4" r="5"/><circle cx="319.7" cy="179.4" r="5"/></g>
+      <g style="fill:var(--ink-blue)"><circle cx="463.9" cy="60.6" r="5"/><circle cx="435.3" cy="60.6" r="5"/><circle cx="432.6" cy="60.6" r="5"/><circle cx="487.1" cy="60.6" r="5"/><circle cx="360.2" cy="60.6" r="5"/><circle cx="483.4" cy="60.6" r="5"/><circle cx="411" cy="60.6" r="5"/><circle cx="359.7" cy="60.6" r="5"/><circle cx="379.7" cy="60.6" r="5"/><circle cx="415.3" cy="60.6" r="5"/><circle cx="369.4" cy="60.6" r="5"/><circle cx="313.3" cy="60.6" r="5"/></g>
+      <g class="f"><line class="tan" x1="60" y1="232.3" x2="600" y2="6.4"/><text x="486" y="26" style="fill:var(--ink-blue)">line: above 1</text><text x="74" y="212" style="fill:var(--ink-blue)">below 0</text></g>
+      <g class="f"><path class="curve" d="M60.0,179.4 L141.0,179.1 L168.0,178.8 L195.0,178.1 L222.0,176.5 L235.5,175.1 L249.0,173.0 L262.5,170.0 L276.0,165.8 L289.5,160.0 L303.0,152.4 L316.5,142.9 L330.0,131.8 L343.5,119.8 L357.0,107.7 L370.5,96.7 L384.0,87.2 L397.5,79.7 L411.0,74.0 L424.5,69.8 L438.0,66.9 L451.5,64.9 L465.0,63.5 L492.0,61.9 L519.0,61.2 L559.5,60.8 L600.0,60.7"/><text x="232" y="128">S-curve: always between 0 and 1</text></g>
+      <text x="598" y="200">x</text>
+    </svg>
+    <figcaption><b>Figure.</b> Twenty-four labeled points on one feature. The least-squares line leaves the range from 0 to 1. The S-shaped curve does not.</figcaption>
+  </figure>
+  <p class="f">We want an output between 0 and 1 that we can read as a probability: \(P(y = 1 \mid x)\).</p>
+  <p class="notes-only">The least-squares line through these points (Section 4.1) is \(\hat y = 0.190x + 0.506\). At \(x = 4\) it predicts 1.27, and at \(x = -4\) it predicts \(-0.26\). Neither number can be a probability. The line also reacts to points that are far from the boundary and already obviously classified, because squared error punishes a prediction of 3 for a label of 1 even though it is on the correct side.</p>
+  <p class="notes-only">The fix is small. Keep the weighted sum, but pass it through a function that maps every real number into the interval from 0 to 1.</p>
+  <div class="speaker">Reveal the line first and ask what a prediction of 1.27 means. Then reveal the S-curve.</div>
+</section>
+
+<section class="unit" data-id="c04-s03-sigmoid" data-title="The sigmoid">
+  <h3 class="sub">The sigmoid</h3>
+  <div class="box def f"><b>Definition · Sigmoid (logistic function)</b>
+    <div class="eq">$$ \class{sym-sigma}{\sigma}(z) \;=\; \frac{1}{1 + e^{-z}} $$</div>
+  </div>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 232" role="img" aria-label="The sigmoid curve: near 0 for very negative z, exactly one half at z equal to 0, near 1 for large positive z">
+      <line class="axis" x1="60" y1="205" x2="610" y2="205"/><line class="axis" x1="330" y1="212" x2="330" y2="16"/>
+      <line class="axis" x1="60" y1="35" x2="610" y2="35" stroke-dasharray="4 4"/>
+      <path class="curve" d="M60.0,204.6 L82.5,204.3 L105.0,203.9 L127.5,203.1 L150.0,201.9 L172.5,200.0 L195.0,196.9 L206.2,194.8 L217.5,192.1 L228.8,188.8 L240.0,184.7 L251.2,179.8 L262.5,174.0 L273.8,167.1 L285.0,159.3 L296.2,150.5 L307.5,140.8 L318.8,130.6 L330.0,120.0 L341.2,109.4 L352.5,99.2 L363.8,89.5 L375.0,80.7 L386.2,72.9 L397.5,66.0 L408.8,60.2 L420.0,55.3 L431.2,51.2 L442.5,47.9 L453.8,45.2 L465.0,43.1 L487.5,40.0 L510.0,38.1 L532.5,36.9 L555.0,36.1 L577.5,35.7 L600.0,35.4"/>
+      <g class="f"><circle cx="330" cy="120" r="6" style="fill:var(--maroon-ink)"/><text x="342" y="136" style="fill:var(--maroon-ink)">σ(0) = 0.5</text></g>
+      <g class="f"><circle cx="420" cy="55.3" r="5" style="fill:var(--ink-blue)"/><text x="430" y="72" style="fill:var(--ink-blue)">σ(2) = 0.881</text><circle cx="240" cy="184.7" r="5" style="fill:var(--ink-blue)"/><text x="126" y="178" style="fill:var(--ink-blue)">σ(−2) = 0.119</text></g>
+      <text x="68" y="28">1</text><text x="316" y="224">0</text><text x="236" y="224">−2</text><text x="416" y="224">2</text><text x="146" y="224">−4</text><text x="506" y="224">4</text><text x="604" y="224">z</text>
+    </svg>
+    <figcaption><b>Figure.</b> The sigmoid squeezes the whole real line into the interval from 0 to 1.</figcaption>
+  </figure>
+  <p class="notes-only">Three facts about the <dfn>sigmoid</dfn> are worth remembering. It is exactly one half at zero. It is symmetric: \(\sigma(-z) = 1 - \sigma(z)\), so 0.881 and 0.119 add up to 1. And its slope has a tidy form, \(\sigma'(z) = \sigma(z)\bigl(1 - \sigma(z)\bigr)\), which is largest (one quarter) at \(z = 0\) and almost zero in both flat tails. That last fact matters twice in this course: it makes the gradient of logistic regression simple, and it is why deep networks of sigmoids train slowly (Chapter 8).</p>
+  <aside class="aside"><b>Two names.</b> "Sigmoid" means S-shaped; "logistic function" is this particular S. In machine learning the two words are used for the same thing.</aside>
+  <div class="speaker">Ask what the output is at z = 0 before revealing. Then ask for sigma of minus 2 given sigma of 2: tests the symmetry.</div>
+</section>
+
+<section class="unit" data-id="c04-s03-model" data-title="The model and its boundary">
+  <h3 class="sub">The model and its decision boundary</h3>
+  <p class="f"><dfn>Logistic regression</dfn> computes a score, then a probability:</p>
+  <div class="eq f">$$ \class{sym-z}{z} = \class{sym-w}{\mathbf{w}}^\top \mathbf{x} + \class{sym-b}{b}, \qquad \class{sym-p}{p} = \sigma(z) = P(y = 1 \mid \mathbf{x}) . $$</div>
+  <p class="f">Predict class 1 when \(p \ge 0.5\), which is the same as \(z \ge 0\).</p>
+  <div class="box thm f"><b>Fact · A linear boundary</b>
+    <p>The <dfn>decision boundary</dfn> is where \(\mathbf{w}^\top \mathbf{x} + b = 0\): a single point for one feature, a straight line for two, a hyperplane in general.</p>
+  </div>
+  <p class="notes-only"><b>Worked numbers.</b> Take one feature with \(w = 1.5\) and \(b = -3\). At \(x = 1\) the score is \(-1.5\) and \(p = 0.182\). At \(x = 2\) the score is 0 and \(p = 0.5\). At \(x = 3\) the score is 1.5 and \(p = 0.818\). The boundary is at \(x = -b/w = 2\).</p>
+  <p class="notes-only"><b>What the weights mean.</b> Solving \(p = \sigma(z)\) for \(z\) gives \(z = \ln\frac{p}{1-p}\), the logarithm of the odds. So the model says that the log-odds are a linear function of the features, and the score \(z\) is called the <dfn>logit</dfn>. Raising \(x\) by one unit adds \(w\) to the log-odds, which multiplies the odds by \(e^{w}\). With \(w = 1.5\) that factor is about 4.48.</p>
+  <p class="notes-only">The weight vector sets the direction of the boundary and how quickly the probability changes as you move away from it. The bias shifts the boundary. Points far on the positive side get probabilities near 1, points far on the negative side near 0, and points on the boundary exactly 0.5.</p>
+  <aside class="aside"><b>The name.</b> Logistic regression is a classifier. The word "regression" is historical: the model regresses the log-odds on the features.</aside>
+  <div class="speaker">Do the worked numbers on the board with w = 1.5, b = minus 3. Students should be able to find the boundary x = 2 themselves.</div>
+</section>
+
+<section class="unit" data-id="c04-s03-sim1" data-title="Simulation: w, b and the curve">
+  <h3 class="sub">Simulation: what w and b do</h3>
+  <div data-widget="predict" data-answer="1" data-why="The threshold x = −b/w is unchanged. A larger w makes z change faster with x, so the curve is steeper.">
+    <p class="pq">You double both \(w\) and \(b\). What happens to the curve?</p>
+    <ul><li>It slides sideways</li><li>It gets steeper around the same threshold</li><li>Nothing changes</li></ul>
+  </div>
+  <div class="bench reveal-target" data-widget="c4sigmoid" data-title="Simulation · The sigmoid on one feature"></div>
+  <p class="notes-only">Move the sliders and watch the log loss. Then press <b>Run gradient descent</b> to let the algorithm of Section 4.2 find the best curve. Notice that the lowest loss is not zero: the two classes overlap, so no threshold separates them perfectly.</p>
+  <div class="speaker">First set b = 0 and sweep w from negative to positive: the curve flips. Then fix w and move b: the threshold slides. Finally run gradient descent.</div>
+</section>
+
+<section class="unit" data-id="c04-s03-loss" data-title="Log loss">
+  <h3 class="sub">The loss: log loss (binary cross-entropy)</h3>
+  <div class="eq f">$$ \ell(y, p) = -\bigl[\,y \ln p + (1 - y)\ln(1 - p)\,\bigr], \qquad \class{sym-L}{L}(\mathbf{w}, b) = \frac{1}{n}\sum_{i=1}^{n} \ell(y_i, p_i) . $$</div>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 240" role="img" aria-label="Loss for a positive example as a function of the predicted probability. Log loss grows without bound as p goes to 0. Squared error never exceeds 1">
+      <line class="axis" x1="70" y1="215" x2="612" y2="215"/><line class="axis" x1="70" y1="215" x2="70" y2="12"/>
+      <path class="curve" d="M91.6,20.0 L96.5,32.4 L109.8,57.2 L123.0,74.7 L136.2,88.3 L149.5,99.4 L162.8,108.8 L176.0,116.9 L189.2,124.1 L202.5,130.5 L215.7,136.3 L229.0,141.6 L242.2,146.5 L255.5,151.0 L268.8,155.2 L282.0,159.2 L308.5,166.3 L335.0,172.8 L361.5,178.6 L388.0,183.9 L414.5,188.7 L441.0,193.3 L467.5,197.5 L494.0,201.4 L520.5,205.1 L547.0,208.6 L573.5,211.9 L600.0,215.0"/>
+      <text x="170" y="92" style="fill:var(--ink)">log loss: −ln p</text>
+      <g class="f"><path class="tan" d="M70.0,154.1 L96.5,160.0 L123.0,165.6 L149.5,171.0 L176.0,176.0 L202.5,180.7 L229.0,185.1 L255.5,189.3 L282.0,193.1 L308.5,196.6 L335.0,199.8 L361.5,202.7 L388.0,205.2 L414.5,207.5 L441.0,209.5 L467.5,211.2 L494.0,212.6 L520.5,213.6 L547.0,214.4 L573.5,214.8 L600.0,215.0"/><text x="82" y="207" style="fill:var(--ink-blue)">squared error: (1 − p)²</text></g>
+      <text x="52" y="219">0</text><text x="52" y="158">1</text><text x="52" y="97">2</text><text x="52" y="36">3</text>
+      <text x="66" y="234">0</text><text x="326" y="234">0.5</text><text x="596" y="234">1</text><text x="400" y="234">predicted p when the label is 1</text>
+    </svg>
+    <figcaption><b>Figure.</b> The loss on one positive example. A confident wrong answer (small \(p\)) is punished without limit by log loss, but by at most 1 by squared error.</figcaption>
+  </figure>
+  <p class="f">Confident and right costs almost nothing. Confident and wrong costs a lot.</p>
+  <p class="notes-only">Only one of the two terms is active for each example. If \(y = 1\) the loss is \(-\ln p\); if \(y = 0\) it is \(-\ln(1 - p)\). For a positive example: \(p = 0.99\) costs 0.010, \(p = 0.9\) costs 0.105, \(p = 0.5\) costs 0.693, \(p = 0.1\) costs 2.303 and \(p = 0.01\) costs 4.605. This is the <dfn>log loss</dfn>, also called binary cross-entropy.</p>
+  <p class="notes-only"><b>Where it comes from.</b> The model says each label is a coin flip with probability \(p_i\) of heads. The probability of the whole observed dataset is the product of \(p_i\) over the positive examples and \(1 - p_i\) over the negative ones. Maximizing that likelihood is the same as minimizing its negative logarithm, and the negative logarithm of the product is exactly the sum above. Section 2.5 covers likelihood and cross-entropy in general.</p>
+  <div class="box pit notes-only"><b>Why not squared error?</b>
+    <p>Two reasons. With a sigmoid inside, \((p - y)^2\) is no longer a convex function of the weights, so gradient descent can stall on flat stretches. And the gradient vanishes exactly when the model is confidently wrong. Take a positive example with \(z = -6\), so \(p = 0.0025\). The slope of the squared error with respect to \(z\) is \(2(p - 1)\,p\,(1 - p) = -0.0049\). The slope of the log loss is \(p - 1 = -0.9975\), about 200 times larger. Log loss pushes hardest where the model is most wrong.</p>
+  </div>
+  <div class="speaker">Reveal the squared-error curve and ask which loss you would rather be trained with if you were confidently wrong. Natural logarithms throughout.</div>
+</section>
+
+<section class="unit" data-id="c04-s03-grad" data-title="Gradient and training">
+  <h3 class="sub">The gradient, and training by gradient descent</h3>
+  <div class="eq f">$$ \nabla_{\mathbf{w}} L = \frac{1}{n}\sum_{i=1}^{n} (p_i - y_i)\,\mathbf{x}_i, \qquad \frac{\partial L}{\partial b} = \frac{1}{n}\sum_{i=1}^{n} (p_i - y_i) . $$</div>
+  <ul>
+    <li class="f">Same shape as linear regression: (prediction − truth) × input.</li>
+    <li class="f">No closed form: \(p_i\) depends on \(\mathbf{w}\) through the sigmoid.</li>
+    <li class="f">So we iterate (Section 4.2): \(\mathbf{w} \leftarrow \mathbf{w} - \class{sym-eta}{\eta}\,\nabla_{\mathbf{w}} L\), \(\ b \leftarrow b - \eta\,\partial L/\partial b\).</li>
+    <li class="f">The log loss is convex, so there is one minimum to find.</li>
+  </ul>
+  <details class="proof notes-only"><summary>Show where the gradient comes from</summary>
+    <p>Use the chain rule on one example (Section 2.3). First, \(\frac{\partial \ell}{\partial p} = -\frac{y}{p} + \frac{1-y}{1-p} = \frac{p - y}{p(1-p)}\). Second, \(\frac{\partial p}{\partial z} = p(1 - p)\), the slope of the sigmoid. Their product is \(\frac{\partial \ell}{\partial z} = p - y\): the awkward factors cancel. Third, \(\frac{\partial z}{\partial \mathbf{w}} = \mathbf{x}\) and \(\frac{\partial z}{\partial b} = 1\). Averaging over the examples gives the formulas above. ∎</p>
+  </details>
+  <p class="notes-only">Compare with Section 4.2, where the gradient of the squared error was \(\frac{2}{n}\sum_i r_i x_i\) with residual \(r_i = \hat y_i - y_i\). Apart from the factor 2, the logistic gradient is the same expression with the probability \(p_i\) in the role of the prediction. An example the model already gets right with confidence has \(p_i - y_i \approx 0\) and barely moves the weights. A badly misclassified example pulls hard.</p>
+  <div class="box pit notes-only"><b>Pitfall · Perfectly separable data</b><p>If a boundary separates the classes with no mistakes, the loss can always be lowered a little more by making the weights larger, so gradient descent never settles and the probabilities become extreme. A small penalty on the size of the weights fixes this. That is regularization, covered in Section 9.5.</p></div>
+  <div class="speaker">Put the 4.2 gradient next to this one. The only change is p in place of y-hat. This same pattern returns for softmax and for the output layer of neural networks.</div>
+</section>
+
+<section class="unit" data-id="c04-s03-train" data-title="Simulation: training in 2-D">
+  <h3 class="sub">Simulation: training with two features</h3>
+  <div class="bench" data-widget="logreg" data-title="Simulation · Logistic regression trained by gradient descent"></div>
+  <p class="notes-only">Press <b>Play</b>. The solid line is the decision boundary \(p = 0.5\) and the dashed lines are \(p = 0.25\) and \(p = 0.75\). As training goes on the boundary turns into place and the dashed lines move closer together, because the weights grow and the model becomes more confident. Drag a point deep into the other class and watch one confident mistake pull the boundary.</p>
+  <div class="speaker">Press Play, pause after a few hundred iterations, then drag a maroon point far into the blue side. Ask why the loss jumps so much more than the accuracy.</div>
+</section>
+
+<section class="unit" data-id="c04-s03-code" data-title="In Python">
+  <h3 class="sub">In Python</h3>
+  <p class="notes-only">Logistic regression from scratch: the model is one line, the gradient is two lines, and the loop is the gradient descent of Section 4.2.</p>
+  <div class="cell" data-cell="c04-s03-gd"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+from course import two_classes, plot_decision_boundary
+
+X, y = two_classes(n=200, separation=2.0, spread=1.0, seed=0)   # X: (200, 2), y: 0 or 1
+
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+def log_loss(w, b):
+    p = sigmoid(X @ w + b)
+    return -np.mean(y * np.log(p) + (1 - y) * np.log(1 - p))
+
+w, b, eta = np.zeros(2), 0.0, 0.5
+for t in range(301):
+    p = sigmoid(X @ w + b)               # predicted P(y = 1) for every example
+    if t % 50 == 0:
+        acc = np.mean((p >= 0.5) == (y == 1))
+        print(f"step {t:3d}   loss = {log_loss(w, b):.4f}   accuracy = {acc:.3f}")
+    err = p - y                          # prediction minus truth, as in 4.2
+    w -= eta * X.T @ err / len(y)
+    b -= eta * np.mean(err)
+
+print("w =", np.round(w, 3), "  b =", round(b, 3))
+plot_decision_boundary(lambda Z: sigmoid(Z @ w + b), X, y, title="Logistic regression: P(y = 1)")
+plt.show()
+</script></div>
+  <p class="notes-only">The loss starts at \(\ln 2 = 0.693\) (all probabilities are 0.5) and levels off near 0.303 with 87% accuracy. The two classes overlap, so no straight line does much better. The same model in scikit-learn is below; the first run downloads about 75 MB. By default scikit-learn adds a penalty on the weights (Section 9.5), so we switch it off to compare with our loop.</p>
+  <div class="cell notes-only" data-cell="c04-s03-sklearn"><script type="text/x-python">
+import numpy as np
+from sklearn.linear_model import LogisticRegression
+from course import two_classes
+
+X, y = two_classes(n=200, separation=2.0, spread=1.0, seed=0)
+plain = LogisticRegression(penalty=None).fit(X, y)       # no penalty: the same loss as our loop
+default = LogisticRegression().fit(X, y)                 # the default adds an L2 penalty (C = 1)
+print("no penalty:  w =", np.round(plain.coef_[0], 3), "  b =", np.round(plain.intercept_[0], 3))
+print("default:     w =", np.round(default.coef_[0], 3), "  b =", np.round(default.intercept_[0], 3))
+print("P(y = 1) for the first three points:", np.round(plain.predict_proba(X[:3])[:, 1], 3), " labels:", y[:3])
+print("training accuracy:", plain.score(X, y))
+</script></div>
+  <div class="speaker">Run the first cell. Then set eta to 5 (it still converges, and faster) and to 50 (the loss bounces and never settles). The learning-rate limit of 4.2 applies here too.</div>
+</section>
+
+<section class="unit" data-id="c04-s03-ex" data-title="Exercise: sigmoid and log loss">
+  <h3 class="sub">Exercise: sigmoid and log loss</h3>
+  <div class="exercise" data-ex="c04-s03-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Write the two building blocks of logistic regression. <code>sigmoid(z)</code> works on a number or an array. <code>log_loss(y, p)</code> returns the <b>mean</b> binary cross-entropy, using the natural logarithm. You may assume every <code>p</code> is strictly between 0 and 1.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def sigmoid(z):
+    """1 / (1 + e^(-z)), element by element."""
+    z = np.asarray(z, dtype=float)
+    # TODO: replace the next line
+    return np.zeros_like(z)
+
+def log_loss(y, p):
+    """Mean of -[y ln p + (1 - y) ln(1 - p)]. y: labels 0/1, p: predicted P(y = 1)."""
+    y, p = np.asarray(y, dtype=float), np.asarray(p, dtype=float)
+    # TODO: replace the next line
+    return 0.0
+
+print("sigmoid:", sigmoid([-2.0, 0.0, 2.0]))
+print("log loss:", log_loss([1, 0], [0.9, 0.1]))
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _sig(z): return 1 / (1 + _np.exp(-_np.asarray(z, dtype=float)))
+def _ll(y, p):
+    y, p = _np.asarray(y, dtype=float), _np.asarray(p, dtype=float)
+    return float(-_np.mean(y * _np.log(p) + (1 - y) * _np.log(1 - p)))
+check("sigmoid(0) is 0.5", abs(float(sigmoid(0.0)) - 0.5) < 1e-12, "1 / (1 + e^0) = 1/2")
+_z = _np.array([-3.0, -0.5, 0.0, 1.0, 4.0])
+check("sigmoid works on arrays", _np.shape(sigmoid(_z)) == (5,) and _np.allclose(sigmoid(_z), _sig(_z)), "use np.exp(-z); check the minus sign in the exponent")
+check("sigmoid(-z) = 1 - sigmoid(z)", _np.allclose(_np.asarray(sigmoid(-_z)) + _np.asarray(sigmoid(_z)), 1.0), "the curve must be symmetric about (0, 0.5)")
+check("confident and right is cheap", abs(float(log_loss([1, 0], [0.9, 0.1])) - 0.1053605) < 1e-6, "y = 1 uses -ln p and y = 0 uses -ln(1 - p)")
+check("confident and wrong is expensive", abs(float(log_loss([1, 0], [0.1, 0.9])) - 2.3025851) < 1e-6, "check which term is multiplied by y and which by (1 - y)")
+_y = _np.array([1, 1, 0, 0, 1]); _p = _np.array([0.8, 0.6, 0.3, 0.4, 0.55])
+check("the loss is a mean, not a sum", abs(float(log_loss(_y, _p)) - _ll(_y, _p)) < 1e-9, "divide by the number of examples: use np.mean")
+</script>
+    <script type="text/x-python" class="solution">
+def sigmoid(z):
+    z = np.asarray(z, dtype=float)
+    return 1 / (1 + np.exp(-z))
+
+def log_loss(y, p):
+    y, p = np.asarray(y, dtype=float), np.asarray(p, dtype=float)
+    return float(-np.mean(y * np.log(p) + (1 - y) * np.log(1 - p)))
+</script>
+  </div>
+  <div class="speaker">Five minutes. The usual mistakes are a missing minus sign in the exponent and summing instead of averaging.</div>
+</section>
+
+<section class="unit" data-id="c04-s03-softmax" data-title="More than two classes">
+  <h3 class="sub">More than two classes: softmax and cross-entropy</h3>
+  <p class="f">With \(\class{sym-K}{K}\) classes, compute one score per class, \(z_k = \mathbf{w}_k^\top \mathbf{x} + b_k\), and normalize with the <dfn>softmax</dfn>:</p>
+  <div class="eq f">$$ p_k \;=\; \frac{e^{z_k}}{\sum_{j=1}^{K} e^{z_j}}, \qquad k = 1, \dots, K . $$</div>
+  <p class="f">Example: scores \((2, 1, 0)\) become probabilities \((0.665,\ 0.245,\ 0.090)\). They are positive and sum to 1.</p>
+  <p class="f">The loss is the <dfn>categorical cross-entropy</dfn>, where \(c\) is the true class:</p>
+  <div class="eq f">$$ \ell = -\ln p_{c} . $$</div>
+  <p class="notes-only">Each class has its own weight vector and bias. The exponential makes every score positive, and dividing by the sum makes them add up to one. The predicted class is the one with the largest score. In the example, if the true class is the first one the loss is \(-\ln 0.665 = 0.408\); if it is the second, \(-\ln 0.245 = 1.408\); if it is the third, \(-\ln 0.090 = 2.408\).</p>
+  <p class="notes-only">Labels are often written as a <dfn>one-hot vector</dfn> \(\mathbf{y}\): all zeros except a 1 at the true class. Then \(\ell = -\sum_k y_k \ln p_k\), which keeps only the term of the true class. The gradient has the familiar shape once more: for the weights of class \(k\) it is \((p_k - y_k)\,\mathbf{x}\), averaged over the examples. Training is gradient descent, and the loss is still convex.</p>
+  <p class="notes-only"><b>Two classes is a special case.</b> With \(K = 2\), \(p_1 = \frac{e^{z_1}}{e^{z_0} + e^{z_1}} = \sigma(z_1 - z_0)\). Only the difference of the two scores matters, and the model is exactly the logistic regression of this section. The boundary between any two classes is where their scores are equal, which is again a straight line, so softmax regression cuts the plane into regions with straight edges.</p>
+  <p class="notes-only"><b>Temperature.</b> Dividing all scores by a <dfn>temperature</dfn> \(\class{sym-T}{T}\) before the softmax changes how peaked the result is. For the scores \((2, 1, 0)\): \(T = 0.5\) gives \((0.867, 0.117, 0.016)\), and \(T = 2\) gives \((0.506, 0.307, 0.186)\). Language models use the same knob when they sample the next word: a higher temperature gives more varied text.</p>
+  <p class="notes-only"><b>In Python.</b> The multiclass version needs only a few changes to the binary code above: a weight column per class, softmax in place of the sigmoid, and one-hot labels.</p>
+  <div class="cell notes-only" data-cell="c04-s03-smreg"><script type="text/x-python">
+import numpy as np
+from course import blobs
+
+X, labels = blobs(n=150, centers=3, spread=1.0, seed=0)   # three classes: 0, 1, 2
+Y = np.eye(3)[labels]                                      # one-hot labels, shape (150, 3)
+
+def softmax(Z):
+    Z = Z - Z.max(axis=1, keepdims=True)                   # shift each row: same result, no overflow
+    E = np.exp(Z)
+    return E / E.sum(axis=1, keepdims=True)
+
+W, b, eta = np.zeros((2, 3)), np.zeros(3), 0.5             # one weight column and one bias per class
+for t in range(201):
+    P = softmax(X @ W + b)                                 # shape (150, 3); each row sums to 1
+    if t % 50 == 0:
+        loss = -np.mean(np.log(P[np.arange(len(labels)), labels]))
+        acc = np.mean(P.argmax(axis=1) == labels)
+        print(f"step {t:3d}   loss = {loss:.4f}   accuracy = {acc:.3f}")
+    W -= eta * X.T @ (P - Y) / len(X)                      # (prediction - truth) times input, again
+    b -= eta * np.mean(P - Y, axis=0)
+
+print("softmax of the scores (2, 1, 0):", np.round(softmax(np.array([[2.0, 1.0, 0.0]]))[0], 3))
+</script></div>
+  <p class="notes-only">The loss starts at \(\ln 3 = 1.099\), the value for three equal probabilities. The line that subtracts the row maximum uses the fact you saw in the simulation: shifting all scores by the same amount does not change the softmax, but it keeps the exponentials from overflowing.</p>
+  <aside class="aside"><b>Why "soft" max?</b> A hard maximum would put probability 1 on the largest score. Softmax is its smooth version, so it has useful gradients.</aside>
+  <div class="speaker">Compute the example on the board: e squared is 7.39, e is 2.72, 1; the sum is 11.11. This softmax layer is the output of every classifier network from Chapter 6 on.</div>
+</section>
+
+<section class="unit" data-id="c04-s03-softsim" data-title="Simulation: softmax">
+  <h3 class="sub">Simulation: softmax</h3>
+  <div data-widget="predict" data-answer="2" data-why="Softmax depends only on differences between logits. The common factor e cancels in the ratio.">
+    <p class="pq">You add 1 to all three logits. What happens to the probabilities?</p>
+    <ul><li>They all go up</li><li>The largest goes up, the others go down</li><li>Nothing changes</li></ul>
+  </div>
+  <div class="bench reveal-target" data-widget="c4softmax" data-title="Simulation · Softmax and temperature"></div>
+  <p class="notes-only">Check your prediction with the <b>All logits +1</b> button. Then change one logit and watch all three probabilities move, because they must still sum to 1. Lower the temperature toward 0.2 and the largest class takes almost everything; raise it to 5 and the three bars become nearly equal. Choose the true class to see the cross-entropy loss.</p>
+  <div class="speaker">After the prediction, move the true class to C and show how the loss falls as you raise the logit of C.</div>
+</section>
+
+
+<section class="unit" data-id="c04-s03-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c04-s03-q1" data-answer="2">
+    <p class="pq">A logistic regression model outputs \(p = 0.2\) for an example whose true label is 1. What is its log loss on that example (natural logarithm)?</p>
+    <ul><li>0.223</li><li>0.800</li><li>1.609</li><li>0.200</li></ul>
+  </div>
+  <div class="speaker">C. The label is 1, so the loss is minus ln 0.2 = 1.609. A is minus ln 0.8, the loss if the label had been 0.</div>
+</section>
+
+<section class="unit" data-id="c04-s03-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Logistic regression: \(p = \sigma(\mathbf{w}^\top \mathbf{x} + b)\), a probability with a linear decision boundary.</li>
+    <li class="f">Train with log loss. It punishes confident mistakes and is convex.</li>
+    <li class="f">The gradient is (prediction − truth) × input. There is no formula for the minimum, so use gradient descent.</li>
+    <li class="f">Several classes: one score per class, softmax, and the loss \(-\ln p_c\).</li>
+    <li class="f"><b>Next section:</b> how to judge a classifier once it is trained.</li>
+  </ul>
+  <div class="speaker">Tie forward: sigmoid and softmax outputs with cross-entropy loss are exactly what the neural networks of Chapter 6 use.</div>
+</section>

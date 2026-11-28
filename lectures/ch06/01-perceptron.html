@@ -1,0 +1,323 @@
+<!-- Section 6.1 · The perceptron (Chapter 6, Neural network fundamentals) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "x": "x: the input vector, one number per feature (x₁, …, x_d).",
+    "w": "w: the weight vector. One weight per input; it is perpendicular to the decision boundary.",
+    "b": "b: the bias. A constant added to the weighted sum; it shifts the boundary away from the origin.",
+    "z": "z = w·x + b: the score (weighted sum plus bias), also called the pre-activation.",
+    "yhat": "ŷ: the prediction of the neuron, +1 or −1.",
+    "y": "y: the true label of an example, +1 or −1.",
+    "gamma": "γ (gamma): the margin of a separating direction. With the bias folded into the weights and the weights scaled to length 1, it is the smallest value of y·(w·x + b) over the training points.",
+    "R": "R: the radius of the data. No training point (with a 1 appended for the bias) is longer than R."
+  },
+  "glossary": {
+    "artificial neuron": "A unit that computes a weighted sum of its inputs plus a bias and passes the result through an activation function.",
+    "perceptron": "An artificial neuron with a step activation, together with the mistake-driven rule that learns its weights.",
+    "weight": "A number that multiplies one input of a neuron. Learning means adjusting the weights.",
+    "bias": "A constant added to the weighted sum of a neuron. It moves the decision boundary away from the origin.",
+    "step function": "An activation that outputs one value when its input is at or above zero and another value below zero.",
+    "decision boundary": "The set of inputs where a classifier switches from one class to the other. For a perceptron it is the line (hyperplane) w·x + b = 0.",
+    "hyperplane": "A flat surface with one dimension fewer than the space around it: a line in 2-D, a plane in 3-D.",
+    "perceptron learning rule": "For each misclassified example (x, y), add y·x to the weights and y to the bias. Correctly classified examples change nothing.",
+    "linearly separable": "A two-class dataset is linearly separable when one hyperplane puts every example of one class on one side and every example of the other class on the other side.",
+    "margin": "How much room a separating boundary leaves: the smallest value of y·(w·x + b) over the training points, measured after scaling the weights to unit length.",
+    "XOR problem": "Four points labeled by exclusive-or: opposite corners of a square share a label. No single line separates the two classes."
+  },
+  "references": [
+    { "text": "F. Rosenblatt, The perceptron: a probabilistic model for information storage and organization in the brain, Psychological Review, 1958." },
+    { "text": "M. Minsky, S. Papert, Perceptrons: An Introduction to Computational Geometry, MIT Press, 1969." },
+    { "text": "A. B. J. Novikoff, On convergence proofs on perceptrons, Proceedings of the Symposium on the Mathematical Theory of Automata, 1962." },
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Chapter 6 (the perceptron)." },
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Sections 1.2 and 6.1." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapters 1 and 6." }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c06-s01-head" data-title="The perceptron">
+  <h2>The perceptron</h2>
+  <p>Every neural network is built from one small part: a unit that adds up its inputs and decides whether to fire. This section studies that unit on its own, shows how it learns from mistakes, and finds the simple problem it cannot solve.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>compute the output of an artificial neuron and draw its decision boundary,</li>
+      <li>apply the perceptron learning rule by hand and in NumPy,</li>
+      <li>say when the rule is guaranteed to converge, and prove that it cannot learn XOR.</li>
+    </ul>
+  </div>
+  <div class="speaker">Chapter opener. Chapters 4 and 5 were classical machine learning; from here on everything is built from the unit on the next slide. Logistic regression (4.3) is a close relative, so lean on that.</div>
+</section>
+
+<section class="unit" data-id="c06-s01-neuron" data-title="An artificial neuron">
+  <h3 class="sub">An artificial neuron</h3>
+  <p class="f">An <dfn>artificial neuron</dfn> does two things. It forms a weighted sum of its inputs plus a <dfn>bias</dfn>, and then it applies a rule that turns that number into an output.</p>
+  <div class="eq f">$$ \class{sym-z}{z} = \class{sym-w}{w}_1 \class{sym-x}{x}_1 + \dots + \class{sym-w}{w}_d \class{sym-x}{x}_d + \class{sym-b}{b} = \class{sym-w}{\mathbf{w}}\cdot\class{sym-x}{\mathbf{x}} + \class{sym-b}{b}, \qquad \class{sym-yhat}{\hat y} = \begin{cases} +1 & \text{if } z \ge 0 \\ -1 & \text{if } z < 0 \end{cases} $$</div>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 200" role="img" aria-label="A neuron: two inputs are multiplied by weights and summed with a bias to give z, and a step function turns z into the output">
+      <text class="lbl" x="34" y="62">x₁</text><text class="lbl" x="34" y="146">x₂</text>
+      <line class="axis" x1="62" y1="57" x2="246" y2="92"/><line class="axis" x1="62" y1="141" x2="246" y2="108"/>
+      <text x="140" y="60" style="fill:var(--maroon-ink)">w₁</text><text x="140" y="146" style="fill:var(--maroon-ink)">w₂</text>
+      <circle cx="278" cy="100" r="32" style="fill:none;stroke:var(--ink);stroke-width:2.4"/><text class="lbl" x="270" y="107" style="font-size:22px;font-style:normal">Σ</text>
+      <line class="axis" x1="278" y1="22" x2="278" y2="60"/><path d="M272,58 L278,68 L284,58 z" style="fill:var(--gray)"/><text x="290" y="34" style="fill:var(--maroon-ink)">bias b</text>
+      <line class="axis" x1="310" y1="100" x2="388" y2="100"/><path d="M386,94 L396,100 L386,106 z" style="fill:var(--gray)"/><text class="lbl" x="342" y="90">z</text>
+      <rect x="398" y="68" width="92" height="64" rx="6" style="fill:none;stroke:var(--ink);stroke-width:2.4"/>
+      <path class="step" d="M414,116 L444,116 L444,84 L474,84"/>
+      <text x="420" y="152">step</text>
+      <line class="axis" x1="490" y1="100" x2="560" y2="100"/><path d="M558,94 L568,100 L558,106 z" style="fill:var(--gray)"/><text class="lbl" x="578" y="106">ŷ</text>
+    </svg>
+    <figcaption><b>Figure.</b> A neuron with two inputs. The weights say how much each input counts; the bias sets how easily the neuron fires.</figcaption>
+  </figure>
+  <p class="notes-only">Each <dfn>weight</dfn> says how strongly, and in which direction, one input pushes the decision. A large positive weight means "this input is evidence for +1". A negative weight means it is evidence against. The bias is the score when every input is zero. With this particular output rule, a <dfn>step function</dfn>, the unit is called a <dfn>perceptron</dfn>.</p>
+  <p class="notes-only"><b>A worked example.</b> Take \(\mathbf{w} = (2, -1)\) and \(b = -1\). For the input \(\mathbf{x} = (3, 1)\) the score is \(z = 2\cdot 3 - 1\cdot 1 - 1 = 4\), so \(\hat y = +1\). For \(\mathbf{x} = (0, 2)\) the score is \(z = 0 - 2 - 1 = -3\), so \(\hat y = -1\).</p>
+  <aside class="aside"><b>Labels.</b> In this section the two classes are called +1 and −1, which keeps the learning rule short. Logistic regression (4.3) used 1 and 0 for the same two classes.</aside>
+  <aside class="aside"><b>The name.</b> The unit is loosely modeled on a nerve cell, which fires when enough of its inputs are active. The analogy stops there.</aside>
+  <div class="speaker">Do the worked example on the board with two different inputs. Ask what changes if the bias goes from −1 to −10: the neuron becomes much harder to fire.</div>
+</section>
+
+<section class="unit" data-id="c06-s01-geometry" data-title="A neuron draws a line">
+  <h3 class="sub">A neuron draws a line</h3>
+  <p class="f">The output switches where \(z = 0\). In two dimensions the equation \(\mathbf{w}\cdot\mathbf{x} + b = 0\) is a straight line: the <dfn>decision boundary</dfn>.</p>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 250" role="img" aria-label="A line splits the plane; the weight vector is perpendicular to the line and points to the side classified plus one">
+      <line class="axis" x1="60" y1="230" x2="610" y2="230"/><line class="axis" x1="80" y1="245" x2="80" y2="14"/>
+      <text class="lbl" x="596" y="222">x₁</text><text class="lbl" x="90" y="24">x₂</text>
+      <line class="curve" x1="40" y1="50" x2="400" y2="230"/>
+      <g class="f">
+        <line class="step" x1="240" y1="150" x2="283" y2="64"/><path d="M276,66 L288,54 L290,71 z" style="fill:var(--maroon-ink)"/>
+        <text class="lbl" x="296" y="60" style="fill:var(--maroon-ink)">w</text>
+      </g>
+      <g class="f">
+        <circle cx="320" cy="110" r="7" style="fill:var(--maroon-ink)"/><circle cx="400" cy="150" r="7" style="fill:var(--maroon-ink)"/><circle cx="400" cy="70" r="7" style="fill:var(--maroon-ink)"/><circle cx="500" cy="120" r="7" style="fill:var(--maroon-ink)"/>
+        <rect x="153" y="183" width="14" height="14" style="fill:var(--ink-blue)"/><rect x="113" y="127" width="14" height="14" style="fill:var(--ink-blue)"/><rect x="233" y="198" width="14" height="14" style="fill:var(--ink-blue)"/>
+        <text x="450" y="170" style="fill:var(--maroon-ink)">z &gt; 0: ŷ = +1</text><text x="140" y="168" style="fill:var(--ink-blue)">z &lt; 0: ŷ = −1</text>
+      </g>
+      <g class="f">
+        <line class="tan" x1="400" y1="70" x2="336" y2="198"/><text x="410" y="52" style="fill:var(--ink-blue)">distance = z / ‖w‖</text>
+      </g>
+      <text x="408" y="222">boundary: z = 0</text>
+    </svg>
+    <figcaption><b>Figure.</b> The boundary \(x_1 + 2x_2 - 4 = 0\). The weight vector \(\mathbf{w} = (1, 2)\) is perpendicular to it and points to the +1 side. The dashed segment is the distance from the point \((4, 2)\) to the boundary: \(4/\sqrt5 \approx 1.79\).</figcaption>
+  </figure>
+  <p class="f">\(\mathbf{w}\) is perpendicular to the boundary and points to the +1 side. The bias slides the line without turning it.</p>
+  <p class="notes-only">Why perpendicular? Take two points \(\mathbf{p}\) and \(\mathbf{q}\) on the boundary. Both have score zero, so \(\mathbf{w}\cdot(\mathbf{p} - \mathbf{q}) = 0\): the weight vector is at right angles to every direction along the line. Moving a point in the direction of \(\mathbf{w}\) raises its score, which is why \(\mathbf{w}\) points into the +1 region.</p>
+  <p class="notes-only">The score also measures distance. Dividing by the length of the weight vector gives the signed distance from a point to the boundary, \(z / \lVert\mathbf{w}\rVert\): positive on the +1 side and negative on the other. With three inputs the boundary is a plane, and with \(d\) inputs it is a <dfn>hyperplane</dfn>, but the picture and the algebra stay the same.</p>
+  <div class="speaker">Reveal the weight vector, then the points, then the distance. Ask: what happens to the boundary if you multiply w and b by 10? Nothing moves; only the scores get larger.</div>
+</section>
+
+<section class="unit" data-id="c06-s01-rule" data-title="Learning from mistakes">
+  <h3 class="sub">Learning from mistakes</h3>
+  <p class="f">Training data are pairs \((\mathbf{x}_i, \class{sym-y}{y}_i)\) with labels \(y_i = \pm 1\). A point is classified correctly exactly when \(y_i z_i > 0\): the score has the same sign as the label.</p>
+  <div class="box def f"><b>Definition · Perceptron learning rule</b>
+    <p>Start with \(\mathbf{w} = \mathbf{0}\), \(b = 0\). Visit the examples one at a time. Whenever \(y_i(\mathbf{w}\cdot\mathbf{x}_i + b) \le 0\), update</p>
+    <div class="eq">$$ \mathbf{w} \leftarrow \mathbf{w} + y_i\,\mathbf{x}_i, \qquad b \leftarrow b + y_i . $$</div>
+    <p>Repeat until a full pass makes no update.</p>
+  </div>
+  <p class="f">A missed +1 point pulls \(\mathbf{w}\) toward it. A missed −1 point pushes \(\mathbf{w}\) away.</p>
+  <p class="notes-only">The <dfn>perceptron learning rule</dfn> changes nothing when a point is already on the correct side. When a point is wrong, the update raises that point's own score in the right direction. After the update the quantity \(y_i z_i\) has grown by exactly \(\lVert\mathbf{x}_i\rVert^2 + 1\):</p>
+  <div class="eq notes-only">$$ y_i\bigl((\mathbf{w} + y_i\mathbf{x}_i)\cdot\mathbf{x}_i + b + y_i\bigr) = y_i(\mathbf{w}\cdot\mathbf{x}_i + b) + \lVert\mathbf{x}_i\rVert^2 + 1 . $$</div>
+  <p class="notes-only">One update may not be enough to fix the point, and it can break points that were correct before. The surprise, proved below, is that on suitable data this back-and-forth always ends. A point with a score of exactly zero sits on the boundary, and the rule treats it as a mistake whatever its label. That is why the very first example always triggers an update when the weights start at zero.</p>
+  <aside class="aside"><b>No learning rate?</b> Starting from zero, multiplying every update by a step size \(\eta\) only rescales \(\mathbf{w}\) and \(b\) together. The boundary and every prediction stay the same, so \(\eta = 1\) loses nothing.</aside>
+  <aside class="aside"><b>With 0/1 labels</b> the same rule reads \(\mathbf{w} \leftarrow \mathbf{w} + (y - \hat y)\,\mathbf{x}\). The factor \(y - \hat y\) is 0 for a correct point and ±1 for a wrong one.</aside>
+  <div class="speaker">Stress two things: the rule is mistake-driven (correct points are ignored), and each update is just vector addition. Compare with gradient descent in 4.2, where every point contributes on every step.</div>
+</section>
+
+<section class="unit" data-id="c06-s01-sim" data-title="Simulation: the learning rule">
+  <h3 class="sub">Watch the rule work</h3>
+  <p class="notes-only">Discs are labeled +1 and squares −1. A dashed ring marks a point that is currently misclassified. Press <b>Step</b> to apply one update and watch the weight vector turn; <b>Play</b> runs until the rule stops. Then try the AND and OR data, drag a point across the boundary, or click a point to flip its label.</p>
+  <div class="bench" data-widget="c6perceptron" data-preset="separable" data-title="Simulation · The perceptron learning rule"></div>
+  <div class="speaker">Step three times on the separable clusters: it converges after 3 updates. Then choose AND and press Play: 18 updates, because the points are close together compared with their distance from the origin. OR needs 9. Leave XOR for two slides later.</div>
+</section>
+
+<section class="unit" data-id="c06-s01-separable" data-title="When does it stop?">
+  <h3 class="sub">When does it stop?</h3>
+  <div class="box def f"><b>Definition · Linearly separable</b>
+    <p>A dataset is <dfn>linearly separable</dfn> if some \(\mathbf{w}, b\) give \(y_i(\mathbf{w}\cdot\mathbf{x}_i + b) > 0\) for every example \(i\).</p>
+  </div>
+  <div class="box thm f"><b>Theorem · Perceptron convergence</b>
+    <p>If the data are linearly separable, the learning rule stops after a finite number of updates, and the final boundary classifies every training point correctly. The number of updates is at most \((\class{sym-R}{R}/\class{sym-gamma}{\gamma})^2\).</p>
+  </div>
+  <p class="f">Wide <dfn>margin</dfn> \(\gamma\): few updates. Points crowded against the boundary: many.</p>
+  <p class="notes-only">To state the bound precisely, append a 1 to every input so the bias becomes one more weight: \(\tilde{\mathbf{x}}_i = (\mathbf{x}_i, 1)\), \(\tilde{\mathbf{w}} = (\mathbf{w}, b)\). Let \(R\) be the largest length \(\lVert\tilde{\mathbf{x}}_i\rVert\). Suppose some unit-length vector \(\tilde{\mathbf{u}}\) separates the data with room to spare: \(y_i\,\tilde{\mathbf{u}}\cdot\tilde{\mathbf{x}}_i \ge \gamma > 0\) for all \(i\). Then the rule makes at most \(R^2/\gamma^2\) updates, in whatever order the points are visited.</p>
+  <details class="proof notes-only"><summary>Show proof sketch</summary>
+    <p>Let \(\tilde{\mathbf{w}}_k\) be the weights after \(k\) updates, starting from zero. Each update adds \(y_i\tilde{\mathbf{x}}_i\), so the overlap with the separator grows steadily: \(\tilde{\mathbf{u}}\cdot\tilde{\mathbf{w}}_k \ge k\gamma\). The length grows slowly, because updates only happen when \(y_i\,\tilde{\mathbf{w}}\cdot\tilde{\mathbf{x}}_i \le 0\): \(\lVert\tilde{\mathbf{w}}_k\rVert^2 \le \lVert\tilde{\mathbf{w}}_{k-1}\rVert^2 + R^2\), so \(\lVert\tilde{\mathbf{w}}_k\rVert \le \sqrt{k}\,R\). A unit vector cannot overlap more than the full length, so \(k\gamma \le \sqrt{k}\,R\), which gives \(k \le R^2/\gamma^2\). ∎</p>
+  </details>
+  <p class="notes-only"><b>Check it on AND.</b> The four AND points with a 1 appended have \(R^2 = 3\). The direction \((1, 1, -1.5)\) separates them, and after scaling it to unit length its margin is \(\gamma = 0.5/\sqrt{4.25} \approx 0.243\). The bound is \(3/\gamma^2 = 51\) updates. The simulation needed 18, comfortably inside the bound.</p>
+  <div class="box pit notes-only"><b>What the theorem does not say</b><p>It does not say which separating line you get: that depends on the order of the points, and the result can pass very close to some of them. Support vector machines (4.8) choose the line with the widest margin. And if the data are not separable the theorem says nothing at all.</p></div>
+  <div class="speaker">The proof fits in three lines and is worth showing to a graduate class: one quantity grows like k, the other like the square root of k, so k cannot grow forever.</div>
+</section>
+
+<section class="unit" data-id="c06-s01-xorsim" data-title="Four points that break it">
+  <h3 class="sub">Four points that break it</h3>
+  <p class="slides-only">Opposite corners of a square share a label: the XOR pattern. Predict what the learning rule will do, then press <b>Play</b>.</p>
+  <div class="notes-only" data-widget="predict" data-answer="2" data-why="No line separates these four points, so some point is always misclassified and the rule keeps updating. Here the weights return to zero every four updates.">
+    <p class="pq">Label the corners of a square so that opposite corners share a label (the XOR pattern). What does the learning rule do?</p>
+    <ul><li>Converges, but slowly</li><li>Converges to a diagonal line</li><li>Never stops updating</li></ul>
+  </div>
+  <div class="bench" data-widget="c6perceptron" data-preset="xor" data-title="Simulation · The perceptron on XOR"></div>
+  <p class="notes-only">Press <b>Play</b> and watch the update counter. Every pass over the four points makes four updates and brings the weights back to where they started, so the simulation stops itself after 200 updates. Then drag one of the points until the two classes can be separated by a line, reset the weights, and play again.</p>
+  <div class="speaker">Take a vote, then press Play. The update counter climbs to the cap of 200 and the weights cycle through the same four values. Ask the class to drag one point until the rule can converge.</div>
+</section>
+
+<section class="unit" data-id="c06-s01-xor" data-title="Why XOR is impossible">
+  <h3 class="sub">Why XOR is impossible</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 240" role="img" aria-label="The four XOR points on a square; two dashed lines each leave one point on the wrong side">
+      <line class="axis" x1="196" y1="200" x2="440" y2="200"/><line class="axis" x1="230" y1="228" x2="230" y2="24"/>
+      <text class="lbl" x="446" y="206">x₁</text><text class="lbl" x="238" y="30">x₂</text>
+      <rect x="222" y="192" width="16" height="16" style="fill:var(--ink-blue)"/><rect x="362" y="52" width="16" height="16" style="fill:var(--ink-blue)"/>
+      <circle cx="230" cy="60" r="8.5" style="fill:var(--maroon-ink)"/><circle cx="370" cy="200" r="8.5" style="fill:var(--maroon-ink)"/>
+      <text x="176" y="222">(0,0)</text><text x="384" y="222">(1,0)</text><text x="176" y="56">(0,1)</text><text x="386" y="56">(1,1)</text>
+      <g class="f"><line class="tan" x1="198" y1="98" x2="328" y2="228"/><text x="92" y="118" style="fill:var(--ink-blue)">gets (1,1) wrong</text></g>
+      <g class="f"><line class="tan" x1="272" y1="32" x2="402" y2="162"/><text x="412" y="150" style="fill:var(--ink-blue)">gets (0,0) wrong</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> The <dfn>XOR problem</dfn>: discs are +1, squares are −1. Each dashed line alone leaves one point on the wrong side.</figcaption>
+  </figure>
+  <p class="f">A separating line would need \(b < 0\), \(w_1 + w_2 + b < 0\), \(w_1 + b > 0\) and \(w_2 + b > 0\) all at once.</p>
+  <p class="f">Add the first two: \(w_1 + w_2 + 2b < 0\). Add the last two: \(w_1 + w_2 + 2b > 0\). Both cannot hold.</p>
+  <p class="notes-only">The four inequalities come straight from the four points. The point \((0,0)\) has label −1, so its score \(b\) must be negative. The point \((1,1)\) also has label −1, so \(w_1 + w_2 + b < 0\). The points \((1,0)\) and \((0,1)\) have label +1, so \(w_1 + b > 0\) and \(w_2 + b > 0\). The contradiction does not depend on any learning rule: no choice of weights exists, so no algorithm can find one.</p>
+  <p class="notes-only">XOR is the smallest example of a general limit. A single neuron can only split the input space with one flat cut. Any pattern that needs two cuts, or a curved one, is out of reach. Look at the two dashed lines again: neither works alone, but together they isolate the two discs between them. Using two neurons and then combining their outputs is exactly the idea of the next section.</p>
+  <div class="speaker">Do the four inequalities live. Then point at the two dashed lines: each is a perfectly good neuron. What if a third neuron looked at the outputs of these two? That is 6.2.</div>
+</section>
+
+<section class="unit" data-id="c06-s01-history" data-title="A short history">
+  <h3 class="sub">A short history</h3>
+  <ul>
+    <li class="f"><b>1958.</b> Frank Rosenblatt introduces the perceptron, a machine that learns its weights from examples.</li>
+    <li class="f"><b>1969.</b> Marvin Minsky and Seymour Papert analyze what a single-layer perceptron can and cannot compute. XOR is the best-known counterexample.</li>
+    <li class="f"><b>1980s onward.</b> Networks with hidden layers, trained by backpropagation (7.1), get past the limit.</li>
+  </ul>
+  <p class="notes-only">Rosenblatt's perceptron was built in hardware as well as analyzed on paper, and the convergence theorem made it one of the first learning algorithms with a guarantee. Minsky and Papert's book showed rigorously that a single layer of such units is limited to linearly separable problems. People already knew that several layers could do more, but nobody had a practical way to train them, and interest in neural networks faded for more than a decade. The missing piece was a learning rule for hidden units, which needs a differentiable activation in place of the step. That is the subject of sections 6.3 and 7.1.</p>
+  <div class="speaker">Keep this to one minute. The point for students: the fix for XOR was known early; what was missing was a way to train hidden layers.</div>
+</section>
+
+<section class="unit" data-id="c06-s01-code" data-title="The perceptron in NumPy">
+  <h3 class="sub">The perceptron in NumPy</h3>
+  <p class="notes-only">The whole algorithm is a dozen lines. The cell trains on the three logic gates and then on two Gaussian clusters. Change <code>separation</code> to 2.0 to make the clusters overlap and watch the loop use all 100 passes without converging.</p>
+  <div class="cell" data-cell="c06-s01-train"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+from course import two_classes, plot_decision_boundary
+
+def perceptron_train(X, y, max_epochs=100):
+    """X: (n, d) inputs, y: (n,) labels +1 / -1. Returns w, b, number of updates."""
+    w, b, updates = np.zeros(X.shape[1]), 0.0, 0
+    for epoch in range(max_epochs):
+        mistakes = 0
+        for xi, yi in zip(X, y):
+            if yi * (w @ xi + b) <= 0:          # wrong side, or exactly on the boundary
+                w, b = w + yi * xi, b + yi      # the learning rule
+                updates += 1
+                mistakes += 1
+        if mistakes == 0:                       # a full pass with no update: done
+            break
+    return w, b, updates
+
+corners = np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=float)
+gates = {"AND": [-1, -1, -1, 1], "OR": [-1, 1, 1, 1], "XOR": [-1, 1, 1, -1]}
+for name, labels in gates.items():
+    w, b, updates = perceptron_train(corners, np.array(labels))
+    solved = np.all(np.array(labels) * (corners @ w + b) > 0)
+    print(f"{name:3s}  updates = {updates:3d}   w = {w}, b = {b:4.1f}   solved: {solved}")
+
+X, c = two_classes(n=60, separation=3.0, spread=0.8, seed=0)   # c holds 0 / 1
+y = 2 * c - 1                                                  # convert to -1 / +1
+w, b, updates = perceptron_train(X, y)
+print(f"clusters: {updates} updates, w = {np.round(w, 2)}, b = {b}")
+plot_decision_boundary(lambda P: (P @ w + b >= 0).astype(int), X, c,
+                       title=f"Perceptron boundary after {updates} updates")
+plt.show()
+</script></div>
+  <p class="notes-only">AND needs 18 updates and OR needs 9, the same counts as the simulation, because the code visits the points in the same order. XOR uses all 100 passes, makes 400 updates and ends where it started, at \(\mathbf{w} = \mathbf{0}\).</p>
+  <div class="speaker">Run it, then change separation to 2.0. The clusters overlap, the data are no longer separable, and the loop runs out of epochs.</div>
+</section>
+
+<section class="unit" data-id="c06-s01-ex" data-title="Exercise: train a perceptron">
+  <h3 class="sub">Exercise: train a perceptron</h3>
+  <div class="exercise" data-ex="c06-s01-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>perceptron_train(X, y, max_epochs)</code>. Start from zero weights and zero bias. Visit the examples in order; whenever \(y_i(\mathbf{w}\cdot\mathbf{x}_i + b) \le 0\), apply the learning rule and count one update. Stop early after a full pass with no update. Return <code>w, b, updates</code>.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def perceptron_train(X, y, max_epochs=100):
+    """X: (n, d) array, y: (n,) array of +1 / -1. Returns (w, b, updates)."""
+    w = np.zeros(X.shape[1])
+    b = 0.0
+    updates = 0
+    for epoch in range(max_epochs):
+        mistakes = 0
+        for xi, yi in zip(X, y):
+            # TODO: if this example is misclassified (or on the boundary),
+            #       update w and b, and add 1 to updates and to mistakes
+            pass
+        if mistakes == 0:
+            break
+    return w, b, updates
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(X, y, max_epochs=100):
+    w, b, u = _np.zeros(X.shape[1]), 0.0, 0
+    for _ in range(max_epochs):
+        m = 0
+        for xi, yi in zip(X, y):
+            if yi * (w @ xi + b) <= 0:
+                w, b, u, m = w + yi * xi, b + yi, u + 1, m + 1
+        if m == 0:
+            break
+    return w, b, u
+_C = _np.array([[0, 0], [0, 1], [1, 0], [1, 1]], dtype=float)
+_and, _or, _xor = _np.array([-1, -1, -1, 1]), _np.array([-1, 1, 1, 1]), _np.array([-1, 1, 1, -1])
+_w, _b, _u = perceptron_train(_C, _and)
+check("AND is classified correctly", _np.all(_and * (_C @ _np.asarray(_w, dtype=float) + _b) > 0), "after training every y*(w.x + b) must be positive; did you apply w = w + y*x and b = b + y?")
+check("AND takes 18 updates", _u == 18, "count one update per misclassified visit, and treat a score of exactly 0 as a mistake (use <= 0)")
+_w2, _b2, _u2 = perceptron_train(_C, _or)
+check("OR gives the reference weights", _np.allclose(_w2, [2, 2]) and abs(_b2 + 1) < 1e-9 and _u2 == 9, "the update is w + y*x (not w + x) and b + y")
+_w3, _b3, _u3 = perceptron_train(_C, _xor, max_epochs=10)
+check("XOR stops after max_epochs", _u3 == 40, "on XOR every visit is a mistake: 4 updates per pass, 10 passes")
+_rng = _np.random.default_rng(3)
+_X = _np.r_[_rng.normal([2, 2], 0.5, (20, 2)), _rng.normal([-2, -1], 0.5, (20, 2))]
+_y = _np.r_[_np.ones(20), -_np.ones(20)]
+_a, _r = perceptron_train(_X, _y), _ref(_X, _y)
+check("matches the reference on random clusters", _np.allclose(_a[0], _r[0]) and abs(_a[1] - _r[1]) < 1e-9 and _a[2] == _r[2], "visit the points in the given order and update immediately, inside the loop")
+</script>
+    <script type="text/x-python" class="solution">
+def perceptron_train(X, y, max_epochs=100):
+    w = np.zeros(X.shape[1])
+    b = 0.0
+    updates = 0
+    for epoch in range(max_epochs):
+        mistakes = 0
+        for xi, yi in zip(X, y):
+            if yi * (w @ xi + b) <= 0:
+                w = w + yi * xi
+                b = b + yi
+                updates += 1
+                mistakes += 1
+        if mistakes == 0:
+            break
+    return w, b, updates
+</script>
+  </div>
+  <div class="speaker">Five minutes. The most common slip is a strict inequality, which never makes the first update because every score starts at zero.</div>
+</section>
+
+<section class="unit" data-id="c06-s01-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c06-s01-q1" data-answer="2">
+    <p class="pq">A perceptron has \(\mathbf{w} = (2, -1)\) and \(b = -1\). Which input does it classify as +1?</p>
+    <ul><li>(0, 0)</li><li>(1, 2)</li><li>(2, 1)</li><li>(0, 1)</li></ul>
+  </div>
+  <div class="speaker">Scores: (0,0) gives −1, (1,2) gives −1, (2,1) gives 2, (0,1) gives −2. Only C is positive. Follow-up: which of these points is closest to the boundary?</div>
+</section>
+
+<section class="unit" data-id="c06-s01-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">A neuron computes \(z = \mathbf{w}\cdot\mathbf{x} + b\) and applies an activation. With a step activation it is a perceptron.</li>
+    <li class="f">Its decision boundary is the hyperplane \(z = 0\), perpendicular to \(\mathbf{w}\).</li>
+    <li class="f">The learning rule adds \(y\,\mathbf{x}\) to \(\mathbf{w}\) for each mistake. On linearly separable data it stops after at most \((R/\gamma)^2\) updates.</li>
+    <li class="f">One neuron cannot represent XOR, or any pattern that is not linearly separable.</li>
+    <li class="f"><b>Next section:</b> stack neurons into layers and XOR becomes easy.</li>
+  </ul>
+  <div class="speaker">Bridge: the limit is the single flat cut, not the learning rule. More neurons, arranged in layers, remove it.</div>
+</section>
