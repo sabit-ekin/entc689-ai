@@ -1,0 +1,328 @@
+<!-- Section 3.1 · What is machine learning? (Chapter 3, Machine learning fundamentals) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "x": "x: the input of one example, here the measurements of one message.",
+    "y": "y: the correct output (label) of one example, here spam or not spam.",
+    "f": "f: the model, a rule that turns an input x into a prediction.",
+    "theta": "θ (theta): the parameters, the adjustable numbers inside the model. Learning chooses them.",
+    "L": "L: the loss, one number that says how badly the model does on the data. Smaller is better.",
+    "ell": "ℓ: the loss on a single example, for instance 1 for a mistake and 0 for a correct answer.",
+    "n": "n: the number of examples in the data.",
+    "t": "t: the threshold of the rule 'spam if links > t'. It is the only parameter of that model."
+  },
+  "glossary": {
+    "machine learning": "Building a rule from examples instead of writing it by hand: the computer chooses the rule that performs best on data.",
+    "model": "A family of rules with adjustable numbers (parameters). Choosing the numbers picks one rule from the family.",
+    "parameter": "An adjustable number inside a model, such as a threshold, a slope or a weight. Training sets its value.",
+    "loss": "A number that measures how badly a model does on data. Training searches for the parameters that make it small.",
+    "training": "Searching for the model parameters that give the smallest loss on the available examples.",
+    "label": "The correct output for one example, such as 'spam' or a sale price. Labels are what a supervised learner imitates.",
+    "generalization": "How well a learned rule works on new examples that were not used to build it.",
+    "function approximation": "Finding a function that is close to an unknown input-output relationship, using samples of that relationship."
+  },
+  "references": [
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Chapter 1." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 1." },
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Chapter 5." },
+    { "text": "T. M. Mitchell, Machine Learning, McGraw-Hill, 1997. Chapter 1." },
+    { "text": "L. Breiman, Statistical modeling: the two cultures, Statistical Science 16(3), 199-231, 2001." }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c03-s01-head" data-title="What is machine learning?">
+  <h2>What is machine learning?</h2>
+  <p>A program is usually a set of rules that a person wrote. In machine learning the person supplies examples, and the computer finds the rule. This section shows the idea on one small problem solved both ways, names the three ingredients every learning problem has, and gives an honest answer to the question "is this just curve fitting?".</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>explain the difference between writing a rule and learning one from data,</li>
+      <li>name the data, the model and the loss in a learning problem,</li>
+      <li>say what machine learning shares with curve fitting, statistics and optimization, and what sets it apart,</li>
+      <li>spot four common misconceptions about what a learned model can do.</li>
+    </ul>
+  </div>
+  <div class="speaker">Open with a question: how would you write a program that recognizes spam? Collect two or three rules from the room, then ask what happens when spammers read those rules.</div>
+</section>
+
+<section class="unit" data-id="c03-s01-two-ways" data-title="One task, two ways">
+  <h3 class="sub">One task, two ways</h3>
+  <p class="f"><b>The task.</b> Flag spam email using one measurement: the number of links per 100 words.</p>
+  <p class="f"><b>By hand.</b> A programmer guesses a rule: "more than 6 links per 100 words is spam".</p>
+  <p class="f"><b>By learning.</b> Take 200 messages that people already marked as spam or not spam. Let the computer try every threshold and keep the one that makes the fewest mistakes on them. It picks 3.73.</p>
+  <p class="f"><b>The test.</b> On 2,000 new messages the hand rule is right 62% of the time, the learned rule 85%.</p>
+  <aside class="aside"><b>Where the numbers come from.</b> The Python cell later in this section produces them. Run it and change the guess.</aside>
+  <p class="notes-only">Nothing about the learned rule is clever. The computer did what a patient person would do: it looked at examples with known answers and chose the setting that fits them best. What changed is who does the choosing. The programmer no longer decides the threshold. The programmer decides what to measure, which kind of rule to consider, and how to score a rule, and then lets the data decide the rest.</p>
+  <p class="notes-only">A person could of course guess better than 6. The point is not that people guess badly. The point is that the learned rule comes with evidence, and that it can be produced again, without new thinking, whenever the mail changes.</p>
+  <div class="speaker">Stress that both rules have the same form. The only difference is where the number 3.73 came from.</div>
+</section>
+
+<section class="unit" data-id="c03-s01-flip" data-title="Programming vs. learning">
+  <h3 class="sub">Rules in, or rules out?</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 214" role="img" aria-label="Two diagrams. Traditional programming: rules and data go into the computer, answers come out. Machine learning: data and answers go into a learning algorithm, rules come out.">
+      <text x="20" y="16" style="fill:var(--ink)">Traditional programming</text>
+      <g style="fill:none;stroke:var(--gray);stroke-width:1.4">
+        <rect x="20" y="24" width="190" height="30" rx="5"/><rect x="20" y="62" width="190" height="30" rx="5"/>
+        <rect x="290" y="36" width="130" height="44" rx="5"/><rect x="480" y="36" width="140" height="44" rx="5"/>
+        <path d="M210,39 L240,39 L240,77 L210,77 M240,58 L280,58 M420,58 L470,58"/>
+      </g>
+      <path d="M290,58 L279,52 L279,64 z M480,58 L469,52 L469,64 z" style="fill:var(--gray)"/>
+      <text x="115" y="44" text-anchor="middle">Rules, written by a person</text><text x="115" y="82" text-anchor="middle">Data</text>
+      <text x="355" y="63" text-anchor="middle">Computer</text><text x="550" y="63" text-anchor="middle" style="fill:var(--ink)">Answers</text>
+      <g class="f">
+        <text x="20" y="130" style="fill:var(--ink)">Machine learning</text>
+        <g style="fill:none;stroke:var(--gray);stroke-width:1.4">
+          <rect x="20" y="138" width="190" height="30" rx="5"/><rect x="20" y="176" width="190" height="30" rx="5"/>
+          <rect x="290" y="150" width="130" height="44" rx="5"/>
+          <path d="M210,153 L240,153 L240,191 L210,191 M240,172 L280,172 M420,172 L470,172"/>
+        </g>
+        <rect x="480" y="150" width="140" height="44" rx="5" style="fill:none;stroke:var(--maroon-ink);stroke-width:2.4"/>
+        <path d="M290,172 L279,166 L279,178 z M480,172 L469,166 L469,178 z" style="fill:var(--gray)"/>
+        <text x="115" y="158" text-anchor="middle">Data</text><text x="115" y="196" text-anchor="middle">Answers (labels)</text>
+        <text x="355" y="169" text-anchor="middle">Learning</text><text x="355" y="185" text-anchor="middle">algorithm</text>
+        <text x="550" y="177" text-anchor="middle" style="fill:var(--maroon-ink)">Rules (a model)</text>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> In traditional programming a person writes the rules and the computer applies them. In machine learning the computer is given examples with their answers and produces the rules.</figcaption>
+  </figure>
+  <p class="f">Learning pays off when nobody can write the rule down, but examples are easy to collect.</p>
+  <p class="notes-only">Try to write rules that tell a cat from a dog in a photograph, in terms of pixel values. Nobody can, although every child can do the task. The same holds for recognizing speech, reading handwriting, or judging from a vibration signal whether a bearing is worn. For these problems examples are easy to get and rules are close to impossible to state.</p>
+  <p class="notes-only">Learning is also the better tool when the right rule keeps changing (spam, fraud, prices) or differs from user to user (recommendations). It is the wrong tool when the rule is known exactly and is simple. Nobody should learn sales tax from examples.</p>
+  <aside class="aside"><b>A <dfn>label</dfn></b> is the known answer for one example: "spam" for a message, a price for a house. Labels are usually the expensive part of the data, because a person or a slow process has to produce them.</aside>
+  <div class="speaker">Reveal the second row and ask what moved: "rules" went from input to output. Then ask for problems where they could not write the rules.</div>
+</section>
+
+<section class="unit" data-id="c03-s01-sim" data-title="Simulation: rules vs. learning">
+  <h3 class="sub">Simulation: a rule you write, a rule that is learned</h3>
+  <p>Before you press <b>Next week's mail</b>, decide: which of the two rules will keep its accuracy if nobody touches it?</p>
+  <div class="bench" data-widget="c3rules" data-title="Simulation · Rules vs. learning"></div>
+  <p class="notes-only">Each message has two measurements: links per 100 words and the share of words written in capitals. First drag the dashed line to make your own rule as accurate as you can. Then press <b>Learn from data</b>: a simple learner (logistic regression, section 4.3) fits a line that uses both measurements. Press <b>Next week's mail</b> a few times and watch both scores. You can repair your rule by dragging it again or by switching it to the other measurement. The learner repairs itself when you press the button again, as long as it gets new labeled messages.</p>
+  <p class="notes-only">The answer to the question above is: neither. Both rules lose accuracy when the mail changes. Left alone, a well-placed links rule falls from about 85% in week 1 to about 56% in week 4, and the learned line from about 93% to about 89%. The difference between the two is the repair. Your rule needs you to look at the new mail and think again. The learned rule needs new labeled messages and one press of a button.</p>
+  <div class="speaker">Let a student drive. Week 1: drag to about 3.3 links (85%). Learn: about 93%. Go to week 4 without touching anything, then ask how to fix each rule.</div>
+</section>
+
+<section class="unit" data-id="c03-s01-def" data-title="What learning means">
+  <h3 class="sub">What "learning" means here</h3>
+  <div class="box def f"><b>Definition · Machine learning</b>
+    <p>A program learns when its performance at a task, measured by a number we choose, improves as it is given more experience. <dfn>Machine learning</dfn> is the study of such programs.</p>
+  </div>
+  <ul>
+    <li class="f"><b>Task:</b> decide whether a message is spam.</li>
+    <li class="f"><b>Experience:</b> messages whose answer is known.</li>
+    <li class="f"><b>Performance:</b> the fraction of new messages classified correctly.</li>
+  </ul>
+  <p class="notes-only">This way of stating it goes back to Tom Mitchell's textbook. It is deliberately modest. It says nothing about understanding or thinking. A spam filter that improves with more marked messages is learning in this sense, and so is a language model trained on a large part of the internet. The definition also tells you what to ask about any learning system: what is the task, what counts as experience, and how is performance measured? If one of the three is vague, the project is in trouble before any code is written.</p>
+  <div class="speaker">Have students name task, experience and performance for a self-driving car's lane keeping, and for a movie recommender.</div>
+</section>
+
+<section class="unit" data-id="c03-s01-ingredients" data-title="Three ingredients">
+  <h3 class="sub">Three ingredients: data, model, loss</h3>
+  <ul>
+    <li class="f"><b>Data:</b> \(\class{sym-n}{n}\) examples \((\class{sym-x}{x}_i, \class{sym-y}{y}_i)\), an input and its correct output.</li>
+    <li class="f"><b><dfn>Model</dfn>:</b> a family of rules \(\class{sym-f}{f}_{\class{sym-theta}{\theta}}\) with adjustable numbers \(\theta\).</li>
+    <li class="f"><b><dfn>Loss</dfn>:</b> a number that says how wrong the model is on the data.</li>
+  </ul>
+  <div class="eq f">$$ \class{sym-L}{L}(\class{sym-theta}{\theta}) = \frac{1}{\class{sym-n}{n}} \sum_{i=1}^{n} \class{sym-ell}{\ell}\bigl(\class{sym-f}{f}_{\theta}(\class{sym-x}{x}_i),\, \class{sym-y}{y}_i\bigr), \qquad \text{training: find the } \theta \text{ that makes } L \text{ small.} $$</div>
+  <p class="notes-only">In the spam example the data are 200 pairs (links, spam or not). The model is the family of rules "spam if links \(> \class{sym-t}{t}\)", and its single <dfn>parameter</dfn> is the threshold \(t\). The per-example loss \(\ell\) is 1 for a mistake and 0 for a correct answer, so \(L(t)\) is the fraction of mistakes. <dfn>Training</dfn> tried every sensible \(t\) and kept the best one.</p>
+  <p class="notes-only">Every method in this course fits this pattern. What changes is the content of the three boxes, and the way the search is carried out:</p>
+  <ul class="notes-only">
+    <li><b>Data</b> is the subject of section 3.4: features, labels, and how to split data so that results can be trusted.</li>
+    <li><b>Models</b> start with a straight line (section 4.1), continue with trees, nearest neighbors and other classic models in Chapter 4, and become neural networks in Chapter 6.</li>
+    <li><b>Losses</b> start with squared error (section 4.1) and cross-entropy (section 4.3); section 6.4 collects them.</li>
+    <li><b>The search</b> cannot try every setting when a model has millions of parameters. Gradient descent (section 4.2) is the search method used for almost everything that follows.</li>
+  </ul>
+  <aside class="aside"><b>Hover the symbols.</b> Every symbol in an equation explains itself when you point at it.</aside>
+  <div class="speaker">Write the three words on the board and keep them there for the whole chapter. Every later model is a new entry in one of the three columns.</div>
+</section>
+
+<section class="unit" data-id="c03-s01-code" data-title="In Python">
+  <h3 class="sub">In Python: a guessed rule and a learned rule</h3>
+  <p class="notes-only">The cell builds the spam example from scratch. <code>learn_threshold</code> is the whole learning algorithm: it scores every candidate threshold on the labeled messages and returns the best. The last lines change the mail (messages become longer, so links per 100 words halve) and show that the old rule fails, while the same code with new labeled data gives a good rule again.</p>
+  <div class="cell" data-cell="c03-s01-threshold"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+rng = np.random.default_rng(0)
+
+def mail(n, scale=1.0):
+    """n messages: x = links per 100 words, y = 1 for spam, 0 for not spam."""
+    y = np.arange(n) % 2
+    links = np.where(y == 1, rng.normal(5.0, 1.6, n), rng.normal(2.0, 1.3, n))
+    return scale * np.abs(links), y
+
+def accuracy(x, y, t):
+    """Fraction of messages that the rule 'spam if links > t' gets right."""
+    return np.mean((x > t) == y)
+
+def learn_threshold(x, y):
+    """Try every midpoint between neighboring values; keep the most accurate."""
+    xs = np.sort(x)
+    candidates = (xs[:-1] + xs[1:]) / 2
+    scores = [accuracy(x, y, t) for t in candidates]
+    return candidates[int(np.argmax(scores))]
+
+x_old, y_old = mail(200)                    # 200 messages that people marked
+t_hand = 6.0                                # a guess: "more than 6 links is spam"
+t_learned = learn_threshold(x_old, y_old)   # the data's answer
+
+x_new, y_new = mail(2000)                   # 2000 new messages of the same kind
+print(f"hand rule      t = {t_hand:.2f}   accuracy on new mail {accuracy(x_new, y_new, t_hand):.3f}")
+print(f"learned rule   t = {t_learned:.2f}   accuracy on new mail {accuracy(x_new, y_new, t_learned):.3f}")
+
+x_late, y_late = mail(2000, scale=0.5)      # later: longer messages, half the link rate
+print(f"old learned rule on the changed mail          {accuracy(x_late, y_late, t_learned):.3f}")
+t_again = learn_threshold(*mail(200, scale=0.5))   # same code, 200 new labeled messages
+print(f"relearned rule t = {t_again:.2f}   accuracy               {accuracy(x_late, y_late, t_again):.3f}")
+
+plt.hist(x_new[y_new == 0], bins=30, alpha=0.6, label="not spam")
+plt.hist(x_new[y_new == 1], bins=30, alpha=0.6, label="spam")
+plt.axvline(t_hand, color="k", linestyle="--", label="hand rule")
+plt.axvline(t_learned, color="k", label="learned rule")
+plt.xlabel("links per 100 words"); plt.ylabel("messages"); plt.legend()
+plt.show()
+</script></div>
+  <p class="notes-only">The output reads: hand rule 0.624, learned rule 0.848 at \(t = 3.73\). After the mail changes, the old learned rule drops to 0.530, which is barely better than a coin flip. Learning again from 200 new labeled messages gives \(t = 1.77\) and 0.848. The histogram shows why 85% is about the ceiling: the two groups overlap, so no single threshold separates them. A better score needs a second measurement, which is what the simulation above adds.</p>
+  <div class="speaker">Change t_hand to a better guess such as 3.5 and rerun. Then ask: what would you have to do to keep the hand rule good after the mail changes?</div>
+</section>
+
+<section class="unit" data-id="c03-s01-curve" data-title="Is it just curve fitting?">
+  <h3 class="sub">Is machine learning just curve fitting?</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 440 204" role="img" aria-label="Two fits to the same 15 points. Left: a curve that passes through every point and swings wildly between them. Right: a smooth curve that follows the trend. New points, drawn hollow, lie close to the smooth curve only.">
+      <rect x="10" y="30" width="200" height="150" rx="4" style="fill:none;stroke:var(--line)"/>
+      <path class="curve" d="M21.2,30.0 L21.7,134.7 L22.1,180.0 M32.3,180.0 L32.7,175.4 L33.2,158.3 L33.6,142.9 L34.1,129.1 L34.6,116.8 L35.0,106.1 L35.5,96.9 L35.9,89.0 L36.4,82.4 L36.9,77.1 L37.3,72.9 L37.8,69.7 L38.2,67.4 L38.7,66.0 L39.2,65.3 L39.6,65.3 L40.1,65.8 L40.5,66.8 L41.0,68.2 L41.5,69.9 L41.9,71.9 L42.4,74.0 L42.8,76.3 L43.3,78.6 L43.8,81.0 L44.2,83.3 L44.7,85.5 L45.1,87.7 L45.6,89.7 L46.1,91.6 L46.5,93.3 L47.0,94.9 L47.4,96.2 L47.9,97.3 L48.4,98.2 L48.8,98.9 L49.3,99.4 L49.7,99.6 L50.2,99.7 L50.7,99.5 L51.1,99.2 L51.6,98.7 L52.0,98.0 L52.5,97.1 L53.0,96.1 L53.4,95.0 L53.9,93.8 L54.3,92.4 L54.8,91.0 L55.3,89.5 L55.7,87.9 L56.2,86.3 L56.6,84.6 L57.1,83.0 L57.6,81.3 L58.0,79.6 L58.5,78.0 L58.9,76.3 L59.4,74.7 L59.9,73.2 L60.3,71.6 L60.8,70.2 L61.2,68.8 L61.7,67.5 L62.2,66.2 L62.6,65.0 L63.1,63.9 L63.5,62.9 L64.0,62.0 L64.5,61.1 L64.9,60.4 L65.4,59.7 L65.8,59.1 L66.3,58.6 L66.8,58.1 L67.2,57.8 L67.7,57.5 L68.1,57.3 L68.6,57.1 L69.1,57.0 L69.5,57.0 L70.0,57.0 L70.4,57.1 L70.9,57.2 L71.4,57.4 L71.8,57.6 L72.3,57.9 L72.7,58.2 L73.2,58.5 L73.7,58.8 L74.1,59.2 L74.6,59.6 L75.0,60.0 L75.5,60.4 L76.0,60.8 L76.4,61.2 L76.9,61.6 L77.3,62.0 L77.8,62.5 L78.3,62.9 L78.7,63.3 L79.2,63.7 L79.6,64.1 L80.1,64.5 L80.6,64.9 L81.0,65.3 L81.5,65.7 L81.9,66.1 L82.4,66.4 L82.9,66.8 L83.3,67.2 L83.8,67.5 L84.2,67.8 L84.7,68.2 L85.2,68.5 L85.6,68.8 L86.1,69.2 L86.5,69.5 L87.0,69.8 L87.5,70.2 L87.9,70.5 L88.4,70.8 L88.8,71.2 L89.3,71.5 L89.8,71.9 L90.2,72.3 L90.7,72.6 L91.1,73.0 L91.6,73.4 L92.1,73.8 L92.5,74.2 L93.0,74.7 L93.4,75.1 L93.9,75.5 L94.4,76.0 L94.8,76.5 L95.3,76.9 L95.7,77.4 L96.2,77.9 L96.7,78.4 L97.1,78.9 L97.6,79.4 L98.0,79.9 L98.5,80.5 L99.0,81.0 L99.4,81.5 L99.9,82.0 L100.3,82.5 L100.8,83.0 L101.3,83.5 L101.7,84.0 L102.2,84.5 L102.6,85.0 L103.1,85.4 L103.6,85.9 L104.0,86.3 L104.5,86.7 L104.9,87.1 L105.4,87.4 L105.9,87.8 L106.3,88.1 L106.8,88.3 L107.2,88.6 L107.7,88.8 L108.2,89.0 L108.6,89.2 L109.1,89.3 L109.5,89.4 L110.0,89.5 L110.5,89.5 L110.9,89.5 L111.4,89.4 L111.8,89.4 L112.3,89.3 L112.8,89.1 L113.2,89.0 L113.7,88.8 L114.1,88.5 L114.6,88.3 L115.1,88.0 L115.5,87.7 L116.0,87.4 L116.4,87.0 L116.9,86.6 L117.4,86.2 L117.8,85.8 L118.3,85.4 L118.7,85.0 L119.2,84.5 L119.7,84.1 L120.1,83.6 L120.6,83.2 L121.0,82.7 L121.5,82.3 L122.0,81.9 L122.4,81.5 L122.9,81.1 L123.3,80.7 L123.8,80.3 L124.3,80.0 L124.7,79.6 L125.2,79.3 L125.6,79.1 L126.1,78.8 L126.6,78.7 L127.0,78.5 L127.5,78.4 L127.9,78.3 L128.4,78.3 L128.9,78.3 L129.3,78.3 L129.8,78.4 L130.2,78.6 L130.7,78.8 L131.2,79.1 L131.6,79.4 L132.1,79.7 L132.5,80.1 L133.0,80.6 L133.5,81.1 L133.9,81.6 L134.4,82.3 L134.8,82.9 L135.3,83.6 L135.8,84.4 L136.2,85.2 L136.7,86.0 L137.1,86.9 L137.6,87.8 L138.1,88.8 L138.5,89.8 L139.0,90.8 L139.4,91.9 L139.9,93.0 L140.4,94.1 L140.8,95.3 L141.3,96.5 L141.7,97.6 L142.2,98.9 L142.7,100.1 L143.1,101.4 L143.6,102.6 L144.0,103.9 L144.5,105.2 L145.0,106.5 L145.4,107.7 L145.9,109.0 L146.3,110.3 L146.8,111.6 L147.3,112.9 L147.7,114.2 L148.2,115.5 L148.6,116.8 L149.1,118.0 L149.6,119.3 L150.0,120.5 L150.5,121.8 L150.9,123.0 L151.4,124.2 L151.9,125.5 L152.3,126.7 L152.8,127.9 L153.2,129.0 L153.7,130.2 L154.2,131.4 L154.6,132.5 L155.1,133.7 L155.5,134.8 L156.0,136.0 L156.5,137.1 L156.9,138.2 L157.4,139.3 L157.8,140.4 L158.3,141.5 L158.8,142.6 L159.2,143.6 L159.7,144.7 L160.1,145.7 L160.6,146.8 L161.1,147.8 L161.5,148.8 L162.0,149.7 L162.4,150.7 L162.9,151.6 L163.4,152.4 L163.8,153.3 L164.3,154.1 L164.7,154.8 L165.2,155.5 L165.7,156.2 L166.1,156.8 L166.6,157.3 L167.0,157.7 L167.5,158.1 L168.0,158.3 L168.4,158.5 L168.9,158.6 L169.3,158.5 L169.8,158.4 L170.3,158.1 L170.7,157.7 L171.2,157.2 L171.6,156.5 L172.1,155.7 L172.6,154.8 L173.0,153.8 L173.5,152.6 L173.9,151.2 L174.4,149.8 L174.9,148.2 L175.3,146.5 L175.8,144.6 L176.2,142.7 L176.7,140.7 L177.2,138.6 L177.6,136.5 L178.1,134.4 L178.5,132.2 L179.0,130.1 L179.5,128.1 L179.9,126.1 L180.4,124.3 L180.8,122.7 L181.3,121.2 L181.8,120.1 L182.2,119.2 L182.7,118.7 L183.1,118.7 L183.6,119.1 L184.1,120.0 L184.5,121.5 L185.0,123.6 L185.4,126.4 L185.9,130.0 L186.4,134.3 L186.8,139.4 L187.3,145.4 L187.7,152.2 L188.2,159.9 L188.7,168.5 L189.1,177.9 L189.6,180.0 M197.9,180.0 L198.3,147.8 L198.8,83.6 L199.2,30.0"/>
+      <g style="fill:var(--maroon-ink)"><circle cx="21.7" cy="134.7" r="3.6"/><circle cx="34.3" cy="123.6" r="3.6"/><circle cx="46.9" cy="94.7" r="3.6"/><circle cx="59.5" cy="74.3" r="3.6"/><circle cx="72.1" cy="57.8" r="3.6"/><circle cx="84.8" cy="68.2" r="3.6"/><circle cx="97.4" cy="79.2" r="3.6"/><circle cx="110.0" cy="89.5" r="3.6"/><circle cx="122.6" cy="81.3" r="3.6"/><circle cx="135.2" cy="83.5" r="3.6"/><circle cx="147.9" cy="114.6" r="3.6"/><circle cx="160.5" cy="146.5" r="3.6"/><circle cx="173.1" cy="153.6" r="3.6"/><circle cx="185.7" cy="128.4" r="3.6"/><circle cx="198.3" cy="147.8" r="3.6"/></g>
+      <g style="fill:none;stroke:var(--ink-blue);stroke-width:2"><circle cx="173.3" cy="157.9" r="4"/><circle cx="90.2" cy="69.9" r="4"/><circle cx="108.7" cy="79.2" r="4"/><circle cx="142.5" cy="115.9" r="4"/><circle cx="29.2" cy="127.1" r="4"/><circle cx="120.2" cy="93.3" r="4"/><circle cx="67.9" cy="87.6" r="4"/><circle cx="179.9" cy="162.7" r="4"/></g>
+      <rect x="230" y="30" width="200" height="150" rx="4" style="fill:none;stroke:var(--line)"/>
+      <path class="curve" d="M238.0,147.0 L241.8,138.7 L245.7,130.8 L249.5,123.2 L253.3,116.0 L257.2,109.2 L261.0,102.8 L264.8,96.9 L268.7,91.5 L272.5,86.5 L276.3,82.1 L280.2,78.2 L284.0,74.9 L287.8,72.1 L291.7,69.9 L295.5,68.2 L299.3,67.0 L303.2,66.4 L307.0,66.4 L310.8,66.8 L314.7,67.8 L318.5,69.2 L322.3,71.1 L326.2,73.4 L330.0,76.2 L333.8,79.3 L337.7,82.8 L341.5,86.6 L345.3,90.7 L349.2,95.0 L353.0,99.4 L356.8,104.0 L360.7,108.7 L364.5,113.4 L368.3,118.0 L372.2,122.6 L376.0,127.0 L379.8,131.1 L383.7,134.9 L387.5,138.4 L391.3,141.4 L395.2,143.8 L399.0,145.6 L402.8,146.7 L406.7,147.0 L410.5,146.4 L414.3,144.8 L418.2,142.2 L422.0,138.3"/>
+      <g style="fill:var(--maroon-ink)"><circle cx="241.7" cy="134.7" r="3.6"/><circle cx="254.3" cy="123.6" r="3.6"/><circle cx="266.9" cy="94.7" r="3.6"/><circle cx="279.5" cy="74.3" r="3.6"/><circle cx="292.1" cy="57.8" r="3.6"/><circle cx="304.8" cy="68.2" r="3.6"/><circle cx="317.4" cy="79.2" r="3.6"/><circle cx="330.0" cy="89.5" r="3.6"/><circle cx="342.6" cy="81.3" r="3.6"/><circle cx="355.2" cy="83.5" r="3.6"/><circle cx="367.9" cy="114.6" r="3.6"/><circle cx="380.5" cy="146.5" r="3.6"/><circle cx="393.1" cy="153.6" r="3.6"/><circle cx="405.7" cy="128.4" r="3.6"/><circle cx="418.3" cy="147.8" r="3.6"/></g>
+      <g style="fill:none;stroke:var(--ink-blue);stroke-width:2"><circle cx="393.3" cy="157.9" r="4"/><circle cx="310.2" cy="69.9" r="4"/><circle cx="328.7" cy="79.2" r="4"/><circle cx="362.5" cy="115.9" r="4"/><circle cx="249.2" cy="127.1" r="4"/><circle cx="340.2" cy="93.3" r="4"/><circle cx="287.9" cy="87.6" r="4"/><circle cx="399.9" cy="162.7" r="4"/></g>
+      <text x="110" y="20" text-anchor="middle" style="fill:var(--warn)">Passes through every point</text>
+      <text x="330" y="20" text-anchor="middle" style="fill:var(--good)">Follows the trend</text>
+      <text x="110" y="198" text-anchor="middle">error on the new points: 2.70</text>
+      <text x="330" y="198" text-anchor="middle">error on the new points: 0.044</text>
+    </svg>
+    <figcaption><b>Figure.</b> The same 15 points (filled) fitted twice. The left curve has zero error on them. The hollow points are 8 new measurements from the same process: the left curve misses them badly (mean squared error 2.70), the right curve does not (0.044).</figcaption>
+  </figure>
+  <p class="f"><b>Yes:</b> training chooses a function that fits data, so it is <dfn>function approximation</dfn>.</p>
+  <p class="f"><b>And no:</b> the function is judged on data it has <i>not</i> seen. Machine learning is curve fitting that must generalize.</p>
+  <p class="notes-only">The honest answer has two halves. Every model in this course, from a straight line to a large language model, is a function with adjustable parameters, and training adjusts them to reduce an error on data. In that sense the critics are right.</p>
+  <p class="notes-only">Three things separate the subject from the curve fitting you may know from a lab course. First, the goal. A lab fit summarizes the points you measured. A learned model is built to be used on inputs nobody has measured yet, and its quality is its error there. This property is called <dfn>generalization</dfn>, and the figure shows how far it can be from the error on the fitted points. Second, the scale. The input is not one number but thousands or millions (every pixel of an image, every word of a document), and the model may have more parameters than there are data points. Third, the discipline that follows from the first two: data are split so that some are held back for checking, flexible models are restrained on purpose, and a result counts only if it holds on data the model never touched. Sections 3.4 and 3.5 introduce that discipline, and Chapter 9 treats it in depth.</p>
+  <div class="speaker">Ask which curve has the smaller error on the filled points (left: zero). Then reveal the two lines. The whole chapter is about why the left curve is the wrong answer.</div>
+</section>
+
+<section class="unit" data-id="c03-s01-fields" data-title="Statistics, optimization and ML">
+  <h3 class="sub">How it relates to statistics and optimization</h3>
+  <div class="c3-tw f"><table class="c3-tbl">
+    <tr><th>Field</th><th>Its main question</th><th>How success is judged</th></tr>
+    <tr><td><b>Statistics</b></td><td>What can we conclude about the process behind the data?</td><td>Sound conclusions, with their uncertainty</td></tr>
+    <tr><td><b>Optimization</b></td><td>Which choice makes a given objective smallest?</td><td>The value of that objective</td></tr>
+    <tr><td class="y"><b>Machine learning</b></td><td class="y">Which rule will predict well on new cases?</td><td class="y">Error on data the rule has not seen</td></tr>
+  </table></div>
+  <p class="f">Machine learning = data + optimization + the demand to generalize.</p>
+  <p class="notes-only"><b>Statistics.</b> Machine learning borrows most of its mathematics from statistics: averages, variance, likelihood, and the idea that data are samples from a process. The emphasis differs. A statistician fitting a line often wants to know whether the slope is really different from zero, and how sure we can be. A machine learning engineer fitting the same line wants the predictions to be accurate next month. The first goal favors simple models whose parts can be interpreted. The second accepts any model that predicts well, including ones nobody can interpret. Many real projects need both views, and the border between the fields is not sharp.</p>
+  <p class="notes-only"><b>Optimization.</b> Training is an optimization problem: minimize the loss over the parameters. But the loss on the training data is only a stand-in for what we care about, which is the loss on future data. An optimizer that drives the training loss to zero has solved its own problem perfectly and may have produced the left curve of the previous figure. Optimization is the engine of machine learning, not its destination.</p>
+  <div class="speaker">One sentence each. The table row to remember is the last column: only machine learning is judged on data it has not seen.</div>
+</section>
+
+<section class="unit" data-id="c03-s01-myths" data-title="Common misconceptions">
+  <h3 class="sub">Four common misconceptions</h3>
+  <ul>
+    <li class="f"><b>"The model understands."</b> It reproduces patterns in its training data. Whether that deserves the word is a separate question.</li>
+    <li class="f"><b>"The model is objective."</b> It copies the data, including the biases in how the data were collected and labeled.</li>
+    <li class="f"><b>"High accuracy means it is right."</b> Predictions are estimates. Some will be wrong, and the score depends on which data it was measured on.</li>
+    <li class="f"><b>"A better algorithm fixes bad data."</b> No learner can find a pattern that the data do not contain.</li>
+  </ul>
+  <div class="box pit notes-only"><b>Common pitfall</b><p>Treating a trained model as finished. A learned rule describes the data it was trained on. When the world changes, as in the simulation above, the rule silently gets worse. Section 3.3 makes monitoring a stage of the pipeline for this reason.</p></div>
+  <p class="notes-only">None of this makes learned models less useful. A weather forecast is also approximate, probabilistic and dependent on its data, and still worth having. It does mean that the working attitude is the one you bring to any measuring instrument: know what it was calibrated on, check it against known cases, and do not trust it outside its range. Section 1.4 discusses bias and fairness in detail.</p>
+  <div class="speaker">Ask for a real example of each. For the second, a hiring model trained on past hiring decisions works well.</div>
+</section>
+
+<section class="unit" data-id="c03-s01-ex" data-title="Exercise: change the loss">
+  <h3 class="sub">Exercise: change the loss, change the rule</h3>
+  <div class="exercise" data-ex="c03-s01-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Sending a good message to the spam folder is worse than letting one spam through. Say a flagged good message (a false alarm) costs <code>c_fp = 5</code> and a missed spam costs <code>c_fn = 1</code>. Complete <code>cost</code> so it returns the average cost per message of the rule "spam if x &gt; t", and complete <code>learn_threshold</code> so it returns the candidate with the lowest cost. The data and the model stay the same. Only the loss changes.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+rng = np.random.default_rng(0)
+y = np.arange(200) % 2                                   # 1 = spam, 0 = not spam
+x = np.abs(np.where(y == 1, rng.normal(5.0, 1.6, 200), rng.normal(2.0, 1.3, 200)))
+
+def cost(x, y, t, c_fp=5.0, c_fn=1.0):
+    """Average cost per message of the rule 'spam if x > t'."""
+    flagged = x > t
+    # TODO: count flagged good messages and missed spam, weigh them, divide by len(x)
+    return 0.0
+
+def learn_threshold(x, y):
+    """Return the candidate threshold with the lowest cost."""
+    xs = np.sort(x)
+    candidates = (xs[:-1] + xs[1:]) / 2
+    # TODO: score every candidate with cost(...) and return the best one
+    return candidates[0]
+
+t = learn_threshold(x, y)
+print(f"learned threshold {t:.2f}, cost {cost(x, y, t):.3f}")
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _cost(x, y, t, c_fp=5.0, c_fn=1.0):
+    f = x > t
+    return (c_fp * _np.sum(f & (y == 0)) + c_fn * _np.sum(~f & (y == 1))) / len(x)
+def _best(x, y):
+    xs = _np.sort(x); c = (xs[:-1] + xs[1:]) / 2
+    return min(_cost(x, y, t) for t in c)
+_xs = _np.array([1.0, 2.0, 3.0, 4.0]); _ys = _np.array([0, 1, 0, 1])
+check("one false alarm and one missed spam cost (5 + 1) / 4", abs(cost(_xs, _ys, 2.5) - 1.5) < 1e-9, "at t = 2.5 the message at 3 is a flagged good message (cost 5) and the one at 2 is missed spam (cost 1)")
+check("flagging everything costs 5 per good message", abs(cost(_xs, _ys, 0.5) - 2.5) < 1e-9, "with t = 0.5 both good messages are flagged: 2 * 5 / 4")
+check("flagging nothing costs 1 per spam", abs(cost(_xs, _ys, 4.5) - 0.5) < 1e-9, "with t = 4.5 both spam messages are missed: 2 * 1 / 4")
+check("the cost arguments are used", abs(cost(_xs, _ys, 2.5, 1.0, 1.0) - 0.5) < 1e-9, "use c_fp and c_fn, not the numbers 5 and 1")
+_t = float(learn_threshold(x, y))
+check("the learned threshold has the lowest cost", abs(_cost(x, y, _t) - _best(x, y)) < 1e-9, "return the candidate where cost is smallest (np.argmin), not where accuracy is largest")
+_r = _np.random.default_rng(7); _y2 = _np.arange(120) % 2
+_x2 = _np.abs(_np.where(_y2 == 1, _r.normal(4.0, 1.0, 120), _r.normal(2.5, 1.0, 120)))
+check("it also works on other data", abs(_cost(_x2, _y2, float(learn_threshold(_x2, _y2))) - _best(_x2, _y2)) < 1e-9, "use the arguments x and y inside learn_threshold")
+</script>
+    <script type="text/x-python" class="solution">
+def cost(x, y, t, c_fp=5.0, c_fn=1.0):
+    flagged = x > t
+    false_alarms = np.sum(flagged & (y == 0))
+    missed = np.sum(~flagged & (y == 1))
+    return (c_fp * false_alarms + c_fn * missed) / len(x)
+
+def learn_threshold(x, y):
+    xs = np.sort(x)
+    candidates = (xs[:-1] + xs[1:]) / 2
+    costs = [cost(x, y, t) for t in candidates]
+    return candidates[int(np.argmin(costs))]
+</script>
+  </div>
+  <p class="notes-only">With the solution the learned threshold moves from 3.73 to 4.36. The learner has become more cautious about flagging, because we told it that false alarms are expensive. Nobody edited the rule. We changed what "good" means, and the data did the rest.</p>
+  <div class="speaker">Five minutes. Afterwards ask why the threshold moved up, and what would happen with c_fp = 1 and c_fn = 5.</div>
+</section>
+
+<section class="unit" data-id="c03-s01-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c03-s01-q1" data-answer="1">
+    <p class="pq">Which situation is the best case for machine learning instead of hand-written rules?</p>
+    <ul>
+      <li>The rule is known exactly and is simple, like sales tax</li>
+      <li>Nobody can state the rule, but many examples with known answers exist</li>
+      <li>There are no data, but experts have strong opinions</li>
+      <li>Every single output must be guaranteed correct</li>
+    </ul>
+  </div>
+  <div class="speaker">B. A: just code the rule. C: no data, nothing to learn from. D: learned models are approximate, so a guarantee needs other tools.</div>
+</section>
+
+<section class="unit" data-id="c03-s01-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Machine learning replaces hand-written rules by rules chosen from data.</li>
+    <li class="f">Every learning problem has data, a model with parameters, and a loss. Training searches for the parameters with the smallest loss.</li>
+    <li class="f">It is curve fitting with one strict extra demand: the fit must work on data it has not seen.</li>
+    <li class="f">A learned rule is approximate, inherits the flaws of its data, and goes stale when the world changes.</li>
+    <li class="f"><b>Next section:</b> the three kinds of learning, sorted by the feedback the learner gets.</li>
+  </ul>
+  <div class="speaker">Close by returning to the opening question: we did not write the spam rule, we wrote the procedure that finds it.</div>
+</section>

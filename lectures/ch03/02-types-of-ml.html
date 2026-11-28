@@ -1,0 +1,386 @@
+<!-- Section 3.2 · Supervised, unsupervised and reinforcement learning (Chapter 3, Machine learning fundamentals) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "x": "x: the input of one example (its features).",
+    "y": "y: the correct output (label) of one example.",
+    "f": "f: the mapping from inputs to outputs that the learner tries to find.",
+    "mu": "μ (mu): the average of the normal readings.",
+    "sigma": "σ (sigma): the standard deviation of the normal readings, their typical distance from the average.",
+    "z": "z: the z-score, how many standard deviations a reading lies from the average.",
+    "eps": "ε (epsilon): the exploration rate, the probability of trying a random action instead of the best-looking one.",
+    "Q": "Q(a): the current estimate of the average reward of action a.",
+    "N": "N(a): how many times action a has been tried so far.",
+    "r": "r: the reward received after an action. A number; larger is better.",
+    "a": "a: an action, one of the choices open to the agent.",
+    "s": "s: the state, what the agent observes about the environment before it acts."
+  },
+  "glossary": {
+    "supervised learning": "Learning a mapping from inputs to outputs using examples that come with the correct output (labels).",
+    "regression": "Supervised learning with a numeric output, such as a price or a temperature.",
+    "classification": "Supervised learning with an output from a fixed set of categories, such as spam or not spam.",
+    "decision boundary": "The surface that separates the inputs a classifier assigns to one class from those it assigns to another.",
+    "unsupervised learning": "Finding structure in data that have no labels: groups, a simpler description, or unusual points.",
+    "clustering": "Dividing data into groups so that points in the same group are similar to each other.",
+    "dimensionality reduction": "Describing each data point with fewer numbers while keeping most of the information.",
+    "anomaly detection": "Finding the few data points that do not fit the pattern of the rest.",
+    "self-supervised learning": "Supervised learning in which the labels are made from the data themselves, for example by hiding part of an input and predicting it.",
+    "reinforcement learning": "Learning what to do by acting, observing the result and receiving rewards, with the aim of collecting as much reward as possible over time.",
+    "agent": "The learner and decision maker in reinforcement learning.",
+    "environment": "Everything the agent interacts with. It responds to each action with a new state and a reward.",
+    "reward": "A number the environment returns after an action. The agent tries to maximize its total over time.",
+    "policy": "The agent's rule for choosing an action in each state.",
+    "exploration": "Trying actions whose value is uncertain, to learn more about them.",
+    "exploitation": "Choosing the action that currently looks best, to collect reward.",
+    "epsilon-greedy": "A simple strategy: with probability ε choose a random action, otherwise choose the action with the highest estimated value."
+  },
+  "references": [
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Chapter 1." },
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Chapter 5." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 1." },
+    { "text": "R. S. Sutton, A. G. Barto, Reinforcement Learning: An Introduction, 2nd ed., MIT Press, 2018. Chapters 1 and 2." },
+    { "text": "scikit-learn user guide: Clustering.", "url": "https://scikit-learn.org/stable/modules/clustering.html" },
+    { "text": "scikit-learn user guide: Novelty and outlier detection.", "url": "https://scikit-learn.org/stable/modules/outlier_detection.html" },
+    { "text": "J. Devlin, M.-W. Chang, K. Lee, K. Toutanova, BERT: Pre-training of deep bidirectional transformers for language understanding, 2018.", "url": "https://arxiv.org/abs/1810.04805" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c03-s02-head" data-title="Supervised, unsupervised and reinforcement learning">
+  <h2>Supervised, unsupervised and reinforcement learning</h2>
+  <p>Learning problems are sorted by the feedback the learner gets. It may be told the right answer for every example, it may get no answers at all, or it may only receive a score after it acts. These three situations call for different methods, and recognizing which one you are in is the first step of any project.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>tell supervised, unsupervised and reinforcement learning apart by the feedback available,</li>
+      <li>distinguish regression from classification, and name three unsupervised tasks,</li>
+      <li>describe the reinforcement-learning loop and the exploration-exploitation tradeoff,</li>
+      <li>choose the right kind of learning for a problem described in words.</li>
+    </ul>
+  </div>
+  <div class="speaker">Framing question for the whole section: what does the learner get told? Everything else follows from that.</div>
+</section>
+
+<section class="unit" data-id="c03-s02-supervised" data-title="Supervised learning">
+  <h3 class="sub">Supervised learning: examples with answers</h3>
+  <div class="box def f"><b>Definition · Supervised learning</b>
+    <p>Given examples \((\class{sym-x}{x}_i, \class{sym-y}{y}_i)\) of inputs with their correct outputs, find a mapping \(\class{sym-f}{f}\) with \(f(x) \approx y\) that also works for new inputs. This is <dfn>supervised learning</dfn>.</p>
+  </div>
+  <p class="f"><b>Example.</b> Five past house sales give size and price. A line fitted to them predicts about 333 thousand dollars for a house of 1,800 square feet that is not in the data.</p>
+  <p class="f">The "supervisor" is the column of known answers. Each wrong prediction on a training example tells the learner how to adjust.</p>
+  <div class="c3-tw notes-only"><table class="c3-tbl">
+    <tr><th>House</th><th class="n">Size \(x\) (sq ft)</th><th class="n y">Price \(y\) (thousand dollars)</th></tr>
+    <tr><td>1</td><td class="n">1,000</td><td class="n y">200</td></tr>
+    <tr><td>2</td><td class="n">1,400</td><td class="n y">265</td></tr>
+    <tr><td>3</td><td class="n">1,600</td><td class="n y">300</td></tr>
+    <tr><td>4</td><td class="n">2,000</td><td class="n y">370</td></tr>
+    <tr><td>5</td><td class="n">2,400</td><td class="n y">430</td></tr>
+  </table></div>
+  <p class="notes-only">The line that fits these five points best is \(\hat y = 0.166\,x + 34.2\) (section 4.1 shows how to find it). Each extra 100 square feet adds about 16.6 thousand dollars. For \(x = 1800\) the prediction is \(0.16592 \times 1800 + 34.25 = 332.9\). No house of that size is in the table. Producing a sensible output for an input that was never seen is the whole purpose.</p>
+  <p class="notes-only">Supervised learning is the most widely used kind of machine learning, because so many useful questions have this form: from an email, predict whether it is spam; from an image, the object in it; from sensor readings, the remaining life of a part. Its price is the labels. Somebody, or some slow and costly process, must provide the correct output for every training example.</p>
+  <div class="speaker">Ask what the label would cost in three cases: spam (free, users click a button), tumor images (a radiologist's time), time to failure (you must wait for machines to fail).</div>
+</section>
+
+<section class="unit" data-id="c03-s02-regclass" data-title="Regression and classification">
+  <h3 class="sub">Regression and classification</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 204" role="img" aria-label="Left: points with a rising line through them, labeled regression. Right: two groups of points separated by a dashed line, labeled classification.">
+      <text x="170" y="16" text-anchor="middle" style="fill:var(--ink)">Regression: how much?</text>
+      <line class="axis" x1="40" y1="184" x2="300" y2="184"/><line class="axis" x1="40" y1="184" x2="40" y2="28"/>
+      <g style="fill:var(--ink-2)"><circle cx="70" cy="160" r="4.5"/><circle cx="100" cy="150" r="4.5"/><circle cx="125" cy="128" r="4.5"/><circle cx="150" cy="132" r="4.5"/><circle cx="180" cy="105" r="4.5"/><circle cx="210" cy="98" r="4.5"/><circle cx="240" cy="72" r="4.5"/><circle cx="270" cy="66" r="4.5"/></g>
+      <line class="step" x1="55" y1="170" x2="285" y2="55"/>
+      <text x="292" y="200" text-anchor="end">input x</text><text x="46" y="40">output y (a number)</text>
+      <g class="f">
+        <text x="490" y="16" text-anchor="middle" style="fill:var(--ink)">Classification: which one?</text>
+        <line class="axis" x1="360" y1="184" x2="620" y2="184"/><line class="axis" x1="360" y1="184" x2="360" y2="28"/>
+        <g style="fill:var(--maroon-ink)"><circle cx="520" cy="60" r="5"/><circle cx="550" cy="80" r="5"/><circle cx="500" cy="90" r="5"/><circle cx="560" cy="50" r="5"/><circle cx="530" cy="110" r="5"/><circle cx="580" cy="90" r="5"/><circle cx="490" cy="60" r="5"/></g>
+        <g style="fill:none;stroke:var(--ink-blue);stroke-width:2.2"><rect x="395" y="145" width="9" height="9"/><rect x="425" y="125" width="9" height="9"/><rect x="405" y="106" width="9" height="9"/><rect x="445" y="155" width="9" height="9"/><rect x="465" y="135" width="9" height="9"/><rect x="386" y="164" width="9" height="9"/><rect x="436" y="101" width="9" height="9"/></g>
+        <line class="tan" x1="380" y1="60" x2="560" y2="175"/>
+        <text x="612" y="200" text-anchor="end">input x₁</text><text x="366" y="40">input x₂</text>
+        <text x="566" y="168" style="fill:var(--ink-blue)">boundary</text>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> Regression fits a curve through the outputs. Classification finds a boundary between groups of inputs.</figcaption>
+  </figure>
+  <p class="f"><dfn>Regression</dfn>: the output is a number (price, temperature, hours to failure).</p>
+  <p class="f"><dfn>Classification</dfn>: the output is one of a fixed set of categories (spam or not, one of ten digits).</p>
+  <p class="notes-only">The two share everything except the type of output, and therefore the way errors are measured. In regression an error has a size: predicting 330 when the truth is 300 is off by 30, and squared error is the usual loss (section 4.1). In classification a prediction is either the right category or a wrong one. A classifier divides the input space into regions, one per class, and the surface between two regions is the <dfn>decision boundary</dfn>. Most classifiers also output a probability for each class, which says how sure they are (section 4.3). Measuring the quality of a classifier takes more care than counting correct answers, and section 4.4 is devoted to it.</p>
+  <p class="notes-only">A quick test for your own problem: would it make sense to average two outputs? The average of two prices is a price, so price prediction is regression. The average of "cat" and "dog" is nothing, so it is classification. Be careful with categories that happen to be written as numbers, such as zip codes or part numbers.</p>
+  <div class="speaker">Quick round: house price, tumor benign or malignant, tomorrow's temperature, which word was spoken, star rating from 1 to 5 (a good argument: it can be treated either way).</div>
+</section>
+
+<section class="unit" data-id="c03-s02-unsup" data-title="Unsupervised learning: clustering">
+  <h3 class="sub">Unsupervised learning, and clustering</h3>
+  <div class="box def f"><b>Definition · Unsupervised learning</b>
+    <p>Given inputs \(\class{sym-x}{x}_i\) only, with no correct outputs, find structure in them: groups, a simpler description, or points that do not fit. This is <dfn>unsupervised learning</dfn>.</p>
+  </div>
+  <figure class="f">
+    <svg class="fig" viewBox="0 0 640 92" role="img" aria-label="Six customers on a number line of monthly spending. Three lie near 15 dollars and three near 66 dollars; the two group averages are marked.">
+      <line class="axis" x1="40" y1="56" x2="610" y2="56"/>
+      <g style="stroke:var(--gray);stroke-width:1.2"><line x1="40" y1="52" x2="40" y2="60"/><line x1="180" y1="52" x2="180" y2="60"/><line x1="320" y1="52" x2="320" y2="60"/><line x1="460" y1="52" x2="460" y2="60"/><line x1="600" y1="52" x2="600" y2="60"/></g>
+      <text x="40" y="78" text-anchor="middle">0</text><text x="180" y="78" text-anchor="middle">20</text><text x="320" y="78" text-anchor="middle">40</text><text x="460" y="78" text-anchor="middle">60</text><text x="600" y="78" text-anchor="middle">80 dollars per month</text>
+      <g style="fill:var(--maroon-ink)"><circle cx="124" cy="56" r="6"/><circle cx="145" cy="56" r="6"/><circle cx="166" cy="56" r="6"/></g>
+      <g style="fill:var(--ink-blue)"><circle cx="460" cy="56" r="6"/><circle cx="502" cy="56" r="6"/><circle cx="544" cy="56" r="6"/></g>
+      <path d="M145,40 L138,26 L152,26 z" style="fill:var(--maroon-ink)"/><path d="M502,40 L495,26 L509,26 z" style="fill:var(--ink-blue)"/>
+      <text x="145" y="18" text-anchor="middle" style="fill:var(--maroon-ink)">group average 15</text><text x="502" y="18" text-anchor="middle" style="fill:var(--ink-blue)">group average 66</text>
+    </svg>
+    <figcaption><b>Figure.</b> Six customers by monthly spending. Nobody labeled them, yet two groups are plain to see.</figcaption>
+  </figure>
+  <p class="f"><dfn>Clustering</dfn> puts similar points in the same group. Nobody says what the groups are.</p>
+  <p class="notes-only"><b>Worked example.</b> Six customers spend 12, 15, 18, 60, 66 and 72 dollars per month. To find two groups, start with two guesses for the group centers, say 12 and 72. Assign each customer to the nearer center: 12, 15 and 18 go to the first, 60, 66 and 72 to the second. Move each center to the average of its group: \((12+15+18)/3 = 15\) and \((60+66+72)/3 = 66\). Assign again: nothing changes, so the procedure stops. This is the k-means algorithm in one dimension. Section 5.1 develops it for many dimensions, and the rest of Chapter 5 covers other ways to cluster (hierarchical clustering, DBSCAN, Gaussian mixtures).</p>
+  <p class="notes-only">Unsupervised learning matters because most data have no labels. Logs, sensor streams, documents and images pile up at no cost, while labels need people. The price is that there is no answer key. A clustering cannot be "92% correct", because nobody defined the correct groups. Whether the two groups above are useful depends on what you do with them, for example sending them different offers.</p>
+  <div class="speaker">Ask: are the two groups "right"? There is no answer key. The test is whether the grouping is useful.</div>
+</section>
+
+<section class="unit" data-id="c03-s02-dimred" data-title="Dimensionality reduction">
+  <h3 class="sub">Dimensionality reduction</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 196" role="img" aria-label="Left: twelve points in a plane that lie close to a slanted line. Right: the same twelve points described by one number each, their position along that line.">
+      <line class="axis" x1="30" y1="180" x2="290" y2="180"/><line class="axis" x1="30" y1="180" x2="30" y2="24"/>
+      <text x="284" y="194" text-anchor="end">sensor 1</text><text x="36" y="34">sensor 2</text>
+      <line class="tan" x1="50" y1="165" x2="270" y2="45"/>
+      <path d="M64,164 L61,159 M73,144 L76,151 M96,145 L94,141 M114,125 L116,129 M138,127 L134,119 M148,108 L149,111 M174,105 L171,99 M182,83 L186,91 M210,81 L208,79 M223,64 L226,69 M250,61 L248,57 M259,46 L261,50" style="stroke:var(--gray);stroke-width:1.2;fill:none"/>
+      <g style="fill:var(--maroon-ink)"><circle cx="64" cy="164" r="4.5"/><circle cx="73" cy="144" r="4.5"/><circle cx="96" cy="145" r="4.5"/><circle cx="114" cy="125" r="4.5"/><circle cx="138" cy="127" r="4.5"/><circle cx="148" cy="108" r="4.5"/><circle cx="174" cy="105" r="4.5"/><circle cx="182" cy="83" r="4.5"/><circle cx="210" cy="81" r="4.5"/><circle cx="223" cy="64" r="4.5"/><circle cx="250" cy="61" r="4.5"/><circle cx="259" cy="46" r="4.5"/></g>
+      <text x="160" y="16" text-anchor="middle" style="fill:var(--ink)">two numbers per point</text>
+      <g class="f">
+        <path d="M300,105 L338,105" style="stroke:var(--gray);stroke-width:1.6;fill:none"/><path d="M350,105 L338,99 L338,111 z" style="fill:var(--gray)"/>
+        <line class="tan" x1="366" y1="105" x2="616" y2="105"/>
+        <g style="fill:var(--maroon-ink)"><circle cx="382" cy="105" r="4.5"/><circle cx="399" cy="105" r="4.5"/><circle cx="418" cy="105" r="4.5"/><circle cx="442" cy="105" r="4.5"/><circle cx="461" cy="105" r="4.5"/><circle cx="478" cy="105" r="4.5"/><circle cx="502" cy="105" r="4.5"/><circle cx="519" cy="105" r="4.5"/><circle cx="543" cy="105" r="4.5"/><circle cx="562" cy="105" r="4.5"/><circle cx="586" cy="105" r="4.5"/><circle cx="600" cy="105" r="4.5"/></g>
+        <text x="491" y="16" text-anchor="middle" style="fill:var(--ink)">one number per point</text>
+        <text x="491" y="134" text-anchor="middle" style="fill:var(--ink-blue)">position along the dashed line</text>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> Two sensors that rise and fall together carry little more than one number's worth of information. Keeping the position along the dashed line and dropping the small distance from it halves the description and loses almost nothing.</figcaption>
+  </figure>
+  <p class="f"><dfn>Dimensionality reduction</dfn> describes each point with fewer numbers while keeping most of the information.</p>
+  <p class="notes-only">Real data often have hundreds or thousands of measurements per example, and many of them move together. A plant with 300 sensors does not have 300 independent things going on. If three underlying quantities drive most of the readings, three well-chosen numbers summarize each moment, and an operator can plot the state of the plant on a screen. The benefits are pictures of data you could not otherwise look at, less noise, and faster learning for whatever model comes next.</p>
+  <p class="notes-only">The figure shows the simplest version: find the direction along which the data spread most, and describe each point by its position along it. That method is principal component analysis (section 5.6). Section 5.7 covers methods that follow curved structure, which are mainly used to draw high-dimensional data in two dimensions.</p>
+  <div class="speaker">Everyday version: height in centimeters and height in inches are two columns and one number. Real cases are noisier but the same idea.</div>
+</section>
+
+<section class="unit" data-id="c03-s02-anomaly" data-title="Anomaly detection">
+  <h3 class="sub">Anomaly detection</h3>
+  <p class="f"><dfn>Anomaly detection</dfn> learns what normal looks like, then flags what does not fit.</p>
+  <p class="f"><b>Example.</b> Eight normal readings of a temperature sensor have average \(\class{sym-mu}{\mu} = 20.0\) and standard deviation \(\class{sym-sigma}{\sigma} = 0.21\). Score each new reading by its distance from normal:</p>
+  <div class="eq f">$$ \class{sym-z}{z} = \frac{x - \class{sym-mu}{\mu}}{\class{sym-sigma}{\sigma}} \qquad\quad x = 20.4:\ z = 1.9 \qquad\quad x = 21.2:\ z = 5.7 $$</div>
+  <p class="f">With the common rule "flag if \(|z| > 3\)", the reading 21.2 is an anomaly and 20.4 is not.</p>
+  <p class="notes-only">The eight readings are 20.1, 19.8, 20.3, 20.0, 19.9, 20.2, 20.1 and 19.6. Their average is 20.0 and their standard deviation is 0.212. A reading of 20.4 is \((20.4-20.0)/0.212 = 1.9\) standard deviations away, which happens often by chance. A reading of 21.2 is 5.7 standard deviations away, which almost never happens if the sensor behaves as before.</p>
+  <p class="notes-only">Why not train a classifier for "fault" against "normal"? Because faults, fraud and intrusions are rare, and each new one may look different from the last. There are thousands of normal examples and few or no labeled anomalies. So the model is built from the normal data alone, which makes the problem unsupervised. Fraud detection, network intrusion detection and equipment monitoring all work this way. Section 5.8 covers methods for many dimensions, where "far from normal" needs a better definition than a single z-score.</p>
+  <div class="speaker">Point out that nothing here needed an example of a fault. That is the reason it counts as unsupervised.</div>
+</section>
+
+<section class="unit" data-id="c03-s02-selfsup" data-title="Self-supervised learning">
+  <h3 class="sub">Self-supervised learning: labels for free</h3>
+  <p class="f">Take any sentence and hide a word:</p>
+  <p class="f" style="text-align:center"><i>"The pump failed because the bearing was</i> <span style="display:inline-block;width:5em;border-bottom:2px solid var(--maroon-ink)">&nbsp;</span> <i>."</i></p>
+  <p class="f">The hidden word is the label. The data supplied it, and no person had to.</p>
+  <p class="f"><dfn>Self-supervised learning</dfn> turns unlabeled data into a supervised problem. It is how large language models are trained.</p>
+  <p class="notes-only">Labels are the bottleneck of supervised learning, and unlabeled text, images and audio exist in enormous amounts. Self-supervised learning connects the two. The method is supervised in every technical respect (inputs, correct outputs, a loss), but the correct outputs are cut out of the data themselves: the next word of a sentence, a masked word, a hidden patch of an image. A billion sentences give many billions of training examples without any labeling effort.</p>
+  <p class="notes-only">To predict a hidden word well, a model has to pick up grammar, facts and some reasoning about what is plausible. That is why a model trained only to predict the next word turns out to be useful for translation, summarizing and answering questions. Chapters 11 and 12 build such models. For now, file the idea in the right place: by the data it needs, it is unsupervised; by the way it learns, it is supervised.</p>
+  <div class="speaker">Let the class fill in the blank. Their guesses (worn, damaged, dry) show how much knowledge the task needs.</div>
+</section>
+
+<section class="unit" data-id="c03-s02-rl" data-title="Reinforcement learning">
+  <h3 class="sub">Reinforcement learning: learning by acting</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 196" role="img" aria-label="A loop. The agent sends an action to the environment. The environment returns a new state and a reward to the agent.">
+      <g style="fill:none;stroke:var(--gray);stroke-width:1.6"><rect x="230" y="14" width="180" height="50" rx="6"/><rect x="230" y="132" width="180" height="50" rx="6"/></g>
+      <text x="320" y="44" text-anchor="middle" style="fill:var(--ink);font-size:15px">Agent</text>
+      <text x="320" y="162" text-anchor="middle" style="fill:var(--ink);font-size:15px">Environment</text>
+      <g class="f">
+        <path class="step" d="M410,39 L520,39 L520,157 L424,157"/><path d="M410,157 L424,150 L424,164 z" style="fill:var(--maroon-ink)"/>
+        <text x="530" y="102" style="fill:var(--maroon-ink)">action a</text>
+      </g>
+      <g class="f">
+        <path d="M230,157 L120,157 L120,39 L216,39" style="stroke:var(--ink-blue);stroke-width:2.8;fill:none"/><path d="M230,39 L216,32 L216,46 z" style="fill:var(--ink-blue)"/>
+        <text x="110" y="94" text-anchor="end" style="fill:var(--ink-blue)">new state s</text><text x="110" y="112" text-anchor="end" style="fill:var(--ink-blue)">reward r</text>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> The reinforcement-learning loop. The agent acts, the environment responds with a new state and a reward, and the cycle repeats.</figcaption>
+  </figure>
+  <p class="f">An <dfn>agent</dfn> acts on an <dfn>environment</dfn>. Its only feedback is a <dfn>reward</dfn>. It never sees the "correct" action.</p>
+  <p class="notes-only">In <dfn>reinforcement learning</dfn> the learner is not given a table of examples. It produces its own data by acting. At each step it observes the state \(\class{sym-s}{s}\) (what it can see of the situation), chooses an action \(\class{sym-a}{a}\), and receives a reward \(\class{sym-r}{r}\) and a new state. Its goal is a <dfn>policy</dfn>, a rule for choosing actions, that collects as much reward as possible over time.</p>
+  <div class="c3-tw notes-only"><table class="c3-tbl">
+    <tr><th>Problem</th><th>Agent</th><th>Environment</th><th>Action</th><th>Reward</th></tr>
+    <tr><td>Board game</td><td>the player program</td><td>board and opponent</td><td>a move</td><td>win or loss at the end</td></tr>
+    <tr><td>Walking robot</td><td>the controller</td><td>the robot's body and the floor</td><td>motor commands</td><td>distance covered without falling</td></tr>
+    <tr><td>Network scheduler</td><td>the scheduler</td><td>users and the radio channel</td><td>who transmits next</td><td>throughput and fairness</td></tr>
+  </table></div>
+  <p class="notes-only">Two things make this harder than supervised learning. First, the reward says how good the outcome was, not what the best action would have been. Second, rewards are often delayed: a game is won or lost after many moves, and the learner must work out which of them deserve the credit. On top of that, exploring can be expensive or dangerous on a real machine, which is why much reinforcement learning is done in simulation first. This course does not develop the methods further. The reference by Sutton and Barto is the standard place to continue.</p>
+  <div class="speaker">Trace one loop with a thermostat: state is the room temperature, action is heat on or off, reward combines comfort and energy cost.</div>
+</section>
+
+<section class="unit" data-id="c03-s02-explore" data-title="Exploration vs. exploitation">
+  <h3 class="sub">Exploration vs. exploitation</h3>
+  <p class="f">Four slot machines pay with unknown probabilities. You want as many coins as possible. Do you keep pulling the machine that has paid best so far (<dfn>exploitation</dfn>), or try the others to learn more (<dfn>exploration</dfn>)?</p>
+  <div class="box def f"><b>Definition · Epsilon-greedy</b>
+    <p>With probability \(\class{sym-eps}{\varepsilon}\) choose an action at random. Otherwise choose the action with the highest estimate \(\class{sym-Q}{Q}(a)\). After a reward \(\class{sym-r}{r}\), update the average of the chosen action:</p>
+    <div class="eq">$$ \class{sym-N}{N}(a) \leftarrow N(a) + 1, \qquad \class{sym-Q}{Q}(a) \leftarrow Q(a) + \frac{\class{sym-r}{r} - Q(a)}{\class{sym-N}{N}(a)} . $$</div>
+  </div>
+  <p class="f"><b>Worked step.</b> A machine paid 2 times in 4 pulls, so \(Q = 0.5\). The fifth pull pays 1: \(Q = 0.5 + (1 - 0.5)/5 = 0.6\).</p>
+  <p class="notes-only">The update is only a running average written so that old rewards need not be stored: after five pulls with three payouts the average is \(3/5 = 0.6\), and the formula gives the same number. The strategy is called <dfn>epsilon-greedy</dfn>. With \(\varepsilon = 0.1\) and four machines, the best-looking machine is chosen with probability \(1 - 0.1 + 0.1/4 = 0.925\), and each of the others with probability \(0.025\).</p>
+  <p class="notes-only">The tradeoff is real in both directions. An agent that never explores can lock onto a mediocre choice forever, because it never gathers the evidence that would change its mind. An agent that always explores learns the value of every action precisely and never uses that knowledge. Every reinforcement learner, and many everyday decisions (which restaurant tonight?), must balance the two. A problem with a single state and several actions, like the slot machines, is called a multi-armed bandit, and it isolates exactly this tradeoff.</p>
+  <div class="speaker">Restaurant version: always go to your favorite, or sometimes try a new one? Then show that the update formula is just the average.</div>
+</section>
+
+<section class="unit" data-id="c03-s02-bandit" data-title="Simulation: the bandit">
+  <h3 class="sub">Simulation: four slot machines</h3>
+  <p>Set ε to 0 and press <b>Play</b>. Will the player find the best machine?</p>
+  <div class="bench" data-widget="c3bandit" data-title="Simulation · Multi-armed bandit"></div>
+  <p class="notes-only">Try three settings, pressing <b>Reset</b> between them. With ε = 0 the player never explores: press Play, then tick "Show the true payout rates" to see whether it got lucky. With ε = 1 it only explores: the estimates become accurate, the pulls are spread evenly, and the average reward stays near the average of the four rates. With ε = 0.1 it does both. <b>New machines</b> shuffles the payout rates.</p>
+  <p class="notes-only">Why the greedy player gets stuck: every machine starts with an estimate of 0. The first machine that pays gets a positive estimate, and from then on it is the best-looking one. Since the player never explores, the other estimates stay at 0 and are never tested again. Whether the favorite is the best machine is pure luck.</p>
+  <div class="speaker">Run ε = 0 first with the true rates hidden and ask whether the player found the best machine. Reveal. Reset a few times: it does not always end on the same machine, and often not on the best one.</div>
+</section>
+
+<section class="unit" data-id="c03-s02-code" data-title="In Python">
+  <h3 class="sub">In Python: epsilon-greedy from scratch</h3>
+  <p class="notes-only">One run of a bandit depends a lot on luck, so the cell plays 100 independent players for each value of ε and averages them. The machines pay with probabilities 0.20, 0.35, 0.50 and 0.70.</p>
+  <div class="cell" data-cell="c03-s02-egreedy"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+p_true = np.array([0.20, 0.35, 0.50, 0.70])    # hidden payout rate of each machine
+
+def play(eps, pulls=500, seed=0):
+    """One epsilon-greedy player. Returns the reward of every pull and the pull counts."""
+    rng = np.random.default_rng(seed)
+    Q = np.zeros(4)                             # estimated payout rate of each machine
+    N = np.zeros(4)                             # number of pulls of each machine
+    rewards = np.zeros(pulls)
+    for t in range(pulls):
+        if rng.random() < eps:
+            a = rng.integers(4)                 # explore: any machine
+        else:
+            best = np.flatnonzero(Q == Q.max())
+            a = best[rng.integers(len(best))]   # exploit: best estimate, ties at random
+        r = float(rng.random() < p_true[a])     # the machine pays 1 coin or nothing
+        N[a] += 1
+        Q[a] += (r - Q[a]) / N[a]               # running average of this machine's rewards
+        rewards[t] = r
+    return rewards, N
+
+print("epsilon   average reward   share of pulls on the best machine")
+for eps in [0.0, 0.1, 1.0]:
+    runs = [play(eps, seed=s) for s in range(100)]          # 100 independent players
+    rewards = np.mean([r for r, N in runs], axis=0)         # average reward at each pull
+    share = np.mean([N[3] / N.sum() for r, N in runs])
+    print(f"  {eps:4.2f}        {rewards.mean():.3f}               {share:.2f}")
+    plt.plot(np.cumsum(rewards) / np.arange(1, 501), label=f"epsilon = {eps}")
+
+plt.axhline(p_true.max(), color="k", linestyle=":", label="best machine")
+plt.xlabel("pull"); plt.ylabel("average reward so far"); plt.legend()
+plt.title("100 players for each epsilon")
+plt.show()
+</script></div>
+  <p class="notes-only">The output: with ε = 0 the average reward is 0.540 and 46% of all pulls go to the best machine. With ε = 0.1 the numbers are 0.645 and 82%. With ε = 1 they are 0.439 and 25%, which is what blind guessing gives (the four rates average 0.4375). The greedy players are not all bad. About half of them happen to lock onto the best machine, and the other half stay on a worse one for good. A little exploration removes most of that luck. The best possible average is 0.70, so even ε = 0.1 leaves something on the table: one pull in ten is still spent at random after the best machine is known. Lowering ε over time is the usual remedy.</p>
+  <div class="speaker">Add 0.01 and 0.3 to the list and rerun. Ask why 0.3 does worse than 0.1 here, and when it might do better (few pulls, or machines that change).</div>
+</section>
+
+<section class="unit" data-id="c03-s02-ex" data-title="Exercise: epsilon-greedy">
+  <h3 class="sub">Exercise: choose and update</h3>
+  <div class="exercise" data-ex="c03-s02-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Write the two halves of an epsilon-greedy agent. <code>choose_action(Q, eps, rng)</code> returns, with probability <code>eps</code>, a random action (any of the <code>len(Q)</code> actions, the best one included), and otherwise the action with the largest <code>Q</code>. <code>update(Q, N, a, r)</code> adds one to <code>N[a]</code>, moves <code>Q[a]</code> to the new running average, and returns <code>Q, N</code>. Use <code>rng.random()</code> and <code>rng.integers(k)</code> for random numbers.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def choose_action(Q, eps, rng):
+    """Return the index of the chosen action (an integer from 0 to len(Q) - 1)."""
+    # TODO: explore with probability eps, otherwise exploit
+    return 0
+
+def update(Q, N, a, r):
+    """Record reward r for action a and return (Q, N)."""
+    # TODO: N[a] goes up by one, Q[a] becomes the average reward of action a
+    return Q, N
+
+rng = np.random.default_rng(0)
+Q, N = np.zeros(3), np.zeros(3)
+a = choose_action(Q, 0.1, rng)
+print("chose", a, "->", update(Q, N, a, 1.0))
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+_r = _np.random.default_rng(1)
+_Q = _np.array([0.1, 0.5, 0.3])
+_g = [int(choose_action(_Q, 0.0, _r)) for _ in range(200)]
+check("with eps = 0 the best action is always chosen", all(a == 1 for a in _g), "when not exploring, return int(np.argmax(Q))")
+_Q4 = _np.array([0.2, 0.9, 0.1, 0.4])
+_e = _np.array([int(choose_action(_Q4, 1.0, _r)) for _ in range(4000)])
+check("actions are valid indices", _e.min() >= 0 and _e.max() <= 3, "return an integer between 0 and len(Q) - 1")
+_f = _np.bincount(_e, minlength=4)[:4] / 4000
+check("with eps = 1 every action is equally likely", _np.all(_np.abs(_f - 0.25) < 0.04), "when exploring, pick uniformly among all len(Q) actions: rng.integers(len(Q))")
+_m = _np.mean([int(choose_action(_Q4, 0.2, _r)) == 1 for _ in range(6000)])
+check("with eps = 0.2 and 4 actions the best is chosen about 85% of the time", abs(_m - 0.85) < 0.03, "explore when rng.random() < eps; the random choice may also land on the best action, so the frequency is 1 - 0.2 + 0.2 / 4")
+_Qa, _Na = update(_np.zeros(2), _np.zeros(2), 1, 1.0)
+check("first reward: N = 1 and Q equals the reward", _Na[1] == 1 and abs(_Qa[1] - 1.0) < 1e-12, "N[a] += 1, then Q[a] += (r - Q[a]) / N[a]")
+_Qa, _Na = update(_Qa, _Na, 1, 0.0)
+_Qa, _Na = update(_Qa, _Na, 1, 1.0)
+check("after rewards 1, 0, 1 the estimate is 2/3", _Na[1] == 3 and abs(_Qa[1] - 2 / 3) < 1e-12, "Q[a] must be the average of all rewards of action a")
+check("other actions are untouched", _Na[0] == 0 and _Qa[0] == 0, "change only entry a")
+</script>
+    <script type="text/x-python" class="solution">
+def choose_action(Q, eps, rng):
+    if rng.random() < eps:
+        return int(rng.integers(len(Q)))
+    return int(np.argmax(Q))
+
+def update(Q, N, a, r):
+    N[a] += 1
+    Q[a] += (r - Q[a]) / N[a]
+    return Q, N
+</script>
+  </div>
+  <div class="speaker">The fourth test catches the common mistake of exploring only among the non-best actions.</div>
+</section>
+
+<section class="unit" data-id="c03-s02-guide" data-title="Which kind fits?">
+  <h3 class="sub">Which kind of learning fits my problem?</h3>
+  <div class="c3-tw f"><table class="c3-tbl">
+    <tr><th></th><th>You have</th><th>Feedback</th><th>The question you ask</th></tr>
+    <tr><td><b>Supervised</b></td><td>inputs with correct outputs</td><td>the right answer for every training example</td><td>What is the output for this new input?</td></tr>
+    <tr><td><b>Unsupervised</b></td><td>inputs only</td><td>none</td><td>What structure is in these data?</td></tr>
+    <tr><td><b>Reinforcement</b></td><td>a system you can act on</td><td>a reward after each action, often delayed</td><td>What should I do next?</td></tr>
+  </table></div>
+  <p class="f">Start from the problem and its feedback, not from an algorithm you like.</p>
+  <p class="notes-only">Four questions settle most cases:</p>
+  <ul class="notes-only">
+    <li><b>Do I have the correct output for past cases?</b> If yes, the problem is supervised. Then ask whether the output is a number (regression) or a category (classification).</li>
+    <li><b>If not, could I get it?</b> A week of labeling often pays off better than a clever unsupervised method. If the labels can be cut out of the data, think of self-supervised learning.</li>
+    <li><b>Am I predicting or deciding?</b> If the system's own actions change what happens next, and success shows only over a sequence of actions, the problem is reinforcement learning.</li>
+    <li><b>Do I only want to understand the data?</b> Grouping, summarizing and spotting oddities are unsupervised.</li>
+  </ul>
+  <p class="notes-only">Real systems often combine the three. An online store may cluster its customers (unsupervised), predict for each cluster what a customer will buy (supervised), and tune which offer to show by observing which ones get clicks (reinforcement). The kind of learning is a property of each subproblem, not of the product.</p>
+  <div class="speaker">Walk the table row by row, then go straight to the card game on the next slide.</div>
+</section>
+
+<section class="unit" data-id="c03-s02-sort" data-title="Game: sort the tasks">
+  <h3 class="sub">Game: sort the tasks</h3>
+  <div class="bench" data-widget="c3sort" data-title="Simulation · Which kind of learning?"></div>
+  <p class="notes-only">Fourteen short tasks. For each, decide which kind of learning fits. The feedback after each card gives the reason in one line. If you miss one, the usual cause is looking at the application area ("it is about robots, so it must be reinforcement learning") instead of at the feedback the learner gets.</p>
+  <div class="speaker">Play as a class: read the card aloud, take a show of hands, then click the majority answer.</div>
+</section>
+
+<section class="unit" data-id="c03-s02-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c03-s02-q1" data-answer="2">
+    <p class="pq">You have 10,000 vibration recordings from pumps and nothing else: no fault records, no repair logs. Which task can you start today?</p>
+    <ul>
+      <li>Predict each pump's hours until failure</li>
+      <li>Classify each recording by fault type</li>
+      <li>Group recordings that behave alike and flag the odd ones</li>
+      <li>Learn the best maintenance schedule by trial and error</li>
+    </ul>
+  </div>
+  <div class="speaker">C. A and B need labels (failure times, fault types). D needs a system to act on and a reward. Follow-up: what data would you start collecting to make A possible?</div>
+</section>
+
+<section class="unit" data-id="c03-s02-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Supervised: examples with correct outputs. A number out is regression, a category out is classification.</li>
+    <li class="f">Unsupervised: inputs only. Clustering, dimensionality reduction and anomaly detection find structure without an answer key.</li>
+    <li class="f">Self-supervised: labels cut out of the data themselves. This is how language models are trained.</li>
+    <li class="f">Reinforcement: an agent acts and gets rewards. It must balance exploring and exploiting.</li>
+    <li class="f"><b>Next section:</b> the pipeline that takes a supervised problem from raw data to a deployed model.</li>
+  </ul>
+  <div class="speaker">Exit question: name one problem from your own field for each of the three kinds.</div>
+</section>

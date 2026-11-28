@@ -1,0 +1,364 @@
+<!-- Section 3.5 · Training, validation, testing and generalization (Chapter 3, Machine learning fundamentals) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "Etrain": "E_train: the average loss of the trained model on the examples it was fitted to.",
+    "Etest": "E_test: the average loss of the trained model on held-out examples it never saw. It estimates the error on future data.",
+    "Eval": "E_val: the average loss on the validation set, used to compare models and settings.",
+    "ell": "ℓ: the loss on one example, for instance the squared difference between prediction and truth.",
+    "f": "f: the trained model, a function from an input x to a prediction.",
+    "ntrain": "n_train: the number of training examples.",
+    "ntest": "n_test: the number of test examples.",
+    "sigma2": "σ²: the variance of the noise in the data. No model can have an average squared error below it on new data."
+  },
+  "glossary": {
+    "training error": "The average loss of a model on the data it was fitted to.",
+    "test error": "The average loss of a model on held-out data it has not seen. It estimates the error on future data.",
+    "generalization": "The ability of a trained model to perform well on new examples from the same source as its training data.",
+    "generalization gap": "Test error minus training error.",
+    "memorization": "Reproducing the training examples exactly without capturing the pattern behind them. It gives zero training error and poor predictions for new inputs.",
+    "underfitting": "A model too simple for the data: its error is high on the training set and on new data alike.",
+    "overfitting": "A model that has adapted to the noise in its training set: low training error, much higher error on new data.",
+    "hyperparameter": "A setting that is chosen before or around training and is not fitted by it, such as the degree of a polynomial or the number of neighbors.",
+    "model selection": "Choosing among candidate models or hyperparameter values, by comparing their errors on a validation set."
+  },
+  "references": [
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 1 (the polynomial curve-fitting example)." },
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Sections 5.2 and 5.3." },
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Chapter 11." },
+    { "text": "T. Hastie, R. Tibshirani, J. Friedman, The Elements of Statistical Learning, 2nd ed., Springer, 2009. Chapter 7 (Model assessment and selection)." },
+    { "text": "scikit-learn user guide: Cross-validation: evaluating estimator performance.", "url": "https://scikit-learn.org/stable/modules/cross_validation.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c03-s05-head" data-title="Training, validation, testing and generalization">
+  <h2>Training, validation, testing and generalization</h2>
+  <p>A model is trained on one set of examples and used on others. The error on the first set is easy to push down. The error on the second is the one that counts. This section introduces the difference between the two, shows what underfitting and overfitting look like on one small example, and explains what the validation set is for. Chapter 9 returns to all of it in depth.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>define training error, test error and the generalization gap,</li>
+      <li>explain why a model that memorizes its training data has not learned,</li>
+      <li>diagnose underfitting and overfitting from the two errors,</li>
+      <li>use a validation set to choose a setting, and say why the test set must not be used for that.</li>
+    </ul>
+  </div>
+  <div class="speaker">The one idea of this section: low training error is not the goal. Everything else is a consequence.</div>
+</section>
+
+<section class="unit" data-id="c03-s05-errors" data-title="Training error and test error">
+  <h3 class="sub">Training error and test error</h3>
+  <div class="eq f">$$ \class{sym-Etrain}{E_{\text{train}}} = \frac{1}{\class{sym-ntrain}{n_{\text{train}}}} \sum_{i \in \text{train}} \class{sym-ell}{\ell}\bigl(\class{sym-f}{f}(x_i), y_i\bigr), \qquad \class{sym-Etest}{E_{\text{test}}} = \frac{1}{\class{sym-ntest}{n_{\text{test}}}} \sum_{i \in \text{test}} \class{sym-ell}{\ell}\bigl(\class{sym-f}{f}(x_i), y_i\bigr) $$</div>
+  <ul>
+    <li class="f">Same model \(f\), same loss, different examples.</li>
+    <li class="f">Training chose \(f\) to make \(E_{\text{train}}\) small. Nothing chose it to make \(E_{\text{test}}\) small.</li>
+    <li class="f"><dfn>Generalization</dfn> means that \(E_{\text{test}}\) is small too.</li>
+  </ul>
+  <p class="notes-only">The <dfn>training error</dfn> is measured on the examples the model was fitted to. The <dfn>test error</dfn> is measured on examples that were kept away from training. The test examples are a stand-in for all the cases the model will meet in use, so the test error estimates what we care about: the average error on future data from the same source.</p>
+  <p class="notes-only">The two numbers are not on an equal footing. The parameters were adjusted until the training error was small, which makes it a biased measurement, in the same way that a student's score on questions they have already seen with the answers says little about what they know. The test error was not optimized by anyone, so it is an honest estimate, with some randomness because the test set is finite. The difference \(E_{\text{test}} - E_{\text{train}}\) is the <dfn>generalization gap</dfn>. It is usually positive.</p>
+  <aside class="aside"><b>"From the same source"</b> is a real restriction. A model tested on data like its training data can still fail when the world changes. That is distribution shift (section 3.3), a different problem from the one treated here.</aside>
+  <div class="speaker">Stress the asymmetry: one number was optimized, the other was only measured.</div>
+</section>
+
+<section class="unit" data-id="c03-s05-memorize" data-title="Memorizing is not learning">
+  <h3 class="sub">Memorizing is not learning</h3>
+  <p class="f">Here is a "model" with zero training error on any dataset:</p>
+  <ul>
+    <li class="f">Store every training pair \((x_i, y_i)\) in a table.</li>
+    <li class="f">If the input is in the table, return the stored answer.</li>
+    <li class="f">If it is not, return anything.</li>
+  </ul>
+  <p class="f">It is perfect on the training set and useless everywhere else. This is <dfn>memorization</dfn>.</p>
+  <p class="notes-only">The lookup table makes the central point of this chapter in its purest form: the training error can be driven to zero without learning anything. A student who memorizes the answers to last year's exam does the same, and fails as soon as the questions change.</p>
+  <p class="notes-only">Real models are rarely pure lookup tables, but flexible models can behave like one. A polynomial with as many coefficients as there are data points passes through every point exactly. So does a nearest-neighbor model that answers with the label of the closest training example: in section 3.4 it scored 0.933 on a test set that contained copies of its training rows, and 0.699 on new data. In both cases the model has stored the training set, noise included, instead of the pattern behind it.</p>
+  <p class="notes-only">What separates learning from memorizing is not the training error. It is what happens between and beyond the training points. To do well there, a model has to capture the regularity in the data and ignore the accidents of the particular sample.</p>
+  <div class="speaker">Ask: how would you catch a student who memorized last year's exam? Give new questions. That is a test set.</div>
+</section>
+
+<section class="unit" data-id="c03-s05-three" data-title="One dataset, three models">
+  <h3 class="sub">One dataset, three models</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 660 216" role="img" aria-label="The same 15 points fitted by a straight line, by a polynomial of degree 4 and by a polynomial of degree 14. The line misses the bend, the degree 4 curve follows it, and the degree 14 curve passes through every point and swings wildly near the ends.">
+      <rect x="10" y="30" width="200" height="150" rx="4" style="fill:none;stroke:var(--line)"/>
+      <path class="curve" d="M18.0,81.6 L21.8,82.5 L25.7,83.5 L29.5,84.5 L33.3,85.5 L37.2,86.5 L41.0,87.5 L44.8,88.4 L48.7,89.4 L52.5,90.4 L56.3,91.4 L60.2,92.4 L64.0,93.4 L67.8,94.4 L71.7,95.3 L75.5,96.3 L79.3,97.3 L83.2,98.3 L87.0,99.3 L90.8,100.3 L94.7,101.2 L98.5,102.2 L102.3,103.2 L106.2,104.2 L110.0,105.2 L113.8,106.2 L117.7,107.1 L121.5,108.1 L125.3,109.1 L129.2,110.1 L133.0,111.1 L136.8,112.1 L140.7,113.0 L144.5,114.0 L148.3,115.0 L152.2,116.0 L156.0,117.0 L159.8,118.0 L163.7,118.9 L167.5,119.9 L171.3,120.9 L175.2,121.9 L179.0,122.9 L182.8,123.9 L186.7,124.9 L190.5,125.8 L194.3,126.8 L198.2,127.8 L202.0,128.8"/>
+      <g style="fill:var(--maroon-ink)"><circle cx="21.7" cy="134.7" r="3.6"/><circle cx="34.3" cy="123.6" r="3.6"/><circle cx="46.9" cy="94.7" r="3.6"/><circle cx="59.5" cy="74.3" r="3.6"/><circle cx="72.1" cy="57.8" r="3.6"/><circle cx="84.8" cy="68.2" r="3.6"/><circle cx="97.4" cy="79.2" r="3.6"/><circle cx="110.0" cy="89.5" r="3.6"/><circle cx="122.6" cy="81.3" r="3.6"/><circle cx="135.2" cy="83.5" r="3.6"/><circle cx="147.9" cy="114.6" r="3.6"/><circle cx="160.5" cy="146.5" r="3.6"/><circle cx="173.1" cy="153.6" r="3.6"/><circle cx="185.7" cy="128.4" r="3.6"/><circle cx="198.3" cy="147.8" r="3.6"/></g>
+      <rect x="230" y="30" width="200" height="150" rx="4" style="fill:none;stroke:var(--line)"/>
+      <path class="curve" d="M238.0,147.0 L241.8,138.7 L245.7,130.8 L249.5,123.2 L253.3,116.0 L257.2,109.2 L261.0,102.8 L264.8,96.9 L268.7,91.5 L272.5,86.5 L276.3,82.1 L280.2,78.2 L284.0,74.9 L287.8,72.1 L291.7,69.9 L295.5,68.2 L299.3,67.0 L303.2,66.4 L307.0,66.4 L310.8,66.8 L314.7,67.8 L318.5,69.2 L322.3,71.1 L326.2,73.4 L330.0,76.2 L333.8,79.3 L337.7,82.8 L341.5,86.6 L345.3,90.7 L349.2,95.0 L353.0,99.4 L356.8,104.0 L360.7,108.7 L364.5,113.4 L368.3,118.0 L372.2,122.6 L376.0,127.0 L379.8,131.1 L383.7,134.9 L387.5,138.4 L391.3,141.4 L395.2,143.8 L399.0,145.6 L402.8,146.7 L406.7,147.0 L410.5,146.4 L414.3,144.8 L418.2,142.2 L422.0,138.3"/>
+      <g style="fill:var(--maroon-ink)"><circle cx="241.7" cy="134.7" r="3.6"/><circle cx="254.3" cy="123.6" r="3.6"/><circle cx="266.9" cy="94.7" r="3.6"/><circle cx="279.5" cy="74.3" r="3.6"/><circle cx="292.1" cy="57.8" r="3.6"/><circle cx="304.8" cy="68.2" r="3.6"/><circle cx="317.4" cy="79.2" r="3.6"/><circle cx="330.0" cy="89.5" r="3.6"/><circle cx="342.6" cy="81.3" r="3.6"/><circle cx="355.2" cy="83.5" r="3.6"/><circle cx="367.9" cy="114.6" r="3.6"/><circle cx="380.5" cy="146.5" r="3.6"/><circle cx="393.1" cy="153.6" r="3.6"/><circle cx="405.7" cy="128.4" r="3.6"/><circle cx="418.3" cy="147.8" r="3.6"/></g>
+      <rect x="450" y="30" width="200" height="150" rx="4" style="fill:none;stroke:var(--line)"/>
+      <path class="curve" d="M461.2,30.0 L461.7,134.7 L462.1,180.0 M472.3,180.0 L472.7,175.4 L473.2,158.3 L473.6,142.9 L474.1,129.1 L474.6,116.8 L475.0,106.1 L475.5,96.9 L475.9,89.0 L476.4,82.4 L476.9,77.1 L477.3,72.9 L477.8,69.7 L478.2,67.4 L478.7,66.0 L479.2,65.3 L479.6,65.3 L480.1,65.8 L480.5,66.8 L481.0,68.2 L481.5,69.9 L481.9,71.9 L482.4,74.0 L482.8,76.3 L483.3,78.6 L483.8,81.0 L484.2,83.3 L484.7,85.5 L485.1,87.7 L485.6,89.7 L486.1,91.6 L486.5,93.3 L487.0,94.9 L487.4,96.2 L487.9,97.3 L488.4,98.2 L488.8,98.9 L489.3,99.4 L489.7,99.6 L490.2,99.7 L490.7,99.5 L491.1,99.2 L491.6,98.7 L492.0,98.0 L492.5,97.1 L493.0,96.1 L493.4,95.0 L493.9,93.8 L494.3,92.4 L494.8,91.0 L495.3,89.5 L495.7,87.9 L496.2,86.3 L496.6,84.6 L497.1,83.0 L497.6,81.3 L498.0,79.6 L498.5,78.0 L498.9,76.3 L499.4,74.7 L499.9,73.2 L500.3,71.6 L500.8,70.2 L501.2,68.8 L501.7,67.5 L502.2,66.2 L502.6,65.0 L503.1,63.9 L503.5,62.9 L504.0,62.0 L504.5,61.1 L504.9,60.4 L505.4,59.7 L505.8,59.1 L506.3,58.6 L506.8,58.1 L507.2,57.8 L507.7,57.5 L508.1,57.3 L508.6,57.1 L509.1,57.0 L509.5,57.0 L510.0,57.0 L510.4,57.1 L510.9,57.2 L511.4,57.4 L511.8,57.6 L512.3,57.9 L512.7,58.2 L513.2,58.5 L513.7,58.8 L514.1,59.2 L514.6,59.6 L515.0,60.0 L515.5,60.4 L516.0,60.8 L516.4,61.2 L516.9,61.6 L517.3,62.0 L517.8,62.5 L518.3,62.9 L518.7,63.3 L519.2,63.7 L519.6,64.1 L520.1,64.5 L520.6,64.9 L521.0,65.3 L521.5,65.7 L521.9,66.1 L522.4,66.4 L522.9,66.8 L523.3,67.2 L523.8,67.5 L524.2,67.8 L524.7,68.2 L525.2,68.5 L525.6,68.8 L526.1,69.2 L526.5,69.5 L527.0,69.8 L527.5,70.2 L527.9,70.5 L528.4,70.8 L528.8,71.2 L529.3,71.5 L529.8,71.9 L530.2,72.3 L530.7,72.6 L531.1,73.0 L531.6,73.4 L532.1,73.8 L532.5,74.2 L533.0,74.7 L533.4,75.1 L533.9,75.5 L534.4,76.0 L534.8,76.5 L535.3,76.9 L535.7,77.4 L536.2,77.9 L536.7,78.4 L537.1,78.9 L537.6,79.4 L538.0,79.9 L538.5,80.5 L539.0,81.0 L539.4,81.5 L539.9,82.0 L540.3,82.5 L540.8,83.0 L541.3,83.5 L541.7,84.0 L542.2,84.5 L542.6,85.0 L543.1,85.4 L543.6,85.9 L544.0,86.3 L544.5,86.7 L544.9,87.1 L545.4,87.4 L545.9,87.8 L546.3,88.1 L546.8,88.3 L547.2,88.6 L547.7,88.8 L548.2,89.0 L548.6,89.2 L549.1,89.3 L549.5,89.4 L550.0,89.5 L550.5,89.5 L550.9,89.5 L551.4,89.4 L551.8,89.4 L552.3,89.3 L552.8,89.1 L553.2,89.0 L553.7,88.8 L554.1,88.5 L554.6,88.3 L555.1,88.0 L555.5,87.7 L556.0,87.4 L556.4,87.0 L556.9,86.6 L557.4,86.2 L557.8,85.8 L558.3,85.4 L558.7,85.0 L559.2,84.5 L559.7,84.1 L560.1,83.6 L560.6,83.2 L561.0,82.7 L561.5,82.3 L562.0,81.9 L562.4,81.5 L562.9,81.1 L563.3,80.7 L563.8,80.3 L564.3,80.0 L564.7,79.6 L565.2,79.3 L565.6,79.1 L566.1,78.8 L566.6,78.7 L567.0,78.5 L567.5,78.4 L567.9,78.3 L568.4,78.3 L568.9,78.3 L569.3,78.3 L569.8,78.4 L570.2,78.6 L570.7,78.8 L571.2,79.1 L571.6,79.4 L572.1,79.7 L572.5,80.1 L573.0,80.6 L573.5,81.1 L573.9,81.6 L574.4,82.3 L574.8,82.9 L575.3,83.6 L575.8,84.4 L576.2,85.2 L576.7,86.0 L577.1,86.9 L577.6,87.8 L578.1,88.8 L578.5,89.8 L579.0,90.8 L579.4,91.9 L579.9,93.0 L580.4,94.1 L580.8,95.3 L581.3,96.5 L581.7,97.6 L582.2,98.9 L582.7,100.1 L583.1,101.4 L583.6,102.6 L584.0,103.9 L584.5,105.2 L585.0,106.5 L585.4,107.7 L585.9,109.0 L586.3,110.3 L586.8,111.6 L587.3,112.9 L587.7,114.2 L588.2,115.5 L588.6,116.8 L589.1,118.0 L589.6,119.3 L590.0,120.5 L590.5,121.8 L590.9,123.0 L591.4,124.2 L591.9,125.5 L592.3,126.7 L592.8,127.9 L593.2,129.0 L593.7,130.2 L594.2,131.4 L594.6,132.5 L595.1,133.7 L595.5,134.8 L596.0,136.0 L596.5,137.1 L596.9,138.2 L597.4,139.3 L597.8,140.4 L598.3,141.5 L598.8,142.6 L599.2,143.6 L599.7,144.7 L600.1,145.7 L600.6,146.8 L601.1,147.8 L601.5,148.8 L602.0,149.7 L602.4,150.7 L602.9,151.6 L603.4,152.4 L603.8,153.3 L604.3,154.1 L604.7,154.8 L605.2,155.5 L605.7,156.2 L606.1,156.8 L606.6,157.3 L607.0,157.7 L607.5,158.1 L608.0,158.3 L608.4,158.5 L608.9,158.6 L609.3,158.5 L609.8,158.4 L610.3,158.1 L610.7,157.7 L611.2,157.2 L611.6,156.5 L612.1,155.7 L612.6,154.8 L613.0,153.8 L613.5,152.6 L613.9,151.2 L614.4,149.8 L614.9,148.2 L615.3,146.5 L615.8,144.6 L616.2,142.7 L616.7,140.7 L617.2,138.6 L617.6,136.5 L618.1,134.4 L618.5,132.2 L619.0,130.1 L619.5,128.1 L619.9,126.1 L620.4,124.3 L620.8,122.7 L621.3,121.2 L621.8,120.1 L622.2,119.2 L622.7,118.7 L623.1,118.7 L623.6,119.1 L624.1,120.0 L624.5,121.5 L625.0,123.6 L625.4,126.4 L625.9,130.0 L626.4,134.3 L626.8,139.4 L627.3,145.4 L627.7,152.2 L628.2,159.9 L628.7,168.5 L629.1,177.9 L629.6,180.0 M637.9,180.0 L638.3,147.8 L638.8,83.6 L639.2,30.0"/>
+      <g style="fill:var(--maroon-ink)"><circle cx="461.7" cy="134.7" r="3.6"/><circle cx="474.3" cy="123.6" r="3.6"/><circle cx="486.9" cy="94.7" r="3.6"/><circle cx="499.5" cy="74.3" r="3.6"/><circle cx="512.1" cy="57.8" r="3.6"/><circle cx="524.8" cy="68.2" r="3.6"/><circle cx="537.4" cy="79.2" r="3.6"/><circle cx="550.0" cy="89.5" r="3.6"/><circle cx="562.6" cy="81.3" r="3.6"/><circle cx="575.2" cy="83.5" r="3.6"/><circle cx="587.9" cy="114.6" r="3.6"/><circle cx="600.5" cy="146.5" r="3.6"/><circle cx="613.1" cy="153.6" r="3.6"/><circle cx="625.7" cy="128.4" r="3.6"/><circle cx="638.3" cy="147.8" r="3.6"/></g>
+      <text x="110" y="20" text-anchor="middle" style="fill:var(--ink)">Line: too simple</text>
+      <text x="330" y="20" text-anchor="middle" style="fill:var(--ink)">Degree 4: about right</text>
+      <text x="550" y="20" text-anchor="middle" style="fill:var(--ink)">Degree 14: memorizes</text>
+      <text x="110" y="198" text-anchor="middle">train 0.304</text><text x="110" y="213" text-anchor="middle">test 0.263</text>
+      <text x="330" y="198" text-anchor="middle">train 0.045</text><text x="330" y="213" text-anchor="middle">test 0.073</text>
+      <text x="550" y="198" text-anchor="middle">train 0.000</text><text x="550" y="213" text-anchor="middle" style="fill:var(--warn)">test 24.6</text>
+    </svg>
+    <figcaption><b>Figure.</b> Fifteen noisy measurements of a smooth trend, fitted by polynomials of degree 1, 4 and 14. Below each panel: mean squared error on the 15 training points and on 500 test points.</figcaption>
+  </figure>
+  <p class="f"><dfn>Underfitting</dfn> (left): the model cannot follow the trend. Both errors are high.</p>
+  <p class="f"><dfn>Overfitting</dfn> (right): the model follows the noise. Training error is tiny, test error is large.</p>
+  <p class="notes-only">The data come from a smooth curve plus random measurement noise. The straight line has two parameters and cannot bend, so it misses the shape of the data. Its training and test errors are both high and close to each other: the problem is not the particular sample, it is the model.</p>
+  <p class="notes-only">The polynomial of degree 14 has fifteen parameters for fifteen points, enough to pass through each one. Its training error is zero. To hit every noisy point it has to swing sharply between them, most of all near the ends, and at new inputs its predictions are far off: the test error is several hundred times that of the middle model. It has memorized.</p>
+  <p class="notes-only">The polynomial of degree 4 does neither. It is flexible enough for the trend and too stiff to chase individual points. Its training error of 0.045 is not zero, and should not be: the noise in these data has variance \(\class{sym-sigma2}{\sigma^2} = 0.0625\), and no model can beat that on new data on average. A model whose training error is far below the noise level is fitting the noise.</p>
+  <div class="speaker">Cover the numbers and ask which fit they would trust for a new x. Then show that the training error ranks the three in exactly the wrong order for the last one.</div>
+</section>
+
+<section class="unit" data-id="c03-s05-sim" data-title="Simulation: memorize or generalize">
+  <h3 class="sub">Simulation: from too simple to memorizing</h3>
+  <p>Make the model more flexible, one step at a time. Which of the two errors keeps falling, and which turns around?</p>
+  <div class="bench" data-widget="c3fit" data-title="Simulation · Memorizing vs. generalizing"></div>
+  <p class="notes-only">Filled points were used for fitting, hollow points were held out. Move the slider through the six models and watch the two numbers. The training error falls at every step, because a more flexible model can always fit the same points at least as well, and it reaches zero when the curve passes through every point. The held-out error is the one that turns around. The small chart shows both errors for all six models at once, on a logarithmic scale. Then try three things. Hide the held-out points and ask yourself which model you would have picked from the training points alone. Press <b>New data</b> several times: the simple models barely change, the flexible ones change completely, which is another sign that they are fitting the sample and not the trend. Finally tick <b>Four times more training data</b>: with 48 points the degree-11 polynomial can no longer pass through all of them, and its held-out error drops sharply. More data is the most reliable cure for overfitting.</p>
+  <div class="speaker">Slide to "Degree 11" with held-out points hidden: it looks perfect. Show the held-out points. Then tick the 48-point box and repeat.</div>
+</section>
+
+<section class="unit" data-id="c03-s05-curves" data-title="Two error curves">
+  <h3 class="sub">Two error curves</h3>
+  <div class="c3-tw f"><table class="c3-tbl">
+    <tr><th class="n">Degree</th><th class="n">Parameters</th><th class="n">Training error</th><th class="n">Test error</th><th></th></tr>
+    <tr><td class="n">0</td><td class="n">1</td><td class="n">0.383</td><td class="n">0.367</td><td>underfitting</td></tr>
+    <tr><td class="n">1</td><td class="n">2</td><td class="n">0.304</td><td class="n">0.263</td><td>underfitting</td></tr>
+    <tr><td class="n">3</td><td class="n">4</td><td class="n">0.049</td><td class="n">0.078</td><td></td></tr>
+    <tr><td class="n y">4</td><td class="n y">5</td><td class="n y">0.045</td><td class="n y">0.073</td><td class="y">lowest test error</td></tr>
+    <tr><td class="n">9</td><td class="n">10</td><td class="n">0.003</td><td class="n">0.142</td><td>overfitting</td></tr>
+    <tr><td class="n">14</td><td class="n">15</td><td class="n">0.000</td><td class="n">24.6</td><td>memorizing</td></tr>
+  </table></div>
+  <p class="f">Training error only falls as the model gets more flexible. Test error falls, reaches a minimum, and rises again.</p>
+  <p class="notes-only">The table extends the three panels to more degrees (the Python cell below computes all of them). Read the two columns separately. The training error goes down at every step, because a polynomial of higher degree can do everything a lower one can, and more. Used as a guide, it would always recommend the most flexible model.</p>
+  <p class="notes-only">The test error tells a different story. Up to degree 4 the extra flexibility captures real structure, and the test error falls with the training error. Beyond that the extra flexibility is spent on noise: the training error keeps improving while the test error gets worse, slowly at first (0.142 at degree 9) and then dramatically. The best model is the one at the bottom of the test-error curve, and the training error alone gives no hint of where that is.</p>
+  <p class="notes-only">The gap between the two columns is the generalization gap. It is small on the left (about 0.03 at degree 4) and grows on the right (0.14 at degree 9). A small gap with large errors signals underfitting. A large gap signals overfitting.</p>
+  <div class="speaker">Have students say where they would stop, column by column. The training column says "never stop". The test column says "degree 4".</div>
+</section>
+
+<section class="unit" data-id="c03-s05-code" data-title="In Python">
+  <h3 class="sub">In Python: errors for models of increasing complexity</h3>
+  <p class="notes-only">The cell generates the data of the figure, fits polynomials of ten different degrees to the 15 training points, and measures each on the training set and on 500 test points. <code>Polynomial.fit</code> is NumPy's least-squares polynomial fit.</p>
+  <div class="cell" data-cell="c03-s05-degrees"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+from numpy.polynomial import Polynomial
+
+def f(x):                                    # the true trend, unknown to the learner
+    return np.sin(1.5 * np.pi * x) + 0.6 * x
+
+rng = np.random.default_rng(5)
+x_tr = np.linspace(0.02, 0.98, 15)           # 15 training points
+y_tr = f(x_tr) + rng.normal(0, 0.25, 15)
+x_va = rng.uniform(0, 1, 15)                 # 15 validation points (used in the next cell)
+y_va = f(x_va) + rng.normal(0, 0.25, 15)
+x_te = rng.uniform(0, 1, 500)                # 500 test points
+y_te = f(x_te) + rng.normal(0, 0.25, 500)
+
+def mse(p, x, y):
+    return np.mean((p(x) - y) ** 2)
+
+degrees = [0, 1, 2, 3, 4, 5, 7, 9, 11, 14]
+train_err, test_err = [], []
+print("degree  parameters   train MSE   test MSE")
+for deg in degrees:
+    p = Polynomial.fit(x_tr, y_tr, deg)      # least-squares polynomial of this degree
+    train_err.append(mse(p, x_tr, y_tr))
+    test_err.append(mse(p, x_te, y_te))
+    print(f"{deg:5d} {deg + 1:10d} {train_err[-1]:12.4f} {test_err[-1]:10.4f}")
+
+plt.semilogy(degrees, np.maximum(train_err, 1e-4), "o-", label="training error")
+plt.semilogy(degrees, test_err, "s-", label="test error")
+plt.axhline(0.25 ** 2, color="k", linestyle=":", label="noise level")
+plt.xlabel("polynomial degree"); plt.ylabel("mean squared error"); plt.legend()
+plt.title("Training error falls, test error turns around")
+plt.show()
+</script></div>
+  <p class="notes-only">The plot uses a logarithmic axis, and training errors below 0.0001 are drawn at 0.0001 so that the zero at degree 14 stays on the chart. The dotted line is the noise variance 0.0625. The test error never gets below it, and the training error crosses it at degree 3 and keeps going down, which is the visual signature of overfitting.</p>
+  <div class="speaker">Change the 15 training points to 60 (both places in the x_tr and y_tr lines) and rerun: the test curve flattens. Degree 14 goes from a test error of 24.6 to about 0.13.</div>
+</section>
+
+<section class="unit" data-id="c03-s05-valid" data-title="The validation set chooses">
+  <h3 class="sub">The validation set chooses the setting</h3>
+  <ul>
+    <li class="f">The degree is not fitted by training. Such a setting is a <dfn>hyperparameter</dfn>.</li>
+    <li class="f">Fit one model per candidate value on the training set.</li>
+    <li class="f">Keep the candidate with the lowest error on the <b>validation</b> set: \(\class{sym-Eval}{E_{\text{val}}}\).</li>
+    <li class="f">Measure that one model on the <b>test</b> set, once, and report it.</li>
+  </ul>
+  <p class="notes-only">Choosing the degree by training error would always pick the highest degree. So the choice needs held-out data. This is the job of the validation set from section 3.4, and the procedure is called <dfn>model selection</dfn>. Every learning method has settings of this kind: the degree here, the number of neighbors in section 4.5, the depth of a tree in section 4.6, the size of a neural network and its learning rate in Chapters 6 and 7.</p>
+  <div class="cell notes-only" data-cell="c03-s05-validation"><script type="text/x-python">
+import numpy as np
+from numpy.polynomial import Polynomial
+
+def f(x):
+    return np.sin(1.5 * np.pi * x) + 0.6 * x
+
+rng = np.random.default_rng(5)               # the same data as in the previous cell
+x_tr = np.linspace(0.02, 0.98, 15); y_tr = f(x_tr) + rng.normal(0, 0.25, 15)
+x_va = rng.uniform(0, 1, 15);       y_va = f(x_va) + rng.normal(0, 0.25, 15)
+x_te = rng.uniform(0, 1, 500);      y_te = f(x_te) + rng.normal(0, 0.25, 500)
+
+def mse(p, x, y):
+    return np.mean((p(x) - y) ** 2)
+
+degrees = [0, 1, 2, 3, 4, 5, 7, 9, 11, 14]
+models = {deg: Polynomial.fit(x_tr, y_tr, deg) for deg in degrees}   # fit on training data
+val_err = {deg: mse(models[deg], x_va, y_va) for deg in degrees}     # compare on validation data
+for deg in degrees:
+    print(f"degree {deg:2d}   validation MSE {val_err[deg]:8.4f}")
+
+best = min(degrees, key=lambda deg: val_err[deg])                    # the choice
+print(f"\nchosen degree: {best}")
+print(f"test MSE of the chosen model, measured once: {mse(models[best], x_te, y_te):.4f}")
+</script></div>
+  <p class="notes-only">The validation errors are 0.489, 0.368, 0.114, 0.068, 0.059, 0.060, 0.116, 0.111, 0.135 and 2.867 for the ten degrees. The lowest is at degree 4, which is then measured on the test set: 0.0728. Here the validation set happens to pick the same degree that the test set would have picked. With only 15 validation points that is not guaranteed, and degree 5 would have been an equally sensible outcome. What the procedure does guarantee is that the reported 0.0728 is an honest estimate, because the 500 test points played no part in any decision.</p>
+  <div class="speaker">Three sets, three jobs: fit, choose, report. Ask what would go wrong with only two sets.</div>
+</section>
+
+<section class="unit" data-id="c03-s05-peek" data-title="Why not choose with the test set?">
+  <h3 class="sub">Why not choose with the test set?</h3>
+  <p class="f"><b>An experiment.</b> Labels are coin flips, so there is nothing to learn. 200 "models" each guess at random.</p>
+  <p class="f">On a test set of 50 examples the average model scores 50%, as it must. The <b>best of the 200 scores 68%</b>.</p>
+  <p class="f">Reporting that 68% would be reporting luck. On new data the same model is back at 50%.</p>
+  <p class="notes-only">Every score measured on a finite set has some luck in it. One model's luck is as likely to be bad as good, so its test score is fair. The best of many scores is different: it was selected for being high, so it is high partly because of luck. The more candidates are compared and the smaller the set they are compared on, the bigger the effect. The simulation in section 3.4 showed the same thing with real models: choosing among 13 settings on the test set inflated the reported accuracy by about 6 points.</p>
+  <div class="cell notes-only" data-cell="c03-s05-luck"><script type="text/x-python">
+import numpy as np
+rng = np.random.default_rng(0)
+
+y_test = rng.integers(0, 2, 50)                 # 50 test labels: pure coin flips
+guesses = rng.integers(0, 2, (200, 50))         # 200 "models" that guess at random
+scores = (guesses == y_test).mean(axis=1)       # test accuracy of each model
+
+print(f"average model:        {scores.mean():.3f}")
+print(f"best of 200 models:   {scores.max():.3f}")
+print(f"models at 60% or more: {(scores >= 0.6).sum()}")
+
+y_new = rng.integers(0, 2, 100000)              # new data for the "best" model
+best_on_new = (rng.integers(0, 2, 100000) == y_new).mean()   # it still only guesses
+print(f"the best model on new data: {best_on_new:.3f}")
+</script></div>
+  <p class="notes-only">The validation set suffers from exactly this optimism, and that is acceptable, because the validation score is only used to make a choice and is never reported. The test set is the one measurement that has to stay clean. Hence the rule: use it once, at the end. If you look at the test score, go back, change the model and test again, the test set has become a second validation set, and you no longer have an honest estimate.</p>
+  <div class="speaker">Ask how many variants a typical project tries: often hundreds. Then ask what the best of them would score on a small test set by luck alone.</div>
+</section>
+
+<section class="unit" data-id="c03-s05-tradeoff" data-title="A first look at the tradeoff">
+  <h3 class="sub">A first look at the tradeoff</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 214" role="img" aria-label="Sketch of error against model flexibility. The training error falls steadily. The test error falls, reaches a minimum and rises again. Left of the minimum is underfitting, right of it overfitting.">
+      <line class="axis" x1="50" y1="190" x2="620" y2="190"/><line class="axis" x1="50" y1="190" x2="50" y2="14"/>
+      <text x="614" y="208" text-anchor="end">model flexibility</text><text x="56" y="22">error</text>
+      <path d="M60,40 C160,150 320,170 610,182" style="stroke:var(--maroon-ink);stroke-width:2.8;fill:none"/>
+      <text x="520" y="170" style="fill:var(--maroon-ink)">training error</text>
+      <g class="f">
+        <path d="M60,30 C150,120 230,116 290,112 C370,106 500,70 610,24" style="stroke:var(--ink-blue);stroke-width:2.8;fill:none"/>
+        <text x="500" y="48" text-anchor="end" style="fill:var(--ink-blue)">test error</text>
+      </g>
+      <g class="f">
+        <line x1="290" y1="190" x2="290" y2="60" stroke-dasharray="5 4" class="axis"/>
+        <text x="290" y="52" text-anchor="middle" style="fill:var(--ink)">best model</text>
+        <text x="165" y="208" text-anchor="middle" style="fill:var(--warn)">underfitting</text>
+        <text x="420" y="208" text-anchor="middle" style="fill:var(--warn)">overfitting</text>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> A sketch of the typical picture, not measured data. Too little flexibility and the model misses the pattern. Too much and it fits the noise. The best model sits in between.</figcaption>
+  </figure>
+  <p class="f">Too simple, and the model misses the pattern. Too flexible, and it fits the noise. Choosing a model means finding the balance, with held-out data as the judge.</p>
+  <div class="c3-tw notes-only"><table class="c3-tbl">
+    <tr><th>Training error</th><th>Held-out error</th><th>Diagnosis</th><th>What to try</th></tr>
+    <tr><td>high</td><td>high, about the same</td><td>underfitting</td><td>a more flexible model, better features</td></tr>
+    <tr><td>low</td><td>much higher</td><td>overfitting</td><td>more data, a simpler model, regularization</td></tr>
+    <tr><td>low</td><td>about as low</td><td>a good fit</td><td>stop, and report the test error</td></tr>
+  </table></div>
+  <p class="notes-only">Where the best model sits depends on the data. With more training examples, a flexible model has less room to fit noise, and the minimum moves to the right, as the 48-point setting of the simulation showed. With noisier data it moves to the left. This is why no model is best in general, and why the choice is always made by measurement on held-out data.</p>
+  <p class="notes-only">This section has only described the phenomenon. Chapter 9 explains and extends it:</p>
+  <ul class="notes-only">
+    <li>Section 9.1 splits the test error into bias, variance and noise, which makes "too simple" and "too flexible" precise.</li>
+    <li>Section 9.2 gives a fuller toolkit for diagnosing underfitting and overfitting.</li>
+    <li>Section 9.3 shows that very large models can behave differently from this sketch: past the point of memorization the test error can fall again (double descent). The U-shaped curve is the classical picture, and a good first guide, but not the whole story.</li>
+    <li>Section 9.4 covers cross-validation, which gets more out of a small dataset than a single validation split.</li>
+    <li>Section 9.5 covers regularization: ways to keep a flexible model from fitting noise without making it smaller.</li>
+  </ul>
+  <div class="speaker">Be clear that the picture is a sketch. Mention double descent in one sentence so that nobody is surprised in Chapter 9.</div>
+</section>
+
+<section class="unit" data-id="c03-s05-ex" data-title="Exercise: train, test, choose">
+  <h3 class="sub">Exercise: measure and choose</h3>
+  <div class="exercise" data-ex="c03-s05-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>The starter code creates training, validation and test data. Complete <code>train_test_mse(deg)</code>: fit a polynomial of degree <code>deg</code> to the <b>training</b> data and return its mean squared error on the training data and on the test data. Then complete <code>choose_degree(degrees)</code>: return the degree from the list whose fitted polynomial has the lowest mean squared error on the <b>validation</b> data.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+from numpy.polynomial import Polynomial
+
+rng = np.random.default_rng(10)
+f = lambda x: np.sin(1.5 * np.pi * x) + 0.6 * x
+x_train = np.linspace(0.02, 0.98, 20); y_train = f(x_train) + rng.normal(0, 0.25, 20)
+x_val = rng.uniform(0, 1, 20);         y_val = f(x_val) + rng.normal(0, 0.25, 20)
+x_test = rng.uniform(0, 1, 300);       y_test = f(x_test) + rng.normal(0, 0.25, 300)
+
+def train_test_mse(deg):
+    """Fit on the training data. Return (training MSE, test MSE)."""
+    p = Polynomial.fit(x_train, y_train, deg)      # p(x) evaluates the fitted polynomial
+    # TODO: replace the zeros
+    return 0.0, 0.0
+
+def choose_degree(degrees):
+    """Return the degree in the list with the lowest validation MSE."""
+    # TODO: fit one polynomial per degree on the training data, compare on x_val, y_val
+    return degrees[0]
+
+for deg in [1, 3, 9]:
+    print(deg, train_test_mse(deg))
+print("chosen:", choose_degree(list(range(10))))
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+from numpy.polynomial import Polynomial as _P
+def _ref(deg):
+    p = _P.fit(x_train, y_train, deg)
+    return _np.mean((p(x_train) - y_train) ** 2), _np.mean((p(x_test) - y_test) ** 2)
+def _val(deg):
+    return _np.mean((_P.fit(x_train, y_train, deg)(x_val) - y_val) ** 2)
+_out = {d: train_test_mse(d) for d in (1, 3, 6)}
+check("returns two numbers", all(len(v) == 2 for v in _out.values()), "return a tuple (training MSE, test MSE)")
+check("the training MSE is correct", all(_np.isclose(_out[d][0], _ref(d)[0], rtol=1e-5) for d in _out), "np.mean((p(x_train) - y_train) ** 2)")
+check("the test MSE is correct", all(_np.isclose(_out[d][1], _ref(d)[1], rtol=1e-5) for d in _out), "evaluate the same fitted p on x_test and y_test; do not fit again on the test data")
+check("training error falls as the degree grows", _out[6][0] < _out[3][0] < _out[1][0], "the polynomial must be fitted to the training data for each degree")
+_all = list(range(10))
+check("choose_degree picks the degree with the lowest validation MSE", choose_degree(_all) == min(_all, key=_val), "compare the candidates on x_val and y_val, not on the training or the test data")
+check("it works for other candidate lists", choose_degree([0, 1, 2, 7, 9]) == 2 and choose_degree([5, 6, 7, 8, 9]) == 5, "return an element of the list you were given, the one with the smallest validation error")
+</script>
+    <script type="text/x-python" class="solution">
+def train_test_mse(deg):
+    p = Polynomial.fit(x_train, y_train, deg)
+    return np.mean((p(x_train) - y_train) ** 2), np.mean((p(x_test) - y_test) ** 2)
+
+def choose_degree(degrees):
+    val = [np.mean((Polynomial.fit(x_train, y_train, d)(x_val) - y_val) ** 2) for d in degrees]
+    return degrees[int(np.argmin(val))]
+</script>
+  </div>
+  <p class="notes-only">With the solution, <code>choose_degree(list(range(10)))</code> returns 4. Note which data each function touches: the training data for fitting, the validation data for choosing, and the test data only for the final measurement.</p>
+  <div class="speaker">Eight minutes. Common mistake: choosing by test error. The hint on the fifth test names it.</div>
+</section>
+
+<section class="unit" data-id="c03-s05-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c03-s05-q1" data-answer="1">
+    <p class="pq">A model has a training error of 0.01 and a test error of 0.45. What is the most likely diagnosis, and a sensible next step?</p>
+    <ul>
+      <li>Underfitting: use a more flexible model</li>
+      <li>Overfitting: get more data or use a simpler model</li>
+      <li>A good fit: deploy it</li>
+      <li>The test set is broken: report the training error</li>
+    </ul>
+  </div>
+  <div class="speaker">B. The large gap is the signature of overfitting. D is the tempting wrong answer in real projects.</div>
+</section>
+
+<section class="unit" data-id="c03-s05-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Training error can always be pushed down. Test error, on data the model never saw, is what matters.</li>
+    <li class="f">Underfitting: both errors high. Overfitting: low training error, much higher test error.</li>
+    <li class="f">Settings that training does not fit are chosen on the validation set. The test set is used once, to report.</li>
+    <li class="f">The best model balances missing the pattern against fitting the noise. Chapter 9 makes this precise.</li>
+    <li class="f"><b>Next chapter:</b> supervised learning, starting with linear regression.</li>
+  </ul>
+  <div class="speaker">Close the chapter: data, model, loss (3.1); the kind of feedback (3.2); the pipeline (3.3); splits (3.4); and the two errors (3.5). Chapter 4 now fills in the models.</div>
+</section>
