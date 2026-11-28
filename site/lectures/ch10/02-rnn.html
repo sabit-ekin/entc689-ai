@@ -1,0 +1,447 @@
+<!-- Section 10.2 · Recurrent networks: RNNs, LSTMs and GRUs (Chapter 10, Deep learning architectures) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "xt": "x_t: the input at time step t, a vector of n_x numbers.",
+    "ht": "h_t: the hidden state at step t, a vector of n_h numbers. It is the network's memory of steps 1 to t.",
+    "zt": "z_t = W_h h_(t−1) + W_x x_t + b: the pre-activation at step t, as in Chapter 6.",
+    "Wh": "W_h: the recurrent weight matrix, applied to the previous hidden state. Shape n_h × n_h. The same at every step.",
+    "Wx": "W_x: the input weight matrix, applied to the current input. Shape n_h × n_x. The same at every step.",
+    "b": "b: the bias vector, n_h numbers. The same at every step.",
+    "f": "f: the activation function of the recurrent layer, usually tanh, applied to each entry.",
+    "T": "T: the length of the sequence, the number of time steps.",
+    "nh": "n_h: the number of hidden units, the size of the hidden state.",
+    "nx": "n_x: the number of features in each input x_t.",
+    "ct": "c_t: the cell state of an LSTM at step t, n_h numbers. The long-term memory, changed only by the forget and input gates.",
+    "fg": "f_t: the forget gate, n_h numbers between 0 and 1. How much of each entry of the old cell state to keep.",
+    "ig": "i_t: the input gate, n_h numbers between 0 and 1. How much of each candidate value to write into the cell state.",
+    "og": "o_t: the output gate, n_h numbers between 0 and 1. How much of the cell state to show as the hidden state.",
+    "gc": "g_t: the candidate values, n_h numbers between −1 and 1, that could be written into the cell state.",
+    "sig": "σ: the sigmoid function, 1/(1 + e^(−z)), with outputs between 0 and 1 (6.3)."
+  },
+  "glossary": {
+    "sequence": "Data whose items come in an order that carries meaning: words in a sentence, samples of a signal, readings of a sensor over time.",
+    "recurrent neural network": "A network that processes a sequence one item at a time and carries a hidden state from each step to the next.",
+    "hidden state": "The vector a recurrent network passes from one time step to the next. It summarizes everything the network has kept from the inputs so far.",
+    "unrolling": "Drawing a recurrent network once per time step, so the loop becomes a chain of identical layers that share their weights.",
+    "backpropagation through time": "Backpropagation applied to the unrolled network: gradients flow backward from the last time step to the first.",
+    "LSTM": "Long short-term memory: a recurrent cell with a separate cell state and three gates that learn what to keep, write and show.",
+    "cell state": "The memory vector of an LSTM. It is updated by adding and scaling, which lets information and gradients survive many steps.",
+    "gate": "A vector of numbers between 0 and 1, computed by a sigmoid layer, that multiplies another vector entry by entry to let it through or block it.",
+    "GRU": "Gated recurrent unit: a lighter gated cell with two gates and no separate cell state.",
+    "bidirectional RNN": "Two recurrent networks, one reading the sequence forward and one backward, whose hidden states are concatenated at each step.",
+    "stacked RNN": "Recurrent layers on top of each other: the hidden states of one layer are the input sequence of the next.",
+    "long-range dependency": "A relation between items that are far apart in a sequence, such as a word that depends on one many sentences earlier."
+  },
+  "references": [
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Chapter 10 (Sequence modeling: recurrent and recursive nets)." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 12 (Transformers), which reviews recurrent networks and backpropagation through time." },
+    { "text": "D. Foster, Generative Deep Learning, 2nd ed., O'Reilly, 2023. Chapter 5 (LSTM networks for text generation)." },
+    { "text": "S. Hochreiter, J. Schmidhuber, Long short-term memory, Neural Computation 9(8), 1997." },
+    { "text": "K. Cho et al., Learning phrase representations using RNN encoder-decoder for statistical machine translation, 2014.", "url": "https://arxiv.org/abs/1406.1078" },
+    { "text": "R. Pascanu, T. Mikolov, Y. Bengio, On the difficulty of training recurrent neural networks, 2013.", "url": "https://arxiv.org/abs/1211.5063" },
+    { "text": "PyTorch documentation: torch.nn.LSTM.", "url": "https://pytorch.org/docs/stable/generated/torch.nn.LSTM.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c10-s02-head" data-title="Recurrent networks: RNNs, LSTMs and GRUs">
+  <h2>Recurrent networks: RNNs, LSTMs and GRUs</h2>
+  <p>A convolutional network shares weights across space. A recurrent network shares them across time: it reads a sequence one item at a time and carries a memory, the hidden state, from step to step. This section builds the basic recurrent network, shows why it forgets, and explains the gated cells that fix that.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>write the recurrence of an RNN with every shape, and unroll it through time,</li>
+      <li>explain why gradients vanish or explode over long sequences,</li>
+      <li>read the LSTM equations gate by gate, and say how a GRU differs,</li>
+      <li>name the limits of recurrent networks that led to attention.</li>
+    </ul>
+  </div>
+  <div class="speaker">One sentence to set up: last section the structure was a grid, now it is an order. The recurring move of this chapter is the same, share weights along the structure.</div>
+</section>
+
+<section class="unit" data-id="c10-s02-seq" data-title="Sequences: order matters">
+  <h3 class="sub">Sequence data: order matters</h3>
+  <ul>
+    <li class="f">A <dfn>sequence</dfn> is a list of items \(\class{sym-xt}{\mathbf{x}_1}, \mathbf{x}_2, \dots, \mathbf{x}_{\class{sym-T}{T}}\) whose order carries meaning.</li>
+    <li class="f">Text, speech, a vibration signal, daily power demand, the log of a machine.</li>
+    <li class="f">"The valve opened, then the pressure dropped" and "the pressure dropped, then the valve opened" contain the same items and mean different things.</li>
+    <li class="f">Sequences have <b>different lengths</b>, and the same pattern can occur <b>at any position</b>.</li>
+  </ul>
+  <p class="notes-only">Up to now every example was a fixed-size vector, and the order of the examples did not matter. Many engineering datasets are not like that. A sensor produces a reading every millisecond. A sentence is a string of words. In both cases what an item means depends on what came before it, and the amount of data per example varies: one recording lasts two seconds, the next lasts ten.</p>
+  <p class="notes-only">You could cut a fixed window of, say, 100 steps, flatten it and feed it to a dense network (Chapter 6). That has the same three problems a dense layer had with images. The input size is fixed, so longer sequences must be cut and shorter ones padded. The number of weights grows with the window length. And nothing is shared across positions: a spike at step 3 and the same spike at step 70 are handled by different weights, so each must be learned separately. A one-dimensional convolution (10.1) fixes the sharing but still sees only a fixed window. A recurrent network takes a different route: it processes one item at a time with the same weights, and keeps a running summary.</p>
+  <div class="speaker">Ask for sequence data from the students' own fields. Then ask what breaks if you just flatten a window into a dense network: fixed length, too many weights, no sharing across time.</div>
+</section>
+
+<section class="unit" data-id="c10-s02-rec" data-title="The recurrence">
+  <h3 class="sub">The recurrence</h3>
+  <div class="box def f"><b>Definition · Recurrent layer</b>
+    <div class="eq">$$ \class{sym-zt}{\mathbf{z}_t} = \class{sym-Wh}{W_h}\,\class{sym-ht}{\mathbf{h}_{t-1}} + \class{sym-Wx}{W_x}\,\class{sym-xt}{\mathbf{x}_t} + \class{sym-b}{\mathbf{b}}, \qquad \class{sym-ht}{\mathbf{h}_t} = \class{sym-f}{f}(\mathbf{z}_t), \qquad t = 1, \dots, \class{sym-T}{T} $$</div>
+    <p>Start from \(\mathbf{h}_0 = \mathbf{0}\). The activation \(f\) is usually tanh.</p>
+  </div>
+  <table class="c10-tbl f">
+    <tr><th>Quantity</th><th>What it is</th><th>Shape</th></tr>
+    <tr><td>\(\mathbf{x}_t\)</td><td>input at step \(t\)</td><td>\(\class{sym-nx}{n_x}\)</td></tr>
+    <tr><td>\(\mathbf{h}_t\)</td><td><dfn>hidden state</dfn>: the memory after step \(t\)</td><td>\(\class{sym-nh}{n_h}\)</td></tr>
+    <tr><td>\(W_x\)</td><td>input weights</td><td>\(n_h \times n_x\)</td></tr>
+    <tr><td>\(W_h\)</td><td>recurrent weights</td><td>\(n_h \times n_h\)</td></tr>
+    <tr><td>\(\mathbf{b}\)</td><td>bias</td><td>\(n_h\)</td></tr>
+  </table>
+  <p class="notes-only">A <dfn>recurrent neural network</dfn> (RNN) is a dense layer of Chapter 6 with one change: its input at step \(t\) is the current item \(\mathbf{x}_t\) <b>and</b> its own output from the previous step. Compare with the layer of 6.5, \(\mathbf{z} = W\mathbf{a} + \mathbf{b}\), \(\mathbf{a} = f(\mathbf{z})\). Here the role of \(\mathbf{a}\) is played by two vectors, \(\mathbf{h}_{t-1}\) and \(\mathbf{x}_t\), each with its own weight matrix. The subscript \(t\) is a time index. There is one layer, used \(T\) times.</p>
+  <p class="notes-only">The hidden state \(\mathbf{h}_t\) is the only thing the network carries forward. Whatever it needs to remember about \(\mathbf{x}_1, \dots, \mathbf{x}_t\) must be encoded in those \(n_h\) numbers. The parameter count is \(n_h^2 + n_h n_x + n_h\): with \(n_x = 3\) and \(n_h = 4\) that is \(16 + 12 + 4 = 32\), and it stays 32 whether the sequence has 5 steps or 5,000.</p>
+  <p class="notes-only"><b>By hand.</b> Take one hidden unit with \(W_h = 0.5\), \(W_x = 1\), \(b = 0\), \(f = \tanh\), and the inputs \(1, 0, -1\). Step 1: \(z_1 = 0.5\cdot 0 + 1 = 1\), \(h_1 = \tanh(1) = 0.762\). Step 2: \(z_2 = 0.5\cdot 0.762 + 0 = 0.381\), \(h_2 = 0.363\). Step 3: \(z_3 = 0.5\cdot 0.363 - 1 = -0.818\), \(h_3 = -0.674\). At step 2 the input is zero, yet \(h_2\) is not: it is what is left of the first input. That leftover is the memory.</p>
+  <p class="notes-only">To produce an output at step \(t\), add an ordinary output layer on top of the hidden state, \(\hat{\mathbf{y}}_t = g(W_y \mathbf{h}_t + \mathbf{b}_y)\), with \(g\) chosen for the task as in 6.3: nothing for regression, a sigmoid or softmax for classification.</p>
+  <div class="speaker">Stress that this is 6.5 with one extra term. Do the three-step hand example on the board; the key observation is h2 being nonzero with a zero input.</div>
+</section>
+
+<section class="unit" data-id="c10-s02-unroll" data-title="Unrolling through time">
+  <h3 class="sub">Unrolling through time</h3>
+  <p class="slides-only">The same two units, with the same weights, at every step. They keep the parity of the bits so far. Predict \(y\) after each bit, then step.</p>
+  <div class="bench" data-widget="c10rnn" data-mode="parity" data-title="Simulation · An RNN unrolled, one step at a time"></div>
+  <figure class="notes-only">
+    <svg class="fig" viewBox="0 0 660 196" role="img" aria-label="Left: a recurrent cell with an arrow from its hidden state back to itself. Right: the same cell drawn four times, once per time step, with the hidden state passed from each copy to the next and the same weights used in every copy.">
+      <rect x="47.0" y="83.0" width="46" height="34" rx="6" style="fill:var(--surface);stroke:var(--ink);stroke-width:2"/><text x="70" y="105" text-anchor="middle" style="fill:var(--ink)">h</text><line class="axis" x1="70.0" y1="160.0" x2="70.0" y2="126.0"/><path d="M73.8,126.0 L70.0,119.0 L66.2,126.0 z" style="fill:var(--gray)"/><line class="axis" x1="70.0" y1="81.0" x2="70.0" y2="51.0"/><path d="M73.8,51.0 L70.0,44.0 L66.2,51.0 z" style="fill:var(--gray)"/><text x="70" y="178" text-anchor="middle" style="fill:var(--ink)">xₜ</text><text x="70" y="36" text-anchor="middle" style="fill:var(--ink)">yₜ</text><path class="step" d="M93,92 C132,70 132,130 96,110" /><path d="M92,104 L103,108 L99,117 z" style="fill:var(--maroon-ink)"/><text x="128" y="104" style="fill:var(--maroon-ink)">W_h</text><text x="78" y="146">W_x</text><text class="lbl" x="178" y="106">=</text><rect x="227.0" y="83.0" width="46" height="34" rx="6" style="fill:var(--surface);stroke:var(--ink);stroke-width:2"/><text x="250" y="105" text-anchor="middle" style="fill:var(--ink)">h₁</text><line class="axis" x1="250.0" y1="160.0" x2="250.0" y2="126.0"/><path d="M253.8,126.0 L250.0,119.0 L246.2,126.0 z" style="fill:var(--gray)"/><line class="axis" x1="250.0" y1="81.0" x2="250.0" y2="51.0"/><path d="M253.8,51.0 L250.0,44.0 L246.2,51.0 z" style="fill:var(--gray)"/><text x="250" y="178" text-anchor="middle" style="fill:var(--ink)">x₁</text><text x="250" y="36" text-anchor="middle" style="fill:var(--ink)">y₁</text><text x="258" y="146">W_x</text><line class="step" x1="196.0" y1="100.0" x2="219.0" y2="100.0"/><path d="M219.0,104.4 L227.0,100.0 L219.0,95.6 z" style="fill:var(--maroon-ink)"/><text x="211.5" y="90" text-anchor="middle" style="fill:var(--maroon-ink)">W_h</text><rect x="331.0" y="83.0" width="46" height="34" rx="6" style="fill:var(--surface);stroke:var(--ink);stroke-width:2"/><text x="354" y="105" text-anchor="middle" style="fill:var(--ink)">h₂</text><line class="axis" x1="354.0" y1="160.0" x2="354.0" y2="126.0"/><path d="M357.9,126.0 L354.0,119.0 L350.1,126.0 z" style="fill:var(--gray)"/><line class="axis" x1="354.0" y1="81.0" x2="354.0" y2="51.0"/><path d="M357.9,51.0 L354.0,44.0 L350.1,51.0 z" style="fill:var(--gray)"/><text x="354" y="178" text-anchor="middle" style="fill:var(--ink)">x₂</text><text x="354" y="36" text-anchor="middle" style="fill:var(--ink)">y₂</text><text x="362" y="146">W_x</text><line class="step" x1="273.0" y1="100.0" x2="323.0" y2="100.0"/><path d="M323.0,104.4 L331.0,100.0 L323.0,95.6 z" style="fill:var(--maroon-ink)"/><text x="302.0" y="90" text-anchor="middle" style="fill:var(--maroon-ink)">W_h</text><rect x="435.0" y="83.0" width="46" height="34" rx="6" style="fill:var(--surface);stroke:var(--ink);stroke-width:2"/><text x="458" y="105" text-anchor="middle" style="fill:var(--ink)">h₃</text><line class="axis" x1="458.0" y1="160.0" x2="458.0" y2="126.0"/><path d="M461.9,126.0 L458.0,119.0 L454.1,126.0 z" style="fill:var(--gray)"/><line class="axis" x1="458.0" y1="81.0" x2="458.0" y2="51.0"/><path d="M461.9,51.0 L458.0,44.0 L454.1,51.0 z" style="fill:var(--gray)"/><text x="458" y="178" text-anchor="middle" style="fill:var(--ink)">x₃</text><text x="458" y="36" text-anchor="middle" style="fill:var(--ink)">y₃</text><text x="466" y="146">W_x</text><line class="step" x1="377.0" y1="100.0" x2="427.0" y2="100.0"/><path d="M427.0,104.4 L435.0,100.0 L427.0,95.6 z" style="fill:var(--maroon-ink)"/><text x="406.0" y="90" text-anchor="middle" style="fill:var(--maroon-ink)">W_h</text><rect x="539.0" y="83.0" width="46" height="34" rx="6" style="fill:var(--surface);stroke:var(--ink);stroke-width:2"/><text x="562" y="105" text-anchor="middle" style="fill:var(--ink)">h₄</text><line class="axis" x1="562.0" y1="160.0" x2="562.0" y2="126.0"/><path d="M565.9,126.0 L562.0,119.0 L558.1,126.0 z" style="fill:var(--gray)"/><line class="axis" x1="562.0" y1="81.0" x2="562.0" y2="51.0"/><path d="M565.9,51.0 L562.0,44.0 L558.1,51.0 z" style="fill:var(--gray)"/><text x="562" y="178" text-anchor="middle" style="fill:var(--ink)">x₄</text><text x="562" y="36" text-anchor="middle" style="fill:var(--ink)">y₄</text><text x="570" y="146">W_x</text><line class="step" x1="481.0" y1="100.0" x2="531.0" y2="100.0"/><path d="M531.0,104.4 L539.0,100.0 L531.0,95.6 z" style="fill:var(--maroon-ink)"/><text x="510.0" y="90" text-anchor="middle" style="fill:var(--maroon-ink)">W_h</text><text x="196" y="124" text-anchor="middle">h₀</text><line class="step" x1="585.0" y1="100.0" x2="622.0" y2="100.0"/><path d="M622.0,104.4 L630.0,100.0 L622.0,95.6 z" style="fill:var(--maroon-ink)"/><text x="636" y="105">…</text>
+    </svg>
+    <figcaption><b>Figure.</b> Left: the recurrent layer with its loop. Right: the same layer unrolled over four steps. Every copy uses the same \(W_h\), \(W_x\) and \(\mathbf{b}\).</figcaption>
+  </figure>
+  <p class="notes-only">The loop in the definition is easier to reason about when it is drawn out. <dfn>Unrolling</dfn> an RNN means drawing one copy of the layer per time step and passing the hidden state from each copy to the next. The result looks like a deep feedforward network with \(T\) layers and two special properties: every layer receives its own external input \(\mathbf{x}_t\), and all layers <b>share the same weights</b>. This is the recurrent version of the parameter sharing of 10.1. A convolution reuses one kernel at every position of an image; an RNN reuses one layer at every position of a sequence. It can therefore process sequences of any length, and what it learns about a pattern applies wherever the pattern occurs.</p>
+  <p class="notes-only">The simulation shows a network small enough to follow by hand. Its task is to output, after each bit, whether the number of ones seen so far is odd (1) or even (0). The weights were set by hand, not learned, and the activation is the step function of 6.1 so that every number is 0 or 1. Both hidden units receive the same sum: the previous parity plus the new bit. Unit 1 fires when that sum is at least 1 and unit 2 when it is at least 2. The parity is \(y = h_1 - h_2\): 1 if exactly one of "previous parity" and "new bit" is 1. In matrices, \(W_h = \begin{bmatrix} 1 & -1 \\ 1 & -1\end{bmatrix}\), \(W_x = \begin{bmatrix} 1 \\ 1 \end{bmatrix}\), \(\mathbf{b} = (-0.5, -1.5)\).</p>
+  <p class="notes-only">Press <b>Step</b> and read the line under the buttons: it shows the arithmetic of the current step. Click any input bit to flip it and watch every later hidden state change. Parity is a useful test case because the answer after 8 bits depends on all 8: a network that forgets the first bit gets it wrong. Two units are enough here because the task needs one bit of memory. Real tasks need more, and their weights are learned.</p>
+  <div class="speaker">Have the class call out the parity before each Step. Then flip the first bit and ask which outputs change: all of them. That is what it means for the hidden state to carry information forward.</div>
+</section>
+
+<section class="unit" data-id="c10-s02-tasks" data-title="Kinds of sequence tasks">
+  <h3 class="sub">Kinds of sequence tasks</h3>
+  <figure class="f">
+    <svg class="fig" viewBox="0 0 660 176" role="img" aria-label="Four small diagrams of a recurrent network over time. Many to one: inputs at every step, one output at the end. One to many: one input, an output at every step. Many to many, aligned: an input and an output at every step. Many to many, encoder and decoder: inputs first, outputs afterwards.">
+      <rect x="17" y="64" width="22" height="22" rx="4" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><line class="axis" x1="39.0" y1="75.0" x2="44.0" y2="75.0"/><path d="M44.0,77.8 L49.0,75.0 L44.0,72.2 z" style="fill:var(--gray)"/><circle cx="28" cy="118" r="8" style="fill:none;stroke:var(--ink-blue);stroke-width:2"/><line class="axis" x1="28.0" y1="110.0" x2="28.0" y2="92.0"/><path d="M30.8,92.0 L28.0,87.0 L25.2,92.0 z" style="fill:var(--gray)"/><rect x="49" y="64" width="22" height="22" rx="4" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><line class="axis" x1="71.0" y1="75.0" x2="76.0" y2="75.0"/><path d="M76.0,77.8 L81.0,75.0 L76.0,72.2 z" style="fill:var(--gray)"/><circle cx="60" cy="118" r="8" style="fill:none;stroke:var(--ink-blue);stroke-width:2"/><line class="axis" x1="60.0" y1="110.0" x2="60.0" y2="92.0"/><path d="M62.8,92.0 L60.0,87.0 L57.2,92.0 z" style="fill:var(--gray)"/><rect x="81" y="64" width="22" height="22" rx="4" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><line class="axis" x1="103.0" y1="75.0" x2="108.0" y2="75.0"/><path d="M108.0,77.8 L113.0,75.0 L108.0,72.2 z" style="fill:var(--gray)"/><circle cx="92" cy="118" r="8" style="fill:none;stroke:var(--ink-blue);stroke-width:2"/><line class="axis" x1="92.0" y1="110.0" x2="92.0" y2="92.0"/><path d="M94.8,92.0 L92.0,87.0 L89.2,92.0 z" style="fill:var(--gray)"/><rect x="113" y="64" width="22" height="22" rx="4" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="124" cy="118" r="8" style="fill:none;stroke:var(--ink-blue);stroke-width:2"/><line class="axis" x1="124.0" y1="110.0" x2="124.0" y2="92.0"/><path d="M126.8,92.0 L124.0,87.0 L121.2,92.0 z" style="fill:var(--gray)"/><circle cx="124" cy="32" r="8" style="fill:var(--maroon-ink);stroke:var(--maroon-ink)"/><line class="axis" x1="124.0" y1="63.0" x2="124.0" y2="46.0"/><path d="M126.8,46.0 L124.0,41.0 L121.2,46.0 z" style="fill:var(--gray)"/><text x="76" y="150" text-anchor="middle" style="fill:var(--ink)">many-to-one</text><text x="76" y="168" text-anchor="middle">classify a sequence</text>
+      <rect x="177" y="64" width="22" height="22" rx="4" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><line class="axis" x1="199.0" y1="75.0" x2="204.0" y2="75.0"/><path d="M204.0,77.8 L209.0,75.0 L204.0,72.2 z" style="fill:var(--gray)"/><circle cx="188" cy="118" r="8" style="fill:none;stroke:var(--ink-blue);stroke-width:2"/><line class="axis" x1="188.0" y1="110.0" x2="188.0" y2="92.0"/><path d="M190.8,92.0 L188.0,87.0 L185.2,92.0 z" style="fill:var(--gray)"/><circle cx="188" cy="32" r="8" style="fill:var(--maroon-ink);stroke:var(--maroon-ink)"/><line class="axis" x1="188.0" y1="63.0" x2="188.0" y2="46.0"/><path d="M190.8,46.0 L188.0,41.0 L185.2,46.0 z" style="fill:var(--gray)"/><rect x="209" y="64" width="22" height="22" rx="4" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><line class="axis" x1="231.0" y1="75.0" x2="236.0" y2="75.0"/><path d="M236.0,77.8 L241.0,75.0 L236.0,72.2 z" style="fill:var(--gray)"/><circle cx="220" cy="32" r="8" style="fill:var(--maroon-ink);stroke:var(--maroon-ink)"/><line class="axis" x1="220.0" y1="63.0" x2="220.0" y2="46.0"/><path d="M222.8,46.0 L220.0,41.0 L217.2,46.0 z" style="fill:var(--gray)"/><rect x="241" y="64" width="22" height="22" rx="4" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><line class="axis" x1="263.0" y1="75.0" x2="268.0" y2="75.0"/><path d="M268.0,77.8 L273.0,75.0 L268.0,72.2 z" style="fill:var(--gray)"/><circle cx="252" cy="32" r="8" style="fill:var(--maroon-ink);stroke:var(--maroon-ink)"/><line class="axis" x1="252.0" y1="63.0" x2="252.0" y2="46.0"/><path d="M254.8,46.0 L252.0,41.0 L249.2,46.0 z" style="fill:var(--gray)"/><rect x="273" y="64" width="22" height="22" rx="4" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="284" cy="32" r="8" style="fill:var(--maroon-ink);stroke:var(--maroon-ink)"/><line class="axis" x1="284.0" y1="63.0" x2="284.0" y2="46.0"/><path d="M286.8,46.0 L284.0,41.0 L281.2,46.0 z" style="fill:var(--gray)"/><text x="236" y="150" text-anchor="middle" style="fill:var(--ink)">one-to-many</text><text x="236" y="168" text-anchor="middle">generate from a seed</text>
+      <rect x="337" y="64" width="22" height="22" rx="4" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><line class="axis" x1="359.0" y1="75.0" x2="364.0" y2="75.0"/><path d="M364.0,77.8 L369.0,75.0 L364.0,72.2 z" style="fill:var(--gray)"/><circle cx="348" cy="118" r="8" style="fill:none;stroke:var(--ink-blue);stroke-width:2"/><line class="axis" x1="348.0" y1="110.0" x2="348.0" y2="92.0"/><path d="M350.8,92.0 L348.0,87.0 L345.2,92.0 z" style="fill:var(--gray)"/><circle cx="348" cy="32" r="8" style="fill:var(--maroon-ink);stroke:var(--maroon-ink)"/><line class="axis" x1="348.0" y1="63.0" x2="348.0" y2="46.0"/><path d="M350.8,46.0 L348.0,41.0 L345.2,46.0 z" style="fill:var(--gray)"/><rect x="369" y="64" width="22" height="22" rx="4" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><line class="axis" x1="391.0" y1="75.0" x2="396.0" y2="75.0"/><path d="M396.0,77.8 L401.0,75.0 L396.0,72.2 z" style="fill:var(--gray)"/><circle cx="380" cy="118" r="8" style="fill:none;stroke:var(--ink-blue);stroke-width:2"/><line class="axis" x1="380.0" y1="110.0" x2="380.0" y2="92.0"/><path d="M382.8,92.0 L380.0,87.0 L377.2,92.0 z" style="fill:var(--gray)"/><circle cx="380" cy="32" r="8" style="fill:var(--maroon-ink);stroke:var(--maroon-ink)"/><line class="axis" x1="380.0" y1="63.0" x2="380.0" y2="46.0"/><path d="M382.8,46.0 L380.0,41.0 L377.2,46.0 z" style="fill:var(--gray)"/><rect x="401" y="64" width="22" height="22" rx="4" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><line class="axis" x1="423.0" y1="75.0" x2="428.0" y2="75.0"/><path d="M428.0,77.8 L433.0,75.0 L428.0,72.2 z" style="fill:var(--gray)"/><circle cx="412" cy="118" r="8" style="fill:none;stroke:var(--ink-blue);stroke-width:2"/><line class="axis" x1="412.0" y1="110.0" x2="412.0" y2="92.0"/><path d="M414.8,92.0 L412.0,87.0 L409.2,92.0 z" style="fill:var(--gray)"/><circle cx="412" cy="32" r="8" style="fill:var(--maroon-ink);stroke:var(--maroon-ink)"/><line class="axis" x1="412.0" y1="63.0" x2="412.0" y2="46.0"/><path d="M414.8,46.0 L412.0,41.0 L409.2,46.0 z" style="fill:var(--gray)"/><rect x="433" y="64" width="22" height="22" rx="4" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="444" cy="118" r="8" style="fill:none;stroke:var(--ink-blue);stroke-width:2"/><line class="axis" x1="444.0" y1="110.0" x2="444.0" y2="92.0"/><path d="M446.8,92.0 L444.0,87.0 L441.2,92.0 z" style="fill:var(--gray)"/><circle cx="444" cy="32" r="8" style="fill:var(--maroon-ink);stroke:var(--maroon-ink)"/><line class="axis" x1="444.0" y1="63.0" x2="444.0" y2="46.0"/><path d="M446.8,46.0 L444.0,41.0 L441.2,46.0 z" style="fill:var(--gray)"/><text x="396" y="150" text-anchor="middle" style="fill:var(--ink)">many-to-many</text><text x="396" y="168" text-anchor="middle">a label per step</text>
+      <rect x="489" y="64" width="22" height="22" rx="4" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><line class="axis" x1="511.0" y1="75.0" x2="516.0" y2="75.0"/><path d="M516.0,77.8 L521.0,75.0 L516.0,72.2 z" style="fill:var(--gray)"/><circle cx="500" cy="118" r="8" style="fill:none;stroke:var(--ink-blue);stroke-width:2"/><line class="axis" x1="500.0" y1="110.0" x2="500.0" y2="92.0"/><path d="M502.8,92.0 L500.0,87.0 L497.2,92.0 z" style="fill:var(--gray)"/><rect x="521" y="64" width="22" height="22" rx="4" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><line class="axis" x1="543.0" y1="75.0" x2="548.0" y2="75.0"/><path d="M548.0,77.8 L553.0,75.0 L548.0,72.2 z" style="fill:var(--gray)"/><circle cx="532" cy="118" r="8" style="fill:none;stroke:var(--ink-blue);stroke-width:2"/><line class="axis" x1="532.0" y1="110.0" x2="532.0" y2="92.0"/><path d="M534.8,92.0 L532.0,87.0 L529.2,92.0 z" style="fill:var(--gray)"/><rect x="553" y="64" width="22" height="22" rx="4" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><line class="axis" x1="575.0" y1="75.0" x2="580.0" y2="75.0"/><path d="M580.0,77.8 L585.0,75.0 L580.0,72.2 z" style="fill:var(--gray)"/><circle cx="564" cy="118" r="8" style="fill:none;stroke:var(--ink-blue);stroke-width:2"/><line class="axis" x1="564.0" y1="110.0" x2="564.0" y2="92.0"/><path d="M566.8,92.0 L564.0,87.0 L561.2,92.0 z" style="fill:var(--gray)"/><rect x="585" y="64" width="22" height="22" rx="4" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><line class="axis" x1="607.0" y1="75.0" x2="612.0" y2="75.0"/><path d="M612.0,77.8 L617.0,75.0 L612.0,72.2 z" style="fill:var(--gray)"/><circle cx="596" cy="32" r="8" style="fill:var(--maroon-ink);stroke:var(--maroon-ink)"/><line class="axis" x1="596.0" y1="63.0" x2="596.0" y2="46.0"/><path d="M598.8,46.0 L596.0,41.0 L593.2,46.0 z" style="fill:var(--gray)"/><rect x="617" y="64" width="22" height="22" rx="4" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="628" cy="32" r="8" style="fill:var(--maroon-ink);stroke:var(--maroon-ink)"/><line class="axis" x1="628.0" y1="63.0" x2="628.0" y2="46.0"/><path d="M630.8,46.0 L628.0,41.0 L625.2,46.0 z" style="fill:var(--gray)"/><text x="564" y="150" text-anchor="middle" style="fill:var(--ink)">many-to-many</text><text x="564" y="168" text-anchor="middle">encode, then decode</text>
+    </svg>
+    <figcaption><b>Figure.</b> Squares are the recurrent layer at successive steps. Open circles are inputs, filled circles are outputs.</figcaption>
+  </figure>
+  <ul>
+    <li class="f"><b>Many-to-one:</b> is this vibration trace from a healthy bearing? Is this review positive?</li>
+    <li class="f"><b>One-to-many:</b> generate a sequence from one starting vector.</li>
+    <li class="f"><b>Many-to-many:</b> a label for every step, or a whole output sequence after reading the whole input (translation, forecasting).</li>
+  </ul>
+  <p class="notes-only">The recurrence is the same in all four diagrams. What differs is where inputs enter and where outputs are read. In a many-to-one task only the last hidden state \(\mathbf{h}_T\) feeds the output layer, so \(\mathbf{h}_T\) must summarize the whole sequence. In an aligned many-to-many task there is an output at every step, for example the operating state of a machine at each sample of a sensor signal. The loss is then the sum or mean of the per-step losses.</p>
+  <p class="notes-only">When input and output have different lengths, two networks are used. An <b>encoder</b> reads the input and ends with a final hidden state. A <b>decoder</b> starts from that state and generates the output one item at a time, feeding each generated item back in as the next input. Everything the decoder knows about the input has to pass through that single vector, a bottleneck that the last subsection returns to. One-to-many is the decoder half alone.</p>
+  <div class="speaker">For each diagram ask for one example from the room. Point out the encoder-decoder bottleneck now; it pays off when we motivate attention at the end.</div>
+</section>
+
+<section class="unit" data-id="c10-s02-code" data-title="An RNN in NumPy">
+  <h3 class="sub">The forward pass in NumPy</h3>
+  <p class="notes-only">The forward pass is a loop over time with the hidden state carried along. The cell checks the hand example, runs the parity network on the bits of the simulation, and confirms that the number of parameters does not depend on the length of the sequence.</p>
+  <div class="cell" data-cell="c10-s02-forward"><script type="text/x-python">
+import numpy as np
+
+def rnn_forward(X, h0, Wh, Wx, b, f=np.tanh):
+    """X: (T, n_x), one input per row.  Returns H: (T, n_h), the hidden state after every step."""
+    h, H = h0, []
+    for x in X:                        # one time step per row of X
+        z = Wh @ h + Wx @ x + b        # the same Wh, Wx and b at every step
+        h = f(z)
+        H.append(h)
+    return np.array(H)
+
+# 1. the hand example: one tanh unit
+H = rnn_forward(np.array([[1.0], [0.0], [-1.0]]), np.zeros(1),
+                Wh=np.array([[0.5]]), Wx=np.array([[1.0]]), b=np.zeros(1))
+print("hand example, h_1..h_3:", np.round(H.ravel(), 3))
+
+# 2. the parity network: two step units with hand-set weights
+step = lambda z: (z >= 0).astype(float)
+bits = np.array([1, 0, 1, 1, 0, 1, 0, 0])
+Wh = np.array([[1.0, -1.0], [1.0, -1.0]])      # shape (n_h, n_h) = (2, 2)
+Wx = np.array([[1.0], [1.0]])                  # shape (n_h, n_x) = (2, 1)
+b = np.array([-0.5, -1.5])
+H = rnn_forward(bits[:, None], np.zeros(2), Wh, Wx, b, f=step)
+print("bits          :", bits)
+print("network output:", (H[:, 0] - H[:, 1]).astype(int))
+print("true parity   :", np.cumsum(bits) % 2)
+
+# 3. the parameter count does not depend on T
+rng = np.random.default_rng(0)
+n_x, n_h = 3, 4
+Wh, Wx, b = rng.normal(size=(n_h, n_h)), rng.normal(size=(n_h, n_x)), np.zeros(n_h)
+for T in (5, 500):
+    H = rnn_forward(rng.normal(size=(T, n_x)), np.zeros(n_h), Wh, Wx, b)
+    print(f"T = {T:3d}: H has shape {H.shape}; parameters: {Wh.size + Wx.size + b.size}")
+</script></div>
+  <div class="speaker">Three things to point at: the loop is the whole algorithm, the weights never get a time index, and H has one row per time step.</div>
+</section>
+
+<section class="unit" data-id="c10-s02-bptt" data-title="Backpropagation through time">
+  <h3 class="sub">Backpropagation through time</h3>
+  <ul>
+    <li class="f">Unroll the network, then run ordinary backpropagation (7.1) from the last step to the first: <dfn>backpropagation through time</dfn>.</li>
+    <li class="f">The same \(W_h\) is used at every step, so its gradient <b>sums one contribution per step</b>.</li>
+    <li class="f">A contribution from \(k\) steps back has been multiplied by \(k\) factors:</li>
+  </ul>
+  <div class="eq f">$$ \frac{\partial \mathbf{h}_T}{\partial \mathbf{h}_{T-k}} \;=\; \prod_{t=T-k+1}^{T} \operatorname{diag}\!\bigl(f'(\mathbf{z}_t)\bigr)\, W_h \qquad\text{for one unit:}\quad \prod_t \bigl(w_h\, f'(z_t)\bigr) $$</div>
+  <p class="f">Factor 0.5 for 20 steps: \(0.5^{20} \approx 10^{-6}\). Factor 1.5 for 20 steps: \(1.5^{20} \approx 3{,}300\). <b>Vanishing or exploding</b>, as in 8.1.</p>
+  <p class="notes-only">Training an RNN needs no new algorithm. The unrolled network is a feedforward network, so the chain rule applies. The loss is computed from the outputs, and the gradient flows backward through the output layer and then leftward along the chain of hidden states. Two things are specific to recurrent networks. Because the weights are shared, the gradient for \(W_h\) is the sum of the gradients it would get in each of its \(T\) copies. And the depth of the unrolled network is the length of the sequence, which can be hundreds or thousands of steps.</p>
+  <p class="notes-only">That depth brings back the problem of 8.1 in a sharper form. To learn that the output at step \(T\) should depend on the input at step \(T - k\), the gradient has to travel back \(k\) steps, and each step multiplies it by the same matrix \(W_h\) and by the slopes \(f'(\mathbf{z}_t)\). In a deep feedforward network each layer has its own weights, so the factors differ and can partly balance. In an RNN the same factor is applied again and again, so the product behaves like a power: it shrinks geometrically if the factor is below 1 and grows geometrically if it is above. With tanh the slope is at most 1 and much smaller when the unit saturates, which pushes toward vanishing.</p>
+  <p class="notes-only">The two failures have different consequences. An <b>exploding</b> gradient is loud: the loss jumps or becomes NaN. Gradient clipping (8.1) keeps it under control and is standard practice for recurrent networks. A <b>vanishing</b> gradient is silent: training proceeds, but the network only learns short-range relations, because the signal that would teach it a long-range one arrives too weak to matter. Clipping cannot help with that. The cure has to come from the architecture, which is where the LSTM comes in.</p>
+  <aside class="aside"><b>Truncated backpropagation through time.</b> For very long sequences, the backward pass is cut after a fixed number of steps, for example 100. This limits memory and computation, and also limits the range of what can be learned.</aside>
+  <p class="notes-only">The cell measures the product on a random recurrent layer with 16 units. It multiplies the factors \(\operatorname{diag}(f'(\mathbf{z}_t))\,W_h\) step by step and prints the size of the result. With the recurrent weights scaled to 0.5, the dependence on a state 39 steps back is about \(10^{-15}\). With scale 1.5 and no activation it is about \(10^{7}\). With scale 1.5 and tanh it first grows and then shrinks, because the units saturate.</p>
+  <div class="cell notes-only" data-cell="c10-s02-vanish"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(0)
+n_h, T = 16, 40
+U = rng.normal(size=(n_h, n_h))
+U = U / np.max(np.abs(np.linalg.eigvals(U)))        # rescale: largest |eigenvalue| is now 1
+X = rng.normal(0, 0.5, size=(T, n_h))               # random inputs, added directly (W_x = identity)
+
+def influence(scale, linear=False):
+    """Norm of d h_t / d h_1 for t = 2..T, for W_h = scale * U."""
+    Wh, h, J, norms = scale * U, np.zeros(n_h), np.eye(n_h), []
+    for t in range(T):
+        z = Wh @ h + X[t]
+        h = z if linear else np.tanh(z)
+        if t > 0:
+            slope = np.ones(n_h) if linear else 1 - h ** 2      # f'(z_t)
+            J = (slope[:, None] * Wh) @ J                       # one more factor diag(f') W_h
+            norms.append(np.linalg.norm(J, 2))
+    return norms
+
+steps = np.arange(1, T)
+for scale, linear in [(0.5, False), (0.9, False), (1.5, False), (1.5, True)]:
+    norms = influence(scale, linear)
+    name = f"scale {scale}, " + ("no activation" if linear else "tanh")
+    plt.plot(steps, norms, label=name)
+    print(f"{name:24s}: after 10 steps {norms[9]:.1e}, after 39 steps {norms[-1]:.1e}")
+plt.yscale("log")
+plt.xlabel("steps back in time, k"); plt.ylabel("size of d h_t / d h_(t-k)")
+plt.title("How much a hidden state still depends on an earlier one")
+plt.legend(); plt.show()
+</script></div>
+  <div class="speaker">Link explicitly to 8.1: same product, but here the factors are literally the same matrix, so there is no averaging out. Exploding is fixed by clipping; vanishing is not, and that motivates the next three slides.</div>
+</section>
+
+<section class="unit" data-id="c10-s02-memory" data-title="Simulation: how long is the memory?">
+  <h3 class="sub">How long does a vanilla RNN remember?</h3>
+  <p class="slides-only">Two runs differ only in the first input. With \(w_h = 0.8\), how much smaller is its influence at step 20 than at step 1? Vote, then look.</p>
+  <div class="notes-only" data-widget="predict" data-answer="1" data-why="The influence is 0.42 at step 1 and 0.0021 at step 20, about 200 times smaller. Each step multiplies it by 0.8 times the slope of tanh, which is at most 0.8.">
+    <p class="pq">One tanh unit with recurrent weight \(w_h = 0.8\) reads 20 inputs. Compared with step 1, how large is the influence of the first input on the hidden state at step 20?</p>
+    <ul><li>About the same</li><li>A few hundred times smaller</li><li>About a billion times smaller</li></ul>
+  </div>
+  <div class="bench" data-widget="c10rnn" data-mode="memory" data-title="Simulation · How much of the first input is left?"></div>
+  <p class="notes-only">The network is a single unit, \(h_t = f(w_h h_{t-1} + x_t)\). It is run twice on the same sequence of small inputs, once with \(x_1 = +1\) and once with \(x_1 = -1\). The top chart shows the hidden state of both runs: when the two curves merge, the network no longer knows which first input it saw. The bottom chart shows \(|\partial h_t/\partial x_1|\) on a logarithmic axis: the factor by which a small change of the first input changes \(h_t\). It is the same quantity backpropagation through time multiplies the gradient by.</p>
+  <p class="notes-only">Things to try. Lower \(w_h\) to 0.3: the memory is gone within a few steps. Raise it to 1.5 with tanh: the two runs now stay apart, because the unit saturates and latches the sign of the first input. But the bottom chart still collapses, to about \(10^{-8}\) at step 20. The unit stores one bit, yet almost no gradient reaches step 1, so gradient descent could not have learned to store it. Switch to "No activation": the influence is now exactly \(w_h^{\,T-1}\), which vanishes below 1 and explodes above. A plain RNN has no setting that keeps the influence near 1 over many steps while still responding to new inputs.</p>
+  <div class="speaker">After the vote, drag T from 2 to 40 slowly with w_h at 0.8 and let the bars sink. Then set w_h to 1.5: ask why the curves stay apart while the bars still collapse. Saturation stores a bit but kills the gradient.</div>
+</section>
+
+<section class="unit" data-id="c10-s02-lstm" data-title="The LSTM cell">
+  <h3 class="sub">The LSTM cell</h3>
+  <table class="c10-tbl f">
+    <tr><th>Part</th><th>Equation</th><th>Plain reading</th></tr>
+    <tr><td>Forget gate</td><td>\(\class{sym-fg}{\mathbf{f}_t} = \class{sym-sig}{\sigma}(W_f\,[\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_f)\)</td><td>how much of each old memory entry to keep</td></tr>
+    <tr><td>Input gate</td><td>\(\class{sym-ig}{\mathbf{i}_t} = \sigma(W_i\,[\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_i)\)</td><td>how much of each new value to write</td></tr>
+    <tr><td>Candidate</td><td>\(\class{sym-gc}{\mathbf{g}_t} = \tanh(W_g\,[\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_g)\)</td><td>the new values that could be written</td></tr>
+    <tr><td>Output gate</td><td>\(\class{sym-og}{\mathbf{o}_t} = \sigma(W_o\,[\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_o)\)</td><td>how much of the memory to show</td></tr>
+  </table>
+  <div class="eq f">$$ \class{sym-ct}{\mathbf{c}_t} = \mathbf{f}_t \odot \mathbf{c}_{t-1} + \mathbf{i}_t \odot \mathbf{g}_t, \qquad\qquad \class{sym-ht}{\mathbf{h}_t} = \mathbf{o}_t \odot \tanh(\mathbf{c}_t) $$</div>
+  <p class="notes-only">The <dfn>LSTM</dfn> (long short-term memory) cell adds a second state vector next to the hidden state: the <dfn>cell state</dfn> \(\mathbf{c}_t\). The cell state is the long-term memory. It is never pushed through a weight matrix and a squashing function the way \(\mathbf{h}_t\) is in a plain RNN. It is only scaled, entry by entry, and added to. Three <dfn>gates</dfn> control this. A gate is a vector of numbers between 0 and 1, produced by a sigmoid layer, that multiplies another vector entry by entry (the symbol \(\odot\)): 1 lets the entry through, 0 blocks it.</p>
+  <p class="notes-only">The notation \([\mathbf{h}_{t-1}, \mathbf{x}_t]\) stacks the two vectors into one of length \(n_h + n_x\), so each \(W\) has shape \(n_h \times (n_h + n_x)\). It is shorthand for the two-matrix form of the plain RNN, \(W_{h}\mathbf{h}_{t-1} + W_{x}\mathbf{x}_t\). Each of the four rows of the table is a dense layer of Chapter 6 on the same input, with its own weights. A warning about letters: \(\mathbf{f}_t\) here is the forget gate, a vector. It is not the activation function \(f\) of the earlier subsections. In the LSTM the activations are written out as \(\sigma\) and \(\tanh\).</p>
+  <p class="notes-only">Read the two state equations as a sequence of decisions. First, <b>forget</b>: multiply the old cell state by \(\mathbf{f}_t\). Entries where the gate is near 1 are kept, entries where it is near 0 are erased. Second, <b>write</b>: compute candidate values \(\mathbf{g}_t\) from the current input and the previous hidden state, scale them by the input gate \(\mathbf{i}_t\), and add them to the cell state. Third, <b>show</b>: the hidden state, which is what the rest of the network sees, is the squashed cell state scaled by the output gate \(\mathbf{o}_t\). The cell can hold a value internally without showing it.</p>
+  <p class="notes-only">All four sets of weights are learned by backpropagation through time. Nobody programs when to forget: the network learns, for example, to open the input gate when a subject noun appears and to keep the forget gate at 1 until the verb arrives. An LSTM layer has four times the parameters of a plain RNN layer of the same size: \(4\,(n_h(n_h + n_x) + n_h)\).</p>
+  <div class="speaker">Read the table top to bottom as keep, write, what, show. Flag the letter clash: bold f with a subscript t is a gate, not the activation function. Then go straight to the simulation; the equations make sense once the numbers move.</div>
+</section>
+
+<section class="unit" data-id="c10-s02-lstmsim" data-title="Simulation: inside an LSTM cell">
+  <h3 class="sub">Inside an LSTM cell</h3>
+  <p class="slides-only">The cell holds \(c = 0.9\). Which gate values keep it for 10 steps? Try Keep, then Leak, then Write.</p>
+  <div class="bench" data-widget="c10lstm" data-title="Simulation · One LSTM cell, gate by gate"></div>
+  <p class="notes-only">The diagram is one LSTM unit, so every quantity is a single number. The thick line along the top is the cell state. In a real cell the gates are computed from \(\mathbf{h}_{t-1}\) and \(\mathbf{x}_t\) by the equations above; here you set them directly with the sliders to see what each one does. The diagram shows the values the next step would produce, and <b>Step</b> commits them. The chart at the bottom records the cell state and the hidden state after every step.</p>
+  <p class="notes-only">Things to try. With <b>Keep</b> (\(f = 1\), \(i = 0\)) press "Run 10 steps": the cell state stays at 0.90 exactly. This is the behavior a plain RNN cannot produce. With <b>Leak</b> (\(f = 0.8\)) it decays to \(0.9 \cdot 0.8^{10} = 0.097\) in ten steps, like the vanilla RNN of the previous simulation. With <b>Write</b> (\(f = 0\), \(i = 1\)) the old value is replaced by the candidate. Set both \(f = 1\) and \(i = 1\) to accumulate: the cell state counts up by the candidate at every step. Finally, close the output gate (\(o = 0\)): the hidden state drops to zero while the cell state is untouched.</p>
+  <p class="notes-only"><b>Why this helps the gradient.</b> Along the cell-state line, \(\partial c_t/\partial c_{t-1} = f_t\) (ignoring the indirect paths through the gates). Over \(k\) steps the gradient is multiplied by the product of the forget gates, and nothing else: no weight matrix, no tanh slope. When the network keeps a forget gate near 1, the gradient passes through nearly unchanged, for as long as the information is being kept. The same additive shortcut appears in the residual connections of 8.1 and 10.1, for the same reason. In practice the forget-gate bias is often initialized to a positive value so that the cell starts out remembering.</p>
+  <p class="notes-only">The cell below compares a hand-set LSTM unit with a plain tanh unit on 50 values. A second input feature flags the first value as the one to store. After 50 steps the LSTM cell state is still \(\pm 0.65\): it stored \(\tanh(0.8) = 0.664\), and a forget gate of 0.9997 lost less than 2 % of it. The plain unit ends at 0.356 in both runs, with no trace of the first value.</p>
+  <div class="cell notes-only" data-cell="c10-s02-lstm"><script type="text/x-python">
+import numpy as np
+
+sigmoid = lambda z: 1 / (1 + np.exp(-z))
+rng = np.random.default_rng(1)
+T = 50
+flag = np.zeros(T); flag[0] = 1                  # second input feature: 1 means "store this value"
+values = rng.uniform(-0.5, 0.5, T)               # 49 distracting values follow the first one
+
+def run(first_value):
+    """Feed T values to a hand-set LSTM unit and to a plain tanh RNN unit. Returns both final states."""
+    value = values.copy(); value[0] = first_value
+    c = h = h_rnn = 0.0
+    for t in range(T):
+        f = sigmoid(8 - 16 * flag[t])            # forget gate: about 1, except when the flag is set
+        i = sigmoid(16 * flag[t] - 8)            # input gate: about 0, except when the flag is set
+        g = np.tanh(value[t])                    # candidate
+        o = 1.0                                  # output gate held open
+        c = f * c + i * g                        # cell state
+        h = o * np.tanh(c)                       # hidden state
+        h_rnn = np.tanh(0.9 * h_rnn + value[t])  # plain RNN unit on the same values
+    return c, h_rnn
+
+for first in (0.8, -0.8):
+    c, h_rnn = run(first)
+    print(f"first value {first:+.1f} -> after {T} steps: LSTM cell state {c:+.3f}   plain RNN state {h_rnn:+.5f}")
+print("stored at step 1: tanh(0.8) =", round(np.tanh(0.8), 3), "  forget gate:", round(sigmoid(8), 5))
+</script></div>
+  <div class="speaker">Demo in this order: Keep and run 10 (flat line), Leak and run 10 (decay), Write then Keep (store a new value and hold it). The flat line is the whole point of the LSTM.</div>
+</section>
+
+<section class="unit" data-id="c10-s02-gru" data-title="The GRU">
+  <h3 class="sub">The GRU: a lighter gated cell</h3>
+  <div class="eq f">$$ \begin{aligned} \mathbf{z}_t &= \sigma(W_z\,[\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_z) && \text{update gate: keep the old state?} \\ \mathbf{r}_t &= \sigma(W_r\,[\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_r) && \text{reset gate: use the old state for the candidate?} \\ \mathbf{n}_t &= \tanh(W_n\,[\mathbf{r}_t \odot \mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_n) && \text{candidate state} \\ \mathbf{h}_t &= \mathbf{z}_t \odot \mathbf{h}_{t-1} + (1 - \mathbf{z}_t) \odot \mathbf{n}_t && \text{blend old and new} \end{aligned} $$</div>
+  <ul>
+    <li class="f">Two gates, <b>no separate cell state</b>. One gate does the work of "forget" and "input" together.</li>
+    <li class="f">Three weight blocks, where the LSTM has four: about 25 % fewer parameters.</li>
+  </ul>
+  <p class="notes-only">The <dfn>GRU</dfn> (gated recurrent unit) keeps the key idea of the LSTM, an additive update controlled by a gate, and drops the rest. Its last equation is a weighted average of the old state and a candidate. Where the update gate \(\mathbf{z}_t\) is near 1, the old state is copied forward unchanged, which is what protects information and gradients over many steps. Where it is near 0, the entry is replaced by the candidate. The amounts kept and written always add to 1, so the GRU cannot keep everything and add to it at the same time, as an LSTM with \(f = 1\) and \(i = 1\) can. The reset gate \(\mathbf{r}_t\) decides how much of the old state is used when forming the candidate; with \(\mathbf{r}_t = 0\) the candidate depends on the current input only. Here \(\mathbf{z}_t\) is the update gate, not the pre-activation of the plain RNN: the letter is traditional.</p>
+  <p class="notes-only">Parameter counts for \(n_x = 10\) inputs and \(n_h = 20\) hidden units, with one bias vector per block: a plain RNN has \(20\cdot 30 + 20 = 620\), a GRU has three such blocks, 1,860, and an LSTM has four, 2,480. PyTorch stores two bias vectors per block, so <code>nn.RNN</code>, <code>nn.GRU</code> and <code>nn.LSTM</code> report 640, 1,920 and 2,560 for the same sizes.</p>
+  <p class="notes-only">Which one to use? On most tasks the two gated cells perform similarly, and both are far better than a plain RNN on anything that needs memory beyond a few tens of steps. The GRU is somewhat cheaper. The usual advice is to try both and compare on validation data (Chapter 9).</p>
+  <aside class="aside"><b>Conventions differ.</b> Some texts swap the roles of \(\mathbf{z}_t\) and \(1 - \mathbf{z}_t\), and libraries differ in where exactly the reset gate is applied. The behavior is the same. The equations here follow the convention of <code>nn.GRU</code> for the last line.</aside>
+  <div class="speaker">One idea to carry: the last line is a per-entry choice between copying the old state and overwriting it. Compare it with the LSTM cell-state line: f and i are tied together as z and 1 minus z.</div>
+</section>
+
+<section class="unit" data-id="c10-s02-deep" data-title="Bidirectional and stacked RNNs">
+  <h3 class="sub">Bidirectional and stacked RNNs</h3>
+  <ul>
+    <li class="f"><dfn>Bidirectional RNN</dfn>: one RNN reads left to right, a second reads right to left. Their states are concatenated: \(\mathbf{h}_t = [\overrightarrow{\mathbf{h}}_t, \overleftarrow{\mathbf{h}}_t]\), size \(2 n_h\).</li>
+    <li class="f">Each step then sees its past <b>and</b> its future. Needs the whole sequence up front, so it does not suit real-time prediction.</li>
+    <li class="f"><dfn>Stacked RNN</dfn>: the hidden states of layer 1 are the input sequence of layer 2. Two to four layers are typical.</li>
+  </ul>
+  <p class="notes-only">A plain RNN at step \(t\) has seen only \(\mathbf{x}_1, \dots, \mathbf{x}_t\). For many labeling tasks the right answer also depends on what comes after: the meaning of a word often becomes clear only at the end of the sentence, and a fault in a recorded signal is easier to mark when you can see how the signal continues. A bidirectional layer runs a second, independent RNN over the reversed sequence and joins the two hidden states at every step. It cannot be used where the future is not available yet, such as forecasting or control.</p>
+  <p class="notes-only">Stacking adds depth in the usual sense. The first layer turns the raw inputs into a sequence of hidden states; the second layer treats that sequence as its input and builds more abstract features on top; and so on. Each layer has its own weights, shared across time within the layer. The two ideas combine freely, and any of the layers can use plain, LSTM or GRU cells. The listing shows an LSTM classifier in PyTorch; one extra argument each turns on stacking and bidirectionality.</p>
+  <div class="cell notes-only" data-cell="c10-s02-torch" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python."><script type="text/x-python">
+import torch
+from torch import nn
+
+class SequenceClassifier(nn.Module):
+    """Many-to-one: read a whole sequence, output class scores."""
+    def __init__(self, n_x=10, n_h=20, n_classes=3):
+        super().__init__()
+        self.lstm = nn.LSTM(input_size=n_x, hidden_size=n_h, batch_first=True)
+        # stacked and bidirectional: nn.LSTM(n_x, n_h, num_layers=2, bidirectional=True, batch_first=True)
+        self.out = nn.Linear(n_h, n_classes)
+
+    def forward(self, x):                    # x: (batch, T, n_x)
+        H, (h_T, c_T) = self.lstm(x)         # H: (batch, T, n_h), every hidden state; h_T: (1, batch, n_h)
+        return self.out(h_T[-1])             # class scores from the last hidden state
+
+model = SequenceClassifier()
+x = torch.randn(8, 50, 10)                   # 8 sequences, 50 steps, 10 features per step
+print(model(x).shape)                        # torch.Size([8, 3])
+print(sum(p.numel() for p in model.lstm.parameters()))    # 2560
+
+# training is the usual loop; clipping guards against exploding gradients (8.1)
+optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+loss = nn.functional.cross_entropy(model(x), torch.randint(0, 3, (8,)))
+optimizer.zero_grad()
+loss.backward()                              # backpropagation through time
+torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
+optimizer.step()
+</script></div>
+  <div class="speaker">Ask when bidirectional is not allowed: any time you predict the future. Then note that the 2,560 in the listing is the 2,480 of the previous slide plus PyTorch's second set of biases.</div>
+</section>
+
+<section class="unit" data-id="c10-s02-limits" data-title="Limits of recurrent networks">
+  <h3 class="sub">Limits of recurrent networks, and what came next</h3>
+  <ul>
+    <li class="f"><b>Sequential computation.</b> Step \(t\) needs step \(t - 1\). The steps cannot run in parallel, so long sequences are slow even on a GPU.</li>
+    <li class="f"><b>Long paths.</b> Information from step 1 reaches step 500 only by surviving 499 updates. Gates help; they do not remove the problem.</li>
+    <li class="f"><b>A fixed-size bottleneck.</b> In an encoder-decoder, the whole input must fit into one vector.</li>
+    <li class="f"><b>The next idea:</b> let every position look directly at every other position. That is <b>attention</b>, and the transformer is built on it (Chapter 11).</li>
+  </ul>
+  <p class="notes-only">The LSTM made recurrent networks practical, and until the transformer arrived they were the standard tool for speech, text and time series. Three limits remained. First, the recurrence is inherently serial. A convolution over an image computes all positions at once, but an RNN must finish step \(t - 1\) before it can start step \(t\), which wastes the parallel hardware that deep learning depends on (6.5) and makes training on long sequences slow.</p>
+  <p class="notes-only">Second, the path between two distant items is long, which makes a <dfn>long-range dependency</dfn> hard to learn. For step 500 to use something from step 1, that information must be written into the state and then protected through every step in between, and the gradient must make the same trip backward. Gated cells stretch the usable range from tens of steps to hundreds, not to arbitrary distances. Third, in the encoder-decoder design the decoder sees the input only through the encoder's final state, a single vector of fixed size, however long the input was.</p>
+  <p class="notes-only">Attention removes the long path. It lets the network, when producing an output, form a weighted combination of <b>all</b> the hidden states directly, so any two positions are one step apart. Attention was first added to recurrent encoder-decoders to relieve the bottleneck. The transformer then dropped the recurrence entirely and kept only attention, which also made the computation parallel. Chapter 11 develops both. Recurrent networks remain a reasonable choice for streaming signals, small models on embedded hardware and time series of moderate length, where their step-by-step operation and small memory footprint are advantages.</p>
+  <div class="speaker">This slide is the bridge to Chapter 11. The three limits map one to one onto what attention fixes: parallel computation, path length one, and no single-vector bottleneck.</div>
+</section>
+
+<section class="unit" data-id="c10-s02-ex" data-title="Exercise: one LSTM step">
+  <h3 class="sub">Exercise: one LSTM step</h3>
+  <div class="exercise" data-ex="c10-s02-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>lstm_step(x, h_prev, c_prev, W, b)</code>. <code>x</code> has shape \((n_x,)\); <code>h_prev</code> and <code>c_prev</code> have shape \((n_h,)\). <code>W</code> and <code>b</code> are dictionaries with keys <code>"f"</code>, <code>"i"</code>, <code>"g"</code>, <code>"o"</code>: each <code>W[key]</code> has shape \((n_h,\ n_h + n_x)\) and multiplies the stacked vector \([\mathbf{h}_{t-1}, \mathbf{x}_t]\); each <code>b[key]</code> has shape \((n_h,)\). Return the new hidden state and the new cell state, <code>(h, c)</code>.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def sigmoid(z):
+    return 1 / (1 + np.exp(-z))
+
+def lstm_step(x, h_prev, c_prev, W, b):
+    """One step of an LSTM cell. Returns (h, c)."""
+    v = np.concatenate([h_prev, x])          # the stacked vector [h_(t-1), x_t], shape (n_h + n_x,)
+    # TODO: compute the gates f, i, o (sigmoid) and the candidate g (tanh) from v,
+    #       then the new cell state c and the new hidden state h
+    c = c_prev
+    h = h_prev
+    return h, c
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _sig(z): return 1 / (1 + _np.exp(-z))
+def _ref(x, h, c, W, b):
+    v = _np.concatenate([h, x])
+    f, i, o = _sig(W["f"] @ v + b["f"]), _sig(W["i"] @ v + b["i"]), _sig(W["o"] @ v + b["o"])
+    g = _np.tanh(W["g"] @ v + b["g"])
+    c2 = f * c + i * g
+    return o * _np.tanh(c2), c2
+_rng = _np.random.default_rng(0)
+_nx, _nh = 3, 5
+_W = {k: _rng.normal(size=(_nh, _nh + _nx)) for k in "figo"}
+_b = {k: _rng.normal(size=_nh) for k in "figo"}
+_x, _h, _c = _rng.normal(size=_nx), _rng.normal(size=_nh), _rng.normal(size=_nh)
+_out = lstm_step(_x, _h, _c, _W, _b)
+_hr, _cr = _ref(_x, _h, _c, _W, _b)
+check("returns two vectors of length n_h", len(_out) == 2 and _np.shape(_out[0]) == (_nh,) and _np.shape(_out[1]) == (_nh,), "return (h, c), each with one entry per hidden unit")
+check("cell state matches the reference", _np.allclose(_out[1], _cr), "c = f * c_prev + i * g, with f and i from sigmoid and g from tanh")
+check("hidden state matches the reference", _np.allclose(_out[0], _hr), "h = o * tanh(c), using the NEW cell state")
+def _big(f, i, o):
+    return {"f": _np.full(_nh, f), "i": _np.full(_nh, i), "g": _b["g"], "o": _np.full(_nh, o)}
+_Wz = {k: (_W[k] if k == "g" else _np.zeros((_nh, _nh + _nx))) for k in "figo"}
+_keep = lstm_step(_x, _h, _c, _Wz, _big(50.0, -50.0, 50.0))
+check("forget gate 1, input gate 0: the memory is kept", _np.allclose(_keep[1], _c, atol=1e-6), "with f = 1 and i = 0 the new cell state must equal c_prev")
+_write = lstm_step(_x, _h, _c, _Wz, _big(-50.0, 50.0, 50.0))
+_g = _np.tanh(_W["g"] @ _np.concatenate([_h, _x]) + _b["g"])
+check("forget gate 0, input gate 1: the memory is overwritten by the candidate", _np.allclose(_write[1], _g, atol=1e-6), "with f = 0 and i = 1 the new cell state must equal g = tanh(W_g v + b_g); the candidate uses tanh, not sigmoid")
+check("output gate 1: h is tanh(c), not c", _np.allclose(_keep[0], _np.tanh(_c), atol=1e-6), "the hidden state is o * tanh(c)")
+_closed = lstm_step(_x, _h, _c, _Wz, _big(50.0, -50.0, -50.0))
+check("output gate 0: nothing is shown", _np.allclose(_closed[0], 0, atol=1e-6) and _np.allclose(_closed[1], _c, atol=1e-6), "with o = 0 the hidden state is 0 while the cell state is unchanged")
+</script>
+    <script type="text/x-python" class="solution">
+def lstm_step(x, h_prev, c_prev, W, b):
+    v = np.concatenate([h_prev, x])
+    f = sigmoid(W["f"] @ v + b["f"])         # forget gate
+    i = sigmoid(W["i"] @ v + b["i"])         # input gate
+    o = sigmoid(W["o"] @ v + b["o"])         # output gate
+    g = np.tanh(W["g"] @ v + b["g"])         # candidate
+    c = f * c_prev + i * g
+    h = o * np.tanh(c)
+    return h, c
+</script>
+  </div>
+  <div class="speaker">Six lines. The tests check each gate in isolation by saturating it with a large bias, the same experiment the simulation does with sliders.</div>
+</section>
+
+<section class="unit" data-id="c10-s02-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c10-s02-q1" data-answer="1">
+    <p class="pq">An LSTM unit has stored a value in its cell state and must keep it unchanged for the next 100 steps, ignoring the inputs that arrive. Which gate values do that?</p>
+    <ul><li>Forget gate near 0, input gate near 1</li><li>Forget gate near 1, input gate near 0</li><li>Forget gate near 0, input gate near 0</li><li>Output gate near 1; the other gates do not matter</li></ul>
+  </div>
+  <div class="speaker">B. The cell state is f times the old state plus i times the candidate: f near 1 keeps, i near 0 blocks new writes. A overwrites, C erases. D confuses showing the memory with keeping it: the output gate does not touch the cell state.</div>
+</section>
+
+<section class="unit" data-id="c10-s02-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">RNN: one layer applied at every time step, \(\mathbf{h}_t = f(W_h \mathbf{h}_{t-1} + W_x \mathbf{x}_t + \mathbf{b})\). The hidden state is its memory.</li>
+    <li class="f">Unrolled, it is a deep network with shared weights, so gradients vanish or explode over long sequences.</li>
+    <li class="f">LSTM: \(\mathbf{c}_t = \mathbf{f}_t \odot \mathbf{c}_{t-1} + \mathbf{i}_t \odot \mathbf{g}_t\). A forget gate near 1 keeps the memory and the gradient.</li>
+    <li class="f">GRU: the same idea with two gates and fewer parameters.</li>
+    <li class="f">RNNs are serial and struggle with very long ranges. Attention (Chapter 11) addresses both.</li>
+  </ul>
+  <div class="speaker">Next: data with no order at all, only connections. Graphs.</div>
+</section>
