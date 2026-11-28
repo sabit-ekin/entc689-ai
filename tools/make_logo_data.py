@@ -6,13 +6,13 @@ import json, os, re, sys
 ICONS = """python pytorch tensorflow scikitlearn numpy pandas scipy keras jupyter googlecolab kaggle cursor windsurf replit
 github docker huggingface langchain langgraph crewai gradio streamlit weightsandbiases neptune plotly opencv anaconda pypi uv
 anthropic claude googlegemini githubcopilot mistralai perplexity deepseek meta ollama
-nvidia amd intel googlecloud youtube n8n zapier arxiv overleaf latex googlescholar ieee stackoverflow""".split()
+nvidia amd intel snowflake googlecloud youtube n8n zapier arxiv overleaf latex googlescholar ieee stackoverflow""".split()
 MONO = {"jax": ("JAX", "JAX", "5E97F6"), "vscode": ("VS Code", "VS", "007ACC"), "llamaindex": ("LlamaIndex", "LI", "7C3AED"),
         "chatgpt": ("ChatGPT", "GPT", "10A37F"), "openai": ("OpenAI", "OAI", "10A37F"), "aws": ("AWS", "AWS", "FF9900"),
         "azure": ("Microsoft Azure", "AZ", "0078D4"), "matplotlib": ("Matplotlib", "mpl", "11557C"), "dspy": ("DSPy", "DSPy", "334155"),
         "copilotms": ("Microsoft Copilot", "CP", "0F6CBD"), "antigravity": ("Google Antigravity", "AG", "4285F4"),
         "pyodide": ("Pyodide", "Py", "6A3BB5"), "xgboost": ("XGBoost", "XGB", "189FDD"), "codex": ("OpenAI Codex", "Cx", "10A37F"),
-        "dlai": ("DeepLearning.AI", "DL", "E5004B")}
+        "dlai": ("DeepLearning.AI", "DL", "E5004B"), "autogen": ("AutoGen", "AG", "5C2D91")}
 pkg = sys.argv[1]
 data = json.load(open(os.path.join(pkg, "data", "simple-icons.json")))
 data = data if isinstance(data, list) else data["icons"]
