@@ -1,0 +1,253 @@
+<!-- Section 1.7 · Comparing models: leaderboards and benchmarks (Chapter 1, Foundations) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "Ra": "R_A: the current rating of model A.",
+    "Rb": "R_B: the current rating of model B.",
+    "EA": "E_A: the expected score of model A against B, the probability that A wins.",
+    "K": "K: how far one vote moves the ratings. Larger K reacts faster but is noisier."
+  },
+  "glossary": {
+    "benchmark": "A fixed set of test questions or tasks with an automatic way to score answers, used to compare models.",
+    "leaderboard": "A ranked table of models by one or more scores, usually updated as new models appear.",
+    "arena": "A leaderboard built from people's blind votes: a person sees two anonymous answers to the same prompt and picks the better one.",
+    "Elo rating": "A rating system from chess: after each game the winner takes points from the loser, more when the result was a surprise.",
+    "Bradley-Terry model": "A statistical model in which each player has a strength and the chance that A beats B depends only on their two strengths. Arenas fit it to all votes at once.",
+    "test-set contamination": "When a benchmark's test questions, or close copies, end up in a model's training data, so a high score partly reflects memory."
+  },
+  "references": [
+    { "text": "W.-L. Chiang et al., Chatbot Arena: an open platform for evaluating LLMs by human preference, ICML 2024.", "url": "https://arxiv.org/abs/2403.04132" },
+    { "text": "Artificial Analysis, Benchmarking methodology.", "url": "https://artificialanalysis.ai/methodology" },
+    { "text": "Y. Wang et al., MMLU-Pro: a more robust and challenging multi-task language understanding benchmark, NeurIPS 2024.", "url": "https://arxiv.org/abs/2406.01574" },
+    { "text": "D. Rein et al., GPQA: a graduate-level Google-proof Q&A benchmark, 2023.", "url": "https://arxiv.org/abs/2311.12022" },
+    { "text": "L. Phan et al., Humanity's Last Exam, 2025.", "url": "https://arxiv.org/abs/2501.14249" },
+    { "text": "C. White et al., LiveBench: a challenging, contamination-limited LLM benchmark, ICLR 2025.", "url": "https://arxiv.org/abs/2406.19314" },
+    { "text": "C. E. Jimenez et al., SWE-bench: can language models resolve real-world GitHub issues?, ICLR 2024.", "url": "https://arxiv.org/abs/2310.06770" },
+    { "text": "D. R. Hunter, MM algorithms for generalized Bradley-Terry models, Annals of Statistics 32 (1), 384-406, 2004." }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c01-s07-head" data-title="Comparing models: leaderboards and benchmarks">
+  <h2>Comparing models: leaderboards and benchmarks</h2>
+  <p>New models appear every week, and each claims to be the best. A handful of independent websites test and rank them. This section shows what those sites measure, how an arena turns votes into a ranking, and how to read a leaderboard without being misled by it.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul><li>name the main model-ranking websites and what each measures,</li><li>explain the three ways models are ranked: benchmarks, human votes, and cost and speed,</li><li>compute an Elo update and the chance one rated model beats another,</li><li>read a leaderboard critically and choose a model for your own task.</li></ul>
+  </div>
+  <div class="speaker">Open one of the leaderboards live at the start and ask the class to guess which model is at the top before you scroll.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-sites" data-title="Where models are ranked">
+  <h3 class="sub">Where models are ranked</h3>
+  <div class="ccards">
+    <div class="ccard p-blue f"><b><a href="https://artificialanalysis.ai/">Artificial Analysis</a></b>Independent tests of intelligence, speed and price for language, image, speech and video models. Also a <a href="https://artificialanalysis.ai/models/recommend">model recommender</a>.</div>
+    <div class="ccard p-orange f"><b><a href="https://arena.ai/leaderboard/chat/text">Arena (formerly LMArena)</a></b>People compare two anonymous answers and vote. Separate boards for text, coding, vision, images, video and search.</div>
+    <div class="ccard p-purple f"><b><a href="https://epoch.ai/benchmarks">Epoch AI benchmarks</a></b>Results of leading models on hard benchmarks, run by Epoch or collected from other sources, with trends over time.</div>
+  </div>
+  <p class="f">Each answers a different question: <b>how capable</b>, <b>how much people prefer it</b>, <b>how fast and how expensive</b>.</p>
+  <p class="notes-only">A <dfn>leaderboard</dfn> is a ranked table of models, updated as new ones appear. These three sites are good starting points because they test many models in the same way and publish their methods. Artificial Analysis runs its own evaluations of models and of the companies that host them, and combines several benchmarks into one Intelligence Index, alongside measured output speed in tokens per second, the time until the first answer token arrives, and price per million tokens. Its model recommender asks how much you care about intelligence, speed and price, and suggests models that fit. Arena, which started as Chatbot Arena at UC Berkeley and was later known as LMArena, ranks models by millions of human votes. Epoch AI is a research organization that tracks how fast AI capabilities improve, and its benchmark hub shows results on difficult tests over time.</p>
+  <div class="speaker">Ask the class which of the three they would check first if they had to pick a model for a cheap, fast customer-service bot. (Artificial Analysis, for price and speed.)</div>
+</section>
+
+<section class="unit" data-id="c01-s07-ways" data-title="Three ways to rank a model">
+  <h3 class="sub">Three ways to rank a model</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 700 250" role="img" aria-label="Three panels. Benchmarks: a fixed test set scored automatically. Human preference: two anonymous answers, a person votes for one, many votes become ratings. Cost and speed: price per million tokens, tokens per second, and time to the first token.">
+      <g class="p-purple"><rect class="pf" x="6" y="6" width="220" height="238" rx="14"/><text class="pt h" x="116" y="32" text-anchor="middle">Benchmarks</text></g>
+      <g transform="translate(36,48)"><rect x="0" y="0" width="160" height="96" rx="8" style="fill:var(--surface);stroke:var(--line)"/>
+        <g class="sm ink"><text x="12" y="22">Q1 ... answer B</text><text x="12" y="42">Q2 ... answer D</text><text x="12" y="62">Q3 ... answer A</text><text x="12" y="82">...</text></g>
+        <g style="fill:var(--p-green)"><text x="138" y="22" style="font:700 13px var(--ui);fill:var(--p-green)">✓</text><text x="138" y="62" style="font:700 13px var(--ui);fill:var(--p-green)">✓</text></g><text x="138" y="42" style="font:700 13px var(--ui);fill:var(--p-rose)">✗</text></g>
+      <text x="116" y="168" text-anchor="middle" class="sm ink" style="font-weight:700">fixed questions, automatic score</text><text x="116" y="186" text-anchor="middle" class="sm">MMLU-Pro, GPQA, SWE-bench,</text><text x="116" y="202" text-anchor="middle" class="sm">Humanity's Last Exam, LiveBench</text>
+      <g class="p-orange"><rect class="pf" x="240" y="6" width="220" height="238" rx="14"/><text class="pt h" x="350" y="32" text-anchor="middle">Human preference</text></g>
+      <g transform="translate(258,48)"><rect x="0" y="0" width="88" height="70" rx="8" style="fill:var(--surface);stroke:var(--line)"/><rect x="96" y="0" width="88" height="70" rx="8" style="fill:var(--surface);stroke:var(--p-orange);stroke-width:2.4"/>
+        <text x="44" y="22" text-anchor="middle" class="sm ink" style="font-weight:700">Model A</text><text x="140" y="22" text-anchor="middle" class="sm ink" style="font-weight:700">Model B</text>
+        <g style="stroke:var(--line);stroke-width:3;stroke-linecap:round"><path d="M14,38 L74,38 M14,50 L60,50"/><path d="M110,38 L170,38 M110,50 L156,50"/></g>
+        <g class="p-orange"><rect class="pd" x="112" y="78" width="60" height="22" rx="6"/></g><text x="142" y="93" text-anchor="middle" style="fill:var(--surface);font:700 11px var(--ui)">B is better</text></g>
+      <text x="350" y="168" text-anchor="middle" class="sm ink" style="font-weight:700">blind votes become ratings</text><text x="350" y="186" text-anchor="middle" class="sm">names hidden until after the vote;</text><text x="350" y="202" text-anchor="middle" class="sm">millions of votes, many tasks</text>
+      <g class="p-teal"><rect class="pf" x="474" y="6" width="220" height="238" rx="14"/><text class="pt h" x="584" y="32" text-anchor="middle">Cost and speed</text></g>
+      <g transform="translate(496,52)" class="sm ink"><text x="0" y="14" style="font-weight:700">$ per million tokens</text><rect x="0" y="22" width="150" height="9" rx="3" style="fill:var(--sunk)"/><rect x="0" y="22" width="52" height="9" rx="3" style="fill:var(--p-teal)"/>
+        <text x="0" y="52" style="font-weight:700">tokens per second</text><rect x="0" y="60" width="150" height="9" rx="3" style="fill:var(--sunk)"/><rect x="0" y="60" width="118" height="9" rx="3" style="fill:var(--p-teal)"/>
+        <text x="0" y="90" style="font-weight:700">time to first token</text><rect x="0" y="98" width="150" height="9" rx="3" style="fill:var(--sunk)"/><rect x="0" y="98" width="34" height="9" rx="3" style="fill:var(--p-teal)"/></g>
+      <text x="584" y="186" text-anchor="middle" class="sm ink" style="font-weight:700">what it costs to use</text><text x="584" y="202" text-anchor="middle" class="sm">measured on real API calls</text>
+    </svg>
+    <figcaption><b>Figure.</b> Three kinds of evidence about a model. Good choices use all three: a capable model that is too slow or too expensive for the job is the wrong model.</figcaption>
+  </figure>
+  <p class="f">A <dfn>benchmark</dfn> tests skills objectively, an <dfn>arena</dfn> measures what people prefer, and cost and speed decide whether you can afford it.</p>
+  <p class="notes-only">Each kind of evidence has a blind spot. Benchmarks are objective and repeatable, but a model can be tuned to a benchmark, and test questions can leak into training data. Human votes capture what people actually find helpful, but voters reward style (length, confidence, formatting) as well as correctness, and most prompts in an arena are everyday questions, not your specialist task. Cost and speed are measured precisely but say nothing about quality. Reading all three together is what the ranking websites are for.</p>
+  <div class="speaker">For each panel ask: how could a model score well here without being better for you? Tuned to the test; a flattering style; cheap because it is small and weak.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-aa" data-title="Intelligence, speed and price">
+  <h3 class="sub">Artificial Analysis: intelligence against price</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 700 280" role="img" aria-label="Schematic scatter plot: intelligence score on the vertical axis against price on the horizontal axis. The top-left corner, high intelligence at low price, is shaded and labelled best value. Dots stand for models; the frontier of best trade-offs is drawn as a curve.">
+      <g class="p-green"><rect class="pf" x="80" y="20" width="200" height="110" rx="10" style="stroke-dasharray:6 4;opacity:.8"/><text class="pt" x="96" y="44" style="font:700 13px var(--ui)">best value</text><text x="96" y="62" class="sm">smart and cheap</text></g>
+      <line x1="70" y1="240" x2="680" y2="240" style="stroke:var(--ink-2);stroke-width:1.4"/><line x1="70" y1="240" x2="70" y2="14" style="stroke:var(--ink-2);stroke-width:1.4"/>
+      <text x="375" y="270" text-anchor="middle" class="sm ink" style="font-weight:700">price per million tokens (log scale) →</text>
+      <text x="26" y="130" text-anchor="middle" class="sm ink" style="font-weight:700" transform="rotate(-90 26 130)">intelligence index →</text>
+      <path d="M100,200 C160,120 260,80 420,58 C520,46 600,42 660,40" style="fill:none;stroke:var(--p-purple);stroke-width:2.4;stroke-dasharray:7 5"/><text x="560" y="34" class="sm" style="fill:var(--p-purple);font-weight:700">frontier</text>
+      <g style="fill:var(--p-blue)"><circle cx="110" cy="196" r="7"/><circle cx="170" cy="150" r="7"/><circle cx="240" cy="110" r="7"/><circle cx="330" cy="76" r="7"/><circle cx="430" cy="60" r="7"/><circle cx="640" cy="44" r="7"/></g>
+      <g style="fill:var(--p-slate);opacity:.7"><circle cx="200" cy="205" r="7"/><circle cx="300" cy="170" r="7"/><circle cx="420" cy="140" r="7"/><circle cx="520" cy="118" r="7"/><circle cx="600" cy="160" r="7"/><circle cx="360" cy="200" r="7"/></g>
+      <text x="610" y="182" class="sm">dominated: another model is</text><text x="610" y="196" class="sm">better and cheaper</text>
+    </svg>
+    <figcaption><b>Figure.</b> The kind of chart Artificial Analysis publishes, drawn as a schematic: each dot is a model. The dots are illustrative, not real data; see the site for current models.</figcaption>
+  </figure>
+  <p class="f">Pick from the <b>frontier</b>: no other model is both smarter and cheaper. Then check speed for your use.</p>
+  <p class="notes-only">Artificial Analysis publishes charts like this for language models, with the Intelligence Index (a weighted combination of several hard benchmarks, which it runs itself in the same way for every model) against price, output speed or latency. Models on the upper-left edge give the most capability per dollar; a model below and to the right of another is dominated, because something else is both better and cheaper. Small, cheap models are often the right choice for simple, high-volume tasks such as classifying support tickets, while the top models earn their price on hard reasoning, coding and analysis. The model recommender on the same site asks you to weigh intelligence, speed and price and suggests candidates.</p>
+  <div class="speaker">Ask: for a homework-help tutor answering thousands of students, which corner of this chart would you shop in? For a one-off analysis of a research dataset?</div>
+</section>
+
+<section class="unit" data-id="c01-s07-arena" data-title="How an arena ranks models">
+  <h3 class="sub">How an arena turns votes into a ranking</h3>
+  <div class="bench" data-widget="c1arena" data-title="Simulation · Blind votes become a leaderboard"></div>
+  <p class="notes-only">In an arena, a person types a prompt and sees answers from two models whose names are hidden; they vote for the better one, or a tie, and only then are the names revealed. Each vote is one game in a giant tournament. The simulation uses six fictional models with hidden strengths, and simulated voters who pick the stronger model more often but not always. With few votes the order is unreliable; with thousands, close models still swap places, because their true strengths are only a few points apart. Tick "voters prefer longer answers" and watch Verbose-7, a weaker model that writes long answers, climb: arenas measure preference, and preference includes style. Real arenas fit a <dfn>Bradley-Terry model</dfn> to all votes at once, report confidence intervals, and offer a "style control" view that adjusts for answer length and formatting.</p>
+  <div class="speaker">Add 10 votes a few times and show how random the early order is. Then add 1000. Then switch on the length preference and ask which number on the real leaderboard this warns you about.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-elo" data-title="The Elo update">
+  <h3 class="sub">The Elo update: who was expected to win?</h3>
+  <div class="eq f">$$ \class{sym-EA}{E_A} = \frac{1}{1 + 10^{(\class{sym-Rb}{R_B} - \class{sym-Ra}{R_A})/400}}, \qquad R_A \leftarrow R_A + \class{sym-K}{K}\,(S_A - E_A) $$</div>
+  <p class="f">\(S_A = 1\) if A won, 0 if it lost. A surprise win moves ratings a lot; an expected win moves them little.</p>
+  <div data-widget="predict" data-answer="1" data-why="E_A = 1/(1 + 10^(-100/400)) = 1/(1 + 0.562) ≈ 0.64. A 100-point gap means the higher-rated model wins about 64% of comparisons, far from certain.">
+    <p class="pq">Model A is rated 1300 and model B 1200. How often should A win?</p>
+    <ul><li>About 50%</li><li>About 64%</li><li>About 76%</li><li>Always</li></ul>
+  </div>
+  <p class="notes-only">The <dfn>Elo rating</dfn> system comes from chess. A rating difference translates into an expected score: equal ratings give 50%, 100 points give 64%, 200 points give 76%, and 400 points give about 91%. After each game the winner takes \(K\,(S_A - E_A)\) points from the loser, so a model that beats a much stronger one gains a lot. Updating one game at a time makes the final ratings depend on the order of the votes, which is why arenas now fit the Bradley-Terry model to all votes together; the two give ratings on the same scale, and the formula for \(E_A\) is the same. The practical lesson for reading a leaderboard: a gap of 10 or 20 points means the two models win against each other almost equally often.</p>
+  <div class="speaker">Work the 1300 versus 1200 example on the board, then ask what a 20-point gap means (about 53%).</div>
+</section>
+
+<section class="unit" data-id="c01-s07-code" data-title="A leaderboard with error bars in Python">
+  <h3 class="sub">A leaderboard with error bars in Python</h3>
+  <p class="notes-only">This cell simulates 3,000 blind votes among five fictional models, fits Bradley-Terry strengths to all of them at once with the classic MM algorithm (Hunter, 2004), and then refits 200 times on resampled votes to get a 95% interval for each rating. Ratings are shifted so their mean is 1000; only differences matter.</p>
+  <div class="cell" data-cell="c01-s07-bt"><script type="text/x-python">
+import numpy as np
+
+rng = np.random.default_rng(0)
+names = ["Aurora", "Basalt", "Cobalt", "Delta", "Ember"]
+true_elo = np.array([1240, 1215, 1205, 1110, 1060])           # hidden, fictional
+K = len(names)
+
+# 1. Simulate 3000 blind votes between random pairs
+a = rng.integers(0, K, 3000); b = (a + rng.integers(1, K, 3000)) % K
+p_a = 1 / (1 + 10 ** ((true_elo[b] - true_elo[a]) / 400))
+winner = np.where(rng.random(3000) < p_a, a, b)
+loser = np.where(winner == a, b, a)
+
+# 2. Fit Bradley-Terry strengths with the classic MM algorithm, report on the Elo scale
+def fit(win, lose, iters=200):
+    W = np.zeros((K, K)); np.add.at(W, (win, lose), 1)       # W[i, j] = times i beat j
+    games = W + W.T; p = np.ones(K)
+    for _ in range(iters):
+        p = W.sum(1) / (games / (p[:, None] + p[None, :])).sum(1)
+        p /= p.sum()
+    elo = 400 * np.log10(p)
+    return elo - elo.mean() + 1000
+
+elo = fit(winner, loser)
+
+# 3. Bootstrap: refit on resampled votes to see how uncertain each rating is
+boot = np.array([fit(winner[i], loser[i]) for i in (rng.integers(0, 3000, 3000) for _ in range(200))])
+lo, hi = np.percentile(boot, [2.5, 97.5], axis=0)
+
+for k in np.argsort(-elo):
+    print(f"{names[k]:7s} rating {elo[k]:6.0f}   95% interval {lo[k]:5.0f} to {hi[k]:5.0f}")
+</script></div>
+  <p class="notes-only">Basalt and Cobalt come out at 1043 and 1031, but their intervals (1026 to 1062 and 1016 to 1046) overlap a lot: with these votes the two are statistically tied, which matches their true strengths, only 10 points apart. Real leaderboards show such intervals or a "rank range"; when two models' intervals overlap, treat them as tied, whatever their order in the table.</p>
+  <div class="speaker">Change the number of votes from 3000 to 300 in all three places and run again: the intervals roughly triple in width.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-exercise" data-title="Exercise: one Elo update">
+  <h3 class="sub">Exercise: one Elo update</h3>
+  <div class="exercise" data-ex="c01-s07-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Write <code>elo_update(ra, rb, a_won, k=32)</code>. Compute A's expected score \(E_A = 1/(1 + 10^{(r_b - r_a)/400})\), set \(S_A\) to 1 if <code>a_won</code> is true and 0 otherwise, and return the two new ratings <code>(ra + k*(S_A - E_A), rb - k*(S_A - E_A))</code>.</p></div>
+    <script type="text/x-python" class="starter">
+def elo_update(ra, rb, a_won, k=32):
+    """New ratings of A and B after one comparison."""
+    # TODO: expected score of A, actual score of A, then move both ratings
+    return ra, rb
+</script>
+    <script type="text/x-python" class="tests">
+def _ref(ra, rb, a_won, k=32):
+    e = 1 / (1 + 10 ** ((rb - ra) / 400)); s = 1.0 if a_won else 0.0
+    return ra + k * (s - e), rb - k * (s - e)
+_r = elo_update(1200, 1200, True)
+check("returns two numbers", isinstance(_r, (tuple, list)) and len(_r) == 2, "return (new_ra, new_rb)")
+check("equal ratings, A wins: A gains 16", abs(_r[0] - 1216) < 1e-9 and abs(_r[1] - 1184) < 1e-9, "with equal ratings E_A = 0.5, so A gains k*(1 - 0.5) = 16")
+_u = elo_update(1100, 1300, True)
+check("an upset win moves ratings a lot", abs(_u[0] - _ref(1100, 1300, True)[0]) < 1e-6, "E_A uses (rb - ra)/400 in the exponent; an underdog's E_A is small")
+_l = elo_update(1300, 1100, False)
+check("a loss lowers A's rating", _l[0] < 1300 and abs(_l[0] - _ref(1300, 1100, False)[0]) < 1e-6, "S_A is 0 when A loses")
+check("points are conserved", abs(sum(elo_update(1234, 1188, False, 24)) - (1234 + 1188)) < 1e-9, "B must change by the opposite amount: rb - k*(S_A - E_A)")
+check("uses k", abs(elo_update(1200, 1200, True, 10)[0] - 1205) < 1e-9, "multiply the change by k, not a fixed 32")
+</script>
+    <script type="text/x-python" class="solution">
+def elo_update(ra, rb, a_won, k=32):
+    e_a = 1 / (1 + 10 ** ((rb - ra) / 400))
+    s_a = 1.0 if a_won else 0.0
+    return ra + k * (s_a - e_a), rb - k * (s_a - e_a)
+</script>
+  </div>
+  <div class="speaker">Three minutes. Common slips: the sign in the exponent, and forgetting that B loses exactly what A gains.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-bench" data-title="Benchmarks you will see">
+  <h3 class="sub">Benchmarks you will see on leaderboards</h3>
+  <div class="ccards">
+    <div class="ccard p-blue f"><b>MMLU-Pro</b>Harder multiple-choice questions across dozens of subjects; a successor to MMLU.</div>
+    <div class="ccard p-purple f"><b>GPQA</b>448 expert-written science questions; PhD experts score 65%, skilled non-experts with web search 34%.</div>
+    <div class="ccard p-rose f"><b>Humanity's Last Exam</b>Very hard questions at the edge of human knowledge, built because models passed 90% on MMLU.</div>
+    <div class="ccard p-slate f"><b>SWE-bench</b>Real GitHub issues; a fix counts only if the project's hidden tests pass.</div>
+    <div class="ccard p-green f"><b>LiveBench</b>Questions refreshed over time so they cannot have leaked into training data.</div>
+  </div>
+  <p class="f">Benchmarks get <b>saturated</b>: once top models score near 100%, a harder test replaces it.</p>
+  <p class="notes-only">Benchmark names change fast, but the reasons they change do not. A benchmark stops being useful when the best models all score near the top, which is why MMLU gave way to MMLU-Pro and why Humanity's Last Exam was built. Its second enemy is <dfn>test-set contamination</dfn>: if the test questions, or near copies, were on the web when a model was trained, a high score may partly reflect memory. LiveBench answers this by regularly adding new questions; SWE-bench answers it by using real issues with hidden tests. When you read a score, ask what exactly was measured, whether the test could have leaked, and whether it resembles your task.</p>
+  <div class="speaker">Point out that GPQA's expert accuracy of 65% sets a human reference point, so model scores above it are meaningful in a way that a raw percentage alone is not.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-more" data-title="More leaderboards, by task">
+  <h3 class="sub">More leaderboards, by task</h3>
+  <div class="ccards">
+    <div class="ccard p-slate f"><b><a href="https://www.swebench.com/">SWE-bench</a></b>Coding agents fixing real issues.</div>
+    <div class="ccard p-green f"><b><a href="https://livebench.ai/">LiveBench</a></b>Long, realistic tasks, regularly refreshed.</div>
+    <div class="ccard p-gold f"><b><a href="https://labs.scale.com/leaderboard">Scale Labs leaderboards</a></b>Expert-built private test sets, so questions cannot leak.</div>
+    <div class="ccard p-teal f"><b><a href="https://openrouter.ai/rankings">OpenRouter rankings</a></b>Which models developers actually use, by tokens processed.</div>
+    <div class="ccard p-blue f"><b><a href="https://huggingface.co/spaces/mteb/leaderboard">MTEB</a></b>Embedding models for search and retrieval.</div>
+    <div class="ccard p-purple f"><b><a href="https://huggingface.co/spaces/hf-audio/open_asr_leaderboard">Open ASR</a></b>Speech-to-text models: error rate and speed.</div>
+  </div>
+  <p class="notes-only">Specialized leaderboards are often more useful than the general ones, because they test the job you actually have. If you need search over your own documents, an embedding leaderboard such as MTEB matters more than a chat ranking; for transcribing lectures, the Open ASR leaderboard compares speech models on error rate and speed. Usage rankings such as OpenRouter's measure popularity, not quality, but popularity says something about price, reliability and how well a model works in practice. All of these change weekly, so this page links to them instead of copying their tables.</p>
+  <div class="speaker">Ask each student to find the leaderboard closest to their project idea and report the top open-weight model there next class.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-critical" data-title="Reading a leaderboard critically">
+  <h3 class="sub">Reading a leaderboard critically</h3>
+  <div class="ccards">
+    <div class="ccard p-orange f"><b>Overlapping intervals mean a tie</b>A 10-point gap is a coin flip. Look at the confidence interval or rank range.</div>
+    <div class="ccard p-rose f"><b>Style can win votes</b>Long, confident, well-formatted answers get votes. Check the style-controlled view.</div>
+    <div class="ccard p-purple f"><b>Scores can be tuned or leaked</b>Prefer fresh or private tests, and results from independent testers over a company's own claims.</div>
+    <div class="ccard p-teal f"><b>Your task is not the benchmark</b>Shortlist two or three models, then test them on twenty of your own examples.</div>
+  </div>
+  <p class="f">Use leaderboards to <b>shortlist</b>; use your own examples, cost and speed to <b>decide</b>.</p>
+  <p class="notes-only">A good habit for projects: write down twenty realistic inputs for your task with the answers you would accept, run your shortlisted models on them, and compare accuracy, cost and response time in a small table. That evaluation set will also tell you later whether a new model, a new prompt or a fine-tuned version is actually better. It is the same idea as the test set of Chapter 3, applied to choosing among pretrained models.</p>
+  <div class="speaker">This is the practical take-home: a leaderboard is a shortlist generator. Ask students to start their own twenty-example evaluation set this week.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c01-s07-q1" data-answer="2">
+    <p class="pq">Two models on an arena leaderboard are rated 1251 and 1243, and their 95% intervals overlap. What should you conclude?</p>
+    <ul><li>The first model is clearly better</li><li>The second model is better, because ratings are noisy</li><li>They are statistically tied; test both on your own task</li><li>The leaderboard is wrong</li></ul>
+  </div>
+  <div class="speaker">C. An 8-point gap means each wins about half the time against the other, and overlapping intervals say the order could flip with more votes.</div>
+</section>
+
+<section class="unit" data-id="c01-s07-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Artificial Analysis, Arena and Epoch AI rank models by capability, human preference, and cost and speed.</li>
+    <li class="f">An arena turns blind pairwise votes into ratings; 100 Elo points means about a 64% win rate.</li>
+    <li class="f">Benchmarks saturate and can leak; votes reward style; overlapping intervals mean a tie.</li>
+    <li class="f">Leaderboards shortlist. Your own examples, budget and speed needs decide.</li>
+    <li class="f"><b>Next section:</b> what people are building with generative AI, domain by domain.</li>
+  </ul>
+  <div class="speaker">Close by having students bookmark one general and one task-specific leaderboard.</div>
+</section>

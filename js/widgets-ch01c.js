@@ -3,6 +3,8 @@
    c1family     the transformer family: a year-by-branch map of models; click one for details, filter open/closed
    c1everywhere before 2017 every field had its own network; after, the transformer everywhere
    c1ensemble   one forecast versus an ensemble: why generative weather models produce many futures (illustration)
+   c1arena      how an arena leaderboard forms from blind pairwise votes (fictional models, simulated voters)
+   c1hub        pick a task, see an open model on the Hugging Face Hub, its license and size, and the code to run it
    c1cheat      a question-by-question version of the scikit-learn "choosing the right estimator" map
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), destroy?() } */
 (function () {
@@ -93,7 +95,11 @@
     tough: { leaf: 'Tough luck: no simple recipe', fam: 'none', why: 'The map has no standard estimator for this case. Rethink the question, or look beyond scikit-learn.' }
   };
   const FAM = { cls: ['classification', 'p-rose'], reg: ['regression', 'p-blue'], clu: ['clustering', 'p-purple'], dim: ['dimensionality reduction', 'p-gold'], none: ['', 'p-slate'] };
-  W.c1clib = { DEMAND, FAMILY, CHEAT };
+
+  // Arena logic: Elo expected score and update (pure, testable)
+  const eloExpect = (ra, rb) => 1 / (1 + Math.pow(10, (rb - ra) / 400));
+  function eloUpdate(ra, rb, aWon, k) { const e = eloExpect(ra, rb), s = aWon ? 1 : 0; return [ra + k * (s - e), rb - k * (s - e)]; }
+  W.c1clib = { DEMAND, FAMILY, CHEAT, eloExpect, eloUpdate };
   if (typeof document === 'undefined') return;
 
   const G = () => root.GD;
@@ -172,6 +178,24 @@ html.slides .c1-map { max-height: 30em; }
 .c1-map .mn.cur circle, .c1-map .mn.cur rect { stroke-width: 4.5 !important; filter: drop-shadow(0 0 4px var(--p-orange)); }
 .c1-map .mn.leaf { cursor: pointer; }
 .c1-mapinfo a { color: var(--p-blue); font-weight: 700; }
+.c1-arena { display: grid; gap: .3em; font: 600 .86em var(--ui); }
+.c1-arena .row { display: grid; grid-template-columns: 1.4em 5.4em minmax(0, 1fr) 3em 3em; gap: .5em; align-items: center; }
+.c1-arena .rk { font: 700 1em var(--mono); color: var(--ink-2); }
+.c1-arena .nm { color: var(--pc); font-weight: 700; }
+.c1-arena .bar { position: relative; height: 1.1em; background: var(--sunk); border-radius: 4px; }
+.c1-arena .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--pc); border-radius: 4px; transition: width .35s; }
+.c1-arena .bar em { position: absolute; top: -.2em; bottom: -.2em; width: 3px; margin-left: -1.5px; background: var(--ink); border-radius: 2px; }
+.c1-arena .sc, .c1-arena .n { font: 600 .92em var(--mono); text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+.c1-arena .n { color: var(--ink-2); }
+.c1-arena .foot { display: flex; justify-content: space-between; flex-wrap: wrap; gap: .5em; font: 500 .78em var(--ui); color: var(--ink-2); margin-top: .2em; }
+.c1-hubcard { border: 1.6px solid var(--pc); background: var(--ps); border-radius: 12px; padding: .75em .9em; display: grid; gap: .45em; min-width: 0; }
+.c1-hubcard .hdr { display: flex; flex-wrap: wrap; gap: .5em; align-items: center; }
+.c1-hubcard .task { font: 700 .72em var(--mono); color: var(--surface); background: var(--pc); border-radius: 999px; padding: .15em .6em; }
+.c1-hubcard .hdr a { font: 700 .95em var(--mono); color: var(--ink); overflow-wrap: anywhere; }
+.c1-hubcard p { margin: 0; font: 400 .9em/1.45 var(--ui) !important; }
+.c1-hubcard .facts { display: flex; flex-wrap: wrap; gap: .4em 1.2em; font: 400 .82em var(--ui); color: var(--ink-2); }
+.c1-hubcard .facts b { color: var(--ink); margin-right: .3em; }
+.c1-hubcard pre { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .6em .75em; overflow-x: auto; font: 400 .78em/1.5 var(--mono); color: var(--ink); }
 .c1-cheat2 { grid-template-columns: minmax(0, 1.7fr) minmax(15em, 1fr); align-items: start; }
 @media (max-width: 760px) { .c1-cheat2 { grid-template-columns: minmax(0, 1fr); } }`;
     document.head.appendChild(st);
@@ -339,6 +363,116 @@ html.slides .c1-map { max-height: 30em; }
     T.play();
     const seen = whenSeen(el, () => T.play());
     return { redraw() {}, onSlide() {}, destroy() { T.stop(); seen.disconnect(); } };
+  };
+  /* ====================================================================
+     c1arena: blind pairwise votes become a leaderboard
+     ==================================================================== */
+  const ARENA = [['Aurora', 1240, 'p-blue'], ['Basalt', 1215, 'p-purple'], ['Cobalt', 1205, 'p-teal'], ['Verbose-7', 1150, 'p-orange'], ['Delta', 1110, 'p-green'], ['Ember', 1060, 'p-rose']];
+  W.c1arena = function (el) {
+    const id = 'c1ar' + (++uid);
+    let seed = 7, rnd, R, N, total, bias = false;
+    const rng = a => () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    function reset() { rnd = rng(seed); R = ARENA.map(() => 1000); N = ARENA.map(() => 0); total = 0; }
+    function vote(n) {
+      for (let v = 0; v < n; v++) {
+        const i = Math.floor(rnd() * ARENA.length); let j = Math.floor(rnd() * (ARENA.length - 1)); if (j >= i) j++;
+        const ti = ARENA[i][1] + (bias && i === 3 ? 90 : 0), tj = ARENA[j][1] + (bias && j === 3 ? 90 : 0);
+        const aWon = rnd() < eloExpect(ti, tj);
+        [R[i], R[j]] = eloUpdate(R[i], R[j], aWon, 16); N[i]++; N[j]++; total++;
+      }
+    }
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'How an arena ranks models')}</b><span class="mini">fictional models, simulated voters</span></div>
+      <div class="bench-b">
+        <div class="panel"><div class="c1-arena" aria-live="polite"></div></div>
+        <div class="panel">
+          <p class="c1c-cap" style="margin:0">Each vote: a voter sees two anonymous answers and picks the better one. Ratings start equal at 1000.</p>
+          <div class="btns"><button class="btn primary" data-v="10">+10 votes</button><button class="btn" data-v="100">+100</button><button class="btn" data-v="1000">+1000</button></div>
+          <label class="chk"><input type="checkbox" id="${id}-bias"> Voters prefer longer answers (helps Verbose-7)</label>
+          <label class="chk"><input type="checkbox" id="${id}-true"> Show the hidden true strength</label>
+          <div class="btns"><button class="btn" data-a="reset">Reset</button><button class="btn" data-a="seed">New voters</button></div>
+          <div class="metrics"><div><b data-m="v">0</b><span>votes</span></div><div><b data-m="top">-</b><span>leader</span></div><div><b data-m="ok">-</b><span>order right?</span></div></div>
+        </div>
+      </div>`;
+    const box = el.querySelector('.c1-arena'), $ = s => el.querySelector(s);
+    function render() {
+      const order = ARENA.map((m, i) => i).sort((a, b) => R[b] - R[a]);
+      const showT = $('#' + id + '-true').checked, lo = 900, hi = 1350, W = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
+      box.innerHTML = order.map((i, r) => `<div class="row ${ARENA[i][2]}"><span class="rk">${r + 1}</span><span class="nm">${ARENA[i][0]}</span>
+        <span class="bar"><i style="width:${W(R[i]).toFixed(1)}%"></i>${showT ? `<em style="left:${W(ARENA[i][1]).toFixed(1)}%" title="true strength"></em>` : ''}</span>
+        <span class="sc">${Math.round(R[i])}</span><span class="n">${N[i]}</span></div>`).join('') +
+        `<div class="foot"><span>rank · model · rating · votes</span>${showT ? '<span>black tick = hidden true strength</span>' : ''}</div>`;
+      $('[data-m=v]').textContent = total;
+      $('[data-m=top]').textContent = total ? ARENA[order[0]][0] : '-';
+      const truth = ARENA.map((m, i) => i).sort((a, b) => ARENA[b][1] - ARENA[a][1]);
+      $('[data-m=ok]').textContent = total ? (order.every((v, k) => v === truth[k]) ? 'yes' : 'not yet') : '-';
+    }
+    el.querySelectorAll('[data-v]').forEach(b => b.addEventListener('click', () => { vote(+b.dataset.v); render(); }));
+    $('#' + id + '-bias').addEventListener('change', e => { bias = e.target.checked; reset(); vote(400); render(); });
+    $('#' + id + '-true').addEventListener('change', render);
+    $('[data-a=reset]').onclick = () => { reset(); render(); };
+    $('[data-a=seed]').onclick = () => { seed = (seed * 48271) % 2147483647; reset(); vote(400); render(); };
+    reset(); vote(400); render();
+    return { redraw() {} };
+  };
+  /* ====================================================================
+     c1hub: a task picker for the Hugging Face Hub
+     Model IDs, licenses and parameter counts were read from the Hub's API (November 2026).
+     ==================================================================== */
+  const HUBTASKS = [
+    ['Sentiment', 'text-classification', 'distilbert/distilbert-base-uncased-finetuned-sst-2-english', 'Apache 2.0', '67 million', 'p-rose',
+      'Labels English sentences as positive or negative.',
+      'from transformers import pipeline\nclf = pipeline("sentiment-analysis",\n               model="distilbert/distilbert-base-uncased-finetuned-sst-2-english")\nprint(clf("The new pump is reliable and easy to service."))'],
+    ['Chat / text generation', 'text-generation', 'Qwen/Qwen2.5-0.5B-Instruct', 'Apache 2.0', '494 million', 'p-purple',
+      'A small open instruction-tuned language model that runs on a laptop.',
+      'from transformers import pipeline\nchat = pipeline("text-generation", model="Qwen/Qwen2.5-0.5B-Instruct")\nmsgs = [{"role": "user", "content": "Explain overfitting in two sentences."}]\nprint(chat(msgs, max_new_tokens=80)[0]["generated_text"][-1]["content"])'],
+    ['Speech to text', 'automatic-speech-recognition', 'openai/whisper-small', 'Apache 2.0', '242 million', 'p-teal',
+      'Transcribes speech in many languages, and can translate it into English.',
+      'from transformers import pipeline\nasr = pipeline("automatic-speech-recognition", model="openai/whisper-small")\nprint(asr("lecture_clip.wav")["text"])     # path to your own audio file'],
+    ['Image classification', 'image-classification', 'google/vit-base-patch16-224', 'Apache 2.0', '87 million', 'p-blue',
+      'A Vision Transformer that sorts photos into 1,000 ImageNet categories.',
+      'from transformers import pipeline\nclf = pipeline("image-classification", model="google/vit-base-patch16-224")\nprint(clf("bearing.jpg")[:3])             # top three labels for your own image'],
+    ['Object detection', 'object-detection', 'facebook/detr-resnet-50', 'Apache 2.0', '42 million', 'p-orange',
+      'Finds objects in an image and draws a labelled box around each.',
+      'from transformers import pipeline\ndet = pipeline("object-detection", model="facebook/detr-resnet-50")\nfor box in det("shop_floor.jpg"):\n    print(box["label"], round(box["score"], 2), box["box"])'],
+    ['Text to image', 'text-to-image', 'stabilityai/stable-diffusion-xl-base-1.0', 'OpenRAIL++ (open, with use restrictions)', 'about 2.6 billion (as listed on the Hub)', 'p-gold',
+      'A diffusion model that draws an image from a text prompt. Needs a GPU.',
+      'import torch\nfrom diffusers import DiffusionPipeline\npipe = DiffusionPipeline.from_pretrained("stabilityai/stable-diffusion-xl-base-1.0",\n                                         torch_dtype=torch.float16).to("cuda")\npipe("a maroon robot reading a textbook").images[0].save("robot.png")'],
+    ['Sentence embeddings', 'sentence-similarity', 'sentence-transformers/all-MiniLM-L6-v2', 'Apache 2.0', '23 million', 'p-green',
+      'Turns sentences into vectors so similar meanings land close together: the basis of semantic search.',
+      'from sentence_transformers import SentenceTransformer\nm = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")\nv = m.encode(["pump bearing failure", "the motor bearing broke", "lunch menu"])\nprint(m.similarity(v, v))                 # first two are much closer than the third'],
+    ['Translation', 'translation', 'Helsinki-NLP/opus-mt-en-de', 'CC BY 4.0', 'not listed', 'p-slate',
+      'Translates English into German. The same group publishes models for many language pairs.',
+      'from transformers import pipeline\ntr = pipeline("translation", model="Helsinki-NLP/opus-mt-en-de")\nprint(tr("Check the pressure before starting the pump.")[0]["translation_text"])'],
+    ['Summarization', 'summarization', 'facebook/bart-large-cnn', 'MIT', '406 million', 'p-rose',
+      'Writes a short summary of a news-style article.',
+      'from transformers import pipeline\nsum_ = pipeline("summarization", model="facebook/bart-large-cnn")\nprint(sum_(long_text, max_length=80, min_length=30)[0]["summary_text"])']
+  ];
+  W.c1hub = function (el) {
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'Find a model on the Hub')}</b><span class="mini">open models, read from the Hub</span></div>
+      <div class="c1c-wrap">
+        <div class="c1c-tabs" role="tablist">${HUBTASKS.map((t, i) => `<button data-i="${i}">${esc(t[0])}</button>`).join('')}</div>
+        <div class="c1-hubcard"></div>
+      </div>`;
+    const card = el.querySelector('.c1-hubcard');
+    function show(i) {
+      const [name, tag, id, lic, size, col, note, code] = HUBTASKS[i];
+      el.querySelectorAll('[data-i]').forEach(b => b.classList.toggle('on', +b.dataset.i === i));
+      card.className = 'c1-hubcard ' + col;
+      card.innerHTML = `<div class="hdr"><span class="task">${esc(tag)}</span><a href="https://huggingface.co/${id}" target="_blank" rel="noopener">${esc(id)}</a></div>
+        <p>${esc(note)}</p>
+        <div class="facts"><span><b>License</b> ${esc(lic)}</span><span><b>Parameters</b> ${esc(size)}</span></div>
+        <pre><code>${esc(code)}</code></pre>
+        <div class="btns"><button class="btn" data-copy>Copy code</button><span class="mini c1-copied" aria-live="polite"></span></div>`;
+      card.querySelector('[data-copy]').onclick = () => {
+        const done = m => { card.querySelector('.c1-copied').textContent = m; };
+        try { navigator.clipboard.writeText(code).then(() => done('Copied'), () => done('Select the code and copy it')); } catch (e) { done('Select the code and copy it'); }
+      };
+    }
+    el.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => show(+b.dataset.i)));
+    show(0);
+    return { redraw() {} };
   };
   /* ====================================================================
      c1cheat: the whole estimator map, and a step-by-step chooser that lights up its path
