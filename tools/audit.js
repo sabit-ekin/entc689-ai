@@ -120,8 +120,9 @@
           const u = us[i];
           u.querySelectorAll('.reveal-target').forEach(t => t.classList.add('revealed'));
           const over = u.scrollHeight - u.clientHeight, overX = u.scrollWidth - u.clientWidth;
+          if (u.dataset.fit && +u.dataset.fit < 84 && over <= 6) out.notes.push(u.dataset.id + ' shrunk to ' + u.dataset.fit + '% to fit');
           if (u.querySelector('.exercise')) { if (overX > 6) out.slideOverflow.push(u.dataset.id + ': +' + overX + 'px wide'); }
-          else if (over > 6 || overX > 6) out.slideOverflow.push(`${u.dataset.id}: +${Math.max(0, over)}px tall${overX > 6 ? ', +' + overX + 'px wide' : ''} (slide ${u.clientHeight}px)`);
+          else if (over > 6 || overX > 6) out.slideOverflow.push(`${u.dataset.id}: +${Math.max(0, over)}px tall at ${u.dataset.fit || 100}%${overX > 6 ? ', +' + overX + 'px wide' : ''} (slide ${u.clientHeight}px)`);
           u.querySelectorAll('[data-widget] canvas').forEach(cv => { if (cv.offsetParent && !cv.classList.contains('runmap') && !canvasDrawn(cv)) out.blankCanvases.push(u.dataset.id + ' (slide) <' + cv.closest('[data-widget]').dataset.widget + '>'); });
         }
         location.hash = location.hash.replace('-slides', '');

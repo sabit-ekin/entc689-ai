@@ -207,9 +207,9 @@ def check_file(path, run, seen_ids, known_widgets):
         cid = re.search(r'data-cell="([^"]+)"', attrs)
         if not cid:
             continue
-        if cid.group(1) in seen_ids:
-            errs.append(f"cell id '{cid.group(1)}' already used in {seen_ids[cid.group(1)]}")
-        seen_ids[cid.group(1)] = rel
+        if "cell:" + cid.group(1) in seen_ids:
+            errs.append(f"cell id '{cid.group(1)}' already used in {seen_ids['cell:' + cid.group(1)]}")
+        seen_ids["cell:" + cid.group(1)] = rel
         if "data-static" in attrs:
             continue
         code = scripts(inner)
@@ -223,9 +223,9 @@ def check_file(path, run, seen_ids, known_widgets):
             errs.append("exercise without data-ex")
             continue
         eid = eid.group(1)
-        if eid in seen_ids:
-            errs.append(f"exercise id '{eid}' already used in {seen_ids[eid]}")
-        seen_ids[eid] = rel
+        if "ex:" + eid in seen_ids:
+            errs.append(f"exercise id '{eid}' already used in {seen_ids['ex:' + eid]}")
+        seen_ids["ex:" + eid] = rel
         st, te, so = scripts(em.group(2), "starter"), scripts(em.group(2), "tests"), scripts(em.group(2), "solution")
         if not (st and te and so):
             errs.append(f"exercise '{eid}' needs starter, tests and solution scripts")
@@ -279,8 +279,8 @@ def main():
     others = [t for t in sorted(glob.glob(os.path.join(SITE, "lectures", "**", "*.html"), recursive=True)) if t not in targets and not os.path.basename(t).startswith("_")]
     for o in others:
         s = open(o, encoding="utf-8").read()
-        for i in re.findall(r'data-(?:id|cell|ex)="([^"]+)"', s):
-            seen.setdefault(i, os.path.relpath(o, ROOT))
+        for kind, i in re.findall(r'data-(id|cell|ex)="([^"]+)"', s):
+            seen.setdefault(i if kind == "id" else kind + ":" + i, os.path.relpath(o, ROOT))
     known = widget_names()
     plan = open(os.path.join(SITE, "js", "course-plan.js"), encoding="utf-8").read()
     total_e = total_w = 0
