@@ -201,7 +201,7 @@
 .c1-fb { font: 600 .84em/1.45 var(--ui); min-height: 1.4em; }
 .c1-fb.right { color: var(--good); } .c1-fb.wrong { color: var(--warn); }
 .c1-nest svg { width: 100%; height: auto; max-height: 19em; display: block; }
-.c1-nest svg .rg { cursor: pointer; stroke: var(--maroon-ink); stroke-width: 1.3; }
+.c1-nest svg .rg { cursor: pointer; stroke: var(--rc, var(--ink-2)); stroke-width: 1.6; }
 .c1-nest svg .rg.on { stroke-width: 3.4; }
 .c1-nest svg .bg { fill: var(--sunk); stroke: var(--line); stroke-dasharray: 5 4; }
 .c1-nest svg text { font: 700 13px var(--ui); fill: var(--ink); pointer-events: none; }
@@ -210,10 +210,10 @@
 .c1-tl { overflow-x: auto; }
 .c1-tl svg { width: 100%; min-width: 46em; height: auto; display: block; }
 .c1-tl .ev { cursor: pointer; }
-.c1-tl .ev circle { fill: var(--surface); stroke: var(--maroon-ink); stroke-width: 2.4; }
-.c1-tl .ev.on circle { fill: var(--maroon-ink); }
+.c1-tl .ev circle { fill: var(--surface); stroke: var(--p-purple); stroke-width: 2.4; }
+.c1-tl .ev.on circle { fill: var(--p-purple); }
 .c1-tl .ev text { font: 600 12.5px var(--ui); fill: var(--ink); }
-.c1-tl .ev.on text { fill: var(--maroon-ink); font-weight: 700; }
+.c1-tl .ev.on text { fill: var(--p-purple); font-weight: 700; }
 .c1-tl .ev line { stroke: var(--line); stroke-width: 1.2; }
 .c1-tl .ev:focus-visible, .c1-tl .band:focus-visible { outline: 2px solid var(--ink-blue); outline-offset: 2px; }
 .c1-tl .band { cursor: pointer; }
@@ -225,7 +225,7 @@
 .c1-tlinfo { min-height: 8.6em; }
 html.slides .c1-tlinfo { min-height: 0; }
 .c1-sent { font: 400 .86em/1.45 var(--mono); background: var(--sunk); border-radius: 6px; padding: .45em .7em; min-height: 3.2em; max-height: 6em; overflow-y: auto; overflow-wrap: anywhere; }
-.c1-sent b { color: var(--maroon-ink); }
+.c1-sent b { color: var(--p-orange); }
 .c1-word { font: 600 .9em var(--mono); padding: .45em .6em; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); width: 100%; box-sizing: border-box; }
 .c1-rates { width: 100%; border-collapse: collapse; font: 600 .8em var(--ui); }
 .c1-rates th, .c1-rates td { padding: .32em .4em; border-bottom: 1px solid var(--line); text-align: right; font-variant-numeric: tabular-nums; }
@@ -265,7 +265,7 @@ html.slides .c1-prompt { font-size: .95em; }
     document.head.appendChild(st);
   }
   const G = () => root.GD;
-  const colors = () => { const g = G(); return { ink: g.css('--ink'), ink2: g.css('--ink-2'), line: g.css('--line'), sunk: g.css('--sunk'), surface: g.css('--surface'), maroon: g.css('--maroon-ink'), blue: g.css('--ink-blue'), good: g.css('--good'), warn: g.css('--warn'), font: g.css('--ui'), mono: g.css('--mono') }; };
+  const colors = () => { const g = G(); return { ink: g.css('--ink'), ink2: g.css('--ink-2'), line: g.css('--line'), sunk: g.css('--sunk'), surface: g.css('--surface'), maroon: g.css('--maroon-ink'), orange: g.css('--p-orange'), blue: g.css('--ink-blue'), good: g.css('--good'), warn: g.css('--warn'), font: g.css('--ui'), mono: g.css('--mono') }; };
   const markDone = el => { try { if (root.Progress) root.Progress.mark('predict', el.closest('.unit').dataset.id); } catch (e) { /* ignore */ } };
 
   /* ====================================================================
@@ -273,17 +273,17 @@ html.slides .c1-prompt { font-size: .95em; }
      ==================================================================== */
   W.c1nest = function (el) {
     const seed = 11 + (++uid);
-    const mix = k => `color-mix(in srgb, var(--maroon-ink) ${k}%, var(--surface))`;
+    const mix = (k, c) => `color-mix(in srgb, var(${c}) ${k}%, var(--surface))`;
     el.classList.add('c1-nest');
     el.innerHTML = `
       <div class="bench-h"><b>${esc(el.dataset.title || 'AI, ML, deep learning, generative AI')}</b><span class="stable ok"></span></div>
       <div class="bench-b">
         <div><svg viewBox="0 0 420 300" role="group" aria-label="Nested regions: generative AI inside deep learning inside machine learning inside AI">
           <rect class="rg bg" data-r="0" x="3" y="3" width="414" height="294" rx="8"/>
-          <circle class="rg" data-r="1" cx="210" cy="156" r="136" style="fill:${mix(8)}"/>
-          <circle class="rg" data-r="2" cx="210" cy="177" r="106" style="fill:${mix(17)}"/>
-          <circle class="rg" data-r="3" cx="210" cy="198" r="76" style="fill:${mix(28)}"/>
-          <circle class="rg" data-r="4" cx="210" cy="216" r="46" style="fill:${mix(42)}"/>
+          <circle class="rg" data-r="1" cx="210" cy="156" r="136" style="fill:${mix(12, '--p-purple')};--rc:var(--p-purple)"/>
+          <circle class="rg" data-r="2" cx="210" cy="177" r="106" style="fill:${mix(18, '--p-blue')};--rc:var(--p-blue)"/>
+          <circle class="rg" data-r="3" cx="210" cy="198" r="76" style="fill:${mix(24, '--p-teal')};--rc:var(--p-teal)"/>
+          <circle class="rg" data-r="4" cx="210" cy="216" r="46" style="fill:${mix(34, '--p-orange')};--rc:var(--p-orange)"/>
           <text class="s" x="12" y="20">Not AI: ordinary software</text>
           <text x="210" y="44" text-anchor="middle">Artificial intelligence</text>
           <text x="210" y="93" text-anchor="middle">Machine learning</text>
@@ -440,7 +440,7 @@ html.slides .c1-prompt { font-size: .95em; }
       [0, 0.25, 0.5, 0.75, 1].filter(g => g <= mx + 1e-9).forEach(g => { const x = x0 + (x1 - x0) * g / mx; ctx.strokeStyle = c.line; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x, 4); ctx.lineTo(x, H - 18); ctx.stroke(); ctx.fillStyle = c.ink2; ctx.textAlign = 'center'; ctx.fillText(g.toFixed(2), x, H - 8); });
       items.forEach((it, k) => {
         const y = 4 + k * rh, bh = Math.max(6, rh - 6), bw = (x1 - x0) * it.v / mx;
-        ctx.fillStyle = it.other ? c.ink2 : c.maroon; ctx.globalAlpha = it.other ? 0.45 : 0.9; ctx.fillRect(x0, y + 3, bw, bh); ctx.globalAlpha = 1;
+        ctx.fillStyle = it.other ? c.ink2 : c.orange; ctx.globalAlpha = it.other ? 0.45 : 0.9; ctx.fillRect(x0, y + 3, bw, bh); ctx.globalAlpha = 1;
         const xt = x0 + (x1 - x0) * it.v1 / mx; ctx.strokeStyle = c.blue; ctx.lineWidth = 2.4; ctx.beginPath(); ctx.moveTo(xt, y + 1); ctx.lineTo(xt, y + bh + 5); ctx.stroke();
         ctx.fillStyle = c.ink; ctx.textAlign = 'right'; ctx.font = it.other ? '600 12px ' + c.font : '700 13px ' + c.mono; ctx.fillText(it.lab, x0 - 8, y + 3 + bh / 2);
         ctx.textAlign = 'left'; ctx.font = '600 12px ' + c.mono; ctx.fillStyle = c.ink2; ctx.fillText(pct(it.v), Math.max(bw, xt - x0) + x0 + 6, y + 3 + bh / 2);
@@ -516,9 +516,9 @@ html.slides .c1-prompt { font-size: .95em; }
         const dn = s => (1 - g.base) * pdf(s, g.neg[0], g.neg[1]), dp = s => g.base * pdf(s, g.pos[0], g.pos[1]);
         const area = (f, a, b, col) => { ctx.beginPath(); ctx.moveTo(X(a), base); for (let s = a; s < b; s += 0.005) ctx.lineTo(X(s), Y(f(s))); ctx.lineTo(X(b), Y(f(b))); ctx.lineTo(X(b), base); ctx.closePath(); ctx.fillStyle = col; ctx.globalAlpha = 0.34; ctx.fill(); ctx.globalAlpha = 1; };
         const curve = (f, col) => { ctx.beginPath(); for (let i = 0; i <= 200; i++) { const s = i / 200, x = X(s), y = Y(f(s)); i === 0 ? ctx.moveTo(x, y) : ctx.lineTo(x, y); } ctx.strokeStyle = col; ctx.lineWidth = 2.2; ctx.stroke(); };
-        area(dp, 0, t, c.maroon);       // false negatives: would repay, denied
+        area(dp, 0, t, c.orange);       // false negatives: would repay, denied
         area(dn, t, 1, c.blue);         // false positives: would not repay, approved
-        curve(dn, c.blue); curve(dp, c.maroon);
+        curve(dn, c.blue); curve(dp, c.orange);
         ctx.strokeStyle = c.line; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(0), base); ctx.lineTo(X(1), base); ctx.stroke();
         ctx.strokeStyle = c.ink; ctx.lineWidth = 2; ctx.setLineDash([5, 4]); ctx.beginPath(); ctx.moveTo(X(t), top + 12); ctx.lineTo(X(t), base); ctx.stroke(); ctx.setLineDash([]);
         ctx.font = '700 12px ' + c.font; ctx.fillStyle = c.ink; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
@@ -529,7 +529,7 @@ html.slides .c1-prompt { font-size: .95em; }
       });
       ctx.font = '600 11px ' + c.font; ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
       const ly = H - 3; let lx = padL + 2;
-      [[c.blue, 'would not repay (shaded: approved)'], [c.maroon, 'would repay (shaded: denied)']].forEach(([col, txt]) => { ctx.fillStyle = col; ctx.fillRect(lx, ly - 8, 10, 8); ctx.fillStyle = c.ink2; ctx.fillText(txt, lx + 14, ly); lx += 26 + ctx.measureText(txt).width; });
+      [[c.blue, 'would not repay (shaded: approved)'], [c.orange, 'would repay (shaded: denied)']].forEach(([col, txt]) => { ctx.fillStyle = col; ctx.fillRect(lx, ly - 8, 10, 8); ctx.fillStyle = c.ink2; ctx.fillText(txt, lx + 14, ly); lx += 26 + ctx.measureText(txt).width; });
     }
     ta.addEventListener('input', () => { S.tA = +ta.value; if (link.checked) { S.tB = S.tA; tb.value = ta.value; } draw(); });
     tb.addEventListener('input', () => { S.tB = +tb.value; draw(); });
