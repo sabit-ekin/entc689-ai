@@ -132,7 +132,7 @@
   function open(unitEl) {
     ensurePanel();
     S.panelUnit = { id: unitEl.dataset.id, title: unitEl.dataset.title || '' };
-    panel.querySelector('.fb-t').textContent = (S.lecture ? 'Week ' + S.lecture.n + ' · ' : '') + S.panelUnit.title;
+    panel.querySelector('.fb-t').textContent = (S.lecture ? 'Chapter ' + S.lecture.n + ' · ' : '') + S.panelUnit.title;
     panel.hidden = false;
     renderPanel();
     setTimeout(() => panel.querySelector('#fbText').focus(), 50);
@@ -144,7 +144,7 @@
     const mine = x.uid === S.me;
     return `<div class="fb-item ${a.resolved ? 'resolved' : ''}" data-key="${esc(x.key)}">
       <div class="fb-meta"><span class="chip ${x.kind === 'typo' ? 'due' : x.kind === 'question' ? 'm' : ''}">${esc(KINDS[x.kind] || x.kind)}</span>${a.resolved ? '<span class="chip ok">Resolved</span>' : ''}<span>${esc(author(x))}</span><span>${esc(when(x.ts))}</span></div>
-      ${withSection ? `<div class="fb-sec">${S.lecture && x.lec !== S.lecture.n ? 'Week ' + esc(x.lec) + ' · ' : ''}${esc(x.unitTitle)}</div>` : ''}
+      ${withSection ? `<div class="fb-sec">${S.lecture && x.lec !== S.lecture.n ? 'Chapter ' + esc(x.lec) + ' · ' : ''}${esc(x.unitTitle)}</div>` : ''}
       <div class="fb-text"></div>
       ${a.text ? `<div class="fb-ans"><b>Instructor</b><div class="fb-ans-t"></div></div>` : ''}
       ${mine ? '<button class="linkbtn" data-del>Delete</button>' : ''}

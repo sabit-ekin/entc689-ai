@@ -29,12 +29,12 @@ design-concepts/          the four early design options (reference only)
 ```
 
 ## Course facts (from the Spring 2027 syllabus, kept privately in `syllabus/`, git-ignored)
-Title: *From Machine Learning to Modern AI: Fundamentals, Tools, and Applications* · Spring 2027 · Mon/Wed 10:20–11:35 AM · AIEN M113 · first class Jan 20, 2027 · 16 weeks; exams after Weeks 4, 11, 14; project proposal Week 8; final project Weeks 15–16. Lectures are numbered **by week** (`n` in `LECTURES` = week; `#lecture-3` = Week 3). The 16-week schedule lives in `LECTURES` in `site/js/app.js`. Never publish the instructor's email, phone or office, or the syllabus PDF, on the public site.
+Title: *From Machine Learning to Modern AI: Fundamentals, Tools, and Applications* · Spring 2027 · Mon/Wed 10:20–11:35 AM · AIEN M113 · first class Jan 20, 2027 · 16 weeks; exams after Weeks 4, 11, 14; project proposal Week 8; final project Weeks 15–16. Content is organized in **chapters numbered in order** (`n` in `LECTURES`; `#lecture-4` = Chapter 4); each chapter lists the syllabus weeks it covers in `w: [first, last]`. Supervised ML (Weeks 3–4) and Unsupervised ML (Weeks 5–6) are each ONE chapter, never "I/II". Chapter 2, Linear algebra and probability refreshers, is self-paced review (`review: true`, no class week). Figure, definition, theorem and exercise labels use the chapter number (Figure 4.1, Exercise 4.1); heading numbers are automatic. The schedule lives in `LECTURES` in `site/js/app.js`. Never publish the instructor's email, phone or office, or the syllabus PDF, on the public site.
 
 ## Adding a lecture
 1. Copy `site/lectures/_template.html` → `site/lectures/lN.html`.
 2. Add one entry to `LECTURES` at the top of `site/js/app.js` (`file`, `desc`; move `current: true` to the week's lecture).
-3. Each `<section class="unit" data-id="lN-..." data-title="...">` = one notes block and one slide. Unit ids must be unique across the site (prefix with `lN-`).
+3. Outline is at most **three levels**: chapter (title unit with `<h1>`) → section (unit with `<h2>`, optionally `class="unit section-head"` as an opener slide) → subsection (unit with `<h3 class="sub">`). Leave `<span class="no"></span>` empty: `numberHeadings()` in app.js fills 4.1 / 4.1.1 automatically and the sidebar nests them. Each `<section class="unit" data-id="lN-..." data-title="...">` = one notes block and one slide. Unit ids must be unique across the site (prefix with `lN-`).
 4. Markup vocabulary (full table in the Authoring guide view, `#guide`):
    - `.f` revealed step-by-step in slides · `.notes-only` · `.aside` margin note · `.speaker` speaker notes
    - math `\( \)` / `$$ $$`; symbol hover `\class{sym-KEY}{...}` + `"symbols"` in the `lecture-meta` JSON; `<dfn>` + `"glossary"` entry
