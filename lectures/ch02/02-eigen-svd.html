@@ -1,0 +1,294 @@
+<!-- Section 2.2 · Eigenvalues, eigenvectors and the SVD (Chapter 2, Linear algebra and probability refreshers) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "lam": "λ (lambda): an eigenvalue. The factor by which the matrix stretches its eigenvector.",
+    "v": "v: an eigenvector. A nonzero vector whose direction the matrix does not change.",
+    "Q": "Q: a matrix whose columns are perpendicular unit vectors (an orthogonal matrix). It rotates or mirrors without stretching.",
+    "Lam": "Λ (capital lambda): a diagonal matrix holding the eigenvalues.",
+    "sig": "σ (sigma): a singular value. A stretch factor of the matrix, never negative.",
+    "Sig": "Σ (capital sigma): the diagonal matrix of singular values, largest first.",
+    "U": "U: the matrix of left singular vectors. Its columns are perpendicular unit vectors in the output space.",
+    "V": "V: the matrix of right singular vectors. Its columns are perpendicular unit vectors in the input space.",
+    "kappa": "κ (kappa): the condition number, the largest stretch factor divided by the smallest."
+  },
+  "glossary": {
+    "eigenvector": "A nonzero vector that a matrix only stretches or flips: A v = λ v. Its direction is unchanged.",
+    "eigenvalue": "The stretch factor λ that belongs to an eigenvector. Negative means the vector is flipped; zero means it is sent to the origin.",
+    "symmetric matrix": "A square matrix equal to its transpose. Its eigenvalues are real and its eigenvectors can be chosen perpendicular.",
+    "positive definite": "A symmetric matrix whose eigenvalues are all positive. The surface xᵀAx is then a bowl with a single lowest point.",
+    "singular value decomposition": "Writing any matrix as A = U Σ Vᵀ: a rotation, a stretch along the axes, and another rotation.",
+    "singular value": "One of the stretch factors on the diagonal of Σ in the SVD. The largest one is the most a matrix can lengthen any vector.",
+    "rank": "The number of nonzero singular values: the number of independent directions a matrix keeps.",
+    "low-rank approximation": "Keeping only the largest few singular values and their vectors. It is the closest matrix of that rank to the original.",
+    "condition number": "The ratio of the largest to the smallest singular value (or eigenvalue of a positive definite matrix). Large values mean a long, narrow valley and slow gradient descent.",
+    "power iteration": "Finding the top eigenvector by multiplying a vector by the matrix again and again, rescaling each time."
+  },
+  "references": [
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Chapter 2, Linear Algebra (eigendecomposition and singular value decomposition)." },
+    { "text": "G. Strang, Introduction to Linear Algebra, 5th ed., Wellesley-Cambridge Press, 2016. Chapters on eigenvalues and on the SVD." },
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Appendix on linear algebra." },
+    { "text": "NumPy reference: numpy.linalg.eigh.", "url": "https://numpy.org/doc/stable/reference/generated/numpy.linalg.eigh.html" },
+    { "text": "NumPy reference: numpy.linalg.svd.", "url": "https://numpy.org/doc/stable/reference/generated/numpy.linalg.svd.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c02-s02-head" data-title="Eigenvalues, eigenvectors and the SVD">
+  <h2>Eigenvalues, eigenvectors and the SVD</h2>
+  <p>A matrix usually turns and stretches a vector at once. Along a few special directions it only stretches. Those directions and stretch factors show where data is spread out, how curved a loss is, and how far a matrix can be compressed.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul><li>say what eigenvectors and eigenvalues are, and why symmetric matrices are the easy case,</li><li>read the SVD as rotate, stretch, rotate,</li><li>approximate a matrix with its largest singular values.</li></ul>
+  </div>
+  <div class="speaker">The payoff slides are near the end: PCA, learning-rate limits and conditioning all come from this section.</div>
+</section>
+
+<section class="unit" data-id="c02-s02-idea" data-title="Directions a matrix only stretches">
+  <h3 class="sub">Directions a matrix only stretches</h3>
+  <div class="box def f"><b>Definition · Eigenvector and eigenvalue</b>
+    <p>A nonzero vector \(\class{sym-v}{\mathbf{v}}\) is an <dfn>eigenvector</dfn> of a square matrix \(A\) if multiplying by \(A\) only rescales it:</p>
+    <div class="eq">$$ A\,\class{sym-v}{\mathbf{v}} = \class{sym-lam}{\lambda}\,\class{sym-v}{\mathbf{v}} . $$</div>
+    <p>The number \(\class{sym-lam}{\lambda}\) is the <dfn>eigenvalue</dfn>: the stretch factor along that direction.</p>
+  </div>
+  <p class="f">Take \(A = \begin{bmatrix}2&1\\1&2\end{bmatrix}\). Then \(A\begin{bmatrix}1\\1\end{bmatrix} = \begin{bmatrix}3\\3\end{bmatrix}\): same direction, three times as long, so \(\lambda = 3\).</p>
+  <p class="f">But \(A\begin{bmatrix}1\\0\end{bmatrix} = \begin{bmatrix}2\\1\end{bmatrix}\): turned by about 26.6°. Not an eigenvector.</p>
+  <p class="notes-only">The same matrix has a second eigenvector: \(A(1, -1) = (1, -1)\), so \(\lambda = 1\) there. Any multiple of an eigenvector is again an eigenvector with the same eigenvalue, so what matters is the direction, a line through the origin. By convention eigenvectors are reported with length 1.</p>
+  <p class="notes-only">The sign and size of \(\lambda\) say what happens along that line: larger than 1 stretches, between 0 and 1 shrinks, negative flips, and exactly 0 sends the whole line to the origin (the matrix is then singular).</p>
+  <div class="speaker">Do the two multiplications on the board. The next slide lets them hunt for the eigen-directions by rotating a probe.</div>
+</section>
+
+<section class="unit" data-id="c02-s02-sim1" data-title="Simulation: find the eigenvectors">
+  <h3 class="sub">Hunt for the eigenvectors</h3>
+  <div data-widget="predict" data-answer="1" data-why="Only the lines along (1, 1) and (1, −1) keep their direction. Every other vector is turned toward (1, 1).">
+    <p class="pq">For \(A = \begin{bmatrix}2&1\\1&2\end{bmatrix}\), how many lines through the origin keep their direction when multiplied by \(A\)?</p>
+    <ul><li>None</li><li>Exactly two</li><li>All of them</li></ul>
+  </div>
+  <div class="bench reveal-target" data-widget="c2eigen" data-title="Simulation · Eigenvectors of a 2 × 2 matrix"></div>
+  <p class="notes-only">The blue arrow is a probe \(\mathbf{x}\) of length 1. The maroon arrow is \(A\mathbf{x}\). Drag the probe around the circle, or press <b>Spin the probe</b>. The two arrows line up only on the green lines, and the "Turn" tile reads 0° there. Then try the presets: a rotation has no such line at all, a shear has only one, and a matrix that is not symmetric has eigenvectors that are not perpendicular.</p>
+  <div class="speaker">Spin the probe on the symmetric preset, then switch to Rotation (no green lines) and Shear (one line). Ask what the ellipse is: the image of the unit circle.</div>
+</section>
+
+<section class="unit" data-id="c02-s02-find" data-title="Finding eigenvalues">
+  <h3 class="sub">Finding eigenvalues</h3>
+  <p class="f">For a 2 × 2 matrix two facts are enough:</p>
+  <div class="eq f">$$ \lambda_1 + \lambda_2 = a + d \;\;(\text{the trace}), \qquad \lambda_1\lambda_2 = ad - bc \;\;(\text{the determinant}). $$</div>
+  <p class="f">For \(\begin{bmatrix}2&1\\1&2\end{bmatrix}\): sum 4, product 3, so the eigenvalues are 3 and 1.</p>
+  <ul>
+    <li class="f">In practice call <code>np.linalg.eig(A)</code>, or <code>np.linalg.eigh(A)</code> when \(A\) is symmetric.</li>
+    <li class="f">Not every matrix has real eigenvectors. A rotation by 90° turns every vector.</li>
+  </ul>
+  <p class="notes-only">Where the two facts come from: \(A\mathbf{v} = \lambda\mathbf{v}\) means \((A - \lambda I)\mathbf{v} = \mathbf{0}\) for a nonzero \(\mathbf{v}\), so \(A - \lambda I\) must be singular: \(\det(A - \lambda I) = 0\). For a 2 × 2 matrix this is the quadratic \(\lambda^2 - (a + d)\lambda + (ad - bc) = 0\). Its two roots add up to the trace and multiply to the determinant. The same two facts hold for any size: the eigenvalues add up to the trace and multiply to the determinant.</p>
+  <p class="notes-only">When the quadratic has no real root, the eigenvalues are complex numbers and no real direction is preserved. The rotation \(\begin{bmatrix}0&-1\\1&0\end{bmatrix}\) has eigenvalues \(\pm i\). A shear such as \(\begin{bmatrix}1&1\\0&1\end{bmatrix}\) is a different special case: the eigenvalue 1 is repeated, and only the horizontal direction is preserved. In this course the matrices whose eigenvalues we need are almost always symmetric, and for those none of these complications arise.</p>
+  <div class="speaker">Nobody computes eigenvalues by hand beyond 2 by 2. The trace and determinant facts are useful as a sanity check on NumPy output.</div>
+</section>
+
+<section class="unit" data-id="c02-s02-sym" data-title="Symmetric matrices">
+  <h3 class="sub">Symmetric matrices are the easy case</h3>
+  <div class="box thm f"><b>Fact · Symmetric matrices</b>
+    <p>If \(A = A^\top\) (a <dfn>symmetric matrix</dfn>), then all eigenvalues are real, and the eigenvectors can be chosen perpendicular to each other with length 1. Stacking them as the columns of \(\class{sym-Q}{Q}\):</p>
+    <div class="eq">$$ A = \class{sym-Q}{Q}\,\class{sym-Lam}{\Lambda}\,\class{sym-Q}{Q}^\top, \qquad \Lambda = \mathrm{diag}(\lambda_1, \dots, \lambda_d). $$</div>
+  </div>
+  <ul>
+    <li class="f">Two symmetric matrices run through this course: the covariance matrix of a data set (5.6) and the Hessian of a loss (4.2).</li>
+    <li class="f">All eigenvalues positive: the matrix is <dfn>positive definite</dfn> and \(\mathbf{x}^\top A\mathbf{x}\) is a bowl.</li>
+  </ul>
+  <aside class="aside"><b>Read it as a recipe.</b> \(Q^\top\) turns the eigenvectors onto the axes, \(\Lambda\) stretches each axis by its eigenvalue, \(Q\) turns back.</aside>
+  <p class="notes-only">An example with real data. The 40 course points \((x_i, y_i)\) have covariance matrix \(\begin{bmatrix}1.112&1.836\\1.836&3.378\end{bmatrix}\) (covariance is reviewed in Section 2.4). Its eigenvalues are about 4.402 and 0.088. The eigenvector for 4.402 is about \((0.487, 0.873)\): the direction along which the cloud of points is longest, roughly 61° above the horizontal axis. The second eigenvector is perpendicular to it. Because \(4.402 / (4.402 + 0.088) \approx 0.98\), one direction carries 98% of the spread. Finding that direction is principal component analysis (5.6).</p>
+  <p class="notes-only">For a loss function, the eigenvalues of the Hessian are the curvatures along the eigen-directions. All positive means a bowl, so the point where the gradient vanishes is a minimum. A mix of signs means a saddle. Section 2.3 comes back to this.</p>
+  <div class="speaker">The simulation's Symmetric preset shows the perpendicular eigenvectors. "Not symmetric" shows what is lost without symmetry.</div>
+</section>
+
+<section class="unit" data-id="c02-s02-svd" data-title="The SVD: rotate, stretch, rotate">
+  <h3 class="sub">The SVD: rotate, stretch, rotate</h3>
+  <p class="f">Eigenvectors need a square matrix and are only well behaved for symmetric ones. The <dfn>singular value decomposition</dfn> works for every matrix, of any shape:</p>
+  <div class="eq f">$$ A = \class{sym-U}{U}\,\class{sym-Sig}{\Sigma}\,\class{sym-V}{V}^\top, \qquad \class{sym-sig}{\sigma_1} \ge \sigma_2 \ge \dots \ge 0 . $$</div>
+  <figure class="f">
+    <svg class="fig" viewBox="0 0 640 200" role="img" aria-label="Four panels. A unit circle with two perpendicular marked radii; the same circle rotated so the radii lie on the axes; the circle stretched to an ellipse along the axes; the ellipse rotated to its final position.">
+      <g transform="translate(75,90)"><line class="axis" x1="-55" y1="0" x2="55" y2="0"/><line class="axis" x1="0" y1="-55" x2="0" y2="55"/><circle r="34" style="fill:none;stroke:var(--ink);stroke-width:2"/>
+        <line x1="0" y1="0" x2="17.9" y2="-28.9" style="stroke:var(--maroon-ink);stroke-width:3"/><circle cx="17.9" cy="-28.9" r="4" style="fill:var(--maroon-ink)"/>
+        <line x1="0" y1="0" x2="-28.9" y2="-17.9" style="stroke:var(--ink-blue);stroke-width:3"/><circle cx="-28.9" cy="-17.9" r="4" style="fill:var(--ink-blue)"/>
+        <text x="24" y="-34">v₁</text><text x="-50" y="-22">v₂</text></g>
+      <g transform="translate(235,90)"><line class="axis" x1="-55" y1="0" x2="55" y2="0"/><line class="axis" x1="0" y1="-55" x2="0" y2="55"/><circle r="34" style="fill:none;stroke:var(--ink);stroke-width:2"/>
+        <line x1="0" y1="0" x2="34" y2="0" style="stroke:var(--maroon-ink);stroke-width:3"/><circle cx="34" cy="0" r="4" style="fill:var(--maroon-ink)"/>
+        <line x1="0" y1="0" x2="0" y2="-34" style="stroke:var(--ink-blue);stroke-width:3"/><circle cx="0" cy="-34" r="4" style="fill:var(--ink-blue)"/></g>
+      <g transform="translate(395,90)"><line class="axis" x1="-62" y1="0" x2="62" y2="0"/><line class="axis" x1="0" y1="-55" x2="0" y2="55"/><ellipse rx="55" ry="21" style="fill:none;stroke:var(--ink);stroke-width:2"/>
+        <line x1="0" y1="0" x2="55" y2="0" style="stroke:var(--maroon-ink);stroke-width:3"/><circle cx="55" cy="0" r="4" style="fill:var(--maroon-ink)"/>
+        <line x1="0" y1="0" x2="0" y2="-21" style="stroke:var(--ink-blue);stroke-width:3"/><circle cx="0" cy="-21" r="4" style="fill:var(--ink-blue)"/></g>
+      <g transform="translate(560,90)"><line class="axis" x1="-62" y1="0" x2="62" y2="0"/><line class="axis" x1="0" y1="-55" x2="0" y2="55"/><ellipse rx="55" ry="21" transform="rotate(-31.7)" style="fill:none;stroke:var(--ink);stroke-width:2"/>
+        <line x1="0" y1="0" x2="46.8" y2="-28.9" style="stroke:var(--maroon-ink);stroke-width:3"/><circle cx="46.8" cy="-28.9" r="4" style="fill:var(--maroon-ink)"/>
+        <line x1="0" y1="0" x2="-11" y2="-17.9" style="stroke:var(--ink-blue);stroke-width:3"/><circle cx="-11" cy="-17.9" r="4" style="fill:var(--ink-blue)"/>
+        <text x="40" y="-38">σ₁u₁</text><text x="-52" y="-26">σ₂u₂</text></g>
+      <text x="155" y="182" text-anchor="middle" style="fill:var(--maroon-ink)">Vᵀ: rotate →</text>
+      <text x="315" y="182" text-anchor="middle" style="fill:var(--maroon-ink)">Σ: stretch →</text>
+      <text x="478" y="182" text-anchor="middle" style="fill:var(--maroon-ink)">U: rotate →</text>
+    </svg>
+    <figcaption><b>Figure.</b> The shear \(\begin{bmatrix}1&1\\0&1\end{bmatrix}\) taken apart. \(V^\top\) turns two perpendicular input directions onto the axes, \(\Sigma\) stretches the axes by 1.618 and 0.618, and \(U\) turns the result into place. A circle always becomes an ellipse whose half-axes are the singular values.</figcaption>
+  </figure>
+  <p class="f">\(\sigma_1\) is the most that \(A\) can lengthen any vector.</p>
+  <aside class="aside"><b>Where it is used.</b> PCA is computed with the SVD (5.6). The largest singular value of each layer controls whether signals and gradients grow or die out in a deep network (8.1).</aside>
+  <p class="notes-only">The columns of \(V\) are perpendicular unit vectors in the input space, the columns of \(U\) are perpendicular unit vectors in the output space, and \(\Sigma\) is diagonal with the <dfn>singular value</dfn>s on it, never negative and sorted from largest to smallest. Matrices such as \(U\) and \(V\) only rotate or mirror: they change no lengths and no angles. All the stretching is in \(\Sigma\).</p>
+  <p class="notes-only">Singular values are not eigenvalues. The shear in the figure has both eigenvalues equal to 1, yet it lengthens some vectors by 1.618 and shortens others to 0.618. The link is this: the singular values of \(A\) are the square roots of the eigenvalues of the symmetric matrix \(A^\top A\), and the columns of \(V\) are its eigenvectors. For a symmetric matrix with no negative eigenvalues, such as a covariance matrix, the two decompositions coincide.</p>
+  <p class="notes-only">The number of nonzero singular values is the <dfn>rank</dfn> of the matrix: how many independent directions survive. A singular 2 × 2 matrix has \(\sigma_2 = 0\), and its ellipse is flattened to a segment.</p>
+  <div class="speaker">Key sentence: every matrix is a rotation, an axis-aligned stretch, and another rotation. The next slide animates the three steps.</div>
+</section>
+
+<section class="unit" data-id="c02-s02-sim2" data-title="Simulation: the three steps of the SVD">
+  <h3 class="sub">Watch the three steps</h3>
+  <div class="bench" data-widget="c2eigen" data-mode="svd" data-title="Simulation · The SVD as rotate, stretch, rotate"></div>
+  <p class="notes-only">Press <b>Play the three steps</b>, or drag the Step slider. Step 1 turns the dashed directions \(\mathbf{v}_1, \mathbf{v}_2\) onto the axes. Step 2 stretches along the axes by \(\sigma_1\) and \(\sigma_2\). Step 3 turns the ellipse into its final position. Try the Shear preset to reproduce the figure above, the Rotation preset (both singular values are 1, so step 2 does nothing), and the Projection preset (\(\sigma_2 = 0\), so step 2 flattens the circle).</p>
+  <div class="speaker">Play it for Symmetric first, then Shear. For Projection, pause at the end of step 2: the circle has become a segment, and no rotation can bring the lost dimension back.</div>
+</section>
+
+<section class="unit" data-id="c02-s02-lowrank" data-title="Low-rank approximation">
+  <h3 class="sub">Low-rank approximation</h3>
+  <p class="f">The SVD writes a matrix as a sum of simple pieces, most important first:</p>
+  <div class="eq f">$$ A = \sigma_1\mathbf{u}_1\mathbf{v}_1^\top + \sigma_2\mathbf{u}_2\mathbf{v}_2^\top + \dots \qquad\Longrightarrow\qquad A_k = \sum_{i=1}^{k}\sigma_i\mathbf{u}_i\mathbf{v}_i^\top . $$</div>
+  <div class="box thm f"><b>Fact · Best rank-k approximation</b>
+    <p>Keeping the \(k\) largest singular values gives the closest rank-\(k\) matrix to \(A\). The error is what you dropped: \(\|A - A_k\|_F = \sqrt{\sigma_{k+1}^2 + \sigma_{k+2}^2 + \dots}\,\).</p>
+  </div>
+  <aside class="aside"><b>Where it is used.</b> PCA keeps the top directions of a data matrix (5.6). Low-rank updates are also a popular way to fine-tune large language models cheaply (Chapter 12).</aside>
+  <p class="notes-only">This is a <dfn>low-rank approximation</dfn>. An \(m\times n\) matrix needs \(mn\) numbers. Its rank-\(k\) version needs only \(k(m + n + 1)\): \(k\) singular values and \(k\) pairs of vectors. When the singular values fall off quickly, a small \(k\) keeps almost everything. The cell below builds a 40 × 40 test image and rebuilds it from 1, 2 and 8 pieces. Compare the printed error with the formula in the box.</p>
+  <div class="cell notes-only" data-cell="c02-s02-lowrank-img"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+g = np.linspace(-1, 1, 40)
+X, Y = np.meshgrid(g, g)
+img = (np.exp(-((X + 0.4) ** 2 + (Y + 0.3) ** 2) / 0.08)            # a bright blob
+       + 0.7 * np.exp(-((X - 0.45) ** 2 + (Y - 0.35) ** 2) / 0.15)  # a wider, dimmer blob
+       + 0.3 * (X + Y > 0.2))                                       # a diagonal edge
+
+U, s, Vt = np.linalg.svd(img)
+print("largest singular values:", np.round(s[:6], 2))
+
+fig, axes = plt.subplots(1, 4, figsize=(10, 2.8))
+axes[0].imshow(img, cmap="gray"); axes[0].set_title("original (1600 numbers)")
+for ax, k in zip(axes[1:], [1, 2, 8]):
+    Ak = (U[:, :k] * s[:k]) @ Vt[:k]                  # sum of the first k pieces
+    err = np.linalg.norm(img - Ak) / np.linalg.norm(img)
+    tail = np.sqrt(np.sum(s[k:] ** 2)) / np.linalg.norm(img)
+    print(f"k = {k}: relative error {err:.4f}   from the dropped singular values {tail:.4f}")
+    ax.imshow(Ak, cmap="gray"); ax.set_title(f"k = {k} ({k * 81} numbers)")
+for ax in axes:
+    ax.set_xticks([]); ax.set_yticks([])
+plt.show()
+</script></div>
+  <p class="notes-only">Two pieces already bring the relative error down to about 15%, because the two blobs are simple shapes. The diagonal edge is what the remaining pieces struggle with: sharp features that are not aligned with rows or columns need many terms.</p>
+  <div class="speaker">The error formula is worth one sentence: what you lose is exactly the singular values you dropped.</div>
+</section>
+
+<section class="unit" data-id="c02-s02-code" data-title="In NumPy: power iteration">
+  <h3 class="sub">In NumPy: power iteration from scratch</h3>
+  <p class="notes-only">How does a computer find an eigenvector? The simplest method is <dfn>power iteration</dfn>: multiply any vector by \(A\) again and again. Each multiplication stretches the part along the top eigenvector the most, so that part takes over. Rescale to length 1 after each step so the numbers stay small.</p>
+  <div class="cell" data-cell="c02-s02-power"><script type="text/x-python">
+import numpy as np
+
+A = np.array([[2.0, 1.0],
+              [1.0, 2.0]])
+
+v = np.array([1.0, 0.0])               # any start that is not perpendicular to the answer
+for k in range(1, 9):
+    v = A @ v                           # the top eigen-direction grows fastest
+    v = v / np.linalg.norm(v)           # rescale to length 1
+    lam = v @ A @ v                     # stretch factor along v
+    print(f"step {k}:  v = {np.round(v, 4)}   lambda = {lam:.5f}")
+
+vals, vecs = np.linalg.eigh(A)          # for symmetric matrices; eigenvalues in increasing order
+print("NumPy eigenvalues:", vals)
+print("NumPy eigenvectors (columns):", np.round(vecs, 4).tolist())
+print("perpendicular? v1 . v2 =", round(float(vecs[:, 0] @ vecs[:, 1]), 12))
+
+S = np.array([[1.0, 1.0],
+              [0.0, 1.0]])              # a shear: not symmetric
+U, s, Vt = np.linalg.svd(S)
+print("shear: eigenvalues", np.linalg.eigvals(S), "  singular values", np.round(s, 4))
+print("U @ diag(s) @ Vt rebuilds the shear:", np.allclose(U @ np.diag(s) @ Vt, S))
+</script></div>
+  <p class="notes-only">The estimate of \(\lambda\) reaches 3 within a few steps. How fast depends on the ratio of the second eigenvalue to the first, here \(1/3\): the unwanted part shrinks by that factor every step. The sign of an eigenvector is arbitrary, so NumPy may return \(-\mathbf{v}\) where you expected \(\mathbf{v}\). Both are correct.</p>
+  <div class="speaker">Change the start to [1, -1] and run again: it never moves, because that start is exactly the other eigenvector. In floating point a tiny error would eventually rescue it.</div>
+</section>
+
+<section class="unit" data-id="c02-s02-later" data-title="Where you will meet these again">
+  <h3 class="sub">Where you will meet these again</h3>
+  <ul>
+    <li class="f"><b>PCA (5.6).</b> The eigenvectors of the covariance matrix are the directions of greatest spread. For the 40 course points one direction holds 98% of it.</li>
+    <li class="f"><b>Learning-rate limit (4.2).</b> The Hessian of the course loss has eigenvalues 12.80 and 0.34. Gradient descent is stable only for \(\eta \lt 2/\lambda_{\max} \approx 0.156\).</li>
+    <li class="f"><b>Conditioning (Chapter 8).</b> The <dfn>condition number</dfn> \(\class{sym-kappa}{\kappa} = \lambda_{\max}/\lambda_{\min} \approx 37.8\) describes a long, narrow valley. Large \(\kappa\) means slow, zig-zag descent.</li>
+    <li class="f"><b>Deep networks (8.1).</b> Passing through many layers multiplies stretch factors. Above 1 they explode, below 1 they vanish.</li>
+  </ul>
+  <p class="notes-only">The second and third items are one picture. The loss surface for line fitting is a bowl whose cross-sections are ellipses. Its curvature is 12.80 along one eigenvector of the Hessian and 0.34 along the other. The step size has to be small enough for the steep direction, and is then far too small for the flat one, so the path crawls along the valley floor. Momentum and adaptive optimizers (8.3) are remedies for a large condition number, and standardizing the features is a way of lowering it before training starts.</p>
+  <div class="speaker">These four bullets are the reason this section exists. Tell students to come back here when Section 4.2 mentions the largest eigenvalue.</div>
+</section>
+
+<section class="unit" data-id="c02-s02-ex" data-title="Exercise: power iteration">
+  <h3 class="sub">Exercise: power iteration</h3>
+  <div class="exercise" data-ex="c02-s02-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Write <code>power_iteration(A, steps=200)</code> for a symmetric matrix <code>A</code> whose largest eigenvalue is positive and larger in size than all the others. Start from the vector of all ones, scaled to length 1. Repeat <code>steps</code> times: replace <code>v</code> by <code>A @ v</code>, then divide it by its length. Return <code>(lam, v)</code>, where <code>v</code> is the final unit vector and <code>lam = v @ A @ v</code> is a float.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def power_iteration(A, steps=200):
+    """Largest eigenvalue and its unit eigenvector of a symmetric matrix A."""
+    v = np.ones(len(A)) / np.sqrt(len(A))    # start: all ones, length 1
+    # TODO: repeat `steps` times: multiply by A, then rescale to length 1
+    lam = 0.0                                # TODO: the stretch factor v @ A @ v
+    return lam, v
+
+A = np.array([[4.0, 1.0, 0.0],
+              [1.0, 3.0, 1.0],
+              [0.0, 1.0, 2.0]])
+print(power_iteration(A))
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(A, steps=200):
+    v = _np.ones(len(A)) / _np.sqrt(len(A))
+    for _ in range(steps):
+        v = A @ v
+        v = v / _np.linalg.norm(v)
+    return float(v @ A @ v), v
+_T = _np.array([[4.0, 1.0, 0.0], [1.0, 3.0, 1.0], [0.0, 1.0, 2.0]])
+_B = _np.random.default_rng(1).normal(size=(5, 5)); _S = _B @ _B.T
+_wT, _VT = _np.linalg.eigh(_T); _wS, _VS = _np.linalg.eigh(_S)
+_lT, _vT = power_iteration(_T); _lS, _vS = power_iteration(_S)
+check("returns a number and a vector of the right length", _np.ndim(_lT) == 0 and _np.shape(_vT) == (3,) and _np.shape(_vS) == (5,), "return (lam, v) with v a 1-D array as long as A")
+check("largest eigenvalue of the 3 x 3 matrix", abs(float(_lT) - _wT[-1]) < 1e-8, "lam should be v @ A @ v after the loop; np.linalg.eigh gives about 4.732 here")
+check("largest eigenvalue of a 5 x 5 matrix", abs(float(_lS) - _wS[-1]) < 1e-8, "multiply by A inside the loop: v = A @ v")
+check("v has length 1", abs(float(_np.linalg.norm(_vT)) - 1) < 1e-9 and abs(float(_np.linalg.norm(_vS)) - 1) < 1e-9, "divide v by np.linalg.norm(v) after every multiplication")
+check("v is the top eigenvector, up to sign", abs(abs(float(_vT @ _VT[:, -1])) - 1) < 1e-8 and abs(abs(float(_vS @ _VS[:, -1])) - 1) < 1e-8, "v should converge to the eigenvector of the largest eigenvalue")
+check("A v = lam v holds", _np.allclose(_T @ _vT, float(_lT) * _np.asarray(_vT), atol=1e-7), "check the definition: A @ v should equal lam * v")
+check("the steps argument is respected", abs(float(power_iteration(_T, steps=3)[0]) - _ref(_T, 3)[0]) < 1e-9, "run the loop exactly `steps` times, starting from the all-ones vector of length 1")
+</script>
+    <script type="text/x-python" class="solution">
+def power_iteration(A, steps=200):
+    v = np.ones(len(A)) / np.sqrt(len(A))
+    for _ in range(steps):
+        v = A @ v
+        v = v / np.linalg.norm(v)
+    return float(v @ A @ v), v
+</script>
+  </div>
+  <div class="speaker">Ask what would go wrong without the rescaling step: the entries would overflow (or underflow) after enough multiplications.</div>
+</section>
+
+<section class="unit" data-id="c02-s02-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c02-s02-q1" data-answer="1">
+    <p class="pq">A symmetric 2 × 2 matrix has eigenvalues 5 and 0.1. Which statement is true?</p>
+    <ul><li>It is singular</li><li>Its eigenvectors are perpendicular</li><li>It turns every vector</li><li>Its determinant is 5.1</li></ul>
+  </div>
+  <div class="speaker">B. Symmetric means perpendicular eigenvectors. It is not singular (no zero eigenvalue), the eigenvectors are not turned, and the determinant is the product, 0.5. Follow-up: its condition number is 50.</div>
+</section>
+
+<section class="unit" data-id="c02-s02-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">An eigenvector keeps its direction: \(A\mathbf{v} = \lambda\mathbf{v}\). The eigenvalue is the stretch factor.</li>
+    <li class="f">Symmetric matrices have real eigenvalues and perpendicular eigenvectors: \(A = Q\Lambda Q^\top\).</li>
+    <li class="f">Every matrix is rotate, stretch, rotate: \(A = U\Sigma V^\top\).</li>
+    <li class="f">Keeping the largest singular values gives the best low-rank approximation.</li>
+    <li class="f">Largest eigenvalue: learning-rate limit. Ratio of largest to smallest: how hard the problem is to optimize.</li>
+    <li class="f"><b>Next section:</b> derivatives, gradients and the chain rule.</li>
+  </ul>
+  <div class="speaker">If time is short, the take-aways plus the two simulations are the whole section.</div>
+</section>

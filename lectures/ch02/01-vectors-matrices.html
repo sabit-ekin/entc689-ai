@@ -1,0 +1,341 @@
+<!-- Section 2.1 · Vectors and matrices (Chapter 2, Linear algebra and probability refreshers) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "vec": "A bold lower-case letter is a vector: an ordered list of numbers.",
+    "dot": "a · b: the dot product. Multiply matching entries and add the results.",
+    "norm": "‖x‖: the length (L2 norm) of x, the square root of x · x.",
+    "angle": "θ (theta): the angle between the two vectors.",
+    "T": "ᵀ: transpose. Rows become columns.",
+    "det": "det A: the determinant. The factor by which A scales areas (volumes in higher dimensions).",
+    "inv": "A⁻¹: the inverse of A, the matrix that undoes A.",
+    "I": "I: the identity matrix. Ones on the diagonal, zeros elsewhere. It changes nothing."
+  },
+  "glossary": {
+    "vector": "An ordered list of numbers. It can be read as a point, as an arrow from the origin, or as the features of one example.",
+    "dot product": "The sum of the products of matching entries of two vectors. It measures how much the two vectors point the same way.",
+    "norm": "A measure of the size of a vector. The L2 norm is the usual length; the L1 norm adds absolute values; the max norm takes the largest absolute entry.",
+    "cosine similarity": "The cosine of the angle between two vectors: their dot product divided by the product of their lengths.",
+    "projection": "The shadow of one vector on the line through another: the closest point on that line.",
+    "matrix": "A rectangular table of numbers. It can hold a data set (one row per example) or describe a linear transformation.",
+    "linear transformation": "A function that keeps straight lines straight and the origin fixed. Every such function is multiplication by a matrix.",
+    "transpose": "The matrix with rows and columns swapped.",
+    "identity matrix": "The square matrix with ones on the diagonal and zeros elsewhere. Multiplying by it changes nothing.",
+    "inverse": "The matrix that undoes a square matrix: multiplying the two gives the identity. It exists only when the determinant is not zero.",
+    "determinant": "A number computed from a square matrix: the factor by which the matrix scales area or volume. Its sign tells whether orientation is flipped.",
+    "singular matrix": "A square matrix with determinant zero. It squashes space into fewer dimensions and has no inverse.",
+    "broadcasting": "The NumPy rule that stretches an array with fewer dimensions so it can be combined with a larger one, for example subtracting a row of means from every row of a table."
+  },
+  "references": [
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Chapter 2, Linear Algebra." },
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Appendix on linear algebra." },
+    { "text": "G. Strang, Introduction to Linear Algebra, 5th ed., Wellesley-Cambridge Press, 2016." },
+    { "text": "NumPy user guide: Broadcasting.", "url": "https://numpy.org/doc/stable/user/basics.broadcasting.html" },
+    { "text": "NumPy reference: Linear algebra (numpy.linalg).", "url": "https://numpy.org/doc/stable/reference/routines.linalg.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c02-s01-head" data-title="Vectors and matrices">
+  <h2>Vectors and matrices</h2>
+  <p>Every model in this course takes numbers in and gives numbers out, stored in vectors and matrices. This section reviews the operations you will see again and again: the dot product, norms, and multiplying by a matrix.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul><li>compute dot products, norms, angles and projections,</li><li>say what a matrix does to the plane and predict the shape of a product,</li><li>use NumPy shapes and broadcasting without surprises.</li></ul>
+  </div>
+  <aside class="aside"><b>How to use this chapter.</b> It is a review. Read it once quickly, then come back to a unit when a later chapter points here.</aside>
+  <div class="speaker">Self-paced review. In class, spend the time on the two simulations and skip what the students already know.</div>
+</section>
+
+<section class="unit" data-id="c02-s01-vec" data-title="Two ways to see a vector">
+  <h3 class="sub">Two ways to see a vector</h3>
+  <p class="f">A <dfn>vector</dfn> is an ordered list of numbers, written \(\class{sym-vec}{\mathbf{x}} = (x_1, \dots, x_d)\). With two numbers you can draw it as an arrow. With more, read it as the features of one example.</p>
+  <figure class="f">
+    <svg class="fig" viewBox="0 0 640 220" role="img" aria-label="Left: the vector (3, 2) drawn as an arrow from the origin. Right: a vector of three sensor readings from one machine.">
+      <line class="axis" x1="40" y1="180" x2="300" y2="180"/><line class="axis" x1="70" y1="205" x2="70" y2="20"/>
+      <line x1="220" y1="180" x2="220" y2="80" class="axis" stroke-dasharray="4 4"/><line x1="70" y1="80" x2="220" y2="80" class="axis" stroke-dasharray="4 4"/>
+      <line class="step" x1="70" y1="180" x2="210" y2="86.7"/><path d="M220,80 L211.7,92.8 L205,82.8 z" style="fill:var(--maroon-ink)"/>
+      <text x="140" y="198">3</text><text x="228" y="135">2</text>
+      <text class="lbl" x="228" y="70">x = (3, 2)</text>
+      <text x="286" y="198">x₁</text><text x="46" y="28">x₂</text>
+      <rect x="390" y="40" width="220" height="38" rx="5" style="fill:none;stroke:var(--line);stroke-width:1.5"/>
+      <rect x="390" y="86" width="220" height="38" rx="5" style="fill:none;stroke:var(--line);stroke-width:1.5"/>
+      <rect x="390" y="132" width="220" height="38" rx="5" style="fill:none;stroke:var(--line);stroke-width:1.5"/>
+      <text x="402" y="64">temperature</text><text x="598" y="64" text-anchor="end" style="fill:var(--maroon-ink)">72.0</text>
+      <text x="402" y="110">vibration</text><text x="598" y="110" text-anchor="end" style="fill:var(--maroon-ink)">0.31</text>
+      <text x="402" y="156">current</text><text x="598" y="156" text-anchor="end" style="fill:var(--maroon-ink)">4.8</text>
+      <text class="lbl" x="500" y="200" text-anchor="middle">x = (72.0, 0.31, 4.8)</text>
+    </svg>
+    <figcaption><b>Figure.</b> The same object, two readings. Left: a point or arrow in the plane. Right: one machine described by three measurements, a point in three-dimensional feature space.</figcaption>
+  </figure>
+  <p class="f">Add vectors entry by entry. Multiply by a number to stretch or shrink.</p>
+  <p class="notes-only">Both pictures matter. The arrow picture gives you geometry: length, angle, distance. The list picture is what your data looks like: an image is a vector of pixel values, a sentence becomes a vector of numbers called an embedding (Chapter 11). The geometry still applies when the list has 768 entries. You just cannot draw it.</p>
+  <p class="notes-only">Adding \((3, 1)\) and \((1, 2)\) gives \((4, 3)\): place the second arrow at the tip of the first. Multiplying \((3, 1)\) by 2 gives \((6, 2)\): same direction, twice as long. A negative number flips the direction.</p>
+  <div class="speaker">Ask: how many numbers describe one 28 by 28 grayscale image? 784. That image is one point in a 784-dimensional space.</div>
+</section>
+
+<section class="unit" data-id="c02-s01-dot" data-title="The dot product">
+  <h3 class="sub">The dot product</h3>
+  <div class="box def f"><b>Definition · Dot product</b>
+    <p>The <dfn>dot product</dfn> multiplies matching entries and adds them up:</p>
+    <div class="eq">$$ \class{sym-dot}{\mathbf{a}\cdot\mathbf{b}} = \mathbf{a}^{\class{sym-T}{\top}}\mathbf{b} = \sum_{i=1}^{d} a_i b_i . $$</div>
+  </div>
+  <p class="f">Example: \((3, 1)\cdot(1, 2) = 3\cdot 1 + 1\cdot 2 = 5\).</p>
+  <p class="f">A neuron computes exactly this: a weighted sum of its inputs, \(z = \mathbf{w}\cdot\mathbf{x} + b\).</p>
+  <aside class="aside"><b>Where it is used.</b> Linear and logistic regression (4.1, 4.3), every neuron (6.1), and attention scores in transformers (Chapter 11) are dot products.</aside>
+  <p class="notes-only">Read the dot product as a score. Each weight \(w_i\) says how much feature \(x_i\) counts, and in which direction. With weights \(\mathbf{w} = (0.5, -1, 2)\) and inputs \(\mathbf{x} = (2, 1, 0.5)\) the weighted sum is \(0.5\cdot 2 - 1\cdot 1 + 2\cdot 0.5 = 1\). Adding a bias \(b = 0.5\) gives \(z = 1.5\).</p>
+  <p class="notes-only">The result is a single number, not a vector. The order does not matter: \(\mathbf{a}\cdot\mathbf{b} = \mathbf{b}\cdot\mathbf{a}\). The two vectors must have the same number of entries.</p>
+  <div class="speaker">Stress that "weighted sum" and "dot product" are the same thing. Students will see w·x + b in every chapter from 4 on.</div>
+</section>
+
+<section class="unit" data-id="c02-s01-angle" data-title="Angle and projection">
+  <h3 class="sub">Angle and projection</h3>
+  <p class="f">The dot product also has a geometric meaning. With \(\class{sym-norm}{\|\mathbf{a}\|}\) the length of \(\mathbf{a}\) and \(\class{sym-angle}{\theta}\) the angle between the two vectors:</p>
+  <div class="eq f">$$ \mathbf{a}\cdot\mathbf{b} = \|\mathbf{a}\|\,\|\mathbf{b}\|\cos\class{sym-angle}{\theta} \qquad\Longrightarrow\qquad \cos\theta = \frac{\mathbf{a}\cdot\mathbf{b}}{\|\mathbf{a}\|\,\|\mathbf{b}\|}. $$</div>
+  <ul>
+    <li class="f">Positive: the vectors point roughly the same way. Zero: perpendicular. Negative: roughly opposite.</li>
+    <li class="f">The <dfn>projection</dfn> of \(\mathbf{a}\) onto \(\mathbf{b}\) is the shadow of \(\mathbf{a}\) on the line through \(\mathbf{b}\): \(\;\dfrac{\mathbf{a}\cdot\mathbf{b}}{\mathbf{b}\cdot\mathbf{b}}\,\mathbf{b}\).</li>
+  </ul>
+  <aside class="aside"><b>Where it is used.</b> Cosine similarity compares text embeddings (Chapter 11). Projection onto a few directions is what PCA does (5.6).</aside>
+  <p class="notes-only">The quantity \(\cos\theta\) is called the <dfn>cosine similarity</dfn>. It ignores length and compares direction only, which is why it is the standard way to compare embeddings. For \(\mathbf{a} = (3, 1)\) and \(\mathbf{b} = (1, 2)\): \(\|\mathbf{a}\| = \sqrt{10}\approx 3.16\), \(\|\mathbf{b}\| = \sqrt{5}\approx 2.24\), so \(\cos\theta = 5 / (3.16\cdot 2.24) \approx 0.707\) and \(\theta = 45^\circ\).</p>
+  <p class="notes-only">For the same pair the projection of \(\mathbf{a}\) onto \(\mathbf{b}\) is \(\tfrac{5}{5}(1, 2) = (1, 2)\). What is left over, \(\mathbf{a} - (1, 2) = (2, -1)\), is perpendicular to \(\mathbf{b}\): check that \((2, -1)\cdot(1, 2) = 0\). Splitting a vector into a part along a direction and a part perpendicular to it is the idea behind least squares (4.1) and PCA (5.6).</p>
+  <div class="speaker">The next slide lets them test all of this by dragging. Keep this one short.</div>
+</section>
+
+<section class="unit" data-id="c02-s01-sim1" data-title="Simulation: two vectors">
+  <h3 class="sub">Drag two vectors</h3>
+  <div data-widget="predict" data-answer="1" data-why="(3)(−1) + (1)(3) = 0, so (−1, 3) is perpendicular to a. The other two give 6 and 8.">
+    <p class="pq">Take \(\mathbf{a} = (3, 1)\). Which \(\mathbf{b}\) makes \(\mathbf{a}\cdot\mathbf{b} = 0\)?</p>
+    <ul><li>(1, 3)</li><li>(−1, 3)</li><li>(3, −1)</li></ul>
+  </div>
+  <div class="bench reveal-target" data-widget="c2vectors" data-title="Simulation · Dot product, angle and projection"></div>
+  <p class="notes-only">Drag the tip of \(\mathbf{b}\) to \((-1, 3)\) and watch the dot product pass through zero as the angle passes 90°. The green bar is the projection of \(\mathbf{a}\) onto \(\mathbf{b}\). It shrinks to nothing when the vectors are perpendicular and flips to the other side when the dot product is negative.</p>
+  <div class="speaker">Drag b around a full circle and have the class call out when the dot product is largest, zero and most negative. Then press "Make parallel": the projection of a onto b is a itself.</div>
+</section>
+
+<section class="unit" data-id="c02-s01-norms" data-title="Norms and distance">
+  <h3 class="sub">Norms and distance</h3>
+  <p class="f">A <dfn>norm</dfn> measures the size of a vector. Three are common. For \(\mathbf{x} = (3, -4)\):</p>
+  <div class="eq f">$$ \|\mathbf{x}\|_2 = \sqrt{\textstyle\sum_i x_i^2} = 5, \qquad \|\mathbf{x}\|_1 = \textstyle\sum_i |x_i| = 7, \qquad \|\mathbf{x}\|_\infty = \max_i |x_i| = 4 . $$</div>
+  <figure class="f">
+    <svg class="fig" viewBox="0 0 640 215" role="img" aria-label="The set of vectors with norm one for three norms: a diamond for the L1 norm, a circle for the L2 norm and a square for the max norm.">
+      <g><line class="axis" x1="25" y1="100" x2="195" y2="100"/><line class="axis" x1="110" y1="15" x2="110" y2="185"/><polygon points="110,30 180,100 110,170 40,100" style="fill:var(--maroon-ink);fill-opacity:.12;stroke:var(--maroon-ink);stroke-width:2.4"/><text x="110" y="208" text-anchor="middle">L1: ‖x‖₁ = 1</text></g>
+      <g><line class="axis" x1="235" y1="100" x2="405" y2="100"/><line class="axis" x1="320" y1="15" x2="320" y2="185"/><circle cx="320" cy="100" r="70" style="fill:var(--maroon-ink);fill-opacity:.12;stroke:var(--maroon-ink);stroke-width:2.4"/><text x="320" y="208" text-anchor="middle">L2: ‖x‖₂ = 1</text></g>
+      <g><line class="axis" x1="445" y1="100" x2="615" y2="100"/><line class="axis" x1="530" y1="15" x2="530" y2="185"/><rect x="460" y="30" width="140" height="140" style="fill:var(--maroon-ink);fill-opacity:.12;stroke:var(--maroon-ink);stroke-width:2.4"/><text x="530" y="208" text-anchor="middle">max: ‖x‖∞ = 1</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> All vectors of size 1 under each norm. The L1 shape has corners on the axes, which is why an L1 penalty pushes weights to exactly zero.</figcaption>
+  </figure>
+  <p class="f">The distance between two points is the norm of their difference, \(\|\mathbf{a} - \mathbf{b}\|\).</p>
+  <aside class="aside"><b>Where it is used.</b> k-nearest neighbors (4.5) and k-means (5.1) run on distances. L2 and L1 penalties on the weights are the standard regularizers (Chapters 8 and 9).</aside>
+  <p class="notes-only">The L2 norm is the ordinary length, and \(\|\mathbf{x}\|_2^2 = \mathbf{x}\cdot\mathbf{x}\). The L1 norm is the distance you walk on a street grid. The max norm reports the single largest entry. When a norm is written without a subscript in these notes, it is the L2 norm.</p>
+  <p class="notes-only">For matrices the usual choice is the Frobenius norm: treat the matrix as one long vector and take its L2 norm, \(\|A\|_F = \sqrt{\sum_{i,j} a_{ij}^2}\). Weight decay in neural networks penalizes the square of this quantity for each weight matrix.</p>
+  <div class="speaker">The corner argument for sparsity comes back with lasso and with regularization in Chapter 9. Plant the picture now.</div>
+</section>
+
+<section class="unit" data-id="c02-s01-mat" data-title="A matrix: a table, or a function">
+  <h3 class="sub">A matrix: a table of data, or a function</h3>
+  <p class="f">A <dfn>matrix</dfn> is a rectangular table of numbers with shape rows × columns. It plays two roles.</p>
+  <ul>
+    <li class="f"><b>A data set.</b> \(X\) has one row per example and one column per feature: shape \(n \times d\).</li>
+    <li class="f"><b>A function.</b> Multiplying by \(A\) turns a vector \(\mathbf{x}\) into a new vector \(A\mathbf{x}\). Such a map is a <dfn>linear transformation</dfn>.</li>
+  </ul>
+  <div class="eq f">$$ \begin{bmatrix} 2 & 1 \\ 0 & 3 \end{bmatrix}\begin{bmatrix} 1 \\ 2 \end{bmatrix} = \begin{bmatrix} 2\cdot 1 + 1\cdot 2 \\ 0\cdot 1 + 3\cdot 2 \end{bmatrix} = \begin{bmatrix} 4 \\ 6 \end{bmatrix} $$</div>
+  <p class="f">Each output entry is the dot product of one row of \(A\) with \(\mathbf{x}\).</p>
+  <aside class="aside"><b>Where it is used.</b> A layer of a neural network is \(W\mathbf{x} + \mathbf{b}\) followed by a simple nonlinear function (6.2).</aside>
+  <p class="notes-only">There is a second way to read the same product, and it is the one that explains the pictures: \(A\mathbf{x}\) is a combination of the columns of \(A\), with the entries of \(\mathbf{x}\) as the amounts. Here \(1\cdot(2, 0) + 2\cdot(1, 3) = (4, 6)\). In particular the first column of \(A\) is where the basis vector \(\mathbf{e}_1 = (1, 0)\) lands, and the second column is where \(\mathbf{e}_2 = (0, 1)\) lands. Knowing where the basis vectors go tells you where everything goes.</p>
+  <p class="notes-only">Shapes must fit: a matrix with \(d\) columns can only multiply a vector with \(d\) entries. An \(m\times d\) matrix takes a \(d\)-dimensional input and gives an \(m\)-dimensional output. That is exactly what a network layer with \(d\) inputs and \(m\) neurons does: row \(i\) of \(W\) holds the weights of neuron \(i\).</p>
+  <div class="speaker">Two readings of Ax: rows give dot products (the neuron view), columns give a combination (the geometry view). The simulation two slides on uses the column view.</div>
+</section>
+
+<section class="unit" data-id="c02-s01-prod" data-title="Matrix products: watch the shapes">
+  <h3 class="sub">Multiplying matrices: watch the shapes</h3>
+  <figure class="f">
+    <svg class="fig" viewBox="0 0 640 215" role="img" aria-label="A 3 by 4 matrix times a 4 by 2 matrix gives a 3 by 2 matrix. The inner sizes must match. Each entry of the result is a row of the first matrix dotted with a column of the second.">
+      <rect x="60" y="60" width="160" height="96" style="fill:none;stroke:var(--ink);stroke-width:2"/>
+      <rect x="60" y="92" width="160" height="32" style="fill:var(--ink-blue);fill-opacity:.25;stroke:none"/>
+      <text x="140" y="180" text-anchor="middle">A: 3 × 4</text>
+      <text class="lbl" x="250" y="114" text-anchor="middle">×</text>
+      <rect x="280" y="44" width="80" height="128" style="fill:none;stroke:var(--ink);stroke-width:2"/>
+      <rect x="320" y="44" width="40" height="128" style="fill:var(--maroon-ink);fill-opacity:.25;stroke:none"/>
+      <text x="320" y="196" text-anchor="middle">B: 4 × 2</text>
+      <text class="lbl" x="395" y="114" text-anchor="middle">=</text>
+      <rect x="430" y="60" width="80" height="96" style="fill:none;stroke:var(--ink);stroke-width:2"/>
+      <rect x="470" y="92" width="40" height="32" style="fill:var(--good);fill-opacity:.3;stroke:var(--good);stroke-width:2"/>
+      <text x="470" y="180" text-anchor="middle">AB: 3 × 2</text>
+      <text x="140" y="34" text-anchor="middle" style="fill:var(--maroon-ink)">4 columns</text><text x="320" y="24" text-anchor="middle" style="fill:var(--maroon-ink)">4 rows</text>
+      <path d="M186,30 L272,22" style="stroke:var(--maroon-ink);stroke-width:1.5;fill:none" stroke-dasharray="4 3"/>
+      <text x="528" y="104">row 2 of A ·</text><text x="528" y="122">column 2 of B</text>
+    </svg>
+    <figcaption><b>Figure.</b> The inner sizes must match and they disappear. The outer sizes give the shape of the result.</figcaption>
+  </figure>
+  <ul>
+    <li class="f">\((m\times n)(n\times p) \to (m\times p)\). \(AB\) means: apply \(B\) first, then \(A\).</li>
+    <li class="f">Order matters: in general \(AB \ne BA\).</li>
+    <li class="f">The <dfn>transpose</dfn> \(A^{\class{sym-T}{\top}}\) swaps rows and columns. The <dfn>identity matrix</dfn> \(\class{sym-I}{I}\) changes nothing: \(IA = AI = A\).</li>
+  </ul>
+  <p class="notes-only">Entry \((i, j)\) of \(AB\) is the dot product of row \(i\) of \(A\) with column \(j\) of \(B\). That is why the number of columns of \(A\) must equal the number of rows of \(B\). A quick example of order mattering: with \(A = \begin{bmatrix}1&2\\3&4\end{bmatrix}\) and \(B = \begin{bmatrix}0&1\\1&0\end{bmatrix}\), \(AB = \begin{bmatrix}2&1\\4&3\end{bmatrix}\) swaps the columns of \(A\), while \(BA = \begin{bmatrix}3&4\\1&2\end{bmatrix}\) swaps its rows.</p>
+  <p class="notes-only">Two transpose facts are used constantly: \((AB)^\top = B^\top A^\top\) (the order reverses), and the dot product is a matrix product, \(\mathbf{a}\cdot\mathbf{b} = \mathbf{a}^\top\mathbf{b}\). A matrix with \(A^\top = A\) is called symmetric. Symmetric matrices are the subject of the next section.</p>
+  <p class="notes-only">In practice you rarely multiply one vector at a time. With a data matrix \(X\) of shape \(n\times d\) and a layer with weight matrix \(W\) of shape \(m\times d\), the product \(XW^\top\) has shape \(n\times m\): all \(n\) examples pass through all \(m\) neurons in one operation. Checking shapes like this is the fastest way to find bugs in machine-learning code.</p>
+  <div class="speaker">Have students say the shape of the result before you reveal each bullet. Shape errors are the most common bug they will hit in the labs.</div>
+</section>
+
+<section class="unit" data-id="c02-s01-sim2" data-title="Simulation: a matrix moves the plane">
+  <h3 class="sub">A matrix moves the plane</h3>
+  <div data-widget="predict" data-answer="2" data-why="Every point lands on the line y = x, so the unit square is flattened to a segment with area 0. Press Projection to see it.">
+    <p class="pq">The matrix \(\begin{bmatrix}0.5&0.5\\0.5&0.5\end{bmatrix}\) sends every point onto the line \(y = x\). By what factor does it scale areas?</p>
+    <ul><li>1</li><li>0.5</li><li>0</li></ul>
+  </div>
+  <div class="bench reveal-target" data-widget="c2matrix" data-title="Simulation · A 2 × 2 matrix as a transformation"></div>
+  <p class="notes-only">The two arrows are the columns of \(A\): where the basis vectors \((1, 0)\) and \((0, 1)\) land. Drag them, or type entries. The dashed square is the unit square before the transformation and the shaded shape is its image. The letter F inside shows whether the picture has been mirrored. Try each preset and read off the determinant.</p>
+  <div class="speaker">Run the presets in order. For Reflection point at the mirrored F and the negative determinant. For Projection ask what information has been lost and whether it can be recovered.</div>
+</section>
+
+<section class="unit" data-id="c02-s01-inv" data-title="Determinant and inverse">
+  <h3 class="sub">Determinant and inverse</h3>
+  <p class="f">The <dfn>determinant</dfn> is the factor by which a square matrix scales area (volume in higher dimensions). For a 2 × 2 matrix:</p>
+  <div class="eq f">$$ \class{sym-det}{\det}\begin{bmatrix} a & b \\ c & d \end{bmatrix} = ad - bc . $$</div>
+  <ul>
+    <li class="f">\(|\det A| \gt 1\) stretches area, \(\lt 1\) shrinks it. A negative sign means the plane was mirrored.</li>
+    <li class="f">\(\det A = 0\): a <dfn>singular matrix</dfn>. Space is flattened and information is lost.</li>
+    <li class="f">The <dfn>inverse</dfn> \(\class{sym-inv}{A^{-1}}\) undoes \(A\): \(A^{-1}A = I\). It exists exactly when \(\det A \ne 0\).</li>
+  </ul>
+  <div class="box pit notes-only"><b>Common pitfall</b><p>To solve \(A\mathbf{x} = \mathbf{b}\) in code, do not compute the inverse and multiply. Call <code>np.linalg.solve(A, b)</code>. It is faster and loses less precision, especially when \(A\) is close to singular.</p></div>
+  <aside class="aside"><b>Where it is used.</b> The closed-form solution of least squares solves a linear system (4.1). Nearly singular matrices are the reason some problems train slowly (4.2, Chapter 8).</aside>
+  <p class="notes-only">Worked numbers: \(\begin{bmatrix}2&1\\0&3\end{bmatrix}\) has determinant \(2\cdot 3 - 1\cdot 0 = 6\), so it makes every area six times larger. \(\begin{bmatrix}1&2\\2&4\end{bmatrix}\) has determinant \(1\cdot 4 - 2\cdot 2 = 0\): its second column is twice the first, both basis vectors land on the same line, and the whole plane is squashed onto that line. Many inputs then share one output, so no function can undo the map.</p>
+  <p class="notes-only">For an invertible 2 × 2 matrix the inverse has a formula: swap the diagonal entries, negate the other two, divide by the determinant. For \(\begin{bmatrix}2&1\\1&1\end{bmatrix}\) the determinant is 1 and the inverse is \(\begin{bmatrix}1&-1\\-1&2\end{bmatrix}\). The division by the determinant is why a determinant near zero gives an inverse with huge entries.</p>
+  <div class="speaker">Connect to the simulation: det is the "Area ×" tile, and the inverse disappears when the square collapses.</div>
+</section>
+
+<section class="unit" data-id="c02-s01-numpy" data-title="In NumPy">
+  <h3 class="sub">In NumPy: from scratch, then shapes and broadcasting</h3>
+  <p class="notes-only">The first cell builds the dot product with a loop so nothing is hidden, then compares with NumPy's <code>@</code> operator. Change <code>a</code> and <code>b</code> and run it again.</p>
+  <div class="cell" data-cell="c02-s01-vectors"><script type="text/x-python">
+import numpy as np
+
+a = np.array([3.0, 1.0])
+b = np.array([1.0, 2.0])
+
+def dot(u, v):                        # multiply matching entries, add up
+    total = 0.0
+    for ui, vi in zip(u, v):
+        total += ui * vi
+    return total
+
+def norm(u):                          # L2 length
+    return dot(u, u) ** 0.5
+
+cos = dot(a, b) / (norm(a) * norm(b))
+proj = dot(a, b) / dot(b, b) * b      # shadow of a on the line through b
+
+print("a . b      =", dot(a, b), "   NumPy says", a @ b)
+print("lengths    =", round(norm(a), 3), "and", round(norm(b), 3))
+print("cos(angle) =", round(cos, 4), "-> angle", round(float(np.degrees(np.arccos(cos))), 1), "degrees")
+print("projection of a onto b =", proj)
+print("what is left is perpendicular to b:", round(dot(a - proj, b), 10))
+
+v = np.array([3.0, -4.0])
+print("L2, L1 and max norm of", v, "=",
+      np.linalg.norm(v), np.linalg.norm(v, 1), np.linalg.norm(v, np.inf))
+</script></div>
+  <p class="notes-only">The second cell is about shapes. <dfn>Broadcasting</dfn> lets NumPy combine arrays of different shapes by repeating the smaller one: a row of column means is subtracted from every row of a table without a loop. Read the shape comments, predict each output shape, then run.</p>
+  <div class="cell notes-only" data-cell="c02-s01-shapes"><script type="text/x-python">
+import numpy as np
+
+X = np.array([[72.0, 0.31, 4.8],      # 4 machines (rows) x 3 features (columns)
+              [68.5, 0.12, 4.1],
+              [80.2, 0.95, 6.3],
+              [70.1, 0.25, 4.6]])
+w = np.array([0.02, 1.5, 0.3])        # one weight per feature
+b = -2.5
+
+print("X.shape =", X.shape, "  w.shape =", w.shape)
+z = X @ w + b                         # (4,3) @ (3,) -> (4,); the number b is broadcast
+print("one score per machine:", np.round(z, 3))
+
+mu = X.mean(axis=0)                   # column means, shape (3,)
+sd = X.std(axis=0)
+Z = (X - mu) / sd                     # (4,3) with (3,): the row is repeated down the table
+print("standardized column means:", np.round(Z.mean(axis=0), 6), " stds:", Z.std(axis=0))
+
+A = np.array([[1.0, 2.0], [3.0, 4.0]])
+B = np.array([[0.0, 1.0], [1.0, 0.0]])
+print("A @ B =", (A @ B).tolist(), "  matrix product")
+print("B @ A =", (B @ A).tolist(), "  order matters")
+print("A * B =", (A * B).tolist(), "  entry by entry: a different operation")
+
+try:
+    X - X.mean(axis=1)                # (4,3) with (4,): the shapes do not line up
+except ValueError as err:
+    print("Error:", err)
+print("fix with keepdims:", (X - X.mean(axis=1, keepdims=True)).shape)
+</script></div>
+  <div class="box pit notes-only"><b>Common pitfall</b><p><code>A * B</code> multiplies entry by entry. The matrix product is <code>A @ B</code>. Broadcasting compares shapes from the right: <code>(4, 3)</code> works with <code>(3,)</code> and with <code>(4, 1)</code>, but not with <code>(4,)</code>. When a result has a shape you did not expect, print the shapes of the inputs first.</p></div>
+  <div class="speaker">Run the first cell live. Then ask what shape X @ w has before running the second.</div>
+</section>
+
+<section class="unit" data-id="c02-s01-ex" data-title="Exercise: cosine similarity and projection">
+  <h3 class="sub">Exercise: cosine similarity and projection</h3>
+  <div class="exercise" data-ex="c02-s01-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete the two functions. <code>cosine_similarity(a, b)</code> returns \(\cos\theta = \dfrac{\mathbf{a}\cdot\mathbf{b}}{\|\mathbf{a}\|\,\|\mathbf{b}\|}\) as a number. <code>project(a, b)</code> returns the projection of <code>a</code> onto the line through <code>b</code>, as an array with the same shape as <code>a</code>. Both inputs are 1-D NumPy arrays of the same length (any length), and neither is the zero vector.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def cosine_similarity(a, b):
+    """Cosine of the angle between a and b."""
+    # TODO: dot product divided by the product of the two lengths
+    return 0.0
+
+def project(a, b):
+    """Projection of a onto the line through b."""
+    # TODO: (a . b) / (b . b) times b
+    return np.zeros_like(a, dtype=float)
+
+print(cosine_similarity(np.array([3.0, 1.0]), np.array([1.0, 2.0])))
+print(project(np.array([3.0, 1.0]), np.array([1.0, 2.0])))
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _cos(a, b): return float(a @ b / (_np.linalg.norm(a) * _np.linalg.norm(b)))
+def _proj(a, b): return (a @ b) / (b @ b) * b
+_a, _b = _np.array([3.0, 1.0]), _np.array([1.0, 2.0])
+_rng = _np.random.default_rng(0)
+_u, _v = _rng.normal(size=6), _rng.normal(size=6)
+check("cosine of (3,1) and (1,2) is about 0.7071", abs(float(cosine_similarity(_a, _b)) - 0.70710678) < 1e-6, "divide a @ b by np.linalg.norm(a) * np.linalg.norm(b)")
+check("perpendicular vectors give 0, opposite vectors give -1", abs(float(cosine_similarity(_a, _np.array([-1.0, 3.0])))) < 1e-9 and abs(float(cosine_similarity(_a, -2 * _a)) + 1) < 1e-9, "the sign must come from the dot product; do not take an absolute value")
+check("cosine does not change when a vector is rescaled", abs(float(cosine_similarity(5 * _u, 0.1 * _v)) - _cos(_u, _v)) < 1e-9, "divide by both lengths, not by one of them")
+check("cosine works for 6 entries", abs(float(cosine_similarity(_u, _v)) - _cos(_u, _v)) < 1e-9, "use all entries: a @ b sums over every position")
+check("projection of (3,1) onto (1,2) is (1,2)", _np.allclose(project(_a, _b), [1.0, 2.0]), "the scale factor is (a @ b) / (b @ b)")
+check("projection does not depend on the length of b", _np.allclose(project(_u, 7 * _v), _proj(_u, _v)), "divide by b @ b (the squared length), not by the length")
+check("the leftover a - project(a, b) is perpendicular to b", abs(float((_u - project(_u, _v)) @ _v)) < 1e-9, "the projection must lie along b: a number times b")
+</script>
+    <script type="text/x-python" class="solution">
+def cosine_similarity(a, b):
+    return float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b)))
+
+def project(a, b):
+    return (a @ b) / (b @ b) * b
+</script>
+  </div>
+  <div class="speaker">Five minutes. The last test is the geometric meaning of a projection; ask why it must hold.</div>
+</section>
+
+<section class="unit" data-id="c02-s01-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c02-s01-q1" data-answer="0">
+    <p class="pq"><code>X</code> has shape <code>(100, 5)</code> and <code>w</code> has shape <code>(5,)</code>. What is the shape of <code>X @ w</code>?</p>
+    <ul><li>(100,)</li><li>(5,)</li><li>(100, 5)</li><li>It raises an error</li></ul>
+  </div>
+  <div class="speaker">A: the inner sizes (5 and 5) match and disappear, leaving one number per row. This is the prediction step of linear regression.</div>
+</section>
+
+<section class="unit" data-id="c02-s01-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">A vector is an arrow and a list of features. The geometry carries over to any number of dimensions.</li>
+    <li class="f">The dot product is a weighted sum, and also \(\|\mathbf{a}\|\|\mathbf{b}\|\cos\theta\). Zero means perpendicular.</li>
+    <li class="f">Norms measure size; the distance between two points is the norm of their difference.</li>
+    <li class="f">A matrix is a table of data or a linear transformation. For products, the inner sizes must match.</li>
+    <li class="f">The determinant is the area factor. Zero means singular: no inverse.</li>
+    <li class="f"><b>Next section:</b> the special directions a matrix only stretches, and the SVD.</li>
+  </ul>
+  <div class="speaker">Point students to the two simulations as the things to replay when later chapters refer back here.</div>
+</section>

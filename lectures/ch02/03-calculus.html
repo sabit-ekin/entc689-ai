@@ -1,0 +1,302 @@
+<!-- Section 2.3 · Derivatives, gradients and the chain rule (Chapter 2, Linear algebra and probability refreshers) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "h": "h: a small step in the input.",
+    "df": "f′(x): the derivative of f at x. The slope of the tangent line.",
+    "partial": "∂f/∂x: a partial derivative. The slope of f when only x changes and every other variable is held fixed.",
+    "grad": "∇f: the gradient. The vector of all partial derivatives; it points in the direction of steepest increase.",
+    "u": "u: a direction, written as a vector of length 1.",
+    "J": "J: the Jacobian matrix. Entry (i, j) is the derivative of output i with respect to input j.",
+    "H": "H: the Hessian matrix of second derivatives. It describes the curvature of f.",
+    "theta": "θ (theta): the angle between the direction u and the gradient."
+  },
+  "glossary": {
+    "derivative": "The rate at which a function's output changes when its input changes: the slope of the tangent line.",
+    "partial derivative": "The derivative of a function of several variables with respect to one of them, holding the others fixed.",
+    "gradient": "The vector of partial derivatives of a function. It points in the direction of steepest increase.",
+    "level set": "The set of points where a function has one given value. On a map these are the contour lines.",
+    "directional derivative": "The slope of a function along a chosen direction u: the dot product of the gradient with u.",
+    "chain rule": "The derivative of a function built in stages is the product of the derivatives of the stages.",
+    "Jacobian": "The matrix of all first derivatives of a function with several outputs: one row per output, one column per input.",
+    "Hessian": "The matrix of second derivatives. Its eigenvalues describe how curved the loss is in each direction.",
+    "saddle point": "A point where the gradient is zero but the function curves up in some directions and down in others.",
+    "numerical differentiation": "Estimating a derivative from function values at nearby points, without a formula.",
+    "gradient check": "Comparing a hand-derived gradient with a numerical estimate to catch mistakes."
+  },
+  "references": [
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Chapter 4, Numerical Computation (gradients, Jacobians and Hessians), and Section 6.5 (back-propagation)." },
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Chapter 3 (first-order optimization) and the appendix on derivatives and automatic differentiation." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter on backpropagation." },
+    { "text": "NumPy reference: numpy.gradient (finite differences on sampled data).", "url": "https://numpy.org/doc/stable/reference/generated/numpy.gradient.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c02-s03-head" data-title="Derivatives, gradients and the chain rule">
+  <h2>Derivatives, gradients and the chain rule</h2>
+  <p>Training changes a model's parameters so that a loss gets smaller. Derivatives say which way to change them and how strongly the loss responds. This section reviews slopes, gradients and the chain rule.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul><li>compute partial derivatives and assemble them into a gradient,</li><li>explain why the gradient points uphill and is perpendicular to level sets,</li><li>apply the chain rule, and check a gradient numerically.</li></ul>
+  </div>
+  <div class="speaker">Review only. The two simulation slides carry the intuition; the chain rule slide is the one that matters most for Chapter 7.</div>
+</section>
+
+<section class="unit" data-id="c02-s03-slope" data-title="The derivative is a slope">
+  <h3 class="sub">The derivative is a slope</h3>
+  <div class="box def f"><b>Definition · Derivative</b>
+    <p>Take a small step \(\class{sym-h}{h}\) and compare the change in output with the change in input. The <dfn>derivative</dfn> is what this ratio approaches as the step shrinks:</p>
+    <div class="eq">$$ \class{sym-df}{f'(x)} = \lim_{h\to 0}\frac{f(x+h) - f(x)}{h} . $$</div>
+  </div>
+  <p class="f">For \(f(x) = x^2\) at \(x = 1\): steps of 1, 0.1 and 0.01 give ratios 3, 2.1 and 2.01. The limit is \(f'(1) = 2\).</p>
+  <p class="f">Read it as a prediction: \(f(x + h) \approx f(x) + f'(x)\,h\) for small \(h\).</p>
+  <aside class="aside"><b>Sign.</b> Positive slope: stepping right goes up. Negative: stepping right goes down. Zero: flat, a candidate for a minimum or maximum.</aside>
+  <p class="notes-only">The ratio is the slope of the <em>secant</em> line through two points of the graph. As \(h\) shrinks the secant turns into the <em>tangent</em> line, and its slope is the derivative. The last formula is the reason derivatives are useful in training: if you know the slope, you know roughly what a small change will do before you make it.</p>
+  <p class="notes-only">The rules you will need are few. Powers: \((x^n)' = n x^{n-1}\). Exponential and logarithm: \((e^x)' = e^x\) and \((\ln x)' = 1/x\). Sums and constant multiples pass through: \((a f + b g)' = a f' + b g'\). Products: \((fg)' = f'g + fg'\). One special function comes up constantly, the sigmoid \(\sigma(x) = 1/(1 + e^{-x})\), whose derivative is \(\sigma(x)(1 - \sigma(x))\) (used in 4.3 and 6.3). Everything else follows from the chain rule below.</p>
+  <div class="speaker">The linear prediction f(x+h) ≈ f(x) + f′(x)h is the sentence to keep. Gradient descent is built on it.</div>
+</section>
+
+<section class="unit" data-id="c02-s03-sim1" data-title="Simulation: secant and tangent">
+  <h3 class="sub">From secant to tangent</h3>
+  <div data-widget="predict" data-answer="1" data-why="The secant slope is exactly 2 + h for this function, so it approaches 2, the slope of the tangent at x = 1.">
+    <p class="pq">For \(f(x) = x^2\), the line through the points at \(x = 1\) and \(x = 1 + h\) has slope 3 when \(h = 1\). What does the slope approach as \(h\) shrinks to 0?</p>
+    <ul><li>1</li><li>2</li><li>3</li></ul>
+  </div>
+  <div class="bench reveal-target" data-widget="c2deriv" data-title="Simulation · Slope of a curve and gradient of a surface"></div>
+  <p class="notes-only">The dashed blue line is the tangent, with the exact slope. The maroon line is the secant for the current step \(h\). Press <b>Shrink h</b> and watch the error tile. Then tick <b>Central difference</b>: stepping to both sides makes the error fall much faster. Finally choose the ReLU function and move the point to \(x = 0\): at the kink the slopes from the two sides disagree, so there is no derivative there.</p>
+  <div class="speaker">Drag the point along the cubic and have students call out where the slope is zero. Then ReLU at 0: the forward difference says 1, the central difference says 0.5, and neither is "the" slope.</div>
+</section>
+
+<section class="unit" data-id="c02-s03-partial" data-title="Partial derivatives">
+  <h3 class="sub">Partial derivatives</h3>
+  <p class="f">A loss depends on many parameters. A <dfn>partial derivative</dfn> is the slope with respect to one of them while the others are held fixed.</p>
+  <div class="eq f">$$ f(x, y) = x^2 + 3xy \qquad\Longrightarrow\qquad \class{sym-partial}{\frac{\partial f}{\partial x}} = 2x + 3y, \qquad \frac{\partial f}{\partial y} = 3x . $$</div>
+  <p class="f">At the point \((1, 2)\) these are 8 and 3: the function reacts more strongly to \(x\) than to \(y\) there.</p>
+  <p class="notes-only">To compute \(\partial f/\partial x\), treat \(y\) as if it were a number and differentiate as usual: \(x^2\) gives \(2x\), and \(3xy\) gives \(3y\). For \(\partial f/\partial y\) treat \(x\) as a number: \(x^2\) gives 0 and \(3xy\) gives \(3x\).</p>
+  <p class="notes-only">Check with numbers. At \((1, 2)\) the value is \(f = 1 + 6 = 7\). Nudging \(x\) by 0.01 should change \(f\) by about \(8\cdot 0.01 = 0.08\), and indeed \(f(1.01, 2) = 7.0801\). Nudging \(y\) by 0.01 changes it by about \(3\cdot 0.01 = 0.03\): \(f(1, 2.01) = 7.03\).</p>
+  <div class="speaker">One partial derivative per parameter. A network with a million weights has a million of them, and the next slide puts them in one vector.</div>
+</section>
+
+<section class="unit" data-id="c02-s03-grad" data-title="The gradient">
+  <h3 class="sub">The gradient</h3>
+  <div class="box def f"><b>Definition · Gradient</b>
+    <p>The <dfn>gradient</dfn> collects all partial derivatives in one vector: \(\;\class{sym-grad}{\nabla f} = \left(\dfrac{\partial f}{\partial x_1}, \dots, \dfrac{\partial f}{\partial x_d}\right)\).</p>
+  </div>
+  <ul>
+    <li class="f">The slope of \(f\) in a direction \(\class{sym-u}{\mathbf{u}}\) of length 1 is \(\nabla f\cdot\mathbf{u} = \|\nabla f\|\cos\class{sym-theta}{\theta}\).</li>
+    <li class="f">So the gradient points in the direction of <b>steepest ascent</b>, and its length is that steepest slope.</li>
+    <li class="f">Perpendicular to the gradient the slope is zero: you are walking along a <dfn>level set</dfn>.</li>
+  </ul>
+  <aside class="aside"><b>Where it is used.</b> Gradient descent steps along \(-\nabla L\), the direction of steepest descent (4.2). Every optimizer in Chapter 8 starts from the gradient.</aside>
+  <p class="notes-only">All three facts come from the dot product formula of Section 2.1. The slope along \(\mathbf{u}\), called the <dfn>directional derivative</dfn>, is \(\|\nabla f\|\cos\theta\), where \(\theta\) is the angle between \(\mathbf{u}\) and the gradient. It is largest when \(\theta = 0\) (along the gradient), zero when \(\theta = 90^\circ\) (along the contour line), and most negative when \(\theta = 180^\circ\) (against the gradient).</p>
+  <p class="notes-only">Example: for the bowl \(f(x, y) = \tfrac12 x^2 + y^2\) the gradient is \((x, 2y)\). At the point \((2, 1)\) it is \((2, 2)\) with length about 2.83. Walking in the direction \((1, 1)/\sqrt2\) climbs at slope 2.83. Walking along \((1, -1)/\sqrt2\) gives slope \((2, 2)\cdot(1, -1)/\sqrt2 = 0\): that direction is tangent to the contour line \(f = 3\) through the point. Walking along \((1, 0)\) gives slope 2, in between.</p>
+  <div class="speaker">The perpendicularity is not a separate fact to memorize: the slope along the contour is zero, and a zero dot product means perpendicular.</div>
+</section>
+
+<section class="unit" data-id="c02-s03-sim2" data-title="Simulation: the gradient on a contour map">
+  <h3 class="sub">The gradient on a contour map</h3>
+  <div data-widget="predict" data-answer="2" data-why="The slope along a direction u is ∇f · u, which is zero when u is perpendicular to the gradient. That direction runs along the contour line.">
+    <p class="pq">You stand on a hillside. In which direction is the slope exactly zero?</p>
+    <ul><li>Along the gradient</li><li>Opposite to the gradient</li><li>Perpendicular to the gradient</li></ul>
+  </div>
+  <div class="bench reveal-target" data-widget="c2deriv" data-mode="2d" data-title="Simulation · The gradient is perpendicular to the level set"></div>
+  <p class="notes-only">Drag the point. The maroon arrow is the gradient, and the blue curve is the level set through the point. They always meet at a right angle. Turn the direction \(\mathbf{u}\) with the slider and read the slope along it: largest when \(\mathbf{u}\) lines up with the gradient, zero along the level set. On the saddle and the hills, find the points where the gradient vanishes.</p>
+  <div class="speaker">Use the bowl first: move the point to (2, 1) to match the notes. Then the saddle: at the origin the gradient is zero but it is not a minimum.</div>
+</section>
+
+<section class="unit" data-id="c02-s03-chain" data-title="The chain rule">
+  <h3 class="sub">The chain rule</h3>
+  <p class="f">Models are functions built in stages. If \(y\) depends on \(u\) and \(u\) depends on \(x\), the rates multiply:</p>
+  <div class="eq f">$$ \frac{dy}{dx} = \frac{dy}{du}\cdot\frac{du}{dx} . $$</div>
+  <figure class="f">
+    <svg class="fig" viewBox="0 0 640 200" role="img" aria-label="A computation graph for the squared error of one example. Values flow left to right: z equals w x plus b equals 7, r equals z minus y equals 2, L equals r squared equals 4. Local derivatives are written under each arrow and multiply to give the derivative of L with respect to w, 12, and with respect to b, 4.">
+      <rect x="30" y="40" width="70" height="40" rx="6" style="fill:none;stroke:var(--ink);stroke-width:1.8"/><text x="65" y="65" text-anchor="middle">w = 2</text>
+      <rect x="30" y="120" width="70" height="40" rx="6" style="fill:none;stroke:var(--ink);stroke-width:1.8"/><text x="65" y="145" text-anchor="middle">b = 1</text>
+      <rect x="190" y="80" width="120" height="40" rx="6" style="fill:none;stroke:var(--ink);stroke-width:1.8"/><text x="250" y="105" text-anchor="middle">z = wx + b = 7</text>
+      <rect x="370" y="80" width="110" height="40" rx="6" style="fill:none;stroke:var(--ink);stroke-width:1.8"/><text x="425" y="105" text-anchor="middle">r = z − y = 2</text>
+      <rect x="540" y="80" width="84" height="40" rx="6" style="fill:none;stroke:var(--ink);stroke-width:1.8"/><text x="582" y="105" text-anchor="middle">L = r² = 4</text>
+      <line class="axis" x1="100" y1="60" x2="182" y2="89"/><path d="M190,92 L178.9,93.4 L182.3,83.9 z" style="fill:var(--gray)"/>
+      <line class="axis" x1="100" y1="140" x2="182" y2="111"/><path d="M190,108 L182.3,116.1 L178.9,106.6 z" style="fill:var(--gray)"/>
+      <line class="axis" x1="310" y1="100" x2="362" y2="100"/><path d="M370,100 L360,95 L360,105 z" style="fill:var(--gray)"/>
+      <line class="axis" x1="480" y1="100" x2="532" y2="100"/><path d="M540,100 L530,95 L530,105 z" style="fill:var(--gray)"/>
+      <g class="f" style="fill:var(--maroon-ink)">
+        <text x="150" y="52" text-anchor="middle" style="fill:var(--maroon-ink)">∂z/∂w = x = 3</text>
+        <text x="150" y="160" text-anchor="middle" style="fill:var(--maroon-ink)">∂z/∂b = 1</text>
+        <text x="340" y="140" text-anchor="middle" style="fill:var(--maroon-ink)">∂r/∂z = 1</text>
+        <text x="512" y="140" text-anchor="middle" style="fill:var(--maroon-ink)">∂L/∂r = 2r = 4</text>
+      </g>
+      <text class="f" x="200" y="188" text-anchor="middle" style="fill:var(--maroon-ink)">∂L/∂w = 4 · 1 · 3 = 12</text>
+      <text class="f" x="460" y="188" text-anchor="middle" style="fill:var(--maroon-ink)">∂L/∂b = 4 · 1 · 1 = 4</text>
+    </svg>
+    <figcaption><b>Figure.</b> The squared error of one example with \(x = 3\) and \(y = 5\). Values are computed left to right. Derivatives are multiplied right to left.</figcaption>
+  </figure>
+  <p class="f">Backpropagation (7.1) is this bookkeeping, done once for all the parameters of a network.</p>
+  <p class="notes-only">This is the <dfn>chain rule</dfn>. Follow the figure. The loss for one example is \(L = (wx + b - y)^2\). Split it into stages: \(z = wx + b\), then \(r = z - y\), then \(L = r^2\). Each stage has a simple derivative with respect to its own input: \(\partial L/\partial r = 2r\), \(\partial r/\partial z = 1\), \(\partial z/\partial w = x\) and \(\partial z/\partial b = 1\). Multiply along the path from \(L\) back to the parameter you care about:</p>
+  <div class="eq notes-only">$$ \frac{\partial L}{\partial w} = \frac{\partial L}{\partial r}\cdot\frac{\partial r}{\partial z}\cdot\frac{\partial z}{\partial w} = 2r\cdot 1\cdot x = 12, \qquad \frac{\partial L}{\partial b} = 2r\cdot 1\cdot 1 = 4 . $$</div>
+  <p class="notes-only">This is where the "extra factor \(x_i\)" in the gradient of Section 4.2 comes from. Two details matter later. First, the backward products reuse the values \(z\) and \(r\) from the forward computation, which is why a network stores them. Second, when a quantity reaches the loss along several paths, the contributions of the paths are added.</p>
+  <div class="speaker">Reveal the local derivatives, then the products. Say it out loud: forward pass computes values, backward pass multiplies local slopes. That is all of backpropagation.</div>
+</section>
+
+<section class="unit" data-id="c02-s03-jac" data-title="The Jacobian">
+  <h3 class="sub">The Jacobian: many outputs</h3>
+  <p class="f">A layer of a network has many inputs and many outputs. Its derivative is a matrix, the <dfn>Jacobian</dfn>:</p>
+  <div class="eq f">$$ \mathbf{f}:\mathbb{R}^n\to\mathbb{R}^m, \qquad \class{sym-J}{J}_{ij} = \frac{\partial f_i}{\partial x_j}, \qquad J \text{ has shape } m\times n . $$</div>
+  <ul>
+    <li class="f">Row \(i\) is the gradient of output \(i\). With one output, the Jacobian is the gradient written as a row.</li>
+    <li class="f">For a linear map \(\mathbf{f}(\mathbf{x}) = W\mathbf{x}\) the Jacobian is \(W\) itself.</li>
+    <li class="f">The chain rule for stages becomes a matrix product: the Jacobians multiply.</li>
+  </ul>
+  <aside class="aside"><b>Where it is used.</b> Backpropagation multiplies one Jacobian per layer (7.1). A long product of matrices can blow up or shrink to nothing, which is the vanishing and exploding gradient problem (8.1).</aside>
+  <p class="notes-only">A small example with two inputs and three outputs: \(\mathbf{f}(x_1, x_2) = (x_1 x_2,\; x_1 + x_2,\; x_1^2)\) has the 3 × 2 Jacobian with rows \((x_2, x_1)\), \((1, 1)\) and \((2x_1, 0)\). At the point \((1, 2)\) the rows are \((2, 1)\), \((1, 1)\) and \((2, 0)\). The Jacobian is the best linear approximation of the function near that point: \(\mathbf{f}(\mathbf{x} + \mathbf{d}) \approx \mathbf{f}(\mathbf{x}) + J\mathbf{d}\).</p>
+  <p class="notes-only">An activation function applied to each entry separately has a diagonal Jacobian, because output \(i\) depends only on input \(i\). You will not compute Jacobians by hand in this course. What you need is the shape and the meaning.</p>
+  <div class="speaker">Shapes and meaning only. The point to land: the chain rule in many dimensions is matrix multiplication.</div>
+</section>
+
+<section class="unit" data-id="c02-s03-hess" data-title="The Hessian">
+  <h3 class="sub">The Hessian: curvature</h3>
+  <p class="f">The gradient says which way is downhill. The <dfn>Hessian</dfn> says how the slope itself changes: the curvature.</p>
+  <div class="eq f">$$ \class{sym-H}{H}_{ij} = \frac{\partial^2 f}{\partial x_i\,\partial x_j}, \qquad H \text{ is } n\times n \text{ and symmetric}. $$</div>
+  <ul>
+    <li class="f">Where the gradient is zero, the eigenvalues of \(H\) decide the shape: all positive is a minimum, all negative a maximum, mixed signs a <dfn>saddle point</dfn>.</li>
+    <li class="f">The largest eigenvalue is the sharpest curvature. It limits the learning rate (4.2).</li>
+  </ul>
+  <aside class="aside"><b>Size.</b> A model with a million parameters has a Hessian with \(10^{12}\) entries. That is why deep learning uses gradients only, plus cheap stand-ins for curvature (8.3).</aside>
+  <p class="notes-only">Examples you can check in the simulation. The bowl \(\tfrac12 x^2 + y^2\) has Hessian \(\begin{bmatrix}1&0\\0&2\end{bmatrix}\): both eigenvalues positive, a minimum at the origin, twice as curved along \(y\) as along \(x\). The saddle \(\tfrac12(x^2 - y^2)\) has Hessian \(\begin{bmatrix}1&0\\0&-1\end{bmatrix}\): up along \(x\), down along \(y\). The function \(x^2 + 3xy\) from earlier has Hessian \(\begin{bmatrix}2&3\\3&0\end{bmatrix}\) with eigenvalues about 4.16 and −2.16, so its flat point at the origin is also a saddle.</p>
+  <p class="notes-only">The Hessian extends the linear prediction by one term: \(f(\mathbf{x} + \mathbf{d}) \approx f(\mathbf{x}) + \nabla f\cdot\mathbf{d} + \tfrac12\,\mathbf{d}^\top H\mathbf{d}\). For a quadratic loss such as least squares this is exact, and the Hessian is the same everywhere. That is the setting of the convergence result in Section 4.2, and the reason eigenvalues were reviewed in Section 2.2.</p>
+  <div class="speaker">Tie back to 2.2: the Hessian is symmetric, so its eigenvectors are perpendicular and its eigenvalues real. Saddles, not bad local minima, are the common obstacle in deep networks.</div>
+</section>
+
+<section class="unit" data-id="c02-s03-num" data-title="Numerical differentiation">
+  <h3 class="sub">Numerical differentiation: check your gradients</h3>
+  <p class="f">You can estimate a derivative without any formula by evaluating the function twice:</p>
+  <div class="eq f">$$ f'(x) \approx \frac{f(x + h) - f(x - h)}{2h} \qquad \text{(central difference)}. $$</div>
+  <ul>
+    <li class="f">Its error shrinks like \(h^2\). The one-sided version \(\dfrac{f(x+h) - f(x)}{h}\) only improves like \(h\).</li>
+    <li class="f">For a gradient, repeat for each coordinate: \(2n\) function evaluations for \(n\) parameters.</li>
+    <li class="f">Too slow for training. Ideal for testing a gradient you derived by hand: a <dfn>gradient check</dfn>.</li>
+  </ul>
+  <div class="box pit notes-only"><b>Common pitfall</b><p>Smaller \(h\) is not always better. Below about \(10^{-8}\) the two function values agree in almost all their digits and the subtraction loses them. For central differences \(h \approx 10^{-5}\) is a good default.</p></div>
+  <p class="notes-only">This is <dfn>numerical differentiation</dfn>. For \(f(x) = \sin x\) at \(x = 1\), with \(h = 0.01\) the one-sided estimate is off by about \(4\times 10^{-3}\) and the central one by about \(9\times 10^{-6}\). Libraries such as PyTorch do not use finite differences to train. They apply the chain rule exactly and automatically (automatic differentiation, 7.1). Finite differences remain the standard way to test that such code is right.</p>
+  <div class="speaker">Every student who implements backprop by hand should run a gradient check. The exercise two slides on builds the tool.</div>
+</section>
+
+<section class="unit" data-id="c02-s03-code" data-title="In NumPy: a gradient check">
+  <h3 class="sub">In NumPy: a gradient check</h3>
+  <p class="notes-only">The first cell compares the hand-derived gradient of the line-fitting loss from Section 4.2 with a central-difference estimate, and then shows what a typical mistake looks like in the same test.</p>
+  <div class="cell" data-cell="c02-s03-gradcheck"><script type="text/x-python">
+import numpy as np
+from course import x, y                    # the 40 course points
+
+def loss(p):                               # p = (w, b)
+    return np.mean((p[0] * x + p[1] - y) ** 2)
+
+def grad(p):                               # derived with the chain rule
+    r = p[0] * x + p[1] - y
+    return np.array([2 * np.mean(r * x), 2 * np.mean(r)])
+
+def grad_wrong(p):                         # a common slip: the factor x is missing
+    r = p[0] * x + p[1] - y
+    return np.array([2 * np.mean(r), 2 * np.mean(r)])
+
+def numeric(f, p, h=1e-5):                 # central differences, one coordinate at a time
+    g = np.zeros(len(p))
+    for i in range(len(p)):
+        e = np.zeros(len(p)); e[i] = h
+        g[i] = (f(p + e) - f(p - e)) / (2 * h)
+    return g
+
+p = np.array([-0.5, 4.0])
+num = numeric(loss, p)
+print("numerical gradient:", num)
+for name, g in [("grad", grad(p)), ("grad_wrong", grad_wrong(p))]:
+    rel = np.linalg.norm(g - num) / np.linalg.norm(num)
+    print(f"{name:10s} {g}   relative difference {rel:.1e}  ->", "OK" if rel < 1e-6 else "BUG")
+</script></div>
+  <p class="notes-only">A correct gradient agrees with the numerical one to many digits. A wrong one is off by a large fraction. The second cell shows how the error of the two difference formulas depends on \(h\), including the point where round-off takes over.</p>
+  <div class="cell notes-only" data-cell="c02-s03-hplot"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+f, x0, exact = np.sin, 1.0, np.cos(1.0)
+hs = 10.0 ** np.arange(-1, -12.5, -0.5)
+forward = np.abs((f(x0 + hs) - f(x0)) / hs - exact)
+central = np.abs((f(x0 + hs) - f(x0 - hs)) / (2 * hs) - exact)
+
+plt.loglog(hs, forward, "o-", label="one-sided: error ~ h")
+plt.loglog(hs, central, "s-", label="central: error ~ h squared")
+plt.xlabel("step h"); plt.ylabel("error in the derivative of sin at x = 1")
+plt.title("Smaller h helps, until round-off takes over")
+plt.legend(); plt.show()
+
+print("best one-sided step:", hs[np.argmin(forward)], " error", forward.min())
+print("best central step:  ", hs[np.argmin(central)], " error", central.min())
+</script></div>
+  <div class="speaker">Run the first cell. Then break grad in a different way (drop the factor 2) and show the check catches it too.</div>
+</section>
+
+<section class="unit" data-id="c02-s03-ex" data-title="Exercise: numerical gradient">
+  <h3 class="sub">Exercise: numerical gradient</h3>
+  <div class="exercise" data-ex="c02-s03-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Write <code>num_grad(f, x, h=1e-5)</code>. <code>f</code> takes a 1-D NumPy array and returns a number. Return the gradient of <code>f</code> at <code>x</code> as an array of the same length, using central differences: entry \(i\) is \(\dfrac{f(\mathbf{x} + h\,\mathbf{e}_i) - f(\mathbf{x} - h\,\mathbf{e}_i)}{2h}\), where \(\mathbf{e}_i\) changes only coordinate \(i\). Do not modify <code>x</code>.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def num_grad(f, x, h=1e-5):
+    """Central-difference gradient of f at the 1-D float array x."""
+    g = np.zeros(len(x))
+    # TODO: for each i, evaluate f with x[i] moved by +h and by -h, and fill g[i]
+    return g
+
+print(num_grad(lambda v: v[0] ** 2 + 3 * v[0] * v[1], np.array([1.0, 2.0])))   # should be close to [8, 3]
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+from course import x as _cx, y as _cy
+def _loss(p): return _np.mean((p[0] * _cx + p[1] - _cy) ** 2)
+def _grad(p):
+    r = p[0] * _cx + p[1] - _cy
+    return _np.array([2 * _np.mean(r * _cx), 2 * _np.mean(r)])
+_g1 = num_grad(lambda v: v[0] ** 2 + 3 * v[0] * v[1], _np.array([1.0, 2.0]))
+check("returns an array with one entry per coordinate", _np.shape(_g1) == (2,), "return a 1-D array as long as x")
+check("gradient of x^2 + 3xy at (1, 2) is (8, 3)", _np.allclose(_g1, [8.0, 3.0], atol=1e-6), "entry i is (f(x + h e_i) - f(x - h e_i)) / (2h)")
+check("gradient of the sum of squares is 2x, for 4 coordinates", _np.allclose(num_grad(lambda v: float(v @ v), _np.array([1.0, -2.0, 3.0, 0.5])), [2.0, -4.0, 6.0, 1.0], atol=1e-6), "loop over every coordinate and move only one at a time")
+_p = _np.array([-0.5, 4.0])
+check("matches the hand-derived gradient of the course loss", _np.allclose(num_grad(_loss, _p), _grad(_p), atol=1e-6), "each entry needs its own pair of function evaluations")
+check("uses central differences", abs(float(num_grad(lambda v: v[0] ** 3, _np.array([1.0]), h=0.1)[0]) - 3.01) < 1e-9, "use f(x + h) and f(x - h) and divide by 2h; a one-sided difference gives 3.31 here")
+_x0 = _np.array([0.3, -1.2, 2.0]); _copy = _x0.copy(); num_grad(lambda v: float(_np.sum(_np.sin(v))), _x0)
+check("x is left unchanged", _np.allclose(_x0, _copy, atol=1e-9), "work on a copy, or restore x[i] after each evaluation")
+</script>
+    <script type="text/x-python" class="solution">
+def num_grad(f, x, h=1e-5):
+    g = np.zeros(len(x))
+    for i in range(len(x)):
+        e = np.zeros(len(x))
+        e[i] = h
+        g[i] = (f(x + e) - f(x - e)) / (2 * h)
+    return g
+</script>
+  </div>
+  <div class="speaker">Keep this function. Students can paste it into later labs to test their own gradients.</div>
+</section>
+
+<section class="unit" data-id="c02-s03-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c02-s03-q1" data-answer="0">
+    <p class="pq">\(L = (wx + b - y)^2\) with \(x = 2\), \(y = 4\), and current values \(w = 1\), \(b = 0\). What is \(\partial L/\partial w\)?</p>
+    <ul><li>−8</li><li>−4</li><li>4</li><li>8</li></ul>
+  </div>
+  <div class="speaker">A. r = 1·2 + 0 − 4 = −2, so ∂L/∂w = 2r·x = 2·(−2)·2 = −8. Negative gradient: increasing w lowers the loss, which makes sense because the prediction 2 is below the target 4.</div>
+</section>
+
+<section class="unit" data-id="c02-s03-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">A derivative is a slope, and a prediction: \(f(x + h) \approx f(x) + f'(x)h\).</li>
+    <li class="f">The gradient stacks the partial derivatives. It points uphill and is perpendicular to level sets.</li>
+    <li class="f">Chain rule: multiply the local derivatives along the path. Backpropagation is exactly this.</li>
+    <li class="f">Jacobian: first derivatives of many outputs, shape \(m\times n\). Hessian: second derivatives, curvature, shape \(n\times n\).</li>
+    <li class="f">Check hand-derived gradients with central differences.</li>
+    <li class="f"><b>Next section:</b> probability, expectation and common distributions.</li>
+  </ul>
+  <div class="speaker">Sections 4.2 and 7.1 assume everything on this slide.</div>
+</section>

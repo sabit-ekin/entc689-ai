@@ -1,0 +1,318 @@
+<!-- Section 2.5 · Likelihood, entropy and KL divergence (Chapter 2, Linear algebra and probability refreshers) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "lik": "𝓛(θ): the likelihood. The probability of the observed data, read as a function of the parameter θ.",
+    "ll": "ℓ(θ): the log-likelihood, the natural logarithm of the likelihood.",
+    "theta": "θ (theta): the parameters of the model, the quantities being estimated.",
+    "hat": "A hat marks an estimate computed from data, such as p̂ for the estimated probability of heads.",
+    "H": "H(p): the entropy of the distribution p. Its average surprise.",
+    "Hpq": "H(p, q): the cross-entropy. The average surprise when outcomes come from p but are scored with q.",
+    "KL": "KL(p ‖ q): the Kullback–Leibler divergence from p to q. The extra average surprise caused by using q in place of p.",
+    "p": "p: the distribution the data really come from (in training: the labels).",
+    "q": "q: the model's distribution, the one we can change."
+  },
+  "glossary": {
+    "likelihood": "The probability (or density) of the observed data, viewed as a function of the model's parameters.",
+    "maximum likelihood estimation": "Choosing the parameter values that make the observed data most probable.",
+    "log-likelihood": "The logarithm of the likelihood. It turns a product over examples into a sum and has its maximum at the same place.",
+    "negative log-likelihood": "Minus the log-likelihood. Minimizing it is the same as maximizing the likelihood, so it serves as a loss.",
+    "surprise": "The quantity −log p for an outcome of probability p. Rare outcomes are more surprising.",
+    "entropy": "The average surprise of a distribution: H(p) = −Σ p log p. It measures uncertainty.",
+    "cross-entropy": "The average surprise when outcomes drawn from p are scored with the probabilities of q. The standard loss for classification.",
+    "KL divergence": "The extra average surprise from using q when the truth is p: KL(p ‖ q) = H(p, q) − H(p). It is never negative, zero only when p = q, and not symmetric.",
+    "nat": "The unit of information when the natural logarithm is used. One nat is about 1.443 bits."
+  },
+  "references": [
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Section 3.13 (information theory) and Section 5.5 (maximum likelihood estimation)." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 2 (Probabilities), including the sections on likelihood and on information theory." },
+    { "text": "T. M. Cover, J. A. Thomas, Elements of Information Theory, 2nd ed., Wiley, 2006. Chapter 2." },
+    { "text": "C. E. Shannon, A Mathematical Theory of Communication, Bell System Technical Journal, 27, 1948." },
+    { "text": "NumPy reference: numpy.log.", "url": "https://numpy.org/doc/stable/reference/generated/numpy.log.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c02-s05-head" data-title="Likelihood, entropy and KL divergence">
+  <h2>Likelihood, entropy and KL divergence</h2>
+  <p>Where do loss functions come from? Nearly every one in this course is the same idea: choose the parameters that make the observed data most probable. This section builds that idea from coin flips, then introduces entropy and KL divergence.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul><li>write a likelihood and find its maximum, using the log,</li><li>explain why squared error and cross-entropy are maximum likelihood,</li><li>compute entropy, cross-entropy and KL divergence, and say what each measures.</li></ul>
+  </div>
+  <div class="speaker">This is the bridge from probability to the loss functions of Chapters 4 and 6. If students remember one thing: minimizing a loss is maximizing a likelihood.</div>
+</section>
+
+<section class="unit" data-id="c02-s05-lik" data-title="Likelihood">
+  <h3 class="sub">Likelihood: how probable is the data?</h3>
+  <p class="f">A coin lands heads 7 times and tails 3 times in 10 independent flips. If the probability of heads is \(p\), the probability of seeing exactly this sequence is</p>
+  <div class="eq f">$$ \class{sym-lik}{\mathcal{L}}(p) = p^{7}(1 - p)^{3} . $$</div>
+  <div class="box def f"><b>Definition · Likelihood and maximum likelihood</b>
+    <p>The <dfn>likelihood</dfn> \(\mathcal{L}(\class{sym-theta}{\theta}) = P(\text{data} \mid \theta)\) is the probability of the observed data, read as a function of the parameter. <dfn>Maximum likelihood estimation</dfn> (MLE) picks the \(\theta\) that makes it largest.</p>
+  </div>
+  <p class="f">Here \(\mathcal{L}(0.5) \approx 0.00098\) and \(\mathcal{L}(0.7) \approx 0.00222\): the data are more than twice as probable under \(p = 0.7\).</p>
+  <p class="notes-only">The probabilities multiply because the flips are independent (Section 2.4): seven factors of \(p\) and three factors of \(1 - p\). The data are fixed. What varies is the parameter. That is the change of viewpoint: in Section 2.4 the distribution was known and we asked about data, and here the data are known and we ask about the distribution.</p>
+  <div class="box pit notes-only"><b>Common pitfall</b><p>The likelihood is not a probability distribution over \(p\). Its values do not add up to 1 over the possible parameters, and \(\mathcal{L}(0.7) = 0.0022\) does not mean "the chance that \(p\) is 0.7". Only comparisons are meaningful: which parameter explains the data better, and by what ratio.</p></div>
+  <div class="speaker">Ask what L(1) is: zero, because a coin that always lands heads cannot produce a single tail.</div>
+</section>
+
+<section class="unit" data-id="c02-s05-sim1" data-title="Simulation: the likelihood of a coin">
+  <h3 class="sub">The likelihood of a coin</h3>
+  <div data-widget="predict" data-answer="1" data-why="The likelihood p⁷(1 − p)³ peaks at p = 7/10. A fair coin could have produced this, but less probably; p = 1 is impossible because tails occurred.">
+    <p class="pq">A coin gives 7 heads in 10 flips. Which value of \(p\) makes this result most probable?</p>
+    <ul><li>0.5</li><li>0.7</li><li>1.0</li></ul>
+  </div>
+  <div class="bench reveal-target" data-widget="c2mle" data-title="Simulation · Likelihood and log-likelihood of a coin"></div>
+  <p class="notes-only">Both curves peak at the same place, the fraction of heads. Move <b>Your guess</b> to see how much less probable the data are for other values. Then press <b>10 times more data</b>: with 70 heads and 30 tails the peak stays at 0.7 but becomes much narrower. More data does not change the estimate here. It rules out more of the alternatives.</p>
+  <div class="speaker">Set heads 1, tails 0: the estimate is p = 1 from a single flip. Maximum likelihood can be overconfident with little data, which is one reason regularization exists.</div>
+</section>
+
+<section class="unit" data-id="c02-s05-log" data-title="Work with the log">
+  <h3 class="sub">Work with the log</h3>
+  <p class="f">In practice we maximize the <dfn>log-likelihood</dfn>. For independent examples the product becomes a sum:</p>
+  <div class="eq f">$$ \class{sym-ll}{\ell}(\theta) = \log\mathcal{L}(\theta) = \sum_{i=1}^{n}\log P(x_i \mid \theta) . $$</div>
+  <ul>
+    <li class="f"><b>Same answer.</b> The log is increasing, so \(\ell\) and \(\mathcal{L}\) peak at the same \(\theta\).</li>
+    <li class="f"><b>Easy derivatives.</b> A sum is differentiated term by term.</li>
+    <li class="f"><b>No underflow.</b> \(0.5^{2000}\) is 0 in floating point. Its log is \(-1386.3\).</li>
+  </ul>
+  <p class="f">A loss is minimized, so machine learning uses the <dfn>negative log-likelihood</dfn>, \(-\ell(\theta)\).</p>
+  <p class="notes-only">For the coin with \(h\) heads and \(t\) tails, \(\ell(p) = h\log p + t\log(1 - p)\). Set the derivative to zero: \(\dfrac{h}{p} - \dfrac{t}{1 - p} = 0\), which gives \(\class{sym-hat}{\hat p} = \dfrac{h}{h + t}\). For 7 heads and 3 tails, \(\hat p = 0.7\) and \(\ell(0.7) \approx -6.11\), against \(\ell(0.5) \approx -6.93\). The maximum likelihood estimate is the observed fraction of heads, which is what you would have guessed. The value of the method is that the same recipe works when no guess is available.</p>
+  <p class="notes-only">All logarithms in this section are natural logarithms, as in NumPy's <code>np.log</code> and in every deep learning library.</p>
+  <div class="speaker">The underflow bullet is practical: nobody multiplies probabilities in code. Everything is a sum of logs.</div>
+</section>
+
+<section class="unit" data-id="c02-s05-normal" data-title="The mean of a normal">
+  <h3 class="sub">Maximum likelihood for the mean of a normal</h3>
+  <p class="f">Now the data are measurements \(x_1, \dots, x_n\), modeled as draws from \(\mathcal{N}(\mu, \sigma^2)\) with known \(\sigma\). Taking the log of the normal density:</p>
+  <div class="eq f">$$ \ell(\mu) = -\frac{1}{2\sigma^2}\sum_{i=1}^{n}(x_i - \mu)^2 + \text{constant} . $$</div>
+  <p class="f">Maximizing \(\ell\) means minimizing the sum of squared distances. The answer is the sample mean, \(\hat\mu = \frac1n\sum_i x_i\).</p>
+  <p class="notes-only">The constant collects everything that does not depend on \(\mu\), namely \(-n\log(\sigma\sqrt{2\pi})\). Setting the derivative \(\frac{1}{\sigma^2}\sum_i (x_i - \mu)\) to zero gives \(\sum_i x_i = n\mu\). So the familiar average is a maximum likelihood estimate, and "closest in squared distance" and "most probable under normal noise" are the same criterion.</p>
+  <p class="notes-only">If \(\sigma\) is unknown too, maximizing over both gives \(\hat\sigma^2 = \frac1n\sum_i (x_i - \hat\mu)^2\). This estimate is slightly too small on average, which is why statistics books divide by \(n - 1\) instead. For the data sizes in machine learning the difference is negligible.</p>
+  <div class="speaker">This slide is the whole derivation of least squares in miniature. The next-but-one slide states it for regression.</div>
+</section>
+
+<section class="unit" data-id="c02-s05-code1" data-title="In NumPy: maximum likelihood">
+  <h3 class="sub">In NumPy: maximum likelihood by search</h3>
+  <p class="notes-only">When no formula is available you can still find the maximum numerically. This cell flips a simulated coin, evaluates the log-likelihood on a grid of candidate values, and shows how the likelihood sharpens as flips accumulate. It also shows the underflow that makes the log necessary.</p>
+  <div class="cell" data-cell="c02-s05-coin"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(0)
+flips = rng.random(200) < 0.7                  # 200 flips of a coin with P(heads) = 0.7
+h, t = int(flips.sum()), int((~flips).sum())
+print("heads, tails:", h, t)
+
+p = np.linspace(0.001, 0.999, 999)             # candidate values of p
+loglik = h * np.log(p) + t * np.log(1 - p)     # a sum of log-probabilities
+print("grid maximum at p =", round(float(p[np.argmax(loglik)]), 3), "   formula h/n =", h / (h + t))
+
+print("probability of 1000 fair flips:", 0.5 ** 1000)
+print("probability of 2000 fair flips:", 0.5 ** 2000, " <- underflow")
+print("log-probability of 2000 fair flips:", round(2000 * np.log(0.5), 1))
+
+for n in [10, 50, 200]:
+    hn = int(flips[:n].sum())
+    ll = hn * np.log(p) + (n - hn) * np.log(1 - p)
+    plt.plot(p, np.exp(ll - ll.max()), label=f"first {n} flips: estimate {hn / n:.2f}")
+plt.xlabel("p"); plt.ylabel("likelihood / its maximum")
+plt.title("More data, narrower likelihood"); plt.legend(); plt.show()
+</script></div>
+  <p class="notes-only">The same search for the mean of a normal sample. The log-likelihood and the sum of squared errors are mirror images, and both pick the sample mean.</p>
+  <div class="cell notes-only" data-cell="c02-s05-normal-mle"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(1)
+data = rng.normal(5.0, 2.0, size=25)           # 25 noisy measurements of a quantity near 5
+sigma = 2.0
+
+mus = np.linspace(3, 7, 401)                   # candidate means
+loglik = np.array([np.sum(-0.5 * ((data - m) / sigma) ** 2 - np.log(sigma * np.sqrt(2 * np.pi))) for m in mus])
+sse = np.array([np.sum((data - m) ** 2) for m in mus])
+
+print("sample mean            :", round(float(data.mean()), 3))
+print("max log-likelihood at  :", round(float(mus[np.argmax(loglik)]), 3))
+print("min squared error at   :", round(float(mus[np.argmin(sse)]), 3))
+
+fig, ax = plt.subplots(1, 2, figsize=(9, 3))
+ax[0].plot(mus, loglik); ax[0].set_title("log-likelihood of mu")
+ax[1].plot(mus, sse); ax[1].set_title("sum of squared errors")
+for a in ax:
+    a.axvline(data.mean(), color="k", linestyle="--"); a.set_xlabel("mu")
+plt.tight_layout(); plt.show()
+</script></div>
+  <div class="speaker">Run the first cell and point at the three curves: the peak moves a little and narrows a lot.</div>
+</section>
+
+<section class="unit" data-id="c02-s05-losses" data-title="Two losses that are maximum likelihood">
+  <h3 class="sub">Two losses that are maximum likelihood in disguise</h3>
+  <ul>
+    <li class="f"><b>Regression.</b> Assume \(y_i = f_\theta(x_i) + \text{normal noise}\). The negative log-likelihood is \(\dfrac{1}{2\sigma^2}\sum_i \bigl(y_i - f_\theta(x_i)\bigr)^2\) plus a constant: <b>squared error</b>.</li>
+    <li class="f"><b>Classification.</b> The model gives probability \(q_i\) to the correct class of example \(i\). The negative log-likelihood is \(-\sum_i \log q_i\): <b>cross-entropy</b>.</li>
+  </ul>
+  <p class="f">Per example, \(-\log q\) is 0.105 when the model gives the right class 0.9, 0.693 for 0.5, and 2.303 for 0.1. Confident mistakes cost the most.</p>
+  <aside class="aside"><b>Where it is used.</b> Least squares (4.1), logistic regression (4.3) and the loss functions for networks (6.4). Those sections derive and use these losses; this unit only says where they come from.</aside>
+  <p class="notes-only">Regression first. If the noise is normal with standard deviation \(\sigma\), each observation \(y_i\) has a normal density centered at the prediction \(f_\theta(x_i)\). Taking logs and adding over the data gives exactly the expression of the previous unit with \(\mu\) replaced by the prediction. The constant and the factor \(1/2\sigma^2\) do not move the minimum, so maximizing the likelihood is minimizing the sum of squared errors.</p>
+  <p class="notes-only">Classification with two classes. Let the label be \(y_i \in \{0, 1\}\) and let the model output \(q_i = P(y_i = 1 \mid x_i)\). Each label is a Bernoulli variable, with probability \(q_i^{\,y_i}(1 - q_i)^{1 - y_i}\). The negative log-likelihood is \(-\sum_i \bigl[y_i\log q_i + (1 - y_i)\log(1 - q_i)\bigr]\), the binary cross-entropy of Section 4.3. With \(K\) classes the label is categorical and each term is minus the log of the probability given to the correct class.</p>
+  <p class="notes-only">The pattern is general: choose a distribution for the output, write down the negative log-likelihood, and you have a loss. The rest of this section explains why the classification loss carries the name cross-entropy.</p>
+  <div class="speaker">Two assumptions, two losses: normal noise gives squared error, categorical labels give cross-entropy. Students should be able to say this sentence by Chapter 6.</div>
+</section>
+
+<section class="unit" data-id="c02-s05-entropy" data-title="Entropy: average surprise">
+  <h3 class="sub">Entropy: average surprise</h3>
+  <p class="f">An outcome with probability \(p\) carries <dfn>surprise</dfn> \(-\log p\): none when it was certain, a lot when it was rare.</p>
+  <figure class="f">
+    <svg class="fig" viewBox="0 0 640 210" role="img" aria-label="The curve of surprise, minus log p, against the probability p. It is zero at p equals one and grows without bound as p approaches zero. Marked points: p 0.9 gives 0.105, p 0.5 gives 0.693, p 0.1 gives 2.303.">
+      <line class="axis" x1="70" y1="180" x2="410" y2="180"/><line class="axis" x1="70" y1="180" x2="70" y2="14"/>
+      <path class="curve" d="M75.5,16.1 L75.5,16.4 L75.7,17.5 L75.9,19.3 L76.3,21.6 L76.7,24.4 L77.3,27.6 L78.0,31.0 L78.7,34.7 L79.6,38.4 L80.5,42.3 L81.6,46.1 L82.8,50.0 L84.0,53.7 L85.4,57.5 L86.9,61.1 L88.5,64.7 L90.1,68.1 L91.9,71.5 L93.8,74.8 L95.8,78.0 L97.8,81.1 L100.0,84.1 L102.3,87.0 L104.7,89.9 L107.2,92.7 L109.8,95.3 L112.4,98.0 L115.2,100.5 L118.1,103.0 L121.1,105.4 L124.2,107.7 L127.4,110.0 L130.7,112.3 L134.1,114.5 L137.6,116.6 L141.2,118.7 L144.9,120.7 L148.7,122.7 L152.6,124.6 L156.6,126.5 L160.7,128.3 L164.9,130.2 L169.2,131.9 L173.6,133.7 L178.2,135.4 L182.8,137.1 L187.5,138.7 L192.3,140.3 L197.2,141.9 L202.2,143.4 L207.4,144.9 L212.6,146.4 L217.9,147.9 L223.3,149.3 L228.9,150.8 L234.5,152.2 L240.2,153.5 L246.1,154.9 L252.0,156.2 L258.0,157.5 L264.2,158.8 L270.4,160.0 L276.7,161.3 L283.2,162.5 L289.7,163.7 L296.4,164.9 L303.1,166.1 L309.9,167.3 L316.9,168.4 L323.9,169.5 L331.1,170.6 L338.3,171.7 L345.7,172.8 L353.1,173.9 L360.7,174.9 L368.4,176.0 L376.1,177.0 L384.0,178.0 L391.9,179.0 L400.0,180.0"/>
+      <circle cx="103" cy="87.9" r="5" style="fill:var(--maroon-ink)"/><circle cx="235" cy="152.3" r="5" style="fill:var(--maroon-ink)"/><circle cx="367" cy="175.8" r="5" style="fill:var(--maroon-ink)"/>
+      <text x="112" y="84" style="fill:var(--maroon-ink)">p = 0.1: 2.303</text><text x="244" y="146" style="fill:var(--maroon-ink)">p = 0.5: 0.693</text><text x="330" y="166" style="fill:var(--maroon-ink)">p = 0.9: 0.105</text>
+      <text x="70" y="198" text-anchor="middle">0</text><text x="235" y="198" text-anchor="middle">0.5</text><text x="400" y="198" text-anchor="middle">1</text><text x="420" y="184">p</text>
+      <text x="62" y="144" text-anchor="end">1</text><text x="62" y="104" text-anchor="end">2</text><text x="62" y="64" text-anchor="end">3</text><text x="62" y="24" text-anchor="end">4</text>
+      <text x="80" y="18">surprise −log p (nats)</text>
+      <text x="450" y="70">certain: no surprise</text><text x="450" y="95">coin flip: 0.693</text><text x="450" y="120">1 in 10: 2.303</text><text x="450" y="145">1 in 100: 4.605</text>
+    </svg>
+    <figcaption><b>Figure.</b> Surprise as a function of probability. This is also the cross-entropy loss for one example, as a function of the probability the model gave to the correct class.</figcaption>
+  </figure>
+  <div class="eq f">$$ \class{sym-H}{H}(p) = -\sum_{i} p_i\log p_i \qquad \text{(the average surprise: the entropy)} $$</div>
+  <p class="f">Fair coin: 0.693. A 90/10 coin: 0.325. A certain outcome: 0.</p>
+  <p class="notes-only"><dfn>Entropy</dfn> measures uncertainty. It is zero when one outcome is certain and largest when all outcomes are equally likely: for \(K\) equally likely outcomes it equals \(\log K\). A term with \(p_i = 0\) contributes nothing, by the convention \(0\log 0 = 0\): an outcome that never happens causes no surprise.</p>
+  <p class="notes-only">Units. With the natural logarithm the unit is the <dfn>nat</dfn>. With base 2 it is the bit, and a fair coin has exactly 1 bit of entropy: one yes/no question settles it. One nat is about 1.443 bits. This course uses nats, because loss functions are written with the natural logarithm.</p>
+  <aside class="aside"><b>Where it is used.</b> Decision trees choose splits that reduce entropy the most (4.6). That section measures it in bits.</aside>
+  <div class="speaker">Why the log? Surprises of independent events should add, and the log turns products of probabilities into sums.</div>
+</section>
+
+<section class="unit" data-id="c02-s05-kl" data-title="Cross-entropy and KL divergence">
+  <h3 class="sub">Cross-entropy and KL divergence</h3>
+  <p class="f">Outcomes come from \(\class{sym-p}{p}\), but you score them with a model \(\class{sym-q}{q}\). Your average surprise is the <dfn>cross-entropy</dfn>:</p>
+  <div class="eq f">$$ \class{sym-Hpq}{H(p, q)} = -\sum_i p_i\log q_i , \qquad \class{sym-KL}{\mathrm{KL}(p\,\|\,q)} = \sum_i p_i\log\frac{p_i}{q_i} = H(p, q) - H(p) . $$</div>
+  <div class="box thm f"><b>Fact · KL divergence</b>
+    <p>The <dfn>KL divergence</dfn> is the extra surprise caused by using \(q\) in place of \(p\). It is never negative, it is zero only when \(q = p\), and it is not symmetric: \(\mathrm{KL}(p\,\|\,q) \ne \mathrm{KL}(q\,\|\,p)\) in general.</p>
+  </div>
+  <aside class="aside"><b>Where it is used.</b> Cross-entropy is the classification loss (4.3, 6.4). t-SNE minimizes a KL divergence (5.7), and so does part of the loss of a variational autoencoder (Chapter 13).</aside>
+  <p class="notes-only">An example with five outcomes. Let \(p = (0.4, 0.3, 0.15, 0.1, 0.05)\) and let \(q\) be uniform, 0.2 each. Then \(H(p) \approx 1.392\) and \(H(p, q) = \log 5 \approx 1.609\), so \(\mathrm{KL}(p\,\|\,q) \approx 0.217\) nats: using the uniform model costs 0.217 nats of extra surprise per outcome. In the other direction \(\mathrm{KL}(q\,\|\,p) \approx 0.254\). The two numbers differ because each direction averages with different weights: \(\mathrm{KL}(p\,\|\,q)\) only cares about outcomes that \(p\) actually produces.</p>
+  <p class="notes-only">Why training minimizes cross-entropy. In classification \(p\) is the label: all its probability is on the correct class, so \(H(p) = 0\) and the cross-entropy equals the KL divergence, which equals \(-\log q_{\text{correct}}\). Averaged over the data this is the negative log-likelihood of the previous unit. More generally \(H(p)\) does not depend on the model, so minimizing the cross-entropy over \(q\), minimizing \(\mathrm{KL}(p\,\|\,q)\), and maximizing the likelihood are three descriptions of the same thing.</p>
+  <div class="box pit notes-only"><b>Common pitfall</b><p>If the model gives probability 0 to something that happens, \(\mathrm{KL}(p\,\|\,q)\) is infinite. In code, <code>log(0)</code> shows up as <code>inf</code> or <code>nan</code> in the loss. Libraries avoid it by computing the log-probabilities directly from the network's raw outputs instead of taking the log of a probability.</p></div>
+  <div class="speaker">Asymmetry is the surprising part for students. The simulation on the next slide shows it immediately with the "q rules out E" button.</div>
+</section>
+
+<section class="unit" data-id="c02-s05-sim2" data-title="Simulation: two distributions">
+  <h3 class="sub">Compare two distributions</h3>
+  <div data-widget="predict" data-answer="1" data-why="Each direction weights the log-ratio by a different distribution, so the two numbers differ unless p = q.">
+    <p class="pq">\(p\) is the data distribution and \(q\) the model. How do \(\mathrm{KL}(p\,\|\,q)\) and \(\mathrm{KL}(q\,\|\,p)\) compare?</p>
+    <ul><li>They are always equal</li><li>They are generally different</li><li>They always add up to 1</li></ul>
+  </div>
+  <div class="bench reveal-target" data-widget="c2kl" data-title="Simulation · Entropy, cross-entropy and KL divergence"></div>
+  <p class="notes-only">Drag any bar. The other bars of that distribution rescale so the total stays 1. Read each row of tiles as one equation: cross-entropy = entropy + KL. Press <b>Set q = p</b>: both divergences drop to 0 and the cross-entropy equals the entropy. Press <b>q rules out E</b>: the model now says outcome E is impossible although the data produce it, and \(\mathrm{KL}(p\,\|\,q)\) becomes infinite while \(\mathrm{KL}(q\,\|\,p)\) stays finite. The lower chart shows which outcomes contribute.</p>
+  <div class="speaker">Start with the defaults and read the two KL values. Then drag p's first bar up: a peaked p has low entropy. Finish with "q rules out E".</div>
+</section>
+
+<section class="unit" data-id="c02-s05-code2" data-title="In NumPy: entropy and KL">
+  <h3 class="sub">In NumPy: entropy, cross-entropy and KL</h3>
+  <p class="notes-only">Three one-line functions, the example from the notes, and the link back to likelihood: the average negative log-likelihood of the coin data is a cross-entropy.</p>
+  <div class="cell" data-cell="c02-s05-info"><script type="text/x-python">
+import numpy as np
+
+def entropy(p):                      # assumes every entry is positive
+    return -np.sum(p * np.log(p))
+
+def cross_entropy(p, q):
+    return -np.sum(p * np.log(q))
+
+def kl(p, q):
+    return np.sum(p * np.log(p / q))
+
+p = np.array([0.40, 0.30, 0.15, 0.10, 0.05])    # the data
+q = np.full(5, 0.2)                              # the model: uniform
+print(f"H(p) = {entropy(p):.3f}   H(q) = {entropy(q):.3f}   (log 5 = {np.log(5):.3f})")
+print(f"H(p, q) = {cross_entropy(p, q):.3f} = H(p) + KL(p || q) = {entropy(p):.3f} + {kl(p, q):.3f}")
+print(f"KL(p || q) = {kl(p, q):.3f}   but   KL(q || p) = {kl(q, p):.3f}")
+
+# classification: the loss for one example is -log of the probability of the correct class
+for probs in ([0.1, 0.1, 0.8], [0.3, 0.3, 0.4], [0.6, 0.3, 0.1]):
+    print("model says", probs, " correct class is the last one  ->  loss", round(-np.log(probs[2]), 3))
+
+# coin with 7 heads and 3 tails, scored by a model that says P(heads) = 0.6
+data = np.array([0.7, 0.3])                      # observed frequencies
+model = np.array([0.6, 0.4])
+avg_nll = -(7 * np.log(0.6) + 3 * np.log(0.4)) / 10
+print(f"average negative log-likelihood {avg_nll:.4f}   cross-entropy {cross_entropy(data, model):.4f}")
+print(f"it is smallest when the model equals the data: H(data) = {entropy(data):.4f}")
+</script></div>
+  <div class="speaker">Change the model to [0.7, 0.3] and rerun: the cross-entropy drops to the entropy and cannot go lower. That gap is the KL divergence.</div>
+</section>
+
+<section class="unit" data-id="c02-s05-ex" data-title="Exercise: entropy and KL with zeros">
+  <h3 class="sub">Exercise: entropy and KL that survive zeros</h3>
+  <div class="exercise" data-ex="c02-s05-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>The one-line versions above break when a probability is 0, because <code>np.log(0)</code> is <code>-inf</code>. Write safe versions for 1-D NumPy arrays <code>p</code> and <code>q</code> that each add up to 1. Use natural logarithms and return floats.</p>
+    <p><code>entropy(p)</code>: \(-\sum_i p_i\log p_i\), where entries with \(p_i = 0\) contribute 0. <code>kl(p, q)</code>: \(\sum_i p_i\log(p_i/q_i)\) over the entries with \(p_i \gt 0\); if any of those has \(q_i = 0\), return <code>float("inf")</code>.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def entropy(p):
+    """Entropy in nats; entries equal to 0 contribute 0."""
+    # TODO
+    return 0.0
+
+def kl(p, q):
+    """KL(p || q) in nats; infinite if q is 0 somewhere p is positive."""
+    # TODO
+    return 0.0
+
+print(entropy(np.array([0.5, 0.5, 0.0])))     # should be log 2, about 0.693
+print(kl(np.array([0.7, 0.2, 0.1]), np.array([0.1, 0.3, 0.6])))   # about 1.102
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+_a, _b = _np.array([0.7, 0.2, 0.1]), _np.array([0.1, 0.3, 0.6])
+_z, _w = _np.array([0.5, 0.5, 0.0]), _np.array([0.25, 0.25, 0.5])
+check("entropy of a uniform distribution over 4 outcomes is log 4", abs(float(entropy(_np.full(4, 0.25))) - _np.log(4)) < 1e-9, "sum -p * log(p) over the entries; use np.log, the natural logarithm")
+check("entropy of a 90/10 coin is about 0.3251", abs(float(entropy(_np.array([0.9, 0.1]))) - 0.32508297) < 1e-6, "the minus sign goes in front of the whole sum")
+check("entropy ignores zero entries", abs(float(entropy(_z)) - _np.log(2)) < 1e-9 and abs(float(entropy(_np.array([1.0, 0.0, 0.0])))) < 1e-12, "select the entries with p > 0 before taking the log, so that 0 * log 0 counts as 0")
+check("KL(p || p) is 0", abs(float(kl(_a, _a))) < 1e-12, "log(p / p) = 0 for every entry")
+check("KL(a || b) is about 1.1019", abs(float(kl(_a, _b)) - 1.10186814) < 1e-6, "sum p * log(p / q): the weights are p, the first argument")
+check("KL(b || a) is about 1.0021: not the same", abs(float(kl(_b, _a)) - 1.0021042) < 1e-6, "swap the roles: now the weights are the first argument b")
+check("zero entries of p are skipped", abs(float(kl(_z, _w)) - _np.log(2)) < 1e-9, "only entries with p > 0 contribute; do not let 0 * log(0 / q) become nan")
+check("q = 0 where p > 0 gives infinity", float(kl(_w, _z)) == float("inf"), "return float('inf') when q is 0 at an entry where p is positive")
+</script>
+    <script type="text/x-python" class="solution">
+def entropy(p):
+    p = np.asarray(p, dtype=float)
+    nz = p > 0
+    return float(-np.sum(p[nz] * np.log(p[nz])))
+
+def kl(p, q):
+    p = np.asarray(p, dtype=float)
+    q = np.asarray(q, dtype=float)
+    nz = p > 0
+    if np.any(q[nz] == 0):
+        return float("inf")
+    return float(np.sum(p[nz] * np.log(p[nz] / q[nz])))
+</script>
+  </div>
+  <div class="speaker">The two zero cases are different on purpose: p = 0 is harmless, q = 0 where p is positive is fatal. Ask which one corresponds to a model that is confidently wrong.</div>
+</section>
+
+<section class="unit" data-id="c02-s05-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c02-s05-q1" data-answer="2">
+    <p class="pq">A classifier gives the correct class probability 0.8. After a bad update it gives 0.4. What happens to the cross-entropy loss for this example?</p>
+    <ul><li>It falls from about 0.92 to about 0.22</li><li>It stays the same</li><li>It rises from about 0.22 to about 0.92</li><li>It rises from 0.2 to 0.6</li></ul>
+  </div>
+  <div class="speaker">C: −ln 0.8 ≈ 0.223 and −ln 0.4 ≈ 0.916. D is the trap of using 1 − q instead of −log q. Halving the probability always adds ln 2 ≈ 0.693 to the loss.</div>
+</section>
+
+<section class="unit" data-id="c02-s05-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Likelihood: the probability of the data as a function of the parameters. Maximum likelihood picks the best-explaining parameters.</li>
+    <li class="f">Use the log: sums instead of products, no underflow, same maximum.</li>
+    <li class="f">Normal noise gives squared error. Categorical labels give cross-entropy.</li>
+    <li class="f">Entropy is average surprise. Cross-entropy is average surprise under the wrong model.</li>
+    <li class="f">KL divergence is the gap between them: never negative, zero only for equal distributions, not symmetric.</li>
+    <li class="f"><b>Next chapter:</b> machine learning fundamentals.</li>
+  </ul>
+  <div class="speaker">End of the review chapter. From here on, sections link back to these five whenever the math is needed.</div>
+</section>
