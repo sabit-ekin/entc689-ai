@@ -304,7 +304,7 @@
     const cn = sec ? sec.ch.n : (lecN && +String(lecN).replace('ch', '')) || 0;
     if (navState.ch !== cn) { navState.ch = cn; navState.chOpen = true; }
     const PARTC = ['--p-teal', '--p-blue', '--p-purple', '--p-orange', '--p-gold'];
-    $('sideNav').innerHTML = PLAN.parts.map((p, pi) => `<div class="ncard" style="--pc:var(${PARTC[pi % PARTC.length]})"><div class="nh">${esc(p.title)}</div>` + p.chapters.map(k => {
+    $('sideNav').innerHTML = '<button type="button" class="gsearch" id="navSearch"><span>Search the notes…</span><kbd>/</kbd></button>' + PLAN.parts.map((p, pi) => `<div class="gpart" style="--pc:var(${PARTC[pi % PARTC.length]})"><div class="gpt"><i></i>${esc(p.title)}</div>` + p.chapters.map(k => {
       const c = chByN(k); if (!c) return '';
       const isCur = k === cn;
       const chOpen = isCur && navState.chOpen;
@@ -318,6 +318,7 @@
       }
       return h;
     }).join('') + '</div>').join('');
+    $('navSearch').onclick = () => openSearch();
     $('sideNav').querySelectorAll('a[data-ch]').forEach(a => a.addEventListener('click', e => {
       if (+a.dataset.ch !== cn || !a.classList.contains('tog')) return;     // another chapter: navigate as usual
       e.preventDefault(); navState.chOpen = !navState.chOpen; renderSideNav();
