@@ -242,7 +242,7 @@
 
   /* ---------------- predict, then reveal ----------------
      <div data-widget="predict" data-answer="2" data-why="..."> <p class="pq">Question</p> <ul><li>A</li>...</ul> </div>
-     The next sibling with class .reveal-target stays blurred until the student answers. */
+     The next sibling with class .reveal-target (or one at the top of the next unit) stays blurred until the student answers. */
   W.predict = function (el, ctx) {
     const opts = [...el.querySelectorAll('li')].map(li => li.innerHTML);
     const ans = +el.dataset.answer, why = el.dataset.why || '';
@@ -258,9 +258,11 @@
     el.appendChild(fb);
     let target = el.nextElementSibling;
     while (target && !target.classList.contains('reveal-target')) target = target.nextElementSibling;
+    let nextSlide = false;     // the simulation may be the next unit's own slide
+    if (!target) { const nu = el.closest('.unit') && el.closest('.unit').nextElementSibling; target = nu && nu.querySelector(':scope > .reveal-target'); nextSlide = !!target; }
     box.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
       box.querySelectorAll('button').forEach(x => x.classList.add(+x.dataset.k === ans ? 'right' : (x === b ? 'wrong' : 'dim')));
-      fb.innerHTML = (+b.dataset.k === ans ? 'You predicted correctly. ' : 'Not quite. ') + why + (target ? ' Watch it below.' : '');
+      fb.innerHTML = (+b.dataset.k === ans ? 'You predicted correctly. ' : 'Not quite. ') + why + (target ? (nextSlide && document.documentElement.classList.contains('slides') ? ' Watch it on the next slide.' : ' Watch it below.') : '');
       if (target && !target.classList.contains('revealed')) {
         target.classList.add('revealed');
         const inst = ctx && ctx.instanceOf(target.matches('[data-widget]') ? target : target.querySelector('[data-widget]'));
