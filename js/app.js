@@ -269,61 +269,72 @@
     renderOnPage();
   }
 
-  // "On this page": the subsections of the open section, in a column on the right (or a menu above the
-  // section on narrower screens). The subsection being read is highlighted while you scroll.
+  // Subsections: listed in the sidebar (wide screens) and in an "On this page" menu above the section (narrow
+  // screens, where the sidebar is hidden). The one being read is highlighted while you scroll.
   let otpIO = null;
+  function markSub(id) {
+    curSub = id;
+    const subs = units.filter(u => u.dataset.level === '2'), k = subs.findIndex(u => u.dataset.id === id);
+    document.querySelectorAll('#sideNav .subs a, #otpM .otp-l a').forEach(a => { const j = subs.findIndex(u => u.dataset.id === a.dataset.u); a.classList.toggle('on', j === k && k >= 0); a.classList.toggle('done', k >= 0 && j < k); });
+    const cur = $('otpM').querySelector('.otp-cur'); if (cur) cur.textContent = k >= 0 ? subs[k].dataset.no + ' ' + subs[k].dataset.title : '';
+    const nav = $('sideNav'), on = nav.querySelector('.subs a.on');
+    if (on && nav.scrollHeight > nav.clientHeight) { const r = on.getBoundingClientRect(), b = nav.getBoundingClientRect(); if (r.top < b.top + 40 || r.bottom > b.bottom - 40) nav.scrollTop += r.top - b.top - b.height / 3; }
+  }
   function renderOnPage() {
     if (otpIO) { otpIO.disconnect(); otpIO = null; }
+    curSub = null;
     const subs = units.filter(u => u.dataset.level === '2');
-    const rail = $('otp'), menu = $('otpM');
-    if (!sec || !subs.length) { rail.hidden = true; menu.hidden = true; return; }
-    const list = subs.map(u => `<a href="#" data-u="${esc(u.dataset.id)}"><span class="tn">${esc(u.dataset.no)}</span><span>${esc(u.dataset.title)}</span></a>`).join('');
-    rail.innerHTML = `<div class="otp-h">On this page</div><div class="otp-l">${list}</div><a href="#" class="otp-top">Back to top</a>`;
-    menu.innerHTML = `<summary><span class="otp-h">On this page</span><span class="otp-cur"></span></summary><div class="otp-l">${list}</div>`;
-    rail.hidden = false; menu.hidden = false; menu.open = false;
-    const links = [...rail.querySelectorAll('.otp-l a'), ...menu.querySelectorAll('.otp-l a')];
-    links.forEach(a => a.addEventListener('click', e => {
-      e.preventDefault(); menu.open = false;
-      const u = units.find(x => x.dataset.id === a.dataset.u);
-      if (u) u.scrollIntoView({ behavior: motion() ? 'smooth' : 'auto' });
-    }));
-    rail.querySelector('.otp-top').addEventListener('click', e => { e.preventDefault(); scrollTo({ top: 0, behavior: motion() ? 'smooth' : 'auto' }); });
-    const mark = id => {
-      const k = subs.findIndex(u => u.dataset.id === id);
-      links.forEach(a => { const j = subs.findIndex(u => u.dataset.id === a.dataset.u); a.classList.toggle('on', j === k); a.classList.toggle('done', k >= 0 && j < k); });
-      const u = subs[k]; menu.querySelector('.otp-cur').textContent = u ? u.dataset.no + ' ' + u.dataset.title : '';
-      const on = rail.querySelector('.otp-l a.on'); if (on && rail.scrollHeight > rail.clientHeight) { const r = on.getBoundingClientRect(), b = rail.getBoundingClientRect(); if (r.top < b.top + 40 || r.bottom > b.bottom - 40) rail.scrollTop += r.top - b.top - b.height / 3; }
-    };
-    otpIO = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && !slides) mark(e.target.dataset.level === '2' ? e.target.dataset.id : null); }), { rootMargin: '-15% 0px -75% 0px' });
+    const menu = $('otpM');
+    if (!sec || !subs.length) { menu.hidden = true; return; }
+    menu.innerHTML = `<summary><span class="otp-h">On this page</span><span class="otp-cur"></span></summary><div class="otp-l">${subs.map(u => `<a href="#" data-u="${esc(u.dataset.id)}"><span class="tn">${esc(u.dataset.no)}</span><span>${esc(u.dataset.title)}</span></a>`).join('')}</div>`;
+    menu.hidden = false; menu.open = false;
+    menu.querySelectorAll('.otp-l a').forEach(a => a.addEventListener('click', e => { e.preventDefault(); menu.open = false; goUnit(a.dataset.u); }));
+    otpIO = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && !slides) markSub(e.target.dataset.level === '2' ? e.target.dataset.id : null); }), { rootMargin: '-15% 0px -75% 0px' });
     units.forEach(u => otpIO.observe(u));
   }
 
-  // Sidebar: two levels (chapter, section). Clicking the open chapter collapses it; clicking again expands it.
-  const navState = { ch: null, chOpen: true };
+
+  // Sidebar (instructor's pick T2): a chapter switcher on top (previous, next, full list), then the chapter's
+  // sections; the open section lists its subsections. Clicking the open section folds its list.
+  const navState = { pid: null, subsOpen: true, menuOpen: false };
+  const PARTC = ['--p-teal', '--p-blue', '--p-purple', '--p-orange', '--p-gold'];
+  const partOf = n => { const k = PLAN.parts.findIndex(p => p.chapters.includes(n)); return k < 0 ? 0 : k; };
+  let curSub = null;     // id of the subsection being read (set by the scroll spy)
   function renderSideNav() {
     const cn = sec ? sec.ch.n : (lecN && +String(lecN).replace('ch', '')) || 0;
-    if (navState.ch !== cn) { navState.ch = cn; navState.chOpen = true; }
-    const PARTC = ['--p-teal', '--p-blue', '--p-purple', '--p-orange', '--p-gold'];
-    $('sideNav').innerHTML = PLAN.parts.map((p, pi) => `<div class="ncard" style="--pc:var(${PARTC[pi % PARTC.length]})"><div class="nh">${esc(p.title)}</div>` + p.chapters.map(k => {
-      const c = chByN(k); if (!c) return '';
-      const isCur = k === cn;
-      const chOpen = isCur && navState.chOpen;
-      let h = `<a href="#lecture-${k}" class="${isCur ? 'cur' : ''} ${c.readySecs.length ? '' : 'lock'} ${c.sections ? 'tog' : ''} ${chOpen ? 'open' : ''}" ${c.sections ? `aria-expanded="${chOpen}"` : ''} data-ch="${k}"><span>${k}</span>${esc(c.title)}</a>`;
-      if (chOpen && c.sections) {
-        h += '<div class="secs">' + c.sections.map(s => {
-          const on = sec && s.pid === sec.pid;
-          let a = `<a class="sec ${on ? 'on' : ''} ${s.ready ? '' : 'lock'}" ${on ? 'data-cursec="1"' : ''} ${s.ready ? `href="${secHash(s, slides)}"` : ''} ${on ? 'aria-current="page"' : ''}><span class="tn">${s.pid}</span><span class="tl">${esc(s.title)}${Progress.has('read', s.pid) ? ' <i class="tick" title="Read">✓</i>' : ''}</span></a>`;
-          return a;
-        }).join('') + '</div>';
-      }
-      return h;
-    }).join('') + '</div>').join('');
-    $('sideNav').querySelectorAll('a[data-ch]').forEach(a => a.addEventListener('click', e => {
-      if (+a.dataset.ch !== cn || !a.classList.contains('tog')) return;     // another chapter: navigate as usual
-      e.preventDefault(); navState.chOpen = !navState.chOpen; renderSideNav();
-    }));
+    const c = chByN(cn);
+    const pidNow = sec ? sec.pid : null;
+    if (navState.pid !== pidNow) { navState.pid = pidNow; navState.subsOpen = true; }
+    const nums = PLAN.chapters.filter(x => x.n).map(x => x.n), at = nums.indexOf(cn);
+    const prevN = at > 0 ? nums[at - 1] : null, nextN = at >= 0 && at < nums.length - 1 ? nums[at + 1] : null;
+    const pc = `var(${PARTC[partOf(cn) % PARTC.length]})`;
+    let h = `<div class="chsw" style="--pc:${pc}">
+      <a class="ar ${prevN ? '' : 'off'}" ${prevN ? `href="#lecture-${prevN}"` : 'aria-disabled="true"'} aria-label="Previous chapter" title="Previous chapter">‹</a>
+      <button type="button" class="mid" id="chMenuBtn" aria-expanded="${navState.menuOpen}" aria-controls="chMenu"><small>Chapter ${cn || '–'} of ${nums.length} <i>▾</i></small><span>${esc(c ? c.title : 'Choose a chapter')}</span></button>
+      <a class="ar ${nextN ? '' : 'off'}" ${nextN ? `href="#lecture-${nextN}"` : 'aria-disabled="true"'} aria-label="Next chapter" title="Next chapter">›</a></div>`;
+    h += `<div class="chmenu" id="chMenu" ${navState.menuOpen ? '' : 'hidden'}>` + PLAN.parts.map((p, pi) => `<div class="cmp" style="--pc:var(${PARTC[pi % PARTC.length]})"><i></i>${esc(p.title)}</div>` + p.chapters.map(k => {
+      const x = chByN(k); if (!x) return '';
+      return `<a href="#lecture-${k}" class="${k === cn ? 'cur' : ''} ${x.readySecs.length ? '' : 'lock'}"><span class="tn">${k}</span><span class="tl">${esc(x.title)}</span></a>`;
+    }).join('')).join('') + '</div>';
+    if (c && c.sections) {
+      h += `<div class="tlist" style="--pc:${pc}">` + c.sections.map(x => {
+        const on = sec && x.pid === sec.pid, open = on && navState.subsOpen;
+        let a = `<a class="sec ${on ? 'on' : ''} ${x.ready ? '' : 'lock'} ${on ? 'tog' : ''} ${open ? 'open' : ''}" ${on ? `data-cursec="1" aria-expanded="${open}" aria-current="page"` : ''} ${x.ready ? `href="${secHash(x, slides)}"` : ''}><span class="tn">${x.pid}</span><span class="tl">${esc(x.title)}${Progress.has('read', x.pid) ? ' <i class="tick" title="Read">✓</i>' : ''}</span></a>`;
+        if (open && units.length) a += '<div class="subs">' + units.filter(u => u.dataset.level === '2').map(u => `<a href="#" data-u="${esc(u.dataset.id)}" class="${u.dataset.id === curSub ? 'on' : ''}"><span class="tn">${esc(u.dataset.no)}</span><span class="tl">${esc(u.dataset.title)}</span></a>`).join('') + '</div>';
+        return a;
+      }).join('') + '</div>';
+    }
+    $('sideNav').innerHTML = h;
+    $('chMenuBtn').onclick = () => { navState.menuOpen = !navState.menuOpen; renderSideNav(); };
+    $('chMenu').querySelectorAll('a').forEach(a => a.addEventListener('click', () => { navState.menuOpen = false; }));
     const cs = $('sideNav').querySelector('a[data-cursec]');
-    if (cs) cs.addEventListener('click', e => { e.preventDefault(); if (slides) show(0, 'all'); else scrollTo({ top: 0, behavior: motion() ? 'smooth' : 'auto' }); });
+    if (cs) cs.addEventListener('click', e => { e.preventDefault(); navState.subsOpen = !navState.subsOpen; renderSideNav(); markSub(curSub); });
+    $('sideNav').querySelectorAll('.subs a').forEach(a => a.addEventListener('click', e => { e.preventDefault(); goUnit(a.dataset.u); }));
+  }
+  function goUnit(id) {
+    const i = units.findIndex(u => u.dataset.id === id);
+    if (i < 0) return;
+    if (slides) show(i, 'all'); else units[i].scrollIntoView({ behavior: motion() ? 'smooth' : 'auto' });
   }
 
   /* ===== slides ===== */
