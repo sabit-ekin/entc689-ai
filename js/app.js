@@ -322,6 +322,7 @@
     try { sessionStorage.setItem('slide-' + lecN, String(cur)); } catch (e) { /* ignore */ }
     if (cur === units.length - 1 && sec && sec.ready) Progress.mark('read', sec.pid);
     onSlide(u); fitSlide(u); if (u.dataset.fit !== '100') onSlide(u);
+    u.querySelectorAll('img').forEach(im => { if (!im.complete) im.addEventListener('load', () => { if (units[cur] === u) { fitSlide(u); onSlide(u); } }, { once: true }); });
     broadcast();
     requestAnimationFrame(() => Ink.redrawAll());
   }
