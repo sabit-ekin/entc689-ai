@@ -119,9 +119,19 @@
   if (navCh && featured) navCh.href = '#lecture-' + featured.n;
 
   /* ===== section view ===== */
+  // The unit being read in the notes: the last one whose top is above 30% of the window height.
+  function unitInView() {
+    const line = innerHeight * 0.3; let k = 0;
+    units.forEach((u, i) => { if (u.offsetParent && u.getBoundingClientRect().top <= line) k = i; });
+    return k;
+  }
   async function showSection(n, m, asSlides) {
     const c = chByN(n);
     const s = c && c.sections ? (m ? c.sections[m - 1] : (c.readySecs[0] || c.sections[0])) : null;
+    // switching between notes and slides of the same section keeps your place (instructor, Nov 2026)
+    const samePid = s && lecN === s.pid && view === 'lecture' && units.length;
+    const switchTo = samePid && slides !== asSlides ? (asSlides ? 'slides' : 'notes') : null;
+    const fromUnit = switchTo === 'slides' ? unitInView() : (switchTo === 'notes' ? cur : null);
     setView('lecture');
     slides = asSlides; root.classList.toggle('slides', slides);
     const base = s ? secHash(s) : '#lecture-' + n;
@@ -149,8 +159,10 @@
         } catch (e) { soon('This section could not be loaded.'); }
       }
       setupSection(c, s);
-      try { cur = +(sessionStorage.getItem('slide-' + pid) || 0) || 0; } catch (e) { cur = 0; }
-      if (cur >= units.length) cur = 0;
+      let saved = null;
+      try { saved = sessionStorage.getItem('slide-' + pid); } catch (e) { /* ignore */ }
+      cur = saved === 'last' ? units.length - 1 : (+(saved || 0) || 0);   // 'last': arrived here with Previous from the next section
+      if (cur >= units.length || cur < 0) cur = 0;
       if (!slides) {
         let jump = null;
         try { jump = sessionStorage.getItem('jump'); sessionStorage.removeItem('jump'); } catch (e) { /* ignore */ }
@@ -158,8 +170,13 @@
         if (target) setTimeout(() => target.scrollIntoView(), 120); else window.scrollTo(0, 0);
       }
     } else renderSideNav();
-    if (slides) { sizeStage(); show(cur, 'keep'); }
+    if (switchTo === 'slides') cur = Math.max(0, Math.min(units.length - 1, fromUnit));
+    if (slides) { sizeStage(); show(cur, switchTo === 'slides' ? 'all' : 'keep'); }
     else { units.forEach(u => { u.classList.remove('cur'); u.style.fontSize = ''; }); }
+    if (switchTo === 'notes' && units[fromUnit]) {
+      const u = units[fromUnit];
+      requestAnimationFrame(() => window.scrollTo({ top: u.getBoundingClientRect().top + scrollY - 120, behavior: 'auto' }));
+    }
     requestAnimationFrame(() => { redrawIn($('chap')); Ink.redrawAll(); });
     syncDock();
   }
@@ -200,7 +217,9 @@
     return u;
   }
   function footNums() {
-    units.forEach((u, k) => { const f = u.querySelector(':scope > .slidefoot > span:last-child'); if (f) f.textContent = `${k + 1} / ${units.length}`; });   // page number only (instructor, Nov 2026)
+    // the section's short name and the page number, no section number (instructor, Nov 2026)
+    const short = sec ? (sec.short || sec.title.split(':')[0]) : '';
+    units.forEach((u, k) => { const f = u.querySelector(':scope > .slidefoot > span:last-child'); if (f) f.textContent = `${short ? short + ' · ' : ''}${k + 1} / ${units.length}`; });
   }
   function addWhiteboard() {
     if (!slides || !units.length) return;
@@ -450,12 +469,23 @@
     const hid = frags(units[cur]).filter(f => !f.classList.contains('shown'));
     if (hid.length) { hid[0].classList.add('shown'); onSlide(units[cur]); broadcast(); }
     else if (cur < units.length - 1) show(cur + 1, 0);
+    else goSection(1);
   }
   function prev() {
     if (!slides) return;
     const shown = frags(units[cur]).filter(f => f.classList.contains('shown'));
     if (shown.length > (autoFirst(units[cur]) ? 1 : 0)) { shown[shown.length - 1].classList.remove('shown'); onSlide(units[cur]); broadcast(); }
     else if (cur > 0) show(cur - 1, 'all');
+    else goSection(-1);
+  }
+  // The slides run on through the whole course: past the last slide of a section comes the first slide of the
+  // next ready section, and before the first slide the last slide of the previous one.
+  const nextSec = d => { const i = sec ? READY.findIndex(s => s.pid === sec.pid) : -1; return i < 0 ? null : READY[i + d] || null; };
+  function goSection(d) {
+    const t = nextSec(d);
+    if (!t) return;
+    try { sessionStorage.setItem('slide-' + t.pid, d > 0 ? '0' : 'last'); } catch (e) { /* ignore */ }
+    location.hash = secHash(t, true);
   }
   $('sNext').onclick = next; $('sPrev').onclick = prev;
   $('sNotes').onclick = () => { spkOn = !spkOn; $('sNotes').setAttribute('aria-pressed', String(spkOn)); $('spk').hidden = !spkOn; };
@@ -497,25 +527,47 @@
     if (e.key === 'Enter') { const b = [...$('og').querySelectorAll('.ot')].find(x => !x.hidden); if (b) b.click(); }
   });
   $('ovClose').onclick = () => overview(false);
-  // Contents drawer: every slide of this section, with search
+  // Contents drawer: the whole course (parts, chapters, sections), with the slides of the open section listed
+  // under it. A section opens its slides; a slide jumps there. Search covers sections and this section's slides.
+  const OD_PARTC = ['--p-teal', '--p-blue', '--p-purple', '--p-orange', '--p-gold'];
   function openOutline(force) {
     const d = $('oDrawer');
     const open = force != null ? force : !d.classList.contains('open');
     d.classList.toggle('open', open);
     if (!open) return;
-    $('oList').innerHTML = units.map((u, k) => `<button class="odi${k === cur ? ' cur' : ''}${u.dataset.level === '1' ? ' l1' : ''}" data-k="${k}" data-s="${esc(slideKey(u, k))}"><span class="on">${esc(u.dataset.no || '')}</span><span>${esc(u.dataset.title || '')}</span><span class="opn">${k + 1}</span></button>`).join('');
+    const curCh = sec ? sec.ch.n : null;
+    const slideRows = () => units.map((u, k) => `<button class="odi${k === cur ? ' cur' : ''}${u.dataset.level === '1' ? ' l1' : ''}" data-k="${k}" data-s="${esc(slideKey(u, k))}"><span class="on">${esc(u.dataset.no || '')}</span><span>${esc(u.dataset.title || '')}</span><span class="opn">${k + 1}</span></button>`).join('');
+    $('oList').innerHTML = PLAN.parts.map((p, pi) => `<div class="odp" style="--pc:var(${OD_PARTC[pi % OD_PARTC.length]})">${esc(p.title)}</div>` + p.chapters.map(n => {
+      const c = chByN(n); if (!c) return '';
+      const secs = (c.sections || []).map(s => {
+        const isCur = sec && s.pid === sec.pid, key = esc((s.pid + ' ' + s.title).toLowerCase());
+        const row = s.ready
+          ? `<a class="odsec${isCur ? ' cur' : ''}" href="${secHash(s, true)}" data-s="${key}"><span class="on">${esc(s.pid)}</span><span>${esc(s.title)}</span></a>`
+          : `<span class="odsec off" data-s="${key}"><span class="on">${esc(s.pid)}</span><span>${esc(s.title)}</span><span class="opn">soon</span></span>`;
+        return row + (isCur ? `<div class="odslides">${slideRows()}</div>` : '');
+      }).join('');
+      return `<details class="odc" data-s="${esc((n + ' ' + c.title).toLowerCase())}"${n === curCh ? ' open' : ''}><summary><span class="on">${n}</span><span>${esc(c.title)}</span></summary>${secs || '<span class="odsec off"><span class="on"></span><span>Sections coming soon</span></span>'}</details>`;
+    }).join('')).join('');
     $('oList').querySelectorAll('.odi').forEach(b => (b.onclick = () => { openOutline(false); show(+b.dataset.k, 'all'); }));
+    $('oList').querySelectorAll('a.odsec').forEach(a => a.addEventListener('click', () => openOutline(false)));
     $('oSearch').value = ''; $('oNone').hidden = true;
-    const c = $('oList').querySelector('.cur'); if (c) c.scrollIntoView({ block: 'center' });
+    const c = $('oList').querySelector('.odi.cur') || $('oList').querySelector('.odsec.cur'); if (c) c.scrollIntoView({ block: 'center' });
   }
   $('oSearch').addEventListener('input', () => {
-    const q = $('oSearch').value; let n = 0;
-    $('oList').querySelectorAll('.odi').forEach(b => { const ok = matches(b.dataset.s, q); b.hidden = !ok; n += ok; });
+    const q = $('oSearch').value.trim(); let n = 0;
+    $('oList').querySelectorAll('details.odc').forEach(dd => {
+      const chHit = !!q && matches(dd.dataset.s, q);
+      let any = false;
+      dd.querySelectorAll('.odi, .odsec').forEach(b => { const ok = !q || chHit || (b.dataset.s && matches(b.dataset.s, q)); b.hidden = !ok; if (ok) { any = true; n++; } });
+      dd.hidden = !!q && !any;
+      if (q && any) dd.open = true;
+    });
+    $('oList').querySelectorAll('.odp').forEach(p => { let el = p.nextElementSibling, vis = false; while (el && !el.classList.contains('odp')) { if (!el.hidden) vis = true; el = el.nextElementSibling; } p.hidden = !vis; });
     $('oNone').hidden = n > 0;
   });
   $('oSearch').addEventListener('keydown', e => {
     if (e.key === 'Escape') { e.preventDefault(); openOutline(false); }
-    if (e.key === 'Enter') { const b = [...$('oList').querySelectorAll('.odi')].find(x => !x.hidden); if (b) b.click(); }
+    if (e.key === 'Enter') { const b = [...$('oList').querySelectorAll('.odi, a.odsec')].find(x => !x.hidden && !x.closest('[hidden]')); if (b) b.click(); }
   });
   $('oTab').onclick = () => openOutline(true);
   // a click anywhere outside the open drawer (on the slide, the toolbar, the arrows) closes it
@@ -929,7 +981,7 @@
     pill.querySelectorAll('[data-c]').forEach(b => b.setAttribute('aria-pressed', String(t === 'pen' && b.dataset.c === Ink.color)));
     q('undo').disabled = !Ink.canUndo();
     q('notes').setAttribute('aria-pressed', $('sNotes').getAttribute('aria-pressed'));
-    q('prev').disabled = cur === 0; q('next').disabled = cur >= units.length - 1 && !frags(units[cur] || document.body).some(f => !f.classList.contains('shown'));
+    q('prev').disabled = cur === 0 && !nextSec(-1); q('next').disabled = cur >= units.length - 1 && !frags(units[cur] || document.body).some(f => !f.classList.contains('shown')) && !nextSec(1);
     pill.classList.toggle('pinned', !!t || !pmenu.hidden || pill.classList.contains('dragging'));
     pmenu.querySelector('[data-m="wbdel"]').hidden = !(units[cur] && units[cur].classList.contains('wb'));
     q('full').setAttribute('aria-label', root.classList.contains('fs') ? 'Leave full screen' : 'Full screen');
@@ -972,9 +1024,10 @@
     wb: () => addWhiteboard(), hl: () => $('tHl').click(), er: () => $('tEr').click(), undo: () => Ink.undo(), clr: () => $('tClear').click(), full: () => $('sFull').click(),
     more: () => { pmenu.hidden = !pmenu.hidden; pill.querySelector('[data-p="more"]').setAttribute('aria-expanded', String(!pmenu.hidden)); } };
   pill.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); pact[b.dataset.p](); syncPill(); }));
-  // Click (or Enter on) the page number to type a slide number; Enter jumps there, Esc or clicking away cancels.
-  function editNum() {
-    const pn = $('pNum');
+  // Click (or Enter on) a slide counter (the pill's or the top bar's) to type a slide number; Enter jumps there,
+  // Esc or clicking away cancels.
+  function editNum(pn) {
+    pn = pn || $('pNum');
     if (!slides || pn.querySelector('input')) return;
     const inp = document.createElement('input');
     inp.type = 'number'; inp.min = 1; inp.max = units.length; inp.value = cur + 1; inp.inputMode = 'numeric';
@@ -991,8 +1044,11 @@
     inp.addEventListener('keydown', e => { e.stopPropagation(); if (e.key === 'Enter') finish(true); else if (e.key === 'Escape') finish(false); });
     inp.addEventListener('blur', () => finish(false));
   }
-  $('pNum').addEventListener('click', e => { e.stopPropagation(); editNum(); });
-  $('pNum').addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === $('pNum')) { e.preventDefault(); editNum(); } });
+  ['pNum', 'sCount'].forEach(id => {
+    const n = $(id);
+    n.addEventListener('click', e => { e.stopPropagation(); editNum(n); });
+    n.addEventListener('keydown', e => { if ((e.key === 'Enter' || e.key === ' ') && e.target === n) { e.preventDefault(); editNum(n); } });
+  });
   pill.querySelectorAll('[data-c]').forEach(b => b.addEventListener('click', () => { Ink.setColor(b.dataset.c); Ink.setTool('pen'); syncPill(); }));
   const tool = n => { const b = document.querySelector(`#toolsMenu [data-tool="${n}"]`); if (b) b.click(); };
   const mact = { wbdel: () => removeWhiteboard(), presenter: () => $('sPresenter').click(), blank: () => tool('blank'), white: () => tool('white'), spot: () => tool('spot'), timer: () => tool('t2'),
