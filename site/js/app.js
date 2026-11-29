@@ -200,6 +200,19 @@
       const i = c.sections.indexOf(s), pv = c.sections[i - 1], nx = c.sections[i + 1];
       const link = (x, dir) => x ? `<a class="btn ${x.ready ? '' : 'off'}" ${x.ready ? `href="${secHash(x)}"` : ''}>${dir < 0 ? '← ' : ''}${esc(x.pid + ' ' + x.title)}${dir > 0 ? ' →' : ''}</a>` : '<span></span>';
       chap.insertAdjacentHTML('beforeend', `<div class="nextprev notes-only">${link(pv, -1)}${link(nx, 1)}</div>`);
+      // worked examples: number them (Example 3.2.1, 3.2.2 ...) and put the solution behind a button
+      chap.querySelectorAll('.example').forEach((ex, k) => {
+        if (ex.querySelector(':scope > .ex-h')) return;
+        const no = `${s.pid}.${k + 1}`; ex.dataset.no = no;
+        ex.insertAdjacentHTML('afterbegin', `<div class="ex-h"><span class="ex-tag">Example ${esc(no)}</span><span class="ex-tt">${esc(ex.dataset.title || '')}</span></div>`);
+        const sol = ex.querySelector(':scope > .ex-sol');
+        if (!sol) return;
+        sol.insertAdjacentHTML('afterbegin', '<div class="ex-lbl">Solution</div>');
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'ex-tog'; b.textContent = 'Show solution'; b.setAttribute('aria-expanded', 'false');
+        sol.before(b); ex.classList.add('closed');
+        if (!ex.closest('.notes-only')) sol.classList.add('f');
+        b.onclick = () => { const open = ex.classList.toggle('closed') === false; b.textContent = open ? 'Hide solution' : 'Show solution'; b.setAttribute('aria-expanded', String(open)); if (open) redrawIn(sol); };
+      });
       units = [...chap.querySelectorAll('.unit')];
       // slide footer on every slide: course, instructor and school, section and page number
       units.forEach((u, k) => {
@@ -268,7 +281,8 @@
     if (navState.ch !== cn) { navState.ch = cn; navState.chOpen = true; }
     const pidNow = sec ? sec.pid : null;
     if (navState.pid !== pidNow) { navState.pid = pidNow; navState.tocOpen = true; }
-    $('sideNav').innerHTML = PLAN.parts.map(p => `<div class="m">${esc(p.title)}</div>` + p.chapters.map(k => {
+    const PARTC = ['--p-teal', '--p-blue', '--p-purple', '--p-orange', '--p-gold'];
+    $('sideNav').innerHTML = PLAN.parts.map((p, pi) => `<div class="ncard" style="--pc:var(${PARTC[pi % PARTC.length]})"><div class="nh">${esc(p.title)}</div>` + p.chapters.map(k => {
       const c = chByN(k); if (!c) return '';
       const isCur = k === cn;
       const chOpen = isCur && navState.chOpen;
@@ -276,13 +290,13 @@
       if (chOpen && c.sections) {
         h += '<div class="secs">' + c.sections.map(s => {
           const on = sec && s.pid === sec.pid, tocOpen = on && navState.tocOpen;
-          let a = `<a class="sec ${on ? 'on' : ''} ${s.ready ? '' : 'lock'} ${s.ready ? 'tog' : ''} ${tocOpen ? 'open' : ''}" ${on ? `aria-expanded="${tocOpen}" data-cursec="1"` : ''} ${s.ready ? `href="${secHash(s, slides)}"` : ''} ${on ? 'aria-current="page"' : ''}><span class="tn">${s.pid}</span>${esc(s.title)}${Progress.has('read', s.pid) ? ' ✓' : ''}</a>`;
+          let a = `<a class="sec ${on ? 'on' : ''} ${s.ready ? '' : 'lock'} ${s.ready ? 'tog' : ''} ${tocOpen ? 'open' : ''}" ${on ? `aria-expanded="${tocOpen}" data-cursec="1"` : ''} ${s.ready ? `href="${secHash(s, slides)}"` : ''} ${on ? 'aria-current="page"' : ''}><span class="tn">${s.pid}</span><span class="tl">${esc(s.title)}${Progress.has('read', s.pid) ? ' <i class="tick" title="Read">✓</i>' : ''}</span></a>`;
           if (tocOpen && units.length) a += '<div class="toc" id="toc">' + units.filter(u => u.dataset.level === '2').map(u => `<a href="#" class="lv2" data-u="${esc(u.dataset.id)}"><span class="tn">${esc(u.dataset.no)}</span>${esc(u.dataset.title)}</a>`).join('') + '</div>';
           return a;
         }).join('') + '</div>';
       }
       return h;
-    }).join('')).join('');
+    }).join('') + '</div>').join('');
     $('sideNav').querySelectorAll('a[data-ch]').forEach(a => a.addEventListener('click', e => {
       if (+a.dataset.ch !== cn || !a.classList.contains('tog')) return;     // another chapter: navigate as usual
       e.preventDefault(); navState.chOpen = !navState.chOpen; renderSideNav();
