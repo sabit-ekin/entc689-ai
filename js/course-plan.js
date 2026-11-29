@@ -10,8 +10,8 @@ window.COURSE_PLAN = {
     { title: 'Introduction', chapters: [1, 2] },
     { title: 'Machine learning', chapters: [3, 4, 5] },
     { title: 'Deep learning', chapters: [6, 7, 8, 9, 10] },
-    { title: 'Modern (Generative) AI', chapters: [11, 12, 13] },
-    { title: 'Projects', chapters: [14, 15] }
+    { title: 'Modern (Generative) AI', chapters: [11, 12, 13, 14] },
+    { title: 'Projects', chapters: [15, 16] }
   ],
   chapters: [
     { n: 1, w: [1, 1], title: 'Foundations of AI, ML, generative AI and tools',
@@ -26,6 +26,7 @@ window.COURSE_PLAN = {
         { slug: 'prompting', title: 'Prompt engineering' },
         { slug: 'tools', title: 'Tools: Hugging Face, coding assistants and agents' },
         { slug: 'leaderboards', title: 'Comparing models: leaderboards and benchmarks' },
+        { slug: 'vibe-coding', title: 'Vibe coding: building software with AI agents' },
         { slug: 'applications', title: 'Generative AI at work: applications across domains' }
       ] },
     { n: 2, review: true, week: 'Review', title: 'Linear algebra and probability refreshers',
@@ -132,13 +133,53 @@ window.COURSE_PLAN = {
         { slug: 'gnn', title: 'Graph neural networks' }
       ] },
     { exam: true, week: 'After W11', title: 'Exam 2 · Deep learning' },
-    { n: 11, w: [12, 12], title: 'Transformers and LLMs I', topics: 'Tokenization and embeddings · positional encoding · self-attention (Q, K, V)' },
-    { n: 12, w: [13, 13], title: 'Transformers and LLMs II', topics: 'Multi-head attention · encoder/decoder models · LLM pretraining and fine-tuning' },
-    { n: 13, w: [14, 14], title: 'Other modern AI models', topics: 'VAEs, GANs, diffusion models · multimodal and agentic AI' },
+    { n: 11, w: [12, 12], title: 'Attention and transformers',
+      topics: 'Tokens and embeddings · positional encoding · self-attention (Q, K, V) · the transformer block',
+      desc: 'How a transformer reads text: tokens become vectors, attention lets every token look at every other, and blocks stack into deep models.',
+      sections: [
+        { slug: 'tokens-embeddings', title: 'Tokens and embeddings' },
+        { slug: 'positional-encoding', title: 'Positional encoding' },
+        { slug: 'self-attention', title: 'Self-attention: queries, keys and values' },
+        { slug: 'transformer-block', title: 'The transformer block: residuals, layer norm and feed-forward' }
+      ] },
+    { n: 12, w: [13, 13], title: 'Large language models',
+      topics: 'Multi-head attention · encoder/decoder models · pretraining · fine-tuning and alignment · decoding and retrieval',
+      desc: 'From one attention head to a chatbot: how large language models are built, trained on next-token prediction, tuned to follow instructions, and used.',
+      sections: [
+        { slug: 'multi-head-attention', title: 'Multi-head attention' },
+        { slug: 'encoder-decoder', title: 'Encoder, decoder and encoder–decoder models' },
+        { slug: 'pretraining', title: 'Pretraining: next-token prediction at scale' },
+        { slug: 'fine-tuning', title: 'Fine-tuning, instruction tuning and alignment' },
+        { slug: 'decoding-rag', title: 'Decoding and retrieval: temperature, top-p and RAG' }
+      ] },
+    { n: 13, w: [14, 14], title: 'Generative models: VAEs, GANs and diffusion',
+      topics: 'Autoencoders and VAEs · GANs · diffusion models · evaluating generated content',
+      desc: 'Models that create images, audio and more: learn a compact space, play a forger against a critic, or learn to remove noise step by step.',
+      sections: [
+        { slug: 'autoencoders-vae', title: 'Autoencoders and variational autoencoders' },
+        { slug: 'gans', title: 'Generative adversarial networks' },
+        { slug: 'diffusion', title: 'Diffusion models' },
+        { slug: 'evaluating-generative', title: 'Evaluating generative models' }
+      ] },
+    { n: 14, w: [14, 14], title: 'Multimodal and agentic AI',
+      topics: 'Vision–language models · speech and audio · AI agents: tools, planning and memory · building with AI APIs',
+      desc: 'Models that see, hear and act: shared spaces for text and images, speech models, and agents that use tools to finish multi-step tasks.',
+      sections: [
+        { slug: 'multimodal', title: 'Multimodal models: text, images and audio' },
+        { slug: 'agents', title: 'AI agents: tools, planning and memory' },
+        { slug: 'building-apis', title: 'Building with AI models: APIs, costs and safety' }
+      ] },
     { exam: true, week: 'After W14', title: 'Exam 3 · Advanced techniques' },
-    { n: 14, w: [15, 15], title: 'Project development', due: 'Final project', topics: 'Model implementation and evaluation · application development' },
-    { n: 15, w: [16, 16], title: 'Final presentations and wrap-up', due: 'Presentations', topics: 'Project showcase · future learning and careers in generative AI' }
+    { n: 15, w: [15, 15], title: 'Project development', topics: 'From idea to proposal · data, baselines and evaluation · building a demo · reporting results',
+      desc: 'A practical guide for the final project: scope it, pick a baseline, evaluate honestly, and wrap the model in a small app others can try.',
+      sections: [
+        { slug: 'scoping', title: 'From idea to a project you can finish' },
+        { slug: 'baselines-evaluation', title: 'Data, baselines and honest evaluation' },
+        { slug: 'demo-app', title: 'Building a demo app' },
+        { slug: 'reporting', title: 'Reporting results and limitations' }
+      ] },
+    { n: 16, w: [16, 16], title: 'Final presentations and wrap-up', topics: 'Project showcase · future learning and careers in AI' }
   ],
   // Section files that exist. Generated by tools/update_ready.py; a section not listed here shows as "coming soon".
-  ready: ['1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '2.1', '2.2', '2.3', '2.4', '2.5', '3.1', '3.2', '3.3', '3.4', '3.5', '4.1', '4.2', '4.3', '4.4', '4.5', '4.6', '4.7', '4.8', '4.9', '4.10', '5.5', '5.6', '5.7', '5.8', '6.1', '6.2', '6.3', '6.4', '6.5', '7.1', '7.2', '7.3', '8.1', '8.2', '8.3', '8.4', '9.1', '9.2', '9.3', '9.4', '9.5', '10.1', '10.2', '10.3']
+  ready: ['1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '1.9', '2.1', '2.2', '2.3', '2.4', '2.5', '3.1', '3.2', '3.3', '3.4', '3.5', '4.1', '4.2', '4.3', '4.4', '4.5', '4.6', '4.7', '4.8', '4.9', '4.10', '5.5', '5.6', '5.7', '5.8', '6.1', '6.2', '6.3', '6.4', '6.5', '7.1', '7.2', '7.3', '8.1', '8.2', '8.3', '8.4', '9.1', '9.2', '9.3', '9.4', '9.5', '10.1', '10.2', '10.3']
 };

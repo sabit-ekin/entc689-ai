@@ -5,11 +5,17 @@
      </div>
    Each element with data-logo inside the widget gets a tile (brand-colored icon on a light tile,
    or on a dark tile when the brand color is too light to read on white). Logo shapes come from
-   js/logo-data.js (Simple Icons, CC0); tools missing there get a lettered badge. Links open in a new tab. */
+   js/logo-data.js (Simple Icons, CC0). A tool missing there uses its official logo, saved in img/logos/
+   and listed in IMG below and in img/CREDITS.md (instructor, Nov 2026); a lettered badge is the last resort.
+   Links open in a new tab. */
 (function () {
   'use strict';
   const W = (window.Widgets = window.Widgets || {});
   const NS = 'http://www.w3.org/2000/svg';
+  // official logos (key: data-logo value; value: file in img/logos/)
+  const IMG = {
+    artificialanalysis: 'artificialanalysis.svg', arena: 'arena.svg', epochai: 'epochai.svg'
+  };
   function lum(hex) {
     const v = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
     return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2];
@@ -19,6 +25,13 @@
     const t = document.createElement('span');
     t.className = 'lt';
     t.setAttribute('aria-hidden', 'true');
+    if (IMG[key]) {
+      const im = document.createElement('img');
+      im.src = 'img/logos/' + IMG[key]; im.alt = ''; im.width = 24; im.height = 24; im.decoding = 'async';
+      t.classList.add('img'); if (L) t.title = L.t;
+      t.appendChild(im);
+      return t;
+    }
     if (!L) { t.textContent = '?'; return t; }
     t.title = L.t;
     if (L.d) {

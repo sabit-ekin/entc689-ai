@@ -214,7 +214,23 @@ html.slides .c1-map { max-height: 30em; }
 .c1-hubcard .facts b { color: var(--ink); margin-right: .3em; }
 .c1-hubcard pre { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .6em .75em; overflow-x: auto; font: 400 .78em/1.5 var(--mono); color: var(--ink); }
 .c1-cheat2 { grid-template-columns: minmax(0, 2.3fr) minmax(12em, 1fr); align-items: start; }
-@media (max-width: 760px) { .c1-cheat2 { grid-template-columns: minmax(0, 1fr); } }`;
+@media (max-width: 760px) { .c1-cheat2 { grid-template-columns: minmax(0, 1fr); } }
+.c1-vibe { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .7em; }
+@container (max-width: 640px) { .c1-vibe { grid-template-columns: minmax(0, 1fr); } }
+.c1-vibe .term { background: #1b1d23; color: #e6e9ef; border-radius: 8px; padding: .6em .7em; font: 400 .74em/1.55 var(--mono); min-height: 16em; max-height: 19em; overflow: auto; }
+.c1-vibe .term .l { white-space: pre-wrap; word-break: break-word; }
+.c1-vibe .term .u { color: #9fd37f; } .c1-vibe .term .a { color: #e6e9ef; } .c1-vibe .term .t { color: #7fb2ff; } .c1-vibe .term .bad { color: #ff8a80; } .c1-vibe .term .ok { color: #9fd37f; font-weight: 700; } .c1-vibe .term .q { color: #f2c94c; }
+.c1-vibe .term .dim { color: #8b93a1; }
+.c1-vibe .file { border: 1px solid var(--line); border-left: 6px solid var(--py-blue); border-radius: 8px; background: var(--surface); min-width: 0; display: grid; grid-template-rows: auto 1fr; }
+.c1-vibe .file .fh { display: flex; gap: .4em; padding: .3em .6em; background: var(--py-soft); border-bottom: 1px solid var(--line); font: 700 .74em var(--mono); color: var(--py-blue); flex-wrap: wrap; }
+.c1-vibe .file .fh span { padding: .05em .45em; border-radius: 4px; cursor: default; } .c1-vibe .file .fh span.on { background: var(--surface); }
+.c1-vibe .file pre { margin: 0; padding: .5em .7em; font: 400 .74em/1.55 var(--mono); overflow: auto; max-height: 17em; }
+.c1-vibe .file .add { background: color-mix(in srgb, var(--good) 16%, transparent); display: block; } .c1-vibe .file .del { background: color-mix(in srgb, var(--warn) 16%, transparent); text-decoration: line-through; display: block; }
+.c1-vibe-bar { display: flex; gap: .5em; align-items: center; flex-wrap: wrap; margin-top: .6em; }
+.c1-vibe-bar .stage { display: flex; gap: .25em; flex-wrap: wrap; }
+.c1-vibe-bar .stage i { font: 700 .66em var(--ui); letter-spacing: .06em; text-transform: uppercase; padding: .2em .55em; border-radius: 999px; background: var(--sunk); color: var(--ink-2); font-style: normal; }
+.c1-vibe-bar .stage i.on { background: var(--p-blue); color: var(--surface); } .c1-vibe-bar .stage i.done { background: var(--p-blue-soft); color: var(--p-blue); }
+`;
     document.head.appendChild(st);
   }
 
@@ -609,5 +625,58 @@ html.slides .c1-map { max-height: 30em; }
     el.querySelector('[data-a=restart]').onclick = () => { path = []; cur = 'start'; render(); };
     render();
     return { redraw() {} };
+  };
+
+  /* ====================================================================
+     c1vibe: replay of one coding-agent session, step by step
+     The terminal shows what the agent does; the file pane shows the code it changes.
+     ==================================================================== */
+  const VIBE_FILES = {
+    s0: "def mean(xs):\n    return sum(xs) / len(xs)\n",
+    s1: "def mean(xs):\n    return sum(xs) / len(xs)\n\n<a>def median(xs):\n    xs = sorted(xs)\n    return xs[len(xs) // 2]</a>\n",
+    t1: "<a>from stats import median\n\ndef test_odd():\n    assert median([3, 1, 2]) == 2\n\ndef test_even():\n    assert median([4, 1, 3, 2]) == 2.5</a>\n",
+    s2: "def mean(xs):\n    return sum(xs) / len(xs)\n\ndef median(xs):\n    xs = sorted(xs)\n<d>    return xs[len(xs) // 2]</d>\n<a>    n = len(xs)\n    mid = n // 2\n    if n % 2 == 1:\n        return xs[mid]\n    return (xs[mid - 1] + xs[mid]) / 2</a>\n"
+  };
+  const VIBE = [
+    { st: 0, lines: [['u', '> Add a median(xs) function to stats.py, with tests.']], file: 'stats.py', code: 's0' },
+    { st: 0, lines: [['dim', '● Reading stats.py (2 lines)']], file: 'stats.py', code: 's0' },
+    { st: 1, lines: [['a', 'Plan: 1. add median() to stats.py  2. add tests for odd and even lengths  3. run the tests']], file: 'stats.py', code: 's0' },
+    { st: 2, lines: [['dim', '● Editing stats.py (+4 lines)']], file: 'stats.py', code: 's1' },
+    { st: 2, lines: [['dim', '● Creating test_stats.py (+7 lines)']], file: 'test_stats.py', code: 't1' },
+    { st: 3, lines: [['t', '$ pytest -q'], ['bad', 'F.  test_even: assert 3 == 2.5'], ['bad', '1 failed, 1 passed']], file: 'test_stats.py', code: 't1' },
+    { st: 3, lines: [['a', 'The even case is wrong: with 4 numbers the median is the mean of the two middle ones. Fixing.'], ['dim', '● Editing stats.py (-1 +5 lines)']], file: 'stats.py', code: 's2' },
+    { st: 3, lines: [['t', '$ pytest -q'], ['ok', '..  2 passed']], file: 'stats.py', code: 's2' },
+    { st: 4, lines: [['q', 'Done: 2 files changed, tests pass. Review the diff before you commit. Commit now? [y/N]']], file: 'stats.py', code: 's2' }
+  ];
+  const VIBE_STAGES = ['Read', 'Plan', 'Edit', 'Test and fix', 'Your review'];
+  W.c1vibe = function (el) {
+    const fmt = code => esc(VIBE_FILES[code]).replace(/&lt;a&gt;([\s\S]*?)&lt;\/a&gt;/g, '<span class="add">$1</span>').replace(/&lt;d&gt;([\s\S]*?)&lt;\/d&gt;/g, '<span class="del">$1</span>');
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'A coding agent at work')}</b><span class="mini">a replay of one short session</span></div>
+      <div class="bench-b" style="display:block">
+        <div class="c1-vibe"><div class="term" aria-live="polite"></div><div class="file"><div class="fh"><span data-f="stats.py">stats.py</span><span data-f="test_stats.py">test_stats.py</span></div><pre></pre></div></div>
+        <div class="c1-vibe-bar"><button class="btn primary" data-a="step">Next step</button><button class="btn" data-a="play">Play all</button><button class="btn" data-a="reset">Reset</button><span class="stage">${VIBE_STAGES.map(t => `<i>${t}</i>`).join('')}</span></div>
+      </div>`;
+    const term = el.querySelector('.term'), pre = el.querySelector('pre'), tabs = [...el.querySelectorAll('.fh span')], chips = [...el.querySelectorAll('.stage i')];
+    let k = -1, timer = null;
+    function draw() {
+      term.innerHTML = VIBE.slice(0, k + 1).map(s => s.lines.map(([c, t]) => `<div class="l ${c}">${esc(t)}</div>`).join('')).join('') || '<div class="l dim">Press Next step to start the session.</div>';
+      term.scrollTop = term.scrollHeight;
+      const s = VIBE[Math.max(0, k)];
+      pre.innerHTML = fmt(k < 0 ? 's0' : s.code);
+      tabs.forEach(t => t.classList.toggle('on', t.dataset.f === (k < 0 ? 'stats.py' : s.file)));
+      chips.forEach((c, i) => { c.classList.toggle('on', k >= 0 && i === s.st); c.classList.toggle('done', k >= 0 && i < s.st); });
+      el.querySelector('[data-a=step]').disabled = k >= VIBE.length - 1;
+    }
+    const stop = () => { clearInterval(timer); timer = null; };
+    el.querySelector('[data-a=step]').onclick = () => { stop(); if (k < VIBE.length - 1) { k++; draw(); } };
+    el.querySelector('[data-a=reset]').onclick = () => { stop(); k = -1; draw(); };
+    el.querySelector('[data-a=play]').onclick = () => {
+      stop(); if (k >= VIBE.length - 1) k = -1;
+      if (reduced()) { k = VIBE.length - 1; draw(); return; }
+      timer = setInterval(() => { if (k >= VIBE.length - 1) return stop(); k++; draw(); }, 1100);
+    };
+    draw();
+    return { redraw() {}, destroy: stop, onSlide() {} };
   };
 })();
