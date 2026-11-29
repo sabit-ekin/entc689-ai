@@ -12,4 +12,61 @@ Images are credited in the caption where they are used. "Instructor's slides" im
 | logos/artificialanalysis.svg | Artificial Analysis logo mark | https://artificialanalysis.ai/img/logo-icon.svg | trademark of Artificial Analysis; used only to identify the site next to it (instructor's rule: official logos for tools) |
 | logos/arena.svg | Arena (formerly LMArena) logo mark (fill fixed to dark gray for a white tile) | https://arena.ai/images/favicon-rebrand.svg | trademark of Arena; used only to identify the site next to it |
 | logos/epochai.svg | Epoch AI logo mark (editor metadata removed) | https://epoch.ai/favicon.svg | trademark of Epoch AI; used only to identify the site next to it |
+| logos/aistudio.png | Google AI Studio logo | https://www.gstatic.com/images/branding/productlogos/ai_studio/v1/web-512dp/logo_ai_studio_color_1x_web_512dp.png | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/anaconda.png | Anaconda logo | https://www.anaconda.com/wp-content/uploads/2025/05/cropped-favicon-192x192.png | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/anthropic.png | Anthropic logo | https://www.anthropic.com/images/icons/apple-touch-icon.png | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/antigravity.svg | Google Antigravity logo | https://antigravity.google/favicon.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/arxiv.png | arXiv logo | https://arxiv.org/static/browse/0.3.4/images/icons/apple-touch-icon.png | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/autogen.png | AutoGen logo | https://microsoft.github.io/autogen/stable/_static/favicon-512x512.png | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/aws.png | Amazon Web Services logo | https://a0.awsstatic.com/libra-css/images/site/touch-icon-iphone-114-smile.png | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/azure.svg | Microsoft Azure logo | https://learn.microsoft.com/en-us/media/logos/logo_azure.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/chatgpt.svg | ChatGPT logo | https://chatgpt.com/cdn/assets/favicon.6a33781f61.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/claude.svg | Claude logo | https://claude.com/icon.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/codex.svg | OpenAI (Codex) logo | https://openai.com/favicon.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/copilotms.png | Microsoft Copilot logo | https://res.cdn.office.net/officehub/images/content/images/unauth-copilotcom/favicon-copilot-brand-refresh-23392c1f66.ico | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/cursor.svg | Cursor logo | https://cursor.com/marketing-static/favicon-light.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/dlai.png | DeepLearning.AI logo | https://www.deeplearning.ai/favicon.ico | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/dspy.png | DSPy logo | https://dspy.ai/current/static/img/logo.png | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/github.svg | GitHub logo | https://github.githubassets.com/favicons/favicon.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/githubcopilot.svg | GitHub (Copilot) logo | https://github.githubassets.com/favicons/favicon.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/google.png | Google logo | https://www.gstatic.com/images/branding/googleg/1x/googleg_standard_color_128dp.png | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/googlecloud.png | Google Cloud logo | https://www.gstatic.com/cgc/super_cloud_gradient.png | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/googlecolab.png | Google Colab logo | https://colab.research.google.com/img/colab_favicon_256px.png | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/googlegemini.png | Gemini logo | https://www.gstatic.com/lamda/images/gemini_sparkle_4g_512_lt_f94943af3be039176192d.png | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/grok.svg | Grok (xAI) logo | https://grok.com/images/favicon.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/huggingface.svg | Hugging Face logo | https://huggingface.co/front/assets/huggingface_logo-noborder.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/jax.png | JAX logo | https://github.com/jax-ml/jax (images/jax_logo_250px.png) | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/jules.svg | Jules logo | https://jules.google/favicon.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/jupyter.svg | Jupyter logo | https://jupyter.org/favicon.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/langchain.png | LangChain logo | https://cdn.prod.website-files.com/65b8cd72835ceeacd4449a53/69a17e4f0c916c644f4de1cd_webclip%20lg.png | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/langgraph.png | LangGraph logo | https://cdn.prod.website-files.com/65b8cd72835ceeacd4449a53/69a17e4f0c916c644f4de1cd_webclip%20lg.png | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/livebench.png | LiveBench logo | https://livebench.ai/logo192.png | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/llamaindex.svg | LlamaIndex logo | https://www.llamaindex.ai/favicon.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/matplotlib.png | Matplotlib logo | https://matplotlib.org/_static/favicon.ico (converted to PNG) | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/meta.png | Meta Llama logo | https://dev.meta.ai/favicon.ico?favicon.0__pei86aoyzg.ico | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/mistralai.png | Mistral AI logo | https://mistral.ai/favicon.ico | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/numpy.svg | NumPy logo | https://numpy.org/images/logo.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/ollama.png | Ollama logo | https://ollama.com/public/apple-touch-icon.png | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/openai.svg | OpenAI logo | https://openai.com/favicon.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/opencv.svg | OpenCV logo | https://opencv.org/wp-content/uploads/2020/07/OpenCV_logo_no_text-1.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/openrouter.png | OpenRouter logo | https://openrouter.ai/apple-touch-icon.png | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/pandas.svg | pandas logo | https://pandas.pydata.org/static/img/pandas_mark.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/perplexity.svg | Perplexity logo | https://www.perplexity.ai/favicon.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/python.png | Python logo | https://www.python.org/static/apple-touch-icon-144x144-precomposed.png | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/pytorch.webp | PyTorch logo | https://pytorch.org/wp-content/uploads/2024/10/cropped-favicon-192x192.webp | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/replit.png | Replit logo | https://replit.com/public/icons/favicon-prompt-192-rebrand.png | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/scaleai.svg | Scale AI logo | https://scale.com/favicon.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/scikitlearn.png | scikit-learn logo | https://scikit-learn.org/stable/_static/scikit-learn-logo-small.png | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/scipy.svg | SciPy logo | https://scipy.org/images/logo.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/swebench.png | SWE-bench logo | https://www.swebench.com/favicon.ico | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/tensorflow.png | TensorFlow logo | https://www.gstatic.com/devrel-devsite/prod/vc11e4c9d4c060345ba98585d538d4546e842f4a6ee5c5f9e85be4bd345767217/tensorflow/images/apple-touch-icon-180x180.png | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/v0.svg | v0 logo | https://v0.app/assets/icon.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/vscode.png | Visual Studio Code logo | https://code.visualstudio.com/assets/apple-touch-icon.png | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/windsurf.svg | Windsurf logo | https://windsurf.com/favicon.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/xgboost.png | XGBoost logo | https://xgboost.ai/images/logo/xgboost-logo-square.png (resized) | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/yt-3blue1brown.jpg | 3Blue1Brown logo (channel avatar) | YouTube channel avatar, https://www.youtube.com/@3blue1brown | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/yt-karpathy.jpg | Andrej Karpathy logo (channel avatar) | YouTube channel avatar, https://www.youtube.com/@AndrejKarpathy | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/yt-serrano.jpg | Serrano Academy logo (channel avatar) | YouTube channel avatar, https://www.youtube.com/@SerranoAcademy | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/yt-statquest.jpg | StatQuest logo (channel avatar) | YouTube channel avatar, https://www.youtube.com/@statquest | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/zapier.png | Zapier logo | https://zapier.com/favicon.ico | trademark or image of its owner; used only to identify the tool or channel next to it |
 | tamu-logo-white.png, tamu-box.png | Texas A&M University Engineering logo (white wordmark for the maroon header; ATM box mark for the slide corner) | the instructor's own lecture slides (slide master); Texas A&M University | trademark of Texas A&M University, used on this official TAMU course site at the instructor's request |

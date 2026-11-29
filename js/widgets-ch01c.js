@@ -6,6 +6,8 @@
    c1arena      how an arena leaderboard forms from blind pairwise votes (fictional models, simulated voters)
    c1hub        pick a task, see an open model on the Hugging Face Hub, its license and size, and the code to run it
    c1cheat      a question-by-question version of the scikit-learn "choosing the right estimator" map
+   c1vibe       a replay of a short coding-agent session
+   c1ranks      live model rankings (Arena boards and SWE-bench Verified), fetched in the browser; saved copy as fallback
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), destroy?() } */
 (function () {
   'use strict';
@@ -230,6 +232,20 @@ html.slides .c1-map { max-height: 30em; }
 .c1-vibe-bar .stage { display: flex; gap: .25em; flex-wrap: wrap; }
 .c1-vibe-bar .stage i { font: 700 .66em var(--ui); letter-spacing: .06em; text-transform: uppercase; padding: .2em .55em; border-radius: 999px; background: var(--sunk); color: var(--ink-2); font-style: normal; }
 .c1-vibe-bar .stage i.on { background: var(--p-blue); color: var(--surface); } .c1-vibe-bar .stage i.done { background: var(--p-blue-soft); color: var(--p-blue); }
+.c1-rk { display: grid; gap: .22em; font: 600 .8em var(--ui); }
+.c1-rk .row { display: grid; grid-template-columns: 1.5em minmax(8em, 15em) minmax(0, 1fr) 3.6em; gap: .55em; align-items: center; }
+.c1-rk .rk { font: 700 1em var(--mono); color: var(--ink-2); text-align: right; }
+.c1-rk .nm { line-height: 1.15; min-width: 0; } .c1-rk .nm b { display: block; color: var(--ink); font-weight: 700; overflow-wrap: anywhere; }
+.c1-rk .nm span { font: 600 .82em var(--ui); color: var(--pc); }
+.c1-rk .bar { position: relative; height: 1em; background: var(--sunk); border-radius: 4px; }
+.c1-rk .nm b { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; overflow-wrap: normal; }
+.c1-rk .bar i { position: absolute; left: 0; top: 0; bottom: 0; background: var(--pc); opacity: .85; border-radius: 4px; transition: width .4s; }
+.c1-rk .bar u { position: absolute; top: 50%; height: 2px; margin-top: -1px; background: var(--ink); text-decoration: none; }
+.c1-rk .bar u::before, .c1-rk .bar u::after { content: ""; position: absolute; top: -.32em; width: 2px; height: calc(.64em + 2px); background: var(--ink); } .c1-rk .bar u::before { left: 0; } .c1-rk .bar u::after { right: 0; }
+.c1-rk .sc { font: 700 .95em var(--mono); text-align: right; color: var(--ink); font-variant-numeric: tabular-nums; }
+.c1-rk .foot { display: flex; justify-content: space-between; gap: .8em; flex-wrap: wrap; font: 600 .78em var(--ui); color: var(--ink-2); margin-top: .2em; }
+.c1-rk-status { font: 600 .76em var(--ui); color: var(--ink-2); display: flex; align-items: center; gap: .45em; flex-wrap: wrap; }
+.c1-rk-status .dot { width: .6em; height: .6em; border-radius: 50%; background: var(--ink-2); flex: none; } .c1-rk-status .dot.live { background: var(--good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 25%, transparent); } .c1-rk-status .dot.saved { background: var(--warn); }
 `;
     document.head.appendChild(st);
   }
@@ -679,4 +695,98 @@ html.slides .c1-map { max-height: 30em; }
     draw();
     return { redraw() {}, destroy: stop, onSlide() {} };
   };
+
+  /* ====================================================================
+     c1ranks: live model rankings. Each time the figure is shown it asks the sources for their current
+     leaderboards (Arena on Hugging Face, CC BY 4.0; SWE-bench on GitHub; both allow browser requests).
+     It first draws the saved copy in data/rankings.json (refresh with tools/update_rankings.py), then
+     replaces it with the live numbers when they arrive. Live results are kept for 6 hours per browser.
+     ==================================================================== */
+  const RANK_BOARDS = [
+    { key: 'arena-text_style_control', tab: 'Arena · Text', config: 'text_style_control', unit: 'rating', what: 'Chat answers judged by people in blind votes (style-controlled).', src: 'Arena (lmarena-ai/leaderboard-dataset, CC BY 4.0)', link: 'https://arena.ai/leaderboard' },
+    { key: 'arena-webdev', tab: 'Arena · WebDev', config: 'webdev', unit: 'rating', what: 'Building a working web app from a prompt, judged by people.', src: 'Arena (lmarena-ai/leaderboard-dataset, CC BY 4.0)', link: 'https://arena.ai/leaderboard' },
+    { key: 'arena-text_to_image', tab: 'Arena · Images', config: 'text_to_image', unit: 'rating', what: 'Images generated from a text prompt, judged by people.', src: 'Arena (lmarena-ai/leaderboard-dataset, CC BY 4.0)', link: 'https://arena.ai/leaderboard' },
+    { key: 'arena-search', tab: 'Arena · Search', config: 'search', unit: 'rating', what: 'Answers that search the web first, judged by people.', src: 'Arena (lmarena-ai/leaderboard-dataset, CC BY 4.0)', link: 'https://arena.ai/leaderboard' },
+    { key: 'swebench-verified', tab: 'SWE-bench Verified', unit: '%', what: 'Share of 500 real GitHub issues an agent fixes so that the project’s tests pass.', src: 'SWE-bench (swe-bench.github.io)', link: 'https://www.swebench.com/' }
+  ];
+  const ORG_PC = { google: 'p-blue', anthropic: 'p-orange', openai: 'p-green', meta: 'p-purple', xai: 'p-slate', deepseek: 'p-teal', alibaba: 'p-gold', qwen: 'p-gold', mistral: 'p-rose', moonshot: 'p-rose', amazon: 'p-gold', microsoft: 'p-blue' };
+  const orgClass = org => { const o = String(org || '').toLowerCase(); const k = Object.keys(ORG_PC).find(n => o.includes(n)); return ORG_PC[k] || 'p-slate'; };
+  async function fetchJSON(url, ms) {
+    const ctl = new AbortController(), t = setTimeout(() => ctl.abort(), ms || 12000);
+    try { const r = await fetch(url, { signal: ctl.signal }); if (!r.ok) throw new Error('HTTP ' + r.status); return await r.json(); } finally { clearTimeout(t); }
+  }
+  async function liveBoard(b) {
+    if (b.config) {
+      const q = new URLSearchParams({ dataset: 'lmarena-ai/leaderboard-dataset', config: b.config, split: 'latest', where: "\"category\"='overall'", orderby: '"rank"', offset: '0', length: '10' });
+      const url = 'https://datasets-server.huggingface.co/filter?' + q.toString();
+      const d = await fetchJSON(url, 20000).catch(() => fetchJSON(url, 20000));   // the viewer API is sometimes slow: one retry
+      const rows = (d.rows || []).map(x => x.row);
+      if (!rows.length) throw new Error('empty');
+      return { published: rows[0].leaderboard_publish_date, rows: rows.map(r => ({ rank: r.rank, model: r.model_name, org: r.organization, score: r.rating, lo: r.rating_lower, hi: r.rating_upper, votes: r.vote_count })) };
+    }
+    const d = await fetchJSON('https://raw.githubusercontent.com/SWE-bench/swe-bench.github.io/master/data/leaderboards.json', 15000);
+    const v = (d.leaderboards || []).find(l => /^verified/i.test(l.name));
+    const rows = v.results.filter(r => r.resolved != null).sort((a, c) => c.resolved - a.resolved).slice(0, 10);
+    return { published: rows.map(r => r.date || '').sort().pop(), rows: rows.map((r, i) => ({ rank: i + 1, model: r.name, org: r.model_org || r.agent_org || '', score: r.resolved, checked: !!r.checked })) };
+  }
+  let rankSnap = null;
+  const snapshot = () => rankSnap || (rankSnap = fetchJSON('data/rankings.json', 8000).catch(() => ({ boards: {} })));
+  W.c1ranks = function (el) {
+    const store = (k, v) => { try { if (v === undefined) return JSON.parse(sessionStorage.getItem(k) || 'null'); sessionStorage.setItem(k, JSON.stringify(v)); } catch (e) { return null; } };
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'Live rankings')}</b><span class="mini">fetched from the leaderboards when you open it</span></div>
+      <div class="bench-b" style="display:block">
+        <div class="c1c-tabs" role="tablist">${RANK_BOARDS.map((b, i) => `<button role="tab" data-b="${i}" aria-selected="${i === 0}">${esc(b.tab)}</button>`).join('')}</div>
+        <p class="c1c-cap" data-cap style="margin:.55em 0 .5em"></p>
+        <div class="c1-rk" aria-live="polite"></div>
+        <div class="c1-rk-status"><span class="dot"></span><span data-st>Loading…</span></div>
+      </div>`;
+    const box = el.querySelector('.c1-rk'), st = el.querySelector('[data-st]'), dot = el.querySelector('.dot'), cap = el.querySelector('[data-cap]');
+    let cur = 0, alive = true;
+    const data = {};   // key -> { board, live: bool, at }
+    function render() {
+      const b = RANK_BOARDS[cur], d = data[b.key];
+      cap.textContent = b.what;
+      el.querySelectorAll('[data-b]').forEach(t => t.setAttribute('aria-selected', String(+t.dataset.b === cur)));
+      if (!d || !d.board || !d.board.rows.length) { box.innerHTML = '<div class="foot"><span>Loading the leaderboard…</span></div>'; return; }
+      const isPct = b.unit === '%', rows = d.board.rows.slice(0, document.documentElement.classList.contains('slides') ? 8 : 10);   // top 8 on a slide, top 10 in the notes
+      const lo = isPct ? 0 : Math.floor(Math.min(...rows.map(r => r.lo != null ? r.lo : r.score)) - 15), hi = isPct ? 100 : Math.ceil(Math.max(...rows.map(r => r.hi != null ? r.hi : r.score)) + 5);
+      const X = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
+      box.innerHTML = rows.map(r => `<div class="row ${orgClass(r.org)}"><span class="rk">${esc(r.rank)}</span>
+        <span class="nm"><b title="${esc(r.model)}">${esc(r.model)}</b><span>${esc(r.org || '')}${isPct && r.checked ? ' · checked' : ''}</span></span>
+        <span class="bar"><i style="width:${X(r.score).toFixed(1)}%"></i>${r.lo != null && r.hi != null ? `<u style="left:${X(r.lo).toFixed(1)}%;width:${(X(r.hi) - X(r.lo)).toFixed(1)}%" title="95% interval ${Math.round(r.lo)}–${Math.round(r.hi)}"></u>` : ''}</span>
+        <span class="sc">${isPct ? r.score.toFixed(1) + '%' : Math.round(r.score)}</span></div>`).join('') +
+        `<div class="foot"><span>${isPct ? 'bars: share of issues resolved (axis 0 to 100%)' : `bars: rating (axis starts at ${lo}); whiskers: 95% interval, overlapping whiskers are close to a tie`}</span><span><a href="${esc(b.link)}" target="_blank" rel="noopener">full leaderboard</a></span></div>`;
+      dot.className = 'dot ' + (d.live ? 'live' : 'saved');
+      const state = d.live ? 'Live' : `Saved copy from ${d.saved || 'earlier'}` + (pending.has(b.key) ? ', checking the live leaderboard…' : ' (the live source did not answer)');
+      st.textContent = `${state} · leaderboard dated ${d.board.published || 'unknown'} · source: ${b.src}`;
+    }
+    const pending = new Set();
+    async function load(i) {
+      const b = RANK_BOARDS[i];
+      if (pending.has(b.key) || (data[b.key] && data[b.key].live)) return;
+      const cached = store('rank:' + b.key);
+      if (cached && Date.now() - cached.at < 6 * 3600e3) { data[b.key] = cached; if (i === cur) render(); return; }
+      pending.add(b.key);
+      if (!data[b.key]) { const s = await snapshot(); if (s.boards && s.boards[b.key] && !data[b.key]) data[b.key] = { board: s.boards[b.key], live: false, saved: s.saved }; }
+      if (alive && i === cur) render();
+      try {
+        const board = await liveBoard(b);
+        data[b.key] = { board, live: true, at: Date.now() }; store('rank:' + b.key, data[b.key]);
+      } catch (e) { /* keep the saved copy */ }
+      pending.delete(b.key);
+      if (alive && i === cur) render();
+    }
+    el.querySelectorAll('[data-b]').forEach(t => t.addEventListener('click', () => { cur = +t.dataset.b; render(); load(cur); }));
+    render();
+    // the saved copy right away, so the figure is never empty
+    snapshot().then(s => { RANK_BOARDS.forEach(b => { if (!data[b.key] && s.boards && s.boards[b.key]) data[b.key] = { board: s.boards[b.key], live: false, saved: s.saved }; }); if (alive) render(); });
+    // live data once the figure is on screen: the board shown first, then the others one after another
+    // (parallel requests slow the source down)
+    let started = false;
+    const start = async () => { if (started) return; started = true; await load(cur); for (let i = 0; i < RANK_BOARDS.length && alive; i++) await load(i); };
+    whenSeen(el, start);
+    return { redraw: render, onSlide() { render(); start(); }, destroy() { alive = false; } };
+  };
+  W.c1clib.RANK_BOARDS = RANK_BOARDS;
 })();
