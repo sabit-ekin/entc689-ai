@@ -51,7 +51,6 @@
   </div>
   <div class="speaker">The last section of the chapter uses much of what came before: distances (5.1 to 5.3), density (5.3, 5.4), PCA (5.6) and autoencoders (5.7).</div>
 </section>
-
 <section class="unit" data-id="c05-s08-what" data-title="What is an anomaly?">
   <h3 class="sub">What is an anomaly?</h3>
   <p class="f">An <dfn>anomaly</dfn> is an observation that differs so much from the others that it was probably produced by a different process. There are three kinds:</p>
@@ -80,7 +79,6 @@
   <p class="notes-only">A note on words. "Outlier" and "anomaly" are used interchangeably. Some authors separate <em>outlier detection</em>, where the training data itself contains the anomalies, from <em>novelty detection</em>, where a model is fitted on clean normal data and later asked whether new observations fit.</p>
   <div class="speaker">Ask for examples from the students' own fields for each type: a spike in vibration, a furnace running at night, a sensor that reports the same value for an hour.</div>
 </section>
-
 <section class="unit" data-id="c05-s08-hard" data-title="Why it is hard">
   <h3 class="sub">Why anomaly detection is hard</h3>
   <ul>
@@ -93,7 +91,6 @@
   <p class="notes-only">Because labels are missing, most detectors are unsupervised. They rest on one assumption: normal observations are many and alike, anomalies are few and different. Each method below turns "different" into a number in its own way: far from the mean, far from neighbors, in a sparser region than its neighbors, easy to separate, or hard to reconstruct. If you do have reliable labels for both classes, the problem becomes a classification problem with very unbalanced classes (Section 4.4).</p>
   <div class="speaker">Work the fraud example on the board. Most people guess a precision above 90%. The same arithmetic governs medical screening tests.</div>
 </section>
-
 <section class="unit" data-id="c05-s08-zscore" data-title="Statistical thresholds: the z-score">
   <h3 class="sub">Statistical thresholds: the z-score</h3>
   <p class="f">The simplest score asks how far a value is from the mean, in units of the standard deviation:</p>
@@ -105,7 +102,6 @@
   <p class="notes-only"><b>One center only.</b> The z-score measures distance from the overall mean. If the normal data forms two groups, a point in the empty space between them sits close to the mean and gets a z-score near zero, although nothing normal ever lands there. You will see exactly this in the simulation.</p>
   <div class="speaker">The masking example takes one minute and is memorable: the outlier sets its own bar. Mention median and MAD as the fix.</div>
 </section>
-
 <section class="unit" data-id="c05-s08-knn" data-title="Distance-based detection">
   <h3 class="sub">Distance-based detection: how far is the k-th neighbor?</h3>
   <p class="f">Normal points have neighbors. Anomalies do not. So score each point by the distance to its \(\class{sym-k}{k}\)-th nearest neighbor:</p>
@@ -121,7 +117,6 @@
   <p class="notes-only">The limits are those of all distance methods. Computing all pairwise distances costs time proportional to \(n^2\), which is slow for large data unless you use approximate neighbor search. In high dimensions distances between points become similar to each other, and "far" loses meaning. Reducing the dimension first (Section 5.6) often helps. And one global threshold on distance treats dense and sparse regions alike, which the next unit addresses.</p>
   <div class="speaker">Compute the five scores with the class. Then ask what happens to the scores with k = 1 if a second bad point appears at 10.5.</div>
 </section>
-
 <section class="unit" data-id="c05-s08-lof" data-title="Density-based: local outlier factor">
   <h3 class="sub">Density-based detection: the local outlier factor</h3>
   <p class="f">A distance that is alarming next to a tight group is ordinary inside a loose one. The <dfn>local outlier factor</dfn> (LOF) compares a point with <b>its own neighbors</b>:</p>
@@ -145,7 +140,6 @@
   <p class="notes-only">"Density around a point" is measured from the distances to its \(k\) nearest neighbors: short distances mean high density. This is the same notion of density that DBSCAN uses to form clusters (Section 5.3), applied here to score single points. LOF costs about as much as the k-neighbor distance and shares its weaknesses in high dimensions. Its strength is data whose normal regions differ in density.</p>
   <div class="speaker">The comparison of P and T carries the idea: same distance to the fifth neighbor, completely different situation. LOF asks "compared with whom?"</div>
 </section>
-
 <section class="unit" data-id="c05-s08-iforest" data-title="Isolation forest">
   <h3 class="sub">Isolation forest: anomalies are easy to cut off</h3>
   <p class="f">Pick a feature at random and split the data at a random value. Keep splitting the side that contains your point until it is alone. A point far from everything is cut off after a few splits. A point in a crowd needs many.</p>
@@ -159,7 +153,6 @@
   <p class="notes-only">The method has its own blind spot. All splits are parallel to the axes, and a point surrounded by normal data on several sides, such as a point in the gap between two groups, is not easy to cut off even though no neighbor is near. The simulation shows it.</p>
   <div class="speaker">Compare with decision trees (4.6): there the splits are chosen to separate classes. Here they are random, and we only watch how deep a point ends up.</div>
 </section>
-
 <section class="unit" data-id="c05-s08-predict" data-title="Predict: three detectors">
   <h3 class="sub">Predict: which score misses the outlier in the gap?</h3>
   <div data-widget="predict" data-answer="0" data-why="The gap lies near the overall mean, so both of its z-scores are close to zero. A score that measures distance from one center cannot see an empty region in the middle.">
@@ -168,14 +161,12 @@
   </div>
   <div class="speaker">Take a quick vote by show of hands, then go to the next slide to check.</div>
 </section>
-
 <section class="unit" data-id="c05-s08-sim" data-title="Simulation: three detectors">
   <h3 class="sub">Simulation: three detectors, one data set</h3>
   <div class="bench reveal-target" data-widget="c5anomaly" data-title="Simulation · z-score, k-NN distance and isolation forest"></div>
   <p class="notes-only">Start with the z-score at a threshold of 2.5: seven of the eight planted outliers are flagged and the eighth, in the gap, has the lowest score of all 120 points. No threshold catches it without flagging everything. Switch to the k-NN distance with \(k = 5\) and a threshold of 1: all eight are found with no false alarms. Now set \(k = 1\) and watch the two outliers in the lower left, which sit next to each other, drop out. Finally choose the isolation forest and click points: the splits that isolate the selected point are drawn on the plot. A far-away point is typically cut off after three to five splits, while a point inside a group needs about ten. The outlier in the gap is ranked 28th, so the forest misses it too.</p>
   <div class="speaker">Follow the notes paragraph step by step. The strip under the plot is the most useful part: a good score puts all the maroon bars on the left, clear of the gray ones. Use "New data" to show that the conclusions hold for other samples.</div>
 </section>
-
 <section class="unit" data-id="c05-s08-other" data-title="Boundary and reconstruction methods">
   <h3 class="sub">Two more families: boundaries and reconstruction</h3>
   <div class="box def f"><b>One-class SVM</b><p>Learn a boundary that encloses the normal data. Whatever falls outside is flagged. A kernel lets the boundary bend around any shape (Section 4.8).</p></div>
@@ -195,7 +186,6 @@
   </table>
   <div class="speaker">One sentence each on the slide. The table in the notes is the summary of the whole section and a good exam review sheet.</div>
 </section>
-
 <section class="unit" data-id="c05-s08-eval" data-title="Evaluating a detector and choosing a threshold">
   <h3 class="sub">Evaluating a detector and choosing a threshold</h3>
   <p class="f">A detector outputs scores. A threshold \(\class{sym-tau}{\tau}\) turns them into alarms: flag \(x\) when \(\class{sym-s}{s}(x) \ge \tau\). With a few labeled cases you can measure (Section 4.4):</p>
@@ -215,6 +205,30 @@
   </ul>
   <p class="notes-only">Whatever you choose, the scores usually tell you more than the alarms. Look at the sorted scores, as in the strip under the simulation. A clear gap between a few high scores and the rest suggests where to cut. A smooth slope means the detector cannot separate the two groups and no threshold will be good.</p>
   <div class="speaker">Tie back to the base-rate example: at 0.1% prevalence, a detector with 9% precision can still be useful if a human checks the alarms. The threshold is a business decision.</div>
+</section>
+<section class="unit" data-id="c05-s08-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c05-s08-q1" data-answer="1">
+    <p class="pq">You lower the threshold of an anomaly detector, so that more points are flagged. Which statement is always true?</p>
+    <ul>
+      <li>Precision goes up</li>
+      <li>Recall stays the same or goes up</li>
+      <li>Precision and recall both go up</li>
+      <li>Accuracy goes up</li>
+    </ul>
+  </div>
+  <div class="speaker">Every anomaly flagged before is still flagged, so recall cannot fall. Precision usually falls, because the extra flags are mostly normal points, but it can go either way.</div>
+</section>
+<section class="unit" data-id="c05-s08-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Anomalies are rare, unlabeled and defined by context. Features decide which kinds a detector can see.</li>
+    <li class="f">Every method turns "different" into a score: far from the mean, far from neighbors, sparser than its neighbors, easy to isolate, outside a boundary, or hard to reconstruct.</li>
+    <li class="f">Each score has a blind spot. Try more than one and look at the sorted scores.</li>
+    <li class="f">Judge a detector by precision and recall, never accuracy, and set the threshold from the cost of alarms and misses.</li>
+    <li class="f"><b>End of Chapter 5.</b> Next comes Chapter 6: neural networks, the models behind the autoencoders you just met.</li>
+  </ul>
+  <div class="speaker">Close the chapter: clustering, association rules, dimension reduction and anomaly detection all look for structure without labels. From here on the course turns to neural networks.</div>
 </section>
 
 <section class="unit" data-id="c05-s08-code" data-title="Anomaly scores in Python">
@@ -326,30 +340,4 @@ def knn_scores(X, k):
 </script>
   </div>
   <div class="speaker">The one trap is counting the point itself. The duplicate-points test catches the shortcut of deleting all zeros.</div>
-</section>
-
-<section class="unit" data-id="c05-s08-check" data-title="Check your understanding">
-  <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c05-s08-q1" data-answer="1">
-    <p class="pq">You lower the threshold of an anomaly detector, so that more points are flagged. Which statement is always true?</p>
-    <ul>
-      <li>Precision goes up</li>
-      <li>Recall stays the same or goes up</li>
-      <li>Precision and recall both go up</li>
-      <li>Accuracy goes up</li>
-    </ul>
-  </div>
-  <div class="speaker">Every anomaly flagged before is still flagged, so recall cannot fall. Precision usually falls, because the extra flags are mostly normal points, but it can go either way.</div>
-</section>
-
-<section class="unit" data-id="c05-s08-sum" data-title="Take-aways">
-  <h3 class="sub">Take-aways</h3>
-  <ul>
-    <li class="f">Anomalies are rare, unlabeled and defined by context. Features decide which kinds a detector can see.</li>
-    <li class="f">Every method turns "different" into a score: far from the mean, far from neighbors, sparser than its neighbors, easy to isolate, outside a boundary, or hard to reconstruct.</li>
-    <li class="f">Each score has a blind spot. Try more than one and look at the sorted scores.</li>
-    <li class="f">Judge a detector by precision and recall, never accuracy, and set the threshold from the cost of alarms and misses.</li>
-    <li class="f"><b>End of Chapter 5.</b> Next comes Chapter 6: neural networks, the models behind the autoencoders you just met.</li>
-  </ul>
-  <div class="speaker">Close the chapter: clustering, association rules, dimension reduction and anomaly detection all look for structure without labels. From here on the course turns to neural networks.</div>
 </section>

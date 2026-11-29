@@ -46,7 +46,6 @@
   </div>
   <div class="speaker">Open with the contradiction: last section's table says "too flexible for the data: overfits". Then show the sizes on the next slide. The goal today is an honest picture: a real phenomenon, a clean explanation for linear models, and an open question for deep networks.</div>
 </section>
-
 <section class="unit" data-id="c09-s03-puzzle" data-title="The puzzle">
   <h3 class="sub">The puzzle</h3>
   <p class="f">A standard image classifier has about 11 million weights. A standard small benchmark has 50,000 training images. That is more than 200 weights per example.</p>
@@ -56,7 +55,6 @@
   <p class="notes-only">The resolution is not that the bias–variance decomposition fails. It is an identity and still holds. What fails is the assumption that variance must keep rising as parameters are added. To see how that can be, we need to look at what happens at the exact point where a model becomes able to fit its training data.</p>
   <div class="speaker">Let the numbers sink in: 200 weights per training image. By the counting rule of classical statistics this cannot work. Ask the class what they would have predicted from 9.2.</div>
 </section>
-
 <section class="unit" data-id="c09-s03-threshold" data-title="The interpolation threshold">
   <h3 class="sub">The interpolation threshold</h3>
   <p class="f">Take a linear model on \(\class{sym-p}{p}\) features, \(\hat y = \class{sym-Phi}{\Phi}\class{sym-w}{\mathbf{w}}\), with \(\class{sym-n}{n}\) training examples. Fitting the data exactly means solving \(n\) equations in \(p\) unknowns:</p>
@@ -71,7 +69,6 @@
   <p class="notes-only">The middle row is the dangerous one. With exactly as many unknowns as equations there is no freedom left. The single solution has to pass through every training point, noise included, whatever weights that takes. The last row is where modern networks live, and there the question "which of the infinitely many solutions do we get?" becomes the whole story.</p>
   <div class="speaker">Draw two points and a line through them (p = n = 2): one solution. Add a third parameter: now a whole family of parabolas passes through the two points. Which one? Hold that question.</div>
 </section>
-
 <section class="unit" data-id="c09-s03-curve" data-title="The double-descent curve">
   <h3 class="sub">The double-descent curve</h3>
   <figure>
@@ -93,7 +90,6 @@
   <p class="notes-only">The classical U of 9.1 is the left part of this picture. Classical statistics rarely looked further right, because a model that interpolates noisy data was assumed to be useless. Deep learning routinely works on the far right. The curve has been measured for random-feature models, decision-tree ensembles and deep networks (Belkin and co-authors, 2019; Nakkiran and co-authors, 2020).</p>
   <div class="speaker">Reveal the left branch and say "this is all of 9.1". Then reveal the right branch. Stress that the training error is zero everywhere on the right, so the training error cannot tell these models apart.</div>
 </section>
-
 <section class="unit" data-id="c09-s03-sim" data-title="Simulation: double descent, computed live">
   <h3 class="sub">Double descent, computed live</h3>
   <p class="slides-only">Predict first: 20 training points. At which number of features is the test error largest: 10, 20 or 160?</p>
@@ -106,7 +102,6 @@
   <p class="notes-only">Then switch on the ridge penalty. Even \(\class{sym-lam}{\lambda} = 10^{-6}\) removes most of the peak, because a tiny penalty is enough to stop the weights from exploding. This is one reason the peak is often invisible in practice.</p>
   <div class="speaker">Press "Sweep p" and narrate the three regimes. Pause at p = n and read out the weight norm. Then set ridge to 1e−6 and sweep again: the peak is gone. Finally raise n: the peak moves with it.</div>
 </section>
-
 <section class="unit" data-id="c09-s03-peak" data-title="Why the peak">
   <h3 class="sub">Why the error peaks at the threshold</h3>
   <p class="f">At \(p = n\) there is one interpolating solution and no choice. It must absorb the noise in every label.</p>
@@ -116,7 +111,6 @@
   <p class="notes-only">The peak needs noise to feed on. Lower the noise slider in the simulation and the peak shrinks. It also needs the freedom to produce huge weights, which is why any regularization flattens it.</p>
   <div class="speaker">Connect to linear algebra: at p = n the matrix Φ is square and nearly singular, so its inverse is huge and amplifies the label noise. The weight-norm tile in the simulation is that inverse at work.</div>
 </section>
-
 <section class="unit" data-id="c09-s03-minnorm" data-title="Why it comes down again">
   <h3 class="sub">Why it comes down again: the smallest solution</h3>
   <p class="f">For \(p &gt; n\) infinitely many weight vectors fit the data. Some swing wildly. Some are smooth. The training error cannot tell them apart.</p>
@@ -126,7 +120,66 @@
   </div>
   <p class="f">Gradient descent started at \(\mathbf{w} = \mathbf{0}\) converges to exactly this solution. No penalty was asked for: it is <dfn>implicit regularization</dfn>.</p>
   <p class="notes-only">The second formula holds when the rows of \(\Phi\) are linearly independent; \(\Phi^{+}\) is the pseudo-inverse, <code>np.linalg.pinv</code> in NumPy. Small weights on smooth features give a smooth function, so preferring a small norm is a preference for simple fits. And the more features there are, the more ways there are to interpolate, so the smallest of them gets smaller. That is the second descent.</p>
-  <p class="notes-only">Why gradient descent finds it: the gradient of the squared error is \(\Phi^{\top}(\Phi\mathbf{w} - \mathbf{y})\), a combination of the rows of \(\Phi\). Starting from zero, every step adds such a combination, so \(\mathbf{w}\) never leaves the space spanned by the rows. The only interpolating solution inside that space is the minimum-norm one. The cell checks this numerically.</p>
+  <p class="notes-only">All three weight vectors fit the ten training targets to rounding error. Gradient descent and the pseudo-inverse agree to about \(10^{-15}\) and have norm 4.115. The third vector fits just as well with norm 7.568: it carries an extra component that the training data cannot see and that changes the predictions everywhere else.</p>
+  <div class="speaker">The key sentence: the optimizer, not the loss, chooses among the interpolating solutions. For linear least squares we can prove which one it picks. Keep that precise claim separate from what comes two slides later.</div>
+</section>
+<section class="unit" data-id="c09-s03-honest" data-title="What is established and what is not">
+  <h3 class="sub">What is established and what is not</h3>
+  <div class="tw f"><table class="tbl">
+    <tr><th>Established</th><th>Still being worked out</th></tr>
+    <tr><td>Double descent is observed across model families, including deep networks.</td><td>Why gradient-based training of deep networks lands on solutions that generalize.</td></tr>
+    <tr><td>For linear and random-feature models the curve is derived mathematically.</td><td>Which notion of "simplicity" the optimizer prefers in a deep network.</td></tr>
+    <tr><td>Gradient descent on least squares from zero gives the minimum-norm solution.</td><td>When the second descent beats the first minimum.</td></tr>
+  </table></div>
+  <p class="notes-only">For deep networks, "gradient descent prefers small-norm solutions" is a working hypothesis supported by partial results, not a theorem. There are proofs for special cases. One example: for logistic regression on separable data, gradient descent converges in direction to the maximum-margin separator (Soudry and co-authors, 2018), the same solution a support vector machine looks for (4.8). For a deep nonlinear network there is no single agreed "norm", and the outcome also depends on the initialization, the learning rate, the batch size and the architecture.</p>
+  <p class="notes-only">Double descent also shows up along other axes. Test error can rise and fall again over training epochs, and near the threshold adding training data can temporarily make a model worse, because it moves the threshold toward the model (Nakkiran and co-authors, 2020). In everyday practice the peak is often hidden: regularization, early stopping, data augmentation and clean labels all flatten it.</p>
+  <div class="speaker">Be plain about the state of knowledge. The phenomenon is solid. The linear theory is solid. The deep-network explanation is an active research area, and students should hear "we do not fully know" from us.</div>
+</section>
+<section class="unit" data-id="c09-s03-advice" data-title="What changes, what does not">
+  <h3 class="sub">What this changes, and what it does not</h3>
+  <div class="tw f"><table class="tbl">
+    <tr><th>Still true</th><th>No longer safe to say</th></tr>
+    <tr><td>Test error = bias² + variance + noise.</td><td>"More parameters than examples means overfitting."</td></tr>
+    <tr><td>Validation error, not training error, judges a model.</td><td>"Zero training error means the model is bad."</td></tr>
+    <tr><td>Regularization and early stopping lower variance.</td><td>"Past the sweet spot, a bigger model can only hurt."</td></tr>
+    <tr><td>With small data and classical models, expect the U.</td><td>"The parameter count measures capacity."</td></tr>
+  </table></div>
+  <p class="notes-only">The diagnosis of 9.2 survives intact, because it never counted parameters. It compares training error with validation error, and a large interpolating network that generalizes well shows a small gap. What needs revising is one remedy. When a model sits near its interpolation threshold and overfits, there are two ways out: make it smaller, back to the classical regime, or make it larger and regularize it. For neural networks the second route is usually taken. The common recipe is a network large enough to fit the training data comfortably, plus weight decay, dropout, augmentation and early stopping (9.5).</p>
+  <p class="notes-only">For the models of Chapter 4 on tables of a few thousand rows, nothing changes. A depth-30 decision tree or a degree-15 polynomial on 15 points is on the wrong side of the peak, and the advice of 9.2 applies as written.</p>
+  <aside class="aside"><b>Not covered here.</b> A large network can represent almost any function (the universal approximation theorem, 6.2). That is a statement about bias. This section is about variance.</aside>
+  <div class="speaker">Read the right column as things they will hear people say. Each was reasonable advice thirty years ago. Then give the practical recipe from the notes: big enough to fit, then regularize, and let validation error decide.</div>
+</section>
+<section class="unit" data-id="c09-s03-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c09-s03-q1" data-answer="1">
+    <p class="pq">A colleague says: "Our network has 10 million weights, we have 50,000 training images, and it reaches zero training error. So it must be overfitting badly." What is the best reply?</p>
+    <ul>
+      <li>Correct: more parameters than examples always overfits.</li>
+      <li>Not necessarily. Look at the validation error: large networks that fit their training data often generalize well.</li>
+      <li>Zero training error proves that the model generalizes.</li>
+      <li>The bias–variance decomposition does not apply to neural networks.</li>
+    </ul>
+  </div>
+  <div class="speaker">B. A is the classical rule that double descent breaks. C confuses fitting with generalizing: the training error is zero for good and bad interpolating solutions alike. D is wrong: the decomposition is an identity; only the monotone-variance assumption fails.</div>
+</section>
+<section class="unit" data-id="c09-s03-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Past the interpolation threshold, training error is zero and test error can fall a second time: double descent.</li>
+    <li class="f">The peak at the threshold is variance: one forced solution with huge weights.</li>
+    <li class="f">Beyond it the optimizer chooses among many solutions. For least squares it provably picks the smallest; for deep networks this is a well-supported hypothesis.</li>
+    <li class="f">Count on validation error, not on parameter counts.</li>
+    <li class="f"><b>Next:</b> how to measure validation error reliably and use it to choose a model.</li>
+  </ul>
+  <div class="speaker">Close the loop with 9.2: the diagnosis table still works, because it compares errors and never counts parameters.</div>
+</section>
+
+<section class="unit" data-id="c09-s03-morepy" data-title="More Python for this section">
+  <h3 class="sub">More Python for this section</h3>
+  <p>The notes hold more code for these parts of the section:</p>
+  <ul><li>Why it comes down again: the smallest solution</li></ul>
+  <p class="notes-only"><b>Why it comes down again: the smallest solution.</b></p>
+    <p class="notes-only">Why gradient descent finds it: the gradient of the squared error is \(\Phi^{\top}(\Phi\mathbf{w} - \mathbf{y})\), a combination of the rows of \(\Phi\). Starting from zero, every step adds such a combination, so \(\mathbf{w}\) never leaves the space spanned by the rows. The only interpolating solution inside that space is the minimum-norm one. The cell checks this numerically.</p>
   <div class="cell notes-only" data-cell="c09-s03-gd"><script type="text/x-python">
 import numpy as np
 
@@ -148,8 +201,7 @@ print(f"pinv solution:    training error {np.sum((Phi @ w_min - y) ** 2):.1e}, n
 print(f"another solution: training error {np.sum((Phi @ w_other - y) ** 2):.1e}, norm {np.linalg.norm(w_other):.4f}")
 print(f"distance between gradient descent and pinv: {np.linalg.norm(w - w_min):.1e}")
 </script></div>
-  <p class="notes-only">All three weight vectors fit the ten training targets to rounding error. Gradient descent and the pseudo-inverse agree to about \(10^{-15}\) and have norm 4.115. The third vector fits just as well with norm 7.568: it carries an extra component that the training data cannot see and that changes the predictions everywhere else.</p>
-  <div class="speaker">The key sentence: the optimizer, not the loss, chooses among the interpolating solutions. For linear least squares we can prove which one it picks. Keep that precise claim separate from what comes two slides later.</div>
+  <div class="speaker">These cells are in the notes only. Open the notes to run them.</div>
 </section>
 
 <section class="unit" data-id="c09-s03-code" data-title="Double descent in Python">
@@ -199,34 +251,6 @@ plt.show()
   <div class="speaker">Run it and read the table aloud from top to bottom. Ask which row has the most "parameters per data point" (160/20 = 8) and how it compares with the row at p = 15.</div>
 </section>
 
-<section class="unit" data-id="c09-s03-honest" data-title="What is established and what is not">
-  <h3 class="sub">What is established and what is not</h3>
-  <div class="tw f"><table class="tbl">
-    <tr><th>Established</th><th>Still being worked out</th></tr>
-    <tr><td>Double descent is observed across model families, including deep networks.</td><td>Why gradient-based training of deep networks lands on solutions that generalize.</td></tr>
-    <tr><td>For linear and random-feature models the curve is derived mathematically.</td><td>Which notion of "simplicity" the optimizer prefers in a deep network.</td></tr>
-    <tr><td>Gradient descent on least squares from zero gives the minimum-norm solution.</td><td>When the second descent beats the first minimum.</td></tr>
-  </table></div>
-  <p class="notes-only">For deep networks, "gradient descent prefers small-norm solutions" is a working hypothesis supported by partial results, not a theorem. There are proofs for special cases. One example: for logistic regression on separable data, gradient descent converges in direction to the maximum-margin separator (Soudry and co-authors, 2018), the same solution a support vector machine looks for (4.8). For a deep nonlinear network there is no single agreed "norm", and the outcome also depends on the initialization, the learning rate, the batch size and the architecture.</p>
-  <p class="notes-only">Double descent also shows up along other axes. Test error can rise and fall again over training epochs, and near the threshold adding training data can temporarily make a model worse, because it moves the threshold toward the model (Nakkiran and co-authors, 2020). In everyday practice the peak is often hidden: regularization, early stopping, data augmentation and clean labels all flatten it.</p>
-  <div class="speaker">Be plain about the state of knowledge. The phenomenon is solid. The linear theory is solid. The deep-network explanation is an active research area, and students should hear "we do not fully know" from us.</div>
-</section>
-
-<section class="unit" data-id="c09-s03-advice" data-title="What changes, what does not">
-  <h3 class="sub">What this changes, and what it does not</h3>
-  <div class="tw f"><table class="tbl">
-    <tr><th>Still true</th><th>No longer safe to say</th></tr>
-    <tr><td>Test error = bias² + variance + noise.</td><td>"More parameters than examples means overfitting."</td></tr>
-    <tr><td>Validation error, not training error, judges a model.</td><td>"Zero training error means the model is bad."</td></tr>
-    <tr><td>Regularization and early stopping lower variance.</td><td>"Past the sweet spot, a bigger model can only hurt."</td></tr>
-    <tr><td>With small data and classical models, expect the U.</td><td>"The parameter count measures capacity."</td></tr>
-  </table></div>
-  <p class="notes-only">The diagnosis of 9.2 survives intact, because it never counted parameters. It compares training error with validation error, and a large interpolating network that generalizes well shows a small gap. What needs revising is one remedy. When a model sits near its interpolation threshold and overfits, there are two ways out: make it smaller, back to the classical regime, or make it larger and regularize it. For neural networks the second route is usually taken. The common recipe is a network large enough to fit the training data comfortably, plus weight decay, dropout, augmentation and early stopping (9.5).</p>
-  <p class="notes-only">For the models of Chapter 4 on tables of a few thousand rows, nothing changes. A depth-30 decision tree or a degree-15 polynomial on 15 points is on the wrong side of the peak, and the advice of 9.2 applies as written.</p>
-  <aside class="aside"><b>Not covered here.</b> A large network can represent almost any function (the universal approximation theorem, 6.2). That is a statement about bias. This section is about variance.</aside>
-  <div class="speaker">Read the right column as things they will hear people say. Each was reasonable advice thirty years ago. Then give the practical recipe from the notes: big enough to fit, then regularize, and let validation error decide.</div>
-</section>
-
 <section class="unit" data-id="c09-s03-ex" data-title="Exercise: the minimum-norm fit">
   <h3 class="sub">Exercise: the minimum-norm fit</h3>
   <div class="exercise" data-ex="c09-s03-ex1" data-title="Exercise · auto-graded">
@@ -260,30 +284,4 @@ def min_norm_fit(Phi, y):
 </script>
   </div>
   <div class="speaker">A one-line answer. The value is in the tests: they spell out the three properties of the minimum-norm solution. Extension for fast students: paste the function into the double-descent cell in place of the pinv line.</div>
-</section>
-
-<section class="unit" data-id="c09-s03-check" data-title="Check your understanding">
-  <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c09-s03-q1" data-answer="1">
-    <p class="pq">A colleague says: "Our network has 10 million weights, we have 50,000 training images, and it reaches zero training error. So it must be overfitting badly." What is the best reply?</p>
-    <ul>
-      <li>Correct: more parameters than examples always overfits.</li>
-      <li>Not necessarily. Look at the validation error: large networks that fit their training data often generalize well.</li>
-      <li>Zero training error proves that the model generalizes.</li>
-      <li>The bias–variance decomposition does not apply to neural networks.</li>
-    </ul>
-  </div>
-  <div class="speaker">B. A is the classical rule that double descent breaks. C confuses fitting with generalizing: the training error is zero for good and bad interpolating solutions alike. D is wrong: the decomposition is an identity; only the monotone-variance assumption fails.</div>
-</section>
-
-<section class="unit" data-id="c09-s03-sum" data-title="Take-aways">
-  <h3 class="sub">Take-aways</h3>
-  <ul>
-    <li class="f">Past the interpolation threshold, training error is zero and test error can fall a second time: double descent.</li>
-    <li class="f">The peak at the threshold is variance: one forced solution with huge weights.</li>
-    <li class="f">Beyond it the optimizer chooses among many solutions. For least squares it provably picks the smallest; for deep networks this is a well-supported hypothesis.</li>
-    <li class="f">Count on validation error, not on parameter counts.</li>
-    <li class="f"><b>Next:</b> how to measure validation error reliably and use it to choose a model.</li>
-  </ul>
-  <div class="speaker">Close the loop with 9.2: the diagnosis table still works, because it compares errors and never counts parameters.</div>
 </section>

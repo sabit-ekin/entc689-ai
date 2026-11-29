@@ -38,7 +38,6 @@
   </div>
   <div class="speaker">Contrast with 4.3: logistic regression compresses the data into a few weights and throws the data away. k-NN keeps all the data and has no weights.</div>
 </section>
-
 <section class="unit" data-id="c04-s05-idea" data-title="Ask the neighbors">
   <h3 class="sub">The idea: ask the neighbors</h3>
   <p class="f">Nearby points tend to share a label. So to classify the new point "?", look at the \(\class{sym-k}{k}\) closest training points and take a majority vote.</p>
@@ -57,7 +56,6 @@
   <p class="notes-only">In the figure the three nearest points are two of class B and one of class A, so \(k = 3\) answers B. Widening the circle to seven neighbors brings in three more A points and one more B, and the answer flips to A.</p>
   <div class="speaker">Reveal the small circle, ask for the vote, then the large circle. The flip is the motivation for the "choosing k" slide.</div>
 </section>
-
 <section class="unit" data-id="c04-s05-algo" data-title="The algorithm">
   <h3 class="sub">The algorithm</h3>
   <p class="f"><b>Training:</b> store the \(\class{sym-n}{n}\) labeled examples. Nothing else.</p>
@@ -74,7 +72,6 @@
   <aside class="aside"><b>Ties.</b> With two classes, use an odd \(k\) so the vote cannot tie. With more classes ties are still possible; a common rule is to pick the class of the nearest neighbor among those tied.</aside>
   <div class="speaker">Ask: where is the training loop? There is none. Then ask what that means for the cost of a prediction; we return to it at the end.</div>
 </section>
-
 <section class="unit" data-id="c04-s05-dist" data-title="Measuring distance">
   <h3 class="sub">What does "nearest" mean? Distance metrics</h3>
   <div class="eq f">$$ \class{sym-dist}{d}_{\text{Euclid}}(\mathbf{a}, \mathbf{b}) = \sqrt{\sum_{j} (a_j - b_j)^2}, \qquad d_{\text{Manhattan}}(\mathbf{a}, \mathbf{b}) = \sum_{j} \lvert a_j - b_j \rvert $$</div>
@@ -95,7 +92,6 @@
   <p class="notes-only">Other data call for other measures: cosine distance compares directions and is common for text and embedding vectors, and Hamming distance counts positions that differ in binary or categorical data. The distance is where your knowledge of the problem enters the method. Different metrics can pick different neighbors, and so give different predictions.</p>
   <div class="speaker">The points with equal Euclidean distance from a query form a circle; with Manhattan distance they form a diamond. The simulation on the next slide draws both.</div>
 </section>
-
 <section class="unit" data-id="c04-s05-sim" data-title="Simulation: k-NN regions">
   <h3 class="sub">Simulation: neighbors, votes and regions</h3>
   <div data-widget="predict" data-answer="2" data-why="With k = 1 every training point is its own nearest neighbor, so it is always right. That says nothing about new points.">
@@ -107,7 +103,6 @@
   <p class="notes-only">Switch to Manhattan distance and the neighborhood becomes a diamond. Add a few points of the wrong class inside a region to see how much damage one mislabeled example does at \(k = 1\) and how little at \(k = 9\).</p>
   <div class="speaker">Sweep k slowly from 1 to 25 with the query parked between the two moons. Then add three class-A points inside the B region at k = 1 and at k = 9.</div>
 </section>
-
 <section class="unit" data-id="c04-s05-k" data-title="Choosing k">
   <h3 class="sub">Choosing k</h3>
   <ul>
@@ -121,7 +116,6 @@
   <p class="notes-only">In practice, try a range of odd values, measure each on validation data or by cross-validation (Sections 3.5 and 9.4), and keep the best. A common starting point is \(k\) near \(\sqrt{n}\), which is a rule of thumb and no more.</p>
   <div class="speaker">Stress the reversed direction: small k = complex model. Students expect bigger numbers to mean more complex.</div>
 </section>
-
 <section class="unit" data-id="c04-s05-scale" data-title="Feature scaling matters">
   <h3 class="sub">Feature scaling matters</h3>
   <p class="f">A motor is described by speed (rpm) and vibration (mm/s). Query: \((1500,\ 2.0)\). Which stored motor is nearer?</p>
@@ -137,7 +131,6 @@
   <aside class="aside"><b>Not only k-NN.</b> Any method built on distances or dot products is sensitive to feature scales: k-means (Chapter 5), support vector machines (Section 4.8), and gradient descent itself (Section 4.2).</aside>
   <div class="speaker">Ask which motor "should" be the neighbor before showing the distances. The second Python cell repeats this with data: accuracy drops from about 91% to 69% when one feature is recorded in different units.</div>
 </section>
-
 <section class="unit" data-id="c04-s05-weighted" data-title="Weighted votes and regression">
   <h3 class="sub">Weighted votes, and k-NN for regression</h3>
   <p class="f"><b>Weighted vote.</b> Let closer neighbors count more, for example with weight \(1/d\):</p>
@@ -148,7 +141,6 @@
   <p class="notes-only">For regression the prediction is \(\hat y = \frac{1}{k}\sum_{i \in N_k(\mathbf{q})} y_i\), or the weighted average \(\hat y = \sum_i w_i y_i / \sum_i w_i\) with \(w_i = 1/d(\mathbf{q}, \mathbf{x}_i)\). Example: the three nearest neighbors have targets 10, 14 and 18. The plain average is 14. With distances 1, 2 and 4 the weighted average is \((10 + 7 + 4.5)/1.75 = 12.3\), pulled toward the closest neighbor. A k-NN regression curve is a staircase: it is constant wherever the set of neighbors does not change, and it can never predict a value outside the range of the training targets.</p>
   <div class="speaker">The weighted example flips the plain vote: one very close neighbor outweighs two distant ones.</div>
 </section>
-
 <section class="unit" data-id="c04-s05-cost" data-title="Cost and high dimensions">
   <h3 class="sub">The price: slow predictions and many dimensions</h3>
   <ul>
@@ -160,6 +152,25 @@
   <p class="notes-only">The third point is the <dfn>curse of dimensionality</dfn>. Take 1000 random points in the unit cube and a random query, and divide the distance to the nearest point by the distance to the farthest. In 2 dimensions the ratio is 0.007: the nearest neighbor really is near. In 10 dimensions it is 0.22, in 100 dimensions 0.72, and in 1000 dimensions 0.90: the nearest neighbor is almost as far away as the farthest point. Another view: to enclose 1% of uniformly spread data, a cube around the query needs a side of 0.10 in 2 dimensions, 0.63 in 10 dimensions and 0.955 in 100 dimensions. The "neighborhood" covers nearly the whole range of every feature.</p>
   <p class="notes-only">Real data are rarely spread uniformly. They often lie near a surface of much lower dimension, which is why k-NN works far better on, say, good embedding vectors than this experiment suggests. Still, the remedy is always the same: fewer, more informative features, by selecting them or by reducing the dimension first (Chapter 5).</p>
   <div class="speaker">Summarize when to use k-NN: small or medium data, few meaningful features, a quick baseline. And when not: millions of rows with hard latency limits, or hundreds of raw features.</div>
+</section>
+<section class="unit" data-id="c04-s05-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c04-s05-q1" data-answer="2">
+    <p class="pq">Your k-NN classifier scores 100% on the training set and 78% on the validation set. What is the most sensible first change?</p>
+    <ul><li>Decrease \(k\)</li><li>Collect more features</li><li>Increase \(k\)</li><li>Switch from Euclidean to Manhattan distance</li></ul>
+  </div>
+  <div class="speaker">C. A large gap between training and validation accuracy means overfitting, and 100% on the training set suggests k = 1. A larger k smooths the boundary. More features (B) would make distances less meaningful, not more.</div>
+</section>
+<section class="unit" data-id="c04-s05-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">k-NN stores the data and predicts by a vote (or an average) of the \(k\) nearest examples.</li>
+    <li class="f">Small \(k\) overfits, large \(k\) underfits. Choose \(k\) on validation data.</li>
+    <li class="f">Scale the features first: the distance is the model.</li>
+    <li class="f">Training is free, prediction is costly, and many features make "nearest" meaningless.</li>
+    <li class="f"><b>Next section:</b> decision trees, which learn a set of if-then rules.</li>
+  </ul>
+  <div class="speaker">k-NN is the baseline to beat. If a complicated model cannot beat it, the complicated model is not earning its keep.</div>
 </section>
 
 <section class="unit" data-id="c04-s05-code" data-title="In Python">
@@ -278,25 +289,4 @@ def knn_predict(X_train, y_train, x_query, k=3):
 </script>
   </div>
   <div class="speaker">Ten minutes. Broadcasting does the distance computation in one line: (X_train - x_query) subtracts the query from every row.</div>
-</section>
-
-<section class="unit" data-id="c04-s05-check" data-title="Check your understanding">
-  <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c04-s05-q1" data-answer="2">
-    <p class="pq">Your k-NN classifier scores 100% on the training set and 78% on the validation set. What is the most sensible first change?</p>
-    <ul><li>Decrease \(k\)</li><li>Collect more features</li><li>Increase \(k\)</li><li>Switch from Euclidean to Manhattan distance</li></ul>
-  </div>
-  <div class="speaker">C. A large gap between training and validation accuracy means overfitting, and 100% on the training set suggests k = 1. A larger k smooths the boundary. More features (B) would make distances less meaningful, not more.</div>
-</section>
-
-<section class="unit" data-id="c04-s05-sum" data-title="Take-aways">
-  <h3 class="sub">Take-aways</h3>
-  <ul>
-    <li class="f">k-NN stores the data and predicts by a vote (or an average) of the \(k\) nearest examples.</li>
-    <li class="f">Small \(k\) overfits, large \(k\) underfits. Choose \(k\) on validation data.</li>
-    <li class="f">Scale the features first: the distance is the model.</li>
-    <li class="f">Training is free, prediction is costly, and many features make "nearest" meaningless.</li>
-    <li class="f"><b>Next section:</b> decision trees, which learn a set of if-then rules.</li>
-  </ul>
-  <div class="speaker">k-NN is the baseline to beat. If a complicated model cannot beat it, the complicated model is not earning its keep.</div>
 </section>

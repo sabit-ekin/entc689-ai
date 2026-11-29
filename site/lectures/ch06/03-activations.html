@@ -50,14 +50,131 @@
   </div>
   <div class="speaker">Two questions for today: why any nonlinearity at all, and which one. The second question is mostly about slopes, because training (Chapter 7) multiplies by them.</div>
 </section>
-
 <section class="unit" data-id="c06-s03-why" data-title="Why a nonlinearity?">
   <h3 class="sub">Why a nonlinearity?</h3>
   <p class="f">Take two layers and remove the activation. The second layer acts directly on the first:</p>
   <div class="eq f">$$ W^{(2)}\bigl(W^{(1)}\mathbf{x} + \mathbf{b}^{(1)}\bigr) + \mathbf{b}^{(2)} = \underbrace{W^{(2)}W^{(1)}}_{W}\,\mathbf{x} + \underbrace{W^{(2)}\mathbf{b}^{(1)} + \mathbf{b}^{(2)}}_{\mathbf{b}} . $$</div>
   <p class="f">That is one linear layer with weights \(W\) and bias \(\mathbf{b}\). The same happens with ten layers or a hundred.</p>
   <p class="f">Depth only helps if something nonlinear sits between the layers. That something is the <dfn>activation function</dfn> \(\class{sym-f}{f}\).</p>
-  <p class="notes-only">A product of matrices is a matrix, so a network with no activations computes \(W\mathbf{x} + \mathbf{b}\) for some \(W\) and \(\mathbf{b}\), whatever its depth. As a classifier it draws one straight boundary, exactly like the single neuron of 6.1, and it cannot solve XOR. The extra layers add parameters but no new functions. The cell below checks the algebra with random numbers, then inserts a ReLU and shows that the collapse no longer works.</p>
+  <aside class="aside"><b>In 6.2</b> the XOR network worked because of the step between its layers. Remove the step and it becomes a single linear neuron again.</aside>
+  <div class="speaker">Do the algebra on the board: it takes one line. Then ask what a 50-layer network with no activations can represent. Answer: exactly what one layer can.</div>
+</section>
+<section class="unit" data-id="c06-s03-want" data-title="What makes a good activation">
+  <h3 class="sub">What makes a good activation</h3>
+  <ul>
+    <li class="f"><b>Nonlinear</b>, or the layers collapse.</li>
+    <li class="f"><b>A usable slope.</b> Training follows gradients (4.2), and every gradient is multiplied by \(\class{sym-fp}{f'(z)}\), the slope at the neuron's pre-activation \(\class{sym-z}{z}\).</li>
+    <li class="f"><b>Slope not near zero</b> over most of the inputs the unit will see.</li>
+    <li class="f"><b>Cheap</b> to compute: it runs once per neuron, per example, per step.</li>
+  </ul>
+  <p class="notes-only">The step function of the perceptron fails the second test completely. Its slope is zero everywhere except at the jump, where it is undefined. A small change in a weight almost never changes the output, so the loss gives no hint about which way to move. This is the reason multi-layer networks could not be trained with the perceptron's activation, and the reason the smooth and piecewise-linear functions below replaced it.</p>
+  <p class="notes-only">How the slope enters training is the subject of backpropagation (7.1). For now it is enough to know the rule of thumb: the gradient that reaches a weight is a product that contains one factor \(f'(z)\) for every layer between that weight and the output. Factors close to zero make the product vanish. Chapter 8 returns to this in detail.</p>
+  <div class="speaker">The key sentence: training multiplies by the slope of the activation. Everything else in this section is a consequence.</div>
+</section>
+<section class="unit" data-id="c06-s03-smooth" data-title="Step, sigmoid and tanh">
+  <h3 class="sub">Step, sigmoid and tanh</h3>
+  <table class="c6-tbl f">
+    <tr><th>Name</th><th>\(f(z)\)</th><th>Slope \(f'(z)\)</th><th>Range</th></tr>
+    <tr><td>Step</td><td>1 if \(z \ge 0\), else 0</td><td>0 for \(z \ne 0\)</td><td>\(\{0, 1\}\)</td></tr>
+    <tr><td>Sigmoid</td><td>\(\class{sym-sigma}{\sigma}(z) = \dfrac{1}{1 + e^{-z}}\)</td><td>\(\sigma(z)\bigl(1 - \sigma(z)\bigr) \le \tfrac14\)</td><td>\((0, 1)\)</td></tr>
+    <tr><td>Tanh</td><td>\(\tanh z = \dfrac{e^{z} - e^{-z}}{e^{z} + e^{-z}}\)</td><td>\(1 - \tanh^2 z \le 1\)</td><td>\((-1, 1)\)</td></tr>
+  </table>
+  <p class="f">Sigmoid and tanh are smooth versions of the step. Both flatten out for large \(|z|\).</p>
+  <p class="notes-only">The <dfn>sigmoid</dfn> is the function behind logistic regression (4.3). It squashes any real number into the interval from 0 to 1, so its output can be read as a probability. Its slope has a neat form, \(\sigma(1 - \sigma)\), which is largest at \(z = 0\), where it equals \(0.25\).</p>
+  <p class="notes-only"><dfn>Tanh</dfn> is a stretched and shifted sigmoid: \(\tanh z = 2\sigma(2z) - 1\). Its outputs are centered on zero and its slope at the origin is 1, four times that of the sigmoid. Both properties make it the better of the two for hidden layers. A layer of sigmoid units sends only positive numbers to the next layer, so in any one update the weights of a neuron in that next layer are all pushed up together or all pushed down together. Zero-centered outputs avoid this restriction.</p>
+  <p class="notes-only"><b>When to use them.</b> Sigmoid: at the output of a two-class classifier, and wherever a value must lie between 0 and 1, such as the gates of an LSTM (10.2). Tanh: in the hidden layers of small networks and in recurrent networks. For the hidden layers of deep feedforward networks, both have been replaced by the ReLU family.</p>
+  <div class="speaker">Point out the two bounds in the slope column: at most 1/4 for the sigmoid, at most 1 for tanh. They come back on the saturation slide.</div>
+</section>
+<section class="unit" data-id="c06-s03-sim" data-title="Simulation: activation explorer">
+  <h3 class="sub">Function and slope, side by side</h3>
+  <p class="slides-only">Predict first: what is the steepest slope the sigmoid ever has? Read it off the dashed curve.</p>
+  <div class="notes-only" data-widget="predict" data-answer="0" data-why="The slope is σ(z)(1 − σ(z)). At z = 0 that is 0.5 × 0.5 = 0.25, and it is smaller everywhere else.">
+    <p class="pq">What is the steepest slope the sigmoid ever has?</p>
+    <ul><li>0.25</li><li>0.5</li><li>1</li></ul>
+  </div>
+  <div class="bench" data-widget="c6act" data-act="sigmoid" data-title="Simulation · Activation explorer"></div>
+  <p class="notes-only">The solid curve is \(f(z)\) and the dashed curve is its slope \(f'(z)\), on the same axes. Shaded regions are where the slope is below 0.05. Drag the marker or use the slider to read both values at any \(z\). Compare the sigmoid with tanh, then switch to ReLU and its relatives and look at what happens to the shaded region.</p>
+  <div class="speaker">Sigmoid first: read the slope at 0, at 2, at 5. Then tanh: same shape, taller slope. Then ReLU: the right half never shades. Then Leaky ReLU: no shading at all.</div>
+</section>
+<section class="unit" data-id="c06-s03-relu" data-title="ReLU and its relatives">
+  <h3 class="sub">ReLU and its relatives</h3>
+  <table class="c6-tbl f">
+    <tr><th>Name</th><th>\(f(z)\) for \(z > 0\)</th><th>\(f(z)\) for \(z \le 0\)</th><th>Slope for \(z < 0\)</th></tr>
+    <tr><td>ReLU</td><td>\(z\)</td><td>\(0\)</td><td>\(0\)</td></tr>
+    <tr><td>Leaky ReLU</td><td>\(z\)</td><td>\(\class{sym-alpha}{\alpha} z\), with \(\alpha \approx 0.01\)</td><td>\(\alpha\)</td></tr>
+    <tr><td>ELU</td><td>\(z\)</td><td>\(\alpha\,(e^{z} - 1)\)</td><td>\(\alpha\,e^{z}\)</td></tr>
+    <tr><td>GELU</td><td colspan="2">\(z\,\class{sym-Phi}{\Phi}(z)\)</td><td>\(\Phi(z) + z\,\phi(z)\), for all \(z\)</td></tr>
+    <tr><td>Swish</td><td colspan="2">\(z\,\sigma(z)\)</td><td>\(\sigma(z)\bigl(1 + z(1 - \sigma(z))\bigr)\), for all \(z\)</td></tr>
+  </table>
+  <p class="f">For \(z > 0\) the first three have slope exactly 1: gradients pass through unchanged.</p>
+  <p class="notes-only">The <dfn>ReLU</dfn>, \(\max(0, z)\), is the default hidden activation of modern networks. It is as cheap as an activation can be, a comparison with zero, and its slope is exactly 1 for every positive input, so it does not shrink gradients the way a saturated sigmoid does. It also makes activations sparse: for a typical input, many units output exactly zero. Its range is \([0, \infty)\). At \(z = 0\) the slope is not defined; software simply uses 0 there, and it makes no practical difference.</p>
+  <p class="notes-only">The <dfn>Leaky ReLU</dfn> replaces the flat part with a gentle slope \(\alpha\), usually 0.01, so the gradient is never exactly zero. The <dfn>ELU</dfn> uses a smooth curve that levels off at \(-\alpha\) for very negative inputs (usually \(\alpha = 1\)). Its negative outputs pull the average activation toward zero, at the cost of computing an exponential.</p>
+  <p class="notes-only"><dfn>GELU</dfn> and <dfn>Swish</dfn> are smooth curves that look like a ReLU with a rounded corner. GELU multiplies the input by \(\Phi(z)\), the probability that a standard normal variable is below \(z\); \(\phi\) in its slope is the standard normal density. Swish multiplies by the sigmoid instead. Both dip slightly below zero for negative inputs (GELU to about −0.17, Swish to about −0.28) before returning to zero, and both have a slope defined everywhere. GELU is the standard choice in transformer models (Chapters 11 and 12).</p>
+  <aside class="aside"><b>Softplus.</b> \(\ln(1 + e^{z})\) is another smooth version of ReLU. Its slope is exactly the sigmoid.</aside>
+  <div class="speaker">The one fact to keep: slope 1 on the positive side. That is why ReLU networks can be much deeper than sigmoid networks before gradients fade.</div>
+</section>
+<section class="unit" data-id="c06-s03-saturation" data-title="Saturation and dead units">
+  <h3 class="sub">Saturation and dead units</h3>
+  <p class="f"><dfn>Saturation</dfn>: the input sits where the activation is flat. At \(z = 5\) the sigmoid's slope is \(0.0066\).</p>
+  <p class="f">Even at its best a sigmoid passes on a quarter of the gradient. Five sigmoid layers in a row: at most \(0.25^5 \approx 0.001\).</p>
+  <p class="f"><dfn>Dying ReLU</dfn>: a unit whose input is negative for every example outputs 0 and has slope 0. It never recovers.</p>
+  <p class="notes-only">A saturated neuron still produces an output, but it has stopped listening. Its slope is nearly zero, so a change in its weights changes almost nothing downstream, and gradient descent leaves those weights alone. Sigmoid and tanh saturate on both sides. In the explorer the shaded region starts near \(|z| = 2.9\) for the sigmoid and \(|z| = 2.2\) for tanh. Large weights or badly scaled inputs push units into these regions.</p>
+  <p class="notes-only">In a deep network the effect compounds. The gradient reaching an early layer contains one slope factor per layer on the way. With sigmoids each factor is at most 0.25, so after five layers at most about a thousandth of the signal is left, and after ten layers about a millionth. This is the vanishing gradient problem. Section 8.1 analyses it properly, including the role of the weights, and section 8.2 shows how careful initialization keeps units out of the flat regions.</p>
+  <p class="notes-only">ReLU removes the problem on the positive side and creates a sharper one on the negative side. A ReLU unit whose pre-activation is negative for every training example outputs zero for all of them. Its slope is zero for all of them too, so no gradient reaches its weights and it stays that way: the unit is dead. This can happen after one overly large update, for example with a learning rate that is too high. A few dead units are harmless. If many die, try a smaller learning rate, or switch to Leaky ReLU or ELU, whose slope for negative inputs is not zero.</p>
+  <div class="box pit notes-only"><b>Common pitfall</b><p>Feeding unscaled inputs (pixel values 0 to 255, or prices in dollars) into sigmoid or tanh units saturates them from the first step. Standardize the inputs first.</p></div>
+  <div class="speaker">Numbers to say out loud: 0.0066, then 0.25 to the fifth power is about a thousandth. Promise the full story in 8.1 and move on.</div>
+</section>
+<section class="unit" data-id="c06-s03-softmax" data-title="Softmax: an output activation">
+  <h3 class="sub">Softmax: an output activation</h3>
+  <p class="f">For \(\class{sym-K}{K}\) classes the output layer produces \(K\) scores, the <dfn>logits</dfn> \(z_1, \dots, z_K\). <dfn>Softmax</dfn> turns them into probabilities:</p>
+  <div class="eq f">$$ \class{sym-p}{p_k} = \frac{e^{z_k}}{\sum_{j=1}^{K} e^{z_j}}, \qquad p_k > 0, \qquad \sum_{k=1}^{K} p_k = 1 . $$</div>
+  <p class="f">Example: logits \((2,\ 1,\ 0.1)\) give probabilities \((0.659,\ 0.242,\ 0.099)\).</p>
+  <p class="notes-only">Softmax was introduced with multi-class logistic regression in 4.3. It differs from every other activation in this section in one way: it is not applied to each entry separately. Every output depends on all \(K\) inputs, because they share the denominator. The exponential makes all outputs positive, and dividing by the sum makes them add to 1. The largest logit always gets the largest probability, so softmax never changes which class wins.</p>
+  <p class="notes-only">Adding the same constant to every logit changes nothing, because the factor \(e^{c}\) cancels: the logits \((12, 11, 10.1)\) give the same three probabilities as the example above. Only differences between logits matter. With two classes, softmax reduces to the sigmoid of the difference: \(p_1 = \sigma(z_1 - z_2)\). Its derivative, needed in 7.1, is \(\partial p_k / \partial z_j = p_k(\delta_{kj} - p_j)\), where \(\delta_{kj}\) is 1 if \(k = j\) and 0 otherwise.</p>
+  <p class="notes-only">The shift property also gives the standard way to compute softmax safely. Subtract the largest logit before exponentiating, and no exponential can overflow:</p>
+  <div class="speaker">Compute the example on the board: e², e¹ and e^0.1 are about 7.39, 2.72 and 1.11; their sum is 11.21. Then add 10 to each logit and ask what changes.</div>
+</section>
+<section class="unit" data-id="c06-s03-choose" data-title="Which one should I use?">
+  <h3 class="sub">Which one should I use?</h3>
+  <table class="c6-tbl f">
+    <tr><th>Where</th><th>Start with</th><th>Because</th></tr>
+    <tr><td>Hidden layers</td><td>ReLU</td><td>Cheap; slope 1 for positive inputs</td></tr>
+    <tr><td>Hidden layers with many dead units</td><td>Leaky ReLU or ELU</td><td>Slope is not zero for negative inputs</td></tr>
+    <tr><td>Transformers</td><td>GELU</td><td>Smooth; the standard choice there</td></tr>
+    <tr><td>Output: a real number</td><td>none (linear)</td><td>The output must be unbounded</td></tr>
+    <tr><td>Output: two classes</td><td>sigmoid</td><td>One probability</td></tr>
+    <tr><td>Output: \(K\) classes</td><td>softmax</td><td>\(K\) probabilities that sum to 1</td></tr>
+  </table>
+  <p class="notes-only">The two halves of the table follow different logic. The hidden activation is an engineering choice: you want gradients to flow and computation to be cheap, and several functions do this about equally well. Start with ReLU and change it only if you have evidence of a problem. The output activation is not a matter of taste. It is fixed by what the output means: any real number, one probability, or a set of probabilities. Each output activation also has a loss function that belongs with it, which is the subject of the next section.</p>
+  <div class="box pit notes-only"><b>Common pitfall</b><p>Putting a ReLU or a sigmoid on the output of a regression network. A ReLU output can never predict a negative value, and a sigmoid output can never leave the interval from 0 to 1.</p></div>
+  <div class="speaker">Hidden: a default plus two fallbacks. Output: decided by the task, no choice involved. Next section pairs each output row with a loss.</div>
+</section>
+<section class="unit" data-id="c06-s03-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c06-s03-q1" data-answer="0">
+    <p class="pq">A network for two inputs has three hidden layers of 50 units, all with the identity activation \(f(z) = z\), and a sigmoid output. What can its decision boundary look like?</p>
+    <ul><li>Only a straight line</li><li>A polygon with up to 50 sides</li><li>Any smooth closed curve</li><li>It depends on the training data</li></ul>
+  </div>
+  <div class="speaker">A. With identity activations the three hidden layers collapse into one linear map, so the output is the sigmoid of a linear function of the inputs: logistic regression. Its boundary is a line, however many units there are.</div>
+</section>
+<section class="unit" data-id="c06-s03-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Without a nonlinear activation, any number of layers equals one linear layer.</li>
+    <li class="f">Training multiplies gradients by \(f'(z)\). Flat regions (saturation) stall learning.</li>
+    <li class="f">Sigmoid: slope at most 0.25. Tanh: at most 1, zero-centered. ReLU: exactly 1 for \(z > 0\), 0 for \(z < 0\).</li>
+    <li class="f">Hidden layers: start with ReLU. Output: linear, sigmoid or softmax, decided by the task.</li>
+    <li class="f"><b>Next section:</b> the loss function that belongs with each output activation.</li>
+  </ul>
+  <div class="speaker">Bridge: we can now build a network whose output is a number or a probability. Next we need a way to score that output against the truth.</div>
+</section>
+
+<section class="unit" data-id="c06-s03-morepy" data-title="More Python for this section">
+  <h3 class="sub">More Python for this section</h3>
+  <p>The notes hold more code for these parts of the section:</p>
+  <ul><li>Why a nonlinearity?</li><li>Softmax: an output activation</li></ul>
+  <p class="notes-only"><b>Why a nonlinearity?.</b></p>
+    <p class="notes-only">A product of matrices is a matrix, so a network with no activations computes \(W\mathbf{x} + \mathbf{b}\) for some \(W\) and \(\mathbf{b}\), whatever its depth. As a classifier it draws one straight boundary, exactly like the single neuron of 6.1, and it cannot solve XOR. The extra layers add parameters but no new functions. The cell below checks the algebra with random numbers, then inserts a ReLU and shows that the collapse no longer works.</p>
   <div class="cell notes-only" data-cell="c06-s03-collapse"><script type="text/x-python">
 import numpy as np
 
@@ -76,89 +193,8 @@ relu = lambda z: np.maximum(0, z)
 with_relu = W2 @ relu(W1 @ x + b1) + b2                 # now with a nonlinearity
 print("with ReLU between: ", np.round(with_relu, 4), " <- no single (W, b) gives this for every x")
 </script></div>
-  <aside class="aside"><b>In 6.2</b> the XOR network worked because of the step between its layers. Remove the step and it becomes a single linear neuron again.</aside>
-  <div class="speaker">Do the algebra on the board: it takes one line. Then ask what a 50-layer network with no activations can represent. Answer: exactly what one layer can.</div>
-</section>
-
-<section class="unit" data-id="c06-s03-want" data-title="What makes a good activation">
-  <h3 class="sub">What makes a good activation</h3>
-  <ul>
-    <li class="f"><b>Nonlinear</b>, or the layers collapse.</li>
-    <li class="f"><b>A usable slope.</b> Training follows gradients (4.2), and every gradient is multiplied by \(\class{sym-fp}{f'(z)}\), the slope at the neuron's pre-activation \(\class{sym-z}{z}\).</li>
-    <li class="f"><b>Slope not near zero</b> over most of the inputs the unit will see.</li>
-    <li class="f"><b>Cheap</b> to compute: it runs once per neuron, per example, per step.</li>
-  </ul>
-  <p class="notes-only">The step function of the perceptron fails the second test completely. Its slope is zero everywhere except at the jump, where it is undefined. A small change in a weight almost never changes the output, so the loss gives no hint about which way to move. This is the reason multi-layer networks could not be trained with the perceptron's activation, and the reason the smooth and piecewise-linear functions below replaced it.</p>
-  <p class="notes-only">How the slope enters training is the subject of backpropagation (7.1). For now it is enough to know the rule of thumb: the gradient that reaches a weight is a product that contains one factor \(f'(z)\) for every layer between that weight and the output. Factors close to zero make the product vanish. Chapter 8 returns to this in detail.</p>
-  <div class="speaker">The key sentence: training multiplies by the slope of the activation. Everything else in this section is a consequence.</div>
-</section>
-
-<section class="unit" data-id="c06-s03-smooth" data-title="Step, sigmoid and tanh">
-  <h3 class="sub">Step, sigmoid and tanh</h3>
-  <table class="c6-tbl f">
-    <tr><th>Name</th><th>\(f(z)\)</th><th>Slope \(f'(z)\)</th><th>Range</th></tr>
-    <tr><td>Step</td><td>1 if \(z \ge 0\), else 0</td><td>0 for \(z \ne 0\)</td><td>\(\{0, 1\}\)</td></tr>
-    <tr><td>Sigmoid</td><td>\(\class{sym-sigma}{\sigma}(z) = \dfrac{1}{1 + e^{-z}}\)</td><td>\(\sigma(z)\bigl(1 - \sigma(z)\bigr) \le \tfrac14\)</td><td>\((0, 1)\)</td></tr>
-    <tr><td>Tanh</td><td>\(\tanh z = \dfrac{e^{z} - e^{-z}}{e^{z} + e^{-z}}\)</td><td>\(1 - \tanh^2 z \le 1\)</td><td>\((-1, 1)\)</td></tr>
-  </table>
-  <p class="f">Sigmoid and tanh are smooth versions of the step. Both flatten out for large \(|z|\).</p>
-  <p class="notes-only">The <dfn>sigmoid</dfn> is the function behind logistic regression (4.3). It squashes any real number into the interval from 0 to 1, so its output can be read as a probability. Its slope has a neat form, \(\sigma(1 - \sigma)\), which is largest at \(z = 0\), where it equals \(0.25\).</p>
-  <p class="notes-only"><dfn>Tanh</dfn> is a stretched and shifted sigmoid: \(\tanh z = 2\sigma(2z) - 1\). Its outputs are centered on zero and its slope at the origin is 1, four times that of the sigmoid. Both properties make it the better of the two for hidden layers. A layer of sigmoid units sends only positive numbers to the next layer, so in any one update the weights of a neuron in that next layer are all pushed up together or all pushed down together. Zero-centered outputs avoid this restriction.</p>
-  <p class="notes-only"><b>When to use them.</b> Sigmoid: at the output of a two-class classifier, and wherever a value must lie between 0 and 1, such as the gates of an LSTM (10.2). Tanh: in the hidden layers of small networks and in recurrent networks. For the hidden layers of deep feedforward networks, both have been replaced by the ReLU family.</p>
-  <div class="speaker">Point out the two bounds in the slope column: at most 1/4 for the sigmoid, at most 1 for tanh. They come back on the saturation slide.</div>
-</section>
-
-<section class="unit" data-id="c06-s03-sim" data-title="Simulation: activation explorer">
-  <h3 class="sub">Function and slope, side by side</h3>
-  <p class="slides-only">Predict first: what is the steepest slope the sigmoid ever has? Read it off the dashed curve.</p>
-  <div class="notes-only" data-widget="predict" data-answer="0" data-why="The slope is σ(z)(1 − σ(z)). At z = 0 that is 0.5 × 0.5 = 0.25, and it is smaller everywhere else.">
-    <p class="pq">What is the steepest slope the sigmoid ever has?</p>
-    <ul><li>0.25</li><li>0.5</li><li>1</li></ul>
-  </div>
-  <div class="bench" data-widget="c6act" data-act="sigmoid" data-title="Simulation · Activation explorer"></div>
-  <p class="notes-only">The solid curve is \(f(z)\) and the dashed curve is its slope \(f'(z)\), on the same axes. Shaded regions are where the slope is below 0.05. Drag the marker or use the slider to read both values at any \(z\). Compare the sigmoid with tanh, then switch to ReLU and its relatives and look at what happens to the shaded region.</p>
-  <div class="speaker">Sigmoid first: read the slope at 0, at 2, at 5. Then tanh: same shape, taller slope. Then ReLU: the right half never shades. Then Leaky ReLU: no shading at all.</div>
-</section>
-
-<section class="unit" data-id="c06-s03-relu" data-title="ReLU and its relatives">
-  <h3 class="sub">ReLU and its relatives</h3>
-  <table class="c6-tbl f">
-    <tr><th>Name</th><th>\(f(z)\) for \(z > 0\)</th><th>\(f(z)\) for \(z \le 0\)</th><th>Slope for \(z < 0\)</th></tr>
-    <tr><td>ReLU</td><td>\(z\)</td><td>\(0\)</td><td>\(0\)</td></tr>
-    <tr><td>Leaky ReLU</td><td>\(z\)</td><td>\(\class{sym-alpha}{\alpha} z\), with \(\alpha \approx 0.01\)</td><td>\(\alpha\)</td></tr>
-    <tr><td>ELU</td><td>\(z\)</td><td>\(\alpha\,(e^{z} - 1)\)</td><td>\(\alpha\,e^{z}\)</td></tr>
-    <tr><td>GELU</td><td colspan="2">\(z\,\class{sym-Phi}{\Phi}(z)\)</td><td>\(\Phi(z) + z\,\phi(z)\), for all \(z\)</td></tr>
-    <tr><td>Swish</td><td colspan="2">\(z\,\sigma(z)\)</td><td>\(\sigma(z)\bigl(1 + z(1 - \sigma(z))\bigr)\), for all \(z\)</td></tr>
-  </table>
-  <p class="f">For \(z > 0\) the first three have slope exactly 1: gradients pass through unchanged.</p>
-  <p class="notes-only">The <dfn>ReLU</dfn>, \(\max(0, z)\), is the default hidden activation of modern networks. It is as cheap as an activation can be, a comparison with zero, and its slope is exactly 1 for every positive input, so it does not shrink gradients the way a saturated sigmoid does. It also makes activations sparse: for a typical input, many units output exactly zero. Its range is \([0, \infty)\). At \(z = 0\) the slope is not defined; software simply uses 0 there, and it makes no practical difference.</p>
-  <p class="notes-only">The <dfn>Leaky ReLU</dfn> replaces the flat part with a gentle slope \(\alpha\), usually 0.01, so the gradient is never exactly zero. The <dfn>ELU</dfn> uses a smooth curve that levels off at \(-\alpha\) for very negative inputs (usually \(\alpha = 1\)). Its negative outputs pull the average activation toward zero, at the cost of computing an exponential.</p>
-  <p class="notes-only"><dfn>GELU</dfn> and <dfn>Swish</dfn> are smooth curves that look like a ReLU with a rounded corner. GELU multiplies the input by \(\Phi(z)\), the probability that a standard normal variable is below \(z\); \(\phi\) in its slope is the standard normal density. Swish multiplies by the sigmoid instead. Both dip slightly below zero for negative inputs (GELU to about −0.17, Swish to about −0.28) before returning to zero, and both have a slope defined everywhere. GELU is the standard choice in transformer models (Chapters 11 and 12).</p>
-  <aside class="aside"><b>Softplus.</b> \(\ln(1 + e^{z})\) is another smooth version of ReLU. Its slope is exactly the sigmoid.</aside>
-  <div class="speaker">The one fact to keep: slope 1 on the positive side. That is why ReLU networks can be much deeper than sigmoid networks before gradients fade.</div>
-</section>
-
-<section class="unit" data-id="c06-s03-saturation" data-title="Saturation and dead units">
-  <h3 class="sub">Saturation and dead units</h3>
-  <p class="f"><dfn>Saturation</dfn>: the input sits where the activation is flat. At \(z = 5\) the sigmoid's slope is \(0.0066\).</p>
-  <p class="f">Even at its best a sigmoid passes on a quarter of the gradient. Five sigmoid layers in a row: at most \(0.25^5 \approx 0.001\).</p>
-  <p class="f"><dfn>Dying ReLU</dfn>: a unit whose input is negative for every example outputs 0 and has slope 0. It never recovers.</p>
-  <p class="notes-only">A saturated neuron still produces an output, but it has stopped listening. Its slope is nearly zero, so a change in its weights changes almost nothing downstream, and gradient descent leaves those weights alone. Sigmoid and tanh saturate on both sides. In the explorer the shaded region starts near \(|z| = 2.9\) for the sigmoid and \(|z| = 2.2\) for tanh. Large weights or badly scaled inputs push units into these regions.</p>
-  <p class="notes-only">In a deep network the effect compounds. The gradient reaching an early layer contains one slope factor per layer on the way. With sigmoids each factor is at most 0.25, so after five layers at most about a thousandth of the signal is left, and after ten layers about a millionth. This is the vanishing gradient problem. Section 8.1 analyses it properly, including the role of the weights, and section 8.2 shows how careful initialization keeps units out of the flat regions.</p>
-  <p class="notes-only">ReLU removes the problem on the positive side and creates a sharper one on the negative side. A ReLU unit whose pre-activation is negative for every training example outputs zero for all of them. Its slope is zero for all of them too, so no gradient reaches its weights and it stays that way: the unit is dead. This can happen after one overly large update, for example with a learning rate that is too high. A few dead units are harmless. If many die, try a smaller learning rate, or switch to Leaky ReLU or ELU, whose slope for negative inputs is not zero.</p>
-  <div class="box pit notes-only"><b>Common pitfall</b><p>Feeding unscaled inputs (pixel values 0 to 255, or prices in dollars) into sigmoid or tanh units saturates them from the first step. Standardize the inputs first.</p></div>
-  <div class="speaker">Numbers to say out loud: 0.0066, then 0.25 to the fifth power is about a thousandth. Promise the full story in 8.1 and move on.</div>
-</section>
-
-<section class="unit" data-id="c06-s03-softmax" data-title="Softmax: an output activation">
-  <h3 class="sub">Softmax: an output activation</h3>
-  <p class="f">For \(\class{sym-K}{K}\) classes the output layer produces \(K\) scores, the <dfn>logits</dfn> \(z_1, \dots, z_K\). <dfn>Softmax</dfn> turns them into probabilities:</p>
-  <div class="eq f">$$ \class{sym-p}{p_k} = \frac{e^{z_k}}{\sum_{j=1}^{K} e^{z_j}}, \qquad p_k > 0, \qquad \sum_{k=1}^{K} p_k = 1 . $$</div>
-  <p class="f">Example: logits \((2,\ 1,\ 0.1)\) give probabilities \((0.659,\ 0.242,\ 0.099)\).</p>
-  <p class="notes-only">Softmax was introduced with multi-class logistic regression in 4.3. It differs from every other activation in this section in one way: it is not applied to each entry separately. Every output depends on all \(K\) inputs, because they share the denominator. The exponential makes all outputs positive, and dividing by the sum makes them add to 1. The largest logit always gets the largest probability, so softmax never changes which class wins.</p>
-  <p class="notes-only">Adding the same constant to every logit changes nothing, because the factor \(e^{c}\) cancels: the logits \((12, 11, 10.1)\) give the same three probabilities as the example above. Only differences between logits matter. With two classes, softmax reduces to the sigmoid of the difference: \(p_1 = \sigma(z_1 - z_2)\). Its derivative, needed in 7.1, is \(\partial p_k / \partial z_j = p_k(\delta_{kj} - p_j)\), where \(\delta_{kj}\) is 1 if \(k = j\) and 0 otherwise.</p>
-  <p class="notes-only">The shift property also gives the standard way to compute softmax safely. Subtract the largest logit before exponentiating, and no exponential can overflow:</p>
-  <div class="cell notes-only" data-cell="c06-s03-stable"><script type="text/x-python">
+  <p class="notes-only"><b>Softmax: an output activation.</b></p>
+    <div class="cell notes-only" data-cell="c06-s03-stable"><script type="text/x-python">
 import numpy as np
 
 def softmax_naive(z):
@@ -177,23 +213,7 @@ with np.errstate(over="ignore", invalid="ignore"):
     print("naive: ", softmax_naive(big))
 print("stable:", np.round(softmax(big), 3))
 </script></div>
-  <div class="speaker">Compute the example on the board: e², e¹ and e^0.1 are about 7.39, 2.72 and 1.11; their sum is 11.21. Then add 10 to each logit and ask what changes.</div>
-</section>
-
-<section class="unit" data-id="c06-s03-choose" data-title="Which one should I use?">
-  <h3 class="sub">Which one should I use?</h3>
-  <table class="c6-tbl f">
-    <tr><th>Where</th><th>Start with</th><th>Because</th></tr>
-    <tr><td>Hidden layers</td><td>ReLU</td><td>Cheap; slope 1 for positive inputs</td></tr>
-    <tr><td>Hidden layers with many dead units</td><td>Leaky ReLU or ELU</td><td>Slope is not zero for negative inputs</td></tr>
-    <tr><td>Transformers</td><td>GELU</td><td>Smooth; the standard choice there</td></tr>
-    <tr><td>Output: a real number</td><td>none (linear)</td><td>The output must be unbounded</td></tr>
-    <tr><td>Output: two classes</td><td>sigmoid</td><td>One probability</td></tr>
-    <tr><td>Output: \(K\) classes</td><td>softmax</td><td>\(K\) probabilities that sum to 1</td></tr>
-  </table>
-  <p class="notes-only">The two halves of the table follow different logic. The hidden activation is an engineering choice: you want gradients to flow and computation to be cheap, and several functions do this about equally well. Start with ReLU and change it only if you have evidence of a problem. The output activation is not a matter of taste. It is fixed by what the output means: any real number, one probability, or a set of probabilities. Each output activation also has a loss function that belongs with it, which is the subject of the next section.</p>
-  <div class="box pit notes-only"><b>Common pitfall</b><p>Putting a ReLU or a sigmoid on the output of a regression network. A ReLU output can never predict a negative value, and a sigmoid output can never leave the interval from 0 to 1.</p></div>
-  <div class="speaker">Hidden: a default plus two fallbacks. Output: decided by the task, no choice involved. Next section pairs each output row with a loss.</div>
+  <div class="speaker">These cells are in the notes only. Open the notes to run them.</div>
 </section>
 
 <section class="unit" data-id="c06-s03-code" data-title="Activations in NumPy">
@@ -293,25 +313,4 @@ def sigmoid_grad(z):
 </script>
   </div>
   <div class="speaker">Four one-liners. The usual mistake is returning z instead of 1 for the ReLU slope.</div>
-</section>
-
-<section class="unit" data-id="c06-s03-check" data-title="Check your understanding">
-  <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c06-s03-q1" data-answer="0">
-    <p class="pq">A network for two inputs has three hidden layers of 50 units, all with the identity activation \(f(z) = z\), and a sigmoid output. What can its decision boundary look like?</p>
-    <ul><li>Only a straight line</li><li>A polygon with up to 50 sides</li><li>Any smooth closed curve</li><li>It depends on the training data</li></ul>
-  </div>
-  <div class="speaker">A. With identity activations the three hidden layers collapse into one linear map, so the output is the sigmoid of a linear function of the inputs: logistic regression. Its boundary is a line, however many units there are.</div>
-</section>
-
-<section class="unit" data-id="c06-s03-sum" data-title="Take-aways">
-  <h3 class="sub">Take-aways</h3>
-  <ul>
-    <li class="f">Without a nonlinear activation, any number of layers equals one linear layer.</li>
-    <li class="f">Training multiplies gradients by \(f'(z)\). Flat regions (saturation) stall learning.</li>
-    <li class="f">Sigmoid: slope at most 0.25. Tanh: at most 1, zero-centered. ReLU: exactly 1 for \(z > 0\), 0 for \(z < 0\).</li>
-    <li class="f">Hidden layers: start with ReLU. Output: linear, sigmoid or softmax, decided by the task.</li>
-    <li class="f"><b>Next section:</b> the loss function that belongs with each output activation.</li>
-  </ul>
-  <div class="speaker">Bridge: we can now build a network whose output is a number or a probability. Next we need a way to score that output against the truth.</div>
 </section>

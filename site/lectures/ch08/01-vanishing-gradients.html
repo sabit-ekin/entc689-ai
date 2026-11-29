@@ -45,7 +45,6 @@
   </div>
   <div class="speaker">Section 6.3 promised this: a sigmoid passes on at most a quarter of the gradient. Today we follow that through a whole network. The message for the hour: depth turns small per-layer effects into exponential ones.</div>
 </section>
-
 <section class="unit" data-id="c08-s01-product" data-title="A product of many numbers">
   <h3 class="sub">A product of many numbers</h3>
   <p class="f">Multiply 50 numbers that are all a little below one, then 50 that are all a little above one:</p>
@@ -56,7 +55,6 @@
   <p class="notes-only">The two outcomes have names. When the gradient that reaches the early layers has shrunk to almost nothing, the network has a <dfn>vanishing gradient</dfn>. When it has grown beyond what one update can absorb, the network has an <dfn>exploding gradient</dfn>. Both come from the same mechanism, and the rest of the section is about that mechanism.</p>
   <div class="speaker">Ask for a guess before showing the numbers: what is 0.9 to the power 50? Most people say something like 0.3. It is 0.005.</div>
 </section>
-
 <section class="unit" data-id="c08-s01-chain" data-title="Where the product comes from">
   <h3 class="sub">Where the product comes from</h3>
   <p class="f">Backpropagation (7.1) moves the error signal \(\class{sym-delta}{\delta^{(\ell)}} = \partial \class{sym-J}{J} / \partial \mathbf{z}^{(\ell)}\) one layer back with</p>
@@ -90,7 +88,6 @@
   <p class="notes-only">The gradient that gradient descent uses for the first weight is \(\partial J/\partial w^{(1)} = \delta^{(1)}\, a^{(0)}\), so whatever happens to \(\delta^{(1)}\) happens to the update of \(w^{(1)}\). If the product is \(10^{-6}\), the first layer learns a million times more slowly than the last.</p>
   <div class="speaker">Write the recursion once, substitute it into itself twice on the board, and let the class see the product appear. The figure in the notes shows the same thing with bars.</div>
 </section>
-
 <section class="unit" data-id="c08-s01-numbers" data-title="0.25 per layer or 1.5 per layer">
   <h3 class="sub">Worked numbers: 0.25 per layer, or 1.5 per layer</h3>
   <p class="f">Sigmoid layers. The slope \(\sigma'(z) = \sigma(z)\bigl(1 - \sigma(z)\bigr)\) is at most \(0.25\), reached at \(z = 0\) (6.3).</p>
@@ -108,7 +105,6 @@
   <aside class="aside"><b>Tanh and ReLU.</b> The slope of tanh is at most 1, reached at \(z = 0\). The slope of ReLU is exactly 1 for \(z \gt 0\) and 0 for \(z \lt 0\).</aside>
   <div class="speaker">Have the class compute 0.25 to the tenth on a phone. Then ask what weight would cancel a slope of 0.25 exactly: four. Then ask whether anyone expects every weight to sit at exactly four.</div>
 </section>
-
 <section class="unit" data-id="c08-s01-matrix" data-title="With whole layers">
   <h3 class="sub">With whole layers: a product of matrices</h3>
   <p class="f">With many neurons per layer the factors are matrices. Unrolling the same rule:</p>
@@ -123,7 +119,6 @@
   <aside class="aside"><b>Recurrent networks</b> (10.2) apply the same weight matrix at every time step, so the product contains that one matrix again and again. That is why they suffer most from this problem.</aside>
   <div class="speaker">Do not dwell on the algebra. Two points: the scalar factor becomes a matrix whose stretch matters, and the weight gradient is delta times a, so the forward signal matters as much as the backward one.</div>
 </section>
-
 <section class="unit" data-id="c08-s01-sim" data-title="Simulation: depth and gradients">
   <h3 class="sub">See it in a real network</h3>
   <p class="slides-only">Ten tanh layers: the bars are level. Predict before switching to <b>Sigmoid</b>: how much smaller will the gradient at layer 1 be than at layer 10?</p>
@@ -136,7 +131,6 @@
   <p class="notes-only">Things to try. It opens with <b>tanh</b> at \(s = 1\): the bars are level. Switch to <b>sigmoid</b>: the gradient at layer 1 is about a million times smaller than at layer 10, and no weight scale on the slider rescues it. Raise the depth to 30 and it is \(10^{-19}\). Go back to tanh and raise \(s\) to 3 with 30 layers. The activations saturate near \(\pm 1\), and yet the gradient explodes toward the input, to about \(10^{5}\) at layer 1. Switch to <b>ReLU</b>: at \(s = 1\) every bar is small, because the activations themselves fade on the way forward. Near \(s = 1.4\) everything is level, and at \(s = 2\) with 30 layers the gradient norm passes \(10^{12}\). Section 8.2 explains why 1.4 is the right number for ReLU. Last, turn on <b>clipping</b>: every bar drops by the same factor, so the total comes down to the threshold but the ratio between layers stays as it was.</p>
   <div class="speaker">Vote first, then click Sigmoid: about a million. Then run through the three activations at depth 30. Finish on ReLU at s = 2 with clipping on, and ask what clipping did not fix: the activations in the top chart are still exploding.</div>
 </section>
-
 <section class="unit" data-id="c08-s01-symptoms" data-title="Symptoms in training">
   <h3 class="sub">What it looks like during training</h3>
   <table class="c8-tbl f">
@@ -151,7 +145,6 @@
   <div class="box pit notes-only"><b>Common pitfall</b><p>Lowering the learning rate hides an exploding gradient without removing it, and makes a vanishing gradient worse. Find out which of the two you have before turning that knob.</p></div>
   <div class="speaker">Ask who has seen a loss of NaN. Then walk the table. The diagnostic habit to instill: print per-layer gradient norms before changing any hyperparameter.</div>
 </section>
-
 <section class="unit" data-id="c08-s01-fixes" data-title="What helps, and why">
   <h3 class="sub">What helps, and why</h3>
   <table class="c8-tbl f">
@@ -166,7 +159,6 @@
   <p class="notes-only">Clipping is different in kind. It does nothing to the factors and treats the symptom, by limiting how far a single bad gradient can move the weights. It is still the standard guard against explosions, and it is cheap, so many training recipes include it. Deep networks train well today because several of these are used together, not because the instability has gone away.</p>
   <div class="speaker">Frame the table as cause versus symptom: the first four change the factors, the last one only limits the damage. The two middle rows are next section's topic.</div>
 </section>
-
 <section class="unit" data-id="c08-s01-residual" data-title="Residual connections">
   <h3 class="sub">Residual connections</h3>
   <p class="f">Let a block of layers compute a correction \(F\) and add it to its own input:</p>
@@ -192,7 +184,6 @@
   <p class="notes-only">There is also a forward-pass reading. A plain layer has to produce its whole output from scratch. A residual block only has to produce the change it wants to make to its input, and a block that has nothing useful to add can leave \(F\) near zero. This made networks with a hundred layers and more trainable, where plain networks of that depth were worse than shallower ones. Residual connections appear again in the convolutional networks of 10.1 and in every transformer block (Chapter 11). The one requirement is that \(F\) keeps the shape of its input, so that the two can be added.</p>
   <div class="speaker">One idea to land: the plus sign gives the gradient a highway. Differentiate x + F(x) on the board: one plus F prime. The one never goes away.</div>
 </section>
-
 <section class="unit" data-id="c08-s01-clip" data-title="Gradient clipping">
   <h3 class="sub">Gradient clipping by norm</h3>
   <div class="box def f"><b>Definition · Clipping by norm</b>
@@ -206,14 +197,41 @@
   </ul>
   <p class="notes-only"><dfn>Gradient clipping</dfn> limits the length of the step without changing where it points. The norm \(\lVert \mathbf{g}\rVert\) is taken over every parameter of the network together, so all layers are scaled by the same factor and their relative sizes are preserved. The picture to have in mind is a loss surface with a cliff: the gradient on the cliff face is enormous, and an unclipped step launches the weights far away from the region where the model was doing well. With clipping, the step on the cliff has the same modest length as any other.</p>
   <p class="notes-only">Typical thresholds are between 0.5 and 5, and a good way to choose one is to log the gradient norm during a healthy stretch of training and set \(c\) somewhat above its usual value. Clipping then stays out of the way most of the time and acts only on the rare spike. Remember what it cannot do. It never makes a gradient larger, so it is no help against vanishing gradients, and because it scales every layer equally it does not fix a network whose layers receive wildly different amounts of signal. A variant clips each entry of the gradient to the interval \([-c, c]\) separately. That is simpler but changes the direction of the step, and clipping by norm is the usual choice.</p>
-  <div class="cell notes-only" data-cell="c08-s01-torch" data-static data-note="PyTorch does not run in the browser. Clipping is one line between backward() and step()."><script type="text/x-python">
+  <div class="speaker">Do the 30, minus 40 example aloud: norm 50, threshold 5, scale by one tenth. Stress the two limits: it never enlarges a gradient and it does not rebalance layers.</div>
+</section>
+<section class="unit" data-id="c08-s01-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c08-s01-q1" data-answer="2">
+    <p class="pq">A 30-layer network trains without errors, but its loss barely moves. The gradient norm is about 1 at the last layer and about \(10^{-9}\) at the first. Which change addresses the cause?</p>
+    <ul><li>Clip the gradient norm at 1</li><li>Lower the learning rate</li><li>Replace the sigmoid activations with ReLU and add residual connections</li><li>Train for more epochs</li></ul>
+  </div>
+  <div class="speaker">C. Clipping never enlarges a gradient, a lower learning rate slows everything further, and more epochs at a rate a billion times too slow will not help. The cause is the per-layer factor, and C changes it.</div>
+</section>
+<section class="unit" data-id="c08-s01-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">The gradient at an early layer contains one factor per layer: a weight matrix times a slope. Depth makes the product exponential.</li>
+    <li class="f">Factors below one: the gradient vanishes and early layers stop learning. Above one: it explodes and the loss becomes <code>NaN</code>.</li>
+    <li class="f">The sigmoid's slope is at most 0.25. ReLU's is 1 for active units.</li>
+    <li class="f">Good initialization, normalization and residual connections keep the factors near one. Clipping, \(\mathbf{g} \leftarrow \mathbf{g}\,\min(1, c/\lVert\mathbf{g}\rVert)\), limits the damage of an explosion.</li>
+    <li class="f"><b>Next:</b> how to choose the initial weights, and what batch normalization does.</li>
+  </ul>
+  <div class="speaker">Close by repeating the diagnostic habit: when a deep network will not train, print the gradient norm of every layer first.</div>
+</section>
+
+<section class="unit" data-id="c08-s01-morepy" data-title="More Python for this section">
+  <h3 class="sub">More Python for this section</h3>
+  <p>The notes hold more code for these parts of the section:</p>
+  <ul><li>Gradient clipping by norm</li></ul>
+  <p class="notes-only"><b>Gradient clipping by norm.</b></p>
+    <div class="cell notes-only" data-cell="c08-s01-torch" data-static data-note="PyTorch does not run in the browser. Clipping is one line between backward() and step()."><script type="text/x-python">
 import torch
 
 loss.backward()                                                    # compute all gradients
 torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)   # rescale them in place
 optimizer.step()                                                   # then update the weights
 </script></div>
-  <div class="speaker">Do the 30, minus 40 example aloud: norm 50, threshold 5, scale by one tenth. Stress the two limits: it never enlarges a gradient and it does not rebalance layers.</div>
+  <div class="speaker">These cells are in the notes only. Open the notes to run them.</div>
 </section>
 
 <section class="unit" data-id="c08-s01-code" data-title="Measure it in NumPy">
@@ -298,25 +316,4 @@ def clip_by_norm(g, max_norm):
 </script>
   </div>
   <div class="speaker">Three minutes. The common mistake is clipping each entry with np.clip, which fails the direction test.</div>
-</section>
-
-<section class="unit" data-id="c08-s01-check" data-title="Check your understanding">
-  <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c08-s01-q1" data-answer="2">
-    <p class="pq">A 30-layer network trains without errors, but its loss barely moves. The gradient norm is about 1 at the last layer and about \(10^{-9}\) at the first. Which change addresses the cause?</p>
-    <ul><li>Clip the gradient norm at 1</li><li>Lower the learning rate</li><li>Replace the sigmoid activations with ReLU and add residual connections</li><li>Train for more epochs</li></ul>
-  </div>
-  <div class="speaker">C. Clipping never enlarges a gradient, a lower learning rate slows everything further, and more epochs at a rate a billion times too slow will not help. The cause is the per-layer factor, and C changes it.</div>
-</section>
-
-<section class="unit" data-id="c08-s01-sum" data-title="Take-aways">
-  <h3 class="sub">Take-aways</h3>
-  <ul>
-    <li class="f">The gradient at an early layer contains one factor per layer: a weight matrix times a slope. Depth makes the product exponential.</li>
-    <li class="f">Factors below one: the gradient vanishes and early layers stop learning. Above one: it explodes and the loss becomes <code>NaN</code>.</li>
-    <li class="f">The sigmoid's slope is at most 0.25. ReLU's is 1 for active units.</li>
-    <li class="f">Good initialization, normalization and residual connections keep the factors near one. Clipping, \(\mathbf{g} \leftarrow \mathbf{g}\,\min(1, c/\lVert\mathbf{g}\rVert)\), limits the damage of an explosion.</li>
-    <li class="f"><b>Next:</b> how to choose the initial weights, and what batch normalization does.</li>
-  </ul>
-  <div class="speaker">Close by repeating the diagnostic habit: when a deep network will not train, print the gradient norm of every layer first.</div>
 </section>

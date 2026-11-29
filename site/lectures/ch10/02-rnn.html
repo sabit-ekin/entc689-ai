@@ -58,7 +58,6 @@
   </div>
   <div class="speaker">One sentence to set up: last section the structure was a grid, now it is an order. The recurring move of this chapter is the same, share weights along the structure.</div>
 </section>
-
 <section class="unit" data-id="c10-s02-seq" data-title="Sequences: order matters">
   <h3 class="sub">Sequence data: order matters</h3>
   <ul>
@@ -71,7 +70,6 @@
   <p class="notes-only">You could cut a fixed window of, say, 100 steps, flatten it and feed it to a dense network (Chapter 6). That has the same three problems a dense layer had with images. The input size is fixed, so longer sequences must be cut and shorter ones padded. The number of weights grows with the window length. And nothing is shared across positions: a spike at step 3 and the same spike at step 70 are handled by different weights, so each must be learned separately. A one-dimensional convolution (10.1) fixes the sharing but still sees only a fixed window. A recurrent network takes a different route: it processes one item at a time with the same weights, and keeps a running summary.</p>
   <div class="speaker">Ask for sequence data from the students' own fields. Then ask what breaks if you just flatten a window into a dense network: fixed length, too many weights, no sharing across time.</div>
 </section>
-
 <section class="unit" data-id="c10-s02-rec" data-title="The recurrence">
   <h3 class="sub">The recurrence</h3>
   <div class="box def f"><b>Definition · Recurrent layer</b>
@@ -92,7 +90,6 @@
   <p class="notes-only">To produce an output at step \(t\), add an ordinary output layer on top of the hidden state, \(\hat{\mathbf{y}}_t = g(W_y \mathbf{h}_t + \mathbf{b}_y)\), with \(g\) chosen for the task as in 6.3: nothing for regression, a sigmoid or softmax for classification.</p>
   <div class="speaker">Stress that this is 6.5 with one extra term. Do the three-step hand example on the board; the key observation is h2 being nonzero with a zero input.</div>
 </section>
-
 <section class="unit" data-id="c10-s02-unroll" data-title="Unrolling through time">
   <h3 class="sub">Unrolling through time</h3>
   <p class="slides-only">The same two units, with the same weights, at every step. They keep the parity of the bits so far. Predict \(y\) after each bit, then step.</p>
@@ -108,7 +105,6 @@
   <p class="notes-only">Press <b>Step</b> and read the line under the buttons: it shows the arithmetic of the current step. Click any input bit to flip it and watch every later hidden state change. Parity is a useful test case because the answer after 8 bits depends on all 8: a network that forgets the first bit gets it wrong. Two units are enough here because the task needs one bit of memory. Real tasks need more, and their weights are learned.</p>
   <div class="speaker">Have the class call out the parity before each Step. Then flip the first bit and ask which outputs change: all of them. That is what it means for the hidden state to carry information forward.</div>
 </section>
-
 <section class="unit" data-id="c10-s02-tasks" data-title="Kinds of sequence tasks">
   <h3 class="sub">Kinds of sequence tasks</h3>
   <figure class="f">
@@ -128,6 +124,113 @@
   <p class="notes-only">The recurrence is the same in all four diagrams. What differs is where inputs enter and where outputs are read. In a many-to-one task only the last hidden state \(\mathbf{h}_T\) feeds the output layer, so \(\mathbf{h}_T\) must summarize the whole sequence. In an aligned many-to-many task there is an output at every step, for example the operating state of a machine at each sample of a sensor signal. The loss is then the sum or mean of the per-step losses.</p>
   <p class="notes-only">When input and output have different lengths, two networks are used. An <b>encoder</b> reads the input and ends with a final hidden state. A <b>decoder</b> starts from that state and generates the output one item at a time, feeding each generated item back in as the next input. Everything the decoder knows about the input has to pass through that single vector, a bottleneck that the last subsection returns to. One-to-many is the decoder half alone.</p>
   <div class="speaker">For each diagram ask for one example from the room. Point out the encoder-decoder bottleneck now; it pays off when we motivate attention at the end.</div>
+</section>
+<section class="unit" data-id="c10-s02-bptt" data-title="Backpropagation through time">
+  <h3 class="sub">Backpropagation through time</h3>
+  <ul>
+    <li class="f">Unroll the network, then run ordinary backpropagation (7.1) from the last step to the first: <dfn>backpropagation through time</dfn>.</li>
+    <li class="f">The same \(W_h\) is used at every step, so its gradient <b>sums one contribution per step</b>.</li>
+    <li class="f">A contribution from \(k\) steps back has been multiplied by \(k\) factors:</li>
+  </ul>
+  <div class="eq f">$$ \frac{\partial \mathbf{h}_T}{\partial \mathbf{h}_{T-k}} \;=\; \prod_{t=T-k+1}^{T} \operatorname{diag}\!\bigl(f'(\mathbf{z}_t)\bigr)\, W_h \qquad\text{for one unit:}\quad \prod_t \bigl(w_h\, f'(z_t)\bigr) $$</div>
+  <p class="f">Factor 0.5 for 20 steps: \(0.5^{20} \approx 10^{-6}\). Factor 1.5 for 20 steps: \(1.5^{20} \approx 3{,}300\). <b>Vanishing or exploding</b>, as in 8.1.</p>
+  <p class="notes-only">Training an RNN needs no new algorithm. The unrolled network is a feedforward network, so the chain rule applies. The loss is computed from the outputs, and the gradient flows backward through the output layer and then leftward along the chain of hidden states. Two things are specific to recurrent networks. Because the weights are shared, the gradient for \(W_h\) is the sum of the gradients it would get in each of its \(T\) copies. And the depth of the unrolled network is the length of the sequence, which can be hundreds or thousands of steps.</p>
+  <p class="notes-only">That depth brings back the problem of 8.1 in a sharper form. To learn that the output at step \(T\) should depend on the input at step \(T - k\), the gradient has to travel back \(k\) steps, and each step multiplies it by the same matrix \(W_h\) and by the slopes \(f'(\mathbf{z}_t)\). In a deep feedforward network each layer has its own weights, so the factors differ and can partly balance. In an RNN the same factor is applied again and again, so the product behaves like a power: it shrinks geometrically if the factor is below 1 and grows geometrically if it is above. With tanh the slope is at most 1 and much smaller when the unit saturates, which pushes toward vanishing.</p>
+  <p class="notes-only">The two failures have different consequences. An <b>exploding</b> gradient is loud: the loss jumps or becomes NaN. Gradient clipping (8.1) keeps it under control and is standard practice for recurrent networks. A <b>vanishing</b> gradient is silent: training proceeds, but the network only learns short-range relations, because the signal that would teach it a long-range one arrives too weak to matter. Clipping cannot help with that. The cure has to come from the architecture, which is where the LSTM comes in.</p>
+  <aside class="aside"><b>Truncated backpropagation through time.</b> For very long sequences, the backward pass is cut after a fixed number of steps, for example 100. This limits memory and computation, and also limits the range of what can be learned.</aside>
+  <div class="speaker">Link explicitly to 8.1: same product, but here the factors are literally the same matrix, so there is no averaging out. Exploding is fixed by clipping; vanishing is not, and that motivates the next three slides.</div>
+</section>
+<section class="unit" data-id="c10-s02-memory" data-title="Simulation: how long is the memory?">
+  <h3 class="sub">How long does a vanilla RNN remember?</h3>
+  <p class="slides-only">Two runs differ only in the first input. With \(w_h = 0.8\), how much smaller is its influence at step 20 than at step 1? Vote, then look.</p>
+  <div class="notes-only" data-widget="predict" data-answer="1" data-why="The influence is 0.42 at step 1 and 0.0021 at step 20, about 200 times smaller. Each step multiplies it by 0.8 times the slope of tanh, which is at most 0.8.">
+    <p class="pq">One tanh unit with recurrent weight \(w_h = 0.8\) reads 20 inputs. Compared with step 1, how large is the influence of the first input on the hidden state at step 20?</p>
+    <ul><li>About the same</li><li>A few hundred times smaller</li><li>About a billion times smaller</li></ul>
+  </div>
+  <div class="bench" data-widget="c10rnn" data-mode="memory" data-title="Simulation · How much of the first input is left?"></div>
+  <p class="notes-only">The network is a single unit, \(h_t = f(w_h h_{t-1} + x_t)\). It is run twice on the same sequence of small inputs, once with \(x_1 = +1\) and once with \(x_1 = -1\). The top chart shows the hidden state of both runs: when the two curves merge, the network no longer knows which first input it saw. The bottom chart shows \(|\partial h_t/\partial x_1|\) on a logarithmic axis: the factor by which a small change of the first input changes \(h_t\). It is the same quantity backpropagation through time multiplies the gradient by.</p>
+  <p class="notes-only">Things to try. Lower \(w_h\) to 0.3: the memory is gone within a few steps. Raise it to 1.5 with tanh: the two runs now stay apart, because the unit saturates and latches the sign of the first input. But the bottom chart still collapses, to about \(10^{-8}\) at step 20. The unit stores one bit, yet almost no gradient reaches step 1, so gradient descent could not have learned to store it. Switch to "No activation": the influence is now exactly \(w_h^{\,T-1}\), which vanishes below 1 and explodes above. A plain RNN has no setting that keeps the influence near 1 over many steps while still responding to new inputs.</p>
+  <div class="speaker">After the vote, drag T from 2 to 40 slowly with w_h at 0.8 and let the bars sink. Then set w_h to 1.5: ask why the curves stay apart while the bars still collapse. Saturation stores a bit but kills the gradient.</div>
+</section>
+<section class="unit" data-id="c10-s02-lstm" data-title="The LSTM cell">
+  <h3 class="sub">The LSTM cell</h3>
+  <table class="c10-tbl f">
+    <tr><th>Part</th><th>Equation</th><th>Plain reading</th></tr>
+    <tr><td>Forget gate</td><td>\(\class{sym-fg}{\mathbf{f}_t} = \class{sym-sig}{\sigma}(W_f\,[\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_f)\)</td><td>how much of each old memory entry to keep</td></tr>
+    <tr><td>Input gate</td><td>\(\class{sym-ig}{\mathbf{i}_t} = \sigma(W_i\,[\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_i)\)</td><td>how much of each new value to write</td></tr>
+    <tr><td>Candidate</td><td>\(\class{sym-gc}{\mathbf{g}_t} = \tanh(W_g\,[\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_g)\)</td><td>the new values that could be written</td></tr>
+    <tr><td>Output gate</td><td>\(\class{sym-og}{\mathbf{o}_t} = \sigma(W_o\,[\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_o)\)</td><td>how much of the memory to show</td></tr>
+  </table>
+  <div class="eq f">$$ \class{sym-ct}{\mathbf{c}_t} = \mathbf{f}_t \odot \mathbf{c}_{t-1} + \mathbf{i}_t \odot \mathbf{g}_t, \qquad\qquad \class{sym-ht}{\mathbf{h}_t} = \mathbf{o}_t \odot \tanh(\mathbf{c}_t) $$</div>
+  <p class="notes-only">The <dfn>LSTM</dfn> (long short-term memory) cell adds a second state vector next to the hidden state: the <dfn>cell state</dfn> \(\mathbf{c}_t\). The cell state is the long-term memory. It is never pushed through a weight matrix and a squashing function the way \(\mathbf{h}_t\) is in a plain RNN. It is only scaled, entry by entry, and added to. Three <dfn>gates</dfn> control this. A gate is a vector of numbers between 0 and 1, produced by a sigmoid layer, that multiplies another vector entry by entry (the symbol \(\odot\)): 1 lets the entry through, 0 blocks it.</p>
+  <p class="notes-only">The notation \([\mathbf{h}_{t-1}, \mathbf{x}_t]\) stacks the two vectors into one of length \(n_h + n_x\), so each \(W\) has shape \(n_h \times (n_h + n_x)\). It is shorthand for the two-matrix form of the plain RNN, \(W_{h}\mathbf{h}_{t-1} + W_{x}\mathbf{x}_t\). Each of the four rows of the table is a dense layer of Chapter 6 on the same input, with its own weights. A warning about letters: \(\mathbf{f}_t\) here is the forget gate, a vector. It is not the activation function \(f\) of the earlier subsections. In the LSTM the activations are written out as \(\sigma\) and \(\tanh\).</p>
+  <p class="notes-only">Read the two state equations as a sequence of decisions. First, <b>forget</b>: multiply the old cell state by \(\mathbf{f}_t\). Entries where the gate is near 1 are kept, entries where it is near 0 are erased. Second, <b>write</b>: compute candidate values \(\mathbf{g}_t\) from the current input and the previous hidden state, scale them by the input gate \(\mathbf{i}_t\), and add them to the cell state. Third, <b>show</b>: the hidden state, which is what the rest of the network sees, is the squashed cell state scaled by the output gate \(\mathbf{o}_t\). The cell can hold a value internally without showing it.</p>
+  <p class="notes-only">All four sets of weights are learned by backpropagation through time. Nobody programs when to forget: the network learns, for example, to open the input gate when a subject noun appears and to keep the forget gate at 1 until the verb arrives. An LSTM layer has four times the parameters of a plain RNN layer of the same size: \(4\,(n_h(n_h + n_x) + n_h)\).</p>
+  <div class="speaker">Read the table top to bottom as keep, write, what, show. Flag the letter clash: bold f with a subscript t is a gate, not the activation function. Then go straight to the simulation; the equations make sense once the numbers move.</div>
+</section>
+<section class="unit" data-id="c10-s02-lstmsim" data-title="Simulation: inside an LSTM cell">
+  <h3 class="sub">Inside an LSTM cell</h3>
+  <p class="slides-only">The cell holds \(c = 0.9\). Which gate values keep it for 10 steps? Try Keep, then Leak, then Write.</p>
+  <div class="bench" data-widget="c10lstm" data-title="Simulation · One LSTM cell, gate by gate"></div>
+  <p class="notes-only">The diagram is one LSTM unit, so every quantity is a single number. The thick line along the top is the cell state. In a real cell the gates are computed from \(\mathbf{h}_{t-1}\) and \(\mathbf{x}_t\) by the equations above; here you set them directly with the sliders to see what each one does. The diagram shows the values the next step would produce, and <b>Step</b> commits them. The chart at the bottom records the cell state and the hidden state after every step.</p>
+  <p class="notes-only">Things to try. With <b>Keep</b> (\(f = 1\), \(i = 0\)) press "Run 10 steps": the cell state stays at 0.90 exactly. This is the behavior a plain RNN cannot produce. With <b>Leak</b> (\(f = 0.8\)) it decays to \(0.9 \cdot 0.8^{10} = 0.097\) in ten steps, like the vanilla RNN of the previous simulation. With <b>Write</b> (\(f = 0\), \(i = 1\)) the old value is replaced by the candidate. Set both \(f = 1\) and \(i = 1\) to accumulate: the cell state counts up by the candidate at every step. Finally, close the output gate (\(o = 0\)): the hidden state drops to zero while the cell state is untouched.</p>
+  <p class="notes-only"><b>Why this helps the gradient.</b> Along the cell-state line, \(\partial c_t/\partial c_{t-1} = f_t\) (ignoring the indirect paths through the gates). Over \(k\) steps the gradient is multiplied by the product of the forget gates, and nothing else: no weight matrix, no tanh slope. When the network keeps a forget gate near 1, the gradient passes through nearly unchanged, for as long as the information is being kept. The same additive shortcut appears in the residual connections of 8.1 and 10.1, for the same reason. In practice the forget-gate bias is often initialized to a positive value so that the cell starts out remembering.</p>
+  <div class="speaker">Demo in this order: Keep and run 10 (flat line), Leak and run 10 (decay), Write then Keep (store a new value and hold it). The flat line is the whole point of the LSTM.</div>
+</section>
+<section class="unit" data-id="c10-s02-gru" data-title="The GRU">
+  <h3 class="sub">The GRU: a lighter gated cell</h3>
+  <div class="eq f">$$ \begin{aligned} \mathbf{z}_t &= \sigma(W_z\,[\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_z) && \text{update gate: keep the old state?} \\ \mathbf{r}_t &= \sigma(W_r\,[\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_r) && \text{reset gate: use the old state for the candidate?} \\ \mathbf{n}_t &= \tanh(W_n\,[\mathbf{r}_t \odot \mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_n) && \text{candidate state} \\ \mathbf{h}_t &= \mathbf{z}_t \odot \mathbf{h}_{t-1} + (1 - \mathbf{z}_t) \odot \mathbf{n}_t && \text{blend old and new} \end{aligned} $$</div>
+  <ul>
+    <li class="f">Two gates, <b>no separate cell state</b>. One gate does the work of "forget" and "input" together.</li>
+    <li class="f">Three weight blocks, where the LSTM has four: about 25 % fewer parameters.</li>
+  </ul>
+  <p class="notes-only">The <dfn>GRU</dfn> (gated recurrent unit) keeps the key idea of the LSTM, an additive update controlled by a gate, and drops the rest. Its last equation is a weighted average of the old state and a candidate. Where the update gate \(\mathbf{z}_t\) is near 1, the old state is copied forward unchanged, which is what protects information and gradients over many steps. Where it is near 0, the entry is replaced by the candidate. The amounts kept and written always add to 1, so the GRU cannot keep everything and add to it at the same time, as an LSTM with \(f = 1\) and \(i = 1\) can. The reset gate \(\mathbf{r}_t\) decides how much of the old state is used when forming the candidate; with \(\mathbf{r}_t = 0\) the candidate depends on the current input only. Here \(\mathbf{z}_t\) is the update gate, not the pre-activation of the plain RNN: the letter is traditional.</p>
+  <p class="notes-only">Parameter counts for \(n_x = 10\) inputs and \(n_h = 20\) hidden units, with one bias vector per block: a plain RNN has \(20\cdot 30 + 20 = 620\), a GRU has three such blocks, 1,860, and an LSTM has four, 2,480. PyTorch stores two bias vectors per block, so <code>nn.RNN</code>, <code>nn.GRU</code> and <code>nn.LSTM</code> report 640, 1,920 and 2,560 for the same sizes.</p>
+  <p class="notes-only">Which one to use? On most tasks the two gated cells perform similarly, and both are far better than a plain RNN on anything that needs memory beyond a few tens of steps. The GRU is somewhat cheaper. The usual advice is to try both and compare on validation data (Chapter 9).</p>
+  <aside class="aside"><b>Conventions differ.</b> Some texts swap the roles of \(\mathbf{z}_t\) and \(1 - \mathbf{z}_t\), and libraries differ in where exactly the reset gate is applied. The behavior is the same. The equations here follow the convention of <code>nn.GRU</code> for the last line.</aside>
+  <div class="speaker">One idea to carry: the last line is a per-entry choice between copying the old state and overwriting it. Compare it with the LSTM cell-state line: f and i are tied together as z and 1 minus z.</div>
+</section>
+<section class="unit" data-id="c10-s02-deep" data-title="Bidirectional and stacked RNNs">
+  <h3 class="sub">Bidirectional and stacked RNNs</h3>
+  <ul>
+    <li class="f"><dfn>Bidirectional RNN</dfn>: one RNN reads left to right, a second reads right to left. Their states are concatenated: \(\mathbf{h}_t = [\overrightarrow{\mathbf{h}}_t, \overleftarrow{\mathbf{h}}_t]\), size \(2 n_h\).</li>
+    <li class="f">Each step then sees its past <b>and</b> its future. Needs the whole sequence up front, so it does not suit real-time prediction.</li>
+    <li class="f"><dfn>Stacked RNN</dfn>: the hidden states of layer 1 are the input sequence of layer 2. Two to four layers are typical.</li>
+  </ul>
+  <p class="notes-only">A plain RNN at step \(t\) has seen only \(\mathbf{x}_1, \dots, \mathbf{x}_t\). For many labeling tasks the right answer also depends on what comes after: the meaning of a word often becomes clear only at the end of the sentence, and a fault in a recorded signal is easier to mark when you can see how the signal continues. A bidirectional layer runs a second, independent RNN over the reversed sequence and joins the two hidden states at every step. It cannot be used where the future is not available yet, such as forecasting or control.</p>
+  <div class="speaker">Ask when bidirectional is not allowed: any time you predict the future. Then note that the 2,560 in the listing is the 2,480 of the previous slide plus PyTorch's second set of biases.</div>
+</section>
+<section class="unit" data-id="c10-s02-limits" data-title="Limits of recurrent networks">
+  <h3 class="sub">Limits of recurrent networks, and what came next</h3>
+  <ul>
+    <li class="f"><b>Sequential computation.</b> Step \(t\) needs step \(t - 1\). The steps cannot run in parallel, so long sequences are slow even on a GPU.</li>
+    <li class="f"><b>Long paths.</b> Information from step 1 reaches step 500 only by surviving 499 updates. Gates help; they do not remove the problem.</li>
+    <li class="f"><b>A fixed-size bottleneck.</b> In an encoder-decoder, the whole input must fit into one vector.</li>
+    <li class="f"><b>The next idea:</b> let every position look directly at every other position. That is <b>attention</b>, and the transformer is built on it (Chapter 11).</li>
+  </ul>
+  <p class="notes-only">The LSTM made recurrent networks practical, and until the transformer arrived they were the standard tool for speech, text and time series. Three limits remained. First, the recurrence is inherently serial. A convolution over an image computes all positions at once, but an RNN must finish step \(t - 1\) before it can start step \(t\), which wastes the parallel hardware that deep learning depends on (6.5) and makes training on long sequences slow.</p>
+  <p class="notes-only">Second, the path between two distant items is long, which makes a <dfn>long-range dependency</dfn> hard to learn. For step 500 to use something from step 1, that information must be written into the state and then protected through every step in between, and the gradient must make the same trip backward. Gated cells stretch the usable range from tens of steps to hundreds, not to arbitrary distances. Third, in the encoder-decoder design the decoder sees the input only through the encoder's final state, a single vector of fixed size, however long the input was.</p>
+  <p class="notes-only">Attention removes the long path. It lets the network, when producing an output, form a weighted combination of <b>all</b> the hidden states directly, so any two positions are one step apart. Attention was first added to recurrent encoder-decoders to relieve the bottleneck. The transformer then dropped the recurrence entirely and kept only attention, which also made the computation parallel. Chapter 11 develops both. Recurrent networks remain a reasonable choice for streaming signals, small models on embedded hardware and time series of moderate length, where their step-by-step operation and small memory footprint are advantages.</p>
+  <div class="speaker">This slide is the bridge to Chapter 11. The three limits map one to one onto what attention fixes: parallel computation, path length one, and no single-vector bottleneck.</div>
+</section>
+<section class="unit" data-id="c10-s02-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c10-s02-q1" data-answer="1">
+    <p class="pq">An LSTM unit has stored a value in its cell state and must keep it unchanged for the next 100 steps, ignoring the inputs that arrive. Which gate values do that?</p>
+    <ul><li>Forget gate near 0, input gate near 1</li><li>Forget gate near 1, input gate near 0</li><li>Forget gate near 0, input gate near 0</li><li>Output gate near 1; the other gates do not matter</li></ul>
+  </div>
+  <div class="speaker">B. The cell state is f times the old state plus i times the candidate: f near 1 keeps, i near 0 blocks new writes. A overwrites, C erases. D confuses showing the memory with keeping it: the output gate does not touch the cell state.</div>
+</section>
+<section class="unit" data-id="c10-s02-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">RNN: one layer applied at every time step, \(\mathbf{h}_t = f(W_h \mathbf{h}_{t-1} + W_x \mathbf{x}_t + \mathbf{b})\). The hidden state is its memory.</li>
+    <li class="f">Unrolled, it is a deep network with shared weights, so gradients vanish or explode over long sequences.</li>
+    <li class="f">LSTM: \(\mathbf{c}_t = \mathbf{f}_t \odot \mathbf{c}_{t-1} + \mathbf{i}_t \odot \mathbf{g}_t\). A forget gate near 1 keeps the memory and the gradient.</li>
+    <li class="f">GRU: the same idea with two gates and fewer parameters.</li>
+    <li class="f">RNNs are serial and struggle with very long ranges. Attention (Chapter 11) addresses both.</li>
+  </ul>
+  <div class="speaker">Next: data with no order at all, only connections. Graphs.</div>
 </section>
 
 <section class="unit" data-id="c10-s02-code" data-title="An RNN in NumPy">
@@ -172,20 +275,12 @@ for T in (5, 500):
   <div class="speaker">Three things to point at: the loop is the whole algorithm, the weights never get a time index, and H has one row per time step.</div>
 </section>
 
-<section class="unit" data-id="c10-s02-bptt" data-title="Backpropagation through time">
-  <h3 class="sub">Backpropagation through time</h3>
-  <ul>
-    <li class="f">Unroll the network, then run ordinary backpropagation (7.1) from the last step to the first: <dfn>backpropagation through time</dfn>.</li>
-    <li class="f">The same \(W_h\) is used at every step, so its gradient <b>sums one contribution per step</b>.</li>
-    <li class="f">A contribution from \(k\) steps back has been multiplied by \(k\) factors:</li>
-  </ul>
-  <div class="eq f">$$ \frac{\partial \mathbf{h}_T}{\partial \mathbf{h}_{T-k}} \;=\; \prod_{t=T-k+1}^{T} \operatorname{diag}\!\bigl(f'(\mathbf{z}_t)\bigr)\, W_h \qquad\text{for one unit:}\quad \prod_t \bigl(w_h\, f'(z_t)\bigr) $$</div>
-  <p class="f">Factor 0.5 for 20 steps: \(0.5^{20} \approx 10^{-6}\). Factor 1.5 for 20 steps: \(1.5^{20} \approx 3{,}300\). <b>Vanishing or exploding</b>, as in 8.1.</p>
-  <p class="notes-only">Training an RNN needs no new algorithm. The unrolled network is a feedforward network, so the chain rule applies. The loss is computed from the outputs, and the gradient flows backward through the output layer and then leftward along the chain of hidden states. Two things are specific to recurrent networks. Because the weights are shared, the gradient for \(W_h\) is the sum of the gradients it would get in each of its \(T\) copies. And the depth of the unrolled network is the length of the sequence, which can be hundreds or thousands of steps.</p>
-  <p class="notes-only">That depth brings back the problem of 8.1 in a sharper form. To learn that the output at step \(T\) should depend on the input at step \(T - k\), the gradient has to travel back \(k\) steps, and each step multiplies it by the same matrix \(W_h\) and by the slopes \(f'(\mathbf{z}_t)\). In a deep feedforward network each layer has its own weights, so the factors differ and can partly balance. In an RNN the same factor is applied again and again, so the product behaves like a power: it shrinks geometrically if the factor is below 1 and grows geometrically if it is above. With tanh the slope is at most 1 and much smaller when the unit saturates, which pushes toward vanishing.</p>
-  <p class="notes-only">The two failures have different consequences. An <b>exploding</b> gradient is loud: the loss jumps or becomes NaN. Gradient clipping (8.1) keeps it under control and is standard practice for recurrent networks. A <b>vanishing</b> gradient is silent: training proceeds, but the network only learns short-range relations, because the signal that would teach it a long-range one arrives too weak to matter. Clipping cannot help with that. The cure has to come from the architecture, which is where the LSTM comes in.</p>
-  <aside class="aside"><b>Truncated backpropagation through time.</b> For very long sequences, the backward pass is cut after a fixed number of steps, for example 100. This limits memory and computation, and also limits the range of what can be learned.</aside>
-  <p class="notes-only">The cell measures the product on a random recurrent layer with 16 units. It multiplies the factors \(\operatorname{diag}(f'(\mathbf{z}_t))\,W_h\) step by step and prints the size of the result. With the recurrent weights scaled to 0.5, the dependence on a state 39 steps back is about \(10^{-15}\). With scale 1.5 and no activation it is about \(10^{7}\). With scale 1.5 and tanh it first grows and then shrinks, because the units saturate.</p>
+<section class="unit" data-id="c10-s02-morepy" data-title="More Python for this section">
+  <h3 class="sub">More Python for this section</h3>
+  <p>The notes hold more code for these parts of the section:</p>
+  <ul><li>Backpropagation through time</li><li>Inside an LSTM cell</li><li>Bidirectional and stacked RNNs</li></ul>
+  <p class="notes-only"><b>Backpropagation through time.</b></p>
+    <p class="notes-only">The cell measures the product on a random recurrent layer with 16 units. It multiplies the factors \(\operatorname{diag}(f'(\mathbf{z}_t))\,W_h\) step by step and prints the size of the result. With the recurrent weights scaled to 0.5, the dependence on a state 39 steps back is about \(10^{-15}\). With scale 1.5 and no activation it is about \(10^{7}\). With scale 1.5 and tanh it first grows and then shrinks, because the units saturate.</p>
   <div class="cell notes-only" data-cell="c10-s02-vanish"><script type="text/x-python">
 import numpy as np
 import matplotlib.pyplot as plt
@@ -219,47 +314,8 @@ plt.xlabel("steps back in time, k"); plt.ylabel("size of d h_t / d h_(t-k)")
 plt.title("How much a hidden state still depends on an earlier one")
 plt.legend(); plt.show()
 </script></div>
-  <div class="speaker">Link explicitly to 8.1: same product, but here the factors are literally the same matrix, so there is no averaging out. Exploding is fixed by clipping; vanishing is not, and that motivates the next three slides.</div>
-</section>
-
-<section class="unit" data-id="c10-s02-memory" data-title="Simulation: how long is the memory?">
-  <h3 class="sub">How long does a vanilla RNN remember?</h3>
-  <p class="slides-only">Two runs differ only in the first input. With \(w_h = 0.8\), how much smaller is its influence at step 20 than at step 1? Vote, then look.</p>
-  <div class="notes-only" data-widget="predict" data-answer="1" data-why="The influence is 0.42 at step 1 and 0.0021 at step 20, about 200 times smaller. Each step multiplies it by 0.8 times the slope of tanh, which is at most 0.8.">
-    <p class="pq">One tanh unit with recurrent weight \(w_h = 0.8\) reads 20 inputs. Compared with step 1, how large is the influence of the first input on the hidden state at step 20?</p>
-    <ul><li>About the same</li><li>A few hundred times smaller</li><li>About a billion times smaller</li></ul>
-  </div>
-  <div class="bench" data-widget="c10rnn" data-mode="memory" data-title="Simulation · How much of the first input is left?"></div>
-  <p class="notes-only">The network is a single unit, \(h_t = f(w_h h_{t-1} + x_t)\). It is run twice on the same sequence of small inputs, once with \(x_1 = +1\) and once with \(x_1 = -1\). The top chart shows the hidden state of both runs: when the two curves merge, the network no longer knows which first input it saw. The bottom chart shows \(|\partial h_t/\partial x_1|\) on a logarithmic axis: the factor by which a small change of the first input changes \(h_t\). It is the same quantity backpropagation through time multiplies the gradient by.</p>
-  <p class="notes-only">Things to try. Lower \(w_h\) to 0.3: the memory is gone within a few steps. Raise it to 1.5 with tanh: the two runs now stay apart, because the unit saturates and latches the sign of the first input. But the bottom chart still collapses, to about \(10^{-8}\) at step 20. The unit stores one bit, yet almost no gradient reaches step 1, so gradient descent could not have learned to store it. Switch to "No activation": the influence is now exactly \(w_h^{\,T-1}\), which vanishes below 1 and explodes above. A plain RNN has no setting that keeps the influence near 1 over many steps while still responding to new inputs.</p>
-  <div class="speaker">After the vote, drag T from 2 to 40 slowly with w_h at 0.8 and let the bars sink. Then set w_h to 1.5: ask why the curves stay apart while the bars still collapse. Saturation stores a bit but kills the gradient.</div>
-</section>
-
-<section class="unit" data-id="c10-s02-lstm" data-title="The LSTM cell">
-  <h3 class="sub">The LSTM cell</h3>
-  <table class="c10-tbl f">
-    <tr><th>Part</th><th>Equation</th><th>Plain reading</th></tr>
-    <tr><td>Forget gate</td><td>\(\class{sym-fg}{\mathbf{f}_t} = \class{sym-sig}{\sigma}(W_f\,[\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_f)\)</td><td>how much of each old memory entry to keep</td></tr>
-    <tr><td>Input gate</td><td>\(\class{sym-ig}{\mathbf{i}_t} = \sigma(W_i\,[\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_i)\)</td><td>how much of each new value to write</td></tr>
-    <tr><td>Candidate</td><td>\(\class{sym-gc}{\mathbf{g}_t} = \tanh(W_g\,[\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_g)\)</td><td>the new values that could be written</td></tr>
-    <tr><td>Output gate</td><td>\(\class{sym-og}{\mathbf{o}_t} = \sigma(W_o\,[\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_o)\)</td><td>how much of the memory to show</td></tr>
-  </table>
-  <div class="eq f">$$ \class{sym-ct}{\mathbf{c}_t} = \mathbf{f}_t \odot \mathbf{c}_{t-1} + \mathbf{i}_t \odot \mathbf{g}_t, \qquad\qquad \class{sym-ht}{\mathbf{h}_t} = \mathbf{o}_t \odot \tanh(\mathbf{c}_t) $$</div>
-  <p class="notes-only">The <dfn>LSTM</dfn> (long short-term memory) cell adds a second state vector next to the hidden state: the <dfn>cell state</dfn> \(\mathbf{c}_t\). The cell state is the long-term memory. It is never pushed through a weight matrix and a squashing function the way \(\mathbf{h}_t\) is in a plain RNN. It is only scaled, entry by entry, and added to. Three <dfn>gates</dfn> control this. A gate is a vector of numbers between 0 and 1, produced by a sigmoid layer, that multiplies another vector entry by entry (the symbol \(\odot\)): 1 lets the entry through, 0 blocks it.</p>
-  <p class="notes-only">The notation \([\mathbf{h}_{t-1}, \mathbf{x}_t]\) stacks the two vectors into one of length \(n_h + n_x\), so each \(W\) has shape \(n_h \times (n_h + n_x)\). It is shorthand for the two-matrix form of the plain RNN, \(W_{h}\mathbf{h}_{t-1} + W_{x}\mathbf{x}_t\). Each of the four rows of the table is a dense layer of Chapter 6 on the same input, with its own weights. A warning about letters: \(\mathbf{f}_t\) here is the forget gate, a vector. It is not the activation function \(f\) of the earlier subsections. In the LSTM the activations are written out as \(\sigma\) and \(\tanh\).</p>
-  <p class="notes-only">Read the two state equations as a sequence of decisions. First, <b>forget</b>: multiply the old cell state by \(\mathbf{f}_t\). Entries where the gate is near 1 are kept, entries where it is near 0 are erased. Second, <b>write</b>: compute candidate values \(\mathbf{g}_t\) from the current input and the previous hidden state, scale them by the input gate \(\mathbf{i}_t\), and add them to the cell state. Third, <b>show</b>: the hidden state, which is what the rest of the network sees, is the squashed cell state scaled by the output gate \(\mathbf{o}_t\). The cell can hold a value internally without showing it.</p>
-  <p class="notes-only">All four sets of weights are learned by backpropagation through time. Nobody programs when to forget: the network learns, for example, to open the input gate when a subject noun appears and to keep the forget gate at 1 until the verb arrives. An LSTM layer has four times the parameters of a plain RNN layer of the same size: \(4\,(n_h(n_h + n_x) + n_h)\).</p>
-  <div class="speaker">Read the table top to bottom as keep, write, what, show. Flag the letter clash: bold f with a subscript t is a gate, not the activation function. Then go straight to the simulation; the equations make sense once the numbers move.</div>
-</section>
-
-<section class="unit" data-id="c10-s02-lstmsim" data-title="Simulation: inside an LSTM cell">
-  <h3 class="sub">Inside an LSTM cell</h3>
-  <p class="slides-only">The cell holds \(c = 0.9\). Which gate values keep it for 10 steps? Try Keep, then Leak, then Write.</p>
-  <div class="bench" data-widget="c10lstm" data-title="Simulation · One LSTM cell, gate by gate"></div>
-  <p class="notes-only">The diagram is one LSTM unit, so every quantity is a single number. The thick line along the top is the cell state. In a real cell the gates are computed from \(\mathbf{h}_{t-1}\) and \(\mathbf{x}_t\) by the equations above; here you set them directly with the sliders to see what each one does. The diagram shows the values the next step would produce, and <b>Step</b> commits them. The chart at the bottom records the cell state and the hidden state after every step.</p>
-  <p class="notes-only">Things to try. With <b>Keep</b> (\(f = 1\), \(i = 0\)) press "Run 10 steps": the cell state stays at 0.90 exactly. This is the behavior a plain RNN cannot produce. With <b>Leak</b> (\(f = 0.8\)) it decays to \(0.9 \cdot 0.8^{10} = 0.097\) in ten steps, like the vanilla RNN of the previous simulation. With <b>Write</b> (\(f = 0\), \(i = 1\)) the old value is replaced by the candidate. Set both \(f = 1\) and \(i = 1\) to accumulate: the cell state counts up by the candidate at every step. Finally, close the output gate (\(o = 0\)): the hidden state drops to zero while the cell state is untouched.</p>
-  <p class="notes-only"><b>Why this helps the gradient.</b> Along the cell-state line, \(\partial c_t/\partial c_{t-1} = f_t\) (ignoring the indirect paths through the gates). Over \(k\) steps the gradient is multiplied by the product of the forget gates, and nothing else: no weight matrix, no tanh slope. When the network keeps a forget gate near 1, the gradient passes through nearly unchanged, for as long as the information is being kept. The same additive shortcut appears in the residual connections of 8.1 and 10.1, for the same reason. In practice the forget-gate bias is often initialized to a positive value so that the cell starts out remembering.</p>
-  <p class="notes-only">The cell below compares a hand-set LSTM unit with a plain tanh unit on 50 values. A second input feature flags the first value as the one to store. After 50 steps the LSTM cell state is still \(\pm 0.65\): it stored \(\tanh(0.8) = 0.664\), and a forget gate of 0.9997 lost less than 2 % of it. The plain unit ends at 0.356 in both runs, with no trace of the first value.</p>
+  <p class="notes-only"><b>Inside an LSTM cell.</b></p>
+    <p class="notes-only">The cell below compares a hand-set LSTM unit with a plain tanh unit on 50 values. A second input feature flags the first value as the one to store. After 50 steps the LSTM cell state is still \(\pm 0.65\): it stored \(\tanh(0.8) = 0.664\), and a forget gate of 0.9997 lost less than 2 % of it. The plain unit ends at 0.356 in both runs, with no trace of the first value.</p>
   <div class="cell notes-only" data-cell="c10-s02-lstm"><script type="text/x-python">
 import numpy as np
 
@@ -288,32 +344,8 @@ for first in (0.8, -0.8):
     print(f"first value {first:+.1f} -> after {T} steps: LSTM cell state {c:+.3f}   plain RNN state {h_rnn:+.5f}")
 print("stored at step 1: tanh(0.8) =", round(np.tanh(0.8), 3), "  forget gate:", round(sigmoid(8), 5))
 </script></div>
-  <div class="speaker">Demo in this order: Keep and run 10 (flat line), Leak and run 10 (decay), Write then Keep (store a new value and hold it). The flat line is the whole point of the LSTM.</div>
-</section>
-
-<section class="unit" data-id="c10-s02-gru" data-title="The GRU">
-  <h3 class="sub">The GRU: a lighter gated cell</h3>
-  <div class="eq f">$$ \begin{aligned} \mathbf{z}_t &= \sigma(W_z\,[\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_z) && \text{update gate: keep the old state?} \\ \mathbf{r}_t &= \sigma(W_r\,[\mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_r) && \text{reset gate: use the old state for the candidate?} \\ \mathbf{n}_t &= \tanh(W_n\,[\mathbf{r}_t \odot \mathbf{h}_{t-1}, \mathbf{x}_t] + \mathbf{b}_n) && \text{candidate state} \\ \mathbf{h}_t &= \mathbf{z}_t \odot \mathbf{h}_{t-1} + (1 - \mathbf{z}_t) \odot \mathbf{n}_t && \text{blend old and new} \end{aligned} $$</div>
-  <ul>
-    <li class="f">Two gates, <b>no separate cell state</b>. One gate does the work of "forget" and "input" together.</li>
-    <li class="f">Three weight blocks, where the LSTM has four: about 25 % fewer parameters.</li>
-  </ul>
-  <p class="notes-only">The <dfn>GRU</dfn> (gated recurrent unit) keeps the key idea of the LSTM, an additive update controlled by a gate, and drops the rest. Its last equation is a weighted average of the old state and a candidate. Where the update gate \(\mathbf{z}_t\) is near 1, the old state is copied forward unchanged, which is what protects information and gradients over many steps. Where it is near 0, the entry is replaced by the candidate. The amounts kept and written always add to 1, so the GRU cannot keep everything and add to it at the same time, as an LSTM with \(f = 1\) and \(i = 1\) can. The reset gate \(\mathbf{r}_t\) decides how much of the old state is used when forming the candidate; with \(\mathbf{r}_t = 0\) the candidate depends on the current input only. Here \(\mathbf{z}_t\) is the update gate, not the pre-activation of the plain RNN: the letter is traditional.</p>
-  <p class="notes-only">Parameter counts for \(n_x = 10\) inputs and \(n_h = 20\) hidden units, with one bias vector per block: a plain RNN has \(20\cdot 30 + 20 = 620\), a GRU has three such blocks, 1,860, and an LSTM has four, 2,480. PyTorch stores two bias vectors per block, so <code>nn.RNN</code>, <code>nn.GRU</code> and <code>nn.LSTM</code> report 640, 1,920 and 2,560 for the same sizes.</p>
-  <p class="notes-only">Which one to use? On most tasks the two gated cells perform similarly, and both are far better than a plain RNN on anything that needs memory beyond a few tens of steps. The GRU is somewhat cheaper. The usual advice is to try both and compare on validation data (Chapter 9).</p>
-  <aside class="aside"><b>Conventions differ.</b> Some texts swap the roles of \(\mathbf{z}_t\) and \(1 - \mathbf{z}_t\), and libraries differ in where exactly the reset gate is applied. The behavior is the same. The equations here follow the convention of <code>nn.GRU</code> for the last line.</aside>
-  <div class="speaker">One idea to carry: the last line is a per-entry choice between copying the old state and overwriting it. Compare it with the LSTM cell-state line: f and i are tied together as z and 1 minus z.</div>
-</section>
-
-<section class="unit" data-id="c10-s02-deep" data-title="Bidirectional and stacked RNNs">
-  <h3 class="sub">Bidirectional and stacked RNNs</h3>
-  <ul>
-    <li class="f"><dfn>Bidirectional RNN</dfn>: one RNN reads left to right, a second reads right to left. Their states are concatenated: \(\mathbf{h}_t = [\overrightarrow{\mathbf{h}}_t, \overleftarrow{\mathbf{h}}_t]\), size \(2 n_h\).</li>
-    <li class="f">Each step then sees its past <b>and</b> its future. Needs the whole sequence up front, so it does not suit real-time prediction.</li>
-    <li class="f"><dfn>Stacked RNN</dfn>: the hidden states of layer 1 are the input sequence of layer 2. Two to four layers are typical.</li>
-  </ul>
-  <p class="notes-only">A plain RNN at step \(t\) has seen only \(\mathbf{x}_1, \dots, \mathbf{x}_t\). For many labeling tasks the right answer also depends on what comes after: the meaning of a word often becomes clear only at the end of the sentence, and a fault in a recorded signal is easier to mark when you can see how the signal continues. A bidirectional layer runs a second, independent RNN over the reversed sequence and joins the two hidden states at every step. It cannot be used where the future is not available yet, such as forecasting or control.</p>
-  <p class="notes-only">Stacking adds depth in the usual sense. The first layer turns the raw inputs into a sequence of hidden states; the second layer treats that sequence as its input and builds more abstract features on top; and so on. Each layer has its own weights, shared across time within the layer. The two ideas combine freely, and any of the layers can use plain, LSTM or GRU cells. The listing shows an LSTM classifier in PyTorch; one extra argument each turns on stacking and bidirectionality.</p>
+  <p class="notes-only"><b>Bidirectional and stacked RNNs.</b></p>
+    <p class="notes-only">Stacking adds depth in the usual sense. The first layer turns the raw inputs into a sequence of hidden states; the second layer treats that sequence as its input and builds more abstract features on top; and so on. Each layer has its own weights, shared across time within the layer. The two ideas combine freely, and any of the layers can use plain, LSTM or GRU cells. The listing shows an LSTM classifier in PyTorch; one extra argument each turns on stacking and bidirectionality.</p>
   <div class="cell notes-only" data-cell="c10-s02-torch" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python."><script type="text/x-python">
 import torch
 from torch import nn
@@ -343,21 +375,7 @@ loss.backward()                              # backpropagation through time
 torch.nn.utils.clip_grad_norm_(model.parameters(), max_norm=1.0)
 optimizer.step()
 </script></div>
-  <div class="speaker">Ask when bidirectional is not allowed: any time you predict the future. Then note that the 2,560 in the listing is the 2,480 of the previous slide plus PyTorch's second set of biases.</div>
-</section>
-
-<section class="unit" data-id="c10-s02-limits" data-title="Limits of recurrent networks">
-  <h3 class="sub">Limits of recurrent networks, and what came next</h3>
-  <ul>
-    <li class="f"><b>Sequential computation.</b> Step \(t\) needs step \(t - 1\). The steps cannot run in parallel, so long sequences are slow even on a GPU.</li>
-    <li class="f"><b>Long paths.</b> Information from step 1 reaches step 500 only by surviving 499 updates. Gates help; they do not remove the problem.</li>
-    <li class="f"><b>A fixed-size bottleneck.</b> In an encoder-decoder, the whole input must fit into one vector.</li>
-    <li class="f"><b>The next idea:</b> let every position look directly at every other position. That is <b>attention</b>, and the transformer is built on it (Chapter 11).</li>
-  </ul>
-  <p class="notes-only">The LSTM made recurrent networks practical, and until the transformer arrived they were the standard tool for speech, text and time series. Three limits remained. First, the recurrence is inherently serial. A convolution over an image computes all positions at once, but an RNN must finish step \(t - 1\) before it can start step \(t\), which wastes the parallel hardware that deep learning depends on (6.5) and makes training on long sequences slow.</p>
-  <p class="notes-only">Second, the path between two distant items is long, which makes a <dfn>long-range dependency</dfn> hard to learn. For step 500 to use something from step 1, that information must be written into the state and then protected through every step in between, and the gradient must make the same trip backward. Gated cells stretch the usable range from tens of steps to hundreds, not to arbitrary distances. Third, in the encoder-decoder design the decoder sees the input only through the encoder's final state, a single vector of fixed size, however long the input was.</p>
-  <p class="notes-only">Attention removes the long path. It lets the network, when producing an output, form a weighted combination of <b>all</b> the hidden states directly, so any two positions are one step apart. Attention was first added to recurrent encoder-decoders to relieve the bottleneck. The transformer then dropped the recurrence entirely and kept only attention, which also made the computation parallel. Chapter 11 develops both. Recurrent networks remain a reasonable choice for streaming signals, small models on embedded hardware and time series of moderate length, where their step-by-step operation and small memory footprint are advantages.</p>
-  <div class="speaker">This slide is the bridge to Chapter 11. The three limits map one to one onto what attention fixes: parallel computation, path length one, and no single-vector bottleneck.</div>
+  <div class="speaker">These cells are in the notes only. Open the notes to run them.</div>
 </section>
 
 <section class="unit" data-id="c10-s02-ex" data-title="Exercise: one LSTM step">
@@ -423,25 +441,4 @@ def lstm_step(x, h_prev, c_prev, W, b):
 </script>
   </div>
   <div class="speaker">Six lines. The tests check each gate in isolation by saturating it with a large bias, the same experiment the simulation does with sliders.</div>
-</section>
-
-<section class="unit" data-id="c10-s02-check" data-title="Check your understanding">
-  <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c10-s02-q1" data-answer="1">
-    <p class="pq">An LSTM unit has stored a value in its cell state and must keep it unchanged for the next 100 steps, ignoring the inputs that arrive. Which gate values do that?</p>
-    <ul><li>Forget gate near 0, input gate near 1</li><li>Forget gate near 1, input gate near 0</li><li>Forget gate near 0, input gate near 0</li><li>Output gate near 1; the other gates do not matter</li></ul>
-  </div>
-  <div class="speaker">B. The cell state is f times the old state plus i times the candidate: f near 1 keeps, i near 0 blocks new writes. A overwrites, C erases. D confuses showing the memory with keeping it: the output gate does not touch the cell state.</div>
-</section>
-
-<section class="unit" data-id="c10-s02-sum" data-title="Take-aways">
-  <h3 class="sub">Take-aways</h3>
-  <ul>
-    <li class="f">RNN: one layer applied at every time step, \(\mathbf{h}_t = f(W_h \mathbf{h}_{t-1} + W_x \mathbf{x}_t + \mathbf{b})\). The hidden state is its memory.</li>
-    <li class="f">Unrolled, it is a deep network with shared weights, so gradients vanish or explode over long sequences.</li>
-    <li class="f">LSTM: \(\mathbf{c}_t = \mathbf{f}_t \odot \mathbf{c}_{t-1} + \mathbf{i}_t \odot \mathbf{g}_t\). A forget gate near 1 keeps the memory and the gradient.</li>
-    <li class="f">GRU: the same idea with two gates and fewer parameters.</li>
-    <li class="f">RNNs are serial and struggle with very long ranges. Attention (Chapter 11) addresses both.</li>
-  </ul>
-  <div class="speaker">Next: data with no order at all, only connections. Graphs.</div>
 </section>

@@ -51,7 +51,6 @@
   </div>
   <div class="speaker">8.1 ended with a requirement: every layer's factor should be near one. Today's two tools deliver that. Initialization does it at step zero. Normalization does it at every step.</div>
 </section>
-
 <section class="unit" data-id="c08-s02-zeros" data-title="Why not all zeros?">
   <h3 class="sub">Why not start with all zeros?</h3>
   <p class="f">Give two hidden neurons of a layer the same weights. Then, for every input:</p>
@@ -63,37 +62,10 @@
   <p class="f">They stay copies of each other forever. A layer of 100 such neurons has the power of one.</p>
   <p class="notes-only">This is a symmetry problem. Gradient descent treats neurons that are in the same situation in the same way, and nothing in the update rule can make two identical neurons diverge. Initializing every weight to zero is the extreme case, and it is worse still: with tanh or ReLU the hidden activations are all zero, so the weight gradients \(\delta\,\mathbf{a}^\top\) of the next layer are zero, and the error signal sent back through zero weights is zero as well. Nothing moves except the last bias. Any other constant has the same flaw in a milder form: the layer can learn, but only as a single neuron repeated many times.</p>
   <p class="notes-only">The fix is <dfn>symmetry breaking</dfn>: start each neuron with different weights, so each receives a different gradient and can grow into a different feature. Random numbers are the simplest way to make them different. That settles what kind of <dfn>weight initialization</dfn> to use: small random numbers with mean zero. The rest of the question is how small.</p>
-  <p class="notes-only">The cell trains a 2-3-1 network on the four XOR points (6.2), once with every weight set to 0.5 and once with random weights. Look at the rows of the first weight matrix after training.</p>
-  <div class="cell notes-only" data-cell="c08-s02-symmetry"><script type="text/x-python">
-import numpy as np
-
-def train(W1, w2, steps=500, eta=0.5):
-    """Full-batch gradient descent on XOR: 2 inputs, 3 tanh units, 1 sigmoid output."""
-    X = np.array([[0., 0], [0, 1], [1, 0], [1, 1]]); y = np.array([0., 1, 1, 0])
-    b1 = np.zeros(3); b2 = 0.0
-    for _ in range(steps):
-        A1 = np.tanh(X @ W1.T + b1)                  # forward pass (6.5)
-        p = 1 / (1 + np.exp(-(A1 @ w2 + b2)))
-        d2 = (p - y) / 4                             # backward pass (7.1)
-        D1 = np.outer(d2, w2) * (1 - A1 ** 2)
-        W1 = W1 - eta * D1.T @ X; b1 = b1 - eta * D1.sum(axis=0)
-        w2 = w2 - eta * A1.T @ d2; b2 = b2 - eta * d2.sum()
-    loss = -np.mean(y * np.log(p) + (1 - y) * np.log(1 - p))
-    return W1, loss
-
-rng = np.random.default_rng(0)
-W_same, loss_same = train(np.full((3, 2), 0.5), np.full(3, 0.5))
-W_rand, loss_rand = train(rng.normal(0, 1, (3, 2)), rng.normal(0, 1, 3))
-print("every weight 0.5 at the start: final loss", round(loss_same, 4))
-print(np.round(W_same, 3))
-print("random start: final loss", round(loss_rand, 4))
-print(np.round(W_rand, 3))
-</script></div>
   <p class="notes-only">With equal starting weights the three rows are still equal after 500 steps, and the loss is stuck at 0.49: three copies of one neuron cannot solve XOR. With a random start the rows differ and the loss falls to 0.013.</p>
   <aside class="aside"><b>Biases are the exception.</b> Once the weights are random the symmetry is broken, so biases can and usually do start at zero.</aside>
   <div class="speaker">Argue it in three steps from the slide. Ask: what about all weights equal to 0.5? Same problem. Random values are not there for luck; they are there to make neurons different.</div>
 </section>
-
 <section class="unit" data-id="c08-s02-scale" data-title="Too small, too large">
   <h3 class="sub">Random, but how large?</h3>
   <p class="f">Ten layers of 64 units, weights drawn from a normal distribution with standard deviation \(\sigma_w\). The spread (standard deviation) of the activations:</p>
@@ -108,7 +80,6 @@ print(np.round(W_rand, 3))
   <p class="notes-only">With \(\sigma_w = 1\) the same sum has a spread of about 8. For tanh that means most pre-activations lie far out where the function is flat: the outputs pile up at \(-1\) and \(+1\) and the slopes \(f'(z)\) are nearly zero. This is the saturation of 6.3, in every layer at once. For ReLU nothing stops the growth: each layer multiplies the spread by about \(\sqrt{64/2} \approx 5.7\), which reaches the tens of millions by layer 10. Somewhere between 0.01 and 1 there is a standard deviation for which the spread neither shrinks nor grows. The next two units find it.</p>
   <div class="speaker">Read the table row by row and name each failure: dies, saturates, explodes. The factor 0.08 per layer is root 64 times 0.01; do that multiplication aloud.</div>
 </section>
-
 <section class="unit" data-id="c08-s02-variance" data-title="Keep the variance steady">
   <h3 class="sub">The rule: keep the variance steady</h3>
   <p class="f">One pre-activation is a sum of \(\class{sym-nin}{n_\text{in}}\) terms, \(z_j = \sum_k W_{jk}\, a_k\). With independent weights of mean 0 and variance \(\class{sym-sw}{\sigma_w^2}\):</p>
@@ -123,7 +94,6 @@ print(np.round(W_rand, 3))
   <aside class="aside"><b>Why variance?</b> The weights have mean zero, so the signals do too, on average. Their size is carried by the variance. A variance that is multiplied by \(c\) at every layer becomes \(c^{\,L}\) after \(L\) layers: the product of 8.1 again.</aside>
   <div class="speaker">The one formula to keep: variance of z equals fan-in times weight variance times the mean square of the inputs. Everything on the next slide is this line with a particular activation plugged in.</div>
 </section>
-
 <section class="unit" data-id="c08-s02-rules" data-title="Xavier and He">
   <h3 class="sub">Xavier and He initialization</h3>
   <table class="c8-tbl f">
@@ -139,17 +109,8 @@ print(np.round(W_rand, 3))
   <p class="notes-only"><b>Xavier, in two lines.</b> For a tanh layer whose pre-activations are small, the activation is almost the identity, so \(\mathbb{E}[a^2] \approx \operatorname{Var}(z)\) of the previous layer and the variance formula becomes \(\operatorname{Var}(z^{(\ell)}) = n_\text{in}\sigma_w^2 \operatorname{Var}(z^{(\ell-1)})\). The forward signal is steady when \(\sigma_w^2 = 1/n_\text{in}\), the backward signal when \(\sigma_w^2 = 1/n_\text{out}\). Unless the two widths are equal, both cannot hold, and <dfn>Xavier initialization</dfn> takes the compromise \(\sigma_w^2 = 2/(n_\text{in} + n_\text{out})\). For a layer with 256 inputs and 128 units that is a standard deviation of \(\sqrt{2/384} = 0.072\).</p>
   <p class="notes-only"><b>He, in two lines.</b> A ReLU passes positive pre-activations and zeroes the rest. If \(z\) is symmetric around zero, half of the mass of \(z^2\) survives: \(\mathbb{E}[a^2] = \tfrac12\operatorname{Var}(z)\). The variance formula becomes \(\operatorname{Var}(z^{(\ell)}) = \tfrac12 n_\text{in}\sigma_w^2 \operatorname{Var}(z^{(\ell-1)})\), which is steady when \(\sigma_w^2 = 2/n_\text{in}\). This is <dfn>He initialization</dfn>. For 256 inputs the standard deviation is \(\sqrt{2/256} = 0.088\). Use Xavier with ReLU and the variance halves at every layer; the simulation shows the spread falling from 0.58 to 0.03 in ten layers.</p>
   <p class="notes-only">Three practical remarks. The rules fix the variance, not the shape of the distribution: libraries offer a normal version and a uniform version, where a uniform distribution on \([-r, r]\) has variance \(r^2/3\), so \(r = \sqrt{3}\,\sigma_w\). The sigmoid is not centered at zero, so Xavier keeps its activations in range but does not remove the factor of at most 0.25 per layer from 8.1, which is one more reason hidden layers rarely use sigmoids. And in the notation of 8.1, a weight scale \(s\) meant \(\sigma_w = s/\sqrt{n}\): Xavier with equal widths is \(s = 1\) and He is \(s = \sqrt{2} \approx 1.41\), the two values at which that simulation was level.</p>
-  <div class="cell notes-only" data-cell="c08-s02-torch-init" data-static data-note="PyTorch does not run in the browser. Each layer type has a default initialization; these calls replace it."><script type="text/x-python">
-import torch.nn as nn
-
-layer = nn.Linear(256, 128)                                   # weight has shape (128, 256): n_out x n_in
-nn.init.kaiming_normal_(layer.weight, nonlinearity="relu")    # He: variance 2 / n_in
-# nn.init.xavier_normal_(layer.weight)                        # Xavier: variance 2 / (n_in + n_out)
-nn.init.zeros_(layer.bias)
-</script></div>
   <div class="speaker">Two rules, each one line of reasoning. Xavier: tanh is linear near zero, compromise between fan-in and fan-out. He: ReLU throws away half, so double the variance. Ask what happens if you use Xavier with ReLU in a 50-layer network: one half to the power 50.</div>
 </section>
-
 <section class="unit" data-id="c08-s02-sim" data-title="Simulation: initialization">
   <h3 class="sub">See the activations, layer by layer</h3>
   <p class="slides-only">Xavier with tanh: a healthy spread in every layer. Predict before choosing <b>Too small</b> (\(\sigma_w = 0.01\)): what will layer 10 look like?</p>
@@ -162,7 +123,6 @@ nn.init.zeros_(layer.bias)
   <p class="notes-only">Go through the four initializations with tanh, then with ReLU. Too small gives a spike at zero that sharpens with every layer. Too large gives two piles at \(\pm 1\) for tanh and a bar stuck at the right edge for ReLU. Xavier keeps tanh healthy but lets ReLU fade. He keeps ReLU level at a spread near 0.86. Then turn on <b>batch normalization</b> and go through the list again: every panel looks the same, whichever initialization you pick. The second half of this section explains that switch.</p>
   <div class="speaker">Vote, then choose Too small: a spike at zero. Step through the four choices for tanh, switch to ReLU, repeat. Leave it on ReLU with the too-large setting, then tick batch normalization and watch the panels snap into shape.</div>
 </section>
-
 <section class="unit" data-id="c08-s02-inputs" data-title="Standardize the inputs">
   <h3 class="sub">Standardize the inputs</h3>
   <p class="f">The variance argument assumed inputs with mean 0 and variance about 1. Raw data rarely look like that.</p>
@@ -175,7 +135,6 @@ nn.init.zeros_(layer.bias)
   <p class="notes-only">The statistics must come from the training set alone. Using the test set to compute them lets information about the test data leak into the model (3.4). In code this is one call, <code>X_train, mean, std = standardize(X_train)</code> followed by <code>X_test, _, _ = standardize(X_test, mean, std)</code>, with the helper from <code>course.py</code>. For images the usual version subtracts a mean and divides by a standard deviation per color channel.</p>
   <div class="speaker">Short slide. The point: initialization rules assume standardized inputs, so standardize them. And the usual warning about computing the statistics on training data only.</div>
 </section>
-
 <section class="unit" data-id="c08-s02-bn" data-title="Batch normalization">
   <h3 class="sub">Batch normalization: standardize inside the network</h3>
   <p class="f">Initialization sets the scale once. Training then changes the weights. <dfn>Batch normalization</dfn> re-standardizes each unit's pre-activation at every step, using the \(\class{sym-m}{m}\) examples of the mini-batch:</p>
@@ -190,7 +149,6 @@ nn.init.zeros_(layer.bias)
   <p class="notes-only">Two details follow. Subtracting \(\mu_B\) cancels any constant added to \(z\), so the bias \(\mathbf{b}\) of a layer followed by batch normalization does nothing, and \(\beta\) takes over its job. And the whole operation is differentiable, so backpropagation passes through it like through any other layer; the framework handles that.</p>
   <div class="speaker">Do the worked example on the board: mean 5, squared deviations 9, 1, 1, 9, variance 5, divide by root 5. Then ask why gamma and beta are there. The answer to steer toward: the network keeps full freedom, but the scale is now one easy parameter.</div>
 </section>
-
 <section class="unit" data-id="c08-s02-bntest" data-title="At test time, and why it helps">
   <h3 class="sub">At test time, and why it helps</h3>
   <ul>
@@ -199,55 +157,10 @@ nn.init.zeros_(layer.bias)
     <li class="f"><b>Why it helps:</b> every layer sees inputs of a steady scale throughout training, so larger learning rates work and the result depends much less on the initialization.</li>
   </ul>
   <div class="box pit f"><b>Common pitfall</b><p>Forgetting to switch modes. In PyTorch call <code>model.train()</code> before training and <code>model.eval()</code> before validating or predicting.</p></div>
-  <p class="notes-only">At test time a model may be asked about a single example. A batch of one has variance zero, and even with a larger batch you do not want the prediction for one example to change with the others that happen to arrive with it. So during training the layer also maintains running averages, for instance \(\mu_\text{run} \leftarrow 0.9\,\mu_\text{run} + 0.1\,\mu_B\) and the same for the variance. At test time it uses those stored numbers in place of batch statistics. The cell below implements both modes and shows what goes wrong when a single example is normalized in training mode.</p>
-  <div class="cell notes-only" data-cell="c08-s02-bn"><script type="text/x-python">
-import numpy as np
-
-def batchnorm_forward(Z, gamma, beta, state, train, rho=0.1, eps=1e-5):
-    """Z: pre-activations, shape (m, n). state holds the running mean and variance."""
-    if train:
-        mu, var = Z.mean(axis=0), Z.var(axis=0)                 # statistics of this batch
-        state["mean"] = (1 - rho) * state["mean"] + rho * mu    # remember them for test time
-        state["var"] = (1 - rho) * state["var"] + rho * var
-    else:
-        mu, var = state["mean"], state["var"]                   # fixed numbers
-    return gamma * (Z - mu) / np.sqrt(var + eps) + beta
-
-# the worked example: one unit, a batch of four
-state = {"mean": np.zeros(1), "var": np.ones(1)}
-Z = np.array([[2.0], [4.0], [6.0], [8.0]])
-print("normalized:      ", np.round(batchnorm_forward(Z, 1.0, 0.0, state, train=True).ravel(), 3))
-print("gamma 2, beta 1: ", np.round(batchnorm_forward(Z, 2.0, 1.0, state, train=True).ravel(), 3))
-
-# two units with very different scales, 200 training batches of 32
-rng = np.random.default_rng(1)
-state = {"mean": np.zeros(2), "var": np.ones(2)}
-for _ in range(200):
-    Z = rng.normal([5.0, -2.0], [3.0, 0.5], size=(32, 2))
-    out = batchnorm_forward(Z, 1.0, 0.0, state, train=True)
-print("last training batch: mean", np.round(out.mean(axis=0), 3), " std", np.round(out.std(axis=0), 3))
-print("running mean", np.round(state["mean"], 2), " running var", np.round(state["var"], 2))
-
-one = np.array([[8.0, -2.5]])                                   # a single test example
-print("test mode, one example: ", np.round(batchnorm_forward(one, 1.0, 0.0, state, train=False), 3))
-print("train mode, one example:", np.round(batchnorm_forward(one, 1.0, 0.0, dict(state), train=True), 3))
-</script></div>
   <p class="notes-only">The running averages settle near the true values (means 5 and −2, variances 9 and 0.25), and in test mode the single example is placed sensibly: about 0.9 standard deviations above the mean for the first unit, 1.1 below for the second. In training mode the same example is its own batch, so it equals its own mean and comes out as exactly zero. That is the bug you get when you forget <code>model.eval()</code>.</p>
   <p class="notes-only">Why batch normalization helps is still discussed. The paper that introduced it argued that it reduces the way each layer's input distribution shifts as earlier layers change. Later experiments suggest that the more important effect is on the loss surface, which becomes smoother, so gradients are more predictable and larger steps are safe. Either way, the practical effects are well established: deeper networks train, higher learning rates work, and the initialization matters less. There is also a mild regularizing effect, because each example is normalized with statistics that depend on the random batch it lands in (regularization is the subject of 9.5). The weak spot is small batches. With only a few examples the batch statistics are noisy, and the layer does more harm than good.</p>
-  <div class="cell notes-only" data-cell="c08-s02-torch-bn" data-static data-note="PyTorch does not run in the browser. The layer goes between the linear layer and the activation."><script type="text/x-python">
-import torch.nn as nn
-
-model = nn.Sequential(
-    nn.Linear(64, 64), nn.BatchNorm1d(64), nn.ReLU(),   # normalize z, then apply the activation
-    nn.Linear(64, 64), nn.BatchNorm1d(64), nn.ReLU(),
-    nn.Linear(64, 10),
-)
-model.train()   # batch statistics, and the running averages are updated
-model.eval()    # stored running averages, nothing is updated
-</script></div>
   <div class="speaker">Two modes, one pitfall. Ask what the variance of a batch of one is. Then the eval-mode reminder: this bug produces a model that validates badly for no visible reason.</div>
 </section>
-
 <section class="unit" data-id="c08-s02-ln" data-title="Layer normalization">
   <h3 class="sub">Layer normalization</h3>
   <figure>
@@ -281,6 +194,114 @@ model.eval()    # stored running averages, nothing is updated
   <p class="notes-only">Batch normalization standardizes each column of \(Z\): one unit, across the examples of the batch. Layer normalization standardizes each row: one example, across the units of the layer. The normalized values again get a learned scale \(\gamma\) and shift \(\beta\) per unit. Because nothing depends on the other examples, there are no running averages and no difference between training and test mode, and a batch of one works as well as a batch of a thousand.</p>
   <p class="notes-only">That independence is why layer normalization is the standard choice where batch statistics are awkward: in recurrent networks (10.2), where sequences have different lengths, and in transformers, where every block contains it (Chapter 11). Batch normalization remains the usual choice in convolutional networks for images (10.1). Other variants average over other groups of cells, but these two cover most of what you will meet.</p>
   <div class="speaker">The picture is the whole content: columns versus rows. Then the consequence: no batch, so no train versus test difference. Say that Chapter 11 will use it in every transformer block.</div>
+</section>
+<section class="unit" data-id="c08-s02-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c08-s02-q1" data-answer="0">
+    <p class="pq">A ReLU layer has 512 inputs and 256 neurons. He initialization draws its weights with standard deviation…</p>
+    <ul><li>\(\sqrt{2/512} = 0.0625\)</li><li>\(\sqrt{2/256} \approx 0.088\)</li><li>\(\sqrt{2/768} \approx 0.051\)</li><li>0.01, as for any layer</li></ul>
+  </div>
+  <div class="speaker">A. He uses the fan-in, the 512 inputs. B uses the fan-out by mistake. C is the Xavier value, right for tanh. D ignores the width, which is the whole point of the rules.</div>
+</section>
+<section class="unit" data-id="c08-s02-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Weights must start random to break symmetry. Biases can start at zero.</li>
+    <li class="f">Scale them so the variance of activations and gradients stays steady: Xavier \(2/(n_\text{in}+n_\text{out})\) for tanh, He \(2/n_\text{in}\) for ReLU.</li>
+    <li class="f">Standardize the inputs with training-set statistics.</li>
+    <li class="f">Batch normalization standardizes each unit over the mini-batch, then applies a learned \(\gamma\) and \(\beta\). At test time it uses running averages.</li>
+    <li class="f">Layer normalization standardizes each example across units, with no dependence on the batch.</li>
+    <li class="f"><b>Next:</b> with a trainable network in hand, better update rules than plain SGD.</li>
+  </ul>
+  <div class="speaker">The practical default to leave them with: He initialization, ReLU, standardized inputs, and a normalization layer once the network is deeper than a few layers.</div>
+</section>
+
+<section class="unit" data-id="c08-s02-morepy" data-title="More Python for this section">
+  <h3 class="sub">More Python for this section</h3>
+  <p>The notes hold more code for these parts of the section:</p>
+  <ul><li>Why not start with all zeros?</li><li>Xavier and He initialization</li><li>At test time, and why it helps</li></ul>
+  <p class="notes-only"><b>Why not start with all zeros?.</b></p>
+    <p class="notes-only">The cell trains a 2-3-1 network on the four XOR points (6.2), once with every weight set to 0.5 and once with random weights. Look at the rows of the first weight matrix after training.</p>
+  <div class="cell notes-only" data-cell="c08-s02-symmetry"><script type="text/x-python">
+import numpy as np
+
+def train(W1, w2, steps=500, eta=0.5):
+    """Full-batch gradient descent on XOR: 2 inputs, 3 tanh units, 1 sigmoid output."""
+    X = np.array([[0., 0], [0, 1], [1, 0], [1, 1]]); y = np.array([0., 1, 1, 0])
+    b1 = np.zeros(3); b2 = 0.0
+    for _ in range(steps):
+        A1 = np.tanh(X @ W1.T + b1)                  # forward pass (6.5)
+        p = 1 / (1 + np.exp(-(A1 @ w2 + b2)))
+        d2 = (p - y) / 4                             # backward pass (7.1)
+        D1 = np.outer(d2, w2) * (1 - A1 ** 2)
+        W1 = W1 - eta * D1.T @ X; b1 = b1 - eta * D1.sum(axis=0)
+        w2 = w2 - eta * A1.T @ d2; b2 = b2 - eta * d2.sum()
+    loss = -np.mean(y * np.log(p) + (1 - y) * np.log(1 - p))
+    return W1, loss
+
+rng = np.random.default_rng(0)
+W_same, loss_same = train(np.full((3, 2), 0.5), np.full(3, 0.5))
+W_rand, loss_rand = train(rng.normal(0, 1, (3, 2)), rng.normal(0, 1, 3))
+print("every weight 0.5 at the start: final loss", round(loss_same, 4))
+print(np.round(W_same, 3))
+print("random start: final loss", round(loss_rand, 4))
+print(np.round(W_rand, 3))
+</script></div>
+  <p class="notes-only"><b>Xavier and He initialization.</b></p>
+    <div class="cell notes-only" data-cell="c08-s02-torch-init" data-static data-note="PyTorch does not run in the browser. Each layer type has a default initialization; these calls replace it."><script type="text/x-python">
+import torch.nn as nn
+
+layer = nn.Linear(256, 128)                                   # weight has shape (128, 256): n_out x n_in
+nn.init.kaiming_normal_(layer.weight, nonlinearity="relu")    # He: variance 2 / n_in
+# nn.init.xavier_normal_(layer.weight)                        # Xavier: variance 2 / (n_in + n_out)
+nn.init.zeros_(layer.bias)
+</script></div>
+  <p class="notes-only"><b>At test time, and why it helps.</b></p>
+    <p class="notes-only">At test time a model may be asked about a single example. A batch of one has variance zero, and even with a larger batch you do not want the prediction for one example to change with the others that happen to arrive with it. So during training the layer also maintains running averages, for instance \(\mu_\text{run} \leftarrow 0.9\,\mu_\text{run} + 0.1\,\mu_B\) and the same for the variance. At test time it uses those stored numbers in place of batch statistics. The cell below implements both modes and shows what goes wrong when a single example is normalized in training mode.</p>
+  <div class="cell notes-only" data-cell="c08-s02-bn"><script type="text/x-python">
+import numpy as np
+
+def batchnorm_forward(Z, gamma, beta, state, train, rho=0.1, eps=1e-5):
+    """Z: pre-activations, shape (m, n). state holds the running mean and variance."""
+    if train:
+        mu, var = Z.mean(axis=0), Z.var(axis=0)                 # statistics of this batch
+        state["mean"] = (1 - rho) * state["mean"] + rho * mu    # remember them for test time
+        state["var"] = (1 - rho) * state["var"] + rho * var
+    else:
+        mu, var = state["mean"], state["var"]                   # fixed numbers
+    return gamma * (Z - mu) / np.sqrt(var + eps) + beta
+
+# the worked example: one unit, a batch of four
+state = {"mean": np.zeros(1), "var": np.ones(1)}
+Z = np.array([[2.0], [4.0], [6.0], [8.0]])
+print("normalized:      ", np.round(batchnorm_forward(Z, 1.0, 0.0, state, train=True).ravel(), 3))
+print("gamma 2, beta 1: ", np.round(batchnorm_forward(Z, 2.0, 1.0, state, train=True).ravel(), 3))
+
+# two units with very different scales, 200 training batches of 32
+rng = np.random.default_rng(1)
+state = {"mean": np.zeros(2), "var": np.ones(2)}
+for _ in range(200):
+    Z = rng.normal([5.0, -2.0], [3.0, 0.5], size=(32, 2))
+    out = batchnorm_forward(Z, 1.0, 0.0, state, train=True)
+print("last training batch: mean", np.round(out.mean(axis=0), 3), " std", np.round(out.std(axis=0), 3))
+print("running mean", np.round(state["mean"], 2), " running var", np.round(state["var"], 2))
+
+one = np.array([[8.0, -2.5]])                                   # a single test example
+print("test mode, one example: ", np.round(batchnorm_forward(one, 1.0, 0.0, state, train=False), 3))
+print("train mode, one example:", np.round(batchnorm_forward(one, 1.0, 0.0, dict(state), train=True), 3))
+</script></div>
+    <div class="cell notes-only" data-cell="c08-s02-torch-bn" data-static data-note="PyTorch does not run in the browser. The layer goes between the linear layer and the activation."><script type="text/x-python">
+import torch.nn as nn
+
+model = nn.Sequential(
+    nn.Linear(64, 64), nn.BatchNorm1d(64), nn.ReLU(),   # normalize z, then apply the activation
+    nn.Linear(64, 64), nn.BatchNorm1d(64), nn.ReLU(),
+    nn.Linear(64, 10),
+)
+model.train()   # batch statistics, and the running averages are updated
+model.eval()    # stored running averages, nothing is updated
+</script></div>
+  <div class="speaker">These cells are in the notes only. Open the notes to run them.</div>
 </section>
 
 <section class="unit" data-id="c08-s02-code" data-title="Initialization in NumPy">
@@ -363,26 +384,4 @@ def xavier_init(n_in, n_out, rng):
 </script>
   </div>
   <div class="speaker">Two lines to fill in. The usual slip is passing the variance where NumPy expects the standard deviation; the hint names it.</div>
-</section>
-
-<section class="unit" data-id="c08-s02-check" data-title="Check your understanding">
-  <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c08-s02-q1" data-answer="0">
-    <p class="pq">A ReLU layer has 512 inputs and 256 neurons. He initialization draws its weights with standard deviation…</p>
-    <ul><li>\(\sqrt{2/512} = 0.0625\)</li><li>\(\sqrt{2/256} \approx 0.088\)</li><li>\(\sqrt{2/768} \approx 0.051\)</li><li>0.01, as for any layer</li></ul>
-  </div>
-  <div class="speaker">A. He uses the fan-in, the 512 inputs. B uses the fan-out by mistake. C is the Xavier value, right for tanh. D ignores the width, which is the whole point of the rules.</div>
-</section>
-
-<section class="unit" data-id="c08-s02-sum" data-title="Take-aways">
-  <h3 class="sub">Take-aways</h3>
-  <ul>
-    <li class="f">Weights must start random to break symmetry. Biases can start at zero.</li>
-    <li class="f">Scale them so the variance of activations and gradients stays steady: Xavier \(2/(n_\text{in}+n_\text{out})\) for tanh, He \(2/n_\text{in}\) for ReLU.</li>
-    <li class="f">Standardize the inputs with training-set statistics.</li>
-    <li class="f">Batch normalization standardizes each unit over the mini-batch, then applies a learned \(\gamma\) and \(\beta\). At test time it uses running averages.</li>
-    <li class="f">Layer normalization standardizes each example across units, with no dependence on the batch.</li>
-    <li class="f"><b>Next:</b> with a trainable network in hand, better update rules than plain SGD.</li>
-  </ul>
-  <div class="speaker">The practical default to leave them with: He initialization, ReLU, standardized inputs, and a normalization layer once the network is deeper than a few layers.</div>
 </section>

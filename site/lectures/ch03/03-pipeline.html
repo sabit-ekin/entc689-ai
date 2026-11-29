@@ -46,7 +46,6 @@
   </div>
   <div class="speaker">Message of the section: most projects that fail do not fail in the training step.</div>
 </section>
-
 <section class="unit" data-id="c03-s03-process" data-title="A process, not an algorithm">
   <h3 class="sub">A process, not an algorithm</h3>
   <p class="f"><b>Running example.</b> A plant wants a warning before a pump fails.</p>
@@ -59,14 +58,12 @@
   <p class="notes-only">The pump example runs through the whole section: sensors on each pump record bearing temperature and vibration, the maintenance log records failures, and the plant wants to know which pumps are likely to fail within 30 days.</p>
   <div class="speaker">Ask how they would start on the pump problem. Most answers begin with a model. Come back to this at the end.</div>
 </section>
-
 <section class="unit" data-id="c03-s03-sim" data-title="Simulation: the pipeline">
   <h3 class="sub">The eight stages</h3>
   <div class="bench" data-widget="c3pipeline" data-title="Simulation · The machine learning pipeline"></div>
   <p class="notes-only">Click each stage. For every stage the panel shows what you do there, a typical mistake, and the symptom that mistake causes. Notice how often the symptom appears several stages after the mistake: a leak introduced while cleaning shows up as a disappointing result after deployment. The dashed arrow closes the loop, because a deployed model produces new data and new questions.</p>
   <div class="speaker">Click through in order, one sentence per stage. Then ask which stage each of these belongs to: a duplicated database export, a metric nobody agreed on, a sensor that was replaced last month.</div>
 </section>
-
 <section class="unit" data-id="c03-s03-formulate" data-title="Formulate the problem">
   <h3 class="sub">Stage 1: formulate the problem</h3>
   <p class="f">"Warn before a pump fails" is a wish. A learning task needs four decisions:</p>
@@ -81,7 +78,6 @@
   <p class="notes-only">The choice of metric deserves the same care. Accuracy, the fraction of correct predictions, treats all mistakes alike. Here a missed failure may cost a day of production and a false alarm an hour of inspection, so the plant cares more about the share of real failures that are caught. Section 4.4 covers metrics for classifiers.</p>
   <div class="speaker">Have the class propose a different y for the same goal and say what it changes downstream.</div>
 </section>
-
 <section class="unit" data-id="c03-s03-data" data-title="Collect and clean the data">
   <h3 class="sub">Stages 2 and 3: collect and clean the data</h3>
   <ul>
@@ -95,7 +91,6 @@
   <p class="notes-only">Section 3.4 treats this stage in detail: features and labels, encoding, scaling, missing values, splitting, and the ways information can leak from the test set into training.</p>
   <div class="speaker">Tell a data story of your own here. Everyone who has done a project has one.</div>
 </section>
-
 <section class="unit" data-id="c03-s03-features" data-title="Engineer features">
   <h3 class="sub">Stage 4: engineer features</h3>
   <p class="f">A model needs numbers that carry the information. <dfn>Feature engineering</dfn> turns raw records into such numbers.</p>
@@ -110,7 +105,6 @@
   <p class="notes-only">Deep learning changes this stage without removing it. A neural network fed with raw images or raw signals learns its own internal features (Chapters 6 and 10), which is the main reason for its success on images, audio and text. For tables of measurements, which is what most engineering data look like, hand-built features remain the first thing to try.</p>
   <div class="speaker">Ask for features from a raw record in their own field: a GPS track, a power-meter reading, a maintenance note.</div>
 </section>
-
 <section class="unit" data-id="c03-s03-baseline" data-title="Baselines first">
   <h3 class="sub">Stage 5: choose a model, baseline first</h3>
   <div data-widget="predict" data-answer="1" data-why="If 15% of pumps fail, the rule 'no pump ever fails' is right 85% of the time, and it finds no failure at all. A score means something only next to a baseline.">
@@ -122,7 +116,6 @@
   <p class="notes-only">Model families differ along two lines that matter in practice. Simple models can be read and explained, flexible ones often cannot. Simple models need little data, flexible ones need much more and are easier to overfit (section 3.5). The right choice depends on the amount of data and on whether somebody must be able to say why the model made a prediction.</p>
   <div class="speaker">Take the predict question as a vote before revealing. Many students pick "very".</div>
 </section>
-
 <section class="unit" data-id="c03-s03-train" data-title="Train and evaluate">
   <h3 class="sub">Stages 6 and 7: train and evaluate</h3>
   <p class="f"><b>Train:</b> choose the parameters with the smallest average loss on the training examples.</p>
@@ -134,7 +127,6 @@
   <div class="box pit notes-only"><b>Common pitfall</b><p>Evaluating many variants on the test set and reporting the best one. The winner is partly the luckiest, so its test score is too optimistic. Choices between variants belong on a separate validation set (sections 3.4 and 3.5).</p></div>
   <div class="speaker">Keep this slide short: sections 3.4 and 3.5 unpack both equations.</div>
 </section>
-
 <section class="unit" data-id="c03-s03-deploy" data-title="Deploy and monitor">
   <h3 class="sub">Stage 8: deploy and monitor</h3>
   <ul>
@@ -146,6 +138,45 @@
   <p class="notes-only">A trained model is a summary of its training data. It stays valid as long as new cases come from the same distribution. They rarely do for long: sensors are replaced or recalibrated, pumps age, operating conditions change with the season, users change their behavior. Any such change is a <dfn>distribution shift</dfn>. The model gives no warning. It keeps producing confident predictions, and they are wrong more often. The spam simulation in section 3.1 showed this, and the Python cell below does it to the pump model: a recalibrated temperature sensor that reads 6 degrees high costs it 13 points of accuracy.</p>
   <p class="notes-only">Monitoring therefore watches two things. The inputs can be checked immediately: if the average temperature the model sees today is far from the average in its training data, something has changed. The error can be checked only when the truth arrives, here up to 30 days later. A monitored model also produces the data for its next version, which closes the loop in the diagram.</p>
   <div class="speaker">Ask what could change for the pump model over a year. Collect: new pump types, a hot summer, a replaced sensor, a changed maintenance policy.</div>
+</section>
+<section class="unit" data-id="c03-s03-fail" data-title="Where pipelines fail">
+  <h3 class="sub">Where pipelines fail</h3>
+  <div class="c3-tw f"><table class="c3-tbl">
+    <tr><th>Failure</th><th>Stage</th><th>How it shows</th></tr>
+    <tr><td>The wrong question</td><td>formulate</td><td>a good score that nobody can use</td></tr>
+    <tr><td>Unrepresentative data</td><td>collect</td><td>works in the lab, fails in the field</td></tr>
+    <tr><td>Data leakage</td><td>clean, features</td><td>test results too good to be true</td></tr>
+    <tr><td>Overfitting</td><td>train</td><td>low training error, high test error</td></tr>
+    <tr><td>No monitoring</td><td>deploy</td><td>accuracy decays and nobody notices</td></tr>
+  </table></div>
+  <p class="f">When a project fails, the cause is usually in the pipeline and rarely in the learning algorithm.</p>
+  <p class="notes-only">The five rows have something in common: in each, the model itself may be perfectly fine. That is why "try a bigger model" is so seldom the right reaction to a disappointing result. The better questions are the ones in the table. Is this the right target? Do the data look like the real cases? Could the test set have influenced training? Is the model fitting noise? Has the world changed since the data were collected?</p>
+  <p class="notes-only">The next two sections take up the middle rows. Section 3.4 is about data: how to represent them, how to split them, and how leakage happens. Section 3.5 is about overfitting and what the training, validation and test errors tell you.</p>
+  <div class="speaker">Return to the opening question. How would you start on the pump problem now? The answer should begin with the formulation and the data.</div>
+</section>
+<section class="unit" data-id="c03-s03-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c03-s03-q1" data-answer="1">
+    <p class="pq">A fraud model was 95% accurate at launch. A year later it is 80% accurate. Nobody changed the code or the model. What is the most likely cause?</p>
+    <ul>
+      <li>The optimizer has become unstable</li>
+      <li>The data it sees have drifted away from its training data</li>
+      <li>The original test set was too large</li>
+      <li>The parameters have decayed over time</li>
+    </ul>
+  </div>
+  <div class="speaker">B. A stored model does not change by itself, so A and D are impossible. C would make the launch estimate more reliable, not less.</div>
+</section>
+<section class="unit" data-id="c03-s03-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">A project is a loop of eight stages: formulate, collect, clean, features, model, train, evaluate, deploy and monitor.</li>
+    <li class="f">Decide the example, the input, the output and the metric before touching a model.</li>
+    <li class="f">Measure a trivial baseline first. A score means something only next to it.</li>
+    <li class="f">Most effort and most failures are in the data stages, and a deployed model must be watched.</li>
+    <li class="f"><b>Next section:</b> data in detail: features, labels, splits and leakage.</li>
+  </ul>
+  <div class="speaker">Have students say the eight stage names from memory, in order, before moving on.</div>
 </section>
 
 <section class="unit" data-id="c03-s03-code" data-title="In Python: the whole pipeline">
@@ -232,46 +263,4 @@ def majority_baseline(y_train, y_test):
 </script>
   </div>
   <div class="speaker">Three minutes. The third test is the point: the test labels are used for scoring only.</div>
-</section>
-
-<section class="unit" data-id="c03-s03-fail" data-title="Where pipelines fail">
-  <h3 class="sub">Where pipelines fail</h3>
-  <div class="c3-tw f"><table class="c3-tbl">
-    <tr><th>Failure</th><th>Stage</th><th>How it shows</th></tr>
-    <tr><td>The wrong question</td><td>formulate</td><td>a good score that nobody can use</td></tr>
-    <tr><td>Unrepresentative data</td><td>collect</td><td>works in the lab, fails in the field</td></tr>
-    <tr><td>Data leakage</td><td>clean, features</td><td>test results too good to be true</td></tr>
-    <tr><td>Overfitting</td><td>train</td><td>low training error, high test error</td></tr>
-    <tr><td>No monitoring</td><td>deploy</td><td>accuracy decays and nobody notices</td></tr>
-  </table></div>
-  <p class="f">When a project fails, the cause is usually in the pipeline and rarely in the learning algorithm.</p>
-  <p class="notes-only">The five rows have something in common: in each, the model itself may be perfectly fine. That is why "try a bigger model" is so seldom the right reaction to a disappointing result. The better questions are the ones in the table. Is this the right target? Do the data look like the real cases? Could the test set have influenced training? Is the model fitting noise? Has the world changed since the data were collected?</p>
-  <p class="notes-only">The next two sections take up the middle rows. Section 3.4 is about data: how to represent them, how to split them, and how leakage happens. Section 3.5 is about overfitting and what the training, validation and test errors tell you.</p>
-  <div class="speaker">Return to the opening question. How would you start on the pump problem now? The answer should begin with the formulation and the data.</div>
-</section>
-
-<section class="unit" data-id="c03-s03-check" data-title="Check your understanding">
-  <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c03-s03-q1" data-answer="1">
-    <p class="pq">A fraud model was 95% accurate at launch. A year later it is 80% accurate. Nobody changed the code or the model. What is the most likely cause?</p>
-    <ul>
-      <li>The optimizer has become unstable</li>
-      <li>The data it sees have drifted away from its training data</li>
-      <li>The original test set was too large</li>
-      <li>The parameters have decayed over time</li>
-    </ul>
-  </div>
-  <div class="speaker">B. A stored model does not change by itself, so A and D are impossible. C would make the launch estimate more reliable, not less.</div>
-</section>
-
-<section class="unit" data-id="c03-s03-sum" data-title="Take-aways">
-  <h3 class="sub">Take-aways</h3>
-  <ul>
-    <li class="f">A project is a loop of eight stages: formulate, collect, clean, features, model, train, evaluate, deploy and monitor.</li>
-    <li class="f">Decide the example, the input, the output and the metric before touching a model.</li>
-    <li class="f">Measure a trivial baseline first. A score means something only next to it.</li>
-    <li class="f">Most effort and most failures are in the data stages, and a deployed model must be watched.</li>
-    <li class="f"><b>Next section:</b> data in detail: features, labels, splits and leakage.</li>
-  </ul>
-  <div class="speaker">Have students say the eight stage names from memory, in order, before moving on.</div>
 </section>

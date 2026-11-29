@@ -44,7 +44,6 @@
   </div>
   <div class="speaker">This is the only model in the chapter that is trained without any optimization: no gradients, no search, only counting and averaging.</div>
 </section>
-
 <section class="unit" data-id="c04-s09-bayes" data-title="Bayes' rule as a classifier">
   <h3 class="sub">Bayes' rule as a classifier</h3>
   <p class="f">Bayes' rule (2.4) turns "how likely are these features for each class" into "how likely is each class for these features":</p>
@@ -57,7 +56,6 @@
   <p class="notes-only">The <dfn>prior</dfn> \(P(c)\) is the share of class \(c\) in the training data. The <dfn>likelihood</dfn> \(P(x\mid c)\) describes what examples of class \(c\) look like. Their product, divided by \(P(x)\), is the <dfn>posterior</dfn>. A model built this way is a <dfn>generative classifier</dfn>: it contains a description of each class from which you could, in principle, draw new examples. Everything now depends on how we model the likelihood.</p>
   <div class="speaker">If students are rusty on Bayes' rule, point them to 2.4 and move on.</div>
 </section>
-
 <section class="unit" data-id="c04-s09-naive" data-title="The naive assumption">
   <h3 class="sub">The naive assumption</h3>
   <p class="f">With many features the likelihood \(P(x_1,\dots,x_d \mid c)\) is a table too large to estimate. For 30 yes/no features it has \(2^{30} - 1\), more than a billion, entries per class.</p>
@@ -71,7 +69,6 @@
   <p class="notes-only">Why does it still classify well? First, a classifier only needs the correct class to receive the highest score. The scores themselves can be badly off, as long as their order is right, and dependence between features often inflates the scores of all classes in a similar way. Second, the model has very few parameters, so it has low variance and can be estimated from little data, which matters when there are thousands of features. The price is paid in the probabilities: correlated features are counted as separate pieces of evidence, so naive Bayes tends to be overconfident, with posteriors pushed toward 0 and 1.</p>
   <div class="speaker">Ask: are "win" and "prize" independent in spam? No. Then ask: does the filter need the exact probability, or only the decision?</div>
 </section>
-
 <section class="unit" data-id="c04-s09-gaussian" data-title="Gaussian naive Bayes">
   <h3 class="sub">Numeric features: Gaussian naive Bayes</h3>
   <p class="f">For a numeric feature, model each class by a bell curve with that class's mean \(\class{sym-mu}{\mu_{jc}}\) and variance \(\class{sym-sig}{\sigma^2_{jc}}\):</p>
@@ -101,7 +98,6 @@
   <p class="notes-only">The prior favors "normal" nine to one, but both readings are far more typical of a faulty machine, and the posterior for "faulty" is 0.82. With the temperature alone it would be only 0.54: the two features, multiplied, are what overturns the prior.</p>
   <div class="speaker">Reveal the reading and the two heights. The prior is 9 to 1 against "faulty"; the likelihood ratio from this one sensor is about 10 to 1 in favor, so it is nearly a tie until the second sensor is included.</div>
 </section>
-
 <section class="unit" data-id="c04-s09-sim1" data-title="Simulation: Gaussian naive Bayes">
   <h3 class="sub">Simulation: bell curves on the axes</h3>
   <div data-widget="predict" data-answer="1" data-why="It scores 90.8% on held-out points, where a linear boundary that follows the stripes reaches 98.3%. Each bell curve looks along one axis only, so the tilt of the stripes is invisible to the model.">
@@ -112,7 +108,6 @@
   <p class="notes-only">The model consists of the eight numbers drawn on the axes: for each class, a bell curve for \(x_1\) along the bottom and one for \(x_2\) along the left edge. Click anywhere to place a query point. The read-out multiplies the prior by the two curve heights for each class, exactly as in the sensor table. With "Round blobs" the assumption holds and the boundary is close to the best possible (97.3% on held-out points). With "Unequal spread" the boundary bends around the tighter class, something a linear model cannot do (91.5% against 87.5% for logistic regression on the same points). With "Correlated features" the assumption fails and accuracy suffers.</p>
   <div class="speaker">Click a point between the stripes in the correlated data and read the two scores: the model is unsure where the answer is obvious to the eye.</div>
 </section>
-
 <section class="unit" data-id="c04-s09-words" data-title="Word counts: a spam filter">
   <h3 class="sub">Word counts: a spam filter by hand</h3>
   <p class="f">For text, describe a message by how often each word occurs (a <dfn>bag of words</dfn>). Each class has one probability per word: \(\class{sym-theta}{\theta_{wc}}\) = the share of word \(w\) among all words of class \(c\).</p>
@@ -128,7 +123,6 @@
   <p class="notes-only">"Ham" is the customary name for mail that is not spam. Training is one pass over the data to count words, which is why this model scales to millions of documents and vocabularies of hundreds of thousands of words.</p>
   <div class="speaker">Do "free today" on the board from the table. Then ask the class to try "win money lunch" and wait for someone to notice the zeros.</div>
 </section>
-
 <section class="unit" data-id="c04-s09-smoothing" data-title="Zero counts and Laplace smoothing">
   <h3 class="sub">Zero counts are fatal: Laplace smoothing</h3>
   <p class="f">Message: <b>"win money lunch"</b>. "lunch" never occurred in spam, so \(P(\text{lunch}\mid\text{spam}) = 0\) and the spam score is 0. "win" never occurred in ham, so the ham score is 0 too. One unseen word vetoes all other evidence.</p>
@@ -140,7 +134,6 @@
   <p class="notes-only">A count of zero in a small training set does not mean the event is impossible, only that we have not seen it yet. <dfn>Laplace smoothing</dfn> acts as if every word had been seen once more in every class than it really was. Rare events get a small probability instead of none, and the probabilities of a class still add up to 1 because the denominator grows by \(\alpha V\). Other values of \(\alpha\), such as 0.1, give lighter smoothing; \(\alpha\) is a hyperparameter. Words that are not in the vocabulary at all are usually ignored at prediction time.</p>
   <div class="speaker">The smoothed spam score is dominated by "win" and "money"; "lunch" now merely lowers it by a factor of 16 instead of erasing it.</div>
 </section>
-
 <section class="unit" data-id="c04-s09-sim2" data-title="Simulation: spam calculator">
   <h3 class="sub">Simulation: build a message</h3>
   <div data-widget="predict" data-answer="1" data-why="P(lunch | spam) = 0 multiplies the whole spam score down to 0, so ham wins with any positive score. With Laplace smoothing the same message gets P(spam) = 0.63.">
@@ -151,7 +144,6 @@
   <p class="notes-only">The table holds the training counts from this section. Press "add" to append words to the message and watch the two products. Then tick the smoothing box: every probability in the table changes a little, the zeros disappear, and the decision can flip.</p>
   <div class="speaker">Build "free free free lunch" live: clear, add free three times, add lunch. Toggle smoothing on and off.</div>
 </section>
-
 <section class="unit" data-id="c04-s09-logs" data-title="Work in log space">
   <h3 class="sub">Multiply by adding: work in log space</h3>
   <p class="f">A real document has hundreds of words. Multiply 200 probabilities of size 0.01 and the result is \(10^{-400}\), smaller than any number a computer's floating point can hold. It is stored as 0. This is <dfn>underflow</dfn>.</p>
@@ -161,7 +153,6 @@
   <p class="notes-only">The log form shows something else. The log score is a constant plus a weighted sum of the word counts \(n_w\), with weights \(\log\theta_{wc}\). So multinomial naive Bayes is a <em>linear</em> classifier in the count features, like logistic regression (4.3). The two differ in how the weights are obtained: by counting here, by minimizing the log loss there.</p>
   <div class="speaker">Type 0.01 ** 200 in a Python cell: it prints 0.0. Then 200 * log(0.01).</div>
 </section>
-
 <section class="unit" data-id="c04-s09-when" data-title="When to use naive Bayes">
   <h3 class="sub">Strengths, limits and when to use it</h3>
   <ul>
@@ -172,6 +163,25 @@
   </ul>
   <p class="notes-only">An interaction is a pattern that only shows when two features are looked at together. The XOR data in the next section is the extreme case: each feature alone says nothing about the class, so naive Bayes does no better than guessing there. Because training is counting, the model can also be updated one example at a time, which is convenient for streams of data such as incoming mail.</p>
   <div class="speaker">Keep it short; the gallery in the next section shows these limits side by side with the other models.</div>
+</section>
+<section class="unit" data-id="c04-s09-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c04-s09-q1" data-answer="1">
+    <p class="pq">A class contains 10 words in total and the vocabulary has 6 words. "lunch" never occurs in this class. With Laplace smoothing, \(P(\text{lunch}\mid\text{class})\) is…</p>
+    <ul><li>0</li><li>1/16</li><li>1/10</li><li>1/6</li></ul>
+  </div>
+  <div class="speaker">B: (0 + 1) / (10 + 6) = 1/16. A is the unsmoothed value, C forgets to enlarge the denominator, D ignores the data altogether.</div>
+</section>
+<section class="unit" data-id="c04-s09-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Classify by prior times likelihood: \(\hat y = \arg\max_c P(c)\prod_j P(x_j\mid c)\).</li>
+    <li class="f">The naive assumption (features independent within a class) is wrong but useful: few parameters, training by counting.</li>
+    <li class="f">Gaussian naive Bayes for numeric features; multinomial naive Bayes for counts such as words.</li>
+    <li class="f">Smooth the counts so that nothing has probability zero, and add logs instead of multiplying probabilities.</li>
+    <li class="f"><b>Next section:</b> all the models of this chapter on the same data, and how to choose among them.</li>
+  </ul>
+  <div class="speaker">Naive Bayes is the baseline to beat on any text classification project.</div>
 </section>
 
 <section class="unit" data-id="c04-s09-code" data-title="In Python">
@@ -287,25 +297,4 @@ def nb_log_scores(counts, docs, x, alpha=1.0):
 </script>
   </div>
   <div class="speaker">The printed line in the starter should show −6.749 and −7.573 once the function is right. Follow-up: convert the two log scores to P(spam).</div>
-</section>
-
-<section class="unit" data-id="c04-s09-check" data-title="Check your understanding">
-  <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c04-s09-q1" data-answer="1">
-    <p class="pq">A class contains 10 words in total and the vocabulary has 6 words. "lunch" never occurs in this class. With Laplace smoothing, \(P(\text{lunch}\mid\text{class})\) is…</p>
-    <ul><li>0</li><li>1/16</li><li>1/10</li><li>1/6</li></ul>
-  </div>
-  <div class="speaker">B: (0 + 1) / (10 + 6) = 1/16. A is the unsmoothed value, C forgets to enlarge the denominator, D ignores the data altogether.</div>
-</section>
-
-<section class="unit" data-id="c04-s09-sum" data-title="Take-aways">
-  <h3 class="sub">Take-aways</h3>
-  <ul>
-    <li class="f">Classify by prior times likelihood: \(\hat y = \arg\max_c P(c)\prod_j P(x_j\mid c)\).</li>
-    <li class="f">The naive assumption (features independent within a class) is wrong but useful: few parameters, training by counting.</li>
-    <li class="f">Gaussian naive Bayes for numeric features; multinomial naive Bayes for counts such as words.</li>
-    <li class="f">Smooth the counts so that nothing has probability zero, and add logs instead of multiplying probabilities.</li>
-    <li class="f"><b>Next section:</b> all the models of this chapter on the same data, and how to choose among them.</li>
-  </ul>
-  <div class="speaker">Naive Bayes is the baseline to beat on any text classification project.</div>
 </section>
