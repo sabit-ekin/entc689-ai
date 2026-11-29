@@ -167,7 +167,8 @@ html.slides .c1-faminfo { min-height: 0; }
 .c1-leaf p { font: 400 .86em/1.45 var(--ui) !important; margin: 0; }
 .c1-leaf a { color: var(--pc); font-weight: 700; }
 .c1-mapwrap { overflow-x: auto; }
-.c1-map { width: 100%; height: auto; display: block; min-width: 34em; }
+.c1-map { width: 100%; height: auto; display: block; }
+@media (max-width: 760px) { .c1-map { min-width: 34em; } }
 .c1-map .pf { fill: var(--ps); stroke: var(--pc); }
 .c1-map text.pt { fill: var(--pc); }
 .c1-map text.ink { fill: var(--ink); }
@@ -196,7 +197,7 @@ html.slides .c1-map { max-height: 30em; }
 .c1-hubcard .facts { display: flex; flex-wrap: wrap; gap: .4em 1.2em; font: 400 .82em var(--ui); color: var(--ink-2); }
 .c1-hubcard .facts b { color: var(--ink); margin-right: .3em; }
 .c1-hubcard pre { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .6em .75em; overflow-x: auto; font: 400 .78em/1.5 var(--mono); color: var(--ink); }
-.c1-cheat2 { grid-template-columns: minmax(0, 1.7fr) minmax(15em, 1fr); align-items: start; }
+.c1-cheat2 { grid-template-columns: minmax(0, 2.3fr) minmax(12em, 1fr); align-items: start; }
 @media (max-width: 760px) { .c1-cheat2 { grid-template-columns: minmax(0, 1fr); } }`;
     document.head.appendChild(st);
   }
@@ -482,16 +483,16 @@ html.slides .c1-map { max-height: 30em; }
   // Node positions (redrawn layout of the scikit-learn estimator map). d = decision, l = estimator, e = end.
   const MAPN = {
     start: [581, 83, 'start', ['START']], s50: [528, 156, 'd', ['>50', 'samples']], more: [454, 110, 'e', ['get more', 'data']],
-    cat: [507, 232, 'd', ['predicting a', 'category']], lab: [448, 292, 'd', ['labeled', 'data?']], qty: [557, 300, 'd', ['predicting a', 'quantity']],
+    cat: [507, 232, 'd', ['predicting a', 'category']], lab: [448, 292, 'd', ['labeled', 'data?']], qty: [566, 312, 'd', ['predicting a', 'quantity']],
     c100k: [367, 218, 'd', ['<100K', 'samples']], linsvc: [281, 238, 'l', ['Linear', 'SVC']], text: [182, 218, 'd', ['text', 'data']],
-    nb: [92, 212, 'l', ['Naive', 'Bayes']], knn: [202, 150, 'l', ['KNeighbors', 'Classifier']], svcens: [90, 140, 'l', ['SVC', 'Ensemble', 'Classifiers']],
-    sgdc: [343, 136, 'l', ['SGD', 'Classifier']], kapc: [232, 94, 'l', ['Kernel', 'Approximation']],
+    nb: [92, 212, 'l', ['Naive', 'Bayes']], knn: [210, 150, 'l', ['KNeighbors', 'Classifier']], svcens: [80, 140, 'l', ['SVC', 'Ensemble', 'Classifiers']],
+    sgdc: [343, 136, 'l', ['SGD', 'Classifier']], kapc: [216, 88, 'l', ['Kernel', 'Approximation']],
     known: [317, 344, 'd', ['number of', 'categories', 'known']], k10: [214, 380, 'd', ['<10K', 'samples']], km: [175, 318, 'l', ['KMeans']],
     spec: [76, 360, 'l', ['Spectral', 'Clustering', 'GMM']], mbkm: [181, 446, 'l', ['MiniBatch', 'KMeans']], u10: [360, 412, 'd', ['<10K', 'samples']],
     ms: [274, 456, 'l', ['MeanShift', 'VBGMM']], tough: [441, 440, 'e', ['tough', 'luck']],
     r100k: [642, 246, 'd', ['<100K', 'samples']], sgdr: [706, 184, 'l', ['SGD', 'Regressor']], few: [744, 252, 'd', ['few features', 'should be', 'important']],
     lasso: [792, 172, 'l', ['Lasso', 'ElasticNet']], ridge: [870, 282, 'l', ['RidgeRegression', 'SVR (linear)']], svrens: [910, 186, 'l', ['SVR (rbf)', 'Ensemble', 'Regressors']],
-    look: [528, 374, 'd', ['just', 'looking']], struct: [531, 446, 'd', ['predicting', 'structure']],
+    look: [526, 382, 'd', ['just', 'looking']], struct: [540, 458, 'd', ['predicting', 'structure']],
     pca: [662, 372, 'l', ['Randomized', 'PCA']], d10: [652, 458, 'd', ['<10K', 'samples']], iso: [770, 392, 'l', ['Isomap', 'Spectral', 'Embedding']],
     lle: [878, 418, 'l', ['LLE']], kapd: [770, 466, 'l', ['Kernel', 'Approximation']]
   };
@@ -501,11 +502,11 @@ html.slides .c1-map { max-height: 30em; }
     ['qty', 'r100k', 'y'], ['qty', 'look', 'n'], ['r100k', 'sgdr', 'n'], ['r100k', 'few', 'y'], ['few', 'lasso', 'y'], ['few', 'ridge', 'n'], ['ridge', 'svrens', 't'],
     ['look', 'pca', 'y'], ['look', 'struct', 'n'], ['struct', 'tough', 't'], ['pca', 'd10', 't'], ['d10', 'iso', 'y'], ['d10', 'kapd', 'n'], ['iso', 'lle', 't']];
   const REGIONS = [[30, 58, 380, 212, 'p-rose', 'classification', 48, 78], [30, 296, 380, 196, 'p-purple', 'clustering', 48, 486], [600, 120, 366, 196, 'p-blue', 'regression', 620, 142],
-    [604, 334, 362, 168, 'p-gold', 'dimensionality reduction', 950, 494]];
+    [604, 334, 362, 168, 'p-gold', 'dimensionality reduction', 950, 356]];
   function nodeBox(k) {
     const [x, y, t, L] = MAPN[k];
     if (t === 'l') { const w = Math.max(...L.map(l => l.length)) * 6.3 + 16, h = L.length * 12 + 10; return { x, y, w, h, r: 0 }; }
-    const r = t === 'start' ? 24 : L.length > 2 ? 30 : 26; return { x, y, r };
+    const r = t === 'start' ? 24 : Math.max(L.length > 2 ? 30 : 26, Math.round(Math.max(...L.map(l => l.length)) * 9.5 * 0.56 / 2 + 5)); return { x, y, r };
   }
   function trim(a, b) {     // end point of the edge from a to b, stopped at b's border
     const B = nodeBox(b), dx = B.x - a.x, dy = B.y - a.y, L = Math.hypot(dx, dy) || 1;
@@ -521,8 +522,10 @@ html.slides .c1-map { max-height: 30em; }
     h += REGIONS.map(([x, y, w, hh, c, t, tx, ty]) => `<g class="${c}"><rect class="pf" x="${x}" y="${y}" width="${w}" height="${hh}" rx="22" style="stroke-width:1.2;opacity:.9"/><text class="pt" x="${tx}" y="${ty}" text-anchor="${tx > 900 ? 'end' : 'start'}" style="font:700 17px var(--read)">${t}</text></g>`).join('');
     h += `<text x="966" y="40" text-anchor="end" class="ink" style="font:700 19px var(--read)">scikit-learn estimator map</text>`;
     h += MAPE.map(([a, b, k]) => {
-      const p0 = startPt(a, b), p1 = trim({ x: MAPN[a][0], y: MAPN[a][1] }, b), mx = (p0[0] + p1[0]) / 2, my = (p0[1] + p1[1]) / 2;
-      return `<g class="me" data-e="${a}>${b}"><path d="M${p0[0].toFixed(1)},${p0[1].toFixed(1)} L${p1[0].toFixed(1)},${p1[1].toFixed(1)}" style="stroke:${col[k]};stroke-width:1.8" marker-end="url(#${uidm}${k === 's' ? 't' : k})"/>${lab[k] ? `<text x="${mx.toFixed(1)}" y="${(my - 3).toFixed(1)}" text-anchor="middle" style="fill:${col[k]};font:800 8.5px var(--ui)">${lab[k]}</text>` : ''}</g>`;
+      const p0 = startPt(a, b), p1 = trim({ x: MAPN[a][0], y: MAPN[a][1] }, b), dx = p1[0] - p0[0], dy = p1[1] - p0[1], len = Math.hypot(dx, dy) || 1;
+      let nx = -dy / len, ny = dx / len; if (ny > 0 || (Math.abs(ny) < 0.2 && nx < 0)) { nx = -nx; ny = -ny; }
+      const off = lab[k].length > 3 ? 8 : 7, mx = (p0[0] + p1[0]) / 2 + nx * off * (Math.abs(nx) > 0.8 ? 1 + lab[k].length * 0.32 : 1), my = (p0[1] + p1[1]) / 2 + ny * off + 6;
+      return `<g class="me" data-e="${a}>${b}"><path d="M${p0[0].toFixed(1)},${p0[1].toFixed(1)} L${p1[0].toFixed(1)},${p1[1].toFixed(1)}" style="stroke:${col[k]};stroke-width:1.8" marker-end="url(#${uidm}${k === 's' ? 't' : k})"/>${lab[k] ? `<text x="${mx.toFixed(1)}" y="${(my - 3).toFixed(1)}" text-anchor="middle" style="fill:${col[k]};font:800 8.5px var(--ui);paint-order:stroke;stroke:var(--surface);stroke-width:3px;stroke-linejoin:round">${lab[k]}</text>` : ''}</g>`;
     }).join('');
     h += Object.keys(MAPN).map(k => {
       const [x, y, t, L] = MAPN[k], B = nodeBox(k), fs = t === 'l' ? 10.5 : 9.5, y0 = y - (L.length - 1) * (fs + 1.5) / 2 + fs * 0.36;
