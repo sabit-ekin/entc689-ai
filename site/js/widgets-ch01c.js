@@ -156,6 +156,7 @@
 .c1-fam button.on { background: var(--pc); color: var(--surface); }
 .c1-fam button.dim { opacity: .18; }
 .c1-fam .root { grid-column: 2 / -1; text-align: center; }
+html.slides .c1-fam { gap: .12em .3em; } html.slides .c1-fam button { padding: .1em .5em; } html.slides .c1-fam .fc { min-height: 1.3em; padding: 0 .2em; gap: .18em; } html.slides .c1-fam .yr { padding-top: .1em; }
 .c1-fam .root span { display: inline-block; padding: .3em .9em; border-radius: 999px; background: var(--p-slate-soft); border: 1.6px solid var(--p-slate); color: var(--ink); }
 .c1-faminfo { font: 400 .86em/1.5 var(--ui); background: var(--sunk); border-radius: 8px; padding: .55em .8em; min-height: 4.4em; }
 .c1-faminfo b { color: var(--ink); }
