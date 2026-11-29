@@ -162,15 +162,24 @@
   }
 
   // Outline: chapter > section (the unit with an <h2>) > subsection (<h3 class="sub">). Numbers are automatic.
+  // Headings are numbered here. All units marked .py (everything after the take-aways) form ONE
+  // subsection, "Python": they share its number and appear once in the contents.
   function numberHeadings(s) {
-    let sub = 0;
+    let sub = 0, pyNo = null;
     units.forEach(u => {
       const h2 = u.querySelector(':scope > h2'), h3 = u.querySelector(':scope > h3.sub');
       const h = h2 || h3; if (!h) return;
-      const no = h2 ? s.pid : s.pid + '.' + (++sub);
-      u.dataset.level = h2 ? '1' : '2';
       let span = h.querySelector('.no');
       if (!span) { span = document.createElement('span'); span.className = 'no'; h.prepend(span); }
+      if (h3 && u.classList.contains('py')) {
+        const first = !pyNo; if (first) pyNo = s.pid + '.' + (++sub);
+        u.dataset.no = pyNo; u.dataset.level = first ? '2' : '3'; u.dataset.toc = 'Python';
+        span.textContent = ''; span.hidden = true;
+        if (!u.querySelector(':scope > .pyhead')) h.insertAdjacentHTML('beforebegin', `<div class="pyhead"><span class="no">${esc(pyNo)}</span>Python</div>`);
+        return;
+      }
+      const no = h2 ? s.pid : s.pid + '.' + (++sub);
+      u.dataset.level = h2 ? '1' : '2';
       span.textContent = no; u.dataset.no = no;
     });
   }
@@ -277,7 +286,7 @@
     const subs = units.filter(u => u.dataset.level === '2');
     const rail = $('otp'), menu = $('otpM');
     if (!sec || !subs.length) { rail.hidden = true; menu.hidden = true; return; }
-    const list = subs.map(u => `<a href="#" data-u="${esc(u.dataset.id)}"><span class="tn">${esc(u.dataset.no)}</span><span>${esc(u.dataset.title)}</span></a>`).join('');
+    const list = subs.map(u => `<a href="#" data-u="${esc(u.dataset.id)}"><span class="tn">${esc(u.dataset.no)}</span><span>${esc(u.dataset.toc || u.dataset.title)}</span></a>`).join('');
     rail.innerHTML = `<div class="otp-h">On this page</div><div class="otp-l">${list}</div><a href="#" class="otp-top">Back to top</a>`;
     menu.innerHTML = `<summary><span class="otp-h">On this page</span><span class="otp-cur"></span></summary><div class="otp-l">${list}</div>`;
     rail.hidden = false; menu.hidden = false; menu.open = false;
@@ -294,7 +303,7 @@
       const u = subs[k]; menu.querySelector('.otp-cur').textContent = u ? u.dataset.no + ' ' + u.dataset.title : '';
       const on = rail.querySelector('.otp-l a.on'); if (on && rail.scrollHeight > rail.clientHeight) { const r = on.getBoundingClientRect(), b = rail.getBoundingClientRect(); if (r.top < b.top + 40 || r.bottom > b.bottom - 40) rail.scrollTop += r.top - b.top - b.height / 3; }
     };
-    otpIO = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && !slides) mark(e.target.dataset.level === '2' ? e.target.dataset.id : null); }), { rootMargin: '-15% 0px -75% 0px' });
+    otpIO = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && !slides) mark(e.target.dataset.level === '2' ? e.target.dataset.id : e.target.classList.contains('py') ? (units.find(x => x.classList.contains('py') && x.dataset.level === '2') || {}).dataset?.id : null); }), { rootMargin: '-15% 0px -75% 0px' });
     units.forEach(u => otpIO.observe(u));
   }
 
