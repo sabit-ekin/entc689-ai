@@ -268,8 +268,8 @@ html.slides .c1-trace { max-height: 9.5em; }`;
   const BOOM_CURVE = [[1950, .08], [1956, .32], [1962, .5], [1968, .58], [1972, .5], [1974, .3], [1977, .18], [1980, .3], [1984, .62], [1987, .62], [1989, .35], [1993, .22],
     [1997, .32], [2003, .34], [2009, .42], [2012, .55], [2016, .72], [2020, .78], [2022, .93], [2025, 1]];
   // label offsets computed so that no label touches the curve, a marker, a winter title or the axis title
-  const BOOM_EVENTS = [[1956, 'Dartmouth', -4, 18, 'start'], [1958, 'Perceptron', 10, 8, 'start'], [1969, 'Perceptrons book', -70, -12, 'start'], [1986, 'Backpropagation', 6, -12, 'start'],
-    [1997, 'Deep Blue', -46, -12, 'start'], [2012, 'AlexNet', -78, -12, 'start'], [2017, 'Transformer', -92, -12, 'start'], [2022, 'ChatGPT', -76, -12, 'start']];
+  const BOOM_EVENTS = [[1956, 'Dartmouth', -4, 18, 'start'], [1958, 'Perceptron', 10, 10, 'start'], [1969, 'Perceptrons book', -70, -12, 'start'], [1986, 'Backpropagation', -68, -12, 'start'],
+    [1997, 'Deep Blue', -46, -12, 'start'], [2012, 'AlexNet', -78, -12, 'start'], [2017, 'Transformer', -88, -12, 'start'], [2022, 'ChatGPT', -76, -12, 'start']];
   const BOOM_ERAS = [[1956, 1974, 'Symbolic AI', 'p-purple'], [1980, 1987, 'Expert systems', 'p-orange'], [1993, 2012, 'Machine learning', 'p-teal'], [2012, 2022, 'Deep learning', 'p-green'], [2022, 2025.6, 'Gen AI', 'p-rose']];
   W.c1booms = function (el) {
     const X = y => 50 + (y - 1950) / 76 * 690, Y = v => 222 - v * 170;
@@ -285,7 +285,7 @@ html.slides .c1-trace { max-height: 9.5em; }`;
     const eras = BOOM_ERAS.map(([a, b, t, c]) => `<g class="${c}"><rect class="pd" x="${X(a) + 1}" y="246" width="${X(Math.min(b, 2026)) - X(a) - 2}" height="8" rx="3"/><text class="pt sm" x="${(X(a) + X(Math.min(b, 2026))) / 2}" y="268" text-anchor="middle" style="font-weight:700">${t}</text></g>`).join('');
     const evs = BOOM_EVENTS.map(([y, t, dx, dy, anc]) => {
       const v = (() => { for (let k = 1; k < BOOM_CURVE.length; k++) if (BOOM_CURVE[k][0] >= y) { const [y0, v0] = BOOM_CURVE[k - 1], [y1, v1] = BOOM_CURVE[k]; return v0 + (v1 - v0) * (y - y0) / (y1 - y0); } return 1; })();
-      return `<g class="ev" data-x="${X(y)}" style="opacity:0"><circle cx="${X(y)}" cy="${Y(v)}" r="5" style="fill:var(--surface);stroke:var(--ink);stroke-width:2"/><text x="${X(y) + dx}" y="${Y(v) + dy}" text-anchor="${anc}" class="ink sm" style="font-weight:700">${y} ${t}</text></g>`;
+      return `<g class="ev" data-x="${X(y)}" data-dy="${dy}" style="opacity:0"><circle cx="${X(y)}" cy="${Y(v)}" r="5" style="fill:var(--surface);stroke:var(--ink);stroke-width:2"/><text x="${X(y) + dx}" y="${Y(v) + dy}" text-anchor="${anc}" class="ink sm" style="font-weight:700">${y} ${t}</text></g>`;
     }).join('');
     const ticks = [1950, 1960, 1970, 1980, 1990, 2000, 2010, 2020].map(y => `<line x1="${X(y)}" y1="222" x2="${X(y)}" y2="227" style="stroke:var(--ink-2)"/><text x="${X(y)}" y="238" text-anchor="middle" class="sm">${y}</text>`).join('');
     el.innerHTML = `
@@ -301,6 +301,9 @@ html.slides .c1-trace { max-height: 9.5em; }`;
         <div class="btns"><button class="btn" data-a="replay">Replay</button><span class="mini" style="align-self:center">Two winters followed promises that outran results.</span></div>
       </div>`;
     const path = el.querySelector('.bcurve'), L = path.getTotalLength(), ev = [...el.querySelectorAll('.ev')];
+    // put each marker exactly on the drawn (smoothed) curve, and its label at the same offset from it
+    const yAt = x => { let lo = 0, hi = L; for (let k = 0; k < 30; k++) { const m = (lo + hi) / 2; if (path.getPointAtLength(m).x < x) lo = m; else hi = m; } return path.getPointAtLength((lo + hi) / 2).y; };
+    ev.forEach(g => { const y = yAt(+g.dataset.x); g.querySelector('circle').setAttribute('cy', y.toFixed(1)); g.querySelector('text').setAttribute('y', (y + +g.dataset.dy).toFixed(1)); });
     path.style.strokeDasharray = L;
     const A = animator(el, 5200, u => {
       path.style.strokeDashoffset = L * (1 - u);
