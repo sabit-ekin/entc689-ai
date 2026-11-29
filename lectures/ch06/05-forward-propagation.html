@@ -45,7 +45,6 @@
   </div>
   <div class="speaker">Everything needed is already on the table: layers (6.2), activations (6.3), losses (6.4). This section assembles them into one procedure.</div>
 </section>
-
 <section class="unit" data-id="c06-s05-what" data-title="What a forward pass is">
   <h3 class="sub">What a forward pass is</h3>
   <ul>
@@ -57,7 +56,6 @@
   <p class="notes-only">During training, a forward pass is the first half of every step. It produces the prediction, the loss function (6.4) scores it, and a second pass in the opposite direction works out how each weight should change. That backward pass is the subject of 7.1. It relies on numbers computed on the way forward, so the forward pass matters even when the prediction itself is not what you are after.</p>
   <div class="speaker">Make the separation explicit: forward = evaluate, backward = differentiate, update = gradient descent. Today is only the first.</div>
 </section>
-
 <section class="unit" data-id="c06-s05-layer" data-title="One layer, with shapes">
   <h3 class="sub">One layer, with shapes</h3>
   <div class="box def f"><b>Definition · Forward pass through layer \(\ell\)</b>
@@ -77,7 +75,6 @@
   <aside class="aside"><b>Entry by entry.</b> \(z^{(\ell)}_j = \sum_k W^{(\ell)}_{jk}\, a^{(\ell-1)}_k + b^{(\ell)}_j\). The first index of a weight is the neuron it belongs to; the second is the input it multiplies.</aside>
   <div class="speaker">Slow down on the table. Ask for the shape of W in a layer with 128 neurons that follows a layer with 784: it is 128 by 784, not the other way round.</div>
 </section>
-
 <section class="unit" data-id="c06-s05-hand" data-title="A forward pass by hand">
   <h3 class="sub">A forward pass by hand</h3>
   <p class="f">A 2-3-1 network: ReLU in the hidden layer, sigmoid at the output. Input \(\mathbf{x} = (2, 1)\).</p>
@@ -87,7 +84,6 @@
   <p class="notes-only">The output neuron then sees the three hidden activations: \(1\cdot 1.5 + (-2)\cdot 0.5 + 3\cdot 0 + 0.5 = 1.0\). The sigmoid turns that score into \(1/(1 + e^{-1}) = 0.731\). Read as a classifier, the network says the input belongs to class 1 with probability 0.73. Four weighted sums and four activations: that is the whole forward pass. The simulation on the next slide runs these same eight computations one at a time.</p>
   <div class="speaker">Work it on the board before showing the numbers. Have the class compute the three hidden sums; it takes a minute and removes any mystery from the matrix form.</div>
 </section>
-
 <section class="unit" data-id="c06-s05-sim" data-title="Simulation: step through it">
   <h3 class="sub">Step through the forward pass</h3>
   <p class="slides-only">Step through the hand example. Then predict: with tanh in place of ReLU, does the predicted class change?</p>
@@ -99,7 +95,6 @@
   <p class="notes-only">The diagram starts with the weights and input of the hand example. Each press of <b>Step</b> computes one number: first a weighted sum \(z\), then its activation \(a\), for each hidden unit in turn and then for the output. The line under the buttons shows the arithmetic. Change an input or the hidden activation and the numbers update. <b>Randomize weights</b> draws new weights so you can practice: compute the pass by hand first, then step through to check.</p>
   <div class="speaker">Step through all eight computations with ReLU, matching the previous slide. Then switch to tanh after the vote. Then randomize and have students race the simulation by hand.</div>
 </section>
-
 <section class="unit" data-id="c06-s05-batch" data-title="Many examples at once">
   <h3 class="sub">Many examples at once</h3>
   <p class="f">Stack \(\class{sym-m}{m}\) examples as the rows of a matrix \(\class{sym-X}{X}\) of shape \(m \times n_0\). One matrix product handles the whole <dfn>batch</dfn>:</p>
@@ -110,6 +105,77 @@
   <p class="notes-only">The reason to write it this way is speed. A loop over examples in Python is slow. One matrix product over the whole batch is carried out by optimized numerical libraries, and on a graphics processor thousands of its multiplications run in parallel. This is why networks are trained on batches (7.2) and why the same convention, examples in rows, is used by NumPy code, by scikit-learn and by PyTorch.</p>
   <aside class="aside"><b>Other books</b> store examples as columns and write \(Z = WA + \mathbf{b}\). The numbers are the same; only the layout differs. These notes always use rows.</aside>
   <div class="speaker">The transpose is the one new thing on this slide, and it is bookkeeping. Check shapes aloud: m by 2 times 2 by 3 gives m by 3.</div>
+</section>
+<section class="unit" data-id="c06-s05-output" data-title="From output to prediction">
+  <h3 class="sub">From output to prediction</h3>
+  <table class="c6-tbl f">
+    <tr><th>Task</th><th>Output layer computes</th><th>Prediction</th></tr>
+    <tr><td>Regression</td><td>\(\hat y = z\) (no activation)</td><td>the number itself</td></tr>
+    <tr><td>Two classes</td><td>\(p = \sigma(z)\)</td><td>class 1 if \(p \ge 0.5\), that is, if \(z \ge 0\)</td></tr>
+    <tr><td>\(K\) classes</td><td>\(\mathbf{p} = \text{softmax}(\mathbf{z})\)</td><td>the class with the largest \(p_k\)</td></tr>
+  </table>
+  <p class="f">The last layer's pre-activations \(\mathbf{z}^{(L)}\) are the logits. The output activation turns them into the form the task needs.</p>
+  <p class="notes-only">The forward pass ends with numbers, and one more step turns them into an answer. For regression the output is the answer. For classification the output is a probability or a vector of probabilities, and the predicted class is the most probable one. Because the sigmoid and the softmax both preserve order, you get the same class by looking at the logits directly: the sign of \(z\) for two classes, the largest \(z_k\) for \(K\) classes. The probabilities are still needed whenever you want to know how sure the network is, and they are what the loss function reads during training.</p>
+  <p class="notes-only">Whether to trust those probabilities is a separate question. The threshold of 0.5 can be moved when the two kinds of mistake have different costs, exactly as for logistic regression (4.3 and 4.4).</p>
+  <div class="speaker">Connect to 6.3 and 6.4: same three rows as the activation table and the loss table. One row per kind of task.</div>
+</section>
+<section class="unit" data-id="c06-s05-cost" data-title="What a forward pass costs">
+  <h3 class="sub">What a forward pass costs</h3>
+  <p class="f">Layer \(\ell\) multiplies an \(n_\ell \times n_{\ell-1}\) matrix by a vector: \(n_\ell\, n_{\ell-1}\) multiplications per example.</p>
+  <div class="eq f">$$ \text{multiplications per example} = \sum_{\ell=1}^{L} n_\ell\, n_{\ell-1} = \text{the number of weights}. $$</div>
+  <p class="f">A 784-128-64-10 network: 109,184 per example. A batch of 64: about 7 million.</p>
+  <p class="notes-only">Every weight is used exactly once per example, so the cost of a forward pass is proportional to the number of weights times the number of examples. The additions, the biases and the activation functions add comparatively little. For the small image network of 6.2 that means \(784\cdot 128 + 128\cdot 64 + 64\cdot 10 = 109{,}184\) multiplications for one image and \(6{,}987{,}776\) for a batch of 64. For a modern laptop that is a negligible amount of work.</p>
+  <p class="notes-only">Two consequences follow. First, a network with a billion weights needs about a billion multiplications for each input it processes, which is why large models need specialized hardware even for inference. Second, almost all of the work is matrix multiplication, an operation that parallelizes extremely well. Graphics processors were built for exactly this kind of arithmetic, and that is the practical reason deep learning runs on them.</p>
+  <aside class="aside"><b>Memory.</b> During training the forward pass also has to keep every \(Z^{(\ell)}\) and \(A^{(\ell)}\) for the backward pass, so memory grows with the batch size and with the depth.</aside>
+  <div class="speaker">The punchline: cost per example is about the parameter count. Ask how many multiplications a model with 100 billion weights needs to process one input.</div>
+</section>
+<section class="unit" data-id="c06-s05-next" data-title="Forward now, backward next">
+  <h3 class="sub">Forward now, backward next</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 160" role="img" aria-label="A chain of boxes: input, layer 1, layer 2, loss. An arrow above points right for the forward pass and a dashed arrow below points left for the backward pass">
+      <text class="lbl" x="22" y="82">x</text>
+      <line class="axis" x1="42" y1="76" x2="72" y2="76"/><path d="M70,70 L80,76 L70,82 z" style="fill:var(--gray)"/>
+      <rect x="82" y="44" width="176" height="64" rx="6" style="fill:none;stroke:var(--ink);stroke-width:2.2"/>
+      <text x="96" y="70">z⁽¹⁾ = W⁽¹⁾ x + b⁽¹⁾</text><text x="96" y="94">a⁽¹⁾ = f(z⁽¹⁾)</text>
+      <line class="axis" x1="258" y1="76" x2="282" y2="76"/><path d="M280,70 L290,76 L280,82 z" style="fill:var(--gray)"/>
+      <rect x="292" y="44" width="184" height="64" rx="6" style="fill:none;stroke:var(--ink);stroke-width:2.2"/>
+      <text x="306" y="70">z⁽²⁾ = W⁽²⁾ a⁽¹⁾ + b⁽²⁾</text><text x="306" y="94">ŷ = a⁽²⁾ = f(z⁽²⁾)</text>
+      <line class="axis" x1="476" y1="76" x2="500" y2="76"/><path d="M498,70 L508,76 L498,82 z" style="fill:var(--gray)"/>
+      <rect x="510" y="44" width="112" height="64" rx="6" style="fill:none;stroke:var(--ink);stroke-width:2.2"/>
+      <text x="524" y="70">loss</text><text x="524" y="94">ℓ(ŷ, y)</text>
+      <path class="step" d="M82,26 L606,26"/><path d="M604,19 L618,26 L604,33 z" style="fill:var(--maroon-ink)"/>
+      <text x="82" y="16" style="fill:var(--maroon-ink)">forward pass: compute and keep every z and a</text>
+      <g class="f">
+        <path class="tan" d="M622,130 L98,130"/><path d="M100,123 L86,130 L100,137 z" style="fill:var(--ink-blue)"/>
+        <text x="296" y="152" style="fill:var(--ink-blue)">backward pass (7.1): how should each weight change?</text>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> A two-layer network as a chain of operations. The forward pass runs left to right. Backpropagation runs right to left and reuses the stored values.</figcaption>
+  </figure>
+  <p class="f">A forward pass plus a loss says <b>how wrong</b> the network is.</p>
+  <p class="f">It does not say <b>which weights to change, or by how much</b>. That needs the gradient of the loss with respect to every weight.</p>
+  <p class="notes-only">Written as a chain of simple operations, a network is a <dfn>computational graph</dfn>: each box takes the output of the previous one, and the loss sits at the end. Training by gradient descent (4.2) needs the derivative of the loss with respect to every weight in every box. For the last layer that is not hard, and 6.4 already gave the starting point, \(\partial\ell/\partial z = \hat y - y\). For earlier layers the dependence runs through everything downstream.</p>
+  <p class="notes-only">The chain rule (2.3) handles this, one box at a time, moving from the loss back toward the input. Each step of that backward sweep needs quantities from the forward pass: the activations \(\mathbf{a}^{(\ell-1)}\) that fed a layer, and the pre-activations \(\mathbf{z}^{(\ell)}\) at which the slope \(f'\) is evaluated. So a training step runs the forward pass, keeps every \(\mathbf{z}^{(\ell)}\) and \(\mathbf{a}^{(\ell)}\), and then walks backward through them. That algorithm is backpropagation, and it is where Chapter 7 begins.</p>
+  <div class="speaker">End on the open question: we can compute the loss, but which of the 109,386 weights should move, and which way? Next chapter.</div>
+</section>
+<section class="unit" data-id="c06-s05-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c06-s05-q1" data-answer="0">
+    <p class="pq">A layer has 4 inputs and 3 neurons. A batch of 5 examples is stored as the rows of a matrix. What are the shapes of the weight matrix \(W\) and of the layer's output \(A\)?</p>
+    <ul><li>W: 3 × 4, A: 5 × 3</li><li>W: 4 × 3, A: 5 × 4</li><li>W: 3 × 4, A: 3 × 5</li><li>W: 5 × 4, A: 5 × 3</li></ul>
+  </div>
+  <div class="speaker">A. One row of W per neuron and one column per input: 3 by 4. One row of A per example and one column per neuron: 5 by 3. D confuses the batch size with a property of the layer: the weights do not depend on how many examples you feed in.</div>
+</section>
+<section class="unit" data-id="c06-s05-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Forward propagation: \(\mathbf{z}^{(\ell)} = W^{(\ell)}\mathbf{a}^{(\ell-1)} + \mathbf{b}^{(\ell)}\), \(\mathbf{a}^{(\ell)} = f(\mathbf{z}^{(\ell)})\), from \(\mathbf{a}^{(0)} = \mathbf{x}\) to \(\hat{\mathbf{y}} = \mathbf{a}^{(L)}\).</li>
+    <li class="f">\(W^{(\ell)}\) is \(n_\ell \times n_{\ell-1}\). For a batch stored in rows: \(Z = A\,W^\top + \mathbf{b}\).</li>
+    <li class="f">The output activation turns logits into a number, a probability or \(K\) probabilities.</li>
+    <li class="f">Cost per example is about one multiplication per weight.</li>
+    <li class="f"><b>Next chapter:</b> backpropagation uses the stored \(\mathbf{z}\) and \(\mathbf{a}\) to find the gradient of the loss for every weight.</li>
+  </ul>
+  <div class="speaker">Chapter 6 in one sentence: a network is layers of weighted sums and activations, scored by a loss. Chapter 7 makes it learn.</div>
 </section>
 
 <section class="unit" data-id="c06-s05-code" data-title="The forward pass in NumPy">
@@ -187,61 +253,6 @@ with torch.no_grad():                         # load the weights of the hand exa
   <div class="speaker">Point at the comments with shapes. Then change X @ W1.T to X @ W1 and run it: the shape error NumPy prints is one every student will meet.</div>
 </section>
 
-<section class="unit" data-id="c06-s05-output" data-title="From output to prediction">
-  <h3 class="sub">From output to prediction</h3>
-  <table class="c6-tbl f">
-    <tr><th>Task</th><th>Output layer computes</th><th>Prediction</th></tr>
-    <tr><td>Regression</td><td>\(\hat y = z\) (no activation)</td><td>the number itself</td></tr>
-    <tr><td>Two classes</td><td>\(p = \sigma(z)\)</td><td>class 1 if \(p \ge 0.5\), that is, if \(z \ge 0\)</td></tr>
-    <tr><td>\(K\) classes</td><td>\(\mathbf{p} = \text{softmax}(\mathbf{z})\)</td><td>the class with the largest \(p_k\)</td></tr>
-  </table>
-  <p class="f">The last layer's pre-activations \(\mathbf{z}^{(L)}\) are the logits. The output activation turns them into the form the task needs.</p>
-  <p class="notes-only">The forward pass ends with numbers, and one more step turns them into an answer. For regression the output is the answer. For classification the output is a probability or a vector of probabilities, and the predicted class is the most probable one. Because the sigmoid and the softmax both preserve order, you get the same class by looking at the logits directly: the sign of \(z\) for two classes, the largest \(z_k\) for \(K\) classes. The probabilities are still needed whenever you want to know how sure the network is, and they are what the loss function reads during training.</p>
-  <p class="notes-only">Whether to trust those probabilities is a separate question. The threshold of 0.5 can be moved when the two kinds of mistake have different costs, exactly as for logistic regression (4.3 and 4.4).</p>
-  <div class="speaker">Connect to 6.3 and 6.4: same three rows as the activation table and the loss table. One row per kind of task.</div>
-</section>
-
-<section class="unit" data-id="c06-s05-cost" data-title="What a forward pass costs">
-  <h3 class="sub">What a forward pass costs</h3>
-  <p class="f">Layer \(\ell\) multiplies an \(n_\ell \times n_{\ell-1}\) matrix by a vector: \(n_\ell\, n_{\ell-1}\) multiplications per example.</p>
-  <div class="eq f">$$ \text{multiplications per example} = \sum_{\ell=1}^{L} n_\ell\, n_{\ell-1} = \text{the number of weights}. $$</div>
-  <p class="f">A 784-128-64-10 network: 109,184 per example. A batch of 64: about 7 million.</p>
-  <p class="notes-only">Every weight is used exactly once per example, so the cost of a forward pass is proportional to the number of weights times the number of examples. The additions, the biases and the activation functions add comparatively little. For the small image network of 6.2 that means \(784\cdot 128 + 128\cdot 64 + 64\cdot 10 = 109{,}184\) multiplications for one image and \(6{,}987{,}776\) for a batch of 64. For a modern laptop that is a negligible amount of work.</p>
-  <p class="notes-only">Two consequences follow. First, a network with a billion weights needs about a billion multiplications for each input it processes, which is why large models need specialized hardware even for inference. Second, almost all of the work is matrix multiplication, an operation that parallelizes extremely well. Graphics processors were built for exactly this kind of arithmetic, and that is the practical reason deep learning runs on them.</p>
-  <aside class="aside"><b>Memory.</b> During training the forward pass also has to keep every \(Z^{(\ell)}\) and \(A^{(\ell)}\) for the backward pass, so memory grows with the batch size and with the depth.</aside>
-  <div class="speaker">The punchline: cost per example is about the parameter count. Ask how many multiplications a model with 100 billion weights needs to process one input.</div>
-</section>
-
-<section class="unit" data-id="c06-s05-next" data-title="Forward now, backward next">
-  <h3 class="sub">Forward now, backward next</h3>
-  <figure>
-    <svg class="fig" viewBox="0 0 640 160" role="img" aria-label="A chain of boxes: input, layer 1, layer 2, loss. An arrow above points right for the forward pass and a dashed arrow below points left for the backward pass">
-      <text class="lbl" x="22" y="82">x</text>
-      <line class="axis" x1="42" y1="76" x2="72" y2="76"/><path d="M70,70 L80,76 L70,82 z" style="fill:var(--gray)"/>
-      <rect x="82" y="44" width="176" height="64" rx="6" style="fill:none;stroke:var(--ink);stroke-width:2.2"/>
-      <text x="96" y="70">z⁽¹⁾ = W⁽¹⁾ x + b⁽¹⁾</text><text x="96" y="94">a⁽¹⁾ = f(z⁽¹⁾)</text>
-      <line class="axis" x1="258" y1="76" x2="282" y2="76"/><path d="M280,70 L290,76 L280,82 z" style="fill:var(--gray)"/>
-      <rect x="292" y="44" width="184" height="64" rx="6" style="fill:none;stroke:var(--ink);stroke-width:2.2"/>
-      <text x="306" y="70">z⁽²⁾ = W⁽²⁾ a⁽¹⁾ + b⁽²⁾</text><text x="306" y="94">ŷ = a⁽²⁾ = f(z⁽²⁾)</text>
-      <line class="axis" x1="476" y1="76" x2="500" y2="76"/><path d="M498,70 L508,76 L498,82 z" style="fill:var(--gray)"/>
-      <rect x="510" y="44" width="112" height="64" rx="6" style="fill:none;stroke:var(--ink);stroke-width:2.2"/>
-      <text x="524" y="70">loss</text><text x="524" y="94">ℓ(ŷ, y)</text>
-      <path class="step" d="M82,26 L606,26"/><path d="M604,19 L618,26 L604,33 z" style="fill:var(--maroon-ink)"/>
-      <text x="82" y="16" style="fill:var(--maroon-ink)">forward pass: compute and keep every z and a</text>
-      <g class="f">
-        <path class="tan" d="M622,130 L98,130"/><path d="M100,123 L86,130 L100,137 z" style="fill:var(--ink-blue)"/>
-        <text x="296" y="152" style="fill:var(--ink-blue)">backward pass (7.1): how should each weight change?</text>
-      </g>
-    </svg>
-    <figcaption><b>Figure.</b> A two-layer network as a chain of operations. The forward pass runs left to right. Backpropagation runs right to left and reuses the stored values.</figcaption>
-  </figure>
-  <p class="f">A forward pass plus a loss says <b>how wrong</b> the network is.</p>
-  <p class="f">It does not say <b>which weights to change, or by how much</b>. That needs the gradient of the loss with respect to every weight.</p>
-  <p class="notes-only">Written as a chain of simple operations, a network is a <dfn>computational graph</dfn>: each box takes the output of the previous one, and the loss sits at the end. Training by gradient descent (4.2) needs the derivative of the loss with respect to every weight in every box. For the last layer that is not hard, and 6.4 already gave the starting point, \(\partial\ell/\partial z = \hat y - y\). For earlier layers the dependence runs through everything downstream.</p>
-  <p class="notes-only">The chain rule (2.3) handles this, one box at a time, moving from the loss back toward the input. Each step of that backward sweep needs quantities from the forward pass: the activations \(\mathbf{a}^{(\ell-1)}\) that fed a layer, and the pre-activations \(\mathbf{z}^{(\ell)}\) at which the slope \(f'\) is evaluated. So a training step runs the forward pass, keeps every \(\mathbf{z}^{(\ell)}\) and \(\mathbf{a}^{(\ell)}\), and then walks backward through them. That algorithm is backpropagation, and it is where Chapter 7 begins.</p>
-  <div class="speaker">End on the open question: we can compute the loss, but which of the 109,386 weights should move, and which way? Next chapter.</div>
-</section>
-
 <section class="unit" data-id="c06-s05-ex" data-title="Exercise: forward pass">
   <h3 class="sub">Exercise: a two-layer forward pass</h3>
   <div class="exercise" data-ex="c06-s05-ex1" data-title="Exercise · auto-graded">
@@ -293,25 +304,4 @@ def forward(X, params):
 </script>
   </div>
   <div class="speaker">Keep this function. In 7.1 it gains a second return value, the stored Z and A matrices, and a matching backward function.</div>
-</section>
-
-<section class="unit" data-id="c06-s05-check" data-title="Check your understanding">
-  <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c06-s05-q1" data-answer="0">
-    <p class="pq">A layer has 4 inputs and 3 neurons. A batch of 5 examples is stored as the rows of a matrix. What are the shapes of the weight matrix \(W\) and of the layer's output \(A\)?</p>
-    <ul><li>W: 3 × 4, A: 5 × 3</li><li>W: 4 × 3, A: 5 × 4</li><li>W: 3 × 4, A: 3 × 5</li><li>W: 5 × 4, A: 5 × 3</li></ul>
-  </div>
-  <div class="speaker">A. One row of W per neuron and one column per input: 3 by 4. One row of A per example and one column per neuron: 5 by 3. D confuses the batch size with a property of the layer: the weights do not depend on how many examples you feed in.</div>
-</section>
-
-<section class="unit" data-id="c06-s05-sum" data-title="Take-aways">
-  <h3 class="sub">Take-aways</h3>
-  <ul>
-    <li class="f">Forward propagation: \(\mathbf{z}^{(\ell)} = W^{(\ell)}\mathbf{a}^{(\ell-1)} + \mathbf{b}^{(\ell)}\), \(\mathbf{a}^{(\ell)} = f(\mathbf{z}^{(\ell)})\), from \(\mathbf{a}^{(0)} = \mathbf{x}\) to \(\hat{\mathbf{y}} = \mathbf{a}^{(L)}\).</li>
-    <li class="f">\(W^{(\ell)}\) is \(n_\ell \times n_{\ell-1}\). For a batch stored in rows: \(Z = A\,W^\top + \mathbf{b}\).</li>
-    <li class="f">The output activation turns logits into a number, a probability or \(K\) probabilities.</li>
-    <li class="f">Cost per example is about one multiplication per weight.</li>
-    <li class="f"><b>Next chapter:</b> backpropagation uses the stored \(\mathbf{z}\) and \(\mathbf{a}\) to find the gradient of the loss for every weight.</li>
-  </ul>
-  <div class="speaker">Chapter 6 in one sentence: a network is layers of weighted sums and activations, scored by a loss. Chapter 7 makes it learn.</div>
 </section>

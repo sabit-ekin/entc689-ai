@@ -45,7 +45,6 @@
   </div>
   <div class="speaker">Link back to the last slide of 4.6: trees are unstable. Today we use that instability instead of fighting it.</div>
 </section>
-
 <section class="unit" data-id="c04-s07-crowd" data-title="Why averaging helps">
   <h3 class="sub">Why averaging helps</h3>
   <p class="f">Ask one person to guess the weight of an ox and the guess may be far off. Average the guesses of a crowd and the errors largely cancel. An <dfn>ensemble</dfn> does the same with models.</p>
@@ -59,7 +58,6 @@
   <p class="notes-only">Here "variance" means how much a model's prediction at a fixed input changes when the training set is replaced by another sample from the same source (the idea is developed in 9.1). A deep tree has low bias and high variance, which makes it an ideal candidate for averaging. The formula also tells us what to engineer: we want many models (large \(n\)) that are as different from each other as possible (small \(\rho\)) without becoming much worse individually. With \(\sigma^2 = 1\) and \(n = 50\), lowering \(\rho\) from 0.3 to 0.05 lowers the variance of the average from 0.314 to 0.069.</p>
   <div class="speaker">Write the formula, then set rho to 0 and to 1. At rho = 1 all models are identical and averaging does nothing.</div>
 </section>
-
 <section class="unit" data-id="c04-s07-bagging" data-title="Bagging">
   <h3 class="sub">Bagging: many training sets from one</h3>
   <p class="f">We have one training set, not fifty. A <dfn>bootstrap sample</dfn> fakes a new one: draw \(n\) points from the \(n\) training points <em>with replacement</em>.</p>
@@ -93,7 +91,6 @@
   <p class="notes-only">The trees in a bagged ensemble are grown deep and are not pruned. Each one overfits its own sample, and the vote averages the overfitting away.</p>
   <div class="speaker">Do a bootstrap sample of six students by rolling a die six times. Someone is picked twice, someone is left out.</div>
 </section>
-
 <section class="unit" data-id="c04-s07-forest" data-title="Random forests">
   <h3 class="sub">Random forests: make the trees disagree</h3>
   <p class="f">Bagged trees are still correlated: if one feature is very strong, every tree splits on it first. A <dfn>random forest</dfn> adds a second source of randomness.</p>
@@ -106,7 +103,6 @@
   <p class="notes-only">The main hyperparameters are the number of trees \(B\) (more is better until the accuracy levels off; it does not overfit as \(B\) grows), the number of features per split \(m\), and limits on tree size such as the minimum number of points per leaf.</p>
   <div class="speaker">Ask: what happens with m = d? That is plain bagging. With m = 1? Every split uses a random feature: very diverse trees, each quite weak.</div>
 </section>
-
 <section class="unit" data-id="c04-s07-forestsim" data-title="Simulation: one tree vs a forest">
   <h3 class="sub">Simulation: one tree against a forest</h3>
   <div data-widget="predict" data-answer="2" data-why="On the starting data the first tree scores 79.2% on held-out points and the vote of 25 trees scores 92.0%. The trees err in different places, and the vote cancels many of those errors.">
@@ -117,7 +113,6 @@
   <p class="notes-only">Left: the jagged regions of the first tree. Right: the vote of the first \(B\) trees, shaded by how strongly they agree. Slide \(B\) from 1 upward: the boundary smooths out and the held-out accuracy climbs, then levels off. It does not come back down, which is why the number of trees is the easiest hyperparameter in machine learning. The out-of-bag tile is computed from the training set only; compare it with the held-out accuracy. The three small panels show which points each of the first three trees was trained on. Untick the box to switch off the random feature choice and see plain bagging.</p>
   <div class="speaker">Set B = 1, then 2 (ties go to class 0, so an even vote can dip), then sweep to 50. Point at the plateau in the chart.</div>
 </section>
-
 <section class="unit" data-id="c04-s07-importance" data-title="Feature importance">
   <h3 class="sub">Which features matter? Importance and its caveats</h3>
   <p class="f">A forest is no longer readable like one tree, but it can still report a <dfn>feature importance</dfn>.</p>
@@ -131,7 +126,6 @@
   <p class="notes-only">Prefer permutation importance on held-out data when the ranking matters for a decision. Even then, read it as "how much does this model rely on this column", not "how much does this quantity influence the outcome in the world". If you shuffle one of two nearly identical columns, the model simply uses the other one and reports that the first was unimportant.</p>
   <div class="speaker">Example for the pitfall: height in centimeters and height in inches as two features.</div>
 </section>
-
 <section class="unit" data-id="c04-s07-boosting" data-title="Boosting: fit what is left over">
   <h3 class="sub">Boosting: fit what is left over</h3>
   <p class="f"><dfn>Boosting</dfn> builds the ensemble in sequence: fit a small tree \(\class{sym-hm}{h_m}\) to the residuals \(\class{sym-ri}{r_i} = y_i - F(x_i)\) and add a fraction \(\class{sym-nu}{\nu}\) of it.</p>
@@ -149,7 +143,6 @@
   <p class="notes-only">Notice the contrast with a forest. Forest trees are deep, independent and equally important. Boosted trees are shallow, each depends on all the ones before it, and no single one is a good model: the sum is.</p>
   <div class="speaker">Fill the table row by row on the board. Ask the class for the residuals before you show them.</div>
 </section>
-
 <section class="unit" data-id="c04-s07-boostsim" data-title="Simulation: boosting stage by stage">
   <h3 class="sub">Simulation: boosting stage by stage</h3>
   <div data-widget="predict" data-answer="2" data-why="With stumps, ν = 1 reaches a training error of 0.078 after 5 stages; ν = 0.1 needs 60 stages to reach 0.080. Smaller steps are slower, and that is the price of a smoother fit.">
@@ -160,7 +153,6 @@
   <p class="notes-only">Top: 40 training points and the current model. Bottom: the residuals, and in blue the next small tree fitted to them. Press <b>Stage</b> to add that tree, scaled by the learning rate. The residuals shrink toward zero and the training error falls at every stage. The held-out error does not: with depth-2 trees and \(\nu = 0.3\) it is lowest at stage 14 (0.215) and climbs back to 0.245 by stage 60, while the training error has dropped to 0.002. With \(\nu = 1\) and depth-3 trees the best held-out error comes after a single stage. Unlike a forest, a boosted model can have too many trees, so the number of stages is chosen by <dfn>early stopping</dfn> on validation data.</p>
   <div class="speaker">Press Stage five times slowly and narrate: residuals, fit, add. Then +10 several times and watch the two error curves separate.</div>
 </section>
-
 <section class="unit" data-id="c04-s07-gb" data-title="Gradient boosting and XGBoost">
   <h3 class="sub">Gradient boosting, and what XGBoost adds</h3>
   <p class="f">For the squared error \(\tfrac12 (y - F)^2\), the residual \(y - F\) is exactly the negative gradient with respect to the prediction \(F\). So each stage is a gradient descent step (4.2), taken in the space of predictions instead of parameters.</p>
@@ -170,7 +162,48 @@
   </div>
   <p class="notes-only">The gradient view is what makes boosting general. For classification the loss is the log loss of 4.3, the "residual" of a point becomes its label minus the predicted probability, and nothing else in the procedure changes.</p>
   <p class="notes-only">XGBoost is the best-known implementation. It adds three things at the level of ideas. First, a regularized objective: every stage minimizes the loss plus a penalty that grows with the number of leaves and with the size of the leaf values, so a split is only made when it pays for itself. Second, it uses the second derivative of the loss as well as the gradient, which gives a closed-form best value for each leaf and a better score for comparing splits (a Newton step instead of a plain gradient step). Third, engineering: fast approximate split finding, native handling of missing values, row and column subsampling, parallel computation and built-in early stopping. LightGBM and CatBoost are widely used alternatives built on the same ideas.</p>
-  <p class="notes-only">The <code>xgboost</code> package is not available in the browser. This listing shows typical use; run it in Colab or on your own computer.</p>
+  <div class="speaker">One sentence each for the three additions. Details of the split score are beyond this course.</div>
+</section>
+<section class="unit" data-id="c04-s07-compare" data-title="Bagging vs boosting">
+  <h3 class="sub">Bagging or boosting?</h3>
+  <div class="c4b-tbl f"><table>
+    <tr><th></th><th>Random forest (bagging)</th><th>Gradient boosting</th></tr>
+    <tr><th>Trees are built</th><td>independently, in parallel</td><td>in sequence, each on the errors so far</td></tr>
+    <tr><th>Each tree is</th><td>deep: low bias, high variance</td><td>shallow: high bias, low variance</td></tr>
+    <tr><th>The ensemble mainly reduces</th><td>variance</td><td>bias</td></tr>
+    <tr><th>More trees</th><td>never hurt; accuracy levels off</td><td>can overfit; use early stopping</td></tr>
+    <tr><th>Tuning effort</th><td>low: defaults work well</td><td>higher: stages, learning rate and depth interact</td></tr>
+  </table></div>
+  <p class="f">Rule of thumb: start with a random forest as a strong baseline. Move to gradient boosting when you can afford to tune it.</p>
+  <p class="notes-only">Both families inherit the comforts of trees: no feature scaling, mixed feature types, nonlinear patterns and interactions found automatically. On tables of data with a few dozen to a few hundred columns they are usually the models to beat, and well-tuned boosted trees are often stronger than neural networks there. On images, audio and text, where the raw features are pixels or tokens, neural networks win clearly (Chapter 6 onward).</p>
+  <div class="speaker">Mention that the two ideas mix: boosting libraries subsample rows and columns, borrowing the forest's trick.</div>
+</section>
+<section class="unit" data-id="c04-s07-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c04-s07-q1" data-answer="1">
+    <p class="pq">You retrain a random forest with 500 trees instead of 100, everything else unchanged. On held-out data the larger forest will most likely be…</p>
+    <ul><li>much worse: 500 trees overfit</li><li>about as accurate or slightly better, and slower</li><li>more biased, because the trees get shallower</li><li>the same, but only if the features are rescaled first</li></ul>
+  </div>
+  <div class="speaker">B. Adding trees to a forest only reduces the variance term (1 − ρ)σ²/B; it levels off and does not turn around. The answer would be different for boosting, where the number of stages must be tuned.</div>
+</section>
+<section class="unit" data-id="c04-s07-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Averaging \(n\) models reduces variance to \(\rho\sigma^2 + (1-\rho)\sigma^2/n\): many models, as different as possible.</li>
+    <li class="f">Random forest = deep trees on bootstrap samples + a random subset of features at each split + a vote. More trees never hurt.</li>
+    <li class="f">Boosting adds small trees in sequence, each fitted to the residuals and scaled by a learning rate. Too many stages overfit: stop early.</li>
+    <li class="f">XGBoost = gradient boosting with regularization, curvature information and fast engineering.</li>
+    <li class="f"><b>Next section:</b> a different idea altogether, the widest possible margin between classes.</li>
+  </ul>
+  <div class="speaker">For tabular project data, a forest is the first baseline to report.</div>
+</section>
+
+<section class="unit" data-id="c04-s07-morepy" data-title="More Python for this section">
+  <h3 class="sub">More Python for this section</h3>
+  <p>The notes hold more code for these parts of the section:</p>
+  <ul><li>Gradient boosting, and what XGBoost adds</li></ul>
+  <p class="notes-only"><b>Gradient boosting, and what XGBoost adds.</b></p>
+    <p class="notes-only">The <code>xgboost</code> package is not available in the browser. This listing shows typical use; run it in Colab or on your own computer.</p>
   <div class="cell notes-only" data-cell="c04-s07-xgb" data-static data-note="The xgboost package does not run in the browser. Copy this into Colab or your own Python (pip install xgboost)."><script type="text/x-python">
 from xgboost import XGBClassifier
 
@@ -187,22 +220,7 @@ model.fit(X_train, y_train, eval_set=[(X_val, y_val)], verbose=False)
 print("stages used:", model.best_iteration + 1)
 print("test accuracy:", model.score(X_test, y_test))
 </script></div>
-  <div class="speaker">One sentence each for the three additions. Details of the split score are beyond this course.</div>
-</section>
-
-<section class="unit" data-id="c04-s07-compare" data-title="Bagging vs boosting">
-  <h3 class="sub">Bagging or boosting?</h3>
-  <div class="c4b-tbl f"><table>
-    <tr><th></th><th>Random forest (bagging)</th><th>Gradient boosting</th></tr>
-    <tr><th>Trees are built</th><td>independently, in parallel</td><td>in sequence, each on the errors so far</td></tr>
-    <tr><th>Each tree is</th><td>deep: low bias, high variance</td><td>shallow: high bias, low variance</td></tr>
-    <tr><th>The ensemble mainly reduces</th><td>variance</td><td>bias</td></tr>
-    <tr><th>More trees</th><td>never hurt; accuracy levels off</td><td>can overfit; use early stopping</td></tr>
-    <tr><th>Tuning effort</th><td>low: defaults work well</td><td>higher: stages, learning rate and depth interact</td></tr>
-  </table></div>
-  <p class="f">Rule of thumb: start with a random forest as a strong baseline. Move to gradient boosting when you can afford to tune it.</p>
-  <p class="notes-only">Both families inherit the comforts of trees: no feature scaling, mixed feature types, nonlinear patterns and interactions found automatically. On tables of data with a few dozen to a few hundred columns they are usually the models to beat, and well-tuned boosted trees are often stronger than neural networks there. On images, audio and text, where the raw features are pixels or tokens, neural networks win clearly (Chapter 6 onward).</p>
-  <div class="speaker">Mention that the two ideas mix: boosting libraries subsample rows and columns, borrowing the forest's trick.</div>
+  <div class="speaker">These cells are in the notes only. Open the notes to run them.</div>
 </section>
 
 <section class="unit" data-id="c04-s07-code" data-title="In Python">
@@ -348,25 +366,4 @@ def boost_stage(x, y, F, nu):
 </script>
   </div>
   <div class="speaker">Five minutes. Afterwards, have students call the function in a loop and print the mean squared error after each stage.</div>
-</section>
-
-<section class="unit" data-id="c04-s07-check" data-title="Check your understanding">
-  <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c04-s07-q1" data-answer="1">
-    <p class="pq">You retrain a random forest with 500 trees instead of 100, everything else unchanged. On held-out data the larger forest will most likely be…</p>
-    <ul><li>much worse: 500 trees overfit</li><li>about as accurate or slightly better, and slower</li><li>more biased, because the trees get shallower</li><li>the same, but only if the features are rescaled first</li></ul>
-  </div>
-  <div class="speaker">B. Adding trees to a forest only reduces the variance term (1 − ρ)σ²/B; it levels off and does not turn around. The answer would be different for boosting, where the number of stages must be tuned.</div>
-</section>
-
-<section class="unit" data-id="c04-s07-sum" data-title="Take-aways">
-  <h3 class="sub">Take-aways</h3>
-  <ul>
-    <li class="f">Averaging \(n\) models reduces variance to \(\rho\sigma^2 + (1-\rho)\sigma^2/n\): many models, as different as possible.</li>
-    <li class="f">Random forest = deep trees on bootstrap samples + a random subset of features at each split + a vote. More trees never hurt.</li>
-    <li class="f">Boosting adds small trees in sequence, each fitted to the residuals and scaled by a learning rate. Too many stages overfit: stop early.</li>
-    <li class="f">XGBoost = gradient boosting with regularization, curvature information and fast engineering.</li>
-    <li class="f"><b>Next section:</b> a different idea altogether, the widest possible margin between classes.</li>
-  </ul>
-  <div class="speaker">For tabular project data, a forest is the first baseline to report.</div>
 </section>

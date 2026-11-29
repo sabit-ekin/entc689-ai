@@ -50,7 +50,6 @@
   </div>
   <div class="speaker">7.2 introduced the idea in one slide. The noisy bowl at the end of 8.3 showed the need: at a constant rate every optimizer keeps jittering. Today is the systematic treatment.</div>
 </section>
-
 <section class="unit" data-id="c08-s04-why" data-title="A fixed rate is a compromise">
   <h3 class="sub">A fixed learning rate is a compromise</h3>
   <figure>
@@ -75,7 +74,6 @@
   <aside class="aside"><b>Step or epoch?</b> A schedule can be indexed by the step \(\class{sym-t}{t}\) (one mini-batch update) or by the epoch. Formulas are the same. When you read a recipe, check which one is meant: 30 epochs and 30 steps are very different.</aside>
   <div class="speaker">Ask which of the two constant curves the class would pick, then show the third. The slogan: you do not have to choose, because the learning rate does not have to be constant.</div>
 </section>
-
 <section class="unit" data-id="c08-s04-decays" data-title="Three classic decays">
   <h3 class="sub">Three classic decays</h3>
   <table class="c8-tbl f">
@@ -89,7 +87,6 @@
   <p class="notes-only"><dfn>Exponential decay</dfn> is the smooth version of the same idea: the rate is multiplied by \(e^{-k}\) at every step and halves every \(\ln 2 / k\) steps, which is 69 steps for \(k = 0.01\). It never stops shrinking, so over a long run it can become so small that training freezes before the model has finished learning. <dfn>Inverse-time decay</dfn> is the schedule of 7.2. It falls quickly at the start, having halved after \(\tau\) steps, and then ever more slowly. It is the classic choice in the theory of stochastic gradient descent: the steps shrink fast enough for the noise to average out, yet slowly enough that their sum is unbounded, so the parameters can still travel any distance.</p>
   <div class="speaker">Three formulas, one idea. Put the three end values side by side: all are between ten and twenty times below the start. The differences are in how they get there, which the plot in the code cell shows.</div>
 </section>
-
 <section class="unit" data-id="c08-s04-cosine" data-title="Cosine annealing">
   <h3 class="sub">Cosine annealing</h3>
   <div class="box def f"><b>Definition · Cosine annealing</b>
@@ -104,7 +101,6 @@
   <p class="notes-only">Two things to know. The schedule is tied to \(T\): if you stop early, the rate is still high and the model has not settled, and if you decide to train longer you need a new schedule. And there is a variant with warm restarts, in which the rate jumps back to \(\eta_0\) at the end of each cosine and descends again, often over a longer period each time. The jumps cost some loss for a while but can move the model to a better region.</p>
   <div class="speaker">Draw half a cosine on the board and mark the three values. Its appeal is practical: no knobs besides the base rate and the length of the run.</div>
 </section>
-
 <section class="unit" data-id="c08-s04-warmup" data-title="Warm-up">
   <h3 class="sub">Warm-up</h3>
   <p class="f">Begin with a rate near zero and raise it linearly to \(\eta_0\) over the first \(\class{sym-Tw}{T_w}\) steps. Then let the main schedule take over.</p>
@@ -118,7 +114,6 @@
   <p class="notes-only">How much it matters depends on the model. Small networks with SGD usually train fine without it. Large models trained with large batches and high base rates, and transformers in particular (Chapter 11), often diverge in the first steps without warm-up and train smoothly with it. This is an empirical finding more than a theorem, but a reliable one: "linear warm-up, then cosine decay" is the schedule you will see in most current training recipes.</p>
   <div class="speaker">Address the apparent contradiction head-on: large steps early, yes, but not in the first few hundred updates, when gradients and optimizer statistics are both unreliable. Transformers are the standard example.</div>
 </section>
-
 <section class="unit" data-id="c08-s04-sim" data-title="Simulation: schedules">
   <h3 class="sub">Plot a schedule, then train with it</h3>
   <p class="slides-only">A constant \(\eta_0 = 0.1\) hovers near 0.14. Predict before choosing <b>Cosine annealing</b> from the same \(\eta_0\): how much lower will it end?</p>
@@ -131,7 +126,6 @@
   <p class="notes-only">Things to try. It opens with the constant rate, so the two curves coincide. With \(\eta_0 = 0.1\), every schedule in the list beats the constant rate, cosine by a factor of about 59. Now lower \(\eta_0\) to 0.03 with cosine: the schedule ends almost 6 times <b>higher</b> than constant. The rate was not large enough to finish the journey in 300 steps, and decaying it made that worse. Go back to 0.1 and choose exponential decay with \(k = 0.05\): the rate collapses within 100 steps and training freezes at a loss 5 times higher than constant. Set a cosine floor of 0.5: the schedule now ends only about 4.5 times below constant, because the rate never becomes small. Raise \(\eta_0\) to 0.14: the constant run is unstable, the scheduled runs are fine. On this small problem a warm-up changes little; it earns its place on large models, as the previous unit explained.</p>
   <div class="speaker">Vote, then choose Cosine annealing and read the factor. Then the two failure modes, both worth showing: a base rate that is too small, and a decay that is too fast. A schedule is not a substitute for choosing the base rate well.</div>
 </section>
-
 <section class="unit" data-id="c08-s04-plateau" data-title="Reduce on plateau">
   <h3 class="sub">Reduce on plateau: let the loss decide</h3>
   <ul>
@@ -143,7 +137,6 @@
   <p class="notes-only">It has two settings. The factor says how hard to cut. The patience says how long to wait, and it needs care: validation loss is noisy, and with a patience of one a single unlucky epoch triggers a cut that was not needed. A patience of 5 to 10 epochs is common. The method pairs naturally with early stopping (7.3), which uses the same signal with a longer patience to end the run. In the simulation, choose <b>Reduce on plateau</b>: the learning-rate curve is an average over 32 runs that each cut at slightly different times, which is why its steps look rounded.</p>
   <div class="speaker">Contrast clock-driven and loss-driven schedules. The practical hint is the patience: too small and noise triggers needless cuts.</div>
 </section>
-
 <section class="unit" data-id="c08-s04-onecycle" data-title="One-cycle">
   <h3 class="sub">The one-cycle policy</h3>
   <ul>
@@ -154,7 +147,6 @@
   <p class="notes-only">The <dfn>one-cycle policy</dfn> is warm-up and annealing merged into one shape, with a longer and higher rise than an ordinary warm-up. The stretch at a high rate moves the model quickly and seems to act as a regularizer, and the long descent then lets it settle. Its promoters reported reaching the same accuracy in far fewer epochs on some image tasks. The maximum rate is found with the range test described below. Many implementations also vary the momentum in the opposite direction, lower while the rate is high. In the simulation the one-cycle option rises from \(\eta_0/10\) to \(\eta_0\) and falls to \(\eta_0/100\).</p>
   <div class="speaker">One sentence: a big warm-up and a cosine descent in a single curve. Worth knowing because libraries offer it as a ready-made schedule.</div>
 </section>
-
 <section class="unit" data-id="c08-s04-together" data-title="Schedules and optimizers">
   <h3 class="sub">Schedules and adaptive optimizers work together</h3>
   <table class="c8-tbl f">
@@ -168,7 +160,6 @@
   <p class="notes-only">So in practice the two are combined. For Adam the update of 8.3 becomes \(\theta_t = \theta_{t-1} - \eta_t\,\hat{\mathbf{m}}_t / (\sqrt{\hat{\mathbf{s}}_t} + \varepsilon)\): the same rule, with the constant \(\eta\) replaced by the scheduled \(\eta_t\). In code the optimizer and the scheduler are two objects, and the scheduler's only job is to overwrite the optimizer's learning rate before each step or each epoch.</p>
   <div class="speaker">Clear up the common confusion: adaptive means per parameter, not over time. Adam plus warm-up plus cosine is not redundant; each of the three does a different job.</div>
 </section>
-
 <section class="unit" data-id="c08-s04-recipe" data-title="A practical recipe">
   <h3 class="sub">A practical recipe, and the range test</h3>
   <ol>
@@ -177,7 +168,35 @@
     <li class="f"><b>Decay</b> with cosine annealing over the planned length, or reduce on plateau if the length is unknown.</li>
     <li class="f"><b>Check the learning curves</b> (7.3) and adjust \(\eta_0\) before anything else.</li>
   </ol>
-  <p class="notes-only">The range test replaces guessing. Train for a hundred steps or so while multiplying the learning rate by a constant factor at each step, and record the loss. At first the rate is too small to do anything, then the loss falls faster and faster, and at some point it shoots up. The useful region is the stretch of steep descent before the blow-up. The cell runs the test on the 40-point line fit.</p>
+  <div class="speaker">Four steps to write down. Spend the time on step one: the range test costs a minute and replaces a grid search over learning rates.</div>
+</section>
+<section class="unit" data-id="c08-s04-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c08-s04-q1" data-answer="1">
+    <p class="pq">A model trained with Adam at a constant learning rate improves quickly for ten epochs. After that the training loss fluctuates around the same level, without diverging. What should you try first?</p>
+    <ul><li>A larger constant learning rate</li><li>Decaying the learning rate from here on</li><li>Switching from Adam to plain SGD at the same rate</li><li>Removing the bias correction from Adam</li></ul>
+  </div>
+  <div class="speaker">B. Fluctuating around a level is the noise floor of a constant rate; Adam's per-parameter scaling does not shrink the overall step. A raises the floor. C and D change the optimizer without touching the cause.</div>
+</section>
+<section class="unit" data-id="c08-s04-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">A constant learning rate must trade speed early against a noise floor late. A schedule gives you both.</li>
+    <li class="f">Step, exponential and inverse-time decay shrink the rate in different shapes; cosine annealing needs only \(\eta_0\) and the run length.</li>
+    <li class="f">Warm-up protects the first steps of large models. Reduce on plateau lets the validation loss set the timing.</li>
+    <li class="f">A schedule changes all steps over time; an adaptive optimizer balances parameters against each other. Use both.</li>
+    <li class="f">Find \(\eta_0\) with a range test. A schedule cannot rescue a base rate that is too small or a decay that is too fast.</li>
+    <li class="f"><b>Next chapter:</b> a low training loss is not the goal. Generalization and model selection.</li>
+  </ul>
+  <div class="speaker">Close the chapter: a signal that reaches every layer (8.1, 8.2), an update rule that uses it well (8.3), and a step size that changes with the stage of training (8.4). Chapter 9 asks what all this optimization is for.</div>
+</section>
+
+<section class="unit" data-id="c08-s04-morepy" data-title="More Python for this section">
+  <h3 class="sub">More Python for this section</h3>
+  <p>The notes hold more code for these parts of the section:</p>
+  <ul><li>A practical recipe, and the range test</li></ul>
+  <p class="notes-only"><b>A practical recipe, and the range test.</b></p>
+    <p class="notes-only">The range test replaces guessing. Train for a hundred steps or so while multiplying the learning rate by a constant factor at each step, and record the loss. At first the rate is too small to do anything, then the loss falls faster and faster, and at some point it shoots up. The useful region is the stretch of steep descent before the blow-up. The cell runs the test on the 40-point line fit.</p>
   <div class="cell notes-only" data-cell="c08-s04-range"><script type="text/x-python">
 import numpy as np
 import matplotlib.pyplot as plt
@@ -207,7 +226,7 @@ plt.ylim(0, 8); plt.xlabel("learning rate (log scale)"); plt.ylabel("loss"); plt
 plt.title("Learning-rate range test")
 plt.show()
 </script></div>
-  <p class="notes-only">The three runs blow up at rates between 0.2 and 0.3, and a third of that is about 0.1, the base rate at which the schedules in the simulation worked well. For this problem you can check the answer against theory: 4.2 gave the full-batch limit \(2/\lambda_{\max} \approx 0.156\), and noisy mini-batches need to stay somewhat below it. For a deep network there is no formula, and the range test is how the number is found.</p>
+    <p class="notes-only">The three runs blow up at rates between 0.2 and 0.3, and a third of that is about 0.1, the base rate at which the schedules in the simulation worked well. For this problem you can check the answer against theory: 4.2 gave the full-batch limit \(2/\lambda_{\max} \approx 0.156\), and noisy mini-batches need to stay somewhat below it. For a deep network there is no formula, and the range test is how the number is found.</p>
   <div class="cell notes-only" data-cell="c08-s04-torch" data-static data-note="PyTorch does not run in the browser. A scheduler wraps an optimizer and changes its learning rate when you call scheduler.step()."><script type="text/x-python">
 import torch
 
@@ -221,7 +240,7 @@ for epoch in range(num_epochs):
     scheduler.step()                    # once per epoch here; ReduceLROnPlateau takes the validation loss,
                                         # and OneCycleLR is stepped after every batch instead
 </script></div>
-  <div class="speaker">Four steps to write down. Spend the time on step one: the range test costs a minute and replaces a grid search over learning rates.</div>
+  <div class="speaker">These cells are in the notes only. Open the notes to run them.</div>
 </section>
 
 <section class="unit" data-id="c08-s04-code" data-title="Schedules in NumPy">
@@ -323,26 +342,4 @@ def cosine_lr(t, T, eta_max, eta_min=0.0, warmup=0):
 </script>
   </div>
   <div class="speaker">Two branches. The detail that trips people is the progress variable after warm-up: it must run from 0 to 1 over the remaining steps, not over all of them.</div>
-</section>
-
-<section class="unit" data-id="c08-s04-check" data-title="Check your understanding">
-  <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c08-s04-q1" data-answer="1">
-    <p class="pq">A model trained with Adam at a constant learning rate improves quickly for ten epochs. After that the training loss fluctuates around the same level, without diverging. What should you try first?</p>
-    <ul><li>A larger constant learning rate</li><li>Decaying the learning rate from here on</li><li>Switching from Adam to plain SGD at the same rate</li><li>Removing the bias correction from Adam</li></ul>
-  </div>
-  <div class="speaker">B. Fluctuating around a level is the noise floor of a constant rate; Adam's per-parameter scaling does not shrink the overall step. A raises the floor. C and D change the optimizer without touching the cause.</div>
-</section>
-
-<section class="unit" data-id="c08-s04-sum" data-title="Take-aways">
-  <h3 class="sub">Take-aways</h3>
-  <ul>
-    <li class="f">A constant learning rate must trade speed early against a noise floor late. A schedule gives you both.</li>
-    <li class="f">Step, exponential and inverse-time decay shrink the rate in different shapes; cosine annealing needs only \(\eta_0\) and the run length.</li>
-    <li class="f">Warm-up protects the first steps of large models. Reduce on plateau lets the validation loss set the timing.</li>
-    <li class="f">A schedule changes all steps over time; an adaptive optimizer balances parameters against each other. Use both.</li>
-    <li class="f">Find \(\eta_0\) with a range test. A schedule cannot rescue a base rate that is too small or a decay that is too fast.</li>
-    <li class="f"><b>Next chapter:</b> a low training loss is not the goal. Generalization and model selection.</li>
-  </ul>
-  <div class="speaker">Close the chapter: a signal that reaches every layer (8.1, 8.2), an update rule that uses it well (8.3), and a step size that changes with the stage of training (8.4). Chapter 9 asks what all this optimization is for.</div>
 </section>

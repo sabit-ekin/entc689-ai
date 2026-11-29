@@ -58,7 +58,6 @@
   </div>
   <div class="speaker">Frame the whole chapter here: one idea, three times. Match the layer to the structure of the data and share weights across that structure. Grids today, sequences and graphs next.</div>
 </section>
-
 <section class="unit" data-id="c10-s01-why" data-title="Why not a dense layer?">
   <h3 class="sub">Why a dense layer is a poor fit for images</h3>
   <ul>
@@ -77,7 +76,6 @@
   </table></div>
   <div class="speaker">Do the multiplication on the board: 150,528 times 1,000. Then the shuffled-pixels thought experiment: a dense network cannot tell the difference, which means it is not using the image structure at all.</div>
 </section>
-
 <section class="unit" data-id="c10-s01-conv" data-title="The convolution operation">
   <h3 class="sub">The convolution operation</h3>
   <figure class="f">
@@ -191,7 +189,6 @@
   <aside class="aside"><b>A note on the name.</b> In signal processing, convolution flips the kernel before sliding it, and the operation without the flip is called cross-correlation. Deep learning libraries, including <code>nn.Conv2d</code>, do not flip. Because the weights are learned, the flip would change nothing except the order in which they are stored. These notes follow the libraries.</aside>
   <div class="speaker">Compute two cells with the class: the outlined one (2) and the top-right one (0). Ask why the top-right is zero although the window is full of ones: the kernel measures change, not brightness.</div>
 </section>
-
 <section class="unit" data-id="c10-s01-sim" data-title="Simulation: convolve an image">
   <h3 class="sub">Convolve an image yourself</h3>
   <p class="slides-only">Vertical-edge kernel. What will the feature map show along the <b>top</b> edge of the square? Vote, then step through it.</p>
@@ -204,7 +201,6 @@
   <p class="notes-only">Things to try. Switch to the horizontal-edge kernel: the left and right sides of the square vanish and the top and bottom appear. Pick the blur kernel and note that every output is an average of nine pixels, so thin lines fade. Draw your own shape and predict the map before you run it. Then type your own weights: a kernel with a single 1 off-center shifts the image by one pixel.</p>
   <div class="speaker">Vote, then click feature-map cells along the top edge of the square (zero, except near the corners) and down its left edge (3 each), reading the nine products each time. Use Step to show the scanning order. Then switch presets. Leave stride and padding for two slides later.</div>
 </section>
-
 <section class="unit" data-id="c10-s01-filters" data-title="Filters are feature detectors">
   <h3 class="sub">Filters are feature detectors</h3>
   <ul>
@@ -213,7 +209,164 @@
     <li class="f">In a convolutional network <b>the kernel weights are learned</b> by gradient descent, like every other weight.</li>
     <li class="f">First layers tend to learn edges and color blobs. Deeper layers combine them into textures, parts and objects.</li>
   </ul>
-  <p class="notes-only">The sum of products in a convolution is the dot product (2.1) between the kernel and the patch under it. A dot product is large when the two patterns agree, near zero when they are unrelated, and negative when they are opposite. So each kernel acts as a detector for one small pattern, and its feature map is a map of where that pattern occurs. The cell below builds the operation from scratch, for stride 1 and no padding, and applies three classic kernels to the course test image. The exercise at the end of the section adds stride and padding.</p>
+  <p class="notes-only">Nobody tells a trained network which patterns to look for. The kernels start as small random numbers (Chapter 8 covers initialization), the loss is computed at the output, and backpropagation (7.1) sends a gradient to every kernel weight. Kernels that help reduce the loss are reinforced. When researchers plot the first-layer kernels of networks trained on photographs, they consistently find oriented edges and patches of color. Deeper layers see the feature maps of earlier layers, not pixels, so they detect combinations: an edge next to an edge is a corner, a set of corners is a window, and so on.</p>
+  <div class="speaker">Run the cell at the end of the section. Point at the vertical-edge map: red on the left side of the square, blue on the right, because the sign tells the direction of the change. The diagonal line shows up in both edge maps.</div>
+</section>
+<section class="unit" data-id="c10-s01-stride" data-title="Stride and padding">
+  <h3 class="sub">Stride and padding</h3>
+  <ul>
+    <li class="f"><dfn>Stride</dfn> \(\class{sym-s}{s}\): move the window \(s\) cells at a time. Stride 2 skips every other position and halves the map.</li>
+    <li class="f"><dfn>Padding</dfn> \(\class{sym-p}{p}\): add \(p\) rings of zeros around the input, so the window can also sit over the border.</li>
+  </ul>
+  <div class="box thm f"><b>Output size</b>
+    <div class="eq">$$ \class{sym-o}{o} \;=\; \left\lfloor \frac{\class{sym-n}{n} + 2\class{sym-p}{p} - \class{sym-k}{k}}{\class{sym-s}{s}} \right\rfloor + 1 $$</div>
+  </div>
+  <div class="tw f"><table class="tbl">
+    <tr><th>Input \(n\)</th><th>Kernel \(k\)</th><th>Stride \(s\)</th><th>Padding \(p\)</th><th>Output \(o\)</th></tr>
+    <tr><td>28</td><td>5</td><td>1</td><td>0</td><td>\(\lfloor 23/1 \rfloor + 1 = 24\)</td></tr>
+    <tr><td>28</td><td>5</td><td>1</td><td>2</td><td>\(\lfloor 27/1 \rfloor + 1 = 28\) (size kept)</td></tr>
+    <tr><td>32</td><td>3</td><td>2</td><td>0</td><td>\(\lfloor 29/2 \rfloor + 1 = 15\)</td></tr>
+    <tr class="notes-only"><td>224</td><td>7</td><td>2</td><td>3</td><td>\(\lfloor 223/2 \rfloor + 1 = 112\)</td></tr>
+  </table></div>
+  <p class="notes-only">Where the formula comes from: after padding, the input has \(n + 2p\) cells along an axis. The first window starts at cell 0 and the last window must end inside the input, so the last possible start is cell \(n + 2p - k\). Starts are spaced \(s\) apart, which gives \(\lfloor (n + 2p - k)/s \rfloor\) steps after the first position. The floor says that a final partial step is dropped. In the third row of the table, \((32 - 3)/2 = 14.5\): the window takes 14 full steps and the last row and column of the input are never covered.</p>
+  <p class="notes-only">Two settings are worth remembering. With stride 1 and \(p = (k - 1)/2\) for an odd \(k\), the output has the same size as the input: \(p = 1\) for a 3 × 3 kernel, \(p = 2\) for 5 × 5. Libraries call this "same" padding, and it lets you stack many layers without the map shrinking. With stride 2 the output is about half the input in each direction, so it holds a quarter of the cells. That is one of the two standard ways to reduce resolution; pooling, below, is the other.</p>
+  <p class="notes-only">Without padding, border pixels are covered by fewer windows than central pixels, so information near the edges is used less, and every layer trims \(k - 1\) cells from each axis. Zero padding fixes both at the cost of introducing artificial zeros at the border. Try both sliders in the simulation above and compare the size it reports with the formula.</p>
+  <div class="speaker">Go back to the simulation for one minute: stride 2 with padding 0 gives 7, with padding 1 gives 8. Have the class compute both before you move the sliders.</div>
+</section>
+<section class="unit" data-id="c10-s01-channels" data-title="Channels and parameter sharing">
+  <h3 class="sub">Channels, filter banks and parameter sharing</h3>
+  <ul>
+    <li class="f">An input has \(\class{sym-Cin}{C_\text{in}}\) <dfn>channels</dfn>. Each filter spans all of them: its shape is \(k \times k \times C_\text{in}\).</li>
+    <li class="f">A layer has \(\class{sym-Cout}{C_\text{out}}\) filters. Each produces one feature map, so the output has \(C_\text{out}\) channels.</li>
+  </ul>
+  <div class="eq f">$$ \text{parameters of a conv layer} \;=\; \underbrace{(k \cdot k \cdot C_\text{in}}_{\text{weights of one filter}} + \underbrace{1}_{\text{bias}}) \cdot C_\text{out} $$</div>
+  <p class="f">16 filters of 3 × 3 on a color image: \((3\cdot 3\cdot 3 + 1)\cdot 16 = 448\) parameters, <b>whatever the image size</b>.</p>
+  <figure class="notes-only">
+    <svg class="fig" viewBox="0 0 660 200" role="img" aria-label="Left: a dense layer connects each of 5 inputs to each of 3 outputs with 15 different weights. Right: a convolution with a kernel of size 3 connects each output to 3 neighboring inputs and reuses the same 3 weights.">
+      <line x1="40" y1="57" x2="95" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="95" y1="57" x2="95" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="150" y1="57" x2="95" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="205" y1="57" x2="95" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="260" y1="57" x2="95" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="40" y1="57" x2="150" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="95" y1="57" x2="150" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="150" y1="57" x2="150" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="205" y1="57" x2="150" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="260" y1="57" x2="150" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="40" y1="57" x2="205" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="95" y1="57" x2="205" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="150" y1="57" x2="205" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="205" y1="57" x2="205" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="260" y1="57" x2="205" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><circle cx="40" cy="44" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="40" y="49" text-anchor="middle" style="fill:var(--ink)">a1</text><circle cx="95" cy="44" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="95" y="49" text-anchor="middle" style="fill:var(--ink)">a2</text><circle cx="150" cy="44" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="150" y="49" text-anchor="middle" style="fill:var(--ink)">a3</text><circle cx="205" cy="44" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="205" y="49" text-anchor="middle" style="fill:var(--ink)">a4</text><circle cx="260" cy="44" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="260" y="49" text-anchor="middle" style="fill:var(--ink)">a5</text><circle cx="95" cy="156" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="95" y="161" text-anchor="middle" style="fill:var(--ink)">z1</text><circle cx="150" cy="156" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="150" y="161" text-anchor="middle" style="fill:var(--ink)">z2</text><circle cx="205" cy="156" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="205" y="161" text-anchor="middle" style="fill:var(--ink)">z3</text>
+      <text x="150" y="192" text-anchor="middle">dense: 5 × 3 = 15 different weights</text>
+      <line x1="400" y1="57" x2="455" y2="143" style="stroke:var(--maroon-ink);stroke-width:2.2;stroke-dasharray:none"/><line x1="455" y1="57" x2="455" y2="143" style="stroke:var(--ink-blue);stroke-width:2.2;stroke-dasharray:6 4"/><line x1="510" y1="57" x2="455" y2="143" style="stroke:var(--ink);stroke-width:2.2;stroke-dasharray:2 3"/><line x1="455" y1="57" x2="510" y2="143" style="stroke:var(--maroon-ink);stroke-width:2.2;stroke-dasharray:none"/><line x1="510" y1="57" x2="510" y2="143" style="stroke:var(--ink-blue);stroke-width:2.2;stroke-dasharray:6 4"/><line x1="565" y1="57" x2="510" y2="143" style="stroke:var(--ink);stroke-width:2.2;stroke-dasharray:2 3"/><line x1="510" y1="57" x2="565" y2="143" style="stroke:var(--maroon-ink);stroke-width:2.2;stroke-dasharray:none"/><line x1="565" y1="57" x2="565" y2="143" style="stroke:var(--ink-blue);stroke-width:2.2;stroke-dasharray:6 4"/><line x1="620" y1="57" x2="565" y2="143" style="stroke:var(--ink);stroke-width:2.2;stroke-dasharray:2 3"/><circle cx="400" cy="44" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="400" y="49" text-anchor="middle" style="fill:var(--ink)">a1</text><circle cx="455" cy="44" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="455" y="49" text-anchor="middle" style="fill:var(--ink)">a2</text><circle cx="510" cy="44" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="510" y="49" text-anchor="middle" style="fill:var(--ink)">a3</text><circle cx="565" cy="44" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="565" y="49" text-anchor="middle" style="fill:var(--ink)">a4</text><circle cx="620" cy="44" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="620" y="49" text-anchor="middle" style="fill:var(--ink)">a5</text><circle cx="455" cy="156" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="455" y="161" text-anchor="middle" style="fill:var(--ink)">z1</text><circle cx="510" cy="156" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="510" y="161" text-anchor="middle" style="fill:var(--ink)">z2</text><circle cx="565" cy="156" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="565" y="161" text-anchor="middle" style="fill:var(--ink)">z3</text>
+      <text x="510" y="192" text-anchor="middle">convolution, k = 3: 3 shared weights</text>
+    </svg>
+    <figcaption><b>Figure.</b> A one-dimensional picture of the two ideas. Each output of the convolution sees only three neighboring inputs (local connections), and the three line styles mark the three weights, which are the same for every output (shared weights).</figcaption>
+  </figure>
+  <p class="notes-only">A color image is three grids stacked: red, green and blue. A filter on such an input is a small block of weights, \(k \times k\) in space and 3 deep. At each position it multiplies all \(k \cdot k \cdot 3\) values under it by its weights, sums them and adds its bias. The result is still a single number per position, so one filter still produces one two-dimensional feature map. A layer uses many filters at once, each looking for a different pattern, and stacks their feature maps into an output with \(C_\text{out}\) channels. That output is the input of the next layer, whose filters are therefore \(C_\text{out}\) deep. The whole set of weights of a layer has shape \(C_\text{out} \times C_\text{in} \times k \times k\) (the order PyTorch uses).</p>
+  <p class="notes-only">In the notation of Chapter 6, a convolutional layer is still \(\mathbf{z} = W\mathbf{a} + \mathbf{b}\) followed by \(\mathbf{a} = \class{sym-f}{f}(\mathbf{z})\), with two restrictions on \(W\). Most of its entries are fixed at zero, because an output cell is connected only to the cells under its window. And the nonzero entries repeat: every row holds the same kernel weights, shifted. This is <dfn>parameter sharing</dfn>. We write the layer as \(Z = K \ast X + b\) and \(A = f(Z)\) instead of writing out that huge, mostly empty \(W\).</p>
+  <p class="notes-only">The saving is large. Take a 32 × 32 color image and the 16 filters above with padding 1. The input has \(32\cdot 32\cdot 3 = 3{,}072\) values and the output has \(32\cdot 32\cdot 16 = 16{,}384\). A dense layer between them would need \(3{,}072\cdot 16{,}384 + 16{,}384 = 50{,}348{,}032\) parameters. The convolution needs 448, about 112,000 times fewer, and it would still need 448 for an image ten times larger. Fewer parameters means less data needed and less overfitting (Chapter 9). The price is an assumption: that the same local patterns are useful everywhere in the image. For natural images that assumption is very good.</p>
+  <aside class="aside"><b>Cost is not only parameters.</b> The 448 weights are used at every one of the 1,024 positions, so a forward pass still does about \(432 \cdot 1{,}024 \approx 442{,}000\) multiplications for this layer. Convolutions are cheap to store and comparatively expensive to compute.</aside>
+  <div class="speaker">Ask: how many parameters if the image is 1,000 by 1,000 instead? Still 448. Then ask the same for a dense layer. The contrast is the point of the slide.</div>
+</section>
+<section class="unit" data-id="c10-s01-pool" data-title="Pooling">
+  <h3 class="sub">Pooling</h3>
+  <p class="slides-only">Pooling keeps one number per window: the largest, or the mean. It has no weights. Step through it, then change the stride.</p>
+  <div class="bench" data-widget="c10pool" data-view="pool" data-title="Simulation · Max and average pooling"></div>
+  <div class="box def notes-only"><b>Definition · Pooling</b><p><dfn>Pooling</dfn> slides a window over each feature map and replaces the values in the window by one number: their maximum (max pooling) or their mean (average pooling). It is applied to each channel separately and has no parameters. The usual choice is a 2 × 2 window with stride 2, which halves the height and the width.</p></div>
+  <p class="notes-only">A worked example with a 2 × 2 window and stride 2:</p>
+  <div class="eq notes-only">$$ \begin{bmatrix} 1 & 3 & 2 & 4 \\ 5 & 6 & 7 & 8 \\ 3 & 2 & 1 & 0 \\ 1 & 2 & 3 & 4 \end{bmatrix} \;\xrightarrow{\ \text{max}\ }\; \begin{bmatrix} 6 & 8 \\ 3 & 4 \end{bmatrix} \qquad\qquad \xrightarrow{\ \text{average}\ }\; \begin{bmatrix} 3.75 & 5.25 \\ 2 & 2 \end{bmatrix} $$</div>
+  <p class="notes-only">The top-left window holds 1, 3, 5, 6: its maximum is 6 and its mean is \(15/4 = 3.75\). The output size follows the same formula as convolution with \(p = 0\): \(\lfloor (4 - 2)/2 \rfloor + 1 = 2\).</p>
+  <p class="notes-only">What pooling buys. First, it reduces the amount of data: a 2 × 2 pool keeps one value in four, so every later layer does a quarter of the work. Second, it makes later layers see a larger part of the image through the same small kernel (see the receptive field, below). Third, max pooling keeps the answer to "was this pattern found somewhere in this window?" and discards exactly where, which makes the output change less when the input moves by a pixel. That robustness is partial, not a guarantee, as the section on equivariance explains.</p>
+  <p class="notes-only">Max pooling is the usual choice after a ReLU, because it passes on the strongest detection. Average pooling smooths. Many recent networks drop pooling between layers and downsample with stride-2 convolutions instead, and many end with a <b>global average pooling</b> that reduces each feature map to a single number before the final dense layer.</p>
+  <div class="speaker">Step through the nine windows with max, then switch to average and compare one window. Set stride 1 to show overlapping windows, then a 3 by 3 window with stride 2 to show a dropped border.</div>
+</section>
+<section class="unit" data-id="c10-s01-stack" data-title="The standard pattern">
+  <h3 class="sub">The standard pattern: conv, activation, pool, then dense</h3>
+  <p class="slides-only">Conv → ReLU → pool, repeated, then flatten → dense. Before you look at the last column: which layer holds most of the parameters?</p>
+  <div class="notes-only" data-widget="predict" data-answer="2" data-why="The first dense layer has (400 + 1) · 120 = 48,120 of the 61,706 parameters, 78 %. The two convolutions together have 2,572.">
+    <p class="pq">The calculator below opens on a LeNet-style digit classifier: two convolutions, two pooling layers and three dense layers. Which layer has the most parameters?</p>
+    <ul><li>The first convolution (6 filters of 5 × 5)</li><li>The second convolution (16 filters of 5 × 5)</li><li>The first dense layer (400 → 120)</li></ul>
+  </div>
+  <div class="bench" data-widget="c10pool" data-view="calc" data-title="Simulation · Shapes and parameters, layer by layer"></div>
+  <figure class="notes-only">
+    <svg class="fig" viewBox="0 0 672 116" role="img" aria-label="A chain of boxes: a 28 by 28 input, two rounds of convolution and pooling that shrink the grid to 5 by 5 with 16 channels, then flatten and three dense layers ending in 10 outputs.">
+      <text x="6" y="28" style="fill:var(--ink)">feature extractor: grid shrinks, channels grow</text>
+      <text x="376" y="28" style="fill:var(--maroon-ink)">classifier: dense layers (Chapter 6)</text>
+      <rect x="6" y="46" width="64" height="58" rx="6" style="fill:none;stroke:var(--ink);stroke-width:2"/><text x="38.0" y="70" text-anchor="middle">input</text><text x="38.0" y="92" text-anchor="middle" style="fill:var(--ink)">28×28×1</text><line class="axis" x1="70.0" y1="75.0" x2="74.0" y2="75.0"/><path d="M74.0,78.3 L80.0,75.0 L74.0,71.7 z" style="fill:var(--gray)"/><rect x="80" y="46" width="64" height="58" rx="6" style="fill:none;stroke:var(--ink);stroke-width:2"/><text x="112.0" y="70" text-anchor="middle">conv 5×5</text><text x="112.0" y="92" text-anchor="middle" style="fill:var(--ink)">28×28×6</text><line class="axis" x1="144.0" y1="75.0" x2="148.0" y2="75.0"/><path d="M148.0,78.3 L154.0,75.0 L148.0,71.7 z" style="fill:var(--gray)"/><rect x="154" y="46" width="64" height="58" rx="6" style="fill:none;stroke:var(--ink);stroke-width:2"/><text x="186.0" y="70" text-anchor="middle">pool 2×2</text><text x="186.0" y="92" text-anchor="middle" style="fill:var(--ink)">14×14×6</text><line class="axis" x1="218.0" y1="75.0" x2="222.0" y2="75.0"/><path d="M222.0,78.3 L228.0,75.0 L222.0,71.7 z" style="fill:var(--gray)"/><rect x="228" y="46" width="64" height="58" rx="6" style="fill:none;stroke:var(--ink);stroke-width:2"/><text x="260.0" y="70" text-anchor="middle">conv 5×5</text><text x="260.0" y="92" text-anchor="middle" style="fill:var(--ink)">10×10×16</text><line class="axis" x1="292.0" y1="75.0" x2="296.0" y2="75.0"/><path d="M296.0,78.3 L302.0,75.0 L296.0,71.7 z" style="fill:var(--gray)"/><rect x="302" y="46" width="64" height="58" rx="6" style="fill:none;stroke:var(--ink);stroke-width:2"/><text x="334.0" y="70" text-anchor="middle">pool 2×2</text><text x="334.0" y="92" text-anchor="middle" style="fill:var(--ink)">5×5×16</text><line class="axis" x1="366.0" y1="75.0" x2="370.0" y2="75.0"/><path d="M370.0,78.3 L376.0,75.0 L370.0,71.7 z" style="fill:var(--gray)"/><rect x="376" y="46" width="64" height="58" rx="6" style="fill:none;stroke:var(--maroon-ink);stroke-width:2"/><text x="408.0" y="70" text-anchor="middle">flatten</text><text x="408.0" y="92" text-anchor="middle" style="fill:var(--ink)">400</text><line class="axis" x1="440.0" y1="75.0" x2="444.0" y2="75.0"/><path d="M444.0,78.3 L450.0,75.0 L444.0,71.7 z" style="fill:var(--gray)"/><rect x="450" y="46" width="64" height="58" rx="6" style="fill:none;stroke:var(--maroon-ink);stroke-width:2"/><text x="482.0" y="70" text-anchor="middle">dense</text><text x="482.0" y="92" text-anchor="middle" style="fill:var(--ink)">120</text><line class="axis" x1="514.0" y1="75.0" x2="518.0" y2="75.0"/><path d="M518.0,78.3 L524.0,75.0 L518.0,71.7 z" style="fill:var(--gray)"/><rect x="524" y="46" width="64" height="58" rx="6" style="fill:none;stroke:var(--maroon-ink);stroke-width:2"/><text x="556.0" y="70" text-anchor="middle">dense</text><text x="556.0" y="92" text-anchor="middle" style="fill:var(--ink)">84</text><line class="axis" x1="588.0" y1="75.0" x2="592.0" y2="75.0"/><path d="M592.0,78.3 L598.0,75.0 L592.0,71.7 z" style="fill:var(--gray)"/><rect x="598" y="46" width="64" height="58" rx="6" style="fill:none;stroke:var(--maroon-ink);stroke-width:2"/><text x="630.0" y="70" text-anchor="middle">dense</text><text x="630.0" y="92" text-anchor="middle" style="fill:var(--ink)">10</text>
+    </svg>
+    <figcaption><b>Figure.</b> The network the calculator starts with. Each box shows the operation and the shape it produces (height × width × channels); a ReLU follows every conv and dense layer except the last. The convolutional part turns a 28 × 28 image into 16 small feature maps; the dense part turns those 400 numbers into 10 class scores.</figcaption>
+  </figure>
+  <p class="notes-only">Almost every classic image classifier has two parts. The first part is a <b>feature extractor</b>: blocks of convolution, activation and pooling. From block to block the grid gets smaller and the number of channels grows, so the network trades "where" for "what". The second part is a small <b>classifier</b>: the final feature maps are flattened into one vector and passed through dense layers exactly as in Chapter 6, ending in a softmax over the classes (6.3) and a cross-entropy loss (6.4).</p>
+  <p class="notes-only">Read the calculator row by row. The first convolution uses padding 2 with a 5 × 5 kernel, so the size stays 28 and the 6 filters give 28 × 28 × 6 with \((5\cdot 5\cdot 1 + 1)\cdot 6 = 156\) parameters. Pooling halves it to 14 × 14 × 6. The second convolution has no padding: \(14 - 5 + 1 = 10\), and its 16 filters are each 6 deep, \((5\cdot 5\cdot 6 + 1)\cdot 16 = 2{,}416\) parameters. Pooling gives 5 × 5 × 16, which flattens to 400 numbers. The dense layers add 48,120, 10,164 and 850. The total is 61,706, compared with 109,386 for the dense 784-128-64-10 network of 6.2. On digit images, convolutional networks of this kind reach lower error rates than dense networks of similar size.</p>
+  <p class="notes-only">Things to try. Change the input to 64 × 64: the convolution rows keep their parameter counts and the first dense layer explodes, because the flattened vector grows. Switch the preset to "Dense only" and compare. Add a third conv and pool block to the color preset and watch the grid shrink until a layer no longer fits.</p>
+  <div class="speaker">Vote, then show the last column. The surprise is that the convolutions, which do the visual work, hold four percent of the parameters. Then slide the input size to 64 and watch only the dense row change.</div>
+</section>
+<section class="unit" data-id="c10-s01-rf" data-title="Receptive field">
+  <h3 class="sub">Receptive field: how much of the image a cell sees</h3>
+  <ul>
+    <li class="f">The <dfn>receptive field</dfn> \(\class{sym-r}{r}\) of a cell is the patch of the <b>original input</b> that can influence it.</li>
+    <li class="f">One 3 × 3 convolution: 3 × 3. Two stacked: 5 × 5. Three stacked: 7 × 7.</li>
+    <li class="f">Pooling and stride make it grow faster.</li>
+  </ul>
+  <div class="eq f">$$ r_\text{new} = r + (k - 1)\cdot j, \qquad j_\text{new} = j \cdot s \qquad (\text{start: } r = 1,\ j = 1) $$</div>
+  <p class="f">LeNet-style network: after the second pooling, each cell sees a 16 × 16 patch of the image.</p>
+  <p class="notes-only">A cell in the first feature map depends on a \(k \times k\) patch of the image. A cell in the second layer depends on a \(k \times k\) patch of the first feature map, and each of those cells depends on its own patch of the image. The patches overlap, so the union is not \(k^2\) times larger. It grows by \(k - 1\) cells per layer: 3, 5, 7 for stacked 3 × 3 kernels with stride 1.</p>
+  <p class="notes-only">The recursion above keeps track of two numbers. The receptive field \(r\) is measured in input pixels. The jump \(j\) is the distance, in input pixels, between two neighboring cells of the current layer. A layer with kernel \(k\) adds \(k - 1\) jumps to the receptive field, and a layer with stride \(s\) multiplies the jump by \(s\). For the LeNet-style network: convolution 5 × 5 gives \(r = 5,\ j = 1\); pooling 2 × 2 with stride 2 gives \(r = 6,\ j = 2\); the second convolution gives \(r = 6 + 4\cdot 2 = 14\); the second pooling gives \(r = 14 + 1\cdot 2 = 16,\ j = 4\).</p>
+  <p class="notes-only">This is why depth matters for images. To recognize an object, some unit must see all of it, and to keep kernels small that requires many layers or downsampling. It also explains a design choice you will meet below: three stacked 3 × 3 layers see the same 7 × 7 patch as one 7 × 7 layer but, with \(C\) channels in and out, use \(3\cdot 9\, C^2 = 27\,C^2\) weights instead of \(49\,C^2\), with two more activation functions in between.</p>
+  <div class="speaker">Draw it in one dimension on the board: three outputs of a 3-wide kernel, then one cell on top of them, and count the input cells underneath: five.</div>
+</section>
+<section class="unit" data-id="c10-s01-equiv" data-title="Equivariance and invariance">
+  <h3 class="sub">Translation equivariance, and what invariance takes</h3>
+  <ul>
+    <li class="f"><dfn>Translation equivariance</dfn>: shift the input, and the output shifts by the same amount. <b>Convolution has this</b>, because the same kernel is used everywhere.</li>
+    <li class="f"><dfn>Translation invariance</dfn>: shift the input, and the output does not change. Convolution alone does <b>not</b> have this.</li>
+    <li class="f">A classifier should be invariant ("cat" wherever the cat is). It gets there by <b>pooling over positions</b>: global pooling gives exact invariance of that summary.</li>
+    <li class="f">Small 2 × 2 pooling gives only partial robustness to small shifts.</li>
+  </ul>
+  <p class="notes-only">The two words are often mixed up. Convolution is equivariant: if a vertical edge moves three pixels to the right, the bright streak in the feature map moves three pixels to the right and is otherwise identical. Nothing new has to be learned for the new position. The statement is exact for stride 1 away from the borders. With stride 2 it holds only for shifts by an even number of pixels, and padding disturbs it near the edges.</p>
+  <p class="notes-only">Invariance needs a step that throws position away. Taking the maximum or the mean of a whole feature map (global pooling) does exactly that: the largest response is the same wherever it occurs. Local pooling does it a little: a shift of one pixel sometimes stays inside the same 2 × 2 window and sometimes crosses into the next one. In the test below, shifting an image by one pixel changes 5 of the 25 cells of a 2 × 2 max-pooled edge map. So it is more accurate to say that a convolutional network is built to be equivariant and is trained to be approximately invariant, helped by pooling and by training on shifted, flipped and cropped copies of the images (data augmentation, Chapter 9).</p>
+  <p class="notes-only">Convolution is not equivariant to rotation or to a change of scale. A network trained only on upright digits does poorly on rotated ones unless the training data contains rotations.</p>
+  <div class="speaker">Be strict about the words. Equivariant: the output moves with the input. Invariant: the output does not move. A sentence like "CNNs are translation invariant" is a common oversimplification; ask the class which component would make it true.</div>
+</section>
+<section class="unit" data-id="c10-s01-nets" data-title="Landmark architectures">
+  <h3 class="sub">Four landmark architectures</h3>
+  <div class="tw f"><table class="tbl">
+    <tr><th>Network</th><th>Size</th><th>What it established</th></tr>
+    <tr><td><b>LeNet-5</b> (1998)</td><td>7 layers, about 60,000 parameters</td><td>Convolution and subsampling, then dense layers, trained end to end by backpropagation to read handwritten digits.</td></tr>
+    <tr><td><b>AlexNet</b> (2012)</td><td>5 conv + 3 dense layers, about 60 million parameters</td><td>Deep CNNs trained on GPUs win on large photo datasets. ReLU and dropout.</td></tr>
+    <tr><td><b>VGG</b> (2014)</td><td>16 or 19 layers, about 138 million parameters (VGG-16)</td><td>Depth from one simple recipe: stacks of 3 × 3 convolutions.</td></tr>
+    <tr><td><b>ResNet</b> (2015)</td><td>up to 152 layers; about 25.6 million parameters (ResNet-50)</td><td>Residual connections make very deep networks trainable.</td></tr>
+  </table></div>
+  <p class="notes-only"><b>LeNet-5</b> read handwritten digits on 32 × 32 images and has the layout you have just studied: convolution, subsampling, convolution, subsampling, dense layers. It used smooth squashing activations and average-style subsampling; ReLU and max pooling became standard later. The LeNet-style network in the calculator is the common modern rewrite of it.</p>
+  <p class="notes-only"><b>AlexNet</b> marks the start of the current deep learning era. In the 2012 ImageNet challenge, classifying photos into 1,000 categories with about 1.2 million training images, it reached a top-5 error of 15.3 %, against 26.2 % for the second-best entry. Its ingredients were known individually: a deep convolutional network, ReLU activations (6.3), dropout (Chapter 9), data augmentation, and training on graphics processors. Together, at that scale, they changed the field.</p>
+  <p class="notes-only"><b>VGG</b> showed that depth could come from repetition. It uses only 3 × 3 convolutions with padding 1, stacked two or three at a time between 2 × 2 max pools, with the number of channels growing from 64 to 512. The receptive-field argument of the previous subsection is the reason: stacked small kernels see as much as one large kernel with fewer weights. Most of VGG's parameters sit in its dense layers, the same imbalance you saw in the calculator.</p>
+  <p class="notes-only"><b>ResNet</b> solved the problem that stopped plain networks from getting deeper: beyond a few tens of layers they became harder to optimize, and even the training error went up. A residual block computes \(\mathbf{a}^{(\ell)} = \mathbf{a}^{(\ell-1)} + F(\mathbf{a}^{(\ell-1)})\), so each block only has to learn a correction, and the identity path gives the gradient a direct route backward. Section 8.1 explains why that helps. With residual connections and batch normalization (Chapter 8), an ensemble of residual networks, the deepest with 152 layers, won the 2015 ImageNet challenge with a top-5 error of 3.57 %. Residual connections are now in almost every deep architecture, including the transformers of Chapter 11.</p>
+  <div class="speaker">Tell it as a story of depth: 7 layers, 8, 19, 152. Each step needed one idea to make the extra depth trainable. Do not dwell on the error rates; the trend is what matters.</div>
+</section>
+<section class="unit" data-id="c10-s01-transfer" data-title="Transfer learning">
+  <h3 class="sub">Transfer learning: start from a trained network</h3>
+  <ul>
+    <li class="f">Early layers learn edges, colors and textures. These are useful for almost any image task.</li>
+    <li class="f"><dfn>Transfer learning</dfn>: take a network trained on a large dataset, keep its feature extractor, and replace the final layer with one for your classes.</li>
+    <li class="f"><b>Feature extraction:</b> freeze the old layers and train only the new one. Works with a few hundred images.</li>
+    <li class="f"><b><dfn>Fine-tuning</dfn>:</b> then unfreeze some or all layers and keep training with a small learning rate.</li>
+  </ul>
+  <p class="notes-only">Training a large convolutional network from scratch needs a very large labeled dataset and a lot of computation. Most engineering applications have neither: a few hundred photos of weld defects, a few thousand thermal images of circuit boards. Transfer learning is the standard answer. The feature extractor of a network trained on a million photographs has already learned to detect edges, textures and shapes, and those detectors work on your images too.</p>
+  <p class="notes-only">The recipe has two stages. First, load the pretrained network, mark its weights as fixed, and replace its last dense layer by a new one with as many outputs as you have classes. Only the new layer is trained. For ResNet-18, whose final layer takes 512 features, a five-class problem means training \(512\cdot 5 + 5 = 2{,}565\) parameters out of about 11.2 million, which is quick and hard to overfit. Second, if you have enough data, unfreeze the later blocks or the whole network and continue with a learning rate ten to a hundred times smaller, so that the pretrained weights are adjusted and not destroyed.</p>
+  <p class="notes-only">How much to unfreeze depends on how much data you have and how different your images are from the photographs the network was trained on. With little data and similar images, train only the new layer. With more data or very different images, such as X-rays or microscope images, fine-tune more of the network. Always apply the same input preprocessing (size and normalization) that the pretrained network was trained with.</p>
+  <div class="speaker">Connect to projects: nobody in this course should train an image network from scratch. Start from a pretrained model, replace the head, and fine-tune only if the validation curve says it helps.</div>
+</section>
+<section class="unit" data-id="c10-s01-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c10-s01-q1" data-answer="0">
+    <p class="pq">A 32 × 32 color image (3 channels) goes through a convolutional layer with 8 filters of size 5 × 5, stride 1 and no padding. What is the output shape, and how many parameters does the layer have?</p>
+    <ul><li>28 × 28 × 8, with 608 parameters</li><li>32 × 32 × 8, with 600 parameters</li><li>28 × 28 × 3, with 200 parameters</li><li>28 × 28 × 8, with 208 parameters</li></ul>
+  </div>
+  <div class="speaker">A. Size: 32 − 5 + 1 = 28, and one channel per filter gives 8. Parameters: each filter is 5 by 5 by 3 = 75 weights plus a bias, times 8 = 608. D forgets that a filter spans all three input channels. B forgets the biases and assumes padding.</div>
+</section>
+<section class="unit" data-id="c10-s01-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Convolution: slide a small kernel over the input, \(Z = K \ast X + b\). Local windows, shared weights, few parameters.</li>
+    <li class="f">Output size \(\lfloor (n + 2p - k)/s \rfloor + 1\). Parameters \((k\cdot k\cdot C_\text{in} + 1)\cdot C_\text{out}\), whatever the image size.</li>
+    <li class="f">Pattern: conv → ReLU → pool, repeated, then flatten → dense. The grid shrinks, the channels grow.</li>
+    <li class="f">Convolution is translation <b>equivariant</b>. Invariance comes from pooling and from training.</li>
+    <li class="f">In practice, start from a pretrained network and fine-tune it.</li>
+  </ul>
+  <div class="speaker">Next section applies the same idea, shared weights, along time instead of across space.</div>
+</section>
+
+<section class="unit" data-id="c10-s01-filters-py" data-title="In Python: Filters are feature detectors">
+  <h3 class="sub">In Python: filters are feature detectors</h3>
+    <p class="notes-only">The sum of products in a convolution is the dot product (2.1) between the kernel and the patch under it. A dot product is large when the two patterns agree, near zero when they are unrelated, and negative when they are opposite. So each kernel acts as a detector for one small pattern, and its feature map is a map of where that pattern occurs. The cell below builds the operation from scratch, for stride 1 and no padding, and applies three classic kernels to the course test image. The exercise at the end of the section adds stride and padding.</p>
   <div class="cell" data-cell="c10-s01-filters"><script type="text/x-python">
 import numpy as np
 import matplotlib.pyplot as plt
@@ -249,89 +402,14 @@ for ax in axes:
 plt.tight_layout()
 plt.show()
 </script></div>
-  <p class="notes-only">Nobody tells a trained network which patterns to look for. The kernels start as small random numbers (Chapter 8 covers initialization), the loss is computed at the output, and backpropagation (7.1) sends a gradient to every kernel weight. Kernels that help reduce the loss are reinforced. When researchers plot the first-layer kernels of networks trained on photographs, they consistently find oriented edges and patches of color. Deeper layers see the feature maps of earlier layers, not pixels, so they detect combinations: an edge next to an edge is a corner, a set of corners is a window, and so on.</p>
-  <div class="speaker">Run the cell. Point at the vertical-edge map: red on the left side of the square, blue on the right, because the sign tells the direction of the change. The diagonal line shows up in both edge maps.</div>
 </section>
 
-<section class="unit" data-id="c10-s01-stride" data-title="Stride and padding">
-  <h3 class="sub">Stride and padding</h3>
-  <ul>
-    <li class="f"><dfn>Stride</dfn> \(\class{sym-s}{s}\): move the window \(s\) cells at a time. Stride 2 skips every other position and halves the map.</li>
-    <li class="f"><dfn>Padding</dfn> \(\class{sym-p}{p}\): add \(p\) rings of zeros around the input, so the window can also sit over the border.</li>
-  </ul>
-  <div class="box thm f"><b>Output size</b>
-    <div class="eq">$$ \class{sym-o}{o} \;=\; \left\lfloor \frac{\class{sym-n}{n} + 2\class{sym-p}{p} - \class{sym-k}{k}}{\class{sym-s}{s}} \right\rfloor + 1 $$</div>
-  </div>
-  <div class="tw f"><table class="tbl">
-    <tr><th>Input \(n\)</th><th>Kernel \(k\)</th><th>Stride \(s\)</th><th>Padding \(p\)</th><th>Output \(o\)</th></tr>
-    <tr><td>28</td><td>5</td><td>1</td><td>0</td><td>\(\lfloor 23/1 \rfloor + 1 = 24\)</td></tr>
-    <tr><td>28</td><td>5</td><td>1</td><td>2</td><td>\(\lfloor 27/1 \rfloor + 1 = 28\) (size kept)</td></tr>
-    <tr><td>32</td><td>3</td><td>2</td><td>0</td><td>\(\lfloor 29/2 \rfloor + 1 = 15\)</td></tr>
-    <tr class="notes-only"><td>224</td><td>7</td><td>2</td><td>3</td><td>\(\lfloor 223/2 \rfloor + 1 = 112\)</td></tr>
-  </table></div>
-  <p class="notes-only">Where the formula comes from: after padding, the input has \(n + 2p\) cells along an axis. The first window starts at cell 0 and the last window must end inside the input, so the last possible start is cell \(n + 2p - k\). Starts are spaced \(s\) apart, which gives \(\lfloor (n + 2p - k)/s \rfloor\) steps after the first position. The floor says that a final partial step is dropped. In the third row of the table, \((32 - 3)/2 = 14.5\): the window takes 14 full steps and the last row and column of the input are never covered.</p>
-  <p class="notes-only">Two settings are worth remembering. With stride 1 and \(p = (k - 1)/2\) for an odd \(k\), the output has the same size as the input: \(p = 1\) for a 3 × 3 kernel, \(p = 2\) for 5 × 5. Libraries call this "same" padding, and it lets you stack many layers without the map shrinking. With stride 2 the output is about half the input in each direction, so it holds a quarter of the cells. That is one of the two standard ways to reduce resolution; pooling, below, is the other.</p>
-  <p class="notes-only">Without padding, border pixels are covered by fewer windows than central pixels, so information near the edges is used less, and every layer trims \(k - 1\) cells from each axis. Zero padding fixes both at the cost of introducing artificial zeros at the border. Try both sliders in the simulation above and compare the size it reports with the formula.</p>
-  <div class="speaker">Go back to the simulation for one minute: stride 2 with padding 0 gives 7, with padding 1 gives 8. Have the class compute both before you move the sliders.</div>
-</section>
-
-<section class="unit" data-id="c10-s01-channels" data-title="Channels and parameter sharing">
-  <h3 class="sub">Channels, filter banks and parameter sharing</h3>
-  <ul>
-    <li class="f">An input has \(\class{sym-Cin}{C_\text{in}}\) <dfn>channels</dfn>. Each filter spans all of them: its shape is \(k \times k \times C_\text{in}\).</li>
-    <li class="f">A layer has \(\class{sym-Cout}{C_\text{out}}\) filters. Each produces one feature map, so the output has \(C_\text{out}\) channels.</li>
-  </ul>
-  <div class="eq f">$$ \text{parameters of a conv layer} \;=\; \underbrace{(k \cdot k \cdot C_\text{in}}_{\text{weights of one filter}} + \underbrace{1}_{\text{bias}}) \cdot C_\text{out} $$</div>
-  <p class="f">16 filters of 3 × 3 on a color image: \((3\cdot 3\cdot 3 + 1)\cdot 16 = 448\) parameters, <b>whatever the image size</b>.</p>
-  <figure class="notes-only">
-    <svg class="fig" viewBox="0 0 660 200" role="img" aria-label="Left: a dense layer connects each of 5 inputs to each of 3 outputs with 15 different weights. Right: a convolution with a kernel of size 3 connects each output to 3 neighboring inputs and reuses the same 3 weights.">
-      <line x1="40" y1="57" x2="95" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="95" y1="57" x2="95" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="150" y1="57" x2="95" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="205" y1="57" x2="95" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="260" y1="57" x2="95" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="40" y1="57" x2="150" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="95" y1="57" x2="150" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="150" y1="57" x2="150" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="205" y1="57" x2="150" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="260" y1="57" x2="150" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="40" y1="57" x2="205" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="95" y1="57" x2="205" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="150" y1="57" x2="205" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="205" y1="57" x2="205" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><line x1="260" y1="57" x2="205" y2="143" style="stroke:var(--gray);stroke-width:1.2"/><circle cx="40" cy="44" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="40" y="49" text-anchor="middle" style="fill:var(--ink)">a1</text><circle cx="95" cy="44" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="95" y="49" text-anchor="middle" style="fill:var(--ink)">a2</text><circle cx="150" cy="44" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="150" y="49" text-anchor="middle" style="fill:var(--ink)">a3</text><circle cx="205" cy="44" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="205" y="49" text-anchor="middle" style="fill:var(--ink)">a4</text><circle cx="260" cy="44" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="260" y="49" text-anchor="middle" style="fill:var(--ink)">a5</text><circle cx="95" cy="156" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="95" y="161" text-anchor="middle" style="fill:var(--ink)">z1</text><circle cx="150" cy="156" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="150" y="161" text-anchor="middle" style="fill:var(--ink)">z2</text><circle cx="205" cy="156" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="205" y="161" text-anchor="middle" style="fill:var(--ink)">z3</text>
-      <text x="150" y="192" text-anchor="middle">dense: 5 × 3 = 15 different weights</text>
-      <line x1="400" y1="57" x2="455" y2="143" style="stroke:var(--maroon-ink);stroke-width:2.2;stroke-dasharray:none"/><line x1="455" y1="57" x2="455" y2="143" style="stroke:var(--ink-blue);stroke-width:2.2;stroke-dasharray:6 4"/><line x1="510" y1="57" x2="455" y2="143" style="stroke:var(--ink);stroke-width:2.2;stroke-dasharray:2 3"/><line x1="455" y1="57" x2="510" y2="143" style="stroke:var(--maroon-ink);stroke-width:2.2;stroke-dasharray:none"/><line x1="510" y1="57" x2="510" y2="143" style="stroke:var(--ink-blue);stroke-width:2.2;stroke-dasharray:6 4"/><line x1="565" y1="57" x2="510" y2="143" style="stroke:var(--ink);stroke-width:2.2;stroke-dasharray:2 3"/><line x1="510" y1="57" x2="565" y2="143" style="stroke:var(--maroon-ink);stroke-width:2.2;stroke-dasharray:none"/><line x1="565" y1="57" x2="565" y2="143" style="stroke:var(--ink-blue);stroke-width:2.2;stroke-dasharray:6 4"/><line x1="620" y1="57" x2="565" y2="143" style="stroke:var(--ink);stroke-width:2.2;stroke-dasharray:2 3"/><circle cx="400" cy="44" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="400" y="49" text-anchor="middle" style="fill:var(--ink)">a1</text><circle cx="455" cy="44" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="455" y="49" text-anchor="middle" style="fill:var(--ink)">a2</text><circle cx="510" cy="44" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="510" y="49" text-anchor="middle" style="fill:var(--ink)">a3</text><circle cx="565" cy="44" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="565" y="49" text-anchor="middle" style="fill:var(--ink)">a4</text><circle cx="620" cy="44" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="620" y="49" text-anchor="middle" style="fill:var(--ink)">a5</text><circle cx="455" cy="156" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="455" y="161" text-anchor="middle" style="fill:var(--ink)">z1</text><circle cx="510" cy="156" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="510" y="161" text-anchor="middle" style="fill:var(--ink)">z2</text><circle cx="565" cy="156" r="13" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.6"/><text x="565" y="161" text-anchor="middle" style="fill:var(--ink)">z3</text>
-      <text x="510" y="192" text-anchor="middle">convolution, k = 3: 3 shared weights</text>
-    </svg>
-    <figcaption><b>Figure.</b> A one-dimensional picture of the two ideas. Each output of the convolution sees only three neighboring inputs (local connections), and the three line styles mark the three weights, which are the same for every output (shared weights).</figcaption>
-  </figure>
-  <p class="notes-only">A color image is three grids stacked: red, green and blue. A filter on such an input is a small block of weights, \(k \times k\) in space and 3 deep. At each position it multiplies all \(k \cdot k \cdot 3\) values under it by its weights, sums them and adds its bias. The result is still a single number per position, so one filter still produces one two-dimensional feature map. A layer uses many filters at once, each looking for a different pattern, and stacks their feature maps into an output with \(C_\text{out}\) channels. That output is the input of the next layer, whose filters are therefore \(C_\text{out}\) deep. The whole set of weights of a layer has shape \(C_\text{out} \times C_\text{in} \times k \times k\) (the order PyTorch uses).</p>
-  <p class="notes-only">In the notation of Chapter 6, a convolutional layer is still \(\mathbf{z} = W\mathbf{a} + \mathbf{b}\) followed by \(\mathbf{a} = \class{sym-f}{f}(\mathbf{z})\), with two restrictions on \(W\). Most of its entries are fixed at zero, because an output cell is connected only to the cells under its window. And the nonzero entries repeat: every row holds the same kernel weights, shifted. This is <dfn>parameter sharing</dfn>. We write the layer as \(Z = K \ast X + b\) and \(A = f(Z)\) instead of writing out that huge, mostly empty \(W\).</p>
-  <p class="notes-only">The saving is large. Take a 32 × 32 color image and the 16 filters above with padding 1. The input has \(32\cdot 32\cdot 3 = 3{,}072\) values and the output has \(32\cdot 32\cdot 16 = 16{,}384\). A dense layer between them would need \(3{,}072\cdot 16{,}384 + 16{,}384 = 50{,}348{,}032\) parameters. The convolution needs 448, about 112,000 times fewer, and it would still need 448 for an image ten times larger. Fewer parameters means less data needed and less overfitting (Chapter 9). The price is an assumption: that the same local patterns are useful everywhere in the image. For natural images that assumption is very good.</p>
-  <aside class="aside"><b>Cost is not only parameters.</b> The 448 weights are used at every one of the 1,024 positions, so a forward pass still does about \(432 \cdot 1{,}024 \approx 442{,}000\) multiplications for this layer. Convolutions are cheap to store and comparatively expensive to compute.</aside>
-  <div class="speaker">Ask: how many parameters if the image is 1,000 by 1,000 instead? Still 448. Then ask the same for a dense layer. The contrast is the point of the slide.</div>
-</section>
-
-<section class="unit" data-id="c10-s01-pool" data-title="Pooling">
-  <h3 class="sub">Pooling</h3>
-  <p class="slides-only">Pooling keeps one number per window: the largest, or the mean. It has no weights. Step through it, then change the stride.</p>
-  <div class="bench" data-widget="c10pool" data-view="pool" data-title="Simulation · Max and average pooling"></div>
-  <div class="box def notes-only"><b>Definition · Pooling</b><p><dfn>Pooling</dfn> slides a window over each feature map and replaces the values in the window by one number: their maximum (max pooling) or their mean (average pooling). It is applied to each channel separately and has no parameters. The usual choice is a 2 × 2 window with stride 2, which halves the height and the width.</p></div>
-  <p class="notes-only">A worked example with a 2 × 2 window and stride 2:</p>
-  <div class="eq notes-only">$$ \begin{bmatrix} 1 & 3 & 2 & 4 \\ 5 & 6 & 7 & 8 \\ 3 & 2 & 1 & 0 \\ 1 & 2 & 3 & 4 \end{bmatrix} \;\xrightarrow{\ \text{max}\ }\; \begin{bmatrix} 6 & 8 \\ 3 & 4 \end{bmatrix} \qquad\qquad \xrightarrow{\ \text{average}\ }\; \begin{bmatrix} 3.75 & 5.25 \\ 2 & 2 \end{bmatrix} $$</div>
-  <p class="notes-only">The top-left window holds 1, 3, 5, 6: its maximum is 6 and its mean is \(15/4 = 3.75\). The output size follows the same formula as convolution with \(p = 0\): \(\lfloor (4 - 2)/2 \rfloor + 1 = 2\).</p>
-  <p class="notes-only">What pooling buys. First, it reduces the amount of data: a 2 × 2 pool keeps one value in four, so every later layer does a quarter of the work. Second, it makes later layers see a larger part of the image through the same small kernel (see the receptive field, below). Third, max pooling keeps the answer to "was this pattern found somewhere in this window?" and discards exactly where, which makes the output change less when the input moves by a pixel. That robustness is partial, not a guarantee, as the section on equivariance explains.</p>
-  <p class="notes-only">Max pooling is the usual choice after a ReLU, because it passes on the strongest detection. Average pooling smooths. Many recent networks drop pooling between layers and downsample with stride-2 convolutions instead, and many end with a <b>global average pooling</b> that reduces each feature map to a single number before the final dense layer.</p>
-  <div class="speaker">Step through the nine windows with max, then switch to average and compare one window. Set stride 1 to show overlapping windows, then a 3 by 3 window with stride 2 to show a dropped border.</div>
-</section>
-
-<section class="unit" data-id="c10-s01-stack" data-title="The standard pattern">
-  <h3 class="sub">The standard pattern: conv, activation, pool, then dense</h3>
-  <p class="slides-only">Conv → ReLU → pool, repeated, then flatten → dense. Before you look at the last column: which layer holds most of the parameters?</p>
-  <div class="notes-only" data-widget="predict" data-answer="2" data-why="The first dense layer has (400 + 1) · 120 = 48,120 of the 61,706 parameters, 78 %. The two convolutions together have 2,572.">
-    <p class="pq">The calculator below opens on a LeNet-style digit classifier: two convolutions, two pooling layers and three dense layers. Which layer has the most parameters?</p>
-    <ul><li>The first convolution (6 filters of 5 × 5)</li><li>The second convolution (16 filters of 5 × 5)</li><li>The first dense layer (400 → 120)</li></ul>
-  </div>
-  <div class="bench" data-widget="c10pool" data-view="calc" data-title="Simulation · Shapes and parameters, layer by layer"></div>
-  <figure class="notes-only">
-    <svg class="fig" viewBox="0 0 672 116" role="img" aria-label="A chain of boxes: a 28 by 28 input, two rounds of convolution and pooling that shrink the grid to 5 by 5 with 16 channels, then flatten and three dense layers ending in 10 outputs.">
-      <text x="6" y="28" style="fill:var(--ink)">feature extractor: grid shrinks, channels grow</text>
-      <text x="376" y="28" style="fill:var(--maroon-ink)">classifier: dense layers (Chapter 6)</text>
-      <rect x="6" y="46" width="64" height="58" rx="6" style="fill:none;stroke:var(--ink);stroke-width:2"/><text x="38.0" y="70" text-anchor="middle">input</text><text x="38.0" y="92" text-anchor="middle" style="fill:var(--ink)">28×28×1</text><line class="axis" x1="70.0" y1="75.0" x2="74.0" y2="75.0"/><path d="M74.0,78.3 L80.0,75.0 L74.0,71.7 z" style="fill:var(--gray)"/><rect x="80" y="46" width="64" height="58" rx="6" style="fill:none;stroke:var(--ink);stroke-width:2"/><text x="112.0" y="70" text-anchor="middle">conv 5×5</text><text x="112.0" y="92" text-anchor="middle" style="fill:var(--ink)">28×28×6</text><line class="axis" x1="144.0" y1="75.0" x2="148.0" y2="75.0"/><path d="M148.0,78.3 L154.0,75.0 L148.0,71.7 z" style="fill:var(--gray)"/><rect x="154" y="46" width="64" height="58" rx="6" style="fill:none;stroke:var(--ink);stroke-width:2"/><text x="186.0" y="70" text-anchor="middle">pool 2×2</text><text x="186.0" y="92" text-anchor="middle" style="fill:var(--ink)">14×14×6</text><line class="axis" x1="218.0" y1="75.0" x2="222.0" y2="75.0"/><path d="M222.0,78.3 L228.0,75.0 L222.0,71.7 z" style="fill:var(--gray)"/><rect x="228" y="46" width="64" height="58" rx="6" style="fill:none;stroke:var(--ink);stroke-width:2"/><text x="260.0" y="70" text-anchor="middle">conv 5×5</text><text x="260.0" y="92" text-anchor="middle" style="fill:var(--ink)">10×10×16</text><line class="axis" x1="292.0" y1="75.0" x2="296.0" y2="75.0"/><path d="M296.0,78.3 L302.0,75.0 L296.0,71.7 z" style="fill:var(--gray)"/><rect x="302" y="46" width="64" height="58" rx="6" style="fill:none;stroke:var(--ink);stroke-width:2"/><text x="334.0" y="70" text-anchor="middle">pool 2×2</text><text x="334.0" y="92" text-anchor="middle" style="fill:var(--ink)">5×5×16</text><line class="axis" x1="366.0" y1="75.0" x2="370.0" y2="75.0"/><path d="M370.0,78.3 L376.0,75.0 L370.0,71.7 z" style="fill:var(--gray)"/><rect x="376" y="46" width="64" height="58" rx="6" style="fill:none;stroke:var(--maroon-ink);stroke-width:2"/><text x="408.0" y="70" text-anchor="middle">flatten</text><text x="408.0" y="92" text-anchor="middle" style="fill:var(--ink)">400</text><line class="axis" x1="440.0" y1="75.0" x2="444.0" y2="75.0"/><path d="M444.0,78.3 L450.0,75.0 L444.0,71.7 z" style="fill:var(--gray)"/><rect x="450" y="46" width="64" height="58" rx="6" style="fill:none;stroke:var(--maroon-ink);stroke-width:2"/><text x="482.0" y="70" text-anchor="middle">dense</text><text x="482.0" y="92" text-anchor="middle" style="fill:var(--ink)">120</text><line class="axis" x1="514.0" y1="75.0" x2="518.0" y2="75.0"/><path d="M518.0,78.3 L524.0,75.0 L518.0,71.7 z" style="fill:var(--gray)"/><rect x="524" y="46" width="64" height="58" rx="6" style="fill:none;stroke:var(--maroon-ink);stroke-width:2"/><text x="556.0" y="70" text-anchor="middle">dense</text><text x="556.0" y="92" text-anchor="middle" style="fill:var(--ink)">84</text><line class="axis" x1="588.0" y1="75.0" x2="592.0" y2="75.0"/><path d="M592.0,78.3 L598.0,75.0 L592.0,71.7 z" style="fill:var(--gray)"/><rect x="598" y="46" width="64" height="58" rx="6" style="fill:none;stroke:var(--maroon-ink);stroke-width:2"/><text x="630.0" y="70" text-anchor="middle">dense</text><text x="630.0" y="92" text-anchor="middle" style="fill:var(--ink)">10</text>
-    </svg>
-    <figcaption><b>Figure.</b> The network the calculator starts with. Each box shows the operation and the shape it produces (height × width × channels); a ReLU follows every conv and dense layer except the last. The convolutional part turns a 28 × 28 image into 16 small feature maps; the dense part turns those 400 numbers into 10 class scores.</figcaption>
-  </figure>
-  <p class="notes-only">Almost every classic image classifier has two parts. The first part is a <b>feature extractor</b>: blocks of convolution, activation and pooling. From block to block the grid gets smaller and the number of channels grows, so the network trades "where" for "what". The second part is a small <b>classifier</b>: the final feature maps are flattened into one vector and passed through dense layers exactly as in Chapter 6, ending in a softmax over the classes (6.3) and a cross-entropy loss (6.4).</p>
-  <p class="notes-only">Read the calculator row by row. The first convolution uses padding 2 with a 5 × 5 kernel, so the size stays 28 and the 6 filters give 28 × 28 × 6 with \((5\cdot 5\cdot 1 + 1)\cdot 6 = 156\) parameters. Pooling halves it to 14 × 14 × 6. The second convolution has no padding: \(14 - 5 + 1 = 10\), and its 16 filters are each 6 deep, \((5\cdot 5\cdot 6 + 1)\cdot 16 = 2{,}416\) parameters. Pooling gives 5 × 5 × 16, which flattens to 400 numbers. The dense layers add 48,120, 10,164 and 850. The total is 61,706, compared with 109,386 for the dense 784-128-64-10 network of 6.2. On digit images, convolutional networks of this kind reach lower error rates than dense networks of similar size.</p>
-  <p class="notes-only">Things to try. Change the input to 64 × 64: the convolution rows keep their parameter counts and the first dense layer explodes, because the flattened vector grows. Switch the preset to "Dense only" and compare. Add a third conv and pool block to the color preset and watch the grid shrink until a layer no longer fits.</p>
-  <p class="notes-only">Training changes nothing in principle. The loss, backpropagation, mini-batches and optimizers are those of Chapters 6 to 8; a library computes the gradients of the shared kernel weights for you. The next cell runs a forward pass through a tiny network of this kind in NumPy, with random weights, to show the shapes. The listing after it defines and trains the LeNet-style network in PyTorch.</p>
+<section class="unit" data-id="c10-s01-morepy" data-title="More Python for this section">
+  <h3 class="sub">More Python for this section</h3>
+  <p>The notes hold more code for these parts of the section:</p>
+  <ul><li>The standard pattern: conv, activation, pool, then dense</li><li>Translation equivariance, and what invariance takes</li><li>Transfer learning: start from a trained network</li></ul>
+  <p class="notes-only"><b>The standard pattern: conv, activation, pool, then dense.</b></p>
+    <p class="notes-only">Training changes nothing in principle. The loss, backpropagation, mini-batches and optimizers are those of Chapters 6 to 8; a library computes the gradients of the shared kernel weights for you. The next cell runs a forward pass through a tiny network of this kind in NumPy, with random weights, to show the shapes. The listing after it defines and trains the LeNet-style network in PyTorch.</p>
   <div class="cell notes-only" data-cell="c10-s01-tinycnn"><script type="text/x-python">
 import numpy as np
 from course import shapes_image
@@ -370,7 +448,7 @@ for name, v in [("input", x), ("conv 1 + relu + pool", a1), ("conv 2 + relu + po
 print("parameters: conv 1 =", K1.size + b1.size, "| conv 2 =", K2.size + b2.size, "| dense =", W3.size + b3.size)
 print("class probabilities of this untrained network:", np.round(prob, 3))
 </script></div>
-  <div class="cell notes-only" data-cell="c10-s01-torch" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python. The first run downloads the MNIST digits (about 10 MB)."><script type="text/x-python">
+    <div class="cell notes-only" data-cell="c10-s01-torch" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python. The first run downloads the MNIST digits (about 10 MB)."><script type="text/x-python">
 import torch
 from torch import nn
 from torchvision import datasets, transforms
@@ -398,36 +476,8 @@ for epoch in range(2):
         optimizer.step()
     print(f"epoch {epoch + 1}: last batch loss {loss.item():.3f}")
 </script></div>
-  <div class="speaker">Vote, then show the last column. The surprise is that the convolutions, which do the visual work, hold four percent of the parameters. Then slide the input size to 64 and watch only the dense row change.</div>
-</section>
-
-<section class="unit" data-id="c10-s01-rf" data-title="Receptive field">
-  <h3 class="sub">Receptive field: how much of the image a cell sees</h3>
-  <ul>
-    <li class="f">The <dfn>receptive field</dfn> \(\class{sym-r}{r}\) of a cell is the patch of the <b>original input</b> that can influence it.</li>
-    <li class="f">One 3 × 3 convolution: 3 × 3. Two stacked: 5 × 5. Three stacked: 7 × 7.</li>
-    <li class="f">Pooling and stride make it grow faster.</li>
-  </ul>
-  <div class="eq f">$$ r_\text{new} = r + (k - 1)\cdot j, \qquad j_\text{new} = j \cdot s \qquad (\text{start: } r = 1,\ j = 1) $$</div>
-  <p class="f">LeNet-style network: after the second pooling, each cell sees a 16 × 16 patch of the image.</p>
-  <p class="notes-only">A cell in the first feature map depends on a \(k \times k\) patch of the image. A cell in the second layer depends on a \(k \times k\) patch of the first feature map, and each of those cells depends on its own patch of the image. The patches overlap, so the union is not \(k^2\) times larger. It grows by \(k - 1\) cells per layer: 3, 5, 7 for stacked 3 × 3 kernels with stride 1.</p>
-  <p class="notes-only">The recursion above keeps track of two numbers. The receptive field \(r\) is measured in input pixels. The jump \(j\) is the distance, in input pixels, between two neighboring cells of the current layer. A layer with kernel \(k\) adds \(k - 1\) jumps to the receptive field, and a layer with stride \(s\) multiplies the jump by \(s\). For the LeNet-style network: convolution 5 × 5 gives \(r = 5,\ j = 1\); pooling 2 × 2 with stride 2 gives \(r = 6,\ j = 2\); the second convolution gives \(r = 6 + 4\cdot 2 = 14\); the second pooling gives \(r = 14 + 1\cdot 2 = 16,\ j = 4\).</p>
-  <p class="notes-only">This is why depth matters for images. To recognize an object, some unit must see all of it, and to keep kernels small that requires many layers or downsampling. It also explains a design choice you will meet below: three stacked 3 × 3 layers see the same 7 × 7 patch as one 7 × 7 layer but, with \(C\) channels in and out, use \(3\cdot 9\, C^2 = 27\,C^2\) weights instead of \(49\,C^2\), with two more activation functions in between.</p>
-  <div class="speaker">Draw it in one dimension on the board: three outputs of a 3-wide kernel, then one cell on top of them, and count the input cells underneath: five.</div>
-</section>
-
-<section class="unit" data-id="c10-s01-equiv" data-title="Equivariance and invariance">
-  <h3 class="sub">Translation equivariance, and what invariance takes</h3>
-  <ul>
-    <li class="f"><dfn>Translation equivariance</dfn>: shift the input, and the output shifts by the same amount. <b>Convolution has this</b>, because the same kernel is used everywhere.</li>
-    <li class="f"><dfn>Translation invariance</dfn>: shift the input, and the output does not change. Convolution alone does <b>not</b> have this.</li>
-    <li class="f">A classifier should be invariant ("cat" wherever the cat is). It gets there by <b>pooling over positions</b>: global pooling gives exact invariance of that summary.</li>
-    <li class="f">Small 2 × 2 pooling gives only partial robustness to small shifts.</li>
-  </ul>
-  <p class="notes-only">The two words are often mixed up. Convolution is equivariant: if a vertical edge moves three pixels to the right, the bright streak in the feature map moves three pixels to the right and is otherwise identical. Nothing new has to be learned for the new position. The statement is exact for stride 1 away from the borders. With stride 2 it holds only for shifts by an even number of pixels, and padding disturbs it near the edges.</p>
-  <p class="notes-only">Invariance needs a step that throws position away. Taking the maximum or the mean of a whole feature map (global pooling) does exactly that: the largest response is the same wherever it occurs. Local pooling does it a little: a shift of one pixel sometimes stays inside the same 2 × 2 window and sometimes crosses into the next one. In the test below, shifting an image by one pixel changes 5 of the 25 cells of a 2 × 2 max-pooled edge map. So it is more accurate to say that a convolutional network is built to be equivariant and is trained to be approximately invariant, helped by pooling and by training on shifted, flipped and cropped copies of the images (data augmentation, Chapter 9).</p>
-  <p class="notes-only">Convolution is not equivariant to rotation or to a change of scale. A network trained only on upright digits does poorly on rotated ones unless the training data contains rotations.</p>
-  <div class="cell notes-only" data-cell="c10-s01-shift"><script type="text/x-python">
+  <p class="notes-only"><b>Translation equivariance, and what invariance takes.</b></p>
+    <div class="cell notes-only" data-cell="c10-s01-shift"><script type="text/x-python">
 import numpy as np
 
 def slide_kernel(x, K):                                  # stride 1, no padding
@@ -450,37 +500,8 @@ print("global max before and after the shift:", f.max(), f2.max())
 changed = int(np.sum(max_pool(f) != max_pool(f1)))
 print(f"2 x 2 max pooling after a 1-pixel shift: {changed} of {max_pool(f).size} cells changed")
 </script></div>
-  <div class="speaker">Be strict about the words. Equivariant: the output moves with the input. Invariant: the output does not move. A sentence like "CNNs are translation invariant" is a common oversimplification; ask the class which component would make it true.</div>
-</section>
-
-<section class="unit" data-id="c10-s01-nets" data-title="Landmark architectures">
-  <h3 class="sub">Four landmark architectures</h3>
-  <div class="tw f"><table class="tbl">
-    <tr><th>Network</th><th>Size</th><th>What it established</th></tr>
-    <tr><td><b>LeNet-5</b> (1998)</td><td>7 layers, about 60,000 parameters</td><td>Convolution and subsampling, then dense layers, trained end to end by backpropagation to read handwritten digits.</td></tr>
-    <tr><td><b>AlexNet</b> (2012)</td><td>5 conv + 3 dense layers, about 60 million parameters</td><td>Deep CNNs trained on GPUs win on large photo datasets. ReLU and dropout.</td></tr>
-    <tr><td><b>VGG</b> (2014)</td><td>16 or 19 layers, about 138 million parameters (VGG-16)</td><td>Depth from one simple recipe: stacks of 3 × 3 convolutions.</td></tr>
-    <tr><td><b>ResNet</b> (2015)</td><td>up to 152 layers; about 25.6 million parameters (ResNet-50)</td><td>Residual connections make very deep networks trainable.</td></tr>
-  </table></div>
-  <p class="notes-only"><b>LeNet-5</b> read handwritten digits on 32 × 32 images and has the layout you have just studied: convolution, subsampling, convolution, subsampling, dense layers. It used smooth squashing activations and average-style subsampling; ReLU and max pooling became standard later. The LeNet-style network in the calculator is the common modern rewrite of it.</p>
-  <p class="notes-only"><b>AlexNet</b> marks the start of the current deep learning era. In the 2012 ImageNet challenge, classifying photos into 1,000 categories with about 1.2 million training images, it reached a top-5 error of 15.3 %, against 26.2 % for the second-best entry. Its ingredients were known individually: a deep convolutional network, ReLU activations (6.3), dropout (Chapter 9), data augmentation, and training on graphics processors. Together, at that scale, they changed the field.</p>
-  <p class="notes-only"><b>VGG</b> showed that depth could come from repetition. It uses only 3 × 3 convolutions with padding 1, stacked two or three at a time between 2 × 2 max pools, with the number of channels growing from 64 to 512. The receptive-field argument of the previous subsection is the reason: stacked small kernels see as much as one large kernel with fewer weights. Most of VGG's parameters sit in its dense layers, the same imbalance you saw in the calculator.</p>
-  <p class="notes-only"><b>ResNet</b> solved the problem that stopped plain networks from getting deeper: beyond a few tens of layers they became harder to optimize, and even the training error went up. A residual block computes \(\mathbf{a}^{(\ell)} = \mathbf{a}^{(\ell-1)} + F(\mathbf{a}^{(\ell-1)})\), so each block only has to learn a correction, and the identity path gives the gradient a direct route backward. Section 8.1 explains why that helps. With residual connections and batch normalization (Chapter 8), an ensemble of residual networks, the deepest with 152 layers, won the 2015 ImageNet challenge with a top-5 error of 3.57 %. Residual connections are now in almost every deep architecture, including the transformers of Chapter 11.</p>
-  <div class="speaker">Tell it as a story of depth: 7 layers, 8, 19, 152. Each step needed one idea to make the extra depth trainable. Do not dwell on the error rates; the trend is what matters.</div>
-</section>
-
-<section class="unit" data-id="c10-s01-transfer" data-title="Transfer learning">
-  <h3 class="sub">Transfer learning: start from a trained network</h3>
-  <ul>
-    <li class="f">Early layers learn edges, colors and textures. These are useful for almost any image task.</li>
-    <li class="f"><dfn>Transfer learning</dfn>: take a network trained on a large dataset, keep its feature extractor, and replace the final layer with one for your classes.</li>
-    <li class="f"><b>Feature extraction:</b> freeze the old layers and train only the new one. Works with a few hundred images.</li>
-    <li class="f"><b><dfn>Fine-tuning</dfn>:</b> then unfreeze some or all layers and keep training with a small learning rate.</li>
-  </ul>
-  <p class="notes-only">Training a large convolutional network from scratch needs a very large labeled dataset and a lot of computation. Most engineering applications have neither: a few hundred photos of weld defects, a few thousand thermal images of circuit boards. Transfer learning is the standard answer. The feature extractor of a network trained on a million photographs has already learned to detect edges, textures and shapes, and those detectors work on your images too.</p>
-  <p class="notes-only">The recipe has two stages. First, load the pretrained network, mark its weights as fixed, and replace its last dense layer by a new one with as many outputs as you have classes. Only the new layer is trained. For ResNet-18, whose final layer takes 512 features, a five-class problem means training \(512\cdot 5 + 5 = 2{,}565\) parameters out of about 11.2 million, which is quick and hard to overfit. Second, if you have enough data, unfreeze the later blocks or the whole network and continue with a learning rate ten to a hundred times smaller, so that the pretrained weights are adjusted and not destroyed.</p>
-  <p class="notes-only">How much to unfreeze depends on how much data you have and how different your images are from the photographs the network was trained on. With little data and similar images, train only the new layer. With more data or very different images, such as X-rays or microscope images, fine-tune more of the network. Always apply the same input preprocessing (size and normalization) that the pretrained network was trained with.</p>
-  <div class="cell notes-only" data-cell="c10-s01-transfer" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python. The first run downloads the pretrained weights (about 45 MB)."><script type="text/x-python">
+  <p class="notes-only"><b>Transfer learning: start from a trained network.</b></p>
+    <div class="cell notes-only" data-cell="c10-s01-transfer" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python. The first run downloads the pretrained weights (about 45 MB)."><script type="text/x-python">
 import torch
 from torch import nn
 from torchvision import models
@@ -504,7 +525,7 @@ for param in model.parameters():
     param.requires_grad = True
 optimizer = torch.optim.Adam(model.parameters(), lr=1e-5)
 </script></div>
-  <div class="speaker">Connect to projects: nobody in this course should train an image network from scratch. Start from a pretrained model, replace the head, and fine-tune only if the validation curve says it helps.</div>
+  <div class="speaker">These cells are in the notes only. Open the notes to run them.</div>
 </section>
 
 <section class="unit" data-id="c10-s01-ex" data-title="Exercise: write conv2d">
@@ -575,25 +596,4 @@ def conv2d(image, kernel, stride=1, padding=0):
 </script>
   </div>
   <div class="speaker">The two classic mistakes: forgetting the factor 2 on the padding, and indexing the window with i instead of i times the stride. The tests name both.</div>
-</section>
-
-<section class="unit" data-id="c10-s01-check" data-title="Check your understanding">
-  <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c10-s01-q1" data-answer="0">
-    <p class="pq">A 32 × 32 color image (3 channels) goes through a convolutional layer with 8 filters of size 5 × 5, stride 1 and no padding. What is the output shape, and how many parameters does the layer have?</p>
-    <ul><li>28 × 28 × 8, with 608 parameters</li><li>32 × 32 × 8, with 600 parameters</li><li>28 × 28 × 3, with 200 parameters</li><li>28 × 28 × 8, with 208 parameters</li></ul>
-  </div>
-  <div class="speaker">A. Size: 32 − 5 + 1 = 28, and one channel per filter gives 8. Parameters: each filter is 5 by 5 by 3 = 75 weights plus a bias, times 8 = 608. D forgets that a filter spans all three input channels. B forgets the biases and assumes padding.</div>
-</section>
-
-<section class="unit" data-id="c10-s01-sum" data-title="Take-aways">
-  <h3 class="sub">Take-aways</h3>
-  <ul>
-    <li class="f">Convolution: slide a small kernel over the input, \(Z = K \ast X + b\). Local windows, shared weights, few parameters.</li>
-    <li class="f">Output size \(\lfloor (n + 2p - k)/s \rfloor + 1\). Parameters \((k\cdot k\cdot C_\text{in} + 1)\cdot C_\text{out}\), whatever the image size.</li>
-    <li class="f">Pattern: conv → ReLU → pool, repeated, then flatten → dense. The grid shrinks, the channels grow.</li>
-    <li class="f">Convolution is translation <b>equivariant</b>. Invariance comes from pooling and from training.</li>
-    <li class="f">In practice, start from a pretrained network and fine-tune it.</li>
-  </ul>
-  <div class="speaker">Next section applies the same idea, shared weights, along time instead of across space.</div>
 </section>

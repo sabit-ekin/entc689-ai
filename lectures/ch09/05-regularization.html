@@ -54,7 +54,6 @@
   </div>
   <div class="speaker">This is the "what to do about variance" section. Every method today lowers variance and raises bias a little. Section 9.4 gave the tool for deciding how much.</div>
 </section>
-
 <section class="unit" data-id="c09-s05-idea" data-title="A preference for simpler solutions">
   <h3 class="sub">A preference for simpler solutions</h3>
   <p class="f">Many settings of the weights fit the training data about equally well. <dfn>Regularization</dfn> breaks the tie in favor of the simpler ones.</p>
@@ -67,7 +66,6 @@
   <p class="notes-only">In terms of 9.1, regularization moves a model to the left on the capacity axis without changing its architecture. In terms of 9.3, it is the explicit version of what gradient descent does implicitly when it settles on a small-norm solution, and it is what flattens the double-descent peak.</p>
   <div class="speaker">Recall the degree-9 polynomial that swings between points: it needs very large coefficients to do that. Penalizing large coefficients is a direct way to forbid those swings without lowering the degree.</div>
 </section>
-
 <section class="unit" data-id="c09-s05-l2" data-title="L2: ridge and weight decay">
   <h3 class="sub">L2: ridge and weight decay</h3>
   <p class="f">Penalty: half the sum of the squared weights, \(\Omega(\mathbf{w}) = \tfrac12\lVert\mathbf{w}\rVert_2^2 = \tfrac12\sum_j w_j^2\).</p>
@@ -85,7 +83,6 @@
   </ul>
   <div class="speaker">Two views of one idea: a formula for linear models, a per-step shrink for everything else. Ask what happens to the ridge solution as λ goes to infinity (w goes to zero) and to zero (least squares).</div>
 </section>
-
 <section class="unit" data-id="c09-s05-l1" data-title="L1: the lasso">
   <h3 class="sub">L1: the lasso</h3>
   <p class="f">Penalty: the sum of the absolute values of the weights, \(\Omega(\mathbf{w}) = \lVert\mathbf{w}\rVert_1 = \sum_j |w_j|\).</p>
@@ -115,7 +112,6 @@
   <aside class="aside"><b>As a prior.</b> Read as a probability model (2.5), an L2 penalty says the weights come from a Gaussian centered at zero, and an L1 penalty says they come from a Laplace distribution, which has a sharp peak at zero.</aside>
   <div class="speaker">Reveal the blue line, then the maroon one. The flat stretch of the maroon line is the whole point of L1. Then walk through the middle row of the table in the notes: 0.5 becomes 0.25 under L2 and exactly 0 under L1.</div>
 </section>
-
 <section class="unit" data-id="c09-s05-geo" data-title="Simulation: diamond and circle">
   <h3 class="sub">The geometry: diamond and circle</h3>
   <p class="slides-only">Predict first: raise λ from 0. Which penalty sets a weight to exactly zero, L1 or L2?</p>
@@ -128,7 +124,6 @@
   <p class="notes-only">Slide λ up from zero. On the right the solution glides toward the origin and both weights stay nonzero. On the left it slides along an edge of the diamond until it reaches a corner, and a corner lies on an axis: one weight is now exactly zero, and it stays zero as λ grows further. Drag ✕ around and change the tilt to convince yourself this is not an accident of one configuration. A diamond's corners stick out, so contours tend to meet them first. In many dimensions the diamond has many corners and edges on which several weights vanish at once.</p>
   <div class="speaker">Press "Sweep λ". Freeze when the left solution lands on an axis and read the metrics: L1 has an exact zero, L2 does not. Drag ✕ close to the diagonal: now L1 needs a larger λ before it hits a corner.</div>
 </section>
-
 <section class="unit" data-id="c09-s05-paths" data-title="Simulation: what λ does">
   <h3 class="sub">What λ does: coefficient paths</h3>
   <p class="slides-only">Six features, three of them useless. As λ grows, which weights does the lasso remove first?</p>
@@ -136,6 +131,79 @@
   <p class="notes-only">Each line is one weight of a six-feature regression, traced as λ goes from very small on the left to large on the right. The data were generated with true weights 2, −1.2, 0.8, 0, 0, 0, so the last three features are pure distraction. In the lasso plot the dashed lines reach zero early and stay there; for a range of λ the lasso keeps exactly the three features that matter. Push λ further and it starts removing useful features too. Here the second feature goes first: it is correlated with the first one, which can stand in for it. In the ridge plot every line bends toward zero and none reaches it.</p>
   <p class="notes-only">The slider is a walk along the bias–variance tradeoff of 9.1. On the left the model is plain least squares: unbiased, and with noisy weights on features that do nothing. On the right all weights are near zero: a very stable model that predicts almost nothing. The best λ is somewhere in between and depends on the data, which is why it has to be chosen by validation.</p>
   <div class="speaker">Sweep λ and stop where the table shows three zeros for the lasso in exactly the right rows. Ask what ridge says about w₄ to w₆ at the same λ: small, but not zero. Ridge shrinks; the lasso selects.</div>
+</section>
+<section class="unit" data-id="c09-s05-early" data-title="Early stopping as regularization">
+  <h3 class="sub">Early stopping as regularization</h3>
+  <p class="f">Training starts from small weights and moves them step by step. Stopping early limits how far they can travel.</p>
+  <p class="f"><dfn>Early stopping</dfn> (7.3): watch the validation loss, stop when it has not improved for a set number of epochs, keep the weights from the best epoch.</p>
+  <p class="f">The number of training steps acts like a regularization strength: few steps, simple model.</p>
+  <p class="notes-only">Section 7.3 introduced early stopping as a way to read learning curves and gave the mechanics, including patience. Here is why it belongs in this section. The directions in which the loss is steep, the ones the data determine strongly, are learned in the first steps. The directions in which the loss is nearly flat, which mostly fit noise, are learned slowly. Stopping early keeps the first kind and leaves the second kind near their small initial values. For a linear model with squared error this can be made precise: stopping gradient descent after \(t\) steps with learning rate \(\eta\) behaves much like an L2 penalty of strength about \(1/(\eta t)\).</p>
+  <p class="notes-only">Early stopping is popular because it is nearly free. It needs no extra training runs to tune, since a single run visits every "strength" along the way, and it saves computation instead of costing it. Its one requirement is a validation set that the model does not train on. It combines well with the other methods here.</p>
+  <div class="speaker">Tie back to the learning-curve picture in 7.3: the validation minimum is the point where further training starts fitting noise. Stopping there is choosing a regularization strength with no grid search.</div>
+</section>
+<section class="unit" data-id="c09-s05-dropout" data-title="Dropout">
+  <h3 class="sub">Dropout</h3>
+  <p class="f"><b>Training.</b> In every step, switch off each hidden unit at random with probability \(\class{sym-p}{p}\), and divide the survivors by \(1 - p\):</p>
+  <div class="eq f">$$ \tilde{\mathbf{a}} = \frac{\class{sym-m}{\mathbf{m}} \odot \class{sym-a}{\mathbf{a}}}{1 - \class{sym-p}{p}}, \qquad m_j = \begin{cases} 1 & \text{with probability } 1 - p \\ 0 & \text{with probability } p \end{cases} $$</div>
+  <p class="f"><b>Test.</b> Use every unit, unchanged: \(\tilde{\mathbf{a}} = \mathbf{a}\).</p>
+  <p class="f">No unit can rely on a particular partner being present, so the network spreads what it learns over many units.</p>
+  <p class="notes-only"><dfn>Dropout</dfn> draws a fresh mask \(\mathbf{m}\) for every training example in every step; \(\odot\) multiplies entry by entry. Dividing by \(1 - p\) is the "inverted" part of <dfn>inverted dropout</dfn>. A unit is present a fraction \(1 - p\) of the time, so without the correction the next layer would receive, on average, only \(1 - p\) times its usual input during training and the full input at test time. The division makes the average the same in both modes, \(\mathbb{E}[\tilde a_j] = a_j\), so the test-time code needs no change at all. Backpropagation uses the same mask: a dropped unit passes no gradient in that step.</p>
+  <p class="notes-only">Two ways to see why it helps. First, co-adaptation: in an unregularized network, units can form fragile arrangements in which one corrects the mistakes of another on specific training examples. With dropout such arrangements break half the time, so each unit is pushed to be useful on its own. Second, averaging: every mask defines a thinned network that shares weights with all the others. Training samples a different one at each step, and using all units at test time approximates the average of their predictions. Averaging many models is a standard way to cut variance (4.7).</p>
+  <div class="speaker">Do the arithmetic for p = 0.5 on the board: half the units are zero, the other half are doubled, the expected sum is unchanged. Then ask what happens at test time with inverted dropout: nothing. That is why it is the form every library uses.</div>
+</section>
+<section class="unit" data-id="c09-s05-dropsim" data-title="Simulation: regularizing a network">
+  <h3 class="sub">Regularizing a small network</h3>
+  <p class="slides-only">The gray curves are the same network without regularization. Predict what dropout does to the training loss and to the validation loss.</p>
+  <div class="bench" data-widget="c9dropout" data-title="Simulation · Dropout, weight decay and early stopping"></div>
+  <p class="notes-only">The network has 2 inputs, two hidden layers of 24 ReLU units and one output: about 700 parameters for 60 noisy training points. The gray curves show it trained plain. Its training loss goes to zero while its validation loss climbs to nearly 1.9, and its decision regions (choose <b>Plain network</b>) wrap around individual points. The colored curves use your settings, starting from the same initial weights.</p>
+  <p class="notes-only">With the starting setting, dropout at 0.4, the training loss stays well above zero and the final validation loss is about 0.7. Try the others one at a time. Weight decay 0.3 alone ends near 0.4. Early stopping alone halts after about 200 steps and restores weights with a validation loss near 0.34. Dropout 0.4, weight decay 0.1 and early stopping together reach about 0.30. Press <b>Train slowly</b> to watch the hidden units blink off and on, and <b>New data</b> to check that the ordering is not a fluke of one sample. It usually is not, though the exact numbers change.</p>
+  <div class="speaker">Start with everything off: both runs coincide and the validation loss climbs. Turn on dropout 0.4, compare the boundaries with the toggle. Then switch on early stopping and point at the green marker: it stops near the validation minimum. Use "Train slowly" for half a minute to show the units dropping.</div>
+</section>
+<section class="unit" data-id="c09-s05-more" data-title="Data augmentation and other regularizers">
+  <h3 class="sub">Data augmentation and other regularizers</h3>
+  <p class="f"><dfn>Data augmentation</dfn>: make new training examples from the ones you have, using changes that do not alter the label.</p>
+  <ul>
+    <li class="f">Images: flips, small shifts and rotations, crops, brightness changes.</li>
+    <li class="f">Signals and audio: time shifts, added noise, changes of speed.</li>
+    <li class="f">Text: replacing words with synonyms, translating to another language and back.</li>
+  </ul>
+  <p class="f">More varied data lower variance directly (9.1), without constraining the model.</p>
+  <p class="notes-only">Augmentation teaches the model what should not matter. A cat shifted five pixels to the left is still a cat; showing the network both tells it that position is irrelevant, something it would otherwise need many more real images to learn. Two rules keep it honest. The change must preserve the label: turning a handwritten 6 upside down produces a 9. And it is applied to training data only, so that validation and test data still look like what the model will meet in use.</p>
+  <div class="tw notes-only"><table class="tbl">
+    <tr><th>Method</th><th>How it expresses "prefer simple"</th><th>Main setting to tune</th></tr>
+    <tr><td>L2 penalty, weight decay</td><td>small weights</td><td>λ</td></tr>
+    <tr><td>L1 penalty</td><td>few nonzero weights</td><td>λ</td></tr>
+    <tr><td>Early stopping</td><td>weights stay near their starting values</td><td>patience</td></tr>
+    <tr><td>Dropout</td><td>no reliance on any single unit</td><td>rate p</td></tr>
+    <tr><td>Data augmentation</td><td>predictions that ignore irrelevant changes</td><td>which changes, how strong</td></tr>
+    <tr><td>Smaller model, shared weights</td><td>fewer functions to choose from</td><td>architecture (Chapter 10)</td></tr>
+  </table></div>
+  <p class="notes-only">Batch normalization (8.2) has a mild regularizing side effect as well: each example's normalized activations depend on which other examples share its mini-batch, which acts as a small amount of noise. The methods are routinely combined. A common recipe for a neural network is a model large enough to fit the training set, weight decay, augmentation suited to the data, dropout where layers are wide, and early stopping on a validation set, with the strengths chosen by validation (9.4).</p>
+  <div class="speaker">Ask for a transformation that would be wrong for a given task: horizontal flips for reading text, large rotations for digits, time reversal for speech. The label-preserving rule is the whole skill.</div>
+</section>
+<section class="unit" data-id="c09-s05-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c09-s05-q1" data-answer="2">
+    <p class="pq">A network is trained with inverted dropout at rate \(p = 0.2\). What happens to the output of a hidden unit at <b>test</b> time?</p>
+    <ul>
+      <li>It is multiplied by 0.8</li>
+      <li>It is divided by 0.8</li>
+      <li>It is used unchanged</li>
+      <li>It is set to zero with probability 0.2</li>
+    </ul>
+  </div>
+  <div class="speaker">C. Inverted dropout does the rescaling during training (divide by 0.8), so the expected activation already matches the test-time value. A is what the original, non-inverted form did at test time. D describes training.</div>
+</section>
+<section class="unit" data-id="c09-s05-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Regularization keeps a flexible model and makes training prefer its simpler solutions: \(J = L + \lambda\Omega\).</li>
+    <li class="f">L2 shrinks all weights (ridge, weight decay). L1 sets some exactly to zero (lasso).</li>
+    <li class="f">Early stopping, dropout and data augmentation regularize without a penalty term.</li>
+    <li class="f">Every regularizer trades a little bias for less variance. Choose its strength by validation or cross-validation.</li>
+    <li class="f"><b>Next chapter:</b> architectures that build the right simplicity into the network itself.</li>
+  </ul>
+  <div class="speaker">Close the chapter: 9.1 named the two error sources, 9.2 diagnosed them, 9.3 showed where the classical picture bends, 9.4 gave the measuring tool, 9.5 gave the remedies for variance.</div>
 </section>
 
 <section class="unit" data-id="c09-s05-code" data-title="Ridge in NumPy, and choosing λ">
@@ -243,25 +311,12 @@ for a in [0.01, 0.1, 0.5]:
   <div class="speaker">Run the first cell and compare the first and second panels: same model, same data, different λ. Then ask how we should pick λ without the test set, and open the second cell in the notes.</div>
 </section>
 
-<section class="unit" data-id="c09-s05-early" data-title="Early stopping as regularization">
-  <h3 class="sub">Early stopping as regularization</h3>
-  <p class="f">Training starts from small weights and moves them step by step. Stopping early limits how far they can travel.</p>
-  <p class="f"><dfn>Early stopping</dfn> (7.3): watch the validation loss, stop when it has not improved for a set number of epochs, keep the weights from the best epoch.</p>
-  <p class="f">The number of training steps acts like a regularization strength: few steps, simple model.</p>
-  <p class="notes-only">Section 7.3 introduced early stopping as a way to read learning curves and gave the mechanics, including patience. Here is why it belongs in this section. The directions in which the loss is steep, the ones the data determine strongly, are learned in the first steps. The directions in which the loss is nearly flat, which mostly fit noise, are learned slowly. Stopping early keeps the first kind and leaves the second kind near their small initial values. For a linear model with squared error this can be made precise: stopping gradient descent after \(t\) steps with learning rate \(\eta\) behaves much like an L2 penalty of strength about \(1/(\eta t)\).</p>
-  <p class="notes-only">Early stopping is popular because it is nearly free. It needs no extra training runs to tune, since a single run visits every "strength" along the way, and it saves computation instead of costing it. Its one requirement is a validation set that the model does not train on. It combines well with the other methods here.</p>
-  <div class="speaker">Tie back to the learning-curve picture in 7.3: the validation minimum is the point where further training starts fitting noise. Stopping there is choosing a regularization strength with no grid search.</div>
-</section>
-
-<section class="unit" data-id="c09-s05-dropout" data-title="Dropout">
-  <h3 class="sub">Dropout</h3>
-  <p class="f"><b>Training.</b> In every step, switch off each hidden unit at random with probability \(\class{sym-p}{p}\), and divide the survivors by \(1 - p\):</p>
-  <div class="eq f">$$ \tilde{\mathbf{a}} = \frac{\class{sym-m}{\mathbf{m}} \odot \class{sym-a}{\mathbf{a}}}{1 - \class{sym-p}{p}}, \qquad m_j = \begin{cases} 1 & \text{with probability } 1 - p \\ 0 & \text{with probability } p \end{cases} $$</div>
-  <p class="f"><b>Test.</b> Use every unit, unchanged: \(\tilde{\mathbf{a}} = \mathbf{a}\).</p>
-  <p class="f">No unit can rely on a particular partner being present, so the network spreads what it learns over many units.</p>
-  <p class="notes-only"><dfn>Dropout</dfn> draws a fresh mask \(\mathbf{m}\) for every training example in every step; \(\odot\) multiplies entry by entry. Dividing by \(1 - p\) is the "inverted" part of <dfn>inverted dropout</dfn>. A unit is present a fraction \(1 - p\) of the time, so without the correction the next layer would receive, on average, only \(1 - p\) times its usual input during training and the full input at test time. The division makes the average the same in both modes, \(\mathbb{E}[\tilde a_j] = a_j\), so the test-time code needs no change at all. Backpropagation uses the same mask: a dropped unit passes no gradient in that step.</p>
-  <p class="notes-only">Two ways to see why it helps. First, co-adaptation: in an unregularized network, units can form fragile arrangements in which one corrects the mistakes of another on specific training examples. With dropout such arrangements break half the time, so each unit is pushed to be useful on its own. Second, averaging: every mask defines a thinned network that shares weights with all the others. Training samples a different one at each step, and using all units at test time approximates the average of their predictions. Averaging many models is a standard way to cut variance (4.7).</p>
-  <p class="notes-only">Typical rates are 0.5 for wide fully connected hidden layers and 0.1 to 0.2 near the input. Dropout makes the training loss noisier and training somewhat slower, and with dropout on, the training loss can sit above the validation loss, since only the training pass is handicapped. In PyTorch the layer is <code>nn.Dropout</code>, and the switch between the two behaviors is <code>model.train()</code> and <code>model.eval()</code>. Forgetting <code>model.eval()</code> before validation is a classic bug: predictions become random and worse.</p>
+<section class="unit" data-id="c09-s05-morepy" data-title="More Python for this section">
+  <h3 class="sub">More Python for this section</h3>
+  <p>The notes hold more code for these parts of the section:</p>
+  <ul><li>Dropout</li></ul>
+  <p class="notes-only"><b>Dropout.</b></p>
+    <p class="notes-only">Typical rates are 0.5 for wide fully connected hidden layers and 0.1 to 0.2 near the input. Dropout makes the training loss noisier and training somewhat slower, and with dropout on, the training loss can sit above the validation loss, since only the training pass is handicapped. In PyTorch the layer is <code>nn.Dropout</code>, and the switch between the two behaviors is <code>model.train()</code> and <code>model.eval()</code>. Forgetting <code>model.eval()</code> before validation is a classic bug: predictions become random and worse.</p>
   <div class="cell notes-only" data-cell="c09-s05-torch" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python."><script type="text/x-python">
 import torch
 from torch import nn
@@ -281,39 +336,7 @@ model.eval()           # evaluation mode: dropout is switched off, every unit is
 with torch.no_grad():
     pass               # compute validation or test predictions here
 </script></div>
-  <div class="speaker">Do the arithmetic for p = 0.5 on the board: half the units are zero, the other half are doubled, the expected sum is unchanged. Then ask what happens at test time with inverted dropout: nothing. That is why it is the form every library uses.</div>
-</section>
-
-<section class="unit" data-id="c09-s05-dropsim" data-title="Simulation: regularizing a network">
-  <h3 class="sub">Regularizing a small network</h3>
-  <p class="slides-only">The gray curves are the same network without regularization. Predict what dropout does to the training loss and to the validation loss.</p>
-  <div class="bench" data-widget="c9dropout" data-title="Simulation · Dropout, weight decay and early stopping"></div>
-  <p class="notes-only">The network has 2 inputs, two hidden layers of 24 ReLU units and one output: about 700 parameters for 60 noisy training points. The gray curves show it trained plain. Its training loss goes to zero while its validation loss climbs to nearly 1.9, and its decision regions (choose <b>Plain network</b>) wrap around individual points. The colored curves use your settings, starting from the same initial weights.</p>
-  <p class="notes-only">With the starting setting, dropout at 0.4, the training loss stays well above zero and the final validation loss is about 0.7. Try the others one at a time. Weight decay 0.3 alone ends near 0.4. Early stopping alone halts after about 200 steps and restores weights with a validation loss near 0.34. Dropout 0.4, weight decay 0.1 and early stopping together reach about 0.30. Press <b>Train slowly</b> to watch the hidden units blink off and on, and <b>New data</b> to check that the ordering is not a fluke of one sample. It usually is not, though the exact numbers change.</p>
-  <div class="speaker">Start with everything off: both runs coincide and the validation loss climbs. Turn on dropout 0.4, compare the boundaries with the toggle. Then switch on early stopping and point at the green marker: it stops near the validation minimum. Use "Train slowly" for half a minute to show the units dropping.</div>
-</section>
-
-<section class="unit" data-id="c09-s05-more" data-title="Data augmentation and other regularizers">
-  <h3 class="sub">Data augmentation and other regularizers</h3>
-  <p class="f"><dfn>Data augmentation</dfn>: make new training examples from the ones you have, using changes that do not alter the label.</p>
-  <ul>
-    <li class="f">Images: flips, small shifts and rotations, crops, brightness changes.</li>
-    <li class="f">Signals and audio: time shifts, added noise, changes of speed.</li>
-    <li class="f">Text: replacing words with synonyms, translating to another language and back.</li>
-  </ul>
-  <p class="f">More varied data lower variance directly (9.1), without constraining the model.</p>
-  <p class="notes-only">Augmentation teaches the model what should not matter. A cat shifted five pixels to the left is still a cat; showing the network both tells it that position is irrelevant, something it would otherwise need many more real images to learn. Two rules keep it honest. The change must preserve the label: turning a handwritten 6 upside down produces a 9. And it is applied to training data only, so that validation and test data still look like what the model will meet in use.</p>
-  <div class="tw notes-only"><table class="tbl">
-    <tr><th>Method</th><th>How it expresses "prefer simple"</th><th>Main setting to tune</th></tr>
-    <tr><td>L2 penalty, weight decay</td><td>small weights</td><td>λ</td></tr>
-    <tr><td>L1 penalty</td><td>few nonzero weights</td><td>λ</td></tr>
-    <tr><td>Early stopping</td><td>weights stay near their starting values</td><td>patience</td></tr>
-    <tr><td>Dropout</td><td>no reliance on any single unit</td><td>rate p</td></tr>
-    <tr><td>Data augmentation</td><td>predictions that ignore irrelevant changes</td><td>which changes, how strong</td></tr>
-    <tr><td>Smaller model, shared weights</td><td>fewer functions to choose from</td><td>architecture (Chapter 10)</td></tr>
-  </table></div>
-  <p class="notes-only">Batch normalization (8.2) has a mild regularizing side effect as well: each example's normalized activations depend on which other examples share its mini-batch, which acts as a small amount of noise. The methods are routinely combined. A common recipe for a neural network is a model large enough to fit the training set, weight decay, augmentation suited to the data, dropout where layers are wide, and early stopping on a validation set, with the strengths chosen by validation (9.4).</p>
-  <div class="speaker">Ask for a transformation that would be wrong for a given task: horizontal flips for reading text, large rotations for digits, time reversal for speech. The label-preserving rule is the whole skill.</div>
+  <div class="speaker">These cells are in the notes only. Open the notes to run them.</div>
 </section>
 
 <section class="unit" data-id="c09-s05-ex" data-title="Exercise: inverted dropout">
@@ -356,30 +379,4 @@ def dropout_forward(a, u, p, training=True):
 </script>
   </div>
   <div class="speaker">Five minutes. Common mistakes: dividing by p instead of 1 − p, scaling at test time as well, and keeping the units with u below p (which drops 1 − p of them).</div>
-</section>
-
-<section class="unit" data-id="c09-s05-check" data-title="Check your understanding">
-  <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c09-s05-q1" data-answer="2">
-    <p class="pq">A network is trained with inverted dropout at rate \(p = 0.2\). What happens to the output of a hidden unit at <b>test</b> time?</p>
-    <ul>
-      <li>It is multiplied by 0.8</li>
-      <li>It is divided by 0.8</li>
-      <li>It is used unchanged</li>
-      <li>It is set to zero with probability 0.2</li>
-    </ul>
-  </div>
-  <div class="speaker">C. Inverted dropout does the rescaling during training (divide by 0.8), so the expected activation already matches the test-time value. A is what the original, non-inverted form did at test time. D describes training.</div>
-</section>
-
-<section class="unit" data-id="c09-s05-sum" data-title="Take-aways">
-  <h3 class="sub">Take-aways</h3>
-  <ul>
-    <li class="f">Regularization keeps a flexible model and makes training prefer its simpler solutions: \(J = L + \lambda\Omega\).</li>
-    <li class="f">L2 shrinks all weights (ridge, weight decay). L1 sets some exactly to zero (lasso).</li>
-    <li class="f">Early stopping, dropout and data augmentation regularize without a penalty term.</li>
-    <li class="f">Every regularizer trades a little bias for less variance. Choose its strength by validation or cross-validation.</li>
-    <li class="f"><b>Next chapter:</b> architectures that build the right simplicity into the network itself.</li>
-  </ul>
-  <div class="speaker">Close the chapter: 9.1 named the two error sources, 9.2 diagnosed them, 9.3 showed where the classical picture bends, 9.4 gave the measuring tool, 9.5 gave the remedies for variance.</div>
 </section>

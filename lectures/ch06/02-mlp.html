@@ -52,7 +52,6 @@
   </div>
   <div class="speaker">Start from the end of 6.1: two dashed lines, each a neuron, each wrong about one XOR point. Today we combine them.</div>
 </section>
-
 <section class="unit" data-id="c06-s02-layers" data-title="From one neuron to layers">
   <h3 class="sub">From one neuron to layers</h3>
   <p class="f">A <dfn>layer</dfn> is a set of neurons that all read the same inputs. A <dfn>multi-layer perceptron</dfn> (MLP) is a chain of layers: the outputs of one are the inputs of the next.</p>
@@ -80,7 +79,6 @@
   <aside class="aside"><b>Other wirings.</b> Convolutional and recurrent networks (Chapter 10) use the same neurons with different connection patterns. The fully connected MLP is the plain version.</aside>
   <div class="speaker">Name the three kinds of layer. Ask how many weights are on the picture (nine lines) before counting them formally later.</div>
 </section>
-
 <section class="unit" data-id="c06-s02-xor" data-title="Three neurons solve XOR">
   <h3 class="sub">Three neurons solve XOR</h3>
   <p class="f">Use truth values 0 and 1, and a step that outputs 1 when \(z \ge 0\) and 0 otherwise.</p>
@@ -93,7 +91,133 @@
     <tr><td>1 1</td><td>1</td><td>1</td><td>0</td><td>0</td></tr>
   </table>
   <p class="notes-only">The two hidden neurons are the two dashed lines from the end of 6.1. The first fires when at least one input is on. The second fires only when both are on. The output neuron fires when the first is on and the second is off: "one or the other, but not both", which is the definition of exclusive-or.</p>
-  <p class="notes-only">Look at the middle columns of the table as coordinates. The four inputs land on only three points in the \((h_1, h_2)\) plane: \((0,0)\), \((1,0)\) twice, and \((1,1)\). The two inputs with label 1 now sit on the same spot, and the line \(h_1 - h_2 = 0.5\) separates that spot from the other two. The hidden layer has moved the points so that a single neuron can finish the job. Check the table by running the network:</p>
+  <div class="speaker">Fill in the table with the class, one column at a time. Then ask them to plot the h columns as points: the two "1" inputs collapse onto one point.</div>
+</section>
+<section class="unit" data-id="c06-s02-xorsim" data-title="Simulation: XOR in two spaces">
+  <h3 class="sub">The same four points, seen twice</h3>
+  <p class="slides-only">Predict first: if the weight on h₂ goes from −1 to 0, how many of the four inputs are still classified correctly?</p>
+  <div class="notes-only" data-widget="predict" data-answer="1" data-why="With weight 0 the output ignores h₂, so the network computes OR. It is right on three inputs and wrong on (1,1).">
+    <p class="pq">The output neuron computes step(h₁ − h₂ − 0.5). Change the weight on h₂ from −1 to 0. How many of the four inputs are still classified correctly?</p>
+    <ul><li>4</li><li>3</li><li>2</li></ul>
+  </div>
+  <div class="bench" data-widget="c6xor" data-title="Simulation · A 2-2-1 network that solves XOR"></div>
+  <p class="notes-only">The left picture is the input plane with the two hidden-unit boundaries; the shading shows the network's output. The right picture plots the same four inputs by their hidden values \((h_1, h_2)\), together with the output neuron's line. The sliders start at the weights from the table. Move each one until a point changes sides, and note which of the two pictures shows the damage first.</p>
+  <div class="speaker">After the vote, drag "Weight h₂ → output" to 0 and watch (1,1) change sides in both pictures. Then move the bias of h₂ toward −0.5: the two hidden lines merge and the hidden layer stops helping.</div>
+</section>
+<section class="unit" data-id="c06-s02-features" data-title="Hidden layers are learned features">
+  <h3 class="sub">Hidden layers are learned features</h3>
+  <p class="f">The last layer of the XOR network is a plain linear classifier. It works because the hidden layer hands it better coordinates than the raw inputs.</p>
+  <table class="c6-tbl f">
+    <tr><th></th><th>Classical machine learning</th><th>Deep learning</th></tr>
+    <tr><td>Features</td><td>Designed by a person</td><td>Computed by hidden layers, learned from data</td></tr>
+    <tr><td>Works best on</td><td>Tables of meaningful measurements</td><td>Images, audio, text, raw signals</td></tr>
+    <tr><td>Cost</td><td>Little data and compute</td><td>Much more data and compute</td></tr>
+  </table>
+  <p class="notes-only">A person can fix XOR without any hidden layer by adding one hand-made feature, for example \(x_3 = (x_1 - x_2)^2\). It equals 1 for the two inputs labeled 1 and 0 for the other two, so a threshold at 0.5 separates them. This is <dfn>feature engineering</dfn>: using what you know about the problem to describe the data in a way that makes the model's job easy. Much of Chapter 4 worked this way. The polynomial features of linear regression and the kernels of support vector machines are both hand-chosen transformations of the input.</p>
+  <p class="notes-only">A hidden layer does the same job, with one difference: its weights are parameters, so the transformation itself is fitted to the data. Each hidden layer computes a new <dfn>representation</dfn> of its input, and training adjusts all of them together so that the last layer sees something close to linearly separable. For XOR this hardly matters, because a good feature is easy to guess. For a photograph it matters a great deal. Nobody knows how to write down by hand the features that tell a cat from a dog in raw pixels.</p>
+  <p class="notes-only">The trade is not free. Hand-made features carry human knowledge, so a model built on them can learn from little data and is usually easier to interpret. Learned features need many examples and much more computation, and what a hidden neuron responds to is often hard to explain. On small tables of well-understood measurements, the classical models of Chapter 4 are still hard to beat.</p>
+  <div class="speaker">Write x₃ = (x₁ − x₂)² on the board and show that XOR becomes separable with it. Then ask: what is the equivalent hand-made feature for recognizing a face? Nobody can write it down, and that is the case for learning features.</div>
+</section>
+<section class="unit" data-id="c06-s02-notation" data-title="Notation for a layer">
+  <h3 class="sub">Notation for a layer</h3>
+  <p class="f">Number the layers \(\ell = 1, \dots, \class{sym-L}{L}\) and let layer \(\ell\) have \(\class{sym-n}{n_\ell}\) neurons. Layer 0 is the input: \(\class{sym-a}{\mathbf{a}}^{(0)} = \class{sym-x}{\mathbf{x}}\).</p>
+  <div class="box def f"><b>Definition · One layer of an MLP</b>
+    <div class="eq">$$ \class{sym-zv}{\mathbf{z}}^{(\ell)} = \class{sym-W}{W}^{(\ell)}\,\class{sym-a}{\mathbf{a}}^{(\ell-1)} + \class{sym-bv}{\mathbf{b}}^{(\ell)}, \qquad \class{sym-a}{\mathbf{a}}^{(\ell)} = \class{sym-f}{f}\bigl(\mathbf{z}^{(\ell)}\bigr) $$</div>
+    <p>\(W^{(\ell)}\) is an \(n_\ell \times n_{\ell-1}\) matrix, \(\mathbf{b}^{(\ell)}\) has \(n_\ell\) entries, and \(f\) is applied to each entry.</p>
+  </div>
+  <p class="f">Row \(j\) of \(W^{(\ell)}\) holds the weights of neuron \(j\). The output of the network is \(\mathbf{a}^{(L)}\).</p>
+  <p class="notes-only">The matrix form is nothing more than many neurons written at once. Entry \(j\) of \(\mathbf{z}^{(\ell)}\) is the score of neuron \(j\): the dot product of row \(j\) of the weight matrix with the incoming activations, plus that neuron's bias. The superscript in parentheses is a layer index, not a power. For the XOR network above,</p>
+  <div class="eq notes-only">$$ W^{(1)} = \begin{bmatrix} 1 & 1 \\ 1 & 1 \end{bmatrix},\quad \mathbf{b}^{(1)} = \begin{bmatrix} -0.5 \\ -1.5 \end{bmatrix},\quad W^{(2)} = \begin{bmatrix} 1 & -1 \end{bmatrix},\quad \mathbf{b}^{(2)} = \begin{bmatrix} -0.5 \end{bmatrix}. $$</div>
+  <p class="notes-only">Written out in full, a network is a nested composition: \(\mathbf{a}^{(L)} = f\bigl(W^{(L)} f\bigl(\cdots f\bigl(W^{(1)}\mathbf{x} + \mathbf{b}^{(1)}\bigr)\cdots\bigr) + \mathbf{b}^{(L)}\bigr)\). The activation \(f\) may differ between layers, and the output layer usually has its own. Section 6.3 covers the choices, and section 6.5 evaluates this formula step by step.</p>
+  <aside class="aside"><b>Counting layers.</b> A network with one hidden layer has \(L = 2\): the hidden layer and the output layer both have weights. The input layer has none and is not counted.</aside>
+  <div class="speaker">Draw the weight matrix of the 2-3-1 network on the board: three rows, two columns. Shapes are where most implementation bugs come from, so slow down here.</div>
+</section>
+<section class="unit" data-id="c06-s02-params" data-title="Counting parameters">
+  <h3 class="sub">Counting parameters</h3>
+  <p class="f">Layer \(\ell\) has \(n_\ell \times n_{\ell-1}\) weights and \(n_\ell\) biases. The <dfn>parameters</dfn> of the network are all of them:</p>
+  <div class="eq f">$$ \text{number of parameters} = \sum_{\ell=1}^{L} n_\ell\,(n_{\ell-1} + 1). $$</div>
+  <table class="c6-tbl f">
+    <tr><th>Layer sizes</th><th>Per layer</th><th>Total</th></tr>
+    <tr><td>2, 2, 1 (the XOR network)</td><td>2·3 + 1·3</td><td>9</td></tr>
+    <tr><td>2, 3, 1</td><td>3·3 + 1·4</td><td>13</td></tr>
+    <tr><td>784, 128, 64, 10</td><td>100,480 + 8,256 + 650</td><td>109,386</td></tr>
+  </table>
+  <p class="notes-only">The last row is a small network for 28×28-pixel images with ten classes: 784 inputs, two hidden layers and ten outputs. Almost all of its parameters sit in the first layer, because that is where the wide input meets the first hidden layer. This is typical of fully connected networks, and it is one reason image models use convolutions instead (Chapter 10).</p>
+  <div class="speaker">Have the class compute the 2-3-1 case themselves before revealing it. The usual mistake is forgetting the biases.</div>
+</section>
+<section class="unit" data-id="c06-s02-play" data-title="Playground">
+  <h3 class="sub">Playground: how many hidden units?</h3>
+  <p class="slides-only">Predict first: with <b>one</b> hidden unit, what shapes can the decision boundary take? Then set it and press Play.</p>
+  <div class="notes-only" data-widget="predict" data-answer="0" data-why="With one hidden unit the output depends on the input only through one weighted sum, so the boundary is a single straight line whatever the weights are.">
+    <p class="pq">Set the network to <b>one</b> hidden unit. What shapes can its decision boundary take?</p>
+    <ul><li>Only a straight line</li><li>A closed loop around the inner class</li><li>Two separate lines</li></ul>
+  </div>
+  <div class="bench" data-widget="nnplay" data-title="Simulation · Neural network playground"></div>
+  <p class="notes-only">This network has two inputs, one hidden layer of tanh units and a sigmoid output, and it is trained by gradient descent as you watch (training is the subject of Chapter 7). Things to try:</p>
+  <ul class="notes-only">
+    <li>On <b>Circles</b>, set the hidden units to 1, then 2, and press Play. With one or two hidden units the boundary can never close into a loop, however long you train. Raise the number one at a time and note when a loop first appears.</li>
+    <li>On <b>XOR</b>, find the smallest number of hidden units that reaches a low loss. Press Reset and Play a few times: does the same number always work?</li>
+    <li>On <b>Spiral</b>, compare 2 hidden units with 12. What does the extra width buy?</li>
+    <li>Raise the learning rate step by step. At what value does the loss stop falling smoothly?</li>
+  </ul>
+  <div class="speaker">Run Circles with 1 unit (a line), then 2 (an open curve), then 3 and more. Then the spiral with 2 and with 12. Let students call out what to try next.</div>
+</section>
+<section class="unit" data-id="c06-s02-depth" data-title="Width and depth">
+  <h3 class="sub">Width and depth</h3>
+  <ul>
+    <li class="f"><dfn>Width</dfn>: the number of neurons in a layer. More width means more cuts of the same input.</li>
+    <li class="f"><dfn>Depth</dfn>: the number of layers. More depth means features built from features.</li>
+    <li class="f">Some functions need exponentially many units in one hidden layer, but only a few units per layer when the network is deep.</li>
+  </ul>
+  <p class="notes-only">Width and depth are the two ways to make a network bigger, and they are not interchangeable. A wide hidden layer applies many cuts to the same input, side by side. A deep network applies its cuts in sequence, so each layer works on what the previous layers produced. Layers can then reuse earlier work: edges become corners, corners become shapes, shapes become objects.</p>
+  <p class="notes-only">Here is a case you can check exactly. The "tent" function \(t(x) = 2\,\text{relu}(x) - 4\,\text{relu}(x - 0.5)\), with \(\text{relu}(z) = \max(0, z)\), takes two hidden units and folds the interval \([0, 1]\) in half. Applying it \(k\) times in a row uses \(2k\) units in \(k\) layers and produces a zig-zag with \(2^k\) straight pieces. A network with one hidden layer of \(H\) such units can only make \(H + 1\) pieces on a line, so it would need \(2^k - 1\) units to match.</p>
+  <p class="notes-only">Ten units arranged in five layers do what would take 31 units in one layer, and the gap doubles with every layer added. This is one concrete reason that modern networks are deep. Depth also makes training harder, which is the subject of Chapter 8.</p>
+  <div class="speaker">The tent-map example is the cleanest depth-versus-width result there is: each layer doubles the number of pieces. Draw one fold, then two, on the board.</div>
+</section>
+<section class="unit" data-id="c06-s02-uat" data-title="Universal approximation">
+  <h3 class="sub">How much can one hidden layer represent?</h3>
+  <div class="box thm f"><b>Theorem · Universal approximation</b>
+    <p>Let the activation \(f\) be continuous and not a polynomial. For every continuous function \(T\) on a closed, bounded set \(K\) and every \(\class{sym-eps}{\varepsilon} > 0\), there is a one-hidden-layer network \(F(\mathbf{x}) = \sum_{j=1}^{\class{sym-H}{H}} v_j\, f(\mathbf{w}_j\cdot\mathbf{x} + b_j) + c\) with \(|F(\mathbf{x}) - T(\mathbf{x})| < \varepsilon\) for all \(\mathbf{x}\) in \(K\).</p>
+  </div>
+  <p class="f"><b>It promises:</b> the right weights exist, for some finite number of hidden units \(H\).</p>
+  <p class="f"><b>It does not promise:</b> a small \(H\), that training will find those weights, or that the fit holds on new data.</p>
+  <p class="notes-only">The <dfn>universal approximation theorem</dfn> was proved for sigmoid-shaped activations in 1989 and extended soon after to any continuous activation that is not a polynomial, which includes tanh and ReLU. The intuition is that each hidden unit contributes one simple shape, a ramp or a soft step, and a weighted sum of enough of them can trace any continuous curve. It is the same idea as building a function out of sines in a Fourier series, except that the building blocks are themselves adjustable.</p>
+  <p class="notes-only">Read the statement carefully, because it is often overstated. It is an existence result about what a network can <em>represent</em>:</p>
+  <ul class="notes-only">
+    <li>It says nothing about how many hidden units are needed. For some functions the number grows exponentially with the input dimension or the required accuracy.</li>
+    <li>It says nothing about learning. Gradient descent may fail to find the weights that the theorem guarantees.</li>
+    <li>It is about one fixed function on one bounded set. It says nothing about fitting from a finite, noisy sample, and nothing about inputs outside \(K\). Generalization is the subject of Chapter 9.</li>
+    <li>It does not say one hidden layer is the best design. The previous slide showed a function that a deep network represents far more cheaply.</li>
+  </ul>
+  <aside class="aside"><b>Why "not a polynomial"?</b> If \(f\) is a polynomial of degree \(p\), every network output is a polynomial of degree at most \(p\) in the inputs, however many units you use. Those cannot approximate, say, \(|x|\) arbitrarily well on an interval.</aside>
+  <div class="speaker">Spend the time on the "does not promise" line. Students arrive believing "neural networks can learn anything". The theorem says can represent, with enough units, and nothing else.</div>
+</section>
+<section class="unit" data-id="c06-s02-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c06-s02-q1" data-answer="1">
+    <p class="pq">A fully connected network has 4 inputs, one hidden layer of 5 neurons and 3 outputs. How many parameters does it have?</p>
+    <ul><li>35</li><li>43</li><li>47</li><li>60</li></ul>
+  </div>
+  <div class="speaker">B. Hidden layer: 5·4 weights + 5 biases = 25. Output layer: 3·5 weights + 3 biases = 18. Total 43. A (35) forgets the biases; D (60) multiplies the three sizes.</div>
+</section>
+<section class="unit" data-id="c06-s02-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">An MLP is a chain of layers: \(\mathbf{a}^{(\ell)} = f\bigl(W^{(\ell)}\mathbf{a}^{(\ell-1)} + \mathbf{b}^{(\ell)}\bigr)\).</li>
+    <li class="f">A hidden layer re-describes the input so that the next layer's job is easier. Two hidden units are enough for XOR.</li>
+    <li class="f">Parameters: \(\sum_\ell n_\ell(n_{\ell-1} + 1)\). Width adds cuts; depth composes them.</li>
+    <li class="f">Universal approximation is about what can be represented, not about what training will find.</li>
+    <li class="f"><b>Next section:</b> the step function has to go. Which activation should replace it?</li>
+  </ul>
+  <div class="speaker">Bridge: every network so far used a step or was hand-built. To learn the weights by gradient descent we need activations with useful slopes.</div>
+</section>
+
+<section class="unit" data-id="c06-s02-morepy" data-title="More Python for this section">
+  <h3 class="sub">More Python for this section</h3>
+  <p>The notes hold more code for these parts of the section:</p>
+  <ul><li>Three neurons solve XOR</li><li>Counting parameters</li><li>Width and depth</li></ul>
+  <p class="notes-only"><b>Three neurons solve XOR.</b></p>
+    <p class="notes-only">Look at the middle columns of the table as coordinates. The four inputs land on only three points in the \((h_1, h_2)\) plane: \((0,0)\), \((1,0)\) twice, and \((1,1)\). The two inputs with label 1 now sit on the same spot, and the line \(h_1 - h_2 = 0.5\) separates that spot from the other two. The hidden layer has moved the points so that a single neuron can finish the job. Check the table by running the network:</p>
   <div class="cell notes-only" data-cell="c06-s02-xornet"><script type="text/x-python">
 import numpy as np
 
@@ -114,63 +238,8 @@ print(" x1 x2 | h1 h2 | y_hat | XOR")
 for x, h, out in zip(X, H, y_hat):
     print(f"  {x[0]:.0f}  {x[1]:.0f} |  {h[0]:.0f}  {h[1]:.0f} |   {out:.0f}   |  {int(x[0]) ^ int(x[1])}")
 </script></div>
-  <div class="speaker">Fill in the table with the class, one column at a time. Then ask them to plot the h columns as points: the two "1" inputs collapse onto one point.</div>
-</section>
-
-<section class="unit" data-id="c06-s02-xorsim" data-title="Simulation: XOR in two spaces">
-  <h3 class="sub">The same four points, seen twice</h3>
-  <p class="slides-only">Predict first: if the weight on h₂ goes from −1 to 0, how many of the four inputs are still classified correctly?</p>
-  <div class="notes-only" data-widget="predict" data-answer="1" data-why="With weight 0 the output ignores h₂, so the network computes OR. It is right on three inputs and wrong on (1,1).">
-    <p class="pq">The output neuron computes step(h₁ − h₂ − 0.5). Change the weight on h₂ from −1 to 0. How many of the four inputs are still classified correctly?</p>
-    <ul><li>4</li><li>3</li><li>2</li></ul>
-  </div>
-  <div class="bench" data-widget="c6xor" data-title="Simulation · A 2-2-1 network that solves XOR"></div>
-  <p class="notes-only">The left picture is the input plane with the two hidden-unit boundaries; the shading shows the network's output. The right picture plots the same four inputs by their hidden values \((h_1, h_2)\), together with the output neuron's line. The sliders start at the weights from the table. Move each one until a point changes sides, and note which of the two pictures shows the damage first.</p>
-  <div class="speaker">After the vote, drag "Weight h₂ → output" to 0 and watch (1,1) change sides in both pictures. Then move the bias of h₂ toward −0.5: the two hidden lines merge and the hidden layer stops helping.</div>
-</section>
-
-<section class="unit" data-id="c06-s02-features" data-title="Hidden layers are learned features">
-  <h3 class="sub">Hidden layers are learned features</h3>
-  <p class="f">The last layer of the XOR network is a plain linear classifier. It works because the hidden layer hands it better coordinates than the raw inputs.</p>
-  <table class="c6-tbl f">
-    <tr><th></th><th>Classical machine learning</th><th>Deep learning</th></tr>
-    <tr><td>Features</td><td>Designed by a person</td><td>Computed by hidden layers, learned from data</td></tr>
-    <tr><td>Works best on</td><td>Tables of meaningful measurements</td><td>Images, audio, text, raw signals</td></tr>
-    <tr><td>Cost</td><td>Little data and compute</td><td>Much more data and compute</td></tr>
-  </table>
-  <p class="notes-only">A person can fix XOR without any hidden layer by adding one hand-made feature, for example \(x_3 = (x_1 - x_2)^2\). It equals 1 for the two inputs labeled 1 and 0 for the other two, so a threshold at 0.5 separates them. This is <dfn>feature engineering</dfn>: using what you know about the problem to describe the data in a way that makes the model's job easy. Much of Chapter 4 worked this way. The polynomial features of linear regression and the kernels of support vector machines are both hand-chosen transformations of the input.</p>
-  <p class="notes-only">A hidden layer does the same job, with one difference: its weights are parameters, so the transformation itself is fitted to the data. Each hidden layer computes a new <dfn>representation</dfn> of its input, and training adjusts all of them together so that the last layer sees something close to linearly separable. For XOR this hardly matters, because a good feature is easy to guess. For a photograph it matters a great deal. Nobody knows how to write down by hand the features that tell a cat from a dog in raw pixels.</p>
-  <p class="notes-only">The trade is not free. Hand-made features carry human knowledge, so a model built on them can learn from little data and is usually easier to interpret. Learned features need many examples and much more computation, and what a hidden neuron responds to is often hard to explain. On small tables of well-understood measurements, the classical models of Chapter 4 are still hard to beat.</p>
-  <div class="speaker">Write x₃ = (x₁ − x₂)² on the board and show that XOR becomes separable with it. Then ask: what is the equivalent hand-made feature for recognizing a face? Nobody can write it down, and that is the case for learning features.</div>
-</section>
-
-<section class="unit" data-id="c06-s02-notation" data-title="Notation for a layer">
-  <h3 class="sub">Notation for a layer</h3>
-  <p class="f">Number the layers \(\ell = 1, \dots, \class{sym-L}{L}\) and let layer \(\ell\) have \(\class{sym-n}{n_\ell}\) neurons. Layer 0 is the input: \(\class{sym-a}{\mathbf{a}}^{(0)} = \class{sym-x}{\mathbf{x}}\).</p>
-  <div class="box def f"><b>Definition · One layer of an MLP</b>
-    <div class="eq">$$ \class{sym-zv}{\mathbf{z}}^{(\ell)} = \class{sym-W}{W}^{(\ell)}\,\class{sym-a}{\mathbf{a}}^{(\ell-1)} + \class{sym-bv}{\mathbf{b}}^{(\ell)}, \qquad \class{sym-a}{\mathbf{a}}^{(\ell)} = \class{sym-f}{f}\bigl(\mathbf{z}^{(\ell)}\bigr) $$</div>
-    <p>\(W^{(\ell)}\) is an \(n_\ell \times n_{\ell-1}\) matrix, \(\mathbf{b}^{(\ell)}\) has \(n_\ell\) entries, and \(f\) is applied to each entry.</p>
-  </div>
-  <p class="f">Row \(j\) of \(W^{(\ell)}\) holds the weights of neuron \(j\). The output of the network is \(\mathbf{a}^{(L)}\).</p>
-  <p class="notes-only">The matrix form is nothing more than many neurons written at once. Entry \(j\) of \(\mathbf{z}^{(\ell)}\) is the score of neuron \(j\): the dot product of row \(j\) of the weight matrix with the incoming activations, plus that neuron's bias. The superscript in parentheses is a layer index, not a power. For the XOR network above,</p>
-  <div class="eq notes-only">$$ W^{(1)} = \begin{bmatrix} 1 & 1 \\ 1 & 1 \end{bmatrix},\quad \mathbf{b}^{(1)} = \begin{bmatrix} -0.5 \\ -1.5 \end{bmatrix},\quad W^{(2)} = \begin{bmatrix} 1 & -1 \end{bmatrix},\quad \mathbf{b}^{(2)} = \begin{bmatrix} -0.5 \end{bmatrix}. $$</div>
-  <p class="notes-only">Written out in full, a network is a nested composition: \(\mathbf{a}^{(L)} = f\bigl(W^{(L)} f\bigl(\cdots f\bigl(W^{(1)}\mathbf{x} + \mathbf{b}^{(1)}\bigr)\cdots\bigr) + \mathbf{b}^{(L)}\bigr)\). The activation \(f\) may differ between layers, and the output layer usually has its own. Section 6.3 covers the choices, and section 6.5 evaluates this formula step by step.</p>
-  <aside class="aside"><b>Counting layers.</b> A network with one hidden layer has \(L = 2\): the hidden layer and the output layer both have weights. The input layer has none and is not counted.</aside>
-  <div class="speaker">Draw the weight matrix of the 2-3-1 network on the board: three rows, two columns. Shapes are where most implementation bugs come from, so slow down here.</div>
-</section>
-
-<section class="unit" data-id="c06-s02-params" data-title="Counting parameters">
-  <h3 class="sub">Counting parameters</h3>
-  <p class="f">Layer \(\ell\) has \(n_\ell \times n_{\ell-1}\) weights and \(n_\ell\) biases. The <dfn>parameters</dfn> of the network are all of them:</p>
-  <div class="eq f">$$ \text{number of parameters} = \sum_{\ell=1}^{L} n_\ell\,(n_{\ell-1} + 1). $$</div>
-  <table class="c6-tbl f">
-    <tr><th>Layer sizes</th><th>Per layer</th><th>Total</th></tr>
-    <tr><td>2, 2, 1 (the XOR network)</td><td>2·3 + 1·3</td><td>9</td></tr>
-    <tr><td>2, 3, 1</td><td>3·3 + 1·4</td><td>13</td></tr>
-    <tr><td>784, 128, 64, 10</td><td>100,480 + 8,256 + 650</td><td>109,386</td></tr>
-  </table>
-  <p class="notes-only">The last row is a small network for 28×28-pixel images with ten classes: 784 inputs, two hidden layers and ten outputs. Almost all of its parameters sit in the first layer, because that is where the wide input meets the first hidden layer. This is typical of fully connected networks, and it is one reason image models use convolutions instead (Chapter 10).</p>
-  <p class="notes-only">In PyTorch an MLP is a list of layers. <code>nn.Linear(n_in, n_out)</code> stores a weight matrix of shape <code>(n_out, n_in)</code> and a bias vector of length <code>n_out</code>, the same convention as above.</p>
+  <p class="notes-only"><b>Counting parameters.</b></p>
+    <p class="notes-only">In PyTorch an MLP is a list of layers. <code>nn.Linear(n_in, n_out)</code> stores a weight matrix of shape <code>(n_out, n_in)</code> and a bias vector of length <code>n_out</code>, the same convention as above.</p>
   <div class="cell notes-only" data-cell="c06-s02-torch" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python."><script type="text/x-python">
 import torch
 from torch import nn
@@ -186,37 +255,8 @@ print(sum(p.numel() for p in model.parameters()))   # 33 = 8*(2+1) + 1*(8+1)
 x = torch.tensor([[0.0, 1.0], [1.0, 1.0]])           # two inputs, one per row
 print(model(x).shape)                                # torch.Size([2, 1])
 </script></div>
-  <div class="speaker">Have the class compute the 2-3-1 case themselves before revealing it. The usual mistake is forgetting the biases.</div>
-</section>
-
-<section class="unit" data-id="c06-s02-play" data-title="Playground">
-  <h3 class="sub">Playground: how many hidden units?</h3>
-  <p class="slides-only">Predict first: with <b>one</b> hidden unit, what shapes can the decision boundary take? Then set it and press Play.</p>
-  <div class="notes-only" data-widget="predict" data-answer="0" data-why="With one hidden unit the output depends on the input only through one weighted sum, so the boundary is a single straight line whatever the weights are.">
-    <p class="pq">Set the network to <b>one</b> hidden unit. What shapes can its decision boundary take?</p>
-    <ul><li>Only a straight line</li><li>A closed loop around the inner class</li><li>Two separate lines</li></ul>
-  </div>
-  <div class="bench" data-widget="nnplay" data-title="Simulation · Neural network playground"></div>
-  <p class="notes-only">This network has two inputs, one hidden layer of tanh units and a sigmoid output, and it is trained by gradient descent as you watch (training is the subject of Chapter 7). Things to try:</p>
-  <ul class="notes-only">
-    <li>On <b>Circles</b>, set the hidden units to 1, then 2, and press Play. With one or two hidden units the boundary can never close into a loop, however long you train. Raise the number one at a time and note when a loop first appears.</li>
-    <li>On <b>XOR</b>, find the smallest number of hidden units that reaches a low loss. Press Reset and Play a few times: does the same number always work?</li>
-    <li>On <b>Spiral</b>, compare 2 hidden units with 12. What does the extra width buy?</li>
-    <li>Raise the learning rate step by step. At what value does the loss stop falling smoothly?</li>
-  </ul>
-  <div class="speaker">Run Circles with 1 unit (a line), then 2 (an open curve), then 3 and more. Then the spiral with 2 and with 12. Let students call out what to try next.</div>
-</section>
-
-<section class="unit" data-id="c06-s02-depth" data-title="Width and depth">
-  <h3 class="sub">Width and depth</h3>
-  <ul>
-    <li class="f"><dfn>Width</dfn>: the number of neurons in a layer. More width means more cuts of the same input.</li>
-    <li class="f"><dfn>Depth</dfn>: the number of layers. More depth means features built from features.</li>
-    <li class="f">Some functions need exponentially many units in one hidden layer, but only a few units per layer when the network is deep.</li>
-  </ul>
-  <p class="notes-only">Width and depth are the two ways to make a network bigger, and they are not interchangeable. A wide hidden layer applies many cuts to the same input, side by side. A deep network applies its cuts in sequence, so each layer works on what the previous layers produced. Layers can then reuse earlier work: edges become corners, corners become shapes, shapes become objects.</p>
-  <p class="notes-only">Here is a case you can check exactly. The "tent" function \(t(x) = 2\,\text{relu}(x) - 4\,\text{relu}(x - 0.5)\), with \(\text{relu}(z) = \max(0, z)\), takes two hidden units and folds the interval \([0, 1]\) in half. Applying it \(k\) times in a row uses \(2k\) units in \(k\) layers and produces a zig-zag with \(2^k\) straight pieces. A network with one hidden layer of \(H\) such units can only make \(H + 1\) pieces on a line, so it would need \(2^k - 1\) units to match.</p>
-  <div class="cell notes-only" data-cell="c06-s02-tent"><script type="text/x-python">
+  <p class="notes-only"><b>Width and depth.</b></p>
+    <div class="cell notes-only" data-cell="c06-s02-tent"><script type="text/x-python">
 import numpy as np
 import matplotlib.pyplot as plt
 
@@ -237,27 +277,7 @@ plt.xlabel("x"); plt.ylabel("output")
 plt.title("Five layers of two ReLU units: 32 linear pieces")
 plt.show()
 </script></div>
-  <p class="notes-only">Ten units arranged in five layers do what would take 31 units in one layer, and the gap doubles with every layer added. This is one concrete reason that modern networks are deep. Depth also makes training harder, which is the subject of Chapter 8.</p>
-  <div class="speaker">The tent-map example is the cleanest depth-versus-width result there is: each layer doubles the number of pieces. Draw one fold, then two, on the board.</div>
-</section>
-
-<section class="unit" data-id="c06-s02-uat" data-title="Universal approximation">
-  <h3 class="sub">How much can one hidden layer represent?</h3>
-  <div class="box thm f"><b>Theorem · Universal approximation</b>
-    <p>Let the activation \(f\) be continuous and not a polynomial. For every continuous function \(T\) on a closed, bounded set \(K\) and every \(\class{sym-eps}{\varepsilon} > 0\), there is a one-hidden-layer network \(F(\mathbf{x}) = \sum_{j=1}^{\class{sym-H}{H}} v_j\, f(\mathbf{w}_j\cdot\mathbf{x} + b_j) + c\) with \(|F(\mathbf{x}) - T(\mathbf{x})| < \varepsilon\) for all \(\mathbf{x}\) in \(K\).</p>
-  </div>
-  <p class="f"><b>It promises:</b> the right weights exist, for some finite number of hidden units \(H\).</p>
-  <p class="f"><b>It does not promise:</b> a small \(H\), that training will find those weights, or that the fit holds on new data.</p>
-  <p class="notes-only">The <dfn>universal approximation theorem</dfn> was proved for sigmoid-shaped activations in 1989 and extended soon after to any continuous activation that is not a polynomial, which includes tanh and ReLU. The intuition is that each hidden unit contributes one simple shape, a ramp or a soft step, and a weighted sum of enough of them can trace any continuous curve. It is the same idea as building a function out of sines in a Fourier series, except that the building blocks are themselves adjustable.</p>
-  <p class="notes-only">Read the statement carefully, because it is often overstated. It is an existence result about what a network can <em>represent</em>:</p>
-  <ul class="notes-only">
-    <li>It says nothing about how many hidden units are needed. For some functions the number grows exponentially with the input dimension or the required accuracy.</li>
-    <li>It says nothing about learning. Gradient descent may fail to find the weights that the theorem guarantees.</li>
-    <li>It is about one fixed function on one bounded set. It says nothing about fitting from a finite, noisy sample, and nothing about inputs outside \(K\). Generalization is the subject of Chapter 9.</li>
-    <li>It does not say one hidden layer is the best design. The previous slide showed a function that a deep network represents far more cheaply.</li>
-  </ul>
-  <aside class="aside"><b>Why "not a polynomial"?</b> If \(f\) is a polynomial of degree \(p\), every network output is a polynomial of degree at most \(p\) in the inputs, however many units you use. Those cannot approximate, say, \(|x|\) arbitrarily well on an interval.</aside>
-  <div class="speaker">Spend the time on the "does not promise" line. Students arrive believing "neural networks can learn anything". The theorem says can represent, with enough units, and nothing else.</div>
+  <div class="speaker">These cells are in the notes only. Open the notes to run them.</div>
 </section>
 
 <section class="unit" data-id="c06-s02-uatcode" data-title="More units, better fit">
@@ -320,25 +340,4 @@ def count_params(sizes):
 </script>
   </div>
   <div class="speaker">Quick one. Afterwards ask which layer of the 784-128-64-10 network holds most of the parameters, and why.</div>
-</section>
-
-<section class="unit" data-id="c06-s02-check" data-title="Check your understanding">
-  <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c06-s02-q1" data-answer="1">
-    <p class="pq">A fully connected network has 4 inputs, one hidden layer of 5 neurons and 3 outputs. How many parameters does it have?</p>
-    <ul><li>35</li><li>43</li><li>47</li><li>60</li></ul>
-  </div>
-  <div class="speaker">B. Hidden layer: 5·4 weights + 5 biases = 25. Output layer: 3·5 weights + 3 biases = 18. Total 43. A (35) forgets the biases; D (60) multiplies the three sizes.</div>
-</section>
-
-<section class="unit" data-id="c06-s02-sum" data-title="Take-aways">
-  <h3 class="sub">Take-aways</h3>
-  <ul>
-    <li class="f">An MLP is a chain of layers: \(\mathbf{a}^{(\ell)} = f\bigl(W^{(\ell)}\mathbf{a}^{(\ell-1)} + \mathbf{b}^{(\ell)}\bigr)\).</li>
-    <li class="f">A hidden layer re-describes the input so that the next layer's job is easier. Two hidden units are enough for XOR.</li>
-    <li class="f">Parameters: \(\sum_\ell n_\ell(n_{\ell-1} + 1)\). Width adds cuts; depth composes them.</li>
-    <li class="f">Universal approximation is about what can be represented, not about what training will find.</li>
-    <li class="f"><b>Next section:</b> the step function has to go. Which activation should replace it?</li>
-  </ul>
-  <div class="speaker">Bridge: every network so far used a step or was hand-built. To learn the weights by gradient descent we need activations with useful slopes.</div>
 </section>

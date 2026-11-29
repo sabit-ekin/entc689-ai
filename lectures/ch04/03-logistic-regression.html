@@ -41,7 +41,6 @@
   </div>
   <div class="speaker">Same recipe as 4.1: model, loss, minimizer. The model gains a sigmoid, the loss changes to log loss, and the minimizer is gradient descent from 4.2.</div>
 </section>
-
 <section class="unit" data-id="c04-s03-why" data-title="From numbers to classes">
   <h3 class="sub">From numbers to classes</h3>
   <p class="f">In <dfn>classification</dfn> the label is a category. With two classes we code it as \(y \in \{0, 1\}\). Why not fit a line to the 0s and 1s?</p>
@@ -62,7 +61,6 @@
   <p class="notes-only">The fix is small. Keep the weighted sum, but pass it through a function that maps every real number into the interval from 0 to 1.</p>
   <div class="speaker">Reveal the line first and ask what a prediction of 1.27 means. Then reveal the S-curve.</div>
 </section>
-
 <section class="unit" data-id="c04-s03-sigmoid" data-title="The sigmoid">
   <h3 class="sub">The sigmoid</h3>
   <div class="box def f"><b>Definition · Sigmoid (logistic function)</b>
@@ -83,7 +81,6 @@
   <aside class="aside"><b>Two names.</b> "Sigmoid" means S-shaped; "logistic function" is this particular S. In machine learning the two words are used for the same thing.</aside>
   <div class="speaker">Ask what the output is at z = 0 before revealing. Then ask for sigma of minus 2 given sigma of 2: tests the symmetry.</div>
 </section>
-
 <section class="unit" data-id="c04-s03-model" data-title="The model and its boundary">
   <h3 class="sub">The model and its decision boundary</h3>
   <p class="f"><dfn>Logistic regression</dfn> computes a score, then a probability:</p>
@@ -98,7 +95,6 @@
   <aside class="aside"><b>The name.</b> Logistic regression is a classifier. The word "regression" is historical: the model regresses the log-odds on the features.</aside>
   <div class="speaker">Do the worked numbers on the board with w = 1.5, b = minus 3. Students should be able to find the boundary x = 2 themselves.</div>
 </section>
-
 <section class="unit" data-id="c04-s03-sim1" data-title="Simulation: w, b and the curve">
   <h3 class="sub">Simulation: what w and b do</h3>
   <div data-widget="predict" data-answer="1" data-why="The threshold x = −b/w is unchanged. A larger w makes z change faster with x, so the curve is steeper.">
@@ -109,7 +105,6 @@
   <p class="notes-only">Move the sliders and watch the log loss. Then press <b>Run gradient descent</b> to let the algorithm of Section 4.2 find the best curve. Notice that the lowest loss is not zero: the two classes overlap, so no threshold separates them perfectly.</p>
   <div class="speaker">First set b = 0 and sweep w from negative to positive: the curve flips. Then fix w and move b: the threshold slides. Finally run gradient descent.</div>
 </section>
-
 <section class="unit" data-id="c04-s03-loss" data-title="Log loss">
   <h3 class="sub">The loss: log loss (binary cross-entropy)</h3>
   <div class="eq f">$$ \ell(y, p) = -\bigl[\,y \ln p + (1 - y)\ln(1 - p)\,\bigr], \qquad \class{sym-L}{L}(\mathbf{w}, b) = \frac{1}{n}\sum_{i=1}^{n} \ell(y_i, p_i) . $$</div>
@@ -132,7 +127,6 @@
   </div>
   <div class="speaker">Reveal the squared-error curve and ask which loss you would rather be trained with if you were confidently wrong. Natural logarithms throughout.</div>
 </section>
-
 <section class="unit" data-id="c04-s03-grad" data-title="Gradient and training">
   <h3 class="sub">The gradient, and training by gradient descent</h3>
   <div class="eq f">$$ \nabla_{\mathbf{w}} L = \frac{1}{n}\sum_{i=1}^{n} (p_i - y_i)\,\mathbf{x}_i, \qquad \frac{\partial L}{\partial b} = \frac{1}{n}\sum_{i=1}^{n} (p_i - y_i) . $$</div>
@@ -149,12 +143,55 @@
   <div class="box pit notes-only"><b>Pitfall · Perfectly separable data</b><p>If a boundary separates the classes with no mistakes, the loss can always be lowered a little more by making the weights larger, so gradient descent never settles and the probabilities become extreme. A small penalty on the size of the weights fixes this. That is regularization, covered in Section 9.5.</p></div>
   <div class="speaker">Put the 4.2 gradient next to this one. The only change is p in place of y-hat. This same pattern returns for softmax and for the output layer of neural networks.</div>
 </section>
-
 <section class="unit" data-id="c04-s03-train" data-title="Simulation: training in 2-D">
   <h3 class="sub">Simulation: training with two features</h3>
   <div class="bench" data-widget="logreg" data-title="Simulation · Logistic regression trained by gradient descent"></div>
   <p class="notes-only">Press <b>Play</b>. The solid line is the decision boundary \(p = 0.5\) and the dashed lines are \(p = 0.25\) and \(p = 0.75\). As training goes on the boundary turns into place and the dashed lines move closer together, because the weights grow and the model becomes more confident. Drag a point deep into the other class and watch one confident mistake pull the boundary.</p>
   <div class="speaker">Press Play, pause after a few hundred iterations, then drag a maroon point far into the blue side. Ask why the loss jumps so much more than the accuracy.</div>
+</section>
+<section class="unit" data-id="c04-s03-softmax" data-title="More than two classes">
+  <h3 class="sub">More than two classes: softmax and cross-entropy</h3>
+  <p class="f">With \(\class{sym-K}{K}\) classes, compute one score per class, \(z_k = \mathbf{w}_k^\top \mathbf{x} + b_k\), and normalize with the <dfn>softmax</dfn>:</p>
+  <div class="eq f">$$ p_k \;=\; \frac{e^{z_k}}{\sum_{j=1}^{K} e^{z_j}}, \qquad k = 1, \dots, K . $$</div>
+  <p class="f">Example: scores \((2, 1, 0)\) become probabilities \((0.665,\ 0.245,\ 0.090)\). They are positive and sum to 1.</p>
+  <p class="f">The loss is the <dfn>categorical cross-entropy</dfn>, where \(c\) is the true class:</p>
+  <div class="eq f">$$ \ell = -\ln p_{c} . $$</div>
+  <p class="notes-only">Each class has its own weight vector and bias. The exponential makes every score positive, and dividing by the sum makes them add up to one. The predicted class is the one with the largest score. In the example, if the true class is the first one the loss is \(-\ln 0.665 = 0.408\); if it is the second, \(-\ln 0.245 = 1.408\); if it is the third, \(-\ln 0.090 = 2.408\).</p>
+  <p class="notes-only">Labels are often written as a <dfn>one-hot vector</dfn> \(\mathbf{y}\): all zeros except a 1 at the true class. Then \(\ell = -\sum_k y_k \ln p_k\), which keeps only the term of the true class. The gradient has the familiar shape once more: for the weights of class \(k\) it is \((p_k - y_k)\,\mathbf{x}\), averaged over the examples. Training is gradient descent, and the loss is still convex.</p>
+  <p class="notes-only"><b>Two classes is a special case.</b> With \(K = 2\), \(p_1 = \frac{e^{z_1}}{e^{z_0} + e^{z_1}} = \sigma(z_1 - z_0)\). Only the difference of the two scores matters, and the model is exactly the logistic regression of this section. The boundary between any two classes is where their scores are equal, which is again a straight line, so softmax regression cuts the plane into regions with straight edges.</p>
+  <p class="notes-only"><b>Temperature.</b> Dividing all scores by a <dfn>temperature</dfn> \(\class{sym-T}{T}\) before the softmax changes how peaked the result is. For the scores \((2, 1, 0)\): \(T = 0.5\) gives \((0.867, 0.117, 0.016)\), and \(T = 2\) gives \((0.506, 0.307, 0.186)\). Language models use the same knob when they sample the next word: a higher temperature gives more varied text.</p>
+  <p class="notes-only">The loss starts at \(\ln 3 = 1.099\), the value for three equal probabilities. The line that subtracts the row maximum uses the fact you saw in the simulation: shifting all scores by the same amount does not change the softmax, but it keeps the exponentials from overflowing.</p>
+  <aside class="aside"><b>Why "soft" max?</b> A hard maximum would put probability 1 on the largest score. Softmax is its smooth version, so it has useful gradients.</aside>
+  <div class="speaker">Compute the example on the board: e squared is 7.39, e is 2.72, 1; the sum is 11.11. This softmax layer is the output of every classifier network from Chapter 6 on.</div>
+</section>
+<section class="unit" data-id="c04-s03-softsim" data-title="Simulation: softmax">
+  <h3 class="sub">Simulation: softmax</h3>
+  <div data-widget="predict" data-answer="2" data-why="Softmax depends only on differences between logits. The common factor e cancels in the ratio.">
+    <p class="pq">You add 1 to all three logits. What happens to the probabilities?</p>
+    <ul><li>They all go up</li><li>The largest goes up, the others go down</li><li>Nothing changes</li></ul>
+  </div>
+  <div class="bench reveal-target" data-widget="c4softmax" data-title="Simulation · Softmax and temperature"></div>
+  <p class="notes-only">Check your prediction with the <b>All logits +1</b> button. Then change one logit and watch all three probabilities move, because they must still sum to 1. Lower the temperature toward 0.2 and the largest class takes almost everything; raise it to 5 and the three bars become nearly equal. Choose the true class to see the cross-entropy loss.</p>
+  <div class="speaker">After the prediction, move the true class to C and show how the loss falls as you raise the logit of C.</div>
+</section>
+<section class="unit" data-id="c04-s03-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c04-s03-q1" data-answer="2">
+    <p class="pq">A logistic regression model outputs \(p = 0.2\) for an example whose true label is 1. What is its log loss on that example (natural logarithm)?</p>
+    <ul><li>0.223</li><li>0.800</li><li>1.609</li><li>0.200</li></ul>
+  </div>
+  <div class="speaker">C. The label is 1, so the loss is minus ln 0.2 = 1.609. A is minus ln 0.8, the loss if the label had been 0.</div>
+</section>
+<section class="unit" data-id="c04-s03-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Logistic regression: \(p = \sigma(\mathbf{w}^\top \mathbf{x} + b)\), a probability with a linear decision boundary.</li>
+    <li class="f">Train with log loss. It punishes confident mistakes and is convex.</li>
+    <li class="f">The gradient is (prediction − truth) × input. There is no formula for the minimum, so use gradient descent.</li>
+    <li class="f">Several classes: one score per class, softmax, and the loss \(-\ln p_c\).</li>
+    <li class="f"><b>Next section:</b> how to judge a classifier once it is trained.</li>
+  </ul>
+  <div class="speaker">Tie forward: sigmoid and softmax outputs with cross-entropy loss are exactly what the neural networks of Chapter 6 use.</div>
 </section>
 
 <section class="unit" data-id="c04-s03-code" data-title="In Python">
@@ -255,18 +292,12 @@ def log_loss(y, p):
   <div class="speaker">Five minutes. The usual mistakes are a missing minus sign in the exponent and summing instead of averaging.</div>
 </section>
 
-<section class="unit" data-id="c04-s03-softmax" data-title="More than two classes">
-  <h3 class="sub">More than two classes: softmax and cross-entropy</h3>
-  <p class="f">With \(\class{sym-K}{K}\) classes, compute one score per class, \(z_k = \mathbf{w}_k^\top \mathbf{x} + b_k\), and normalize with the <dfn>softmax</dfn>:</p>
-  <div class="eq f">$$ p_k \;=\; \frac{e^{z_k}}{\sum_{j=1}^{K} e^{z_j}}, \qquad k = 1, \dots, K . $$</div>
-  <p class="f">Example: scores \((2, 1, 0)\) become probabilities \((0.665,\ 0.245,\ 0.090)\). They are positive and sum to 1.</p>
-  <p class="f">The loss is the <dfn>categorical cross-entropy</dfn>, where \(c\) is the true class:</p>
-  <div class="eq f">$$ \ell = -\ln p_{c} . $$</div>
-  <p class="notes-only">Each class has its own weight vector and bias. The exponential makes every score positive, and dividing by the sum makes them add up to one. The predicted class is the one with the largest score. In the example, if the true class is the first one the loss is \(-\ln 0.665 = 0.408\); if it is the second, \(-\ln 0.245 = 1.408\); if it is the third, \(-\ln 0.090 = 2.408\).</p>
-  <p class="notes-only">Labels are often written as a <dfn>one-hot vector</dfn> \(\mathbf{y}\): all zeros except a 1 at the true class. Then \(\ell = -\sum_k y_k \ln p_k\), which keeps only the term of the true class. The gradient has the familiar shape once more: for the weights of class \(k\) it is \((p_k - y_k)\,\mathbf{x}\), averaged over the examples. Training is gradient descent, and the loss is still convex.</p>
-  <p class="notes-only"><b>Two classes is a special case.</b> With \(K = 2\), \(p_1 = \frac{e^{z_1}}{e^{z_0} + e^{z_1}} = \sigma(z_1 - z_0)\). Only the difference of the two scores matters, and the model is exactly the logistic regression of this section. The boundary between any two classes is where their scores are equal, which is again a straight line, so softmax regression cuts the plane into regions with straight edges.</p>
-  <p class="notes-only"><b>Temperature.</b> Dividing all scores by a <dfn>temperature</dfn> \(\class{sym-T}{T}\) before the softmax changes how peaked the result is. For the scores \((2, 1, 0)\): \(T = 0.5\) gives \((0.867, 0.117, 0.016)\), and \(T = 2\) gives \((0.506, 0.307, 0.186)\). Language models use the same knob when they sample the next word: a higher temperature gives more varied text.</p>
-  <p class="notes-only"><b>In Python.</b> The multiclass version needs only a few changes to the binary code above: a weight column per class, softmax in place of the sigmoid, and one-hot labels.</p>
+<section class="unit" data-id="c04-s03-morepy" data-title="More Python for this section">
+  <h3 class="sub">More Python for this section</h3>
+  <p>The notes hold more code for these parts of the section:</p>
+  <ul><li>More than two classes: softmax and cross-entropy</li></ul>
+  <p class="notes-only"><b>More than two classes: softmax and cross-entropy.</b></p>
+    <p class="notes-only"><b>In Python.</b> The multiclass version needs only a few changes to the binary code above: a weight column per class, softmax in place of the sigmoid, and one-hot labels.</p>
   <div class="cell notes-only" data-cell="c04-s03-smreg"><script type="text/x-python">
 import numpy as np
 from course import blobs
@@ -291,40 +322,5 @@ for t in range(201):
 
 print("softmax of the scores (2, 1, 0):", np.round(softmax(np.array([[2.0, 1.0, 0.0]]))[0], 3))
 </script></div>
-  <p class="notes-only">The loss starts at \(\ln 3 = 1.099\), the value for three equal probabilities. The line that subtracts the row maximum uses the fact you saw in the simulation: shifting all scores by the same amount does not change the softmax, but it keeps the exponentials from overflowing.</p>
-  <aside class="aside"><b>Why "soft" max?</b> A hard maximum would put probability 1 on the largest score. Softmax is its smooth version, so it has useful gradients.</aside>
-  <div class="speaker">Compute the example on the board: e squared is 7.39, e is 2.72, 1; the sum is 11.11. This softmax layer is the output of every classifier network from Chapter 6 on.</div>
-</section>
-
-<section class="unit" data-id="c04-s03-softsim" data-title="Simulation: softmax">
-  <h3 class="sub">Simulation: softmax</h3>
-  <div data-widget="predict" data-answer="2" data-why="Softmax depends only on differences between logits. The common factor e cancels in the ratio.">
-    <p class="pq">You add 1 to all three logits. What happens to the probabilities?</p>
-    <ul><li>They all go up</li><li>The largest goes up, the others go down</li><li>Nothing changes</li></ul>
-  </div>
-  <div class="bench reveal-target" data-widget="c4softmax" data-title="Simulation · Softmax and temperature"></div>
-  <p class="notes-only">Check your prediction with the <b>All logits +1</b> button. Then change one logit and watch all three probabilities move, because they must still sum to 1. Lower the temperature toward 0.2 and the largest class takes almost everything; raise it to 5 and the three bars become nearly equal. Choose the true class to see the cross-entropy loss.</p>
-  <div class="speaker">After the prediction, move the true class to C and show how the loss falls as you raise the logit of C.</div>
-</section>
-
-
-<section class="unit" data-id="c04-s03-check" data-title="Check your understanding">
-  <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c04-s03-q1" data-answer="2">
-    <p class="pq">A logistic regression model outputs \(p = 0.2\) for an example whose true label is 1. What is its log loss on that example (natural logarithm)?</p>
-    <ul><li>0.223</li><li>0.800</li><li>1.609</li><li>0.200</li></ul>
-  </div>
-  <div class="speaker">C. The label is 1, so the loss is minus ln 0.2 = 1.609. A is minus ln 0.8, the loss if the label had been 0.</div>
-</section>
-
-<section class="unit" data-id="c04-s03-sum" data-title="Take-aways">
-  <h3 class="sub">Take-aways</h3>
-  <ul>
-    <li class="f">Logistic regression: \(p = \sigma(\mathbf{w}^\top \mathbf{x} + b)\), a probability with a linear decision boundary.</li>
-    <li class="f">Train with log loss. It punishes confident mistakes and is convex.</li>
-    <li class="f">The gradient is (prediction − truth) × input. There is no formula for the minimum, so use gradient descent.</li>
-    <li class="f">Several classes: one score per class, softmax, and the loss \(-\ln p_c\).</li>
-    <li class="f"><b>Next section:</b> how to judge a classifier once it is trained.</li>
-  </ul>
-  <div class="speaker">Tie forward: sigmoid and softmax outputs with cross-entropy loss are exactly what the neural networks of Chapter 6 use.</div>
+  <div class="speaker">These cells are in the notes only. Open the notes to run them.</div>
 </section>

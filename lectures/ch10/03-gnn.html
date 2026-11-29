@@ -54,7 +54,6 @@
   </div>
   <div class="speaker">Third and last structure of the chapter. Grids had neighbors in fixed positions, sequences had a before and after. Graphs have neighbors and nothing else: no order, no fixed number.</div>
 </section>
-
 <section class="unit" data-id="c10-s03-graphs" data-title="Graphs as data">
   <h3 class="sub">Graphs as data</h3>
   <p class="f">A <dfn>graph</dfn> is a set of <dfn>nodes</dfn> and a set of <dfn>edges</dfn> that connect pairs of nodes. Nodes, and sometimes edges, carry features.</p>
@@ -69,7 +68,6 @@
   <p class="notes-only">Edges can be undirected (a bond, a friendship) or directed (a citation, a one-way street), and they can carry their own features, such as the type of a bond or the length of a road segment. This section uses undirected edges without features, which is enough to explain the main ideas.</p>
   <div class="speaker">Ask each student to describe one dataset from their own work as a graph: what are the nodes, what are the edges, what features sit on each. Power grids, sensor networks and supply chains come up quickly.</div>
 </section>
-
 <section class="unit" data-id="c10-s03-matrix" data-title="A graph as two matrices">
   <h3 class="sub">A graph as two matrices</h3>
   <figure class="f">
@@ -84,7 +82,6 @@
   <p class="notes-only">One caution on notation. Chapter 6 used \(A^{(\ell)}\) for the matrix of activations of a batch. In this section the letter \(A\) is taken by the adjacency matrix, as in every text on graphs, so the node activations are called \(H\). Real graphs are sparse: a road network with a million intersections has a few million edges, not \(10^{12}\). Libraries therefore store a list of edges and never build the full matrix. The matrix form is still the clearest way to write the mathematics.</p>
   <div class="speaker">Have the class read off row 3 of A from the picture, then the degrees. Mention sparsity in passing: nobody stores a million by million matrix.</div>
 </section>
-
 <section class="unit" data-id="c10-s03-why" data-title="Why not a CNN or an RNN?">
   <h3 class="sub">Why CNNs and RNNs do not apply directly</h3>
   <ul>
@@ -96,7 +93,6 @@
   <p class="notes-only">A convolution gets its power from a fixed neighborhood: the kernel weight in the top-left corner always multiplies the top-left neighbor. On a graph there is no way to say which neighbor is which, and different nodes have different numbers of neighbors. A recurrent network would need an order in which to read the nodes, and any order is arbitrary. What does carry over from both is the central idea of this chapter: use the <b>same weights everywhere</b> and build each output from a <b>local neighborhood</b>. An image is in fact a special graph, a regular grid, and message passing carries the idea of a convolution over to irregular neighborhoods.</p>
   <div class="speaker">The key word is order. Kernels assign a weight to each position; graphs have no positions. So whatever we do to the neighbors must not depend on the order in which we list them: sum, mean, max.</div>
 </section>
-
 <section class="unit" data-id="c10-s03-mp" data-title="Message passing">
   <h3 class="sub">Message passing: aggregate, combine, update</h3>
   <ul>
@@ -111,7 +107,6 @@
   <p class="notes-only">The choice of aggregator matters. A <b>sum</b> keeps the number of neighbors (two carbon neighbors differ from three) but grows with the degree, so well-connected nodes get large values. A <b>mean</b> is insensitive to the degree and keeps values on one scale. A <b>max</b> picks out the strongest signal among the neighbors. The simulation below lets you compare the first two.</p>
   <div class="speaker">Act it out if the room allows: each student holds a number, everyone simultaneously replaces theirs with the average of their neighbors' and their own. Two rounds and neighbors already agree.</div>
 </section>
-
 <section class="unit" data-id="c10-s03-gcn" data-title="A graph-convolution layer">
   <h3 class="sub">One graph-convolution layer</h3>
   <div class="box def f"><b>Definition · Graph-convolution layer</b>
@@ -128,7 +123,6 @@
   <aside class="aside"><b>Other texts</b> write this layer as \(H^{(\ell)} = f(\hat{A}H^{(\ell-1)}W^{(\ell)})\), with \(W\) stored as \(n_{\ell-1} \times n_\ell\) and often without a bias. It is the same layer. These notes keep the convention of Chapter 6, one row of \(W\) per output unit, hence the transpose.</aside>
   <div class="speaker">Two readings of the same formula: in matrix form, A-hat times H is the aggregation; per node, it is a weighted average over the neighborhood. Then a dense layer. Nothing else is in there.</div>
 </section>
-
 <section class="unit" data-id="c10-s03-hand" data-title="One layer by hand">
   <h3 class="sub">One layer by hand</h3>
   <figure class="f">
@@ -143,7 +137,6 @@
   <p class="notes-only">Two things to notice in the result. Nodes 1 and 2 started with different features, \((1, 0)\) and \((0, 1)\), and end with identical vectors. They have the same neighborhood once self-loops are added, \(\{1, 2, 3\}\), and the same degree, so they aggregate the same messages with the same weights. A graph-convolution layer cannot tell such nodes apart. And node 4 now holds information about node 3, but nothing yet about nodes 1 and 2, which are two edges away.</p>
   <div class="speaker">Do row 3 on the board from the figure. Then ask why rows 1 and 2 of the output are identical even though their inputs differ: same closed neighborhood, same weights.</div>
 </section>
-
 <section class="unit" data-id="c10-s03-sim" data-title="Simulation: message passing">
   <h3 class="sub">Message passing on a graph you can edit</h3>
   <p class="slides-only">Mean aggregation, round after round, on a connected graph. Where do the node values end up? Vote, then press Run.</p>
@@ -156,6 +149,76 @@
   <p class="notes-only">Things to try. Switch to <b>Sum</b>: the values blow up within a few rounds, which is why layers normalize. Choose "The four-node graph of the notes" with <b>Symmetric</b> aggregation and press Step once: the values become 0.62, 0.62, 1.25 and 1.35, the first column of \(\hat{A}X\) from the hand computation. Pick the chain of eight and turn self-loops off: the values flip back and forth between odd and even nodes instead of settling, because without self-loops a node's new value ignores its old one.</p>
   <p class="notes-only">Then switch to <b>Two labeled nodes</b>. Only two nodes have a label, +1 and −1; all others start at 0. After each round the two labeled nodes are reset to their labels. The labels spread outward and every node ends up leaning toward the label of its own group. This procedure is called label propagation and has no learned weights. A trained graph network does the same kind of spreading with learned transformations in between, and that is how it classifies all nodes from a handful of labels (<dfn>semi-supervised learning</dfn>). Remove the bridge edge, or add a second one, and see what changes.</p>
   <div class="speaker">Vote, then Step three times slowly and point at the values inside each group moving together. Then Run 20 twice. Finish with the labeled mode: two labels are enough to color ten nodes, because the graph does the rest.</div>
+</section>
+<section class="unit" data-id="c10-s03-depth" data-title="Stacking layers and over-smoothing">
+  <h3 class="sub">Stacking layers: k hops, and over-smoothing</h3>
+  <ul>
+    <li class="f">One layer: a node sees its direct neighbors. \(\class{sym-k}{k}\) layers: it sees every node within \(k\) edges, its <b>\(k\)-hop neighborhood</b>.</li>
+    <li class="f">This is the receptive field of 10.1, measured in hops.</li>
+    <li class="f">But each layer also averages. After many layers all nodes hold nearly the same vector: <dfn>over-smoothing</dfn>.</li>
+    <li class="f">In practice: <b>2 to 4 layers</b>. Deeper graph networks need extra tricks such as skip connections.</li>
+  </ul>
+  <p class="notes-only">Stacking message-passing layers works like stacking convolutions. After the first layer, node \(i\) holds a summary of its neighbors. In the second layer it receives its neighbors' vectors again, but these now contain summaries of <i>their</i> neighbors, so information from two edges away arrives. In the four-node example, a signal on node 1 gives \(\hat{A}\mathbf{e}_1 = (0.333, 0.333, 0.289, 0)\) after one layer and \(\hat{A}^2\mathbf{e}_1 = (0.306, 0.306, 0.265, 0.102)\) after two: node 4 is reached at the second layer. A task that depends on structure \(k\) edges away needs at least \(k\) layers.</p>
+  <p class="notes-only">Unlike convolutional networks, graph networks do not keep improving with depth. Aggregation is an averaging operation, and repeated averaging erases differences. With mean aggregation on a connected graph every node converges to the same value, as the simulation showed. With the symmetric normalization each node converges to a value that depends only on its degree, not on its features. In both cases the node vectors stop carrying the information needed to tell nodes apart. Add to this that the number of nodes within \(k\) hops grows very quickly with \(k\), so a deep network squeezes a huge neighborhood into one fixed-size vector.</p>
+  <div class="speaker">Tie it to the simulation: two or three rounds were useful, sixty were destructive. Depth on a graph is a trade between reach and smoothing.</div>
+</section>
+<section class="unit" data-id="c10-s03-tasks" data-title="Node, edge and graph tasks">
+  <h3 class="sub">Node-level, edge-level and graph-level tasks</h3>
+  <figure class="f">
+    <svg class="fig" viewBox="0 0 660 186" role="img" aria-label="Three copies of a small graph. In the first, one node is highlighted: a node-level task. In the second, a dashed link between two nodes is highlighted: an edge-level task. In the third, the whole graph is boxed: a graph-level task.">
+      <line x1="70" y1="64" x2="110" y2="34" style="stroke:var(--gray);stroke-width:1.8"/><line x1="110" y1="34" x2="150" y2="64" style="stroke:var(--gray);stroke-width:1.8"/><line x1="150" y1="64" x2="130" y2="114" style="stroke:var(--gray);stroke-width:1.8"/><line x1="130" y1="114" x2="80" y2="114" style="stroke:var(--gray);stroke-width:1.8"/><line x1="80" y1="114" x2="70" y2="64" style="stroke:var(--gray);stroke-width:1.8"/><line x1="110" y1="34" x2="130" y2="114" style="stroke:var(--gray);stroke-width:1.8"/><circle cx="70" cy="64" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="110" cy="34" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="150" cy="64" r="10" style="fill:var(--maroon-ink);stroke:var(--maroon-ink);stroke-width:1.8"/><circle cx="130" cy="114" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="80" cy="114" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/>
+      <text x="110" y="152" text-anchor="middle" style="fill:var(--ink)">node level</text><text x="110" y="172" text-anchor="middle">a label for each node</text>
+      <line x1="290" y1="64" x2="330" y2="34" style="stroke:var(--gray);stroke-width:1.8"/><line x1="330" y1="34" x2="370" y2="64" style="stroke:var(--gray);stroke-width:1.8"/><line x1="370" y1="64" x2="350" y2="114" style="stroke:var(--gray);stroke-width:1.8"/><line x1="350" y1="114" x2="300" y2="114" style="stroke:var(--gray);stroke-width:1.8"/><line x1="300" y1="114" x2="290" y2="64" style="stroke:var(--gray);stroke-width:1.8"/><line x1="330" y1="34" x2="350" y2="114" style="stroke:var(--gray);stroke-width:1.8"/><line x1="290" y1="64" x2="370" y2="64" style="stroke:var(--maroon-ink);stroke-width:3;stroke-dasharray:6 4"/><circle cx="290" cy="64" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="330" cy="34" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="370" cy="64" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="350" cy="114" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="300" cy="114" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/>
+      <text x="330" y="152" text-anchor="middle" style="fill:var(--ink)">edge level</text><text x="330" y="172" text-anchor="middle">is there a link? of what kind?</text>
+      <rect x="488" y="12" width="124" height="124" rx="14" style="fill:var(--maroon-soft);stroke:var(--maroon-ink);stroke-width:2"/><line x1="510" y1="64" x2="550" y2="34" style="stroke:var(--gray);stroke-width:1.8"/><line x1="550" y1="34" x2="590" y2="64" style="stroke:var(--gray);stroke-width:1.8"/><line x1="590" y1="64" x2="570" y2="114" style="stroke:var(--gray);stroke-width:1.8"/><line x1="570" y1="114" x2="520" y2="114" style="stroke:var(--gray);stroke-width:1.8"/><line x1="520" y1="114" x2="510" y2="64" style="stroke:var(--gray);stroke-width:1.8"/><line x1="550" y1="34" x2="570" y2="114" style="stroke:var(--gray);stroke-width:1.8"/><circle cx="510" cy="64" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="550" cy="34" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="590" cy="64" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="570" cy="114" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="520" cy="114" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/>
+      <text x="550" y="152" text-anchor="middle" style="fill:var(--ink)">graph level</text><text x="550" y="172" text-anchor="middle">one label per graph</text>
+    </svg>
+    <figcaption><b>Figure.</b> The same node vectors serve three kinds of prediction.</figcaption>
+  </figure>
+  <ul>
+    <li class="f"><b>Node level:</b> put an output layer on each node's final vector \(\mathbf{h}_i\).</li>
+    <li class="f"><b>Edge level:</b> score a pair of nodes from their two vectors, for example \(\sigma(\mathbf{h}_i^\top \mathbf{h}_j)\).</li>
+    <li class="f"><b>Graph level:</b> a <dfn>readout</dfn> pools all node vectors into one, \(\mathbf{h}_G = \operatorname{mean}_i\, \mathbf{h}_i\) (or sum, or max), followed by dense layers.</li>
+  </ul>
+  <p class="notes-only">After the message-passing layers, every node has a vector that describes the node and its surroundings. What you do with those vectors depends on the question. For a <b>node-level</b> task, such as assigning a topic to each paper in a citation network, each node vector goes through a softmax layer (6.3) and the loss is computed on the nodes whose labels are known. Often only a few are. In a well-known benchmark, a citation graph of 2,708 papers with 5,429 links and 7 topics, a two-layer graph convolutional network trained on the labels of only 140 papers reaches about 81 % accuracy on held-out papers. With 1,433 input features and 16 hidden units, the network has only about 23,000 weights. The unlabeled nodes still take part in training, because their features flow through the graph during the forward pass.</p>
+  <p class="notes-only">For an <b>edge-level</b> task the model scores pairs of nodes. Link prediction asks whether an edge that is not in the graph should be: will these two users connect, will this customer buy this product, do these two proteins interact? A simple score is the dot product of the two node vectors passed through a sigmoid. For a <b>graph-level</b> task, such as predicting whether a molecule is toxic, the whole graph needs one fixed-size vector whatever its number of nodes. The readout produces it by pooling over nodes with a sum, mean or max. These are the same order-independent aggregators as before, so the result does not depend on how the nodes are numbered. It is the graph counterpart of the global pooling at the end of a convolutional network (10.1).</p>
+  <p class="notes-only">With message passing, all 8 unlabeled nodes are classified correctly from 2 labels. Without it the network gets 4 of 8, which is chance level: it fits the two labeled nodes and has nothing that connects the others to them.</p>
+  <div class="speaker">One encoder, three heads. The citation example is worth a minute: 140 labels for 2,708 nodes works only because unlabeled nodes still pass messages.</div>
+</section>
+<section class="unit" data-id="c10-s03-uses" data-title="Where GNNs are used">
+  <h3 class="sub">Where graph neural networks are used in engineering</h3>
+  <div class="tw f"><table class="tbl">
+    <tr><th>Field</th><th>Graph</th><th>Task</th></tr>
+    <tr><td>Chemistry and materials</td><td>atoms and bonds</td><td>predict properties of a molecule or crystal (graph level)</td></tr>
+    <tr><td>Transportation</td><td>road sensors and segments</td><td>forecast traffic speed at every sensor (node level)</td></tr>
+    <tr><td>Power systems</td><td>buses and lines</td><td>estimate the state of the grid, locate faults (node and edge level)</td></tr>
+    <tr><td>Wireless and computer networks</td><td>devices and links or interference</td><td>allocate power and channels, predict congestion</td></tr>
+    <tr><td>Recommender systems</td><td>users and items</td><td>predict missing user-item links (edge level)</td></tr>
+    <tr><td>Simulation and design</td><td>mesh points, particles, circuit components</td><td>learn fast surrogates of physical simulators</td></tr>
+  </table></div>
+  <p class="notes-only">The common thread is that the system is naturally a network and its topology matters. Three properties make graph networks attractive to engineers. First, <b>one model, many topologies</b>: because the weights are shared across nodes, a model trained on one grid or one set of molecules can be applied to another with a different number of nodes. Second, <b>locality</b>: each layer uses only neighbor-to-neighbor exchange, which matches how physical quantities such as heat, current or traffic actually propagate. Third, <b>combination with the other architectures</b>: a traffic forecaster typically uses message passing across the road graph and a recurrent or attention layer (10.2, Chapter 11) along time.</p>
+  <p class="notes-only">Some cautions. Building the graph is a modeling decision: what counts as an edge, and with what features, can matter more than the choice of layer. Very large graphs do not fit in memory as a whole, so training works on sampled neighborhoods. And the limits of message passing apply: shallow networks see only a few hops, deep ones over-smooth, and some structurally different graphs cannot be distinguished by neighbor aggregation at all. As with every model in this course, compare against a simple baseline that ignores the graph before concluding that the graph helps.</p>
+  <div class="speaker">Pick the two rows closest to the students' backgrounds and expand on them. End on the baseline advice: a GNN should beat the same features without the graph, or it is not worth its complexity.</div>
+</section>
+<section class="unit" data-id="c10-s03-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c10-s03-q1" data-answer="1">
+    <p class="pq">A graph neural network has 3 message-passing layers. Which nodes' input features can influence the output it computes for node \(v\)?</p>
+    <ul><li>Only the direct neighbors of \(v\), and \(v\) itself</li><li>All nodes within 3 edges of \(v\), and \(v\) itself</li><li>Every node in the graph, always</li><li>Only \(v\) itself; the other nodes affect the weights, not the output</li></ul>
+  </div>
+  <div class="speaker">B. Each layer moves information one edge, so three layers give the 3-hop neighborhood. C would be true only if the whole graph lies within 3 edges of v. A describes a single layer.</div>
+</section>
+<section class="unit" data-id="c10-s03-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">A graph is a feature matrix \(X\) and an adjacency matrix \(A\). The node numbering is arbitrary, so a model must not depend on it.</li>
+    <li class="f">Message passing: each node aggregates its neighbors' vectors and updates its own with a shared dense layer.</li>
+    <li class="f">Graph convolution: \(H^{(\ell)} = f(\hat{A} H^{(\ell-1)} W^{(\ell)\top} + \mathbf{b}^{(\ell)})\), \(\hat{A} = \tilde{D}^{-1/2}(A + I)\tilde{D}^{-1/2}\).</li>
+    <li class="f">\(k\) layers reach \(k\) hops. Too many over-smooth. Two to four is typical.</li>
+    <li class="f">Node, edge and graph tasks differ only in the output stage. Graph tasks need a readout.</li>
+    <li class="f"><b>The chapter in one line:</b> CNNs share weights across positions, RNNs across time steps, GNNs across nodes.</li>
+  </ul>
+  <div class="speaker">Close the chapter with the last bullet. Chapter 11 takes the next step: attention, where every item can exchange information with every other item, with learned weights on the connections.</div>
 </section>
 
 <section class="unit" data-id="c10-s03-code" data-title="Message passing in NumPy">
@@ -230,17 +293,12 @@ def train(A, X, y, train_mask, n_classes, epochs=200):
   <div class="speaker">The loop version is what message passing means; the matrix version is how it is computed. Make sure both are on the screen at once.</div>
 </section>
 
-<section class="unit" data-id="c10-s03-depth" data-title="Stacking layers and over-smoothing">
-  <h3 class="sub">Stacking layers: k hops, and over-smoothing</h3>
-  <ul>
-    <li class="f">One layer: a node sees its direct neighbors. \(\class{sym-k}{k}\) layers: it sees every node within \(k\) edges, its <b>\(k\)-hop neighborhood</b>.</li>
-    <li class="f">This is the receptive field of 10.1, measured in hops.</li>
-    <li class="f">But each layer also averages. After many layers all nodes hold nearly the same vector: <dfn>over-smoothing</dfn>.</li>
-    <li class="f">In practice: <b>2 to 4 layers</b>. Deeper graph networks need extra tricks such as skip connections.</li>
-  </ul>
-  <p class="notes-only">Stacking message-passing layers works like stacking convolutions. After the first layer, node \(i\) holds a summary of its neighbors. In the second layer it receives its neighbors' vectors again, but these now contain summaries of <i>their</i> neighbors, so information from two edges away arrives. In the four-node example, a signal on node 1 gives \(\hat{A}\mathbf{e}_1 = (0.333, 0.333, 0.289, 0)\) after one layer and \(\hat{A}^2\mathbf{e}_1 = (0.306, 0.306, 0.265, 0.102)\) after two: node 4 is reached at the second layer. A task that depends on structure \(k\) edges away needs at least \(k\) layers.</p>
-  <p class="notes-only">Unlike convolutional networks, graph networks do not keep improving with depth. Aggregation is an averaging operation, and repeated averaging erases differences. With mean aggregation on a connected graph every node converges to the same value, as the simulation showed. With the symmetric normalization each node converges to a value that depends only on its degree, not on its features. In both cases the node vectors stop carrying the information needed to tell nodes apart. Add to this that the number of nodes within \(k\) hops grows very quickly with \(k\), so a deep network squeezes a huge neighborhood into one fixed-size vector.</p>
-  <p class="notes-only">This is why the standard graph convolutional network has two layers, and why most practical models stay shallow. When more depth is needed, the same remedy as in 8.1 and 10.1 is used: skip connections that let each layer keep part of its input. The cell below runs repeated mean aggregation on the two-group graph of the simulation and plots the value of every node. The curves of each group stay close together and well away from the other group at first. Then all ten drift to one common value.</p>
+<section class="unit" data-id="c10-s03-morepy" data-title="More Python for this section">
+  <h3 class="sub">More Python for this section</h3>
+  <p>The notes hold more code for these parts of the section:</p>
+  <ul><li>Stacking layers: k hops, and over-smoothing</li><li>Node-level, edge-level and graph-level tasks</li></ul>
+  <p class="notes-only"><b>Stacking layers: k hops, and over-smoothing.</b></p>
+    <p class="notes-only">This is why the standard graph convolutional network has two layers, and why most practical models stay shallow. When more depth is needed, the same remedy as in 8.1 and 10.1 is used: skip connections that let each layer keep part of its input. The cell below runs repeated mean aggregation on the two-group graph of the simulation and plots the value of every node. The curves of each group stay close together and well away from the other group at first. Then all ten drift to one common value.</p>
   <div class="cell notes-only" data-cell="c10-s03-smooth"><script type="text/x-python">
 import numpy as np
 import matplotlib.pyplot as plt
@@ -271,30 +329,8 @@ plt.xlabel("rounds of message passing"); plt.ylabel("node value")
 plt.title("Repeated averaging pulls every node to the same value")
 plt.show()
 </script></div>
-  <div class="speaker">Tie it to the simulation: two or three rounds were useful, sixty were destructive. Depth on a graph is a trade between reach and smoothing.</div>
-</section>
-
-<section class="unit" data-id="c10-s03-tasks" data-title="Node, edge and graph tasks">
-  <h3 class="sub">Node-level, edge-level and graph-level tasks</h3>
-  <figure class="f">
-    <svg class="fig" viewBox="0 0 660 186" role="img" aria-label="Three copies of a small graph. In the first, one node is highlighted: a node-level task. In the second, a dashed link between two nodes is highlighted: an edge-level task. In the third, the whole graph is boxed: a graph-level task.">
-      <line x1="70" y1="64" x2="110" y2="34" style="stroke:var(--gray);stroke-width:1.8"/><line x1="110" y1="34" x2="150" y2="64" style="stroke:var(--gray);stroke-width:1.8"/><line x1="150" y1="64" x2="130" y2="114" style="stroke:var(--gray);stroke-width:1.8"/><line x1="130" y1="114" x2="80" y2="114" style="stroke:var(--gray);stroke-width:1.8"/><line x1="80" y1="114" x2="70" y2="64" style="stroke:var(--gray);stroke-width:1.8"/><line x1="110" y1="34" x2="130" y2="114" style="stroke:var(--gray);stroke-width:1.8"/><circle cx="70" cy="64" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="110" cy="34" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="150" cy="64" r="10" style="fill:var(--maroon-ink);stroke:var(--maroon-ink);stroke-width:1.8"/><circle cx="130" cy="114" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="80" cy="114" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/>
-      <text x="110" y="152" text-anchor="middle" style="fill:var(--ink)">node level</text><text x="110" y="172" text-anchor="middle">a label for each node</text>
-      <line x1="290" y1="64" x2="330" y2="34" style="stroke:var(--gray);stroke-width:1.8"/><line x1="330" y1="34" x2="370" y2="64" style="stroke:var(--gray);stroke-width:1.8"/><line x1="370" y1="64" x2="350" y2="114" style="stroke:var(--gray);stroke-width:1.8"/><line x1="350" y1="114" x2="300" y2="114" style="stroke:var(--gray);stroke-width:1.8"/><line x1="300" y1="114" x2="290" y2="64" style="stroke:var(--gray);stroke-width:1.8"/><line x1="330" y1="34" x2="350" y2="114" style="stroke:var(--gray);stroke-width:1.8"/><line x1="290" y1="64" x2="370" y2="64" style="stroke:var(--maroon-ink);stroke-width:3;stroke-dasharray:6 4"/><circle cx="290" cy="64" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="330" cy="34" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="370" cy="64" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="350" cy="114" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="300" cy="114" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/>
-      <text x="330" y="152" text-anchor="middle" style="fill:var(--ink)">edge level</text><text x="330" y="172" text-anchor="middle">is there a link? of what kind?</text>
-      <rect x="488" y="12" width="124" height="124" rx="14" style="fill:var(--maroon-soft);stroke:var(--maroon-ink);stroke-width:2"/><line x1="510" y1="64" x2="550" y2="34" style="stroke:var(--gray);stroke-width:1.8"/><line x1="550" y1="34" x2="590" y2="64" style="stroke:var(--gray);stroke-width:1.8"/><line x1="590" y1="64" x2="570" y2="114" style="stroke:var(--gray);stroke-width:1.8"/><line x1="570" y1="114" x2="520" y2="114" style="stroke:var(--gray);stroke-width:1.8"/><line x1="520" y1="114" x2="510" y2="64" style="stroke:var(--gray);stroke-width:1.8"/><line x1="550" y1="34" x2="570" y2="114" style="stroke:var(--gray);stroke-width:1.8"/><circle cx="510" cy="64" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="550" cy="34" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="590" cy="64" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="570" cy="114" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><circle cx="520" cy="114" r="10" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/>
-      <text x="550" y="152" text-anchor="middle" style="fill:var(--ink)">graph level</text><text x="550" y="172" text-anchor="middle">one label per graph</text>
-    </svg>
-    <figcaption><b>Figure.</b> The same node vectors serve three kinds of prediction.</figcaption>
-  </figure>
-  <ul>
-    <li class="f"><b>Node level:</b> put an output layer on each node's final vector \(\mathbf{h}_i\).</li>
-    <li class="f"><b>Edge level:</b> score a pair of nodes from their two vectors, for example \(\sigma(\mathbf{h}_i^\top \mathbf{h}_j)\).</li>
-    <li class="f"><b>Graph level:</b> a <dfn>readout</dfn> pools all node vectors into one, \(\mathbf{h}_G = \operatorname{mean}_i\, \mathbf{h}_i\) (or sum, or max), followed by dense layers.</li>
-  </ul>
-  <p class="notes-only">After the message-passing layers, every node has a vector that describes the node and its surroundings. What you do with those vectors depends on the question. For a <b>node-level</b> task, such as assigning a topic to each paper in a citation network, each node vector goes through a softmax layer (6.3) and the loss is computed on the nodes whose labels are known. Often only a few are. In a well-known benchmark, a citation graph of 2,708 papers with 5,429 links and 7 topics, a two-layer graph convolutional network trained on the labels of only 140 papers reaches about 81 % accuracy on held-out papers. With 1,433 input features and 16 hidden units, the network has only about 23,000 weights. The unlabeled nodes still take part in training, because their features flow through the graph during the forward pass.</p>
-  <p class="notes-only">For an <b>edge-level</b> task the model scores pairs of nodes. Link prediction asks whether an edge that is not in the graph should be: will these two users connect, will this customer buy this product, do these two proteins interact? A simple score is the dot product of the two node vectors passed through a sigmoid. For a <b>graph-level</b> task, such as predicting whether a molecule is toxic, the whole graph needs one fixed-size vector whatever its number of nodes. The readout produces it by pooling over nodes with a sum, mean or max. These are the same order-independent aggregators as before, so the result does not depend on how the nodes are numbered. It is the graph counterpart of the global pooling at the end of a convolutional network (10.1).</p>
-  <p class="notes-only">The next cell trains a two-layer graph convolutional network from scratch in NumPy on the two-group graph, with one labeled node per group, and compares it with the same network without message passing. The nodes have no informative features (each node's feature vector only says which node it is), so everything the network learns about the unlabeled nodes comes through the edges.</p>
+  <p class="notes-only"><b>Node-level, edge-level and graph-level tasks.</b></p>
+    <p class="notes-only">The next cell trains a two-layer graph convolutional network from scratch in NumPy on the two-group graph, with one labeled node per group, and compares it with the same network without message passing. The nodes have no informative features (each node's feature vector only says which node it is), so everything the network learns about the unlabeled nodes comes through the edges.</p>
   <div class="cell notes-only" data-cell="c10-s03-train"><script type="text/x-python">
 import numpy as np
 
@@ -335,24 +371,7 @@ for name, P in [("graph convolution (A_hat)", A_hat), ("no message passing (I)",
     pred = train(P)
     print(f"{name:26s} predictions {pred}  correct on the 8 unlabeled nodes: {np.sum(pred == y) - 2} of 8")
 </script></div>
-  <p class="notes-only">With message passing, all 8 unlabeled nodes are classified correctly from 2 labels. Without it the network gets 4 of 8, which is chance level: it fits the two labeled nodes and has nothing that connects the others to them.</p>
-  <div class="speaker">One encoder, three heads. The citation example is worth a minute: 140 labels for 2,708 nodes works only because unlabeled nodes still pass messages.</div>
-</section>
-
-<section class="unit" data-id="c10-s03-uses" data-title="Where GNNs are used">
-  <h3 class="sub">Where graph neural networks are used in engineering</h3>
-  <div class="tw f"><table class="tbl">
-    <tr><th>Field</th><th>Graph</th><th>Task</th></tr>
-    <tr><td>Chemistry and materials</td><td>atoms and bonds</td><td>predict properties of a molecule or crystal (graph level)</td></tr>
-    <tr><td>Transportation</td><td>road sensors and segments</td><td>forecast traffic speed at every sensor (node level)</td></tr>
-    <tr><td>Power systems</td><td>buses and lines</td><td>estimate the state of the grid, locate faults (node and edge level)</td></tr>
-    <tr><td>Wireless and computer networks</td><td>devices and links or interference</td><td>allocate power and channels, predict congestion</td></tr>
-    <tr><td>Recommender systems</td><td>users and items</td><td>predict missing user-item links (edge level)</td></tr>
-    <tr><td>Simulation and design</td><td>mesh points, particles, circuit components</td><td>learn fast surrogates of physical simulators</td></tr>
-  </table></div>
-  <p class="notes-only">The common thread is that the system is naturally a network and its topology matters. Three properties make graph networks attractive to engineers. First, <b>one model, many topologies</b>: because the weights are shared across nodes, a model trained on one grid or one set of molecules can be applied to another with a different number of nodes. Second, <b>locality</b>: each layer uses only neighbor-to-neighbor exchange, which matches how physical quantities such as heat, current or traffic actually propagate. Third, <b>combination with the other architectures</b>: a traffic forecaster typically uses message passing across the road graph and a recurrent or attention layer (10.2, Chapter 11) along time.</p>
-  <p class="notes-only">Some cautions. Building the graph is a modeling decision: what counts as an edge, and with what features, can matter more than the choice of layer. Very large graphs do not fit in memory as a whole, so training works on sampled neighborhoods. And the limits of message passing apply: shallow networks see only a few hops, deep ones over-smooth, and some structurally different graphs cannot be distinguished by neighbor aggregation at all. As with every model in this course, compare against a simple baseline that ignores the graph before concluding that the graph helps.</p>
-  <div class="speaker">Pick the two rows closest to the students' backgrounds and expand on them. End on the baseline advice: a GNN should beat the same features without the graph, or it is not worth its complexity.</div>
+  <div class="speaker">These cells are in the notes only. Open the notes to run them.</div>
 </section>
 
 <section class="unit" data-id="c10-s03-ex" data-title="Exercise: a graph-convolution layer">
@@ -412,26 +431,4 @@ def gcn_layer(A, H, W, b):
 </script>
   </div>
   <div class="speaker">Three lines of setup and the formula. The tests separate the three usual mistakes: no self-loops, row normalization in place of symmetric, and W in place of W transpose.</div>
-</section>
-
-<section class="unit" data-id="c10-s03-check" data-title="Check your understanding">
-  <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c10-s03-q1" data-answer="1">
-    <p class="pq">A graph neural network has 3 message-passing layers. Which nodes' input features can influence the output it computes for node \(v\)?</p>
-    <ul><li>Only the direct neighbors of \(v\), and \(v\) itself</li><li>All nodes within 3 edges of \(v\), and \(v\) itself</li><li>Every node in the graph, always</li><li>Only \(v\) itself; the other nodes affect the weights, not the output</li></ul>
-  </div>
-  <div class="speaker">B. Each layer moves information one edge, so three layers give the 3-hop neighborhood. C would be true only if the whole graph lies within 3 edges of v. A describes a single layer.</div>
-</section>
-
-<section class="unit" data-id="c10-s03-sum" data-title="Take-aways">
-  <h3 class="sub">Take-aways</h3>
-  <ul>
-    <li class="f">A graph is a feature matrix \(X\) and an adjacency matrix \(A\). The node numbering is arbitrary, so a model must not depend on it.</li>
-    <li class="f">Message passing: each node aggregates its neighbors' vectors and updates its own with a shared dense layer.</li>
-    <li class="f">Graph convolution: \(H^{(\ell)} = f(\hat{A} H^{(\ell-1)} W^{(\ell)\top} + \mathbf{b}^{(\ell)})\), \(\hat{A} = \tilde{D}^{-1/2}(A + I)\tilde{D}^{-1/2}\).</li>
-    <li class="f">\(k\) layers reach \(k\) hops. Too many over-smooth. Two to four is typical.</li>
-    <li class="f">Node, edge and graph tasks differ only in the output stage. Graph tasks need a readout.</li>
-    <li class="f"><b>The chapter in one line:</b> CNNs share weights across positions, RNNs across time steps, GNNs across nodes.</li>
-  </ul>
-  <div class="speaker">Close the chapter with the last bullet. Chapter 11 takes the next step: attention, where every item can exchange information with every other item, with learned weights on the connections.</div>
 </section>

@@ -45,7 +45,6 @@
   </div>
   <div class="speaker">7.1 gave the gradient, 7.2 said to compute it on a mini-batch. Today: how the mini-batches are organized over a whole run, and how to tell from one plot whether the run is healthy.</div>
 </section>
-
 <section class="unit" data-id="c07-s03-vocab" data-title="Sample, batch, iteration, epoch">
   <h3 class="sub">Sample, batch, iteration, epoch</h3>
   <table class="c7-tbl f">
@@ -61,7 +60,6 @@
   <p class="notes-only">Both ways of counting are useful. An epoch measures how much data the network has seen, so it lets you compare runs with different batch sizes fairly: each epoch costs about \(N\) forward and backward passes whatever \(m\) is. Iterations measure how many times the weights have changed. With full-batch gradient descent (\(m = N\)) an epoch is a single update. With \(m = 1\) it is \(N\) updates. That difference is why small batches often make faster progress per epoch (7.2).</p>
   <div class="speaker">Have the class compute 50,000 over 64 and decide what happens to the remainder. Then the two extremes: batch size N gives one update per epoch, batch size 1 gives N.</div>
 </section>
-
 <section class="unit" data-id="c07-s03-epochsim" data-title="Simulation: one epoch">
   <h3 class="sub">Watch one epoch, batch by batch</h3>
   <p class="slides-only">50 samples, batch size 16. How many iterations make one epoch? Press Play to check.</p>
@@ -73,7 +71,6 @@
   <p class="notes-only">Each dot is one training sample. <b>Play</b> walks through the epochs: at every iteration one mini-batch lights up, and dots that have already been used in the current epoch stay lightly shaded. The bar under the grid shows the epoch as a row of batches, so a smaller last batch is easy to spot. When every dot has been used, the epoch counter goes up and the samples are dealt into new batches. Turn off shuffling to see the same batches return in the same order, and change \(N\) and \(m\) to check the formula.</p>
   <div class="speaker">Run three epochs with shuffling, then untick the box and run again: the batches become fixed blocks. Set the batch size to the maximum to show one iteration per epoch.</div>
 </section>
-
 <section class="unit" data-id="c07-s03-shuffle" data-title="Shuffle every epoch">
   <h3 class="sub">Shuffle every epoch</h3>
   <ul>
@@ -87,7 +84,6 @@
   <p class="notes-only">Two practical notes. Fix the seed of the random generator when you want a run to be repeatable. And shuffle only the training set: the validation set is never used for updates, so its order does not matter.</p>
   <div class="speaker">Ask what a batch looks like if the data file is sorted by label and nobody shuffles. This bug is common with real datasets, which are often stored class by class.</div>
 </section>
-
 <section class="unit" data-id="c07-s03-loop" data-title="The training loop">
   <h3 class="sub">The training loop</h3>
 <pre class="c7-pseudo f">initialize the weights
@@ -106,7 +102,6 @@
   <aside class="aside"><b>Three sets.</b> Training data fit the weights. Validation data guide choices such as when to stop. A test set, touched once at the very end, reports how good the final model is (Chapter 9).</aside>
   <div class="speaker">Point at each line and name the section it came from. The whole chapter so far is the four lines of the inner loop; today adds the bookkeeping around them.</div>
 </section>
-
 <section class="unit" data-id="c07-s03-curve" data-title="What a learning curve plots">
   <h3 class="sub">What a learning curve plots</h3>
   <figure>
@@ -136,7 +131,6 @@
   <p class="notes-only"><b>Accuracy curves.</b> For classification you can plot the training and validation accuracy in the same way, and accuracy is usually what you report in the end. It is a blunter instrument for watching training, though. Accuracy changes only when a prediction crosses the decision threshold, while the loss registers every change in confidence. A validation loss that climbs while the validation accuracy stays flat means the network is becoming more confident about the examples it gets wrong.</p>
   <div class="speaker">Draw the training curve first and ask what the validation curve will do. Then reveal it. The vertical line is the answer to "when should I have stopped?".</div>
 </section>
-
 <section class="unit" data-id="c07-s03-shapes" data-title="Reading the curves">
   <h3 class="sub">Reading the curves: six common shapes</h3>
   <figure>
@@ -164,7 +158,6 @@
   <div class="box pit notes-only"><b>Common pitfall</b><p>Check the first point of the curve before reading the rest. A two-class network with small random weights predicts about 0.5 for everything, so its cross-entropy should start near \(\ln 2 \approx 0.69\). With \(K\) balanced classes it should start near \(\ln K\). A first value far from that usually means a bug in the data or the loss, not a training problem.</p></div>
   <div class="speaker">Cover the labels and have students name each panel. Then ask for the first thing they would change in each case. The table in the notes is the answer key.</div>
 </section>
-
 <section class="unit" data-id="c07-s03-curvesim" data-title="Simulation: learning curves">
   <h3 class="sub">Train a network and watch its curves</h3>
   <p class="slides-only">A real network trains in the page. Try each preset and name the shape before reading the note.</p>
@@ -186,7 +179,6 @@
   <p class="notes-only">Switch the view to <b>Data and boundary</b> to see what overfitting looks like in the input plane: the 40-unit network bends its boundary to fit more of the individual training points, mislabeled ones among them. Its training accuracy is 96%, against 90% for the healthy run, while its validation accuracy is lower, 87% against 90%. Then move the sliders yourself. <b>New weights</b> repeats a run from a different random start, which shows how much of a curve is luck.</p>
   <div class="speaker">Healthy first, then Overfitting: let it run and ask the class to shout when they would stop. Then the two learning-rate presets after the vote. Finish with the boundary view of the overfitted network.</div>
 </section>
-
 <section class="unit" data-id="c07-s03-early" data-title="Early stopping">
   <h3 class="sub">Early stopping</h3>
   <div class="box def f"><b>Definition · Early stopping</b>
@@ -198,6 +190,30 @@
   <p class="notes-only">The patience is there because real curves are noisy. A validation loss that goes up for one epoch has not necessarily turned for good, so you wait a number of epochs before giving up, more of them the more jagged the curve is. Waiting costs a little time and loses nothing, because the best weights were saved when they occurred. With a patience of 3 in the example above, the loss would have to drop below 0.60 at one of the next three checks to keep the run alive.</p>
   <p class="notes-only">Two cautions. First, once the validation set has been used to decide when to stop, it is no longer an untouched estimate of performance, which is why a separate test set is kept for the final report (9.4). Second, early stopping treats the symptom. Why a network overfits, how the size of the model and the amount of data enter, and the other remedies, such as weight decay and dropout, are the subject of Chapter 9. The same idea appeared for boosted trees in 4.7.</p>
   <div class="speaker">Walk through the six numbers and count the patience aloud. Emphasize "restore the best weights": stopping late and keeping the last weights is a common mistake.</div>
+</section>
+<section class="unit" data-id="c07-s03-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c07-s03-q1" data-answer="2">
+    <p class="pq">After 50 epochs the training loss is 0.05 and still falling. The validation loss reached 0.30 at epoch 20 and is now 0.55. What is the most sensible next step?</p>
+    <ul>
+      <li>Train longer: the training loss is still improving</li>
+      <li>Raise the learning rate to speed things up</li>
+      <li>Use the weights from around epoch 20, and look at more data or regularization</li>
+      <li>Shuffle the validation set</li>
+    </ul>
+  </div>
+  <div class="speaker">C. Falling training loss with rising validation loss is overfitting; the best weights were at epoch 20. A makes it worse. B addresses a problem this run does not have. D changes nothing: an average does not depend on the order.</div>
+</section>
+<section class="unit" data-id="c07-s03-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">One iteration is one update on one mini-batch. One epoch is one pass over the data: \(\lceil N/m \rceil\) iterations.</li>
+    <li class="f">The training loop: shuffle, then for each batch run forward, loss, backward, update. Measure training and validation loss once per epoch.</li>
+    <li class="f">Read the curves by level, gap and smoothness: underfitting, overfitting, and a learning rate that is too high or too low each leave a recognizable shape.</li>
+    <li class="f">Early stopping keeps the weights from the epoch with the lowest validation loss.</li>
+    <li class="f"><b>Next chapter:</b> why deep networks are harder to train, and the initializations, optimizers and schedules that fix it.</li>
+  </ul>
+  <div class="speaker">Chapter 7 in one sentence: backpropagation gives the gradient, mini-batches make it affordable, and the learning curve tells you whether the loop is working. Chapter 8 improves each part of the loop.</div>
 </section>
 
 <section class="unit" data-id="c07-s03-code" data-title="The training loop in NumPy">
@@ -398,30 +414,4 @@ def early_stopping_epoch(val_losses, patience):
 </script>
   </div>
   <div class="speaker">Five minutes. The first function is one line; the second is the logic of the early-stopping cell without the training. The tie test catches the less-than-or-equal slip.</div>
-</section>
-
-<section class="unit" data-id="c07-s03-check" data-title="Check your understanding">
-  <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c07-s03-q1" data-answer="2">
-    <p class="pq">After 50 epochs the training loss is 0.05 and still falling. The validation loss reached 0.30 at epoch 20 and is now 0.55. What is the most sensible next step?</p>
-    <ul>
-      <li>Train longer: the training loss is still improving</li>
-      <li>Raise the learning rate to speed things up</li>
-      <li>Use the weights from around epoch 20, and look at more data or regularization</li>
-      <li>Shuffle the validation set</li>
-    </ul>
-  </div>
-  <div class="speaker">C. Falling training loss with rising validation loss is overfitting; the best weights were at epoch 20. A makes it worse. B addresses a problem this run does not have. D changes nothing: an average does not depend on the order.</div>
-</section>
-
-<section class="unit" data-id="c07-s03-sum" data-title="Take-aways">
-  <h3 class="sub">Take-aways</h3>
-  <ul>
-    <li class="f">One iteration is one update on one mini-batch. One epoch is one pass over the data: \(\lceil N/m \rceil\) iterations.</li>
-    <li class="f">The training loop: shuffle, then for each batch run forward, loss, backward, update. Measure training and validation loss once per epoch.</li>
-    <li class="f">Read the curves by level, gap and smoothness: underfitting, overfitting, and a learning rate that is too high or too low each leave a recognizable shape.</li>
-    <li class="f">Early stopping keeps the weights from the epoch with the lowest validation loss.</li>
-    <li class="f"><b>Next chapter:</b> why deep networks are harder to train, and the initializations, optimizers and schedules that fix it.</li>
-  </ul>
-  <div class="speaker">Chapter 7 in one sentence: backpropagation gives the gradient, mini-batches make it affordable, and the learning curve tells you whether the loop is working. Chapter 8 improves each part of the loop.</div>
 </section>

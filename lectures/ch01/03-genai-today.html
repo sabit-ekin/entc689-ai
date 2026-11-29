@@ -48,14 +48,12 @@
   </div>
   <div class="speaker">Promise the class one thing: by the end of this hour they will have run a language model that fits in a table, and everything a large model does will be recognizable as a scaled-up version of it.</div>
 </section>
-
 <section class="unit" data-id="c01-s03-million" data-title="Why everyone noticed">
   <h3 class="sub">Why everyone noticed: November 2022</h3>
   <div class="bench" data-widget="c1million" data-title="Animation · Time to reach one million users"></div>
   <p class="notes-only">ChatGPT was released on 30 November 2022 and, by the company's account, passed one million users within five days. Earlier online services that also became household names took months or years to reach the same mark. (The comparison is loose: the services counted users differently, and Instagram's figure is app downloads.) What changed was not a single breakthrough in the model, which built on years of work, but putting a large language model behind a free chat window that anyone could try. The rest of this section opens the box.</p>
   <div class="speaker">Let the bars grow. Then ask: what made people try it so fast? Free, no installation, and it answers in plain language.</div>
 </section>
-
 <section class="unit" data-id="c01-s03-loop" data-title="One operation, repeated">
   <h3 class="sub">One operation, repeated</h3>
   <figure>
@@ -83,7 +81,6 @@
   <p class="notes-only">Two things in this picture are worth separating. The model computes probabilities; that part is deterministic. A separate, simple rule picks one token from those probabilities; that part usually involves chance. This is why the same question can get different answers on different days.</p>
   <div class="speaker">Reveal the loop arrow last. Ask: how many times does the model run to write a 500-word answer? (Roughly once per token, so several hundred times.)</div>
 </section>
-
 <section class="unit" data-id="c01-s03-tokens" data-title="Tokens">
   <h3 class="sub">Tokens: the alphabet of a language model</h3>
   <p class="f">Text is cut into <dfn>tokens</dfn> from a fixed <dfn>vocabulary</dfn>, and each token is replaced by its number. The model only ever sees the numbers.</p>
@@ -97,7 +94,6 @@
   <p class="notes-only">The toy model on the next slides keeps things simple: its tokens are whole words, plus the period that ends a sentence.</p>
   <div class="speaker">Use the letter-counting failure as the hook: it is a consequence of the input format, not a sign of stupidity.</div>
 </section>
-
 <section class="unit" data-id="c01-s03-bigram" data-title="The smallest language model">
   <h3 class="sub">The smallest language model: count pairs</h3>
   <p class="f">Take a small corpus. For every word, count which words follow it. In ours, "the" occurs 44 times and is followed by "student" 10 times.</p>
@@ -108,14 +104,12 @@
   <p class="notes-only">A bigram model looks back exactly one word. That is its entire memory. A large language model does the same job, estimating the probability of the next token, but it conditions on thousands of previous tokens, and instead of a table of counts it uses a neural network with billions of parameters. The table cannot scale: with a vocabulary of 50,000 tokens there are 2.5 billion possible pairs, and for a context of five tokens about \(3 \times 10^{23}\) possible rows, far more than any corpus could fill. A network can generalize to contexts it has never seen. A table cannot.</p>
   <div class="speaker">Do the arithmetic on the board: 10 out of 44. Then ask what probability "the the" gets without smoothing, and why zero is a problem.</div>
 </section>
-
 <section class="unit" data-id="c01-s03-sim" data-title="Simulation: next-word prediction">
   <h3 class="sub">Simulation: predict, sample, repeat</h3>
   <p class="notes-only">The bars show the model's probabilities for the word after the current one. <b>Next word</b> picks one at random according to the bars and makes it the current word. <b>Whole sentence</b> repeats that until a period. Try typing a word the model has never seen.</p>
   <div class="bench" data-widget="c1nexttoken" data-title="Simulation · A tiny next-word model"></div>
   <div class="speaker">Press Whole sentence four or five times at T = 1 and read the results aloud. Some are in the corpus, most are new, a few are nonsense. Then tick "always take the most likely word": the output never changes. Leave temperature for the next slide.</div>
 </section>
-
 <section class="unit" data-id="c01-s03-temp" data-title="Temperature">
   <h3 class="sub">Temperature: how adventurous is the choice?</h3>
   <div class="eq f">$$ \class{sym-p}{p_i} \;=\; \frac{e^{\class{sym-z}{z_i}/\class{sym-T}{T}}}{\sum_j e^{\class{sym-z}{z_j}/\class{sym-T}{T}}} $$</div>
@@ -133,6 +127,108 @@
   <p class="notes-only">A network does not output probabilities directly. It outputs one raw score per token, called a <dfn>logit</dfn> and written \(z_i\). The <dfn>softmax</dfn> function turns scores into probabilities: exponentiate each one and divide by the total. The <dfn>temperature</dfn> \(T\) divides every score first. For the scores \((2, 1, 0)\) the probabilities are \((0.665, 0.245, 0.090)\) at \(T = 1\), \((0.867, 0.117, 0.016)\) at \(T = 0.5\), and \((0.506, 0.307, 0.186)\) at \(T = 2\).</p>
   <p class="notes-only">As \(T\) approaches 0 the model always picks the single most likely token, which gives repeatable but often dull or repetitive text. At \(T = 1\) it samples from the probabilities it learned. Above 1 the distribution flattens and unlikely tokens are chosen more often: more variety, and more nonsense. In the toy model the 18 word pairs that never occurred take 0.4% of the probability at \(T = 1\) and 9.0% at \(T = 2\). For the bigram table the scores are the logarithms of the table's probabilities, \(z_i = \ln p_i\), which is what the simulation and the code below use. Move the temperature slider in the simulation above and watch the bars against the blue ticks, which mark \(T = 1\).</p>
   <div class="speaker">After the predict, go back one slide and drag the temperature slider from 0.1 to 2.5, generating a sentence at each end. Low T repeats itself. High T falls apart.</div>
+</section>
+<section class="unit" data-id="c01-s03-pretrain" data-title="Stage one: pretraining">
+  <h3 class="sub">Stage one: pretraining</h3>
+  <p class="f"><dfn>Pretraining</dfn>: show the network a huge amount of text and, at every position, ask it to predict the next token.</p>
+  <p class="f">The text supplies its own answers. No one labels anything. This is <dfn>self-supervised learning</dfn>.</p>
+  <div class="eq f">$$ \class{sym-loss}{\text{loss}} = -\ln \class{sym-p}{p}(\text{the token that actually came next}) $$</div>
+  <p class="f">Confident and right, \(p = 0.9\): loss 0.105. Unsure, \(p = 0.25\): loss 1.386. Confident and wrong, \(p = 0.01\): loss 4.605.</p>
+  <p class="notes-only">For the bigram model, training was counting. A neural network cannot be filled in by counting, so it is trained by gradient descent (Chapter 4). At each position the network outputs a probability for every token. The loss is small when the token that really came next received high probability and large when it did not. The weights are then nudged to reduce the loss, and the process is repeated over billions of positions.</p>
+  <p class="notes-only">Nothing in this objective mentions grammar, facts or reasoning. But to predict the next token well across a large and varied collection of text, it helps to have picked up all three: the end of "The capital of France is" is easier to predict if the network has absorbed some geography, and the next line of a proof is easier if it has absorbed some logic. How much real understanding this produces is debated. What is not debated is that next-token prediction at scale produces models with broad and useful abilities, and that pretraining is by far the most expensive stage, needing large clusters of GPUs running for weeks or months.</p>
+  <div class="speaker">Make the link explicit: our counting loop and a large model's pretraining optimize the same thing, the probability of the actual next token. Only the model family and the scale differ.</div>
+</section>
+<section class="unit" data-id="c01-s03-finetune" data-title="Stage two: fine-tuning">
+  <h3 class="sub">Stage two: fine-tuning</h3>
+  <p class="f">A pretrained model continues any text. It is not yet an assistant that follows instructions.</p>
+  <p class="f"><dfn>Fine-tuning</dfn>: keep training the same network on a much smaller, carefully chosen dataset.</p>
+  <p class="f">For chat models: examples of instructions with good answers, plus human feedback on which answers are better.</p>
+  <p class="f">For a specialty: your own domain's documents, code or question-answer pairs.</p>
+  <aside class="aside"><b>Not the only way to adapt.</b> Often you do not change the weights at all. You put instructions, examples or reference documents into the prompt. Section 1.5 is about doing that well.</aside>
+  <p class="notes-only">Give a purely pretrained model the text "What is the boiling point of water?" and it might continue with another question, because lists of questions are common in its training data. Fine-tuning changes the model's habits without starting over. The network keeps what it learned in pretraining, and a comparatively small number of additional training steps on dialogues, instructions and rated answers teaches it to respond helpfully, to follow a requested format and to decline some requests. The same mechanism adapts a general model to a narrow field.</p>
+  <p class="notes-only">The economics matter. Pretraining is done once, by organizations with very large budgets. Fine-tuning is cheap by comparison and can be done by a small team, sometimes on a single GPU. Chapter 12 looks at both stages in more detail.</p>
+  <div class="speaker">Ask what the cheapest way to specialize a model is. Answer: often no training at all, only a good prompt with the right context in it.</div>
+</section>
+<section class="unit" data-id="c01-s03-stack" data-title="Foundation models and the generative-AI stack">
+  <h3 class="sub">Foundation models and the generative-AI stack</h3>
+  <div class="gstack">
+    <div class="gs-row p-rose"><b>Applications<small>where most opportunities are</small></b>
+      <div class="logo-grid compact" data-widget="logos"><a href="https://chatgpt.com/" data-logo="chatgpt"><b>ChatGPT</b></a><a href="https://www.claude.com/" data-logo="claude"><b>Claude</b></a><a href="https://gemini.google.com/" data-logo="googlegemini"><b>Gemini</b></a><a href="https://www.perplexity.ai/" data-logo="perplexity"><b>Perplexity</b></a><a href="https://cursor.com/" data-logo="cursor"><b>Cursor</b></a><a href="https://github.com/features/copilot" data-logo="githubcopilot"><b>Copilot</b></a></div></div>
+    <div class="gs-row p-teal"><b>Agentic orchestration<small>chain models, tools, steps</small></b>
+      <div class="logo-grid compact" data-widget="logos"><a href="https://www.langchain.com/" data-logo="langchain"><b>LangChain</b></a><a href="https://www.crewai.com/" data-logo="crewai"><b>CrewAI</b></a><a href="https://microsoft.github.io/autogen/" data-logo="autogen"><b>AutoGen</b></a><a href="https://www.llamaindex.ai/" data-logo="llamaindex"><b>LlamaIndex</b></a><a href="https://huggingface.co/" data-logo="huggingface"><b>Hugging Face</b></a></div></div>
+    <div class="gs-row p-purple"><b>Foundation models<small>who trains them</small></b>
+      <div class="logo-grid compact" data-widget="logos"><a href="https://openai.com/" data-logo="openai"><b>OpenAI</b></a><a href="https://www.anthropic.com/" data-logo="anthropic"><b>Anthropic</b></a><a href="https://www.llama.com/" data-logo="meta"><b>Meta Llama</b></a><a href="https://deepmind.google/" data-logo="googlegemini"><b>Google</b></a><a href="https://mistral.ai/" data-logo="mistralai"><b>Mistral AI</b></a><a href="https://github.com/deepseek-ai" data-logo="deepseek"><b>DeepSeek</b></a></div></div>
+    <div class="gs-row p-blue"><b>Cloud infrastructure<small>rent compute and data</small></b>
+      <div class="logo-grid compact" data-widget="logos"><a href="https://aws.amazon.com/" data-logo="aws"><b>AWS</b></a><a href="https://cloud.google.com/" data-logo="googlecloud"><b>Google Cloud</b></a><a href="https://azure.microsoft.com/" data-logo="azure"><b>Azure</b></a><span data-logo="snowflake"><b>Snowflake</b></span></div></div>
+    <div class="gs-row p-green"><b>Semiconductors<small>GPUs and accelerators</small></b>
+      <div class="logo-grid compact" data-widget="logos"><a href="https://www.nvidia.com/" data-logo="nvidia"><b>NVIDIA</b></a><a href="https://www.amd.com/" data-logo="amd"><b>AMD</b></a><span data-logo="intel"><b>Intel</b></span></div></div>
+  </div>
+  <p class="f">Most attention goes to the models, but most of the opportunity is in the top layer: building applications on them.</p>
+  <p class="f">A <dfn>foundation model</dfn> is pretrained once on broad data and then adapted to many tasks. A <dfn>multimodal</dfn> model handles more than one kind of data: text, images, audio.</p>
+  <p class="notes-only">Each layer is built on the one below it, and the logos are examples at the time of writing, not a ranking. A few organizations make the chips and train foundation models, at enormous cost. A larger community builds the orchestration layer: libraries and frameworks that chain models, tools and steps into agents. And a far larger one builds applications on top, for a particular job, industry or group of users. That top layer is where most new products, companies and jobs are appearing, because each application needs domain knowledge that no model maker has. Most people, and most of this course's projects, work in the top two layers. Section 1.6 introduces the tooling you will use.</p>
+  <p class="notes-only">The name foundation model describes a change in how AI systems are built. Before about 2018 you trained a separate model for each task: one for translation, one for sentiment, one for summarizing. Now one large pretrained model serves as the base for all of them, adapted by fine-tuning or simply by prompting. Large language models are the best-known foundation models. The same recipe has produced foundation models for images, speech, video, computer code and scientific data such as protein sequences. Multimodal models bring these together: images and audio are also cut into tokens of a kind, so a single network can read a photograph of a circuit board together with a question about it, or produce a spoken answer.</p>
+  <div class="speaker">Ask where the class expects to work in this stack. Almost everyone will be in tooling or applications, which is why Sections 1.5 and 1.6 focus there.</div>
+</section>
+<section class="unit" data-id="c01-s03-makes" data-title="What generative AI makes">
+  <h3 class="sub">What generative AI makes</h3>
+  <div class="ccards">
+    <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg><b>Text and chat</b>Answers, drafts, summaries, translations.</div>
+    <div class="ccard p-purple f"><svg class="ic" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13 5l-2 14"/></svg><b>Code</b>Functions, tests, explanations, whole programs.</div>
+    <div class="ccard p-orange f"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M4 18l6-5 4 3 3-2 3 3"/></svg><b>Images</b>Pictures and designs from a text description.</div>
+    <div class="ccard p-teal f"><svg class="ic" viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg><b>Audio and speech</b>Voices, transcripts, music.</div>
+    <div class="ccard p-rose f"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg><b>Video</b>Short clips from text or an image.</div>
+    <div class="ccard p-green f"><svg class="ic" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="8" r="2.2"/><circle cx="10" cy="18" r="2.2"/><path d="M8 7l8 1M7.5 8l2 8M12 17l5-7"/></svg><b>Science and engineering</b>Candidate molecules, materials, designs.</div>
+  </div>
+  <p class="notes-only">All of these use the same broad recipe: a large model pretrained on huge amounts of data of one kind (or several), then adapted. Language models write text and code token by token, as in this section. Image, audio and video generators mostly use diffusion models, which start from noise and remove it step by step (Chapter 13). In medicine, materials science, engineering design and communications, generative models are used to propose candidates: draft clinical notes, molecules worth synthesizing, structures worth simulating, signals worth testing. In all of these the pattern is the same. The model proposes, and people or other programs check.</p>
+  <div class="speaker">Ask each student which card is closest to their own field, and keep the answers for project ideas in Week 8.</div>
+</section>
+<section class="unit" data-id="c01-s03-limits" data-title="Strengths, limits and hallucination">
+  <h3 class="sub">What language models do well, and where they fail</h3>
+  <div class="ccards">
+    <div class="ccard p-green f"><b>Usually good at</b>Drafting, rewriting, summarizing, translating · explaining at a chosen level · common code · turning messy text into a requested format.</div>
+    <div class="ccard p-rose f"><b>Unreliable at</b>Exact counting and arithmetic without a tool · rare, recent or private facts · citing sources · knowing when it does not know.</div>
+  </div>
+  <div class="box pit f"><b>Hallucination</b><p>The model is trained to produce likely text. No step in generation checks whether the text is true.</p></div>
+  <p class="notes-only">A <dfn>hallucination</dfn> is output that is fluent and confident but false or unsupported: a quotation nobody said, a function that does not exist in the library, a reference with plausible authors and a made-up title. It is not a rare malfunction. It follows from how the system works. The model generates the continuation that is most plausible given its training, and when it has the relevant fact, the plausible continuation is usually the true one. When it does not have the fact, the generation loop does not stop. It still produces the most plausible-looking text, in the same assured style. Your bigram model did exactly this when it wrote sentences that were never in its corpus.</p>
+  <p class="notes-only">Three practical consequences follow. First, fluency is not evidence of correctness: a wrong answer reads as smoothly as a right one. Second, errors concentrate where the training data was thin: specialized topics, recent events, exact numbers, anything about you or your organization. Third, the remedies all work by supplying what the model lacks. Put the source document in the prompt and ask the model to answer from it. Give it a calculator, a search tool or a code interpreter. And check anything that matters against an independent source. Newer systems hallucinate less often than early ones, and tools remove some whole classes of error, but no current system removes the need to verify.</p>
+  <div class="speaker">Be even-handed. These tools are useful for a large range of work, and they are wrong often enough that unverified output should never go into a report, a design or a medical decision.</div>
+</section>
+<section class="unit" data-id="c01-s03-errors" data-title="Two famous errors">
+  <h3 class="sub">Two famous errors</h3>
+  <div class="c1-two">
+    <div class="chat f">
+      <div class="u"><span class="who">User</span>How many r's are in the word "strawberry"?</div>
+      <div class="a bad"><span class="who">Chatbot</span>There are two r's in "strawberry".</div>
+      <div class="a good"><span class="who">Fact</span>Three: st<b>r</b>awbe<b>rr</b>y. The model sees tokens, not letters.</div>
+    </div>
+    <div class="chat f">
+      <div class="u"><span class="who">User</span>Which number is larger, 9.11 or 9.9?</div>
+      <div class="a bad"><span class="who">Chatbot</span>9.11 is larger than 9.9.</div>
+      <div class="a good"><span class="who">Fact</span>9.9 is larger. A likely reason for the slip: in version numbers and dates, 9.11 does come after 9.9.</div>
+    </div>
+  </div>
+  <p class="notes-only">Answers like these were given by widely used chatbots in 2024 and circulated online. They are shown here re-typed, as illustrations. Current models usually get both right, often by reasoning step by step or by running a small piece of code, so do not treat the two questions as tests. Treat them as examples of the kind of error to expect: confident, fluent, and wrong where the model's input format (tokens) or patterns in its training text (version numbers, where 9.11 comes after 9.9, are a likely culprit) point it the wrong way.</p>
+  <div class="speaker">Ask the class to explain each error using only ideas from this section: tokens for the first, likely text versus checked arithmetic for the second.</div>
+</section>
+<section class="unit" data-id="c01-s03-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c01-s03-q1" data-answer="1">
+    <p class="pq">A chat assistant confidently cites a research paper that does not exist. What is the best explanation?</p>
+    <ul><li>The temperature was set to exactly 0</li><li>It generates likely-looking text, and nothing in generation checks facts</li><li>The paper was deleted from its database after training</li><li>The tokenizer split the title into too many pieces</li></ul>
+  </div>
+  <div class="speaker">B. There is no database of papers inside the model. It has learned what citations look like, and it can produce one that looks right without any paper behind it.</div>
+</section>
+<section class="unit" data-id="c01-s03-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">A language model outputs a probability for every possible next token. Generation is a loop: pick a token, append it, repeat.</li>
+    <li class="f">Temperature reshapes those probabilities: low is predictable, high is varied and error-prone.</li>
+    <li class="f">Pretraining on plain text gives broad ability. Fine-tuning and prompting adapt it.</li>
+    <li class="f">A foundation model is one pretrained model adapted to many tasks. Multimodal models extend this to images and audio.</li>
+    <li class="f">Fluent is not the same as true. Verify anything that matters.</li>
+    <li class="f"><b>Next section:</b> the risks that come with deploying these systems, and how to use them responsibly.</li>
+  </ul>
+  <div class="speaker">Chapters 11 and 12 open the box labelled "Model" in the first figure. Until then the picture from this section is enough to use these tools with judgment.</div>
 </section>
 
 <section class="unit" data-id="c01-s03-code" data-title="A language model in NumPy">
@@ -227,114 +323,4 @@ def softmax_T(z, T=1.0):
 </script>
   </div>
   <div class="speaker">Five minutes. The overflow test is there on purpose: exp(1000) is infinite in floating point, and subtracting the maximum is the standard fix.</div>
-</section>
-
-<section class="unit" data-id="c01-s03-pretrain" data-title="Stage one: pretraining">
-  <h3 class="sub">Stage one: pretraining</h3>
-  <p class="f"><dfn>Pretraining</dfn>: show the network a huge amount of text and, at every position, ask it to predict the next token.</p>
-  <p class="f">The text supplies its own answers. No one labels anything. This is <dfn>self-supervised learning</dfn>.</p>
-  <div class="eq f">$$ \class{sym-loss}{\text{loss}} = -\ln \class{sym-p}{p}(\text{the token that actually came next}) $$</div>
-  <p class="f">Confident and right, \(p = 0.9\): loss 0.105. Unsure, \(p = 0.25\): loss 1.386. Confident and wrong, \(p = 0.01\): loss 4.605.</p>
-  <p class="notes-only">For the bigram model, training was counting. A neural network cannot be filled in by counting, so it is trained by gradient descent (Chapter 4). At each position the network outputs a probability for every token. The loss is small when the token that really came next received high probability and large when it did not. The weights are then nudged to reduce the loss, and the process is repeated over billions of positions.</p>
-  <p class="notes-only">Nothing in this objective mentions grammar, facts or reasoning. But to predict the next token well across a large and varied collection of text, it helps to have picked up all three: the end of "The capital of France is" is easier to predict if the network has absorbed some geography, and the next line of a proof is easier if it has absorbed some logic. How much real understanding this produces is debated. What is not debated is that next-token prediction at scale produces models with broad and useful abilities, and that pretraining is by far the most expensive stage, needing large clusters of GPUs running for weeks or months.</p>
-  <div class="speaker">Make the link explicit: our counting loop and a large model's pretraining optimize the same thing, the probability of the actual next token. Only the model family and the scale differ.</div>
-</section>
-
-<section class="unit" data-id="c01-s03-finetune" data-title="Stage two: fine-tuning">
-  <h3 class="sub">Stage two: fine-tuning</h3>
-  <p class="f">A pretrained model continues any text. It is not yet an assistant that follows instructions.</p>
-  <p class="f"><dfn>Fine-tuning</dfn>: keep training the same network on a much smaller, carefully chosen dataset.</p>
-  <p class="f">For chat models: examples of instructions with good answers, plus human feedback on which answers are better.</p>
-  <p class="f">For a specialty: your own domain's documents, code or question-answer pairs.</p>
-  <aside class="aside"><b>Not the only way to adapt.</b> Often you do not change the weights at all. You put instructions, examples or reference documents into the prompt. Section 1.5 is about doing that well.</aside>
-  <p class="notes-only">Give a purely pretrained model the text "What is the boiling point of water?" and it might continue with another question, because lists of questions are common in its training data. Fine-tuning changes the model's habits without starting over. The network keeps what it learned in pretraining, and a comparatively small number of additional training steps on dialogues, instructions and rated answers teaches it to respond helpfully, to follow a requested format and to decline some requests. The same mechanism adapts a general model to a narrow field.</p>
-  <p class="notes-only">The economics matter. Pretraining is done once, by organizations with very large budgets. Fine-tuning is cheap by comparison and can be done by a small team, sometimes on a single GPU. Chapter 12 looks at both stages in more detail.</p>
-  <div class="speaker">Ask what the cheapest way to specialize a model is. Answer: often no training at all, only a good prompt with the right context in it.</div>
-</section>
-
-<section class="unit" data-id="c01-s03-stack" data-title="Foundation models and the generative-AI stack">
-  <h3 class="sub">Foundation models and the generative-AI stack</h3>
-  <div class="gstack">
-    <div class="gs-row p-rose"><b>Applications<small>where most opportunities are</small></b>
-      <div class="logo-grid compact" data-widget="logos"><a href="https://chatgpt.com/" data-logo="chatgpt"><b>ChatGPT</b></a><a href="https://www.claude.com/" data-logo="claude"><b>Claude</b></a><a href="https://gemini.google.com/" data-logo="googlegemini"><b>Gemini</b></a><a href="https://www.perplexity.ai/" data-logo="perplexity"><b>Perplexity</b></a><a href="https://cursor.com/" data-logo="cursor"><b>Cursor</b></a><a href="https://github.com/features/copilot" data-logo="githubcopilot"><b>Copilot</b></a></div></div>
-    <div class="gs-row p-teal"><b>Agentic orchestration<small>chain models, tools, steps</small></b>
-      <div class="logo-grid compact" data-widget="logos"><a href="https://www.langchain.com/" data-logo="langchain"><b>LangChain</b></a><a href="https://www.crewai.com/" data-logo="crewai"><b>CrewAI</b></a><a href="https://microsoft.github.io/autogen/" data-logo="autogen"><b>AutoGen</b></a><a href="https://www.llamaindex.ai/" data-logo="llamaindex"><b>LlamaIndex</b></a><a href="https://huggingface.co/" data-logo="huggingface"><b>Hugging Face</b></a></div></div>
-    <div class="gs-row p-purple"><b>Foundation models<small>who trains them</small></b>
-      <div class="logo-grid compact" data-widget="logos"><a href="https://openai.com/" data-logo="openai"><b>OpenAI</b></a><a href="https://www.anthropic.com/" data-logo="anthropic"><b>Anthropic</b></a><a href="https://www.llama.com/" data-logo="meta"><b>Meta Llama</b></a><a href="https://deepmind.google/" data-logo="googlegemini"><b>Google</b></a><a href="https://mistral.ai/" data-logo="mistralai"><b>Mistral AI</b></a><a href="https://github.com/deepseek-ai" data-logo="deepseek"><b>DeepSeek</b></a></div></div>
-    <div class="gs-row p-blue"><b>Cloud infrastructure<small>rent compute and data</small></b>
-      <div class="logo-grid compact" data-widget="logos"><a href="https://aws.amazon.com/" data-logo="aws"><b>AWS</b></a><a href="https://cloud.google.com/" data-logo="googlecloud"><b>Google Cloud</b></a><a href="https://azure.microsoft.com/" data-logo="azure"><b>Azure</b></a><span data-logo="snowflake"><b>Snowflake</b></span></div></div>
-    <div class="gs-row p-green"><b>Semiconductors<small>GPUs and accelerators</small></b>
-      <div class="logo-grid compact" data-widget="logos"><a href="https://www.nvidia.com/" data-logo="nvidia"><b>NVIDIA</b></a><a href="https://www.amd.com/" data-logo="amd"><b>AMD</b></a><span data-logo="intel"><b>Intel</b></span></div></div>
-  </div>
-  <p class="f">Most attention goes to the models, but most of the opportunity is in the top layer: building applications on them.</p>
-  <p class="f">A <dfn>foundation model</dfn> is pretrained once on broad data and then adapted to many tasks. A <dfn>multimodal</dfn> model handles more than one kind of data: text, images, audio.</p>
-  <p class="notes-only">Each layer is built on the one below it, and the logos are examples at the time of writing, not a ranking. A few organizations make the chips and train foundation models, at enormous cost. A larger community builds the orchestration layer: libraries and frameworks that chain models, tools and steps into agents. And a far larger one builds applications on top, for a particular job, industry or group of users. That top layer is where most new products, companies and jobs are appearing, because each application needs domain knowledge that no model maker has. Most people, and most of this course's projects, work in the top two layers. Section 1.6 introduces the tooling you will use.</p>
-  <p class="notes-only">The name foundation model describes a change in how AI systems are built. Before about 2018 you trained a separate model for each task: one for translation, one for sentiment, one for summarizing. Now one large pretrained model serves as the base for all of them, adapted by fine-tuning or simply by prompting. Large language models are the best-known foundation models. The same recipe has produced foundation models for images, speech, video, computer code and scientific data such as protein sequences. Multimodal models bring these together: images and audio are also cut into tokens of a kind, so a single network can read a photograph of a circuit board together with a question about it, or produce a spoken answer.</p>
-  <div class="speaker">Ask where the class expects to work in this stack. Almost everyone will be in tooling or applications, which is why Sections 1.5 and 1.6 focus there.</div>
-</section>
-
-<section class="unit" data-id="c01-s03-makes" data-title="What generative AI makes">
-  <h3 class="sub">What generative AI makes</h3>
-  <div class="ccards">
-    <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg><b>Text and chat</b>Answers, drafts, summaries, translations.</div>
-    <div class="ccard p-purple f"><svg class="ic" viewBox="0 0 24 24"><path d="M8 7l-5 5 5 5M16 7l5 5-5 5M13 5l-2 14"/></svg><b>Code</b>Functions, tests, explanations, whole programs.</div>
-    <div class="ccard p-orange f"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M4 18l6-5 4 3 3-2 3 3"/></svg><b>Images</b>Pictures and designs from a text description.</div>
-    <div class="ccard p-teal f"><svg class="ic" viewBox="0 0 24 24"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg><b>Audio and speech</b>Voices, transcripts, music.</div>
-    <div class="ccard p-rose f"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg><b>Video</b>Short clips from text or an image.</div>
-    <div class="ccard p-green f"><svg class="ic" viewBox="0 0 24 24"><circle cx="6" cy="6" r="2.2"/><circle cx="18" cy="8" r="2.2"/><circle cx="10" cy="18" r="2.2"/><path d="M8 7l8 1M7.5 8l2 8M12 17l5-7"/></svg><b>Science and engineering</b>Candidate molecules, materials, designs.</div>
-  </div>
-  <p class="notes-only">All of these use the same broad recipe: a large model pretrained on huge amounts of data of one kind (or several), then adapted. Language models write text and code token by token, as in this section. Image, audio and video generators mostly use diffusion models, which start from noise and remove it step by step (Chapter 13). In medicine, materials science, engineering design and communications, generative models are used to propose candidates: draft clinical notes, molecules worth synthesizing, structures worth simulating, signals worth testing. In all of these the pattern is the same. The model proposes, and people or other programs check.</p>
-  <div class="speaker">Ask each student which card is closest to their own field, and keep the answers for project ideas in Week 8.</div>
-</section>
-
-<section class="unit" data-id="c01-s03-limits" data-title="Strengths, limits and hallucination">
-  <h3 class="sub">What language models do well, and where they fail</h3>
-  <div class="ccards">
-    <div class="ccard p-green f"><b>Usually good at</b>Drafting, rewriting, summarizing, translating · explaining at a chosen level · common code · turning messy text into a requested format.</div>
-    <div class="ccard p-rose f"><b>Unreliable at</b>Exact counting and arithmetic without a tool · rare, recent or private facts · citing sources · knowing when it does not know.</div>
-  </div>
-  <div class="box pit f"><b>Hallucination</b><p>The model is trained to produce likely text. No step in generation checks whether the text is true.</p></div>
-  <p class="notes-only">A <dfn>hallucination</dfn> is output that is fluent and confident but false or unsupported: a quotation nobody said, a function that does not exist in the library, a reference with plausible authors and a made-up title. It is not a rare malfunction. It follows from how the system works. The model generates the continuation that is most plausible given its training, and when it has the relevant fact, the plausible continuation is usually the true one. When it does not have the fact, the generation loop does not stop. It still produces the most plausible-looking text, in the same assured style. Your bigram model did exactly this when it wrote sentences that were never in its corpus.</p>
-  <p class="notes-only">Three practical consequences follow. First, fluency is not evidence of correctness: a wrong answer reads as smoothly as a right one. Second, errors concentrate where the training data was thin: specialized topics, recent events, exact numbers, anything about you or your organization. Third, the remedies all work by supplying what the model lacks. Put the source document in the prompt and ask the model to answer from it. Give it a calculator, a search tool or a code interpreter. And check anything that matters against an independent source. Newer systems hallucinate less often than early ones, and tools remove some whole classes of error, but no current system removes the need to verify.</p>
-  <div class="speaker">Be even-handed. These tools are useful for a large range of work, and they are wrong often enough that unverified output should never go into a report, a design or a medical decision.</div>
-</section>
-
-<section class="unit" data-id="c01-s03-errors" data-title="Two famous errors">
-  <h3 class="sub">Two famous errors</h3>
-  <div class="c1-two">
-    <div class="chat f">
-      <div class="u"><span class="who">User</span>How many r's are in the word "strawberry"?</div>
-      <div class="a bad"><span class="who">Chatbot</span>There are two r's in "strawberry".</div>
-      <div class="a good"><span class="who">Fact</span>Three: st<b>r</b>awbe<b>rr</b>y. The model sees tokens, not letters.</div>
-    </div>
-    <div class="chat f">
-      <div class="u"><span class="who">User</span>Which number is larger, 9.11 or 9.9?</div>
-      <div class="a bad"><span class="who">Chatbot</span>9.11 is larger than 9.9.</div>
-      <div class="a good"><span class="who">Fact</span>9.9 is larger. A likely reason for the slip: in version numbers and dates, 9.11 does come after 9.9.</div>
-    </div>
-  </div>
-  <p class="notes-only">Answers like these were given by widely used chatbots in 2024 and circulated online. They are shown here re-typed, as illustrations. Current models usually get both right, often by reasoning step by step or by running a small piece of code, so do not treat the two questions as tests. Treat them as examples of the kind of error to expect: confident, fluent, and wrong where the model's input format (tokens) or patterns in its training text (version numbers, where 9.11 comes after 9.9, are a likely culprit) point it the wrong way.</p>
-  <div class="speaker">Ask the class to explain each error using only ideas from this section: tokens for the first, likely text versus checked arithmetic for the second.</div>
-</section>
-
-<section class="unit" data-id="c01-s03-check" data-title="Check your understanding">
-  <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c01-s03-q1" data-answer="1">
-    <p class="pq">A chat assistant confidently cites a research paper that does not exist. What is the best explanation?</p>
-    <ul><li>The temperature was set to exactly 0</li><li>It generates likely-looking text, and nothing in generation checks facts</li><li>The paper was deleted from its database after training</li><li>The tokenizer split the title into too many pieces</li></ul>
-  </div>
-  <div class="speaker">B. There is no database of papers inside the model. It has learned what citations look like, and it can produce one that looks right without any paper behind it.</div>
-</section>
-
-<section class="unit" data-id="c01-s03-sum" data-title="Take-aways">
-  <h3 class="sub">Take-aways</h3>
-  <ul>
-    <li class="f">A language model outputs a probability for every possible next token. Generation is a loop: pick a token, append it, repeat.</li>
-    <li class="f">Temperature reshapes those probabilities: low is predictable, high is varied and error-prone.</li>
-    <li class="f">Pretraining on plain text gives broad ability. Fine-tuning and prompting adapt it.</li>
-    <li class="f">A foundation model is one pretrained model adapted to many tasks. Multimodal models extend this to images and audio.</li>
-    <li class="f">Fluent is not the same as true. Verify anything that matters.</li>
-    <li class="f"><b>Next section:</b> the risks that come with deploying these systems, and how to use them responsibly.</li>
-  </ul>
-  <div class="speaker">Chapters 11 and 12 open the box labelled "Model" in the first figure. Until then the picture from this section is enough to use these tools with judgment.</div>
 </section>

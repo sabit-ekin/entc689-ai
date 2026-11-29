@@ -53,7 +53,6 @@
   </div>
   <div class="speaker">Promise: the least glamorous section of the chapter, and the one that saves the most projects.</div>
 </section>
-
 <section class="unit" data-id="c03-s04-table" data-title="Features and labels">
   <h3 class="sub">Features and labels</h3>
   <div class="c3-tw f"><table class="c3-tbl">
@@ -70,7 +69,6 @@
   <p class="notes-only">Features come in two kinds that need different treatment. Temperature and vibration are numeric: the values can be ordered and subtracted. Pump type is categorical: the values are names, and "gear minus piston" means nothing.</p>
   <div class="speaker">Ask which of these would be legitimate extra features: pump age (yes), date of the repair (no: only known after the failure), operator's name (available, but ask what the model would learn from it).</div>
 </section>
-
 <section class="unit" data-id="c03-s04-matrix" data-title="The design matrix">
   <h3 class="sub">The design matrix X and the target y</h3>
   <div class="eq f">$$ \class{sym-X}{X} = \begin{bmatrix} x_{11} & x_{12} & \cdots & x_{1d} \\ x_{21} & x_{22} & \cdots & x_{2d} \\ \vdots & & & \vdots \\ x_{n1} & x_{n2} & \cdots & x_{nd} \end{bmatrix} \in \mathbb{R}^{\class{sym-n}{n} \times \class{sym-d}{d}}, \qquad \class{sym-yv}{y} = \begin{bmatrix} y_1 \\ y_2 \\ \vdots \\ y_n \end{bmatrix} \in \mathbb{R}^{n} $$</div>
@@ -83,7 +81,6 @@
   <p class="notes-only">Checking shapes is the cheapest debugging tool in machine learning. A surprising number of bugs are a matrix that is \(d \times n\) instead of \(n \times d\), a \(y\) of shape \((n, 1)\) where \((n,)\) was expected, or an \(X\) and a \(y\) that were filtered or shuffled separately, so that row \(i\) no longer matches label \(i\). The last one produces no error message, only a model that learns nothing. Section 2.1 reviews vectors and matrices.</p>
   <div class="speaker">Draw the matrix for the six pumps on the board and point at one row and one column. Rows are examples: say it three times.</div>
 </section>
-
 <section class="unit" data-id="c03-s04-kinds" data-title="Structured and unstructured data">
   <h3 class="sub">Structured and unstructured data</h3>
   <div class="c3-tw f"><table class="c3-tbl">
@@ -97,7 +94,6 @@
   <p class="notes-only">For unstructured data the feature map carries most of the difficulty. Single pixels mean almost nothing, and useful features (edges, shapes, objects) are combinations of many of them. Classic systems used hand-designed feature maps. Deep learning learns the feature map together with the model, which is why it dominates on images, audio and text, while methods that work directly on columns remain strong on tables.</p>
   <div class="speaker">Ask which kind their own project data are. Many will have both: a table of measurements plus free-text notes or photos.</div>
 </section>
-
 <section class="unit" data-id="c03-s04-onehot" data-title="Encoding categories">
   <h3 class="sub">Encoding categorical features</h3>
   <div class="c3-tw f"><table class="c3-tbl">
@@ -112,7 +108,6 @@
   <p class="notes-only">Two practical remarks. Categories that do have an order (low, medium, high) can reasonably be coded 0, 1, 2. And a feature with thousands of categories, such as a zip code or a product number, would produce thousands of mostly empty columns. Such features are grouped into fewer categories first, or represented by learned vectors called embeddings, which Chapter 11 introduces for words.</p>
   <div class="speaker">Ask how to encode: day of the week (one-hot, 7 columns), shirt size S/M/L (ordered, numbers are fine), country (one-hot, or group the rare ones).</div>
 </section>
-
 <section class="unit" data-id="c03-s04-scale" data-title="Scaling numeric features">
   <h3 class="sub">Scaling numeric features</h3>
   <div class="box def f"><b>Definition · Standardization</b>
@@ -131,7 +126,6 @@
   <p class="notes-only">The other common choice is min-max scaling, \((x - \min)/(\max - \min)\), which maps the training values to the interval from 0 to 1 (the four temperatures become 0, 0.33, 0.67, 1). It is simple, and sensitive to a single extreme value. Whichever you use, \(\mu\) and \(\sigma\) (or min and max) are computed from the training set and then applied unchanged to validation data, test data and every future input. The reading of 100 above was scaled with the training mean of 75, not with a mean that includes it.</p>
   <div class="speaker">Do the distance example on the board: 10 degrees and 0.5 mm/s. Then ask what happens if temperature is switched to Kelvin (nothing) or to millikelvin (everything, for raw distances).</div>
 </section>
-
 <section class="unit" data-id="c03-s04-missing" data-title="Missing values">
   <h3 class="sub">Missing values</h3>
   <p class="f">Real tables have holes: a sensor dropped out, a field was left empty. Three standard responses:</p>
@@ -143,6 +137,96 @@
   <p class="notes-only">Example: vibration readings 3.1, missing, 2.7, 3.4, 2.9. The median of the four observed values is 3.0, so the hole becomes 3.0. The median is preferred to the mean because one wild reading cannot drag it away.</p>
   <p class="notes-only">Before choosing, ask why the value is missing. If a vibration sensor tends to drop out when the pump shakes violently, the missing readings are not a random sample, dropping those rows removes exactly the interesting cases, and the "was missing" flag may be the best predictor in the table. And watch for missing values in disguise: a temperature of 0 or -999 is often a code for "no reading", and a model will happily treat it as a very cold pump. As with scaling, the fill-in value is computed from the training set only.</p>
   <div class="speaker">Ask for reasons a value could be missing in their own data, and whether "missing" tells you something in each case.</div>
+</section>
+<section class="unit" data-id="c03-s04-split" data-title="Train, validation, test">
+  <h3 class="sub">Splitting: train, validation, test</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 132" role="img" aria-label="A bar split into three parts: training set 60 percent, validation set 20 percent, test set 20 percent, each with its role written below.">
+      <rect x="20" y="14" width="360" height="46" rx="5" style="fill:var(--maroon-soft);stroke:var(--maroon-ink);stroke-width:2"/>
+      <text x="200" y="42" text-anchor="middle" style="fill:var(--maroon-ink);font-size:15px">Training set (60 to 80%)</text>
+      <text x="200" y="82" text-anchor="middle">fit the parameters</text>
+      <g class="f">
+        <rect x="380" y="14" width="120" height="46" rx="5" style="fill:var(--warn-soft);stroke:var(--warn);stroke-width:2"/>
+        <text x="440" y="42" text-anchor="middle" style="fill:var(--warn);font-size:15px">Validation</text>
+        <text x="440" y="82" text-anchor="middle">choose between</text><text x="440" y="99" text-anchor="middle">models and settings</text>
+      </g>
+      <g class="f">
+        <rect x="500" y="14" width="120" height="46" rx="5" style="fill:var(--note-soft);stroke:var(--ink-blue);stroke-width:2"/>
+        <text x="560" y="42" text-anchor="middle" style="fill:var(--ink-blue);font-size:15px">Test</text>
+        <text x="560" y="82" text-anchor="middle">report the final</text><text x="560" y="99" text-anchor="middle">score, once</text>
+      </g>
+      <text x="320" y="126" text-anchor="middle">Shuffle first, then cut. Each example lands in exactly one part.</text>
+    </svg>
+    <figcaption><b>Figure.</b> A typical split. The validation and test sets usually get 10 to 20% of the data each.</figcaption>
+  </figure>
+  <p class="f">A model must be judged on examples it did not learn from. So some data are held back, and they are held back twice.</p>
+  <p class="notes-only">The <dfn>training set</dfn> is what the learning algorithm sees. The error on it says little about future performance, since the parameters were chosen to make that error small (section 3.1 showed a curve with zero error on its own points and a large error on new ones).</p>
+  <p class="notes-only">The <dfn>test set</dfn> stands in for the future. It is put aside before anything else is done and is used once, when the work is finished, to report how good the final model is. For that number to be honest, nothing about the test set may have influenced any decision.</p>
+  <p class="notes-only">That is the reason for the third part. Building a model involves many decisions that are not made by the learning algorithm: which features to use, which kind of model, how flexible to make it. Each is settled by trying the alternatives and comparing their scores. If those comparisons used the test set, the test set would have shaped the model, and its score would no longer be a fair estimate. The comparisons are made on the <dfn>validation set</dfn> instead. Section 3.5 shows this at work, and section 9.4 covers cross-validation, which reuses the data more efficiently when there are few.</p>
+  <p class="notes-only">How large should the parts be? A larger training set gives a better model. Larger validation and test sets give more reliable estimates: a test set of 20 examples can only produce scores in steps of 5 points. With a few thousand examples, a 60/20/20 or 70/15/15 split is common. With millions, 1% for testing is already tens of thousands of examples and is plenty.</p>
+  <div class="speaker">Analogy that works: homework (training), practice exam (validation), final exam (test). Practising on the final exam ruins it as a measurement.</div>
+</section>
+<section class="unit" data-id="c03-s04-sim" data-title="Simulation: splits and leaks">
+  <h3 class="sub">Simulation: split the data, then break the rules</h3>
+  <p>You try 13 settings of a model and report the best of the 13 test scores. Is that number a fair estimate?</p>
+  <div class="bench" data-widget="c3split" data-title="Simulation · Train, validation and test splits"></div>
+  <p class="notes-only">The grid shows one dataset of 120 labeled examples, shuffled and cut into three parts. Behind it, the same experiment is repeated on 200 random datasets: fit a nearest-neighbor classifier on the training part, choose its setting \(k\) on the validation part, and report its accuracy on the test part. "True" is the accuracy of the chosen model on fresh data that played no role at all.</p>
+  <ul class="notes-only">
+    <li><b>No leak.</b> Reported and true agree to within a fraction of a point (about 80% each with the default split). Now shrink the test share by raising the training share: the average stays honest, but the note in the panel shows how much a single small test set can swing, about ±8 points with 24 test examples and ±16 with 6.</li>
+    <li><b>Duplicate records before splitting.</b> 36 of the 120 rows are copies of other rows, as happens when a database export is merged twice. After shuffling, many test rows have an identical twin in the training set. The reported accuracy rises to about 84% while the true accuracy falls to about 77%: the model is rewarded for memorizing.</li>
+    <li><b>Choose k on the test set.</b> This is the question above, and the answer is no. The model is no worse than in the clean case (about 80% true accuracy), but the report says about 86%: the best of 13 scores is partly the luckiest of 13. The smaller the test set, the larger the gap.</li>
+  </ul>
+  <div class="speaker">Start with no leak. Raise the training share to 90% and set validation to 5%, which leaves 5% for testing, to show the noise. Then switch on each leak with the default sliders and read the optimism tile.</div>
+</section>
+<section class="unit" data-id="c03-s04-leak" data-title="Data leakage">
+  <h3 class="sub">Data leakage</h3>
+  <div class="box def f"><b>Definition · Data leakage</b><p><dfn>Data leakage</dfn> happens when information that will not be available at prediction time, usually from the test set or from the future, reaches the model during training. The test score then looks better than the model is.</p></div>
+  <ul>
+    <li class="f"><b>Preprocessing before splitting:</b> scaling, filling in or selecting features using all rows.</li>
+    <li class="f"><b>Duplicates across the split:</b> the same record, or the same machine or patient, on both sides.</li>
+    <li class="f"><b>A feature that encodes the answer:</b> a repair code in a model that predicts failure.</li>
+    <li class="f"><b>Time leakage:</b> shuffling time-ordered data, so the model trains on the future.</li>
+  </ul>
+  <p class="notes-only"><b>Preprocessing before splitting.</b> If the mean and standard deviation used for scaling are computed from all rows, the test rows have influenced the training inputs. For plain scaling the damage is usually small: in the pump pipeline of section 3.3, scaling with all rows instead of the training rows leaves the test accuracy at 0.820. The habit matters because the same mistake with a stronger step is severe. Choosing the "most promising" features by looking at all the labels, and only then splitting, can make a model look accurate on data that are pure noise (Hastie, Tibshirani and Friedman give a famous example in their section 7.10.2).</p>
+  <p class="notes-only"><b>Duplicates across the split.</b> A test example that also sits in the training set tests memory, not prediction. The code at the end of this section doubles every row of a dataset, as a careless merge would, and a nearest-neighbor model then scores 0.933 on its test set and 0.699 on new data. Near-duplicates do the same harm: ten recordings of one pump, twenty images of one patient. The cure is to split by group, so that all rows of one pump are on the same side.</p>
+  <p class="notes-only"><b>A feature that encodes the answer.</b> Some columns are filled in only after the outcome is known: a repair code, a discharge note, an account status of "closed". A model given such a column finds it immediately and looks almost perfect. In use the column is empty and the model is worthless. The warning sign is a result that is too good, with one feature doing all the work.</p>
+  <p class="notes-only"><b>Time leakage.</b> With data ordered in time, a random split puts next week's examples in the training set and last week's in the test set. The model is then tested on filling gaps in the past, which is far easier than predicting the future. Split by time instead: train on everything up to a date, test on what comes after it.</p>
+  <div class="speaker">For each of the four, ask how you would notice. Common thread: a result that is better than you had any right to expect.</div>
+</section>
+<section class="unit" data-id="c03-s04-safe" data-title="The safe order">
+  <h3 class="sub">The safe order of operations</h3>
+  <ol>
+    <li class="f"><b>Split first.</b> Remove duplicates, then set the test set aside. Split by group or by time if the data call for it.</li>
+    <li class="f"><b>Fit every preprocessing step on the training set only:</b> fill-in values, means, standard deviations, category lists.</li>
+    <li class="f"><b>Apply</b> those fitted steps unchanged to validation data, test data and future inputs.</li>
+    <li class="f"><b>Choose</b> with the validation set. <b>Report</b> with the test set, once.</li>
+  </ol>
+  <p class="notes-only">The scaler's stored mean equals the mean of the training rows, (-0.11, 0.05), and not the mean of all rows, (-0.08, 1.98): the test rows did not take part. The example also shows why scaling is worth the trouble. With one feature blown up by a factor of 50, the unscaled nearest-neighbor model scores 0.707 on the test set. Inside the pipeline, with scaling, the same model scores 0.840.</p>
+  <div class="speaker">Four steps to memorize. If students remember only one thing from this section, it should be step 2.</div>
+</section>
+<section class="unit" data-id="c03-s04-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c03-s04-q1" data-answer="2">
+    <p class="pq">A dataset holds 20 vibration recordings from each of 50 pumps (1,000 rows). You shuffle the rows and split them 80/20. What is the main problem?</p>
+    <ul>
+      <li>The test set is too small</li>
+      <li>Shuffling destroys the pattern in the data</li>
+      <li>Recordings of the same pump are on both sides of the split</li>
+      <li>Nothing: a random split is always safe</li>
+    </ul>
+  </div>
+  <div class="speaker">C. The model can recognize the pump instead of the fault. Split by pump: 40 pumps for training, 10 for testing.</div>
+</section>
+<section class="unit" data-id="c03-s04-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Data enter a model as a design matrix \(X\) of shape \((n, d)\) and a target \(y\) of shape \((n,)\): rows are examples, columns are features.</li>
+    <li class="f">One-hot encode categories, standardize numeric features, and decide deliberately what to do about missing values.</li>
+    <li class="f">Training set to fit, validation set to choose, test set to report, once.</li>
+    <li class="f">Split first, and fit every preprocessing step on the training set only. A score that looks too good is probably leakage.</li>
+    <li class="f"><b>Next section:</b> what the training, validation and test errors tell you about a model.</li>
+  </ul>
+  <div class="speaker">One-line summary: the test set is a measuring instrument, and anything that touches it before the end bends it.</div>
 </section>
 
 <section class="unit" data-id="c03-s04-code" data-title="In Python">
@@ -183,62 +267,12 @@ print(Z[test].round(2))
   <div class="speaker">Have students predict the shape of X before running. Then ask what changes if a seventh pump of a new type "screw" arrives (a new column, for every row).</div>
 </section>
 
-<section class="unit" data-id="c03-s04-split" data-title="Train, validation, test">
-  <h3 class="sub">Splitting: train, validation, test</h3>
-  <figure>
-    <svg class="fig" viewBox="0 0 640 132" role="img" aria-label="A bar split into three parts: training set 60 percent, validation set 20 percent, test set 20 percent, each with its role written below.">
-      <rect x="20" y="14" width="360" height="46" rx="5" style="fill:var(--maroon-soft);stroke:var(--maroon-ink);stroke-width:2"/>
-      <text x="200" y="42" text-anchor="middle" style="fill:var(--maroon-ink);font-size:15px">Training set (60 to 80%)</text>
-      <text x="200" y="82" text-anchor="middle">fit the parameters</text>
-      <g class="f">
-        <rect x="380" y="14" width="120" height="46" rx="5" style="fill:var(--warn-soft);stroke:var(--warn);stroke-width:2"/>
-        <text x="440" y="42" text-anchor="middle" style="fill:var(--warn);font-size:15px">Validation</text>
-        <text x="440" y="82" text-anchor="middle">choose between</text><text x="440" y="99" text-anchor="middle">models and settings</text>
-      </g>
-      <g class="f">
-        <rect x="500" y="14" width="120" height="46" rx="5" style="fill:var(--note-soft);stroke:var(--ink-blue);stroke-width:2"/>
-        <text x="560" y="42" text-anchor="middle" style="fill:var(--ink-blue);font-size:15px">Test</text>
-        <text x="560" y="82" text-anchor="middle">report the final</text><text x="560" y="99" text-anchor="middle">score, once</text>
-      </g>
-      <text x="320" y="126" text-anchor="middle">Shuffle first, then cut. Each example lands in exactly one part.</text>
-    </svg>
-    <figcaption><b>Figure.</b> A typical split. The validation and test sets usually get 10 to 20% of the data each.</figcaption>
-  </figure>
-  <p class="f">A model must be judged on examples it did not learn from. So some data are held back, and they are held back twice.</p>
-  <p class="notes-only">The <dfn>training set</dfn> is what the learning algorithm sees. The error on it says little about future performance, since the parameters were chosen to make that error small (section 3.1 showed a curve with zero error on its own points and a large error on new ones).</p>
-  <p class="notes-only">The <dfn>test set</dfn> stands in for the future. It is put aside before anything else is done and is used once, when the work is finished, to report how good the final model is. For that number to be honest, nothing about the test set may have influenced any decision.</p>
-  <p class="notes-only">That is the reason for the third part. Building a model involves many decisions that are not made by the learning algorithm: which features to use, which kind of model, how flexible to make it. Each is settled by trying the alternatives and comparing their scores. If those comparisons used the test set, the test set would have shaped the model, and its score would no longer be a fair estimate. The comparisons are made on the <dfn>validation set</dfn> instead. Section 3.5 shows this at work, and section 9.4 covers cross-validation, which reuses the data more efficiently when there are few.</p>
-  <p class="notes-only">How large should the parts be? A larger training set gives a better model. Larger validation and test sets give more reliable estimates: a test set of 20 examples can only produce scores in steps of 5 points. With a few thousand examples, a 60/20/20 or 70/15/15 split is common. With millions, 1% for testing is already tens of thousands of examples and is plenty.</p>
-  <div class="speaker">Analogy that works: homework (training), practice exam (validation), final exam (test). Practising on the final exam ruins it as a measurement.</div>
-</section>
-
-<section class="unit" data-id="c03-s04-sim" data-title="Simulation: splits and leaks">
-  <h3 class="sub">Simulation: split the data, then break the rules</h3>
-  <p>You try 13 settings of a model and report the best of the 13 test scores. Is that number a fair estimate?</p>
-  <div class="bench" data-widget="c3split" data-title="Simulation · Train, validation and test splits"></div>
-  <p class="notes-only">The grid shows one dataset of 120 labeled examples, shuffled and cut into three parts. Behind it, the same experiment is repeated on 200 random datasets: fit a nearest-neighbor classifier on the training part, choose its setting \(k\) on the validation part, and report its accuracy on the test part. "True" is the accuracy of the chosen model on fresh data that played no role at all.</p>
-  <ul class="notes-only">
-    <li><b>No leak.</b> Reported and true agree to within a fraction of a point (about 80% each with the default split). Now shrink the test share by raising the training share: the average stays honest, but the note in the panel shows how much a single small test set can swing, about ±8 points with 24 test examples and ±16 with 6.</li>
-    <li><b>Duplicate records before splitting.</b> 36 of the 120 rows are copies of other rows, as happens when a database export is merged twice. After shuffling, many test rows have an identical twin in the training set. The reported accuracy rises to about 84% while the true accuracy falls to about 77%: the model is rewarded for memorizing.</li>
-    <li><b>Choose k on the test set.</b> This is the question above, and the answer is no. The model is no worse than in the clean case (about 80% true accuracy), but the report says about 86%: the best of 13 scores is partly the luckiest of 13. The smaller the test set, the larger the gap.</li>
-  </ul>
-  <div class="speaker">Start with no leak. Raise the training share to 90% and set validation to 5%, which leaves 5% for testing, to show the noise. Then switch on each leak with the default sliders and read the optimism tile.</div>
-</section>
-
-<section class="unit" data-id="c03-s04-leak" data-title="Data leakage">
-  <h3 class="sub">Data leakage</h3>
-  <div class="box def f"><b>Definition · Data leakage</b><p><dfn>Data leakage</dfn> happens when information that will not be available at prediction time, usually from the test set or from the future, reaches the model during training. The test score then looks better than the model is.</p></div>
-  <ul>
-    <li class="f"><b>Preprocessing before splitting:</b> scaling, filling in or selecting features using all rows.</li>
-    <li class="f"><b>Duplicates across the split:</b> the same record, or the same machine or patient, on both sides.</li>
-    <li class="f"><b>A feature that encodes the answer:</b> a repair code in a model that predicts failure.</li>
-    <li class="f"><b>Time leakage:</b> shuffling time-ordered data, so the model trains on the future.</li>
-  </ul>
-  <p class="notes-only"><b>Preprocessing before splitting.</b> If the mean and standard deviation used for scaling are computed from all rows, the test rows have influenced the training inputs. For plain scaling the damage is usually small: in the pump pipeline of section 3.3, scaling with all rows instead of the training rows leaves the test accuracy at 0.820. The habit matters because the same mistake with a stronger step is severe. Choosing the "most promising" features by looking at all the labels, and only then splitting, can make a model look accurate on data that are pure noise (Hastie, Tibshirani and Friedman give a famous example in their section 7.10.2).</p>
-  <p class="notes-only"><b>Duplicates across the split.</b> A test example that also sits in the training set tests memory, not prediction. The cell below doubles every row of a dataset, as a careless merge would, and a nearest-neighbor model then scores 0.933 on its test set and 0.699 on new data. Near-duplicates do the same harm: ten recordings of one pump, twenty images of one patient. The cure is to split by group, so that all rows of one pump are on the same side.</p>
-  <p class="notes-only"><b>A feature that encodes the answer.</b> Some columns are filled in only after the outcome is known: a repair code, a discharge note, an account status of "closed". A model given such a column finds it immediately and looks almost perfect. In use the column is empty and the model is worthless. The warning sign is a result that is too good, with one feature doing all the work.</p>
-  <p class="notes-only"><b>Time leakage.</b> With data ordered in time, a random split puts next week's examples in the training set and last week's in the test set. The model is then tested on filling gaps in the past, which is far easier than predicting the future. Split by time instead: train on everything up to a date, test on what comes after it.</p>
-  <div class="cell notes-only" data-cell="c03-s04-duplicates"><script type="text/x-python">
+<section class="unit" data-id="c03-s04-morepy" data-title="More Python for this section">
+  <h3 class="sub">More Python for this section</h3>
+  <p>The notes hold more code for these parts of the section:</p>
+  <ul><li>Data leakage</li><li>The safe order of operations</li></ul>
+  <p class="notes-only"><b>Data leakage.</b></p>
+    <div class="cell notes-only" data-cell="c03-s04-duplicates"><script type="text/x-python">
 import numpy as np
 from course import two_classes, train_test_split, accuracy
 
@@ -260,18 +294,8 @@ def report(X, y, name):
 report(X, y, "clean data    ")
 report(np.r_[X, X], np.r_[y, y], "every row twice")     # a merge that duplicated the records
 </script></div>
-  <div class="speaker">For each of the four, ask how you would notice. Common thread: a result that is better than you had any right to expect.</div>
-</section>
-
-<section class="unit" data-id="c03-s04-safe" data-title="The safe order">
-  <h3 class="sub">The safe order of operations</h3>
-  <ol>
-    <li class="f"><b>Split first.</b> Remove duplicates, then set the test set aside. Split by group or by time if the data call for it.</li>
-    <li class="f"><b>Fit every preprocessing step on the training set only:</b> fill-in values, means, standard deviations, category lists.</li>
-    <li class="f"><b>Apply</b> those fitted steps unchanged to validation data, test data and future inputs.</li>
-    <li class="f"><b>Choose</b> with the validation set. <b>Report</b> with the test set, once.</li>
-  </ol>
-  <p class="notes-only">Libraries make the safe order the easy one. In scikit-learn a <code>Pipeline</code> bundles the preprocessing steps and the model into one object. Calling <code>fit</code> on it with the training data fits the scaler and the model on those rows only, and <code>predict</code> or <code>score</code> applies the stored scaling to whatever it is given. The cell below shows the pattern. The first run of a scikit-learn cell downloads about 75 MB to your browser, so it takes a while.</p>
+  <p class="notes-only"><b>The safe order of operations.</b></p>
+    <p class="notes-only">Libraries make the safe order the easy one. In scikit-learn a <code>Pipeline</code> bundles the preprocessing steps and the model into one object. Calling <code>fit</code> on it with the training data fits the scaler and the model on those rows only, and <code>predict</code> or <code>score</code> applies the stored scaling to whatever it is given. The cell below shows the pattern. The first run of a scikit-learn cell downloads about 75 MB to your browser, so it takes a while.</p>
   <div class="cell notes-only" data-cell="c03-s04-sklearn"><script type="text/x-python">
 import numpy as np
 from sklearn.model_selection import train_test_split
@@ -295,8 +319,7 @@ print(f"test accuracy with scaling:    {model.score(X_test, y_test):.3f}")
 plain = KNeighborsClassifier(n_neighbors=15).fit(X_train, y_train)
 print(f"test accuracy without scaling: {plain.score(X_test, y_test):.3f}")
 </script></div>
-  <p class="notes-only">The scaler's stored mean equals the mean of the training rows, (-0.11, 0.05), and not the mean of all rows, (-0.08, 1.98): the test rows did not take part. The example also shows why scaling is worth the trouble. With one feature blown up by a factor of 50, the unscaled nearest-neighbor model scores 0.707 on the test set. Inside the pipeline, with scaling, the same model scores 0.840.</p>
-  <div class="speaker">Four steps to memorize. If students remember only one thing from this section, it should be step 2.</div>
+  <div class="speaker">These cells are in the notes only. Open the notes to run them.</div>
 </section>
 
 <section class="unit" data-id="c03-s04-ex" data-title="Exercise: scale without leaking">
@@ -340,30 +363,4 @@ def standardize_train_test(X_train, X_test):
 </script>
   </div>
   <div class="speaker">Typical wrong answers: scaling the test rows with their own mean, or stacking both arrays first. The fifth test names both.</div>
-</section>
-
-<section class="unit" data-id="c03-s04-check" data-title="Check your understanding">
-  <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c03-s04-q1" data-answer="2">
-    <p class="pq">A dataset holds 20 vibration recordings from each of 50 pumps (1,000 rows). You shuffle the rows and split them 80/20. What is the main problem?</p>
-    <ul>
-      <li>The test set is too small</li>
-      <li>Shuffling destroys the pattern in the data</li>
-      <li>Recordings of the same pump are on both sides of the split</li>
-      <li>Nothing: a random split is always safe</li>
-    </ul>
-  </div>
-  <div class="speaker">C. The model can recognize the pump instead of the fault. Split by pump: 40 pumps for training, 10 for testing.</div>
-</section>
-
-<section class="unit" data-id="c03-s04-sum" data-title="Take-aways">
-  <h3 class="sub">Take-aways</h3>
-  <ul>
-    <li class="f">Data enter a model as a design matrix \(X\) of shape \((n, d)\) and a target \(y\) of shape \((n,)\): rows are examples, columns are features.</li>
-    <li class="f">One-hot encode categories, standardize numeric features, and decide deliberately what to do about missing values.</li>
-    <li class="f">Training set to fit, validation set to choose, test set to report, once.</li>
-    <li class="f">Split first, and fit every preprocessing step on the training set only. A score that looks too good is probably leakage.</li>
-    <li class="f"><b>Next section:</b> what the training, validation and test errors tell you about a model.</li>
-  </ul>
-  <div class="speaker">One-line summary: the test set is a measuring instrument, and anything that touches it before the end bends it.</div>
 </section>
