@@ -134,7 +134,7 @@ window.COURSE_PLAN = {
     { exam: true, week: 'After W11', title: 'Exam 2 · Deep learning' },
     { n: 11, w: [12, 12], title: 'Transformers and LLMs I', topics: 'Tokenization and embeddings · positional encoding · self-attention (Q, K, V)' },
     { n: 12, w: [13, 13], title: 'Transformers and LLMs II', topics: 'Multi-head attention · encoder/decoder models · LLM pretraining and fine-tuning' },
-    { n: 13, w: [14, 14], title: 'Modern AI models', topics: 'VAEs, GANs, diffusion models · multimodal and agentic AI' },
+    { n: 13, w: [14, 14], title: 'Other modern AI models', topics: 'VAEs, GANs, diffusion models · multimodal and agentic AI' },
     { exam: true, week: 'After W14', title: 'Exam 3 · Advanced techniques' },
     { n: 14, w: [15, 15], title: 'Project development', due: 'Final project', topics: 'Model implementation and evaluation · application development' },
     { n: 15, w: [16, 16], title: 'Final presentations and wrap-up', due: 'Presentations', topics: 'Project showcase · future learning and careers in generative AI' }
