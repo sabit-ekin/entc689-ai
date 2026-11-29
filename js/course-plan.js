@@ -5,7 +5,7 @@
    - scripts: extra simulation files this chapter needs (loaded only when the chapter opens).
    To add a section: create the file (copy lectures/_template.html) and add a line here. */
 window.COURSE_PLAN = {
-  course: { code: 'ENTC 689', start: '2027-01-18', firstClass: 'January 20, 2027', term: 'Spring 2027' },
+  course: { code: 'ENTC 689', title: 'From Machine Learning to Modern AI', instructor: 'Sabit Ekin', school: 'Texas A&M University', start: '2027-01-18', firstClass: 'January 20, 2027', term: 'Spring 2027' },
   parts: [
     { title: 'Introduction', chapters: [1, 2] },
     { title: 'Machine learning', chapters: [3, 4, 5] },

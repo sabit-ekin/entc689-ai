@@ -191,7 +191,6 @@
       const headUnit = [...chap.querySelectorAll('.unit')].find(u => u.querySelector(':scope > h2'));
       headUnit.classList.add('section-head');
       if (!headUnit.querySelector('.kick')) headUnit.insertAdjacentHTML('afterbegin', `<div class="kick">Chapter ${c.n} · ${esc(c.title)} · ${esc(weeksText(c))}</div>`);
-      if (!headUnit.querySelector('.slidefoot')) headUnit.insertAdjacentHTML('beforeend', `<div class="slidefoot"><span>${esc(COURSE.code)}</span><span>Section ${esc(s.pid)}</span></div>`);
       if (meta.references && meta.references.length) {
         const r = document.createElement('section');
         r.className = 'unit refs-unit'; r.dataset.id = `c${pad(c.n)}-s${pad(s.m)}-refs`; r.dataset.title = 'References';
@@ -202,6 +201,11 @@
       const link = (x, dir) => x ? `<a class="btn ${x.ready ? '' : 'off'}" ${x.ready ? `href="${secHash(x)}"` : ''}>${dir < 0 ? '← ' : ''}${esc(x.pid + ' ' + x.title)}${dir > 0 ? ' →' : ''}</a>` : '<span></span>';
       chap.insertAdjacentHTML('beforeend', `<div class="nextprev notes-only">${link(pv, -1)}${link(nx, 1)}</div>`);
       units = [...chap.querySelectorAll('.unit')];
+      // slide footer on every slide: course, instructor and school, section and page number
+      units.forEach((u, k) => {
+        if (u.querySelector(':scope > .slidefoot')) return;
+        u.insertAdjacentHTML('beforeend', `<div class="slidefoot"><span>${esc(COURSE.code)} · ${esc(COURSE.title || '')}</span><span>${esc(COURSE.instructor || '')} · ${esc(COURSE.school || '')}</span><span>${esc(s.pid)} · ${k + 1} / ${units.length}</span></div>`);
+      });
       numberHeadings(s);
     }
     // code cells and exercises
