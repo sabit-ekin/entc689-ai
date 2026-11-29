@@ -339,9 +339,10 @@
   let spkOn = false;
   function sizeStage() {
     const fs = root.classList.contains('fs');
-    const bar = fs ? 0 : document.querySelector('.lecbar').offsetHeight;
-    const availW = (document.querySelector('.stagewrap').clientWidth || innerWidth - 32) - (fs ? 24 : 0);
-    root.style.setProperty('--sw', Math.max(280, Math.min(availW, (innerHeight - bar - (fs ? 16 : 28)) * 16 / 9)) + 'px');
+    if (fs) { root.style.setProperty('--sw', Math.max(280, Math.min(innerWidth, innerHeight * 16 / 9)) + 'px'); return; }   // full screen: the slide fills the screen edge to edge
+    const bar = document.querySelector('.lecbar').offsetHeight;
+    const availW = document.querySelector('.stagewrap').clientWidth || innerWidth - 32;
+    root.style.setProperty('--sw', Math.max(280, Math.min(availW, (innerHeight - bar - 28) * 16 / 9)) + 'px');
   }
   const frags = u => [...u.querySelectorAll('.f')];
   const unitInsts = u => [...instances.entries()].filter(([el]) => u.contains(el)).map(([, i]) => i);
@@ -462,13 +463,18 @@
     root.classList.add('mouse-live'); clearTimeout(liveT); liveT = setTimeout(() => root.classList.remove('mouse-live'), 2200);
     if (root.classList.contains('fs')) { const bar = document.querySelector('.lecbar'); if (e.clientY < 30) bar.classList.add('peek'); else if (e.clientY > bar.offsetHeight + 30) bar.classList.remove('peek'); }
   });
-  document.addEventListener('fullscreenchange', () => {
-    root.classList.toggle('fs', !!document.fullscreenElement);
-    document.querySelector('.lecbar').classList.remove('peek');
-    if (slides) { sizeStage(); fitSlide(units[cur]); onSlide(units[cur]); }
-  });
+  document.addEventListener('fullscreenchange', () => setFs(!!document.fullscreenElement));
   $('sOver').onclick = () => overview();
-  $('sFull').onclick = () => { const p = document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen && root.requestFullscreen(); if (p && p.catch) p.catch(() => {}); };
+  // Full screen: the browser's real full screen when it allows it; otherwise (embedded viewers, some app panes)
+  // the same edge-to-edge presentation inside the window. Esc or F leaves it.
+  const setFs = on => { root.classList.toggle('fs', on); document.querySelector('.lecbar').classList.remove('peek'); if (slides) { sizeStage(); fitSlide(units[cur]); onSlide(units[cur]); } };
+  $('sFull').onclick = () => {
+    if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
+    if (root.classList.contains('fs')) { setFs(false); return; }
+    setFs(true);
+    const p = root.requestFullscreen ? root.requestFullscreen() : null;
+    if (p && p.catch) p.catch(() => { /* not allowed here: keep the in-window version */ });
+  };
   let tx = null;
   $('chap').addEventListener('touchstart', e => { tx = (!slides || Ink.tool || e.target.closest('input, button, canvas, textarea, select, .ed, .console, a')) ? null : e.touches[0].clientX; }, { passive: true });
   $('chap').addEventListener('touchend', e => { if (tx == null) return; const dx = e.changedTouches[0].clientX - tx; if (Math.abs(dx) > 60) (dx < 0 ? next : prev)(); tx = null; });
@@ -832,6 +838,7 @@
     if ((e.metaKey || e.ctrlKey) && (k === 'z' || k === 'Z')) { e.preventDefault(); Ink.undo(); return; }
     if (e.metaKey || e.ctrlKey) return;
     if (k === 'Escape' && (!$('over').hidden || $('oDrawer').classList.contains('open'))) { overview(false); openOutline(false); return; }
+    if (k === 'Escape' && slides && root.classList.contains('fs') && !document.fullscreenElement) { setFs(false); return; }
     if (slides) {
       if (k === 'm' || k === 'M') return openOutline();
       if (k === 'ArrowRight' || k === 'PageDown' || k === ' ') { e.preventDefault(); next(); return; }
