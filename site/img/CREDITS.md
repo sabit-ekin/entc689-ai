@@ -9,3 +9,4 @@ Images are credited in the caption where they are used. "Instructor's slides" im
 | sklearn-ml-map.svg | scikit-learn estimator map (DOCTYPE and editor data removed) | https://github.com/scikit-learn/scikit-learn/blob/main/doc/images/ml_map.svg, scikit-learn developers; original chart by Andreas Mueller | BSD 3-Clause |
 | logo-icon.svg | ENTC 689 course logo | drawn for this course | course's own |
 | slide-zebra-crosswalk.jpg | Zebra and crosswalk with swapped labels | instructor's slides (slide 71); original source unknown | used at the instructor's request |
+| tamu-logo-white.png, tamu-box.png | Texas A&M University Engineering logo (white wordmark for the maroon header; ATM box mark for the slide corner) | the instructor's own lecture slides (slide master); Texas A&M University | trademark of Texas A&M University, used on this official TAMU course site at the instructor's request |
