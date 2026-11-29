@@ -10,7 +10,7 @@ window.COURSE_PLAN = {
     { title: 'Introduction', chapters: [1, 2] },
     { title: 'Machine learning', chapters: [3, 4, 5] },
     { title: 'Deep learning', chapters: [6, 7, 8, 9, 10] },
-    { title: 'Generative AI', chapters: [11, 12, 13] },
+    { title: 'Modern (Generative) AI', chapters: [11, 12, 13] },
     { title: 'Projects', chapters: [14, 15] }
   ],
   chapters: [

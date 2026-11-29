@@ -425,7 +425,7 @@
     d.classList.toggle('open', open);
     if (!open) return;
     $('oList').innerHTML = units.map((u, k) => `<button class="odi${k === cur ? ' cur' : ''}${u.dataset.level === '1' ? ' l1' : ''}" data-k="${k}" data-s="${esc(slideKey(u, k))}"><span class="on">${esc(u.dataset.no || '')}</span><span>${esc(u.dataset.title || '')}</span><span class="opn">${k + 1}</span></button>`).join('');
-    $('oList').querySelectorAll('.odi').forEach(b => (b.onclick = () => { show(+b.dataset.k, 'all'); if (innerWidth < 900) openOutline(false); }));
+    $('oList').querySelectorAll('.odi').forEach(b => (b.onclick = () => { openOutline(false); show(+b.dataset.k, 'all'); }));
     $('oSearch').value = ''; $('oNone').hidden = true;
     const c = $('oList').querySelector('.cur'); if (c) c.scrollIntoView({ block: 'center' });
   }
@@ -439,6 +439,11 @@
     if (e.key === 'Enter') { const b = [...$('oList').querySelectorAll('.odi')].find(x => !x.hidden); if (b) b.click(); }
   });
   $('oTab').onclick = () => openOutline(true);
+  // a click anywhere outside the open drawer (on the slide, the toolbar, the arrows) closes it
+  document.addEventListener('pointerdown', e => {
+    const d = $('oDrawer');
+    if (d.classList.contains('open') && !d.contains(e.target) && !e.target.closest('#oTab')) openOutline(false);
+  }, true);
   $('oClose').onclick = () => openOutline(false);
   $('aPrev').onclick = () => prev(); $('aNext').onclick = () => next();
   // Show the edge arrows while the mouse moves; in fullscreen the toolbar slides down when the mouse reaches the top
@@ -746,14 +751,18 @@
       $('wkChips').innerHTML = `<span class="chip m">${c.readySecs.length} section${c.readySecs.length === 1 ? '' : 's'}</span><span class="chip m">simulations</span><span class="chip m">runnable Python</span><span class="chip">slides</span>`;
       $('wkNotes').href = '#lecture-' + c.n; $('wkSlides').href = secHash(c.readySecs[0] || c.sections[0], true);
     }
-    $('schedBody').innerHTML = CHAPTERS.map(x => {
+    // schedule grouped by part, in the part colors of the sidebar; exams are not listed
+    const PCOL = ['--p-teal', '--p-blue', '--p-purple', '--p-orange', '--p-gold'];
+    const partRow = (p, pi) => `<tr class="part" style="--pc:var(${PCOL[pi % PCOL.length]})"><td colspan="3">${esc(p.title)}</td></tr>`;
+    const schedRow = x => {
       const nr = x.readySecs.length, total = (x.sections || []).length;
       const read = nr && x.readySecs.every(s => Progress.has('read', s.pid));
       const isNow = isNowCh(x);
       const status = x.review ? '<span class="st">Self-paced</span>' : isNow ? '<span class="st live">● This week</span>' : read ? '<span class="st read">✓ Read</span>' : nr ? '<span class="st">Notes ready</span>' : x.w && x.w[1] < weekNow ? '<span class="st">Done</span>' : '<span class="st">Upcoming</span>';
       const chips = x.exam ? '<span class="chip due">exam</span>' : (nr ? `<span class="chip">${nr}${nr < total ? ' of ' + total : ''} sections</span><span class="chip">slides</span><span class="chip m">Python</span>` : '<span class="chip">notes</span>') + (x.due ? `<span class="chip due">${esc(x.due)}</span>` : '');
-      return `<tr class="${isNow ? 'now' : ''}${x.exam ? ' exam' : ''}"><td class="n">${x.n ? '<b>' + x.n + '</b> · ' : ''}${esc(x.week || '')}</td><td class="tt">${nr ? `<a href="#lecture-${x.n}">${esc(x.title)}</a>` : esc(x.title)}${x.topics ? `<div class="topics">${esc(x.topics)}</div>` : ''}</td><td><div class="chips">${chips}</div></td><td>${status}</td></tr>`;
-    }).join('');
+      return `<tr class="${isNow ? 'now' : ''}${x.exam ? ' exam' : ''}"><td class="tt">${x.n ? `<span class="cn">${x.n}</span>` : ''}${nr ? `<a href="#lecture-${x.n}">${esc(x.title)}</a>` : esc(x.title)}${x.topics ? `<div class="topics">${esc(x.topics)}</div>` : ''}</td><td><div class="chips">${chips}</div></td><td>${status}</td></tr>`;
+    };
+    $('schedBody').innerHTML = PLAN.parts.map((p, pi) => partRow(p, pi) + p.chapters.map(k => chByN(k)).filter(Boolean).map(x => schedRow(x).replace('<tr class="', `<tr style="--pc:var(${PCOL[pi % PCOL.length]})" class="`)).join('')).join('');
     const nRead = READY.filter(s => Progress.has('read', s.pid)).length, nEx = Progress.count('ex');
     const pct = READY.length ? Math.round(100 * nRead / READY.length) : 0;
     $('progBox').innerHTML = `<p style="margin:0;color:var(--ink-2)">${nRead} of ${READY.length} sections read · ${nEx} exercise${nEx === 1 ? '' : 's'} passed</p><div class="prog"><i style="width:${pct}%"></i></div><p style="margin:8px 0 0;font-size:12px;color:var(--ink-2)">Saved in this browser.</p>`;
