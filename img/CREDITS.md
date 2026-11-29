@@ -8,9 +8,6 @@ Images are credited in the caption where they are used. "Instructor's slides" im
 | deep-blue.jpg | An IBM Deep Blue computer | https://commons.wikimedia.org/wiki/File:Deep_Blue.jpg, James the photographer | CC BY 2.0, https://creativecommons.org/licenses/by/2.0 |
 | sklearn-ml-map.svg | scikit-learn estimator map (DOCTYPE and editor data removed) | https://github.com/scikit-learn/scikit-learn/blob/main/doc/images/ml_map.svg, scikit-learn developers; original chart by Andreas Mueller | BSD 3-Clause |
 | logo-icon.svg | ENTC 689 course logo | drawn for this course | course's own |
-| slide-ai-terms-rings.jpg | Nested circles of AI terms | instructor's slides (deck "Overview to ML, AI & Gen AI", slide 28); original source unknown | used at the instructor's request |
-| slide-ml-mindmap.jpg | Machine-learning mind map | instructor's slides (slide 29); original source unknown | used at the instructor's request |
-| slide-ml-types.jpg | Supervised, unsupervised, reinforcement learning | instructor's slides (slide 30); original source unknown | used at the instructor's request |
 | slide-transformers-before.jpg | "Transformers are everywhere", before | instructor's slides (slide 59), slide by Lucas Beyer in Stanford CS25; webcam area blurred | used at the instructor's request |
 | slide-transformers-after.jpg | "Transformers are everywhere", after | instructor's slides (slide 60), slide by Lucas Beyer in Stanford CS25; webcam area blurred | used at the instructor's request |
 | slide-ai-stack.jpg | The AI stack | instructor's slides (slide 61), from Andrew Ng's talk "Opportunities in AI" | used at the instructor's request |
