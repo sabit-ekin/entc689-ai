@@ -128,7 +128,10 @@
     $('mNotes').href = base; $('mSlides').href = base + '-slides';
     $('mNotes').toggleAttribute('aria-current', !slides); $('mSlides').toggleAttribute('aria-current', slides);
     document.querySelectorAll('.seg [aria-current]').forEach(a => a.setAttribute('aria-current', 'page'));
-    $('crumb').innerHTML = `<a href="#home">Home</a> / Chapter ${n}${c ? ' · ' + esc(c.title) : ''}${s ? ' / ' + esc(s.pid) : ''}`;
+    // breadcrumb: the full path, every part a link (instructor, Nov 2026)
+    const chTxt = `Chapter ${n}${c ? ' · ' + c.title : ''}`, secTxt = s ? `${s.pid} ${s.title}` : '';
+    $('crumb').innerHTML = `<a href="#home">Home</a> / <a href="#lecture-${n}${slides ? '-slides' : ''}">${esc(chTxt)}</a>${s ? ` / <a href="${secHash(s, slides)}" aria-current="page">${esc(secTxt)}</a>` : ''}`;
+    $('crumb').title = ['Home', chTxt, secTxt].filter(Boolean).join(' / ');
     const pid = s ? s.pid : 'ch' + n;
     if (lecN !== pid) {
       lecN = pid; sec = s;
@@ -197,7 +200,7 @@
     return u;
   }
   function footNums() {
-    units.forEach((u, k) => { const f = u.querySelector(':scope > .slidefoot > span:last-child'); if (f) f.textContent = `${sec ? sec.pid + ' · ' : ''}${k + 1} / ${units.length}`; });
+    units.forEach((u, k) => { const f = u.querySelector(':scope > .slidefoot > span:last-child'); if (f) f.textContent = `${k + 1} / ${units.length}`; });   // page number only (instructor, Nov 2026)
   }
   function addWhiteboard() {
     if (!slides || !units.length) return;
@@ -636,8 +639,9 @@
   document.addEventListener('click', closeMenus);
 
   /* ===== print & save ===== */
-  async function doPrint(kind) {
-    closeMenus();
+  // Set the page up for printing (synchronously, so it also works from the browser's own Print command)
+  // and return a function that puts it back.
+  function preparePrint(kind) {
     root.classList.add('printing');
     root.classList.toggle('print-slides', kind === 'slides');
     root.classList.toggle('print-no-ink', !$('pInk').checked);
@@ -650,10 +654,21 @@
     const pageStyle = document.createElement('style');
     pageStyle.textContent = kind === 'slides' ? '@page { size: landscape; margin: 10mm; }' : '@page { margin: 16mm; }';
     document.head.appendChild(pageStyle);
-    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    units.forEach(u => { u.style.fontSize = ''; u.style.removeProperty('--fk'); u.style.removeProperty('--gb'); });
+    // pen layers with no ink are left out of the print (some PDF printers paint an empty canvas white over the slide)
+    units.forEach(u => { const c = u.querySelector(':scope > .ink-layer'); if (c) c.classList.toggle('print-empty', !Ink.count([u])); });
     redrawIn($('chap')); Ink.redrawAll();
-    await new Promise(r => setTimeout(r, 120));
-    const restore = () => {
+    // the ink itself prints as a transparent PNG picture of the canvas, so it never hides the slide under it
+    const inkPics = [];
+    units.forEach(u => {
+      const c = u.querySelector(':scope > .ink-layer');
+      if (!c || c.classList.contains('print-empty') || !c.width) return;
+      const im = new Image(); im.className = 'ink-print'; im.alt = ''; im.src = c.toDataURL('image/png');
+      im.style.cssText = `position:absolute;left:0;top:0;width:${c.style.width};height:${c.style.height};pointer-events:none;z-index:5`;
+      c.after(im); c.classList.add('print-hide'); inkPics.push([c, im]);
+    });
+    return () => {
+      inkPics.forEach(([c, im]) => { im.remove(); c.classList.remove('print-hide'); });
       root.classList.remove('printing', 'print-slides', 'print-no-ink', 'print-no-code', 'print-solutions');
       document.querySelectorAll('.reveal-target').forEach(t => { if (t.classList.contains('was-closed')) t.classList.remove('revealed'); t.classList.remove('was-open', 'was-closed'); });
       pageStyle.remove();
@@ -661,10 +676,21 @@
       if (slides) show(cur, 'keep'); else units.forEach(u => u.classList.remove('cur'));
       requestAnimationFrame(() => { redrawIn($('chap')); Ink.redrawAll(); });
     };
-    window.addEventListener('afterprint', restore, { once: true });
-    try { window.print(); } catch (e) { /* blocked */ }
-    setTimeout(() => { if (root.classList.contains('printing')) restore(); }, 1500);
   }
+  let printRestore = null;
+  async function doPrint(kind) {
+    closeMenus();
+    printRestore = preparePrint(kind);
+    await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
+    redrawIn($('chap')); Ink.redrawAll();
+    await new Promise(r => setTimeout(r, 120));
+    try { window.print(); } catch (e) { /* blocked */ }
+    setTimeout(() => { if (printRestore && root.classList.contains('printing')) { printRestore(); printRestore = null; } }, 1500);
+  }
+  // The browser's own Print (Cmd/Ctrl+P, File > Print): print what is on screen, the slides one per landscape page
+  // or the notes as a handout, with the same settings as the Print / Save menu.
+  window.addEventListener('beforeprint', () => { if (!printRestore && view === 'lecture' && units.length) printRestore = preparePrint(slides ? 'slides' : 'notes'); });
+  window.addEventListener('afterprint', () => { if (printRestore) { const r = printRestore; printRestore = null; r(); } });
   $('pNotes').onclick = () => doPrint('notes');
   $('pSlides').onclick = () => doPrint('slides');
 
