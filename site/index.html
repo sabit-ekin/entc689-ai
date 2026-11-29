@@ -241,6 +241,12 @@ svg.fig text.sm { font-size: 11px; font-weight: 500; }
 svg.fig text.h { font: 700 15px var(--ui); }
 /* colored cards */
 .ccards { display: grid; grid-template-columns: repeat(auto-fit, minmax(13em, 1fr)); gap: .7em; margin: .7em 0 1em; }
+/* columns follow the number of cards, so no card is left alone on a row: 2 and 4 in two columns, 3, 5, 6 and 9 in three, 7 and 8 in four */
+@media (min-width: 641px) {
+  .ccards:has(> :nth-child(2):last-child), .ccards:has(> :nth-child(4):last-child) { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .ccards:has(> :nth-child(3):last-child), .ccards:has(> :nth-child(5):last-child), .ccards:has(> :nth-child(6):last-child), .ccards:has(> :nth-child(9):last-child) { grid-template-columns: repeat(3, minmax(0, 1fr)); }
+  .ccards:has(> :nth-child(7):last-child), .ccards:has(> :nth-child(8):last-child) { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+}
 .ccards.c4 { grid-template-columns: repeat(auto-fit, minmax(10.5em, 1fr)); }
 .ccard { background: var(--ps, var(--sunk)); border: 1px solid color-mix(in srgb, var(--pc, var(--line)) 35%, transparent); border-top: 4px solid var(--pc, var(--line)); border-radius: 10px; padding: .7em .85em; font: 400 .9em/1.45 var(--ui); }
 .ccard > b:first-of-type { display: block; color: var(--pc); font: 700 1em var(--ui); margin-bottom: .25em; }
@@ -439,11 +445,17 @@ html.slides .slide-ctl { display: flex; }
 html.slides .slides-only { display: revert; }
 html.slides .stagewrap { height: calc(100vh - 58px - env(safe-area-inset-top, 0px) - env(safe-area-inset-bottom, 0px)); display: grid; place-items: center; padding-block: 12px; }
 html.slides .chap { width: var(--sw); height: calc(var(--sw) * 9 / 16); font-size: calc(var(--sw) * 0.0172); background: var(--surface); border-radius: 8px; box-shadow: 0 18px 50px -28px rgba(0,0,0,.5); position: relative; overflow: hidden; border-top: .45em solid var(--maroon); }
-html.slides .unit { display: none; position: absolute; inset: 0; padding: 1.8em 2.6em 2.2em; overflow: auto; align-content: start; grid-template-columns: minmax(0, 1fr); }
+html.slides .unit { display: none; position: absolute; inset: 0; padding: calc(1.8em * var(--fk, 1)) calc(2.6em * var(--fk, 1)) calc(2.2em * var(--fk, 1)); overflow: auto; align-content: start; grid-template-columns: minmax(0, 1fr); }
 html.slides .unit.cur { display: grid; }
 html.slides .unit > .aside, html.slides .nextprev { display: none; }
 html.slides .unit h2 { font-size: 2.05em; margin-top: 0; }
-html.slides .unit h3.sub { font-size: 1.6em; margin-top: 0; }
+/* titles and margins keep one size on every slide, even when autofit shrinks the content (--fk = 100 / fit percent) */
+html.slides .unit h3.sub { font-size: calc(1.6em * var(--fk, 1)); margin-top: 0; margin-bottom: .55em; padding-bottom: .3em; border-bottom: 2px solid var(--maroon); }   /* slide titles: H1, a thin maroon rule under the title (instructor, Nov 2026) */
+html.slides .unit > .pyhead { font-size: calc(1em * var(--fk, 1)); }
+/* autofit growth (--gb, set by fitSlide): card grids, reference lists, tables, chats and prompt boxes grow to fill a sparse slide */
+html.slides .unit .ccards, html.slides .unit ol.refs, html.slides .unit .tw { font-size: calc(1em * var(--gb, 1)); }
+html.slides .unit .chat { font-size: calc(.9em * var(--gb, 1)); }
+html.slides .unit .prompt-anat { font-size: calc(.95em * var(--gb, 1)); }
 html.slides .unit.section-head { align-content: center; }
 html.slides .unit.section-head > h2 { font-size: 2.6em; }
 html.slides .unit.section-head > p { font-size: 1.25em; }
@@ -571,6 +583,64 @@ html.slides .otp, html.slides .otp-m { display: none !important; }
 .sitefoot { border-top: 1px solid var(--line); margin-top: 24px; }
 .sitefoot > div { max-width: 1400px; margin: 0 auto; padding-block: 14px 22px; display: flex; justify-content: space-between; gap: 8px 20px; flex-wrap: wrap; font: 500 13px var(--ui); color: var(--ink-2); }
 html.slides .sitefoot { display: none; }
+/* slides (instructor's pick K2): the slide fills the window, the top bar slides down from the top edge, and one floating pill holds the controls */
+.spill { display: none; }
+html.slides .lecbar { position: fixed; top: 0; left: 0; right: 0; z-index: 30; padding-inline: 16px; transform: translateY(-100%); transition: transform .2s ease; box-shadow: 0 6px 20px -12px rgba(0,0,0,.4); }
+html.slides .lecbar.peek, html.slides .lecbar:focus-within { transform: none; }
+html.slides .stagewrap { position: fixed; inset: 0; z-index: 25; height: 100vh; height: 100dvh; padding: 0; background: var(--bg); display: grid; place-items: center; }
+html.slides.fs .stagewrap { background: #111; }
+html.slides .sarrow, html.slides .otab, html.slides .sprog { z-index: 27; }
+html.slides .spk { z-index: 28; }
+html.slides .dock { display: none !important; }
+html.slides .spill { display: flex; align-items: center; gap: 2px; position: fixed; left: 50%; bottom: calc(14px + env(safe-area-inset-bottom, 0px)); transform: translateX(-50%); z-index: 29; padding: 5px 8px; border-radius: 999px; background: rgba(28, 25, 26, .92); color: #f4f1f1; box-shadow: 0 12px 30px -12px rgba(0,0,0,.6); opacity: 0; transition: opacity .25s; max-width: calc(100vw - 24px); }
+html.slides.mouse-live .spill, html.slides .spill:hover, html.slides .spill:focus-within, html.slides .spill.pinned { opacity: 1; }
+@media (hover: none) { html.slides .spill { opacity: 1; } }
+.spill button { width: 32px; height: 32px; display: grid; place-items: center; border: 0; border-radius: 999px; background: none; color: inherit; cursor: pointer; padding: 0; }
+.spill button:hover:not(:disabled) { background: rgba(255,255,255,.12); }
+.spill button[aria-pressed="true"] { background: #f4f1f1; color: #1c191a; }
+.spill button:disabled { opacity: .35; cursor: default; }
+.spill svg { width: 17px; height: 17px; fill: none; stroke: currentColor; stroke-width: 2; stroke-linecap: round; stroke-linejoin: round; }
+.spill > *, .spill .pinks > * { flex-shrink: 0; }
+.spill .pn { font: 600 12.5px var(--mono); padding: 0 6px; min-width: 4.4em; white-space: nowrap; text-align: center; font-variant-numeric: tabular-nums; }
+.spill .psep { width: 1px; height: 20px; background: rgba(255,255,255,.22); margin: 0 4px; }
+.spill .pinks { display: flex; align-items: center; gap: 2px; }
+.spill [data-c] i { width: 14px; height: 14px; border-radius: 50%; display: block; box-shadow: 0 0 0 2px rgba(255,255,255,.25); }
+.spill [data-c][aria-pressed="true"] { background: rgba(255,255,255,.18); }
+.spill [data-c][aria-pressed="true"] i { box-shadow: 0 0 0 2px #f4f1f1; }
+.spill .pmenu { position: absolute; right: 0; bottom: calc(100% + 8px); display: grid; min-width: 13em; padding: 5px; border-radius: 12px; background: rgba(28, 25, 26, .96); box-shadow: 0 12px 30px -12px rgba(0,0,0,.6); }
+.spill .pmenu button { white-space: nowrap; width: auto; height: auto; border-radius: 7px; padding: 7px 12px; text-align: left; font: 600 13px var(--ui); display: block; }
+html.slides .spill.dock-t { bottom: auto; top: calc(14px + env(safe-area-inset-top, 0px)); }
+html.slides .spill.dock-l, html.slides .spill.dock-r { flex-direction: column; left: calc(10px + env(safe-area-inset-left, 0px)); right: auto; bottom: auto; top: 50%; transform: translateY(-50%); padding: 8px 4px; max-width: none; max-height: calc(100vh - 20px); }
+html.slides .spill.dock-r { left: auto; right: calc(10px + env(safe-area-inset-right, 0px)); }
+.spill.dock-l .pinks, .spill.dock-r .pinks { flex-direction: column; }
+.spill.dock-l .psep, .spill.dock-r .psep { width: 20px; height: 1px; margin: 4px 0; }
+.spill .pn b, .spill .pn i { font: inherit; }
+.spill .pn { cursor: text; border-radius: 8px; }
+.spill .pn:hover { background: rgba(255,255,255,.12); }
+.spill .pn input { width: 3.2em; font: inherit; text-align: center; color: #1c191a; background: #f4f1f1; border: 0; border-radius: 6px; padding: 2px 0; -moz-appearance: textfield; }
+.spill .pn input::-webkit-inner-spin-button, .spill .pn input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
+.spill.dock-l .pn input, .spill.dock-r .pn input { width: 28px; }
+.spill.dock-l .pn, .spill.dock-r .pn { display: flex; flex-direction: column; align-items: center; min-width: 0; width: 30px; padding: 3px 0; font-size: 11px; line-height: 1.25; }
+.spill.dock-l .pn .sl, .spill.dock-r .pn .sl { display: none; }
+.spill.dock-l .pn i, .spill.dock-r .pn i { border-top: 1px solid rgba(255,255,255,.4); padding-top: 1px; margin-top: 1px; opacity: .75; }
+.spill.dock-l > button, .spill.dock-r > button, .spill.dock-l .pinks > button, .spill.dock-r .pinks > button { width: 30px; height: 30px; }
+html.slides .spill.dragging { transition: none; opacity: 1; transform: translate(-50%, -50%); right: auto; bottom: auto; flex-direction: row; cursor: grabbing; }
+.spill .pgrip { display: grid; place-items: center; width: 18px; height: 30px; cursor: grab; touch-action: none; opacity: .65; }
+.spill .pgrip:hover { opacity: 1; }
+.spill .pgrip svg { width: 16px; height: 16px; fill: currentColor; stroke: none; }
+.spill.dock-l .pgrip, .spill.dock-r .pgrip { width: 30px; height: 18px; } .spill.dock-l .pgrip svg, .spill.dock-r .pgrip svg { transform: rotate(90deg); }
+.spill .fs-out { display: none; } html.fs .spill .fs-out { display: block; } html.fs .spill .fs-in { display: none; }
+.spill.dock-t .pmenu { bottom: auto; top: calc(100% + 8px); }
+.spill.dock-l .pmenu { right: auto; left: calc(100% + 8px); bottom: 0; }
+.spill.dock-r .pmenu { right: calc(100% + 8px); bottom: 0; }
+.spill .pdock { white-space: nowrap; display: flex; align-items: center; gap: 2px; margin-top: 4px; padding: 6px 4px 2px; border-top: 1px solid rgba(255,255,255,.18); font: 600 12px var(--ui); }
+.spill .pdock > span { opacity: .7; margin: 0 6px 0 4px; }
+.spill .pmenu .pdock button { padding: 5px 8px; font-size: 12px; }
+.spill .pmenu .pdock button[aria-pressed="true"] { background: #f4f1f1; color: #1c191a; }
+html.slides .unit.wb { background: var(--surface); }
+html:not(.slides) .unit.wb { display: none; }
+@media (max-height: 620px) { .spill.dock-l .pinks [data-c], .spill.dock-r .pinks [data-c], .spill.dock-l [data-p="hl"], .spill.dock-r [data-p="hl"], .spill.dock-l [data-p="clr"], .spill.dock-r [data-p="clr"] { display: none; } }
+@media (max-width: 640px) { html.slides .spill .pinks [data-p="hl"], html.slides .spill .pinks [data-p="er"], html.slides .spill .pinks [data-p="clr"] { display: none; } .spill button { width: 30px; height: 30px; } }
 /* deck navigation: edge arrows, contents drawer, progress bar, immersive fullscreen */
 .sarrow, .otab, .odrawer, .sprog { display: none; }
 html.slides .sarrow { display: grid; place-items: center; position: fixed; top: 50%; transform: translateY(-50%); z-index: 16; width: 40px; height: 76px; padding: 0; border: 1px solid var(--line); border-radius: 10px; background: color-mix(in srgb, var(--surface) 82%, transparent); color: var(--maroon-ink); cursor: pointer; opacity: 0; transition: opacity .25s; }
@@ -599,13 +669,9 @@ html.slides .odrawer.open { transform: none; visibility: visible; transition: tr
 .odf { padding: 8px 14px; border-top: 1px solid var(--line); font: 500 11.5px var(--ui); color: var(--ink-2); }
 html.slides .sprog { display: block; position: fixed; left: 0; right: 0; bottom: 0; height: 4px; z-index: 16; background: color-mix(in srgb, var(--maroon) 14%, transparent); }
 html.slides .sprog i { display: block; height: 100%; width: var(--p, 0%); background: var(--maroon); transition: width .25s; }
-html.slides.fs .lecbar { position: fixed; top: 0; left: 0; right: 0; z-index: 30; padding-inline: 16px; transform: translateY(-100%); transition: transform .2s ease; box-shadow: 0 6px 20px -12px rgba(0,0,0,.4); }
-html.slides.fs .lecbar.peek, html.slides.fs .lecbar:focus-within { transform: none; }
-html.slides.fs .stagewrap { position: fixed; inset: 0; z-index: 25; height: 100vh; height: 100dvh; padding: 0; background: #111; display: grid; place-items: center; }
 html.slides.fs .chap { border-radius: 0; box-shadow: none; }
 html.slides.fs .dock { z-index: 40; }
-html.slides.fs .sarrow, html.slides.fs .otab, html.slides.fs .sprog { z-index: 27; }
-html.slides.fs .spk { z-index: 28; }
+
 @media (max-width: 560px) { html.slides .sarrow { width: 30px; height: 56px; } }
 
 /* ---------- ink ---------- */
@@ -818,7 +884,7 @@ ol.refs { margin: .4em 0 0; padding-left: 1.4em; display: grid; gap: .45em; }
 ol.refs li { font: 400 .92em/1.5 var(--ui); }
 ol.refs a.where { font: 600 .8em var(--mono); margin-left: .4em; }
 .refs-unit ol.refs li { font-size: .88em; }
-html.slides .refs-unit ol.refs { display: block; columns: 2; column-gap: 2.2em; }
+html.slides .refs-unit ol.refs { display: block; }
 html.slides .refs-unit ol.refs li { break-inside: avoid; margin-bottom: .35em; font-size: .8em; }
 .simlist { display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 10px; }
 .simlist a { display: block; background: var(--surface); border: 1px solid var(--line); border-left: 4px solid var(--maroon); border-radius: 6px; padding: 10px 12px; text-decoration: none; color: var(--ink); }
@@ -845,7 +911,7 @@ html.printing.print-slides .unit { display: grid !important; position: relative 
 html.printing.print-slides .notes-only, html.printing.print-slides .aside { display: none !important; }
 html.printing.print-slides .f { visibility: visible !important; }
 html.printing.print-slides .unit h2 { font-size: 2.05em; margin-top: 0; }
-html.printing.print-slides .unit h3.sub { font-size: 1.6em; margin-top: 0; }
+html.printing.print-slides .unit h3.sub { font-size: 1.6em; margin-top: 0; margin-bottom: .55em; padding-bottom: .3em; border-bottom: 2px solid var(--maroon); }
 html.printing.print-slides .unit p, html.printing.print-slides .unit li { font-size: 1.22em; }
 html.printing.print-slides .story .step { display: none; min-height: 0; }
 html.printing.print-slides .story .step:last-child { display: block; }
@@ -1111,6 +1177,17 @@ ready: [ ..., '4.11' ]</pre>
 <button class="otab" id="oTab" aria-label="Slide contents" title="Contents (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7 H19 M5 12 H19 M5 17 H19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg></button>
 <nav class="odrawer" id="oDrawer" aria-label="Slide contents"><div class="odh"><b>Contents</b><button class="odx" id="oClose" aria-label="Close contents" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><div class="ods"><input id="oSearch" type="search" placeholder="Search slides: number or words" aria-label="Search slides"></div><div class="odl" id="oList"></div><div class="odnone" id="oNone" hidden>No matching slide</div><div class="odf">M: contents · O: all slides · F: fullscreen</div></nav>
 <div class="sprog" id="sProg" aria-hidden="true"><i></i></div>
+<div class="spill dock-b" id="sPill" role="toolbar" aria-label="Slide controls">
+  <span class="pgrip" id="pGrip" title="Drag to move the toolbar to another edge" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/></svg></span>  <button data-p="prev" aria-label="Previous slide" title="Previous (←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="pn" id="pNum" role="button" tabindex="0" title="Type a slide number to jump to it">1 / 1</span><button data-p="next" aria-label="Next slide" title="Next (→)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
+  <span class="psep"></span>
+  <button data-p="toc" aria-label="Contents" title="Contents (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h16M4 18h16"/></svg></button><button data-p="over" aria-label="All slides" title="All slides (O)"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7"/><rect x="14" y="3" width="7" height="7"/><rect x="3" y="14" width="7" height="7"/><rect x="14" y="14" width="7" height="7"/></svg></button><button data-p="notes" aria-label="Speaker notes" aria-pressed="false" title="Speaker notes (N)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg></button>
+  <span class="psep"></span>
+  <button data-p="wb" aria-label="Add a blank page to draw on" title="Add a blank page to draw on (A)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h8l4 4v14H6z"/><path d="M12 10v6M9 13h6"/></svg></button><button data-p="pen" aria-label="Pen" aria-pressed="false" title="Pen (P)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></button><span class="pinks"><button data-c="--ink-maroon" aria-label="Maroon ink" aria-pressed="false"><i style="background:var(--ink-maroon)"></i></button><button data-c="--ink-black" aria-label="Black ink" aria-pressed="false"><i style="background:#f4f1f1"></i></button><button data-c="--ink-blue" aria-label="Blue ink" aria-pressed="false"><i style="background:var(--ink-blue)"></i></button><button data-p="hl" aria-label="Highlighter" aria-pressed="false" title="Highlighter (H)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 11l-6 6v3h3l6-6"/><path d="M22 6l-4-4-9 9 4 4z"/></svg></button><button data-p="er" aria-label="Eraser" aria-pressed="false" title="Eraser (E)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M20 20H8l-5-5 10-10 8 8-5 5"/><path d="M6 12l6 6"/></svg></button><button data-p="undo" aria-label="Undo" title="Undo (Z)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 14L4 9l5-5"/><path d="M4 9h11a5 5 0 010 10h-3"/></svg></button><button data-p="clr" aria-label="Clear ink on this slide" title="Clear ink (C)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M6 6l1 14h10l1-14"/></svg></button></span>
+  <span class="psep"></span>
+  <button data-p="full" aria-label="Full screen" title="Full screen (F)"><svg class="fs-in" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg><svg class="fs-out" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 4v5H4M15 4v5h5M9 20v-5H4M15 20v-5h5"/></svg></button><button data-p="more" aria-label="More" aria-expanded="false" title="More"><svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.6"/><circle cx="12" cy="12" r="1.6"/><circle cx="19" cy="12" r="1.6"/></svg></button>
+  <div class="pmenu" id="pMenu" hidden><button data-m="wbdel" hidden>Delete this whiteboard page</button><button data-m="presenter">Presenter view</button><button data-m="blank">Blank screen (B)</button><button data-m="white">White screen (W)</button><button data-m="spot">Spotlight (L)</button><button data-m="timer">2-minute timer (T)</button><button data-m="print">Print or save…</button><button data-m="notesview">Back to the notes</button><div class="pdock" role="group" aria-label="Toolbar position"><span>Toolbar</span><button data-d="b" aria-label="Toolbar at the bottom">Bottom</button><button data-d="t" aria-label="Toolbar at the top">Top</button><button data-d="l" aria-label="Toolbar on the left">Left</button><button data-d="r" aria-label="Toolbar on the right">Right</button></div></div>
+</div>
+
 <div class="search" id="search" hidden><div class="search-box" role="dialog" aria-label="Search"><input id="searchIn" type="search" placeholder="Search lectures, terms, code…" aria-label="Search"><div class="search-res" id="searchRes"></div></div></div>
 <div class="tip" id="tip" hidden></div>
 <div class="blank" id="blank" hidden title="Click or press B to return"></div>
