@@ -352,6 +352,7 @@
     if (cur === units.length - 1 && sec && sec.ready) Progress.mark('read', sec.pid);
     onSlide(u); fitSlide(u); if (u.dataset.fit !== '100') onSlide(u);
     u.querySelectorAll('img').forEach(im => { if (!im.complete) im.addEventListener('load', () => { if (units[cur] === u) { fitSlide(u); onSlide(u); } }, { once: true }); });
+    setTimeout(() => { if (slides && units[cur] === u) { const f = u.dataset.fit; fitSlide(u); if (u.dataset.fit !== f) onSlide(u); } }, 160);   // widgets that size themselves a moment later
     broadcast();
     requestAnimationFrame(() => Ink.redrawAll());
   }
