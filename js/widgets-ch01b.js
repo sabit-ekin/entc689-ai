@@ -267,8 +267,9 @@ html.slides .c1-trace { max-height: 9.5em; }`;
      ==================================================================== */
   const BOOM_CURVE = [[1950, .08], [1956, .32], [1962, .5], [1968, .58], [1972, .5], [1974, .3], [1977, .18], [1980, .3], [1984, .62], [1987, .62], [1989, .35], [1993, .22],
     [1997, .32], [2003, .34], [2009, .42], [2012, .55], [2016, .72], [2020, .78], [2022, .93], [2025, 1]];
-  const BOOM_EVENTS = [[1956, 'Dartmouth', -8, -16, 'end'], [1958, 'Perceptron', 4, 24, 'start'], [1969, 'Perceptrons book', 0, -16, 'middle'], [1986, 'Backpropagation', 0, 26, 'middle'], [1997, 'Deep Blue', 0, -16, 'middle'],
-    [2012, 'AlexNet', 8, 22, 'start'], [2017, 'Transformer', -10, -14, 'end'], [2022, 'ChatGPT', 16, 36, 'end']];
+  // label offsets computed so that no label touches the curve, a marker, a winter title or the axis title
+  const BOOM_EVENTS = [[1956, 'Dartmouth', -4, 18, 'start'], [1958, 'Perceptron', 10, 8, 'start'], [1969, 'Perceptrons book', -70, -12, 'start'], [1986, 'Backpropagation', 6, -12, 'start'],
+    [1997, 'Deep Blue', -46, -12, 'start'], [2012, 'AlexNet', -78, -12, 'start'], [2017, 'Transformer', -92, -12, 'start'], [2022, 'ChatGPT', -76, -12, 'start']];
   const BOOM_ERAS = [[1956, 1974, 'Symbolic AI', 'p-purple'], [1980, 1987, 'Expert systems', 'p-orange'], [1993, 2012, 'Machine learning', 'p-teal'], [2012, 2022, 'Deep learning', 'p-green'], [2022, 2025.6, 'Gen AI', 'p-rose']];
   W.c1booms = function (el) {
     const X = y => 50 + (y - 1950) / 76 * 690, Y = v => 222 - v * 170;
