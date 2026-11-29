@@ -300,9 +300,10 @@
   /* ===== slides ===== */
   let spkOn = false;
   function sizeStage() {
-    const bar = document.querySelector('.lecbar').offsetHeight;
-    const availW = document.querySelector('.stagewrap').clientWidth || innerWidth - 32;
-    root.style.setProperty('--sw', Math.max(280, Math.min(availW, (innerHeight - bar - 28) * 16 / 9)) + 'px');
+    const fs = root.classList.contains('fs');
+    const bar = fs ? 0 : document.querySelector('.lecbar').offsetHeight;
+    const availW = (document.querySelector('.stagewrap').clientWidth || innerWidth - 32) - (fs ? 24 : 0);
+    root.style.setProperty('--sw', Math.max(280, Math.min(availW, (innerHeight - bar - (fs ? 16 : 28)) * 16 / 9)) + 'px');
   }
   const frags = u => [...u.querySelectorAll('.f')];
   const unitInsts = u => [...instances.entries()].filter(([el]) => u.contains(el)).map(([, i]) => i);
@@ -315,6 +316,8 @@
     if (mode !== 'keep') fs.forEach((f, k) => f.classList.toggle('shown', mode === 'all' || k < (mode || 0)));
     if (autoFirst(u) && fs.length && !fs.some(f => f.classList.contains('shown'))) fs[0].classList.add('shown');
     $('sCount').textContent = `${cur + 1} / ${units.length}`;
+    $('sProg').style.setProperty('--p', ((cur + 1) / units.length * 100) + '%');
+    if ($('oDrawer').classList.contains('open')) $('oList').querySelectorAll('.odi').forEach(b => b.classList.toggle('cur', +b.dataset.k === cur));
     $('spk').innerHTML = '<b>Speaker notes · </b>' + ((u.querySelector('.speaker') || {}).innerHTML || '—');
     try { sessionStorage.setItem('slide-' + lecN, String(cur)); } catch (e) { /* ignore */ }
     if (cur === units.length - 1 && sec && sec.ready) Progress.mark('read', sec.pid);
@@ -346,15 +349,80 @@
   }
   $('sNext').onclick = next; $('sPrev').onclick = prev;
   $('sNotes').onclick = () => { spkOn = !spkOn; $('sNotes').setAttribute('aria-pressed', String(spkOn)); $('spk').hidden = !spkOn; };
-  function overview() {
+  // All slides: live thumbnails (each slide cloned and scaled down), filterable by number or words
+  const slideKey = (u, k) => ((u.dataset.no || '') + ' ' + (u.dataset.title || '') + ' #' + (k + 1)).toLowerCase();
+  const matches = (key, q) => q.toLowerCase().split(/\s+/).filter(Boolean).every(w => key.includes(w) || ('#' + w) === key.split(' ').pop());
+  function overview(force) {
     const o = $('over');
-    if (o.hidden) {
-      $('og').innerHTML = units.map((u, k) => `<button data-k="${k}" class="${k === cur ? 'cur' : ''}"><span>${k + 1}</span>${esc(u.dataset.title)}</button>`).join('');
-      $('og').querySelectorAll('button').forEach(b => (b.onclick = () => { o.hidden = true; show(+b.dataset.k, 'all'); }));
-    }
-    o.hidden = !o.hidden;
+    const open = force != null ? force : o.hidden;
+    if (!open) { o.hidden = true; return; }
+    openOutline(false);
+    const sw = parseFloat(getComputedStyle(root).getPropertyValue('--sw')) || 1000;
+    const og = $('og'); og.innerHTML = '';
+    o.hidden = false; $('ovSearch').value = '';
+    units.forEach((u, k) => {
+      const b = document.createElement('button'); b.className = 'ot' + (k === cur ? ' cur' : ''); b.dataset.k = k; b.dataset.s = slideKey(u, k);
+      const fr = document.createElement('div'); fr.className = 'ot-fr';
+      const inner = document.createElement('div'); inner.className = 'chap ot-in'; inner.inert = true; inner.style.width = sw + 'px';
+      const c = u.cloneNode(true); c.classList.add('cur'); c.style.fontSize = u.style.fontSize;
+      c.querySelectorAll('.speaker, .ink-layer').forEach(e => e.remove());
+      c.querySelectorAll('[id]').forEach(e => { if (!e.closest('svg')) e.removeAttribute('id'); });
+      c.querySelectorAll('.f').forEach(f => f.classList.add('shown'));
+      const oc = [...u.querySelectorAll('canvas:not(.ink-layer)')], cc = [...c.querySelectorAll('canvas')];
+      cc.forEach((cv, n) => { const src = oc[n]; if (!src || !src.width) return; try { cv.width = src.width; cv.height = src.height; cv.getContext('2d').drawImage(src, 0, 0); } catch (e) { /* ignore */ } });
+      inner.appendChild(c); fr.appendChild(inner); b.appendChild(fr);
+      b.insertAdjacentHTML('beforeend', `<span class="ot-l"><b>${k + 1}</b>${esc((u.dataset.no ? u.dataset.no + ' ' : '') + (u.dataset.title || ''))}</span>`);
+      b.onclick = () => { o.hidden = true; show(k, 'all'); };
+      og.appendChild(b);
+    });
+    requestAnimationFrame(() => {
+      const f = og.querySelector('.ot-fr'); if (!f) return;
+      const sc = f.clientWidth / sw; og.querySelectorAll('.ot-in').forEach(n => (n.style.transform = `scale(${sc})`));
+      const c = og.querySelector('.ot.cur'); if (c) c.scrollIntoView({ block: 'center' }); if (c) c.focus({ preventScroll: true });
+    });
   }
-  $('sOver').onclick = overview;
+  $('ovSearch').addEventListener('input', () => { const q = $('ovSearch').value; $('og').querySelectorAll('.ot').forEach(b => (b.hidden = !matches(b.dataset.s, q))); });
+  $('ovSearch').addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); overview(false); }
+    if (e.key === 'Enter') { const b = [...$('og').querySelectorAll('.ot')].find(x => !x.hidden); if (b) b.click(); }
+  });
+  $('ovClose').onclick = () => overview(false);
+  // Contents drawer: every slide of this section, with search
+  function openOutline(force) {
+    const d = $('oDrawer');
+    const open = force != null ? force : !d.classList.contains('open');
+    d.classList.toggle('open', open);
+    if (!open) return;
+    $('oList').innerHTML = units.map((u, k) => `<button class="odi${k === cur ? ' cur' : ''}${u.dataset.level === '1' ? ' l1' : ''}" data-k="${k}" data-s="${esc(slideKey(u, k))}"><span class="on">${esc(u.dataset.no || '')}</span><span>${esc(u.dataset.title || '')}</span><span class="opn">${k + 1}</span></button>`).join('');
+    $('oList').querySelectorAll('.odi').forEach(b => (b.onclick = () => { show(+b.dataset.k, 'all'); if (innerWidth < 900) openOutline(false); }));
+    $('oSearch').value = ''; $('oNone').hidden = true;
+    const c = $('oList').querySelector('.cur'); if (c) c.scrollIntoView({ block: 'center' });
+  }
+  $('oSearch').addEventListener('input', () => {
+    const q = $('oSearch').value; let n = 0;
+    $('oList').querySelectorAll('.odi').forEach(b => { const ok = matches(b.dataset.s, q); b.hidden = !ok; n += ok; });
+    $('oNone').hidden = n > 0;
+  });
+  $('oSearch').addEventListener('keydown', e => {
+    if (e.key === 'Escape') { e.preventDefault(); openOutline(false); }
+    if (e.key === 'Enter') { const b = [...$('oList').querySelectorAll('.odi')].find(x => !x.hidden); if (b) b.click(); }
+  });
+  $('oTab').onclick = () => openOutline(true);
+  $('oClose').onclick = () => openOutline(false);
+  $('aPrev').onclick = () => prev(); $('aNext').onclick = () => next();
+  // Show the edge arrows while the mouse moves; in fullscreen the toolbar slides down when the mouse reaches the top
+  let liveT = null;
+  document.addEventListener('mousemove', e => {
+    if (!slides) return;
+    root.classList.add('mouse-live'); clearTimeout(liveT); liveT = setTimeout(() => root.classList.remove('mouse-live'), 2200);
+    if (root.classList.contains('fs')) { const bar = document.querySelector('.lecbar'); if (e.clientY < 30) bar.classList.add('peek'); else if (e.clientY > bar.offsetHeight + 30) bar.classList.remove('peek'); }
+  });
+  document.addEventListener('fullscreenchange', () => {
+    root.classList.toggle('fs', !!document.fullscreenElement);
+    document.querySelector('.lecbar').classList.remove('peek');
+    if (slides) { sizeStage(); fitSlide(units[cur]); onSlide(units[cur]); }
+  });
+  $('sOver').onclick = () => overview();
   $('sFull').onclick = () => { const p = document.fullscreenElement ? document.exitFullscreen() : root.requestFullscreen && root.requestFullscreen(); if (p && p.catch) p.catch(() => {}); };
   let tx = null;
   $('chap').addEventListener('touchstart', e => { tx = (!slides || Ink.tool || e.target.closest('input, button, canvas, textarea, select, .ed, .console, a')) ? null : e.touches[0].clientX; }, { passive: true });
@@ -714,7 +782,9 @@
     if (view !== 'lecture') return;
     if ((e.metaKey || e.ctrlKey) && (k === 'z' || k === 'Z')) { e.preventDefault(); Ink.undo(); return; }
     if (e.metaKey || e.ctrlKey) return;
+    if (k === 'Escape' && (!$('over').hidden || $('oDrawer').classList.contains('open'))) { overview(false); openOutline(false); return; }
     if (slides) {
+      if (k === 'm' || k === 'M') return openOutline();
       if (k === 'ArrowRight' || k === 'PageDown' || k === ' ') { e.preventDefault(); next(); return; }
       if (k === 'ArrowLeft' || k === 'PageUp') { e.preventDefault(); prev(); return; }
       if (k === 'n' || k === 'N') return $('sNotes').click();
