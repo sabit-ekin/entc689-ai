@@ -35,9 +35,11 @@
     ['DistilBERT', 2019, 'enc', 'Hugging Face', '66 million', 'open', 'A smaller student model trained to imitate BERT: about 40% smaller and faster to run.'],
     ['ELECTRA', 2020, 'enc', 'Google', '14 to 335 million', 'open', 'Learns to spot words that were swapped out, instead of predicting masked ones. Efficient to train.'],
     ['DeBERTa', 2020, 'enc', 'Microsoft', 'up to 1.5 billion', 'open', 'Keeps a word\'s content and its position separate inside attention.'],
+    ['ModernBERT', 2024, 'enc', 'Answer.AI and LightOn', '149 and 395 million', 'open', 'A BERT replacement with modern training tricks, code in its training data and 8,192-token inputs.'],
     ['T5', 2019, 'ed', 'Google', '60 million to 11 billion', 'open', 'Casts every task as text in, text out: translate, summarize, answer, classify.'],
     ['BART', 2019, 'ed', 'Meta', 'about 400 million', 'open', 'Trained to repair corrupted text. Strong at summarization.'],
     ['Flan-T5', 2022, 'ed', 'Google', '80 million to 11 billion', 'open', 'T5 fine-tuned on more than 1,800 tasks phrased as instructions.'],
+    ['T5Gemma', 2025, 'ed', 'Google', 'up to 9 billion per half', 'open', 'Encoder-decoder models made by adapting pretrained decoder-only Gemma 2 models instead of training from scratch.'],
     ['GPT', 2018, 'dec', 'OpenAI', '117 million', 'open', 'Showed that pretraining on plain text and then fine-tuning works for language tasks.'],
     ['GPT-2', 2019, 'dec', 'OpenAI', '1.5 billion', 'open', 'Weights released in stages during 2019. Generated surprisingly fluent paragraphs.'],
     ['GPT-3', 2020, 'dec', 'OpenAI', '175 billion', 'closed', 'Few-shot learning: performs a new task from a few examples written in the prompt. Offered through an API.'],
@@ -52,12 +54,25 @@
     ['Gemini', 2023, 'dec', 'Google DeepMind', 'not disclosed', 'closed', 'Built to handle text, images, audio and video from the start.'],
     ['Llama 3', 2024, 'dec', 'Meta', '8 to 405 billion', 'open', 'The 405-billion version (Llama 3.1) is one of the largest open-weight models.'],
     ['DeepSeek-R1', 2025, 'dec', 'DeepSeek', '671 billion (37 billion used per token)', 'open', 'A reasoning model trained largely with reinforcement learning. A mixture-of-experts design: each token uses only part of the network. MIT license.'],
+    ['GPT-4o', 2024, 'dec', 'OpenAI', 'not disclosed', 'closed', 'One model for text, images and audio ("o" for omni), answering speech with speech.'],
+    ['o1', 2024, 'dec', 'OpenAI', 'not disclosed', 'closed', 'A reasoning model: it writes a long hidden chain of thought before answering, and gets better the longer it thinks.'],
+    ['DeepSeek-V3', 2024, 'dec', 'DeepSeek', '671 billion (37 billion used per token)', 'open', 'A large mixture-of-experts model trained at a fraction of the usual cost. The base for DeepSeek-R1.'],
+    ['Llama 4', 2025, 'dec', 'Meta', '109 to about 400 billion (17 billion used per token)', 'open', 'Meta\'s first mixture-of-experts models (Scout and Maverick), reading images as well as text.'],
+    ['Qwen3', 2025, 'dec', 'Alibaba', '0.6 to 235 billion (22 billion used per token in the largest)', 'open', 'A family of dense and mixture-of-experts models under the Apache 2.0 license, with an optional thinking mode.'],
+    ['gpt-oss', 2025, 'dec', 'OpenAI', '21 and 117 billion (3.6 and 5.1 billion used per token)', 'open', 'OpenAI\'s first open-weight language models since GPT-2, under the Apache 2.0 license. The larger one fits on a single 80 GB GPU.'],
+    ['GPT-5', 2025, 'dec', 'OpenAI', 'not disclosed', 'closed', 'Combines a fast model and a reasoning model, and decides how long to think for each request.'],
+    ['Gemini 3', 2025, 'dec', 'Google DeepMind', 'not disclosed', 'closed', 'Released in November 2025, with strong results on images, video and agentic coding.'],
+    ['DeepSeek-V4', 2026, 'dec', 'DeepSeek', '284 billion to 1.6 trillion (13 to 49 billion used per token)', 'open', 'Released in April 2026 under the MIT license, with a one-million-token context. V4-Pro is among the largest open-weight models.'],
+    ['Claude Opus 5.5', 2026, 'dec', 'Anthropic', 'not disclosed', 'closed', 'The first model of Anthropic\'s Claude 5.5 family, released in September 2026.'],
+    ['GPT-6', 2026, 'dec', 'OpenAI', 'not disclosed', 'closed', 'Released in September 2026, aimed at coding, research, computer use and long multi-step work.'],
     ['ViT', 2020, 'mm', 'Google', '86 to 632 million', 'open', 'Vision transformer: cuts an image into patches and treats them like words.'],
     ['CLIP', 2021, 'mm', 'OpenAI', 'about 400 million', 'open', 'Learns images and their captions together, so it can match pictures to text.'],
-    ['Whisper', 2022, 'mm', 'OpenAI', '39 million to 1.55 billion', 'open', 'Speech recognition and translation, trained on 680,000 hours of audio.']
+    ['Whisper', 2022, 'mm', 'OpenAI', '39 million to 1.55 billion', 'open', 'Speech recognition and translation, trained on 680,000 hours of audio.'],
+    ['Sora', 2024, 'mm', 'OpenAI', 'not disclosed', 'closed', 'Generates video from text with a diffusion transformer: a transformer that removes noise from patches of video.'],
+    ['Stable Diffusion 3', 2024, 'mm', 'Stability AI', '2 billion (Medium)', 'open', 'An image generator whose denoising network is a transformer instead of the earlier convolutional U-Net.']
   ];
   const BRANCH = { enc: ['Encoder-only', 'understand: classify, search', 'p-rose'], ed: ['Encoder-decoder', 'transform: translate, summarize', 'p-green'],
-    dec: ['Decoder-only', 'generate: chat, write, code', 'p-blue'], mm: ['Beyond text', 'images, sound', 'p-purple'] };
+    dec: ['Decoder-only', 'generate: chat, write, code', 'p-blue'], mm: ['Beyond text', 'images, sound, video', 'p-purple'] };
   // scikit-learn "choosing the right estimator" map, as a question tree.
   const CHEAT = {
     start: { q: 'Do you have more than 50 samples?', yes: 'cat', no: 'more' },
@@ -261,7 +276,7 @@ html.slides .c1-map { max-height: 30em; }
      c1family
      ==================================================================== */
   W.c1family = function (el) {
-    const years = [2018, 2019, 2020, 2021, 2022, 2023, 2024, 2025], order = ['enc', 'ed', 'dec', 'mm'];
+    const years = Array.from({ length: Math.max(...FAMILY.map(m => m[1])) - 2017 }, (_, k) => 2018 + k), order = ['enc', 'ed', 'dec', 'mm'];
     const head = order.map(b => `<div class="hd ${BRANCH[b][2]}">${BRANCH[b][0]}<small>${BRANCH[b][1]}</small></div>`).join('');
     const rows = years.map(y => `<div class="yr">${y}</div>` + order.map(b => `<div class="fc">${FAMILY.map((m, i) => [m, i]).filter(([m]) => m[1] === y && m[2] === b)
       .map(([m, i]) => `<button class="${BRANCH[b][2]} ${m[5]}" data-i="${i}" title="${esc(m[3])}, ${m[1]}">${esc(m[0])}</button>`).join('')}</div>`).join('')).join('');
