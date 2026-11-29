@@ -4,7 +4,7 @@ Static course website: course hub, chapters split into **sections** that each wo
 
 ## Fixed decisions (do not change without asking)
 - **Python only.** No MATLAB anywhere.
-- **TAMU look:** Aggie maroon `#500000` (`--maroon`), Oswald headings, Open Sans UI, Source Serif 4 reading text, JetBrains Mono code. Light and dark themes; every color is a CSS token in `site/index.html`. No institutional logos.
+- **TAMU look:** Aggie maroon `#500000` (`--maroon`), Oswald capitals for section titles and labels, subsection headings in Open Sans bold in normal case (instructor, Nov 2026), Open Sans UI, Source Serif 4 reading text, JetBrains Mono code. Light and dark themes; every color is a CSS token in `site/index.html`. No institutional logos.
 - **Maroon is the brand accent, not the only color** (instructor, Nov 2026). Headings, buttons and links stay maroon; figures, diagrams, cards and simulations should use the figure palette `--p-blue --p-teal --p-gold --p-green --p-purple --p-orange --p-rose --p-slate` (each with a `-soft` fill) so visuals are colorful and easy to tell apart.
 - **One look per kind of block** (instructor, Nov 2026): simulations, animations and other interactive figures (`.bench`) get the blue frame with an "Interactive" tab; Python cells and read-only listings (`.cell`) get the Python-blue edge and Python logo; graded exercises stay maroon. These come from `site/index.html` automatically: never restyle a single block or widget frame, and use `.btn.primary`, `.ctl output` and range inputs as usual (they turn blue inside a bench).
 - **Visual-rich sections** (instructor, Nov 2026): many figures, animations, tool logos and links. The instructor's decks are full of visuals: recreate them (SVG or a widget), do not paste their screenshots.
