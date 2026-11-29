@@ -768,7 +768,7 @@
       const read = nr && x.readySecs.every(s => Progress.has('read', s.pid));
       const isNow = isNowCh(x);
       const status = x.review ? '<span class="st">Self-paced</span>' : isNow ? '<span class="st live">● This week</span>' : read ? '<span class="st read">✓ Read</span>' : nr ? '<span class="st">Notes ready</span>' : x.w && x.w[1] < weekNow ? '<span class="st">Done</span>' : '<span class="st">Upcoming</span>';
-      const chips = x.exam ? '<span class="chip due">exam</span>' : (nr ? `<span class="chip">${nr}${nr < total ? ' of ' + total : ''} sections</span><span class="chip">slides</span><span class="chip m">Python</span>` : '<span class="chip">notes</span>') + (x.due ? `<span class="chip due">${esc(x.due)}</span>` : '');
+      const chips = x.exam ? '<span class="chip due">exam</span>' : (nr ? `<span class="chip">${nr}${nr < total ? ' of ' + total : ''} sections</span><span class="chip">slides</span><span class="chip m">Python</span>` : '<span class="chip">notes</span>');
       return `<tr class="${isNow ? 'now' : ''}${x.exam ? ' exam' : ''}"><td class="tt">${x.n ? `<span class="cn">${x.n}</span>` : ''}${nr ? `<a href="#lecture-${x.n}">${esc(x.title)}</a>` : esc(x.title)}${x.topics ? `<div class="topics">${esc(x.topics)}</div>` : ''}</td><td><div class="chips">${chips}</div></td><td>${status}</td></tr>`;
     };
     $('schedBody').innerHTML = PLAN.parts.map((p, pi) => partRow(p, pi) + p.chapters.map(k => chByN(k)).filter(Boolean).map(x => schedRow(x).replace('<tr class="', `<tr style="--pc:var(${PCOL[pi % PCOL.length]})" class="`)).join('')).join('');
