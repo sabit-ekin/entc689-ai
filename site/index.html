@@ -180,7 +180,10 @@ table.sched { width: 100%; border-collapse: collapse; min-width: 620px; }
 .btn.lb[aria-pressed="true"] svg, .btn.lb[aria-expanded="true"] svg { stroke: #fff; }
 .slide-ctl { display: none; align-items: center; gap: 6px; }
 @media (max-width: 760px) { html:not(.slides) .lecbar { position: static; } html:not(.slides) .story .fig { top: calc(env(safe-area-inset-top, 0px) + 60px) !important; } }
-.slide-ctl .count { font: 600 13px var(--mono); color: var(--ink-2); min-width: 58px; text-align: center; font-variant-numeric: tabular-nums; }
+.slide-ctl .count { font: 600 13px var(--mono); color: var(--ink-2); min-width: 58px; text-align: center; font-variant-numeric: tabular-nums; cursor: text; border-radius: 6px; padding: 4px 2px; }
+.slide-ctl .count:hover { background: var(--sunk); }
+.slide-ctl .count input { width: 3.4em; font: inherit; text-align: center; color: var(--ink); background: var(--surface); border: 1px solid var(--maroon-ink); border-radius: 5px; padding: 1px 0; -moz-appearance: textfield; }
+.slide-ctl .count input::-webkit-inner-spin-button, .slide-ctl .count input::-webkit-outer-spin-button { -webkit-appearance: none; margin: 0; }
 
 /* chapter typography (em-based so slides can scale it) */
 .chap { font-size: 17px; container-type: inline-size; }
@@ -682,6 +685,17 @@ html.slides .odrawer.open { transform: none; visibility: visible; transition: tr
 .odi.l1 { font-weight: 700; color: var(--maroon-ink); }
 .odi.cur { background: var(--maroon-soft); border-left-color: var(--maroon); color: var(--maroon-ink); font-weight: 700; }
 .odnone { padding: 14px 16px; font: 500 13px var(--ui); color: var(--ink-2); }
+/* the whole course in the drawer: part labels, chapters (open/close), sections, and the open section's slides */
+.odp { margin: 10px 12px 4px; padding: 3px 8px; border-radius: 5px; font: 700 10.5px var(--ui); letter-spacing: .1em; text-transform: uppercase; color: var(--pc); background: color-mix(in srgb, var(--pc) 12%, transparent); }
+.odc > summary { display: grid; grid-template-columns: 1.8em 1fr auto; gap: .4em; align-items: baseline; padding: 6px 12px 6px 14px; cursor: pointer; list-style: none; font: 700 13px var(--ui); color: var(--ink); }
+.odc > summary::-webkit-details-marker { display: none; }
+.odc > summary::after { content: "›"; color: var(--ink-2); transition: transform .15s; } .odc[open] > summary::after { transform: rotate(90deg); }
+.odc > summary:hover { background: var(--sunk); } .odc > summary .on { font: 700 11.5px var(--mono); color: var(--ink-2); }
+.odsec { display: grid; grid-template-columns: 3.4em 1fr auto; gap: .4em; align-items: baseline; padding: 5px 12px 5px 22px; font: 600 12.5px var(--ui); color: var(--ink); text-decoration: none; border-left: 3px solid transparent; }
+.odsec .on { font: 600 11px var(--mono); color: var(--ink-2); } .odsec .opn { font: 600 10.5px var(--ui); color: var(--ink-2); }
+a.odsec:hover { background: var(--sunk); } .odsec.off { color: var(--ink-2); opacity: .7; }
+.odsec.cur { color: var(--maroon-ink); font-weight: 700; border-left-color: var(--maroon); background: color-mix(in srgb, var(--maroon-soft) 60%, transparent); }
+.odslides { margin: 2px 0 6px 22px; border-left: 2px solid var(--line); } .odslides .odi { padding-left: 12px; font-size: 12.5px; }
 .odf { padding: 8px 14px; border-top: 1px solid var(--line); font: 500 11.5px var(--ui); color: var(--ink-2); }
 html.slides .sprog { display: block; position: fixed; left: 0; right: 0; bottom: 0; height: 4px; z-index: 16; background: color-mix(in srgb, var(--maroon) 14%, transparent); }
 html.slides .sprog i { display: block; height: 100%; width: var(--p, 0%); background: var(--maroon); transition: width .25s; }
@@ -1031,7 +1045,7 @@ html.print-solutions .exercise .print-sol { display: block; }
         <span class="crumb" id="crumb"></span>
         <div class="slide-ctl">
           <button class="btn" id="sPrev" aria-label="Previous slide">←</button>
-          <span class="count" id="sCount">1 / 1</span>
+          <span class="count" id="sCount" role="button" tabindex="0" title="Type a slide number to jump to it">1 / 1</span>
           <button class="btn" id="sNext" aria-label="Next slide">→</button>
           <button class="btn lb" style="--bc:var(--p-teal)" id="sNotes" aria-pressed="false"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M5 4h14v16H5z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>Speaker notes</button>
           <button class="btn lb" style="--bc:var(--p-purple)" id="sPresenter" title="Open a presenter window for your laptop screen"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="2" y="4" width="20" height="13" rx="1.5"/><path d="M8 21h8M12 17v4"/></svg>Presenter view</button>
@@ -1189,7 +1203,7 @@ ready: [ ..., '4.11' ]</pre>
 <button class="sarrow prev" id="aPrev" aria-label="Previous slide" title="Previous (←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 <button class="sarrow next" id="aNext" aria-label="Next slide" title="Next (→)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5 L16 12 L9 19" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
 <button class="otab" id="oTab" aria-label="Slide contents" title="Contents (M)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6.5 H13 M3 12 H13 M3 17.5 H13 M17 8 L21 12 L17 16" fill="none" stroke="currentColor" stroke-width="2.3" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
-<nav class="odrawer" id="oDrawer" aria-label="Slide contents"><div class="odh"><b>Contents</b><button class="odx" id="oClose" aria-label="Close contents" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><div class="ods"><input id="oSearch" type="search" placeholder="Search slides: number or words" aria-label="Search slides"></div><div class="odl" id="oList"></div><div class="odnone" id="oNone" hidden>No matching slide</div><div class="odf">M: contents · O: all slides · F: fullscreen</div></nav>
+<nav class="odrawer" id="oDrawer" aria-label="Slide contents"><div class="odh"><b>Contents</b><button class="odx" id="oClose" aria-label="Close contents" title="Close (Esc)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5 L8 12 L15 19" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div><div class="ods"><input id="oSearch" type="search" placeholder="Search the course: sections or slides" aria-label="Search the course"></div><div class="odl" id="oList"></div><div class="odnone" id="oNone" hidden>No matching slide</div><div class="odf">M: contents · O: all slides · F: fullscreen</div></nav>
 <div class="sprog" id="sProg" aria-hidden="true"><i></i></div>
 <div class="spill dock-b" id="sPill" role="toolbar" aria-label="Slide controls">
   <span class="pgrip" id="pGrip" title="Drag to move the toolbar to another edge" aria-hidden="true"><svg viewBox="0 0 24 24"><circle cx="9" cy="6" r="1.3"/><circle cx="15" cy="6" r="1.3"/><circle cx="9" cy="12" r="1.3"/><circle cx="15" cy="12" r="1.3"/><circle cx="9" cy="18" r="1.3"/><circle cx="15" cy="18" r="1.3"/></svg></span>  <button data-p="prev" aria-label="Previous slide" title="Previous (←)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg></button><span class="pn" id="pNum" role="button" tabindex="0" title="Type a slide number to jump to it">1 / 1</span><button data-p="next" aria-label="Next slide" title="Next (→)"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 5l7 7-7 7"/></svg></button>
