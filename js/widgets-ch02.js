@@ -465,7 +465,7 @@
     css();
     const id = 'c2m' + (++uid);
     const PRE = {
-      identity: [1, 0, 0, 1], rotation: M.rot(Math.PI / 6), shear: [1, 1, 0, 1],
+      example: [2, 1, 0, 3], identity: [1, 0, 0, 1], rotation: M.rot(Math.PI / 6), shear: [1, 1, 0, 1],
       scale: [2, 0, 0, 1.5], reflection: [0, 1, 1, 0], projection: [0.5, 0.5, 0.5, 0.5]
     };
     el.innerHTML = `
@@ -476,7 +476,7 @@
           ${matInputs(id, 'A')}
           <div class="c2-key"><span><i style="background:var(--maroon-ink)"></i>column 1 = A e₁</span><span><i style="background:var(--ink-blue)"></i>column 2 = A e₂</span></div>
           <div class="btns c2-btns">
-            <button class="btn" data-p="identity">Identity</button><button class="btn" data-p="rotation">Rotation</button><button class="btn" data-p="shear">Shear</button>
+            <button class="btn" data-p="example">A (running example)</button><button class="btn" data-p="identity">Identity</button><button class="btn" data-p="rotation">Rotation</button><button class="btn" data-p="shear">Shear</button>
             <button class="btn" data-p="scale">Scale</button><button class="btn" data-p="reflection">Reflection</button><button class="btn" data-p="projection">Projection</button>
           </div>
           <div class="btns"><button class="btn primary" data-a="replay">Replay from the identity</button></div>
@@ -486,18 +486,18 @@
       </div>`;
     const $ = s => el.querySelector(s), cv = $('canvas'), RX = 4.8;
     const inp = ['a', 'b', 'c', 'd'].map(k => $('#' + id + k));
-    const S = { A: [1.5, 0.5, 0.5, 1], cur: [1.5, 0.5, 0.5, 1], act: 0 };
+    const S = { A: [2, 1, 0, 3], cur: [2, 1, 0, 3], act: 0 };   // the running example of 2.1
     let P = plane(480, 320, RX), raf = 0;
     const sync = () => inp.forEach((e, i) => { e.value = String(Math.round(S.A[i] * 100) / 100); });
     function draw() {
-      const A = S.cur, d = M.det(A), sing = Math.abs(d) < 0.005, Ai = M.inv(A);
+      const A = S.cur, d = M.det(A), sing = Math.abs(d) < 1e-9, Ai = M.inv(A);
       $('.m0').textContent = fmt(d); $('.m1').textContent = fmt(Math.abs(d)); $('.m2').textContent = sing ? 'lost' : d > 0 ? 'kept' : 'flipped';
       const st = $('.stable');
       st.className = 'stable ' + (sing ? 'bad' : 'ok');
       st.textContent = sing ? 'singular: det A = 0, no inverse' : 'invertible: det A ≠ 0';
       $('.liveeq').innerHTML = sing || !Ai
         ? 'The plane is squashed onto a line (or a point). Different inputs land on the same output, so the map cannot be undone.'
-        : `A⁻¹ = [ ${fmt(Ai[0])}  ${fmt(Ai[1])} ; ${fmt(Ai[2])}  ${fmt(Ai[3])} ]<br>A sends (1, 1) to <b>${vec(M.apply(A, [1, 1]))}</b>`;
+        : `A⁻¹ = [ ${fmt(Ai[0])}  ${fmt(Ai[1])} ; ${fmt(Ai[2])}  ${fmt(Ai[3])} ]<br>A sends (1, 2) to <b>${vec(M.apply(A, [1, 2]))}</b>`;
       if (!cv.offsetParent) return;
       const c = C(), F = fitA(cv, 1.5), ctx = F.ctx, fs = fsOf(F.w);
       P = plane(F.w, F.h, RX);

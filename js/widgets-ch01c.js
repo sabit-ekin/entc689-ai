@@ -77,36 +77,36 @@
     dec: ['Decoder-only', 'generate: chat, write, code', 'p-blue'], mm: ['Beyond text', 'images, sound, video', 'p-purple'] };
   // scikit-learn "choosing the right estimator" map, as a question tree.
   const CHEAT = {
-    start: { q: 'Do you have more than 50 samples?', yes: 'cat', no: 'more' },
+    start: { s: '>50 samples', q: 'Do you have more than 50 samples?', yes: 'cat', no: 'more' },
     more: { leaf: 'Get more data', fam: 'none', why: 'With fewer than about 50 samples no model can be trusted. Collect more data first.' },
-    cat: { q: 'Are you predicting a category?', yes: 'lab', no: 'qty' },
-    lab: { q: 'Do you have labelled data?', yes: 'c100k', no: 'known' },
-    c100k: { q: 'Fewer than 100,000 samples?', yes: 'linsvc', no: 'sgdc' },
-    linsvc: { leaf: 'Linear SVC', fam: 'cls', link: 'svm.html', fail: 'text' },
-    text: { q: 'Is it text data?', yes: 'nb', no: 'knn' },
+    cat: { s: 'category', q: 'Are you predicting a category?', yes: 'lab', no: 'qty' },
+    lab: { s: 'labelled', q: 'Do you have labelled data?', yes: 'c100k', no: 'known' },
+    c100k: { s: '<100K samples', q: 'Fewer than 100,000 samples?', yes: 'linsvc', no: 'sgdc' },
+    linsvc: { s: 'Linear SVC', leaf: 'Linear SVC', fam: 'cls', link: 'svm.html', fail: 'text' },
+    text: { s: 'text data', q: 'Is it text data?', yes: 'nb', no: 'knn' },
     nb: { leaf: 'Naive Bayes', fam: 'cls', link: 'naive_bayes.html' },
-    knn: { leaf: 'k-nearest neighbors classifier', fam: 'cls', link: 'neighbors.html', fail: 'svcens' },
+    knn: { s: 'k-NN', leaf: 'k-nearest neighbors classifier', fam: 'cls', link: 'neighbors.html', fail: 'svcens' },
     svcens: { leaf: 'SVC with a kernel, or ensemble classifiers (random forest, boosting)', fam: 'cls', link: 'ensemble.html' },
-    sgdc: { leaf: 'SGD classifier', fam: 'cls', link: 'sgd.html', fail: 'kapc' },
+    sgdc: { s: 'SGD classifier', leaf: 'SGD classifier', fam: 'cls', link: 'sgd.html', fail: 'kapc' },
     kapc: { leaf: 'Kernel approximation, then a linear classifier', fam: 'cls', link: 'kernel_approximation.html' },
-    known: { q: 'Do you know the number of categories?', yes: 'k10', no: 'u10' },
-    k10: { q: 'Fewer than 10,000 samples?', yes: 'km', no: 'mbkm' },
-    km: { leaf: 'k-means', fam: 'clu', link: 'clustering.html', fail: 'spec' },
+    known: { s: 'categories known', q: 'Do you know the number of categories?', yes: 'k10', no: 'u10' },
+    k10: { s: '<10K samples', q: 'Fewer than 10,000 samples?', yes: 'km', no: 'mbkm' },
+    km: { s: 'k-means', leaf: 'k-means', fam: 'clu', link: 'clustering.html', fail: 'spec' },
     spec: { leaf: 'Spectral clustering or a Gaussian mixture model', fam: 'clu', link: 'mixture.html' },
     mbkm: { leaf: 'Mini-batch k-means', fam: 'clu', link: 'clustering.html' },
-    u10: { q: 'Fewer than 10,000 samples?', yes: 'ms', no: 'tough' },
+    u10: { s: '<10K samples', q: 'Fewer than 10,000 samples?', yes: 'ms', no: 'tough' },
     ms: { leaf: 'Mean shift or a variational Gaussian mixture', fam: 'clu', link: 'clustering.html' },
-    qty: { q: 'Are you predicting a quantity?', yes: 'r100k', no: 'look' },
-    r100k: { q: 'Fewer than 100,000 samples?', yes: 'few', no: 'sgdr' },
-    few: { q: 'Should only a few features matter?', yes: 'lasso', no: 'ridge' },
+    qty: { s: 'quantity', q: 'Are you predicting a quantity?', yes: 'r100k', no: 'look' },
+    r100k: { s: '<100K samples', q: 'Fewer than 100,000 samples?', yes: 'few', no: 'sgdr' },
+    few: { s: 'few features matter', q: 'Should only a few features matter?', yes: 'lasso', no: 'ridge' },
     lasso: { leaf: 'Lasso or ElasticNet', fam: 'reg', link: 'linear_model.html' },
-    ridge: { leaf: 'Ridge regression, or SVR with a linear kernel', fam: 'reg', link: 'linear_model.html', fail: 'svrens' },
+    ridge: { s: 'Ridge', leaf: 'Ridge regression, or SVR with a linear kernel', fam: 'reg', link: 'linear_model.html', fail: 'svrens' },
     svrens: { leaf: 'SVR with an RBF kernel, or ensemble regressors', fam: 'reg', link: 'ensemble.html' },
     sgdr: { leaf: 'SGD regressor', fam: 'reg', link: 'sgd.html' },
-    look: { q: 'Are you just looking (exploring the data)?', yes: 'pca', no: 'tough' },
-    pca: { leaf: 'Randomized PCA', fam: 'dim', link: 'decomposition.html', fail: 'd10' },
-    d10: { q: 'Fewer than 10,000 samples?', yes: 'iso', no: 'kapd' },
-    iso: { leaf: 'Isomap or spectral embedding', fam: 'dim', link: 'manifold.html', fail: 'lle' },
+    look: { s: 'just looking', q: 'Are you just looking (exploring the data)?', yes: 'pca', no: 'tough' },
+    pca: { s: 'PCA', leaf: 'Randomized PCA', fam: 'dim', link: 'decomposition.html', fail: 'd10' },
+    d10: { s: '<10K samples', q: 'Fewer than 10,000 samples?', yes: 'iso', no: 'kapd' },
+    iso: { s: 'Isomap', leaf: 'Isomap or spectral embedding', fam: 'dim', link: 'manifold.html', fail: 'lle' },
     lle: { leaf: 'Locally linear embedding (LLE)', fam: 'dim', link: 'manifold.html' },
     kapd: { leaf: 'Kernel approximation', fam: 'dim', link: 'kernel_approximation.html' },
     tough: { leaf: 'Tough luck: no simple recipe', fam: 'none', why: 'The map has no standard estimator for this case. Rethink the question, or look beyond scikit-learn.' }
@@ -216,6 +216,11 @@ html.slides .c1-map { max-height: 30em; }
 .c1-hubcard .facts b { color: var(--ink); margin-right: .3em; }
 .c1-hubcard pre { margin: 0; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .6em .75em; overflow-x: auto; font: 400 .78em/1.5 var(--mono); color: var(--ink); }
 .c1-cheat2 { grid-template-columns: minmax(0, 2.3fr) minmax(12em, 1fr); align-items: start; }
+/* on a slide the chooser never grows past the map's height (it gains lines as you answer): its own size is ignored for layout and the middle part scrolls if needed */
+html.slides .c1-cheat2 { align-items: stretch; }
+html.slides .c1-cheat { contain: size; grid-template-rows: auto minmax(0, 1fr) auto; align-content: start; }
+html.slides .c1-cheat .c1-body { min-height: 0; overflow: auto; }
+html.slides .c1-cheat { font-size: .84em; gap: .45em; } html.slides .c1-cheat .c1-leaf b { font-size: 1.02em; } html.slides .c1-cheat .c1-q, html.slides .c1-cheat .c1-leaf { padding: .55em .75em; }
 @media (max-width: 760px) { .c1-cheat2 { grid-template-columns: minmax(0, 1fr); } }
 .c1-vibe { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .7em; }
 @container (max-width: 640px) { .c1-vibe { grid-template-columns: minmax(0, 1fr); } }
@@ -417,6 +422,8 @@ html.slides .c1-map { max-height: 30em; }
      c1arena: blind pairwise votes become a leaderboard
      ==================================================================== */
   const ARENA = [['Aurora', 1240, 'p-blue'], ['Basalt', 1215, 'p-purple'], ['Cobalt', 1205, 'p-teal'], ['Verbose-7', 1150, 'p-orange'], ['Delta', 1110, 'p-green'], ['Ember', 1060, 'p-rose']];
+  // ratings start at 1000 and the updates are zero-sum, so they average 1000: draw the true strengths on that scale too
+  const ARENA_SHIFT = 1000 - ARENA.reduce((s, a) => s + a[1], 0) / ARENA.length;
   W.c1arena = function (el) {
     const id = 'c1ar' + (++uid);
     let seed = 7, rnd, R, N, total, bias = false;
@@ -448,7 +455,7 @@ html.slides .c1-map { max-height: 30em; }
       const order = ARENA.map((m, i) => i).sort((a, b) => R[b] - R[a]);
       const showT = $('#' + id + '-true').checked, lo = 900, hi = 1350, W = v => Math.max(0, Math.min(100, (v - lo) / (hi - lo) * 100));
       box.innerHTML = order.map((i, r) => `<div class="row ${ARENA[i][2]}"><span class="rk">${r + 1}</span><span class="nm">${ARENA[i][0]}</span>
-        <span class="bar"><i style="width:${W(R[i]).toFixed(1)}%"></i>${showT ? `<em style="left:${W(ARENA[i][1]).toFixed(1)}%" title="true strength"></em>` : ''}</span>
+        <span class="bar"><i style="width:${W(R[i]).toFixed(1)}%"></i>${showT ? `<em style="left:${W(ARENA[i][1] + ARENA_SHIFT).toFixed(1)}%" title="true strength, on the rating scale"></em>` : ''}</span>
         <span class="sc">${Math.round(R[i])}</span><span class="n">${N[i]}</span></div>`).join('') +
         `<div class="foot"><span>rank · model · rating · votes</span>${showT ? '<span>black tick = hidden true strength</span>' : ''}</div>`;
       $('[data-m=v]').textContent = total;
@@ -492,10 +499,10 @@ html.slides .c1-map { max-height: 30em; }
       'from sentence_transformers import SentenceTransformer\nm = SentenceTransformer("sentence-transformers/all-MiniLM-L6-v2")\nv = m.encode(["pump bearing failure", "the motor bearing broke", "lunch menu"])\nprint(m.similarity(v, v))                 # first two are much closer than the third'],
     ['Translation', 'translation', 'Helsinki-NLP/opus-mt-en-de', 'CC BY 4.0', 'not listed', 'p-slate',
       'Translates English into German. The same group publishes models for many language pairs.',
-      'from transformers import pipeline\ntr = pipeline("translation", model="Helsinki-NLP/opus-mt-en-de")\nprint(tr("Check the pressure before starting the pump.")[0]["translation_text"])'],
+      '# needs transformers 4.x: pip install "transformers<5"\nfrom transformers import pipeline\ntr = pipeline("translation", model="Helsinki-NLP/opus-mt-en-de")\nprint(tr("Check the pressure before starting the pump.")[0]["translation_text"])'],
     ['Summarization', 'summarization', 'facebook/bart-large-cnn', 'MIT', '406 million', 'p-rose',
       'Writes a short summary of a news-style article.',
-      'from transformers import pipeline\nsum_ = pipeline("summarization", model="facebook/bart-large-cnn")\nprint(sum_(long_text, max_length=80, min_length=30)[0]["summary_text"])']
+      '# needs transformers 4.x: pip install "transformers<5"\nfrom transformers import pipeline\nsum_ = pipeline("summarization", model="facebook/bart-large-cnn")\nprint(sum_(long_text, max_length=80, min_length=30)[0]["summary_text"])']
   ];
   W.c1hub = function (el) {
     el.innerHTML = `
@@ -621,7 +628,8 @@ html.slides .c1-map { max-height: 30em; }
     }
     function render() {
       const n = CHEAT[cur];
-      crumbs.innerHTML = path.length ? path.map(p => `<span>${esc(CHEAT[p.node].q || CHEAT[p.node].leaf)} <b>${p.ans}</b></span>`).join('') : '<span>Answer the questions about your data.</span>';
+      // the trail uses short labels (the full question is in the box below it), so it stays two or three lines long
+      crumbs.innerHTML = path.length ? path.map(p => `<span title="${esc(CHEAT[p.node].q || CHEAT[p.node].leaf)}">${esc(CHEAT[p.node].s || CHEAT[p.node].q || CHEAT[p.node].leaf)}: <b>${p.ans}</b></span>`).join('') : '<span>Answer the questions about your data.</span>';
       if (n.q) {
         body.innerHTML = `<div class="c1-q">${esc(n.q)}</div><div class="btns" style="margin-top:.5em"><button class="btn primary" data-ans="yes">Yes</button><button class="btn" data-ans="no">No</button></div>`;
       } else {

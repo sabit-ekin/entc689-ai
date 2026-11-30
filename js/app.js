@@ -6,12 +6,11 @@
 
   /* ===== course plan ===== */
   const PLAN = window.COURSE_PLAN;
-  const COURSE = Object.assign({}, PLAN.course, { startDate: new Date(PLAN.course.start + 'T00:00:00') });
+  const COURSE = Object.assign({}, PLAN.course);
   const CHAPTERS = PLAN.chapters;
   const pad = n => String(n).padStart(2, '0');
   const VER = () => '?v=' + (window.SITE_VERSION || '');
   CHAPTERS.forEach(c => {
-    if (c.w) c.week = c.w[0] === c.w[1] ? 'W' + c.w[0] : 'W' + c.w[0] + '–' + c.w[1];
     (c.sections || []).forEach((s, i) => {
       s.ch = c; s.m = i + 1; s.pid = c.n + '.' + (i + 1);
       s.file = `lectures/ch${pad(c.n)}/${pad(i + 1)}-${s.slug}.html`;
@@ -22,12 +21,11 @@
   const chByN = n => CHAPTERS.find(c => c.n === n);
   const READY = CHAPTERS.flatMap(c => c.readySecs);
   const secHash = (s, asSlides) => `#lecture-${s.ch.n}-${s.m}${asSlides ? '-slides' : ''}`;
-  // Week number today (1 = week of the start date). Spring break is not accounted for.
-  const weekNow = Math.floor((Date.now() - COURSE.startDate.getTime()) / (7 * 864e5)) + 1;
-  const withNotes = CHAPTERS.filter(c => c.readySecs.length && c.w);
-  const featured = withNotes.find(c => c.w[1] >= Math.max(weekNow, 1)) || withNotes[withNotes.length - 1] || CHAPTERS.find(c => c.readySecs.length);
-  const weeksText = c => (!c.w ? 'Self-paced' : c.w[0] === c.w[1] ? 'Week ' + c.w[0] : 'Weeks ' + c.w[0] + '–' + c.w[1]);
-  const isNowCh = c => c.w && weekNow >= c.w[0] && weekNow <= c.w[1];
+  // The site shows no term, dates or weeks, so it can be reused in any teaching setting (instructor, Nov 2026).
+  const featured = CHAPTERS.find(c => c.readySecs.length && !c.review) || CHAPTERS.find(c => c.readySecs.length);
+  // The last section opened in this browser, for the home page's Continue card.
+  const LKEY = 'entc689-last';
+  const lastOpened = () => { try { const l = JSON.parse(localStorage.getItem(LKEY) || 'null'); const s = l && READY.find(x => x.pid === l.pid); return s ? { s, slides: !!l.slides } : null; } catch (e) { return null; } };
 
   const G = window.GD, $ = id => document.getElementById(id), root = document.documentElement;
   const motion = () => !G.reducedMotion();
@@ -108,16 +106,17 @@
     $('spk').hidden = !(slides && spkOn);
     if (v === 'home') { renderHome(); heroKick(); }
     if (v === 'lab') renderLab();
-    if (v === 'license') renderCredits();
     if (v === 'glossary') renderGlossary();
     if (v === 'references') renderReferences();
+    if (v === 'license') renderCredits();
     if (v === 'feedback') Feedback.renderPage($('v-feedback'), feedbackChapters());
     if (v !== 'lecture') window.scrollTo(0, 0);
   }
   const feedbackChapters = () => CHAPTERS.filter(c => c.n).map(c => ({ n: c.n, title: c.title, file: c.readySecs.length > 0 }));
   window.addEventListener('hashchange', route);
   const navCh = document.querySelector('[data-nav="lecture"]');
-  if (navCh && featured) navCh.href = '#lecture-' + featured.n;
+  const syncNavCh = () => { const l = lastOpened(); if (navCh && (l || featured)) navCh.href = l ? '#lecture-' + l.s.ch.n : '#lecture-' + featured.n; };
+  syncNavCh();
 
   /* ===== section view ===== */
   // The unit being read in the notes: the last one whose top is above 30% of the window height.
@@ -135,13 +134,20 @@
     const fromUnit = switchTo === 'slides' ? unitInView() : (switchTo === 'notes' ? cur : null);
     setView('lecture');
     slides = asSlides; root.classList.toggle('slides', slides);
+    if (s && s.ready) { try { localStorage.setItem(LKEY, JSON.stringify({ pid: s.pid, slides })); } catch (e) { /* storage unavailable */ } }
     const base = s ? secHash(s) : '#lecture-' + n;
     $('mNotes').href = base; $('mSlides').href = base + '-slides';
     $('mNotes').toggleAttribute('aria-current', !slides); $('mSlides').toggleAttribute('aria-current', slides);
     document.querySelectorAll('.seg [aria-current]').forEach(a => a.setAttribute('aria-current', 'page'));
     // breadcrumb: the full path, every part a link (instructor, Nov 2026)
     const chTxt = `Chapter ${n}${c ? ' · ' + c.title : ''}`, secTxt = s ? `${s.pid} ${s.title}` : '';
-    $('crumb').innerHTML = `<a href="#home">Home</a> / <a href="#lecture-${n}${slides ? '-slides' : ''}">${esc(chTxt)}</a>${s ? ` / <a href="${secHash(s, slides)}" aria-current="page">${esc(secTxt)}</a>` : ''}`;
+    // styled as chips (instructor, Nov 2026): Home icon, the chapter in its part's color, the section in maroon
+    const crSep = '<svg class="cr-sep" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
+    const pIdx = Math.max(0, PLAN.parts.findIndex(p => p.chapters.includes(n)));
+    const pCol = ['--p-teal', '--p-blue', '--p-purple', '--p-orange', '--p-gold'][pIdx % 5];
+    $('crumb').innerHTML = `<a class="cr-home" href="#home" aria-label="Home" title="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg></a>${crSep}`
+      + `<a class="cr-ch" style="--pc:var(${pCol})" title="${esc(chTxt)}" href="#lecture-${n}${slides ? '-slides' : ''}"${s ? '' : ' aria-current="page"'}><b>Ch ${n}</b><span>${esc(c ? c.title : '')}</span></a>`
+      + (s ? `${crSep}<a class="cr-sec" href="${secHash(s, slides)}" aria-current="page"><b>${esc(s.pid)}</b><span>${esc(s.title)}</span></a>` : '');
     $('crumb').title = ['Home', chTxt, secTxt].filter(Boolean).join(' / ');
     const pid = s ? s.pid : 'ch' + n;
     if (lecN !== pid) {
@@ -196,12 +202,25 @@
         const first = !pyNo; if (first) pyNo = s.pid + '.' + (++sub);
         u.dataset.no = pyNo; u.dataset.level = first ? '2' : '3'; u.dataset.toc = 'Python (self-study)';
         span.textContent = ''; span.hidden = true;
-        if (!u.querySelector(':scope > .pyhead')) h.insertAdjacentHTML('beforebegin', `<div class="pyhead"><span class="no">${esc(pyNo)}</span>Python (self-study)</div>`);
+        // the subsection is titled "Python (self-study)" (instructor, Nov 2026); the unit's own title becomes its subtitle
+        u.classList.toggle('pyfirst', first); h.classList.add('pysub');
+        if (!u.querySelector(':scope > .pyhead')) h.insertAdjacentHTML('beforebegin', `<div class="pyhead" role="heading" aria-level="3"><span class="no">${esc(pyNo)}</span>Python (self-study)</div>`);
         return;
       }
       const no = h2 ? s.pid : s.pid + '.' + (++sub);
       u.dataset.level = h2 ? '1' : '2';
       span.textContent = no; u.dataset.no = no;
+    });
+  }
+  // Section maps (.secmap): every [data-unit] entry shows that unit's number and opens it (the slide, or its place in the notes).
+  function linkMaps() {
+    $('chap').querySelectorAll('.secmap [data-unit]').forEach(el => {
+      const k = units.findIndex(u => u.dataset.id === el.dataset.unit); if (k < 0) return;
+      const no = el.querySelector('.secno'); if (no) no.textContent = units[k].dataset.no || '';
+      el.setAttribute('role', 'link'); el.tabIndex = 0;
+      el.setAttribute('aria-label', 'Go to ' + (units[k].dataset.no || '') + ' ' + (units[k].dataset.title || ''));
+      const go = e => { e.preventDefault(); e.stopPropagation(); if (slides) { show(k, 'all'); return; } const bar = (document.querySelector('.appbar') || {}).offsetHeight || 0; window.scrollTo({ top: units[k].getBoundingClientRect().top + scrollY - bar - 12, behavior: motion() ? 'smooth' : 'auto' }); };
+      el.onclick = go; el.onkeydown = e => { if (e.key === 'Enter' || e.key === ' ') go(e); };
     });
   }
   function refsHTML(refs) {
@@ -218,8 +237,8 @@
     return u;
   }
   function footNums() {
-    // the section's short name and the page number, no section number (instructor, Nov 2026)
-    const short = sec ? (sec.short || sec.title.split(':')[0]) : '';
+    // the section number and short name, then the page number: "1.1 What is AI · 3 / 20" (instructor, Nov 2026)
+    const short = sec ? `${sec.pid} ${sec.short || sec.title.split(':')[0]}` : '';
     units.forEach((u, k) => { const f = u.querySelector(':scope > .slidefoot > span:last-child'); if (f) f.textContent = `${short ? short + ' · ' : ''}${k + 1} / ${units.length}`; });
   }
   function addWhiteboard() {
@@ -263,7 +282,7 @@
       }
       const headUnit = [...chap.querySelectorAll('.unit')].find(u => u.querySelector(':scope > h2'));
       headUnit.classList.add('section-head');
-      if (!headUnit.querySelector('.kick')) headUnit.insertAdjacentHTML('afterbegin', `<div class="kick">Chapter ${c.n} · ${esc(c.title)} · ${esc(weeksText(c))}</div>`);
+      if (!headUnit.querySelector('.kick')) headUnit.insertAdjacentHTML('afterbegin', `<div class="kick">Chapter ${c.n} · ${esc(c.title)}</div>`);
       if (meta.references && meta.references.length) {
         const r = document.createElement('section');
         r.className = 'unit refs-unit'; r.dataset.id = `c${pad(c.n)}-s${pad(s.m)}-refs`; r.dataset.title = 'References';
@@ -296,6 +315,7 @@
       });
       footNums();
       numberHeadings(s);
+      linkMaps();
     }
     // code cells and exercises
     chap.querySelectorAll('.cell[data-cell]').forEach(el => {
@@ -543,14 +563,19 @@
       const secs = (c.sections || []).map(s => {
         const isCur = sec && s.pid === sec.pid, key = esc((s.pid + ' ' + s.title).toLowerCase());
         const row = s.ready
-          ? `<a class="odsec${isCur ? ' cur' : ''}" href="${secHash(s, true)}" data-s="${key}"><span class="on">${esc(s.pid)}</span><span>${esc(s.title)}</span></a>`
+          ? `<a class="odsec${isCur ? ' cur' : ''}" href="${secHash(s, true)}" data-pid="${esc(s.pid)}" data-s="${key}"><span class="on">${esc(s.pid)}</span><span>${esc(s.title)}</span></a>`
           : `<span class="odsec off" data-s="${key}"><span class="on">${esc(s.pid)}</span><span>${esc(s.title)}</span><span class="opn">soon</span></span>`;
         return row + (isCur ? `<div class="odslides">${slideRows()}</div>` : '');
       }).join('');
       return `<details class="odc" data-s="${esc((n + ' ' + c.title).toLowerCase())}"${n === curCh ? ' open' : ''}><summary><span class="on">${n}</span><span>${esc(c.title)}</span></summary>${secs || '<span class="odsec off"><span class="on"></span><span>Sections coming soon</span></span>'}</details>`;
     }).join('')).join('');
     $('oList').querySelectorAll('.odi').forEach(b => (b.onclick = () => { openOutline(false); show(+b.dataset.k, 'all'); }));
-    $('oList').querySelectorAll('a.odsec').forEach(a => a.addEventListener('click', () => openOutline(false)));
+    // a section picked in the contents opens at its first slide, not where it was last left (instructor, Nov 2026)
+    $('oList').querySelectorAll('a.odsec').forEach(a => a.addEventListener('click', e => {
+      openOutline(false);
+      try { sessionStorage.setItem('slide-' + a.dataset.pid, '0'); } catch (err) { /* ignore */ }
+      if (sec && a.dataset.pid === sec.pid && slides) { e.preventDefault(); show(0, 'all'); }
+    }));
     $('oSearch').value = ''; $('oNone').hidden = true;
     const c = $('oList').querySelector('.odi.cur') || $('oList').querySelector('.odsec.cur'); if (c) c.scrollIntoView({ block: 'center' });
   }
@@ -589,7 +614,7 @@
   $('sOver').onclick = () => overview();
   // Full screen: the browser's real full screen when it allows it; otherwise (embedded viewers, some app panes)
   // the same edge-to-edge presentation inside the window. Esc or F leaves it.
-  const setFs = on => { root.classList.toggle('fs', on); document.querySelector('.lecbar').classList.remove('peek'); if (slides) { sizeStage(); fitSlide(units[cur]); onSlide(units[cur]); } syncPill(); };
+  const setFs = on => { root.classList.toggle('fs', on); root.classList.toggle('fs-mac', on && !!document.fullscreenElement && /Mac/i.test(navigator.platform || navigator.userAgent)); document.querySelector('.lecbar').classList.remove('peek'); if (slides) { sizeStage(); fitSlide(units[cur]); onSlide(units[cur]); } syncPill(); };
   $('sFull').onclick = () => {
     if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
     if (root.classList.contains('fs')) { setFs(false); return; }
@@ -618,7 +643,7 @@
     if (!sec) return;
     const hash = `#presenter-${sec.ch.n}-${sec.m}`;
     const w = window.open(location.href.split('#')[0] + hash, 'course-presenter', 'width=1100,height=700');
-    if (!w) { $('sPresenter').textContent = 'Allow pop-ups, or open ' + hash; }
+    if (!w) { const l = $('sPresenter').querySelector('.bl'); l.textContent = 'Allow pop-ups'; $('sPresenter').title = 'Allow pop-ups, or open ' + hash; setTimeout(() => { l.textContent = 'Presenter'; }, 4000); }
   };
   let pT0 = Date.now(), pPaused = 0, pRun = true, pTimer = 0, pLec = null;
   function startPresenter(n, m) {
@@ -924,50 +949,124 @@
 
   /* ===== home ===== */
   function renderHome() {
-    const c = featured;
+    syncNavCh();
+    const l = lastOpened(), c = l ? l.s.ch : featured;
     if (c) {
-      $('wkLbl').textContent = weekNow < 1 ? `Sample chapter · Chapter ${c.n} · class starts ${COURSE.firstClass}` : (isNowCh(c) ? 'This week · Chapter ' + c.n : 'Coming up · Chapter ' + c.n) + ' · ' + weeksText(c);
-      $('wkTitle').textContent = c.title;
-      $('wkDesc').textContent = c.desc || '';
-      $('wkChips').innerHTML = `<span class="chip m">${c.readySecs.length} section${c.readySecs.length === 1 ? '' : 's'}</span><span class="chip m">simulations</span><span class="chip m">runnable Python</span><span class="chip">slides</span>`;
-      $('wkNotes').href = '#lecture-' + c.n; $('wkSlides').href = secHash(c.readySecs[0] || c.sections[0], true);
+      const first = c.readySecs[0] || c.sections[0];
+      if (l) {
+        $('wkLbl').textContent = `Continue where you left off · Chapter ${c.n}`;
+        $('wkTitle').textContent = `${l.s.pid} ${l.s.title}`;
+        $('wkDesc').textContent = c.title;
+        $('wkNotes').textContent = `Continue ${l.s.pid}`; $('wkNotes').href = secHash(l.s, l.slides);
+        $('wkSlides').textContent = l.slides ? 'Open the notes' : 'View slides'; $('wkSlides').href = secHash(l.s, !l.slides);
+      } else {
+        $('wkLbl').textContent = `Start here · Chapter ${c.n}`;
+        $('wkTitle').textContent = c.title;
+        $('wkDesc').textContent = c.desc || '';
+        $('wkNotes').textContent = `Start section ${first.pid}`; $('wkNotes').href = secHash(first);
+        $('wkSlides').textContent = 'View slides'; $('wkSlides').href = secHash(first, true);
+      }
+      const nr = c.readySecs.length, nDone = c.readySecs.filter(s => Progress.has('read', s.pid)).length;
+      $('wkChips').innerHTML = `<span class="chip m">${nr} section${nr === 1 ? '' : 's'}</span>${l ? `<span class="chip">${nDone} of ${nr} read</span>` : '<span class="chip m">simulations</span><span class="chip m">runnable Python</span><span class="chip">slides</span>'}`;
     }
-    // schedule grouped by part, in the part colors of the sidebar; exams are not listed
+    // schedule grouped by part, in the part colors of the sidebar. Materials = what is published; Status = this reader's progress.
     const PCOL = ['--p-teal', '--p-blue', '--p-purple', '--p-orange', '--p-gold'];
-    const partRow = (p, pi) => `<tr class="part" style="--pc:var(${PCOL[pi % PCOL.length]})"><td colspan="3">${esc(p.title)}</td></tr>`;
-    const schedRow = x => {
+    const partRow = (p, pi) => `<tr class="part" style="--pc:var(${PCOL[pi % PCOL.length]})"><th colspan="3" scope="rowgroup">${esc(p.title)}</th></tr>`;
+    const schedRow = (x, pi) => {
       const nr = x.readySecs.length, total = (x.sections || []).length;
-      const read = nr && x.readySecs.every(s => Progress.has('read', s.pid));
-      const isNow = isNowCh(x);
-      const status = x.review ? '<span class="st">Self-paced</span>' : isNow ? '<span class="st live">● This week</span>' : read ? '<span class="st read">✓ Read</span>' : nr ? '<span class="st">Notes ready</span>' : x.w && x.w[1] < weekNow ? '<span class="st">Done</span>' : '<span class="st">Upcoming</span>';
-      const chips = x.exam ? '<span class="chip due">exam</span>' : (nr ? `<span class="chip">${nr}${nr < total ? ' of ' + total : ''} sections</span><span class="chip">slides</span><span class="chip m">Python</span>` : '<span class="chip">notes</span>');
-      return `<tr class="${isNow ? 'now' : ''}${x.exam ? ' exam' : ''}"><td class="tt">${x.n ? `<span class="cn">${x.n}</span>` : ''}${nr ? `<a href="#lecture-${x.n}">${esc(x.title)}</a>` : esc(x.title)}${x.topics ? `<div class="topics">${esc(x.topics)}</div>` : ''}</td><td><div class="chips">${chips}</div></td><td>${status}</td></tr>`;
+      const nDone = x.readySecs.filter(s => Progress.has('read', s.pid)).length;
+      const status = !nr ? '' : nDone === nr ? '<span class="st read">✓ Done</span>' : nDone ? `<span class="st">${nDone} of ${nr} read</span>` : '<span class="st">Not started</span>';
+      const chips = nr ? `<span class="chip">${nr < total ? nr + ' of ' + total : nr} sections</span><span class="chip">slides</span><span class="chip m">Python</span>${x.review ? '<span class="chip">self-paced review</span>' : ''}` : '<span class="chip soon">Coming soon</span>';
+      return `<tr style="--pc:var(${PCOL[pi % PCOL.length]})"${nr ? '' : ' class="soon"'}><td class="tt">${x.n ? `<span class="cn">${x.n}</span>` : ''}${nr ? `<a href="#lecture-${x.n}">${esc(x.title)}</a>` : esc(x.title)}${x.topics ? `<div class="topics">${esc(x.topics)}</div>` : ''}</td><td class="mat"><div class="chips">${chips}</div></td><td class="stc">${status}</td></tr>`;
     };
-    $('schedBody').innerHTML = PLAN.parts.map((p, pi) => partRow(p, pi) + p.chapters.map(k => chByN(k)).filter(Boolean).map(x => schedRow(x).replace('<tr class="', `<tr style="--pc:var(${PCOL[pi % PCOL.length]})" class="`)).join('')).join('');
+    $('schedBody').innerHTML = PLAN.parts.map((p, pi) => partRow(p, pi) + p.chapters.map(k => chByN(k)).filter(Boolean).map(x => schedRow(x, pi)).join('')).join('');
     const nRead = READY.filter(s => Progress.has('read', s.pid)).length, nEx = Progress.count('ex');
     const pct = READY.length ? Math.round(100 * nRead / READY.length) : 0;
-    $('progBox').innerHTML = `<p style="margin:0;color:var(--ink-2)">${nRead} of ${READY.length} sections read · ${nEx} exercise${nEx === 1 ? '' : 's'} passed</p><div class="prog"><i style="width:${pct}%"></i></div><p style="margin:8px 0 0;font-size:12px;color:var(--ink-2)">Saved in this browser.</p>`;
+    $('progBox').innerHTML = `<p style="margin:0;color:var(--ink-2)">${nRead} of ${READY.length} sections read · ${nEx} exercise${nEx === 1 ? '' : 's'} passed</p><div class="prog" role="progressbar" aria-label="Sections read" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div><p style="margin:8px 0 0;font-size:12px;color:var(--ink-2)">Saved in this browser.</p>`;
   }
-  const flow = { parts: [], raf: 0 };
-  const seed = () => ({ w: -1 + Math.random() * 5, b: -3 + Math.random() * 7.5, trail: [], age: 0 });
-  for (let i = 0; i < 45; i++) flow.parts.push(seed());
-  function flowFrame() {
+  /* Hero animation: a small network. Each loop a new input passes forward layer by layer (neurons light up by
+     activation, the strongest output is ringed), then an error signal flows back and the weights shift a little.
+     Colors are the figure palette; reduced motion gets one still frame (instructor, Nov 2026: option 1). */
+  const flow = { raf: 0, paused: false, clock: 0, last: 0, cycle: -1 };
+  const NET = (() => {
+    let sd = 20261129 >>> 0; const rnd = () => { sd = (sd + 0x6D2B79F5) >>> 0; let t = sd; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
+    const L = [4, 6, 6, 3], W = [], B = [];
+    for (let i = 0; i < L.length - 1; i++) { W.push(Array.from({ length: L[i + 1] }, () => Array.from({ length: L[i] }, () => rnd() * 2 - 1))); B.push(Array.from({ length: L[i + 1] }, () => rnd() - 0.5)); }
+    return { L, W, B, W0: W.map(m => m.map(r => r.slice())), rnd, act: [], x: [] };
+  })();
+  const PERIOD = 7000, LAYER_COL = ['--p-blue', '--p-teal', '--p-purple', '--p-orange'];
+  function netInput() {   // a fresh input, then the forward pass that the picture shows
+    NET.W0 = NET.W.map(m => m.map(r => r.slice()));
+    NET.x = Array.from({ length: NET.L[0] }, () => NET.rnd());
+    NET.act = [NET.x];
+    for (let i = 0; i < NET.W.length; i++) NET.act.push(NET.W[i].map((row, j) => 1 / (1 + Math.exp(-(2.2 * row.reduce((s, w, k) => s + w * NET.act[i][k], 0) + NET.B[i][j])))));
+    NET.Wn = NET.W.map(m => m.map(r => r.map(w => Math.max(-1, Math.min(1, w + (NET.rnd() - 0.5) * 0.5)))));   // where the update will take them
+  }
+  const ease = t => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
+  function flowFrame(ts) {
     const cv = $('heroFlow');
-    if (!cv.offsetParent) { flow.raf = 0; return; }
-    const c = { low: G.css('--c-low'), high: G.css('--c-high'), line: G.css('--c-line') }, mc = G.css('--maroon-ink');
-    const A = G.fit(cv), m = G.mapper(G.VIEW, A.w, A.h);
-    G.contour(A.ctx, A.w, A.h, A.dpr, c);
-    flow.parts.forEach((p, k) => {
-      if (motion()) { const g = G.grad(p.w, p.b); p.w -= 0.005 * g[0]; p.b -= 0.005 * g[1]; p.age++; p.trail.push([p.w, p.b]); if (p.trail.length > 40) p.trail.shift(); if (p.age > 240) flow.parts[k] = seed(); }
-      A.ctx.strokeStyle = mc; A.ctx.globalAlpha = 0.5; A.ctx.lineWidth = 1.5; A.ctx.beginPath();
-      p.trail.forEach((q, i) => (i ? A.ctx.lineTo(m.x(q[0]), m.y(q[1])) : A.ctx.moveTo(m.x(q[0]), m.y(q[1])))); A.ctx.stroke();
-      A.ctx.globalAlpha = 1; A.ctx.fillStyle = mc; A.ctx.beginPath(); A.ctx.arc(m.x(p.w), m.y(p.b), 2.5, 0, 7); A.ctx.fill();
-    });
-    G.drawStar(A.ctx, m, G.css('--ink'));
-    flow.raf = motion() ? requestAnimationFrame(flowFrame) : 0;
+    if (!cv.offsetParent) { flow.raf = 0; flow.last = 0; return; }
+    if (motion() && !flow.paused && ts) { if (flow.last) flow.clock += Math.min(64, ts - flow.last); flow.last = ts; }
+    const T = motion() ? flow.clock : 1450, cyc = Math.floor(T / PERIOD), u = (T % PERIOD) / PERIOD;
+    if (cyc !== flow.cycle) { if (flow.cycle >= 0) NET.W = NET.Wn; flow.cycle = cyc; netInput(); }
+    const fwd = u < 0.42 ? ease(u / 0.42) * 3 : 3, back = u < 0.55 ? 3 : u < 0.86 ? 3 - ease((u - 0.55) / 0.31) * 3 : 0, settle = ease((u - 0.86) / 0.14);
+    const W = NET.W.map((m, i) => m.map((r, j) => r.map((w, k) => w + (NET.Wn[i][j][k] - w) * settle)));
+    const A = G.fit(cv), ctx = A.ctx, w = A.w, h = A.h, col = LAYER_COL.map(t => G.css(t)), rose = G.css('--p-rose');
+    const bg = G.css('--surface'), sunk = G.css('--sunk'), ink2 = G.css('--ink-2'), line = G.css('--gray'), font = G.css('--ui') || 'sans-serif';
+    ctx.clearRect(0, 0, w, h); ctx.fillStyle = sunk; ctx.fillRect(0, 0, w, h);
+    const fs = Math.max(10, Math.min(12.5, w / 34)), padX = w * 0.11, top = fs * 2.4, bot = h - fs * 2.2, nL = NET.L.length;
+    const maxN = Math.max(...NET.L), r = Math.max(4.5, Math.min(11, (bot - top) / maxN * 0.32));
+    const P = NET.L.map((n, i) => Array.from({ length: n }, (_, j) => [padX + i * (w - 2 * padX) / (nL - 1), top + (bot - top) * (n === 1 ? 0.5 : (j + 0.5) / n)]));
+    const mix = (c1, c2, t) => { const a = G.rgb(c1), b = G.rgb(c2); return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',')})`; };
+    // edges: faint by weight size, bright while a signal crosses them
+    for (let i = 0; i < nL - 1; i++) for (let j = 0; j < NET.L[i + 1]; j++) for (let k = 0; k < NET.L[i]; k++) {
+      const wt = W[i][j][k], a0 = P[i][k], a1 = P[i + 1][j];
+      const crossing = (fwd > i && fwd < i + 1) ? 1 - Math.abs(fwd - i - 0.5) * 2 : 0;
+      ctx.strokeStyle = crossing > 0 ? col[i] : line; ctx.globalAlpha = 0.12 + 0.3 * Math.abs(wt) + crossing * 0.35 * Math.abs(wt) * NET.act[i][k];
+      ctx.lineWidth = 0.7 + 1.8 * Math.abs(wt); ctx.beginPath(); ctx.moveTo(a0[0], a0[1]); ctx.lineTo(a1[0], a1[1]); ctx.stroke();
+    }
+    ctx.globalAlpha = 1;
+    // signal dots: forward in the source layer's color, backward in rose
+    const dots = (front, color, rad, backward) => {
+      const i = Math.floor(front); if (front <= 0 || front >= nL - 1 || (backward && back >= 3)) return;
+      const f = front - i;
+      for (let j = 0; j < NET.L[i + 1]; j++) for (let k = 0; k < NET.L[i]; k++) {
+        const s = Math.abs(W[i][j][k]) * (backward ? 1 : NET.act[i][k]); if (s < 0.28) continue;
+        const a0 = P[i][k], a1 = P[i + 1][j];
+        ctx.fillStyle = backward ? rose : color[i]; ctx.globalAlpha = 0.45 + 0.55 * Math.min(1, s);
+        ctx.beginPath(); ctx.arc(a0[0] + (a1[0] - a0[0]) * f, a0[1] + (a1[1] - a0[1]) * f, rad * (0.7 + 0.5 * Math.min(1, s)), 0, 7); ctx.fill();
+      }
+      ctx.globalAlpha = 1;
+    };
+    if (u < 0.45) dots(fwd, col, 2.6, false); else if (u > 0.55 && u < 0.86) dots(back, col, 2, true);
+    // neurons: filled by activation once the signal has reached their layer
+    const win = NET.act[nL - 1].indexOf(Math.max(...NET.act[nL - 1]));
+    P.forEach((layer, i) => layer.forEach(([x, y], j) => {
+      const lit = fwd >= i - 0.02 ? Math.min(1, (fwd - i + 0.35) / 0.35) : 0, a = NET.act[i][j];
+      ctx.fillStyle = mix(bg, col[i], 0.12 + 0.88 * a * lit); ctx.strokeStyle = col[i]; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
+      if (i === nL - 1 && j === win && u > 0.4 && u < 0.62) { ctx.strokeStyle = col[i]; ctx.lineWidth = 2.5; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.arc(x, y, r + 5, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
+      if (u > 0.55 && u < 0.88 && Math.abs(back - i) < 0.4) { ctx.strokeStyle = rose; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r + 3, 0, 7); ctx.stroke(); }
+    }));
+    // layer names and what is happening
+    ctx.font = `600 ${fs}px ${font}`; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'center';
+    ['input', 'hidden', 'hidden', 'output'].forEach((t, i) => { ctx.fillStyle = col[i]; ctx.fillText(t, P[i][0][0], h - fs * 0.7); });
+    ctx.textAlign = 'left'; ctx.fillStyle = u > 0.5 && u < 0.88 ? rose : ink2;
+    ctx.fillText(u < 0.5 ? 'forward pass: signals flow in' : u < 0.88 ? 'backward pass: the error flows back' : 'weights updated: next example', fs * 0.8, fs * 1.4);
+    flow.raf = motion() && !flow.paused ? requestAnimationFrame(flowFrame) : 0;
   }
-  if (!motion()) flow.parts.forEach(p => { for (let i = 0; i < 90; i++) { const g = G.grad(p.w, p.b); p.w -= 0.005 * g[0]; p.b -= 0.005 * g[1]; p.trail.push([p.w, p.b]); if (p.trail.length > 40) p.trail.shift(); } });
-  const heroKick = () => { if (!flow.raf) requestAnimationFrame(flowFrame); };
+  const heroKick = () => { if (!flow.raf) { flow.last = 0; flow.raf = requestAnimationFrame(flowFrame); } };
+  G.onTheme(() => setTimeout(() => { if (!flow.raf) flowFrame(); }, 50));   // repaint a paused or still frame in the new theme
+  // pause / play the hero animation (hidden when the reader asks for reduced motion: the picture is then static)
+  const heroBtn = $('heroPause');
+  heroBtn.hidden = !motion();
+  heroBtn.addEventListener('click', () => {
+    flow.paused = !flow.paused;
+    heroBtn.setAttribute('aria-pressed', String(flow.paused));
+    heroBtn.setAttribute('aria-label', flow.paused ? 'Play the animation' : 'Pause the animation');
+    heroBtn.title = heroBtn.getAttribute('aria-label');
+    if (!flow.paused) heroKick();
+  });
 
   /* ===== pen dock ===== */
   Ink.init([], { mode: () => (slides ? 'slides' : 'notes'), onChange: syncDock });
@@ -1074,7 +1173,7 @@
   pill.querySelectorAll('[data-c]').forEach(b => b.addEventListener('click', () => { Ink.setColor(b.dataset.c); Ink.setTool('pen'); syncPill(); }));
   const tool = n => { const b = document.querySelector(`#toolsMenu [data-tool="${n}"]`); if (b) b.click(); };
   const mact = { wbdel: () => removeWhiteboard(), presenter: () => $('sPresenter').click(), blank: () => tool('blank'), white: () => tool('white'), spot: () => tool('spot'), timer: () => tool('t2'),
-    print: () => { document.querySelector('.lecbar').classList.add('peek'); $('psBtn').click(); }, notesview: () => { location.hash = $('mNotes').getAttribute('href'); } };
+    print: () => { document.querySelector('.lecbar').classList.add('peek'); $('psBtn').click(); }, notesview: () => { location.hash = $('mNotes').getAttribute('href'); }, theme: () => toggleTheme() };
   pmenu.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); pmenu.hidden = true; mact[b.dataset.m](); syncPill(); }));
   document.addEventListener('pointerdown', e => { if (!pmenu.hidden && !pill.contains(e.target)) { pmenu.hidden = true; syncPill(); } }, true);
 
@@ -1120,6 +1219,32 @@
   let rT = 0;
   window.addEventListener('resize', () => { clearTimeout(rT); rT = setTimeout(() => { if (slides) { sizeStage(); fitSlide(units[cur]); } if (view === 'lecture') redrawIn($('chap')); Ink.redrawAll(); }, 60); });
   G.onTheme(() => setTimeout(() => { redrawIn(document.body); Ink.redrawAll(); }, 40));
+
+  /* ===== light / dark switch: the choice is kept in this browser; landing back on the system's theme clears it, so the page follows the system again ===== */
+  const TKEY = 'entc689-theme', sysDark = matchMedia('(prefers-color-scheme: dark)');
+  const isDark = () => (document.documentElement.dataset.theme || (sysDark.matches ? 'dark' : 'light')) === 'dark';
+  function syncTheme() {
+    const d = isDark(), next = d ? 'light' : 'dark', lbl = `Switch to ${next} theme`;
+    document.documentElement.classList.toggle('is-dark', d);
+    const b = $('themeBtn'); if (b) { b.setAttribute('aria-label', lbl); b.title = lbl; }
+    const m = $('pmTheme'); if (m) m.textContent = d ? 'Light theme' : 'Dark theme';
+  }
+  function toggleTheme() {
+    const next = isDark() ? 'light' : 'dark', follow = next === (sysDark.matches ? 'dark' : 'light');
+    if (follow) delete document.documentElement.dataset.theme; else document.documentElement.dataset.theme = next;
+    try { if (follow) localStorage.removeItem(TKEY); else localStorage.setItem(TKEY, next); } catch (e) { /* storage unavailable */ }
+    syncTheme();
+  }
+  $('themeBtn').addEventListener('click', toggleTheme);
+  // phone menu: below 760 px the course links fold into a Menu button
+  const appbar = document.querySelector('.appbar'), navBtn = $('navBtn');
+  const setNav = open => { appbar.classList.toggle('nav-open', open); navBtn.setAttribute('aria-expanded', String(open)); };
+  navBtn.addEventListener('click', e => { e.stopPropagation(); setNav(!appbar.classList.contains('nav-open')); });
+  appbar.querySelector('nav').addEventListener('click', e => { if (e.target.closest('a')) setNav(false); });
+  document.addEventListener('click', e => { if (!appbar.contains(e.target)) setNav(false); });
+  document.addEventListener('keydown', e => { if (e.key === 'Escape' && appbar.classList.contains('nav-open')) { setNav(false); navBtn.focus(); } });
+  sysDark.addEventListener ? sysDark.addEventListener('change', syncTheme) : sysDark.addListener(syncTheme);
+  syncTheme();
   if (document.fonts && document.fonts.ready) document.fonts.ready.then(() => { if (slides) sizeStage(); redrawIn(document.body); });
 
   // Hooks for the automated audit (tools/audit.js): no effect on normal use.

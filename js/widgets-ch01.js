@@ -41,7 +41,7 @@
   function bigram(corpus) {
     const sents = corpus.map(s => s.trim().split(/\s+/));
     const vocab = [...new Set(sents.flat())].sort();
-    const index = {}; vocab.forEach((w, i) => (index[w] = i));
+    const index = Object.create(null); vocab.forEach((w, i) => (index[w] = i));   // no inherited keys such as 'constructor'
     const V = vocab.length, counts = vocab.map(() => new Array(V).fill(0));
     sents.forEach(ws => { let prev = '.'; ws.forEach(w => { counts[index[prev]][index[w]]++; prev = w; }); });
     return { vocab, index, counts, V };
@@ -495,7 +495,7 @@ html.slides .c1-prompt { font-size: .95em; }
       </div>`;
     const $ = s => el.querySelector(s), cv = $('canvas'), ta = $('#' + id + 'a'), tb = $('#' + id + 'b'), link = $('.link');
     const clamp = v => Math.max(0.2, Math.min(0.8, v));
-    const S = { tA: 0.5, tB: 0.5 };   // exact thresholds; the sliders show them to the nearest 0.01
+    const S = { tA: 0.5, tB: 0.5, miss: null };   // miss: the threshold group B would need when it is off the slider   // exact thresholds; the sliders show them to the nearest 0.01
     const show = v => (Math.abs(v * 100 - Math.round(v * 100)) < 1e-6 ? v.toFixed(2) : v.toFixed(3));
     function draw() {
       const tA = S.tA, tB = S.tB, rA = rates(GROUPS.A, tA), rB = rates(GROUPS.B, tB), outs = el.querySelectorAll('.ctl output');
@@ -507,6 +507,7 @@ html.slides .c1-prompt { font-size: .95em; }
       const st = $('.stable'), tol = 0.0005, eq = g1 < tol && g2 < tol;
       st.className = 'stable ' + (eq ? 'ok' : 'bad');
       st.textContent = eq ? 'Both error rates match' : g1 < tol ? 'FPR matches, FNR does not' : g2 < tol ? 'FNR matches, FPR does not' : 'Error rates differ between groups';
+      if (S.miss != null) st.textContent += ` · group B would need t = ${S.miss.toFixed(3)}, outside the 0.20 to 0.80 range`;
       if (!cv.offsetParent) return;
       const { ctx, w, h: H } = G().fit(cv, 1.5), c = colors();
       ctx.clearRect(0, 0, w, H);
@@ -531,13 +532,13 @@ html.slides .c1-prompt { font-size: .95em; }
       const ly = H - 3; let lx = padL + 2;
       [[c.blue, 'would not repay (shaded: approved)'], [c.orange, 'would repay (shaded: denied)']].forEach(([col, txt]) => { ctx.fillStyle = col; ctx.fillRect(lx, ly - 8, 10, 8); ctx.fillStyle = c.ink2; ctx.fillText(txt, lx + 14, ly); lx += 26 + ctx.measureText(txt).width; });
     }
-    ta.addEventListener('input', () => { S.tA = +ta.value; if (link.checked) { S.tB = S.tA; tb.value = ta.value; } draw(); });
-    tb.addEventListener('input', () => { S.tB = +tb.value; draw(); });
+    ta.addEventListener('input', () => { S.miss = null; S.tA = +ta.value; if (link.checked) { S.tB = S.tA; tb.value = ta.value; } draw(); });
+    tb.addEventListener('input', () => { S.miss = null; S.tB = +tb.value; draw(); });
     link.addEventListener('input', () => { if (link.checked) { S.tB = S.tA; tb.value = ta.value; } draw(); });
-    const match = kind => { link.checked = false; S.tB = clamp(matchThreshold(kind, S.tA)); tb.value = S.tB.toFixed(2); draw(); };
+    const match = kind => { link.checked = false; const t = matchThreshold(kind, S.tA); S.tB = clamp(t); S.miss = Math.abs(S.tB - t) > 1e-9 ? t : null; tb.value = S.tB.toFixed(2); draw(); };
     $('[data-a=fnr]').onclick = () => match('fnr');
     $('[data-a=fpr]').onclick = () => match('fpr');
-    $('[data-a=reset]').onclick = () => { link.checked = true; S.tA = S.tB = 0.5; ta.value = 0.5; tb.value = 0.5; draw(); };
+    $('[data-a=reset]').onclick = () => { S.miss = null; link.checked = true; S.tA = S.tB = 0.5; ta.value = 0.5; tb.value = 0.5; draw(); };
     draw();
     return { redraw: draw, onSlide: draw };
   };
