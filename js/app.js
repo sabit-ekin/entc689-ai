@@ -88,7 +88,7 @@
   const redrawIn = scope => instances.forEach((inst, el) => { if (scope.contains(el)) { try { inst.redraw(); } catch (e) { /* ignore */ } } });
 
   /* ===== router ===== */
-  const VIEWS = ['home', 'lecture', 'lab', 'glossary', 'references', 'guide', 'presenter', 'vote', 'feedback'];
+  const VIEWS = ['home', 'lecture', 'lab', 'glossary', 'references', 'license', 'guide', 'presenter', 'vote', 'feedback'];
   async function route() {
     const h = location.hash || '#home';
     let m;
@@ -108,6 +108,7 @@
     $('spk').hidden = !(slides && spkOn);
     if (v === 'home') { renderHome(); heroKick(); }
     if (v === 'lab') renderLab();
+    if (v === 'license') renderCredits();
     if (v === 'glossary') renderGlossary();
     if (v === 'references') renderReferences();
     if (v === 'feedback') Feedback.renderPage($('v-feedback'), feedbackChapters());
@@ -893,6 +894,27 @@
       const seen = new Set();
       return '<ol class="refs">' + mine.filter(r => !seen.has(r.text) && seen.add(r.text)).map(r => `<li>${esc(r.text)}${r.url && /^https:\/\//.test(r.url) ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener">link</a>` : ''} <a class="where" href="${secHash(r.sec)}">${esc(r.sec.pid)}</a></li>`).join('') + '</ol>';
     }) || '<p class="sub">No references yet.</p>';
+  }
+  // License page: image credits come from img/CREDITS.md (one source), a markdown table rendered here.
+  async function renderCredits() {
+    const btn = $('citeCopy');
+    if (btn && !btn.onclick) btn.onclick = () => {
+      const t = $('citeText').textContent.replace(/\s+/g, ' ').trim();
+      const done = () => { btn.textContent = 'Copied'; setTimeout(() => (btn.textContent = 'Copy citation'), 1600); };
+      (navigator.clipboard ? navigator.clipboard.writeText(t) : Promise.reject()).then(done, () => { getSelection().selectAllChildren($('citeText')); });
+    };
+    const box = $('creditList');
+    if (box.dataset.done) return;
+    try {
+      const md = await fetchText('img/CREDITS.md');
+      const rows = md.split('\n').filter(l => /^\|/.test(l) && !/^\|\s*-/.test(l)).map(l => l.replace(/^\||\|\s*$/g, '').split('|').map(c => c.trim()));
+      const cell = c => esc(c).replace(/https:\/\/[^\s,;)]+/g, u => `<a href="${u}" target="_blank" rel="noopener">${u.replace(/^https:\/\//, '')}</a>`);
+      const [head, ...body] = rows;
+      box.innerHTML = '<p>Each image is also credited in its caption. Images from other sources are used under their own licenses, listed here; they can be replaced by a redrawn figure if a rights holder asks.</p>'
+        + '<div class="tw"><table class="credits"><thead><tr>' + head.map(h => `<th>${esc(h)}</th>`).join('') + '</tr></thead><tbody>'
+        + body.map(r => '<tr>' + r.map(c => `<td>${cell(c)}</td>`).join('') + '</tr>').join('') + '</tbody></table></div>';
+      box.dataset.done = '1';
+    } catch (e) { box.innerHTML = '<p class="sub">The credits list could not be loaded.</p>'; }
   }
   async function renderLab() {
     const idx = await buildIndex();
