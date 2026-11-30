@@ -1,0 +1,359 @@
+"""What each section's mind map shows (see secmaps.py). Key: lecture path without .html.
+Each part: (palette color, title, picture name from secmaps.PICS, branch label, [(unit id or its last part, entry label), ...]).
+Four parts: left-top, right-top, left-bottom, right-bottom. Five parts: the first goes on top (one entry), then the same four.
+Order the parts as the section teaches them. Budgets: side titles 13 characters, top title 20, entries 21, branch labels 15."""
+SPECS = {}
+def S(path, parts, **kw): SPECS[path] = dict(parts=parts, **kw)
+
+# ------------------------------------------------------------------ Chapter 1
+S('ch01/01-what-is-ai', [
+    ('p-slate', 'Why it matters', 'people', 'start here', [('demand', 'Demand for AI skills')]),
+    ('p-blue', 'Four words', 'layers', 'name them', [('words', 'One picture'), ('nest', 'Nested circles'), ('terms', 'Ring by ring')]),
+    ('p-teal', 'Rules or data', 'code', 'how it learns', [('rules', 'Written or learned'), ('ingredients', 'Three ingredients')]),
+    ('p-purple', 'Three kinds', 'tree', 'sort them', [('tree', 'Overview'), ('kinds', 'Examples of each'), ('mindmap', 'The field, mapped'), ('discgen', 'Two model types')]),
+    ('p-orange', 'Choosing', 'checklist', 'choose', [('estmap', 'Estimator map'), ('cheat', 'Step by step'), ('sort', 'Sort it')]),
+])
+S('ch01/02-history', [
+    ('p-slate', 'The big picture', 'timeline', 'start here', [('timeline', 'The timeline')]),
+    ('p-blue', 'Early years', 'neuron', 'it begins', [('booms', 'Booms and winters'), ('birth', 'A name, a machine'), ('perceptron', 'One perceptron'), ('winters', 'Two winters')]),
+    ('p-teal', 'Comebacks', 'net', 'it returns', [('revival', 'Hidden layers train'), ('games', 'Champions beaten'), ('alexnet', '2012: AlexNet')]),
+    ('p-orange', 'Deep learning', 'bars', 'it scales', [('imagenet', 'ImageNet errors'), ('order', 'Put it in order')]),
+    ('p-purple', 'Transformers', 'layers', 'today', [('transformer', '2017 to today'), ('everywhere', 'Everywhere'), ('family', 'The family'), ('family2', 'Model by model')]),
+])
+S('ch01/03-genai-today', [
+    ('p-slate', 'Why it took off', 'people', 'start here', [('million', 'Why everyone noticed')]),
+    ('p-blue', 'Next word', 'seq', 'one operation', [('loop', 'One operation'), ('tokens', 'Tokens'), ('bigram', 'Smallest model'), ('sim', 'Try it')]),
+    ('p-teal', 'Sampling', 'dice', 'add chance', [('temp', 'Temperature')]),
+    ('p-gold', 'Training', 'layers', 'two stages', [('pretrain', 'Pretraining'), ('finetune', 'Fine-tuning'), ('stack', 'The AI stack')]),
+    ('p-rose', 'Limits', 'warning', 'know limits', [('makes', 'What it makes'), ('limits', 'Hallucination'), ('errors', 'Two famous errors')]),
+])
+S('ch01/04-responsible-ai', [
+    ('p-slate', 'Risks at a glance', 'warning', 'start here', [('risks', 'Limits and risks')]),
+    ('p-blue', 'Fairness', 'balance', 'be fair', [('bias', 'Sources of bias'), ('rates', 'Two groups'), ('sim', 'One threshold'), ('fairness', 'Many definitions')]),
+    ('p-teal', 'Privacy', 'lock', 'be safe', [('privacy', 'Privacy'), ('security', 'Prompt injection')]),
+    ('p-orange', 'Wrong answers', 'qmark', 'check it', [('syco', 'Agreeing too readily'), ('whyhal', 'Why it hallucinates'), ('sense', 'Zebra or crosswalk?')]),
+    ('p-purple', 'Society', 'people', 'look wider', [('society', 'Wider costs'), ('jobs', 'Jobs'), ('principles', 'Core principles'), ('integrity', 'Academic integrity')]),
+])
+S('ch01/05-prompting', [
+    ('p-blue', 'The prompt', 'text', 'start here', [('what', 'All the model has')]),
+    ('p-teal', 'Structure', 'chat', 'structure it', [('anatomy', 'Anatomy'), ('builder', 'Build a prompt'), ('beforeafter', 'Before and after')]),
+    ('p-gold', 'Techniques', 'checklist', 'add examples', [('shots', 'Zero- and few-shot'), ('steps', 'Ask for steps')]),
+    ('p-rose', 'Refinement', 'loop', 'check it', [('iterate', 'Iterate, verify'), ('failures', 'Failure patterns')]),
+])
+S('ch01/06-tools', [
+    ('p-slate', 'Python ecosystem', 'code', 'start here', [('ecosystem', 'Libraries at a glance')]),
+    ('p-blue', 'Write and run', 'chip', 'run it', [('where', 'Where code runs'), ('libs', 'Fit and predict'), ('gpu', 'Why GPUs')]),
+    ('p-gold', 'Hugging Face', 'globe', 'open models', [('hub', 'The Hub'), ('modelcard', 'Model cards'), ('hubtasks', 'Find a model'), ('hflibs', 'Its libraries')]),
+    ('p-purple', 'Agents', 'loop', 'act for you', [('assistants', 'Coding assistants'), ('agents', 'An agent at work'), ('agentparts', 'How agents work'), ('agentkit', 'Build your own')]),
+    ('p-teal', 'Choose a tool', 'checklist', 'pick one', [('match', 'Which tool when'), ('learn', 'Keep learning'), ('site', 'This course site')]),
+])
+
+S('ch01/07-leaderboards', [
+    ('p-blue', 'Where to look', 'podium', 'start here', [('sites', 'Ranking sites'), ('live', 'Live rankings')]),
+    ('p-teal', 'Three ways', 'balance', 'compare', [('ways', 'Three ways to rank'), ('aa', 'Speed and price')]),
+    ('p-gold', 'Arenas', 'people', 'vote', [('arena', 'How an arena works'), ('elo', 'The Elo update')]),
+    ('p-orange', 'Benchmarks', 'checklist', 'test', [('bench', 'Common benchmarks'), ('more', 'By task'), ('critical', 'Read critically')]),
+])
+S('ch01/08-vibe-coding', [
+    ('p-blue', 'The idea', 'chat', 'start here', [('what', 'What it means'), ('spectrum', 'Autocomplete to agent')]),
+    ('p-teal', 'Tools', 'code', 'pick a tool', [('tools', 'The tools')]),
+    ('p-purple', 'Agents', 'loop', 'watch it', [('loop', 'The agent loop'), ('session', 'An agent at work')]),
+    ('p-orange', 'Good habits', 'checklist', 'habits', [('goodbad', 'Shines and fails'), ('habits', 'Good habits'), ('example', 'Write a spec')]),
+])
+S('ch01/09-applications', [
+    ('p-slate', 'One recipe', 'fan', 'start here', [('map', 'Many domains'), ('pattern', 'Propose, verify')]),
+    ('p-rose', 'Health', 'people', 'heal', [('med', 'Medicine'), ('bio', 'Life sciences')]),
+    ('p-teal', 'The world', 'globe', 'model it', [('mat', 'Materials'), ('weather', 'Weather')]),
+    ('p-blue', 'Computing', 'code', 'compute', [('math', 'Math, algorithms'), ('code', 'Software'), ('research', 'Research itself')]),
+    ('p-orange', 'Engineering', 'gear', 'build', [('robot', 'Robotics'), ('design', 'Design'), ('net', 'Networks, signals')]),
+])
+
+# ------------------------------------------------------------------ Chapter 2
+S('ch02/01-vectors-matrices', [
+    ('p-blue', 'Vectors', 'vectors', 'start here', [('vec', 'Two views'), ('dot', 'Dot product'), ('angle', 'Angle, projection'), ('sim1', 'Two vectors')]),
+    ('p-teal', 'Norms', 'rings', 'measure', [('norms', 'Norms, distance')]),
+    ('p-gold', 'Matrices', 'grid', 'act on them', [('mat', 'Table or function'), ('rows', 'Row by row'), ('colview', 'Column by column'), ('prod', 'Products, order')]),
+    ('p-purple', 'Inverses', 'arrows', 'undo it', [('det', 'Determinant'), ('inv', 'Inverse'), ('sim2', 'Move the plane')]),
+])
+S('ch02/02-eigen-svd', [
+    ('p-blue', 'Eigenvectors', 'vectors', 'start here', [('idea', 'Only stretched'), ('sim1', 'Find them'), ('find', 'Eigenvalues')]),
+    ('p-teal', 'Symmetric', 'grid', 'special case', [('sym', 'Symmetric matrices')]),
+    ('p-gold', 'The SVD', 'arrows', 'any matrix', [('svd', 'Rotate, stretch'), ('sim2', 'Three steps')]),
+    ('p-purple', 'Low rank', 'image', 'compress', [('lowrank', 'Low-rank approx.'), ('sim3', 'Image by pieces'), ('later', 'Where they return')]),
+])
+S('ch02/03-calculus', [
+    ('p-blue', 'Slopes', 'ucurve', 'start here', [('slope', 'A slope'), ('sim1', 'Secant, tangent')]),
+    ('p-teal', 'Many inputs', 'contour', 'go multivariate', [('partial', 'Partial derivatives'), ('grad', 'The gradient'), ('sim2', 'Contour map')]),
+    ('p-orange', 'Chain rule', 'pipeline', 'compose', [('chain', 'The chain rule'), ('jac', 'The Jacobian')]),
+    ('p-purple', 'More tools', 'grid', 'go further', [('hess', 'The Hessian'), ('num', 'Numerical check')]),
+])
+S('ch02/04-probability', [
+    ('p-purple', 'Random variables', 'rv', 'start here', [('rv', 'Mass, density')]),
+    ('p-teal', 'Summaries', 'sum', 'summarize it', [('exp', r'Expectation \(\mathbb{E}[X]\)'), ('spread', r'Spread \(\sigma^2\)'), ('cov', 'Covariance')]),
+    ('p-blue', 'Two variables', 'two', 'two at once', [('joint', 'Joint, conditional'), ('indep', 'Independent or not'), ('bayes', "Bayes' rule")]),
+    ('p-orange', 'Distributions', 'bell', 'name its shape', [('dists', 'Five you will meet'), ('normal', 'Normal 68–95–99.7'), ('galton', 'Peg board'), ('sim1', 'Sample from them')]),
+    ('p-gold', 'Averages', 'avg', 'average many', [('lln', 'Trust an average'), ('run', 'Watch one settle'), ('sim2', 'Sample means')]),
+], caption='The section as a mind map: start from random variables, then summarize them, look at two at once, name their shape, and average many. Each entry shows its subsection number; click one to go there.',
+   notes="A random variable is the starting point. You can summarize it with a few numbers (its expectation and spread), study how two of them move together (joint and conditional probability, independence, Bayes' rule), or name its shape (the common distributions). The last part brings these together: the average of many draws has a predictable mean and spread, and a bell shape whatever the original distribution. That fact is why measured accuracies and mini-batch gradients can be trusted later in the course.",
+   speaker='The center appears first; each click adds one branch: start here, summarize it, two at once, name its shape, average many. One sentence per branch. Come back to this slide at the averages.')
+
+S('ch02/05-likelihood-entropy', [
+    ('p-blue', 'Likelihood', 'bell', 'start here', [('lik', 'Likelihood'), ('sim1', 'A coin')]),
+    ('p-teal', 'Maximizing', 'ucurve', 'take logs', [('log', 'Work with logs'), ('normal', 'Normal mean')]),
+    ('p-gold', 'Losses', 'decay', 'derive', [('losses', 'Two losses')]),
+    ('p-purple', 'Information', 'bars', 'measure', [('entropy', 'Entropy'), ('kl', 'Cross-entropy, KL'), ('sim2', 'Two distributions')]),
+])
+
+# ------------------------------------------------------------------ Chapter 3
+S('ch03/01-what-is-ml', [
+    ('p-blue', 'Two ways', 'code', 'start here', [('two-ways', 'One task, two ways'), ('flip', 'Programs vs. learning'), ('sim', 'Rules vs. learning')]),
+    ('p-teal', 'Definition', 'book', 'define it', [('def', 'What learning means'), ('ingredients', 'Three ingredients')]),
+    ('p-gold', 'Curve fitting', 'scatter', 'fit', [('curve', 'Just curve fitting?')]),
+    ('p-purple', 'Neighbors', 'graph', 'relate', [('fields', 'Stats, optimization'), ('myths', 'Misconceptions')]),
+])
+S('ch03/02-types-of-ml', [
+    ('p-blue', 'Supervised', 'scatter', 'with labels', [('supervised', 'With labels'), ('regclass', 'Regression, classes')]),
+    ('p-teal', 'Unsupervised', 'clusters', 'no labels', [('unsup', 'Clustering'), ('dimred', 'Fewer dimensions'), ('anomaly', 'Anomalies'), ('selfsup', 'Self-supervised')]),
+    ('p-orange', 'Reinforcement', 'bandit', 'rewards', [('rl', 'Learn by reward'), ('explore', 'Explore, exploit'), ('bandit', 'The bandit')]),
+    ('p-purple', 'Which kind', 'checklist', 'pick one', [('guide', 'Which kind fits?'), ('sort', 'Sort the tasks')]),
+])
+S('ch03/03-pipeline', [
+    ('p-slate', 'A process', 'pipeline', 'start here', [('process', 'Not an algorithm'), ('sim', 'The pipeline')]),
+    ('p-blue', 'The problem', 'qmark', 'first', [('formulate', 'Formulate')]),
+    ('p-teal', 'Data', 'grid', 'prepare', [('data', 'Collect, clean'), ('features', 'Features')]),
+    ('p-gold', 'Modeling', 'descent', 'fit', [('baseline', 'Baselines first'), ('train', 'Train, evaluate')]),
+    ('p-orange', 'Production', 'gear', 'ship', [('deploy', 'Deploy, monitor'), ('fail', 'Where it fails')]),
+])
+S('ch03/04-data', [
+    ('p-blue', 'The table', 'grid', 'start here', [('table', 'Features, labels'), ('matrix', 'Design matrix'), ('kinds', 'Kinds of data')]),
+    ('p-teal', 'Preparation', 'gear', 'clean it', [('onehot', 'Encode categories'), ('scale', 'Scale numbers'), ('missing', 'Missing values')]),
+    ('p-gold', 'Splits', 'split', 'hold out', [('split', 'Train, valid, test'), ('sim', 'Splits and leaks')]),
+    ('p-rose', 'Leakage', 'warning', 'avoid it', [('leak', 'Data leakage'), ('safe', 'The safe order')]),
+])
+S('ch03/05-generalization', [
+    ('p-blue', 'Two errors', 'twocurves', 'start here', [('errors', 'Train vs. test')]),
+    ('p-teal', 'Memorizing', 'scatter', 'beware', [('memorize', 'Not learning'), ('three', 'Three models'), ('sim', 'Memorize or not')]),
+    ('p-gold', 'Validation', 'split', 'validate', [('curves', 'Two curves'), ('valid', 'Validation picks'), ('peek', 'Not the test set')]),
+    ('p-purple', 'Tradeoff', 'ucurve', 'balance', [('tradeoff', 'A first look')]),
+])
+
+# ------------------------------------------------------------------ Chapter 4
+S('ch04/01-linear-regression', [
+    ('p-blue', 'The model', 'scatter', 'start here', [('model', 'A line'), ('resid', 'Residuals')]),
+    ('p-teal', 'The loss', 'ucurve', 'score it', [('mse', 'Mean squared error'), ('sim', 'Beat the formula')]),
+    ('p-gold', 'One feature', 'hand', 'set slope to 0', [('closed', 'Zero gradient'), ('worked', 'Worked example')]),
+    ('p-purple', 'Many features', 'grid', 'use matrices', [('matrix', 'Matrix form'), ('normal', 'Normal equations'), ('limits', 'Limits')]),
+])
+S('ch04/02-gradient-descent', [
+    ('p-blue', 'The goal', 'descent', 'start here', [('loss', 'Minimize a loss')]),
+    ('p-teal', 'The rule', 'arrows', 'one step', [('rule', 'The update rule'), ('story', 'Step by step')]),
+    ('p-orange', 'Step size', 'zigzag', 'tune it', [('eta', r'Choosing \(\eta\)'), ('thm', 'When it converges')]),
+    ('p-purple', 'Workbench', 'gear', 'play', [('lab', 'Workbench')]),
+])
+
+S('ch04/03-logistic-regression', [
+    ('p-blue', 'The sigmoid', 'sigmoid', 'start here', [('why', 'Numbers to classes'), ('sigmoid', 'The sigmoid')]),
+    ('p-teal', 'The model', 'margin', 'draw a line', [('model', 'Model, boundary'), ('sim1', 'w, b and the curve')]),
+    ('p-gold', 'Training', 'descent', 'fit it', [('loss', 'Log loss'), ('grad', 'Gradient'), ('train', 'Train in 2-D')]),
+    ('p-purple', 'Softmax', 'bars', 'many classes', [('softmax', 'More classes'), ('softsim', 'Softmax')]),
+])
+S('ch04/04-classification-metrics', [
+    ('p-blue', 'Counts', 'grid', 'start here', [('conf', 'Confusion matrix'), ('acc', 'Accuracy')]),
+    ('p-teal', 'Two rates', 'balance', 'trade off', [('pr', 'Precision, recall'), ('f1', 'F1 score')]),
+    ('p-gold', 'Threshold', 'thresh', 'move it', [('thr', 'A choice'), ('sim', 'Move it')]),
+    ('p-purple', 'Curves', 'roc', 'sweep it', [('roc', 'ROC and AUC'), ('prc', 'PR curve'), ('multi', 'More classes')]),
+])
+S('ch04/05-knn', [
+    ('p-blue', 'The idea', 'clusters', 'start here', [('idea', 'Ask the neighbors'), ('algo', 'The algorithm')]),
+    ('p-teal', 'Distance', 'vectors', 'measure', [('dist', 'Measuring distance'), ('scale', 'Scale features')]),
+    ('p-gold', 'Choosing k', 'ucurve', 'tune', [('sim', 'k-NN regions'), ('k', 'Choosing k')]),
+    ('p-purple', 'Extensions', 'chip', 'go further', [('weighted', 'Weights, regression'), ('cost', 'Cost, dimensions')]),
+])
+S('ch04/06-decision-trees', [
+    ('p-blue', 'Questions', 'tree', 'start here', [('questions', 'A tree of questions')]),
+    ('p-teal', 'Impurity', 'bars', 'measure', [('impurity', 'Measuring it'), ('curves', 'Three curves')]),
+    ('p-gold', 'Splits', 'split', 'choose', [('split', 'By hand'), ('movesplit', 'Move the split')]),
+    ('p-purple', 'Growing', 'twocurves', 'stop in time', [('grow', 'Grow and stop'), ('overfit', 'Grow a tree'), ('regression', 'Regression trees'), ('proscons', 'Pros and cons')]),
+])
+S('ch04/07-ensembles', [
+    ('p-slate', 'Wisdom of crowds', 'people', 'start here', [('crowd', 'Why averaging helps')]),
+    ('p-blue', 'Bagging', 'folds', 'resample', [('bagging', 'Bagging')]),
+    ('p-green', 'Forests', 'tree', 'add randomness', [('forest', 'Random forests'), ('forestsim', 'Tree vs. forest'), ('importance', 'Importance')]),
+    ('p-orange', 'Boosting', 'arrows', 'fix errors', [('boosting', 'Fit what is left'), ('boostsim', 'Stage by stage'), ('gb', 'Gradient boosting')]),
+    ('p-purple', 'Comparison', 'balance', 'choose', [('compare', 'Bagging vs. boosting')]),
+])
+S('ch04/08-svm', [
+    ('p-blue', 'The margin', 'margin', 'start here', [('idea', 'Best line?'), ('problem', 'Maximum margin')]),
+    ('p-teal', 'Soft margin', 'outlier', 'allow errors', [('soft', 'Soft margin, C'), ('hinge', 'Hinge loss'), ('sim1', 'Support vectors')]),
+    ('p-gold', 'Kernels', 'rings', 'lift', [('lift', 'Circle to line'), ('kernels', 'Kernel trick'), ('sim2', 'RBF kernel')]),
+    ('p-purple', 'Practice', 'checklist', 'use it', [('practice', 'In practice')]),
+])
+S('ch04/09-naive-bayes', [
+    ('p-blue', "Bayes' rule", 'two', 'start here', [('bayes', 'As a classifier'), ('naive', 'Naive assumption')]),
+    ('p-teal', 'Gaussian', 'bell', 'numbers', [('gaussian', 'Gaussian version'), ('sim1', 'Try it')]),
+    ('p-gold', 'Words', 'text', 'count', [('words', 'A spam filter'), ('smoothing', 'Laplace smoothing'), ('sim2', 'Spam calculator')]),
+    ('p-purple', 'In practice', 'checklist', 'use it', [('logs', 'Log space'), ('when', 'When to use it')]),
+])
+S('ch04/10-model-comparison', [
+    ('p-blue', 'Assumptions', 'clusters', 'start here', [('bias', 'Every model assumes'), ('gallery', 'Six models')]),
+    ('p-teal', 'Tables', 'grid', 'compare', [('table1', 'What each assumes'), ('table2', 'Cost, tuning')]),
+    ('p-gold', 'First choice', 'checklist', 'pick', [('recipe', 'A first model'), ('nfl', 'No free lunch')]),
+    ('p-purple', 'Fair tests', 'balance', 'test fairly', [('fair', 'Fair comparison'), ('beyond', 'Beyond')]),
+])
+
+# ------------------------------------------------------------------ Chapter 5
+S('ch05/05-association-rules', [
+    ('p-blue', 'Baskets', 'basket', 'start here', [('baskets', 'Itemsets')]),
+    ('p-teal', 'Measures', 'bars', 'score rules', [('support', 'Support'), ('conf', 'Confidence, lift'), ('critical', 'Worthless rules')]),
+    ('p-gold', 'Explosion', 'warning', 'prune', [('explosion', 'Why not count all?')]),
+    ('p-purple', 'Apriori', 'tree', 'search', [('principle', 'The principle'), ('algo', 'Level by level'), ('sim', 'Apriori')]),
+])
+S('ch05/06-pca', [
+    ('p-blue', 'Motivation', 'layers', 'start here', [('why', 'Fewer dimensions'), ('variance', 'Variance')]),
+    ('p-teal', 'Axes', 'vectors', 'find axes', [('sim1', 'Principal axes'), ('center', 'Center, scale'), ('cov', 'Covariance')]),
+    ('p-gold', 'Projection', 'scatter', 'compress', [('project', 'Project, rebuild')]),
+    ('p-purple', 'Components', 'bars', 'choose', [('evr', 'Explained variance'), ('sim2', 'Scree plot'), ('uses', 'Uses, limits')]),
+])
+S('ch05/07-manifold', [
+    ('p-blue', 'Curved data', 'wave', 'start here', [('curved', 'Beyond flat')]),
+    ('p-teal', 't-SNE', 'clusters', 'keep neighbors', [('tsne', 'Neighbors as odds'), ('sim-tsne', 'Next to PCA'), ('misread', 'What it hides'), ('rules', 'Read it well')]),
+    ('p-gold', 'UMAP', 'graph', 'faster', [('umap', 'UMAP')]),
+    ('p-purple', 'Autoencoders', 'net', 'compress', [('ae', 'Learned compression'), ('ae-pca', 'Linear = PCA'), ('sim-ae', 'Tiny autoencoder')]),
+])
+S('ch05/08-anomaly-detection', [
+    ('p-blue', 'The problem', 'outlier', 'start here', [('what', 'What is one?'), ('hard', 'Why it is hard')]),
+    ('p-teal', 'Statistics', 'bell', 'threshold', [('zscore', 'The z-score')]),
+    ('p-gold', 'Detectors', 'clusters', 'compare', [('knn', 'Distance-based'), ('lof', 'Local density'), ('iforest', 'Isolation forest'), ('sim', 'Three detectors')]),
+    ('p-purple', 'Evaluate', 'checklist', 'choose', [('other', 'Other methods'), ('eval', 'Evaluate, threshold')]),
+])
+
+# ------------------------------------------------------------------ Chapter 6
+S('ch06/01-perceptron', [
+    ('p-blue', 'The neuron', 'neuron', 'start here', [('neuron', 'An artificial neuron'), ('geometry', 'It draws a line')]),
+    ('p-teal', 'Learning', 'loop', 'learn', [('rule', 'Learn from mistakes'), ('sim', 'The rule'), ('separable', 'When it stops')]),
+    ('p-rose', 'XOR', 'warning', 'its limit', [('xorsim', 'Four points'), ('xor', 'Why impossible')]),
+    ('p-purple', 'History', 'timeline', 'context', [('history', 'A short history')]),
+])
+S('ch06/02-mlp', [
+    ('p-blue', 'Layers', 'net', 'start here', [('layers', 'Neurons to layers'), ('xor', 'XOR solved'), ('xorsim', 'Two spaces')]),
+    ('p-teal', 'Features', 'layers', 'learn features', [('features', 'Learned features')]),
+    ('p-gold', 'Bookkeeping', 'grid', 'count', [('notation', 'Notation'), ('params', 'Parameters')]),
+    ('p-purple', 'Capacity', 'spark', 'how big', [('play', 'Playground'), ('depth', 'Width and depth'), ('uat', 'Approximation')]),
+])
+S('ch06/03-activations', [
+    ('p-blue', 'Nonlinearity', 'curves3', 'start here', [('why', 'Why nonlinear?'), ('want', 'What we want')]),
+    ('p-teal', 'Smooth ones', 'sigmoid', 'squash', [('smooth', 'Sigmoid, tanh'), ('sim', 'Explorer')]),
+    ('p-gold', 'ReLU', 'relu', 'cut at zero', [('relu', 'ReLU family'), ('saturation', 'Saturation')]),
+    ('p-purple', 'Outputs', 'bars', 'choose', [('softmax', 'Softmax'), ('choose', 'Which one?')]),
+])
+S('ch06/04-losses', [
+    ('p-blue', 'The role', 'descent', 'start here', [('what', 'What it does')]),
+    ('p-teal', 'Regression', 'scatter', 'numbers', [('sqabs', 'Squared, absolute'), ('huber', 'Huber'), ('simreg', 'One outlier')]),
+    ('p-gold', 'Classes', 'sigmoid', 'categories', [('bce', 'Two classes'), ('simclass', 'Confident, wrong'), ('cce', 'K classes')]),
+    ('p-purple', 'Matching', 'checklist', 'match', [('match', 'Output and loss'), ('mle', 'Where they come from')]),
+])
+S('ch06/05-forward-propagation', [
+    ('p-blue', 'The pass', 'arrows', 'start here', [('what', 'What it is')]),
+    ('p-teal', 'A layer', 'grid', 'compute', [('layer', 'Shapes'), ('hand', 'By hand'), ('sim', 'Step through')]),
+    ('p-gold', 'Batches', 'layers', 'scale up', [('batch', 'Many at once'), ('output', 'To a prediction')]),
+    ('p-purple', 'Cost', 'clock', 'count', [('cost', 'What it costs'), ('next', 'Backward next')]),
+])
+
+# ------------------------------------------------------------------ Chapter 7
+S('ch07/01-backpropagation', [
+    ('p-blue', 'The question', 'qmark', 'start here', [('problem', 'Which weight?')]),
+    ('p-teal', 'Graphs', 'graph', 'chain rule', [('graph', 'On a graph'), ('graphsim', 'Forward, back')]),
+    ('p-gold', 'Equations', 'neuron', 'derive', [('neuron', 'One neuron'), ('four', 'Four equations'), ('hand', 'By hand'), ('bpsim', 'Backpropagation')]),
+    ('p-purple', 'At scale', 'layers', 'automate', [('batch', 'Any depth'), ('autodiff', 'Autodiff')]),
+])
+S('ch07/02-minibatch-sgd', [
+    ('p-blue', 'The problem', 'bars', 'start here', [('why', 'Why not all data?')]),
+    ('p-teal', 'Mini-batches', 'split', 'sample a few', [('mb', 'Mini-batch gradient')]),
+    ('p-orange', 'Batch size', 'zigzag', 'choose it', [('predict', 'Predict first'), ('lab', 'Try batch sizes')]),
+    ('p-purple', 'Schedules', 'decay', 'then slow down', [('sched', 'Learning-rate decay')]),
+])
+S('ch07/03-learning-curves', [
+    ('p-blue', 'Vocabulary', 'split', 'start here', [('vocab', 'Batch, epoch'), ('epochsim', 'One epoch')]),
+    ('p-teal', 'The loop', 'loop', 'repeat', [('shuffle', 'Shuffle'), ('loop', 'Training loop')]),
+    ('p-gold', 'Curves', 'twocurves', 'read them', [('curve', 'What it plots'), ('shapes', 'Reading them'), ('curvesim', 'Learning curves')]),
+    ('p-purple', 'Stopping', 'clock', 'stop early', [('early', 'Early stopping')]),
+])
+
+# ------------------------------------------------------------------ Chapter 8
+S('ch08/01-vanishing-gradients', [
+    ('p-blue', 'The product', 'decay', 'start here', [('product', 'Many numbers'), ('chain', 'From the chain rule'), ('numbers', '0.25 or 1.5')]),
+    ('p-teal', 'Layers', 'layers', 'go deep', [('matrix', 'Whole layers'), ('sim', 'Depth, gradients')]),
+    ('p-rose', 'Symptoms', 'warning', 'spot it', [('symptoms', 'In training')]),
+    ('p-purple', 'Fixes', 'residual', 'fix it', [('fixes', 'What helps'), ('residual', 'Residuals'), ('clip', 'Clipping')]),
+])
+S('ch08/02-initialization', [
+    ('p-blue', 'Start values', 'dice', 'start here', [('zeros', 'Not all zeros'), ('scale', 'Small or large')]),
+    ('p-teal', 'Variance', 'bell', 'keep steady', [('variance', 'Keep it steady'), ('rules', 'Xavier and He'), ('sim', 'Try it')]),
+    ('p-gold', 'Inputs', 'scatter', 'standardize', [('inputs', 'Standardize')]),
+    ('p-purple', 'Normalize', 'bars', 'each layer', [('bn', 'Batch norm'), ('bntest', 'At test time'), ('ln', 'Layer norm')]),
+])
+S('ch08/03-optimizers', [
+    ('p-blue', 'The problem', 'zigzag', 'start here', [('limits', 'Where SGD struggles')]),
+    ('p-teal', 'Momentum', 'arrows', 'build speed', [('momentum', 'Momentum'), ('nesterov', 'Nesterov')]),
+    ('p-gold', 'Per parameter', 'bars', 'adapt', [('adagrad', 'AdaGrad'), ('rmsprop', 'RMSProp'), ('adam', 'Adam')]),
+    ('p-purple', 'In practice', 'checklist', 'choose', [('sim', 'Optimizer race'), ('adamw', 'AdamW'), ('practice', 'Choosing one')]),
+])
+S('ch08/04-lr-schedules', [
+    ('p-blue', 'Motivation', 'qmark', 'start here', [('why', 'A compromise')]),
+    ('p-teal', 'Decays', 'decay', 'shrink', [('decays', 'Three decays'), ('cosine', 'Cosine'), ('warmup', 'Warm-up'), ('sim', 'Schedules')]),
+    ('p-gold', 'Adaptive', 'cosine', 'react', [('plateau', 'On plateau'), ('onecycle', 'One-cycle')]),
+    ('p-purple', 'In practice', 'checklist', 'combine', [('together', 'With optimizers'), ('recipe', 'A recipe')]),
+])
+
+# ------------------------------------------------------------------ Chapter 9
+S('ch09/01-bias-variance', [
+    ('p-blue', 'Many draws', 'scatter', 'start here', [('draws', 'One draw'), ('sim', 'Many fits')]),
+    ('p-teal', 'Decomposition', 'bars', 'split error', [('decomp', 'The decomposition'), ('meaning', 'Each term')]),
+    ('p-gold', 'Tradeoff', 'ucurve', 'balance', [('moves', 'What moves them'), ('ucurve', 'The U-curve'), ('capacity', 'Capacity')]),
+    ('p-rose', 'Dimensions', 'grid', 'beware', [('curse', 'The curse')]),
+])
+S('ch09/02-overfitting', [
+    ('p-blue', 'Diagnose', 'twocurves', 'start here', [('two', 'Two numbers')]),
+    ('p-teal', 'Two failures', 'scatter', 'name it', [('under', 'Underfitting'), ('over', 'Overfitting'), ('sim', 'Degree, data')]),
+    ('p-gold', 'Remedies', 'checklist', 'act', [('fix', 'What to do')]),
+    ('p-purple', 'Data size', 'decay', 'check size', [('lc', 'Learning curves'), ('lcsim', 'Try it'), ('leak', 'Too good: leakage')]),
+])
+S('ch09/03-double-descent', [
+    ('p-blue', 'The puzzle', 'qmark', 'start here', [('puzzle', 'The puzzle')]),
+    ('p-teal', 'The curve', 'double', 'see it', [('threshold', 'Interpolation'), ('curve', 'Double descent'), ('sim', 'Computed live')]),
+    ('p-gold', 'Explanations', 'ucurve', 'explain', [('peak', 'The peak'), ('minnorm', 'The second drop')]),
+    ('p-purple', 'In practice', 'checklist', 'apply', [('honest', 'What is known'), ('advice', 'What changes')]),
+])
+S('ch09/04-cross-validation', [
+    ('p-blue', 'One split', 'dice', 'start here', [('noisy', 'Noisy measure')]),
+    ('p-teal', 'k-fold', 'folds', 'rotate', [('kfold', 'k-fold'), ('sim', 'Folds take turns'), ('variants', 'Variants, k')]),
+    ('p-gold', 'Model choice', 'ucurve', 'tune', [('select', 'Hyperparameters'), ('selsim', 'Pick a degree'), ('nested', 'Nested')]),
+    ('p-purple', 'Pitfalls', 'clock', 'report', [('time', 'Time order'), ('report', 'Mean and spread')]),
+])
+S('ch09/05-regularization', [
+    ('p-blue', 'The idea', 'balance', 'start here', [('idea', 'Prefer simple')]),
+    ('p-teal', 'Penalties', 'rings', 'shrink', [('l2', 'L2, ridge'), ('l1', 'L1, lasso'), ('geo', 'Diamond, circle'), ('paths', r'What \(\lambda\) does')]),
+    ('p-gold', 'In training', 'clock', 'stop, drop', [('early', 'Early stopping'), ('dropout', 'Dropout'), ('dropsim', 'Regularize a net')]),
+    ('p-purple', 'Other methods', 'image', 'augment', [('more', 'Augmentation')]),
+])
+
+# ------------------------------------------------------------------ Chapter 10
+S('ch10/01-cnn', [
+    ('p-slate', 'Why convolution', 'qmark', 'start here', [('why', 'Not a dense layer')]),
+    ('p-blue', 'Convolution', 'image', 'slide a filter', [('conv', 'The operation'), ('sim', 'Convolve'), ('filters', 'Detectors')]),
+    ('p-teal', 'Settings', 'grid', 'configure', [('stride', 'Stride, padding'), ('channels', 'Channels'), ('pool', 'Pooling')]),
+    ('p-gold', 'Stacking', 'layers', 'stack', [('stack', 'Standard pattern'), ('rf', 'Receptive field'), ('equiv', 'Equivariance')]),
+    ('p-purple', 'In practice', 'podium', 'reuse', [('nets', 'Landmark nets'), ('transfer', 'Transfer learning')]),
+])
+S('ch10/02-rnn', [
+    ('p-blue', 'Sequences', 'seq', 'start here', [('seq', 'Order matters'), ('rec', 'Recurrence'), ('unroll', 'Unrolling'), ('tasks', 'Task types')]),
+    ('p-teal', 'Training', 'arrows', 'go back', [('bptt', 'Through time'), ('memory', 'Memory length')]),
+    ('p-gold', 'Gates', 'gear', 'remember', [('lstm', 'The LSTM cell'), ('lstmsim', 'Inside a cell'), ('gru', 'The GRU')]),
+    ('p-purple', 'Variants', 'layers', 'extend', [('deep', 'Stacked, two-way'), ('limits', 'Limits')]),
+])
+S('ch10/03-gnn', [
+    ('p-blue', 'Graphs', 'graph', 'start here', [('graphs', 'Graphs as data'), ('matrix', 'Two matrices'), ('why', 'Why not a CNN?')]),
+    ('p-teal', 'Messages', 'arrows', 'pass them', [('mp', 'Message passing'), ('gcn', 'Graph convolution'), ('hand', 'By hand'), ('sim', 'Try it')]),
+    ('p-gold', 'Depth', 'layers', 'stack', [('depth', 'Over-smoothing')]),
+    ('p-purple', 'Uses', 'globe', 'apply', [('tasks', 'Node, edge, graph'), ('uses', 'Where used')]),
+])

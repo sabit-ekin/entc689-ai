@@ -6,7 +6,7 @@
    short: a few words for the slide footer, next to the page number.
    To add a section: create the file (copy lectures/_template.html) and add a line here. */
 window.COURSE_PLAN = {
-  course: { code: 'ENTC 689', title: 'From Machine Learning to Modern AI', instructor: 'Sabit Ekin', school: 'Texas A&M University', start: '2027-01-18', firstClass: 'January 20, 2027', term: 'Spring 2027' },
+  course: { code: 'ENTC 689', title: 'From Machine Learning to Modern AI', instructor: 'Sabit Ekin', school: 'Texas A&M University' },
   parts: [
     { title: 'Introduction', chapters: [1, 2] },
     { title: 'Machine learning', chapters: [3, 4, 5] },
@@ -33,7 +33,7 @@ window.COURSE_PLAN = {
     { n: 2, review: true, week: 'Review', title: 'Linear algebra and probability refreshers',
       topics: 'Vectors, matrices, eigenvalues · derivatives and gradients · probability, expectation, variance, common distributions',
       desc: 'The math the rest of the course leans on, with pictures you can drag and code you can run.',
-      scripts: ['js/widgets-ch02.js'],
+      scripts: ['js/widgets-ch02.js', 'js/widgets-ch02b.js'],
       sections: [
         { slug: 'vectors-matrices', title: 'Vectors and matrices', short: 'Vectors and matrices' },
         { slug: 'eigen-svd', title: 'Eigenvalues, eigenvectors and the SVD', short: 'Eigen and SVD' },

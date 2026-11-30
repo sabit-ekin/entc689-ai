@@ -317,25 +317,26 @@ html.slides .c1-trace { max-height: 9.5em; }`;
   /* ====================================================================
      c1imagenet: winners' top-5 error by year
      ==================================================================== */
-  // Russakovsky et al. 2015 (IJCV), Table 6: 2010-2014 winners; He et al. 2016 (ResNet): 3.57%; Hu et al. 2018 (SENet): 2.251%.
+  // Russakovsky et al. 2015 (IJCV), Table 6: 2010-2014 winners; He et al. 2016 (ResNet): 3.57%; ILSVRC 2016 results: Trimps-Soushen 2.991%; Hu et al. 2018 (SENet): 2.251%.
   // Human: one trained annotator, 5.1% (Russakovsky et al. 2015, Section 6.4).
   const IMAGENET = [[2010, 28.2, 'NEC', 'p-slate'], [2011, 25.8, 'XRCE', 'p-slate'], [2012, 16.4, 'AlexNet', 'p-orange'], [2013, 11.7, 'Clarifai', 'p-teal'],
-    [2014, 6.7, 'GoogLeNet', 'p-teal'], [2015, 3.57, 'ResNet', 'p-teal'], [2017, 2.25, 'SENet', 'p-teal']];
+    [2014, 6.7, 'GoogLeNet', 'p-teal'], [2015, 3.57, 'ResNet', 'p-teal'], [2016, 2.99, 'Trimps-Soushen', 'p-teal'], [2017, 2.25, 'SENet', 'p-teal']];
   W.c1imagenet = function (el) {
-    const n = IMAGENET.length, bw = 64, gap = 30, x0 = 70, Y = v => 220 - v / 30 * 180;
+    const n = IMAGENET.length, bw = 58, gap = 28, x0 = 70, Y = v => 220 - v / 30 * 180;
+    const labY = v => Math.min(Y(v) - 7, Y(5.1) - 7);   // value labels sit above the human-estimate line, never on it
     const bars = IMAGENET.map(([yr, v, who, c], i) => {
       const x = x0 + i * (bw + gap);
-      return `<g class="${c} bar" data-v="${v}" data-x="${x}"><rect class="pd" x="${x}" y="${Y(v)}" width="${bw}" height="${220 - Y(v)}" rx="4"/><text class="pt h vl" x="${x + bw / 2}" y="${Y(v) - 7}" text-anchor="middle">${v}%</text><text class="ink sm" x="${x + bw / 2}" y="238" text-anchor="middle" style="font-weight:700">${yr}</text><text class="sm" x="${x + bw / 2}" y="253" text-anchor="middle">${who}</text></g>`;
+      return `<g class="${c} bar" data-v="${v}" data-x="${x}"><rect class="pd" x="${x}" y="${Y(v)}" width="${bw}" height="${220 - Y(v)}" rx="4"/><text class="pt h vl" x="${x + bw / 2}" y="${labY(v)}" text-anchor="middle">${v}%</text><text class="ink sm" x="${x + bw / 2}" y="238" text-anchor="middle" style="font-weight:700">${yr}</text><text class="sm" x="${x + bw / 2}" y="253" text-anchor="middle">${who}</text></g>`;
     }).join('');
     const xr = x0 + n * (bw + gap) - gap + 6;
     el.innerHTML = `
       <div class="bench-h"><b>${esc(el.dataset.title || 'ImageNet error by year')}</b><span class="mini">winning entry each year · top-5 error, lower is better</span></div>
       <div class="c1b-wrap">
-        <div class="c1b-scroll"><svg class="fig big" viewBox="0 0 760 262" role="img" aria-label="Winning top-5 error in the ImageNet challenge: 28.2 percent in 2010, 25.8 in 2011, 16.4 in 2012 with AlexNet, 11.7 in 2013, 6.7 in 2014, 3.57 in 2015 and 2.25 in 2017. A dashed line marks the human estimate of 5.1 percent.">
+        <div class="c1b-scroll"><svg class="fig big" viewBox="0 0 760 262" role="img" aria-label="Winning top-5 error in the ImageNet challenge: 28.2 percent in 2010, 25.8 in 2011, 16.4 in 2012 with AlexNet, 11.7 in 2013, 6.7 in 2014, 3.57 in 2015, 2.99 in 2016 and 2.25 in 2017. A dashed line marks the human estimate of 5.1 percent.">
           ${[0, 10, 20, 30].map(v => `<line x1="${x0 - 8}" y1="${Y(v)}" x2="${xr}" y2="${Y(v)}" style="stroke:var(--line)"/><text x="${x0 - 14}" y="${Y(v) + 4}" text-anchor="end" class="sm">${v}%</text>`).join('')}
           ${bars}
           <g class="p-rose hum" style="opacity:0"><line class="ps" x1="${x0 - 8}" y1="${Y(5.1)}" x2="${xr}" y2="${Y(5.1)}" style="stroke-dasharray:7 5"/><line class="ps" x1="${xr - 200}" y1="34" x2="${xr - 170}" y2="34" style="stroke-dasharray:7 5"/><text class="pt h" x="${xr - 164}" y="39">human estimate, 5.1%</text></g>
-          <g class="p-orange note" style="opacity:0"><text class="pt sm" x="${x0 + 2 * (bw + gap) + bw / 2}" y="${Y(16.4) - 30}" text-anchor="middle" style="font-weight:700">deep network on GPUs</text></g>
+          <g class="p-orange note" style="opacity:0"><text class="pt sm" x="${x0 + 2 * (bw + gap) - 2}" y="${Y(16.4) - 30}" style="font-weight:700">deep network on GPUs</text></g>
         </svg></div>
         <div class="btns"><button class="btn" data-a="replay">Replay</button><span class="mini" style="align-self:center">Before 2012, hand-designed features. From 2012, learned ones.</span></div>
       </div>`;
@@ -344,7 +345,7 @@ html.slides .c1-trace { max-height: 9.5em; }`;
       bars$.forEach((g, i) => {
         const v = +g.dataset.v, k = Math.max(0, Math.min(1, u * (n + 1.5) - i)), vv = v * (1 - Math.pow(1 - k, 3));
         const r = g.querySelector('rect'), t = g.querySelector('.vl');
-        r.setAttribute('y', Y(vv)); r.setAttribute('height', 220 - Y(vv)); t.setAttribute('y', Y(vv) - 7); t.style.opacity = k >= 1 ? 1 : 0;
+        r.setAttribute('y', Y(vv)); r.setAttribute('height', 220 - Y(vv)); t.setAttribute('y', labY(vv)); t.style.opacity = k >= 1 ? 1 : 0;
       });
       note.style.opacity = u > 3.2 / (n + 1.5) ? 1 : 0;
       hum.style.opacity = u >= 1 ? 1 : 0;

@@ -1,0 +1,21 @@
+# Figure generators
+
+Scripts that compute the inline SVG figures of the section files, so every number in a figure is computed, not typed.
+Each `figNN.py` writes `figNN.json` (one SVG string per figure) in the current folder; the SVG was then pasted
+into `site/lectures/chNN/…`. `svgkit.py` holds the shared helpers (palette classes only, no fixed colors).
+
+    cd tools/figures && uv run --with numpy python fig23.py
+
+- `fig21.py`, `fig21b.py`: Section 2.1 (dot product, angle and projection, matrix roles, Ax two ways, determinant)
+- `fig22.py`: Section 2.2 (eigenvector idea, covariance eigenvectors of the 40 course points)
+- `fig23.py`: Section 2.3 (secants, partial derivatives, gradient, Jacobian, Hessian, finite-difference error)
+- `fig24.py`: Section 2.4 (die mean and spread, joint table, five distributions)
+- `fig25.py`: Section 2.5 (likelihood, log-likelihood, mean of a normal, KL split)
+- `slide_layout.py`: helper used to give Chapter 2 slides the Chapter 1 layout (heading, one line, big figure; the rest to notes-only)
+- `fig21c.py`: Section 2.1 norms (formula, value for x = (3, −4) and unit shape per column)
+- `texify.py`: turns formula labels in figures into typeset math (MathJax in a foreignObject); run it on a section after pasting a generated figure
+- `fig23b.py`: Section 2.3 Jacobian figure (fits the frame; block sizes follow the matrix shapes)
+- `fig21m.py`: Section 2.1 matrix slides on one running example A = [[2, 1], [0, 3]], x = (1, 2): roles, rows, columns, determinant, inverse, order of products
+- `fig24b.py`: Section 2.4 extra visuals (same mean different spread, independence area diagrams, 68–95–99.7, central limit theorem histograms)
+- `fig24c.py`: the first, hand-placed 2.4 mind map (superseded by `secmaps.py`; kept for reference)
+- `secmaps.py` + `secmap_specs.py`: "The section at a glance" mind map of every section (`svg.secmap`), the unit right after the section head. The spec lists 4 or 5 parts per section (color, title, mini picture from `PICS`, branch label, entries as unit ids); the script lays them out, checks ids and length budgets, and replaces the `…-glance` unit in place (`python3 secmaps.py` or `python3 secmaps.py ch04`). After a section gains or loses units, update its spec and re-run.
