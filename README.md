@@ -23,3 +23,7 @@ Live at **https://sabit-ekin.github.io/entc689-ai/** (public). After committing 
 ## Write a new lecture
 
 See the **Authoring guide** page in the site, or `CLAUDE.md`. Start from `site/lectures/_template.html`.
+
+## License
+
+© Sabit Ekin. Text, slides and figures: [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/). Code: MIT License. Reuse is welcome with credit; see [LICENSE](LICENSE) for the suggested citation. Third-party images, libraries and logos keep their own licenses ([site/img/CREDITS.md](site/img/CREDITS.md)).
