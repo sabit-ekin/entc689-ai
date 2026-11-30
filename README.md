@@ -1,4 +1,4 @@
-# ENTC 689 · AI & Machine Learning — course notes
+# ENTC 689 · From Machine Learning to Modern AI: Fundamentals, Tools, and Applications
 
 Interactive lecture notes and slides with simulations, runnable Python, pen annotations, polls and student Q&A.
 
