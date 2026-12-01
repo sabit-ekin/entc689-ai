@@ -194,7 +194,7 @@ DEG = f'''<section class="unit" data-id="c03-s01-degrees" data-title="Fitting a 
   <p class="f slides-only">Curve fitting chooses a function \\(f(x)\\) from a family and makes its error on the points small.</p>
   <figure class="f">
     {F['degrees']}
-    <figcaption><b>Figure.</b> Nine points fitted by least squares with polynomials of degree 0 (a constant), 1 (a line), 2 and 3. Each family contains the previous one, so the error on these points can only go down as the degree grows.</figcaption>
+    <figcaption><b>Figure.</b> The same nine points fitted by least squares with polynomials of degree 0 (a constant), 1 (a line), 2 (a parabola) and 3 (a cubic), one per panel. Each family contains the previous one, so the error on these points can only go down as the degree grows.</figcaption>
   </figure>
   <p class="notes-only">The figure is curve fitting in its classic form: a family of functions (polynomials up to some degree), an error to minimize (the mean squared vertical distance to the points), and the best member of the family. The training errors fall from 1.430 for the constant to 0.246 for the line, 0.165 for the parabola and 0.151 for the cubic. The constant is clearly too simple. Whether the cubic is better than the line cannot be told from these numbers alone, because they are measured on the same points the curves were fitted to. The next slide shows what happens when the degree keeps growing.</p>
   <div class="speaker">Ask which curve they would trust for a new x between the points, and which for x = 6, beyond them.</div>

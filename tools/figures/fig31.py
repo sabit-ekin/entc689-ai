@@ -160,36 +160,43 @@ g.append(text(320, CY + 98, 'new data and outcomes', 'sm', 'middle'))
 g.append('</svg>'); out['hub'] = ''.join(g)
 
 # ---- H. curve fitting: polynomials of degree 0 to 3 on the same points (after deck slide 5) ----
+# four small panels, one fit each, so no two curves overlap
 r2 = np.random.default_rng(3)
 xd = np.linspace(0.5, 4.5, 9); yd = 1.2 + 0.35 * xd ** 1.6 + r2.normal(0, 0.35, xd.size)
-g = ['<svg class="fig big" viewBox="0 0 640 260" role="img" aria-label="Nine data points fitted by least-squares polynomials of degree 0, 1, 2 and 3. ']
-ox, oy, W, H = 60, 222, 360, 196
-X = lambda v: ox + (v - 0) / 5 * W; Yv = lambda v: oy - (v - 0) / 8 * H
-g.append(f'<line class="axis" x1="{ox}" y1="{oy}" x2="{ox + W}" y2="{oy}"/><line class="axis" x1="{ox}" y1="{oy}" x2="{ox}" y2="{oy - H}"/>')
-for v in range(0, 6): g.append(text(X(v), oy + 16, str(v), 'sm', 'middle'))
-for v in range(0, 9, 2): g.append(text(ox - 8, Yv(v) + 4, str(v), 'sm', 'end'))
-g.append(text(X(2.5), oy + 34, 'x', 'lbl', 'middle')); g.append(text(ox - 30, Yv(4), 'y', 'lbl', 'middle'))
-cols = ['p-slate', 'p-orange', 'p-teal', 'p-purple']; desc = []
-xs = np.linspace(0.3, 4.7, 120)
+cols = ['p-slate', 'p-orange', 'p-teal', 'p-purple']; names = ['a constant', 'a line', 'a parabola', 'a cubic']; desc = []
+g = ['<svg class="fig big" viewBox="0 0 640 230" role="img" aria-label="Four small panels with the same nine data points, fitted by least squares with a polynomial of degree 0, 1, 2 and 3. ']
+PW, PH, GAP, TOP = 146, 140, 18, 40
+xs = np.linspace(0.3, 4.7, 90)
 for d, col in enumerate(cols):
+    x0 = 6 + d * (PW + GAP); X = lambda v: x0 + v / 5 * PW; Yv = lambda v: TOP + PH - v / 6 * PH
     c = np.polyfit(xd, yd, d); mse = float(np.mean((np.polyval(c, xd) - yd) ** 2)); nums[f'deg{d}'] = mse
-    pts = ' '.join(f'{f(X(a))},{f(Yv(b))}' for a, b in zip(xs, np.polyval(c, xs)) if 0 <= b <= 8)
-    g.append(f'<g class="{col}"><polyline class="ps" points="{pts}" style="stroke-width:2.6"/></g>')
-    g.append(f'<g class="{col}"><line class="ps" x1="452" y1="{58 + d * 40}" x2="482" y2="{58 + d * 40}" style="stroke-width:3"/>' + text(490, 63 + d * 40, f'degree {d}', 'pt h') + text(490, 79 + d * 40, f'training error {mse:.3f}', 'sm') + '</g>')
-    desc.append(f'degree {d}: mean squared error {mse:.3f}')
-g.append('<g class="p-blue">' + ''.join(f'<circle class="pd" cx="{f(X(a))}" cy="{f(Yv(b))}" r="4.6"/>' for a, b in zip(xd, yd)) + '</g>')
-g.append(text(452, 30, 'least-squares fits', 'h'))
+    desc.append(f'degree {d}: training error {mse:.3f}')
+    g.append(f'<g class="{col}">' + text(x0 + PW / 2, 16, f'degree {d}', 'pt h', 'middle') + text(x0 + PW / 2, 32, names[d], 'sm', 'middle') + '</g>')
+    g.append(f'<rect x="{x0}" y="{TOP}" width="{PW}" height="{PH}" rx="6" style="fill:var(--surface);stroke:var(--line)"/>')
+    pts = ' '.join(f'{f(X(a))},{f(Yv(b))}' for a, b in zip(xs, np.polyval(c, xs)) if 0 <= b <= 6)
+    g.append(f'<g class="{col}"><polyline class="ps" points="{pts}" style="stroke-width:3"/></g>')
+    g.append('<g class="p-blue">' + ''.join(f'<circle class="pd" cx="{f(X(a))}" cy="{f(Yv(b))}" r="4"/>' for a, b in zip(xd, yd)) + '</g>')
+    g.append(f'<g class="{col}">' + text(x0 + PW / 2, TOP + PH + 24, 'training error', 'sm', 'middle') + text(x0 + PW / 2, TOP + PH + 44, f'{mse:.3f}', 'pt h', 'middle') + '</g>')
 g[0] += '; '.join(desc) + '. Each higher degree fits the points a little better.">'
 g.append('</svg>'); out['degrees'] = ''.join(g)
 
 # ---- I. statistics, optimization, computing: machine learning in the middle (Venn, after deck slide 12) ----
-g = ['<svg class="fig big" viewBox="110 0 420 290" role="img" aria-label="A Venn diagram of three overlapping circles: statistics (models of data and uncertainty), optimization (searching for the best parameters) and computing (data and hardware at scale). Machine learning sits where all three overlap.">']
-C = [(262, 112, 'p-purple', 'Statistics', 'models of data,', 'uncertainty', 222, 82), (378, 112, 'p-orange', 'Optimization', 'search for the best', 'parameters', 418, 82), (320, 196, 'p-green', 'Computing', 'data and hardware', 'at scale', 320, 228)]
+# each label sits in its own circle's exclusive region; widths are checked against the circle edges below
+g = ['<svg class="fig big" viewBox="130 4 380 322" role="img" aria-label="A Venn diagram of three overlapping circles: statistics (models of data and uncertainty), optimization (finding the best parameters) and computing (data and hardware at scale). Machine learning sits where all three overlap.">']
+R = 104
+C = [(250, 118, 'p-purple', 'Statistics', 'models of data', 'and uncertainty', 212, 92), (390, 118, 'p-orange', 'Optimization', 'finds the best', 'parameters', 428, 92), (320, 214, 'p-green', 'Computing', 'data and hardware', 'at scale', 320, 256)]
+import math
 for cx, cy, col, *_ in C:
-    g.append(f'<g class="{col}"><circle class="pf" cx="{cx}" cy="{cy}" r="88" style="fill-opacity:.5;stroke-width:2.4"/></g>')
+    g.append(f'<g class="{col}"><circle class="pf" cx="{cx}" cy="{cy}" r="{R}" style="fill-opacity:.5;stroke-width:2.4"/></g>')
 for cx, cy, col, t1, t2, t3, lx, ly in C:
-    g.append(f'<g class="{col}">' + text(lx, ly, t1, 'pt h', 'middle') + text(lx, ly + 18, t2, '', 'middle') + text(lx, ly + 35, t3, '', 'middle') + '</g>')
-g.append('<g class="p-blue"><rect class="pd" x="266" y="122" width="108" height="44" rx="22"/><text x="320" y="141" text-anchor="middle" style="fill:var(--surface);font:700 14px var(--ui)">machine</text><text x="320" y="158" text-anchor="middle" style="fill:var(--surface);font:700 14px var(--ui)">learning</text></g>')
+    for k, (t, w_ch, dy) in enumerate([(t1, 8.6, 0), (t2, 6.6, 18), (t3, 6.6, 34)]):
+        half = len(t) * w_ch / 2 + 3
+        for (ox, oy, *_r) in C:   # inside its own circle, outside the other two (except the centre label)
+            yy = ly + dy - 5
+            if (ox, oy) == (cx, cy):
+                assert (lx - half - ox) ** 2 + (yy - oy) ** 2 < R ** 2 and (lx + half - ox) ** 2 + (yy - oy) ** 2 < R ** 2, (t, 'leaves its circle')
+    g.append(f'<g class="{col}">' + text(lx, ly, t1, 'pt h', 'middle') + text(lx, ly + 18, t2, 'sm', 'middle') + text(lx, ly + 34, t3, 'sm', 'middle') + '</g>')
+g.append('<g class="p-blue"><rect class="pd" x="270" y="132" width="100" height="40" rx="20"/><text x="320" y="149" text-anchor="middle" style="fill:var(--surface);font:700 13px var(--ui)">machine</text><text x="320" y="165" text-anchor="middle" style="fill:var(--surface);font:700 13px var(--ui)">learning</text></g>')
 g.append('</svg>'); out['venn'] = ''.join(g)
 
 json.dump(out, open('fig31.json', 'w'), indent=1)
