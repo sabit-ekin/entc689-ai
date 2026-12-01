@@ -43,7 +43,7 @@ put(None, 'c03-s02-head', r'''<section class="unit section-head" data-id="c03-s0
       <li>choose the right kind of learning for a problem described in words.</li>
     </ul>
   </div>
-  <p class="notes-only">Section 1.1 gave the overview: a first look at the three kinds and a map for choosing a method. This section goes further. For each kind it shows what the learner is given, what it produces and where it struggles, with small computed examples, and it ends with a way to tell from a problem described in words which kind you are facing.</p>
+  <p class="notes-only">Section 1.1 gave a first look at the three kinds and a map for choosing a method. This section starts from an overview of all three and goes further. For each kind it shows what the learner is given, what it produces and where it struggles, with small computed examples, and it ends with a way to tell from a problem described in words which kind you are facing.</p>
   <div class="speaker">Framing question for the whole section: what does the learner get told? Everything else follows from that.</div>
 </section>''')
 
@@ -231,7 +231,7 @@ put(None, 'c03-s02-selfsup', f'''<section class="unit" data-id="c03-s02-selfsup"
   <p class="f"><dfn>Self-supervised learning</dfn> turns unlabeled data into a supervised problem. It is how large language models are trained.</p>
   <p class="notes-only">Take any sentence and hide a word: <i>"The pump failed because the bearing was ___."</i> The hidden word is the label. The data supplied it, and no person had to.</p>
   <p class="notes-only">Labels are the bottleneck of supervised learning, and unlabeled text, images and audio exist in enormous amounts. Self-supervised learning connects the two. The method is supervised in every technical respect (inputs, correct outputs, a loss), but the correct outputs are cut out of the data themselves: the next word of a sentence, a masked word, a hidden patch of an image. A billion sentences give many billions of training examples without any labeling effort.</p>
-  <p class="notes-only">To predict a hidden word well, a model has to pick up grammar, facts and some reasoning about what is plausible. That is why a model trained only to predict the next word turns out to be useful for translation, summarizing and answering questions. Chapters 11 and 12 build such models. For now, file the idea in the right place: by the data it needs, it is unsupervised; by the way it learns, it is supervised.</p>
+  <p class="notes-only">To predict a hidden word well, a model has to pick up grammar, facts and some reasoning about what is plausible. That is why a model trained only to predict the next word turns out to be useful for translation, summarizing and answering questions. Chapter 10 builds such models. For now, file the idea in the right place: by the data it needs, it is unsupervised; by the way it learns, it is supervised.</p>
   <div class="speaker">Let the class fill in the blank before showing the labels. Their guesses (worn, damaged, dry) show how much knowledge the task needs.</div>
 </section>''')
 

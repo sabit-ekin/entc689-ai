@@ -158,7 +158,7 @@ U.replace('c03-s05-valid', T(r'''<section class="unit" data-id="c03-s05-valid" d
     <li>Keep the candidate with the lowest error on the <b>validation</b> set: \(\class{sym-Eval}{E_{\text{val}}}\).</li>
     <li>Measure that one model on the <b>test</b> set, once, and report it.</li>
   </ul>
-  <p class="notes-only">Choosing the degree by training error would always pick the highest degree. So the choice needs held-out data. This is the job of the validation set from section 3.4, and the procedure is called <dfn>model selection</dfn>. Every learning method has settings of this kind: the degree here, the number of neighbors in section 4.5, the depth of a tree in section 4.6, the size of a neural network and its learning rate in Chapters 6 and 7.</p>
+  <p class="notes-only">Choosing the degree by training error would always pick the highest degree. So the choice needs held-out data. This is the job of the validation set from section 3.4, and the procedure is called <dfn>model selection</dfn>. Every learning method has settings of this kind: the degree here, the number of neighbors in section 4.7, the depth of a tree in section 4.8, the size of a neural network and its learning rate in Chapters 6 and 7.</p>
   <div class="speaker">Three sets, three jobs: fit, choose, report. Ask what would go wrong with only two sets.</div>
 </section>''', CARDS=sets))
 
@@ -199,15 +199,14 @@ U.replace('c03-s05-tradeoff', T(r'''<section class="unit" data-id="c03-s05-trade
   </figure>
   <p class="notes-only">Too simple, and the model misses the pattern. Too flexible, and it fits the noise. Choosing a model means finding the balance, with held-out data as the judge.</p>
   <p class="notes-only">Where the best model sits depends on the data. With more training examples, a flexible model has less room to fit noise, and the minimum moves to the right, as the 48-point setting of the simulation showed. With noisier data it moves to the left. This is why no model is best in general, and why the choice is always made by measurement on held-out data.</p>
-  <p class="notes-only">This section has only described the phenomenon. Chapter 9 explains and extends it:</p>
+  <p class="notes-only">This section has only described the phenomenon. Chapters 4 and 8 explain and extend it:</p>
   <ul class="notes-only">
-    <li>Section 9.1 splits the test error into bias, variance and noise, which makes "too simple" and "too flexible" precise.</li>
-    <li>Section 9.2 gives a fuller toolkit for diagnosing underfitting and overfitting.</li>
-    <li>Section 9.3 shows that very large models can behave differently from this sketch: past the point of memorization the test error can fall again (double descent). The U-shaped curve is the classical picture, and a good first guide, but not the whole story.</li>
-    <li>Section 9.4 covers cross-validation, which gets more out of a small dataset than a single validation split.</li>
-    <li>Section 9.5 covers regularization: ways to keep a flexible model from fitting noise without making it smaller.</li>
+    <li>Section 4.5 covers cross-validation, which gets more out of a small dataset than a single validation split.</li>
+    <li>Section 4.6 covers regularization: ways to keep a flexible model from fitting noise without making it smaller. Section 8.1 adds the regularizers made for neural networks.</li>
+    <li>Section 4.12 splits the test error into bias, variance and noise, which makes "too simple" and "too flexible" precise, and gives a fuller toolkit for diagnosing underfitting and overfitting.</li>
+    <li>Section 8.2 shows that very large models can behave differently from this sketch: past the point of memorization the test error can fall again (double descent). The U-shaped curve is the classical picture, and a good first guide, but not the whole story.</li>
   </ul>
-  <div class="speaker">Be clear that the picture is a sketch. Mention double descent in one sentence so that nobody is surprised in Chapter 9.</div>
+  <div class="speaker">Be clear that the picture is a sketch. Mention double descent in one sentence so that nobody is surprised in Chapter 8.</div>
 </section>''', FIG=F['tradeoff']))
 
 diag = ''.join([
@@ -220,7 +219,7 @@ U.replace('c03-s05-diagnose', f'''<section class="unit" data-id="c03-s05-diagnos
   <h3 class="sub">Reading the two errors</h3>
   <div class="ccards">{diag}</div>
   <p class="f">Compare training error with held-out error before changing anything.</p>
-  <p class="notes-only">The two errors together say which way to move. High training error means the model cannot even fit the data it has seen, so more flexibility or better features are needed; more data will not help much. Low training error with much higher held-out error means the model fits its sample too closely; more data, a simpler model or regularization (section 9.5) will help, and more flexibility will make it worse. When both are low and close, stop tuning and report the test error.</p>
+  <p class="notes-only">The two errors together say which way to move. High training error means the model cannot even fit the data it has seen, so more flexibility or better features are needed; more data will not help much. Low training error with much higher held-out error means the model fits its sample too closely; more data, a simpler model or regularization (section 4.6) will help, and more flexibility will make it worse. When both are low and close, stop tuning and report the test error.</p>
   <div class="speaker">This is the slide to come back to in every project. The poll that follows is exactly this diagnosis.</div>
 </section>''')
 
