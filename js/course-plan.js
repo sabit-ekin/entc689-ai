@@ -44,7 +44,7 @@ window.COURSE_PLAN = {
     { n: 3, w: [2, 2], title: 'Machine learning fundamentals',
       topics: 'Types of ML · ML pipeline and data · training, validation, testing, generalization',
       desc: 'What it means for a machine to learn, the kinds of learning, and the pipeline from raw data to a deployed model.',
-      scripts: ['js/widgets-ch03.js'],
+      scripts: ['js/widgets-ch03.js', 'js/widgets-ch03b.js'],
       sections: [
         { slug: 'what-is-ml', title: 'What is machine learning?', short: 'What is ML' },
         { slug: 'types-of-ml', title: 'Supervised, unsupervised and reinforcement learning', short: 'Types of ML' },
