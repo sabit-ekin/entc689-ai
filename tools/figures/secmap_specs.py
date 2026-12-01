@@ -112,10 +112,10 @@ S('ch03/01-what-is-ml', [
     ('p-purple', 'Neighbors', 'graph', 'relate', [('fields', 'Stats, optimization'), ('myths', 'Misconceptions'), ('gigo', 'Garbage in, out')]),
 ])
 S('ch03/02-types-of-ml', [
-    ('p-blue', 'Supervised', 'scatter', 'with labels', [('supervised', 'With labels'), ('regclass', 'Regression, classes')]),
-    ('p-teal', 'Unsupervised', 'clusters', 'no labels', [('unsup', 'Clustering'), ('dimred', 'Fewer dimensions'), ('anomaly', 'Anomalies'), ('selfsup', 'Self-supervised')]),
-    ('p-orange', 'Reinforcement', 'bandit', 'rewards', [('rl', 'Learn by reward'), ('explore', 'Explore, exploit'), ('bandit', 'The bandit')]),
-    ('p-purple', 'Which kind', 'checklist', 'pick one', [('guide', 'Which kind fits?'), ('sort', 'Sort the tasks')]),
+    ('p-blue', 'Supervised', 'scatter', 'with labels', [('supervised', 'With labels'), ('house', 'A house price'), ('regclass', 'Regression, classes')]),
+    ('p-teal', 'Unsupervised', 'clusters', 'no labels', [('unsup', 'No labels'), ('cluster', 'Clustering'), ('anomaly', 'Anomalies'), ('selfsup', 'Self-supervised')]),
+    ('p-gold', 'Reinforcement', 'bandit', 'rewards', [('rl', 'Learn by reward'), ('rlloop', 'Step by step'), ('explore', 'Explore, exploit'), ('bandit', 'The bandit')]),
+    ('p-purple', 'Which kind', 'checklist', 'pick one', [('guide', 'Three kinds'), ('flow', 'Which kind fits?'), ('hybrid', 'Combine them'), ('sort', 'Sort the tasks')]),
 ])
 S('ch03/03-pipeline', [
     ('p-slate', 'A process', 'pipeline', 'start here', [('process', 'A loop of stages'), ('sim', 'The pipeline'), ('formulate', 'Formulate')]),
