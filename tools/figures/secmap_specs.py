@@ -45,7 +45,7 @@ S('ch01/06-tools', [
     ('p-blue', 'Write and run', 'chip', 'run it', [('where', 'Where code runs'), ('libs', 'Fit and predict'), ('gpu', 'Why GPUs')]),
     ('p-gold', 'Hugging Face', 'hflogo', 'open models', [('hub', 'The Hub'), ('modelcard', 'Model cards'), ('hubtasks', 'Find a model'), ('hflibs', 'Its libraries')]),
     ('p-purple', 'Assistants', 'chat', 'help you code', [('assistants', 'Coding assistants')]),
-    ('p-teal', 'Choose a tool', 'checklist', 'pick one', [('match', 'Which tool when'), ('learn', 'Keep learning'), ('site', 'This course site')]),
+    ('p-teal', 'Choose a tool', 'checklist', 'pick one', [('match', 'Which tool when'), ('learn', 'Keep learning')]),
 ])
 
 S('ch01/07-leaderboards', [
