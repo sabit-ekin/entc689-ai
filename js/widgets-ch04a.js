@@ -1,4 +1,4 @@
-/* Chapter 4, part a: simulations for sections 4.1, 4.3, 4.4 and 4.5.
+/* Chapter 4, part a: simulations for sections 4.1, 4.3, 4.4 and 4.7 (k-NN).
      Widgets.c4lsq      least squares: your line (sliders) against the closed-form line, residuals as squares
      Widgets.c4sigmoid  one-feature logistic regression: sliders for w and b, threshold and log loss
      Widgets.c4softmax  three logits -> softmax probabilities, with temperature
@@ -128,7 +128,7 @@
     return [tpr, den > 1e-12 ? prev * tpr / den : 1];
   }
 
-  // ---- 4.5 k-nearest neighbors on 2-D points; pts = [{x, y, c}] with c in {0, 1} ----
+  // ---- 4.7 k-nearest neighbors on 2-D points; pts = [{x, y, c}] with c in {0, 1} ----
   function moons(n, noise, seed) {
     const r = mulberry32(seed), g = gaussFrom(r), pts = [];
     for (let i = 0; i < n; i++) {
@@ -701,7 +701,7 @@
     return { redraw: draw, onSlide: draw, destroy() { dead = true; ro.disconnect(); } };
   };
 
-  /* ======================= 4.5 k-nearest neighbors ======================= */
+  /* ======================= 4.7 k-nearest neighbors ======================= */
   W.c4knn = function (el) {
     const ui = shell(el, 'c4knn', 'k-nearest neighbors');
     const BOX = [-1.75, 2.75, -1.3, 1.8], NAMES = ['A', 'B'], NX = 66, MAXPTS = 240;

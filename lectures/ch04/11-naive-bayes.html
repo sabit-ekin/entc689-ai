@@ -1,4 +1,4 @@
-<!-- Section 4.9 · Naive Bayes (Chapter 4, Supervised machine learning) -->
+<!-- Section 4.11 · Naive Bayes (Chapter 4, Supervised machine learning) -->
 <script type="application/json" class="lecture-meta">
 {
   "symbols": {
@@ -36,7 +36,7 @@
 }
 </script>
 
-<section class="unit section-head" data-id="c04-s09-head" data-title="Naive Bayes">
+<section class="unit section-head" data-id="c04-s11-head" data-title="Naive Bayes">
   <h2>Naive Bayes</h2>
   <p>Naive Bayes classifies by asking which class makes the observed features most probable. It rests on one bold simplification, trains by counting, and is still a standard baseline for text.</p>
   <div class="goals f"><b>After this section you can</b>
@@ -45,16 +45,16 @@
   <div class="speaker">This is the only model in the chapter that is trained without any optimization: no gradients, no search, only counting and averaging.</div>
 </section>
 
-<section class="unit" data-id="c04-s09-glance" data-title="The section at a glance">
+<section class="unit" data-id="c04-s11-glance" data-title="The section at a glance">
   <h3 class="sub">The section at a glance</h3>
   <figure>
-    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 4.9, Naive Bayes. Start here: Bayes&#x27; rule, with As a classifier, Naive assumption. Numbers: Gaussian, with Gaussian version, Try it. Count: words, with A spam filter, Laplace smoothing, Spam calculator. Use it: in practice, with Log space, When to use it."><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="200" x2="216" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="195.9" y="136.5" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="47.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="54.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Bayes' rule</div></foreignObject><g class="pic" transform="translate(144,52.5) scale(1.1)"><rect class="pf" x="4" y="2" width="48" height="34" style="fill:none"/><rect class="pd" x="4" y="9" width="17" height="27" style="opacity:.85"/><rect class="pd" x="21" y="32" width="31" height="4" style="opacity:.85"/><line class="ps" x1="21" y1="2" x2="21" y2="36" style="stroke-width:1.2"/></g></g><g class="p-blue"><foreignObject x="18" y="95.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s09-bayes"><span class="secno"></span>As a classifier</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="118.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s09-naive"><span class="secno"></span>Naive assumption</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="200" x2="424" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="308.8" y="131.9" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">numbers</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="424" y="47.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="436" y="54.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Gaussian</div></foreignObject><g class="pic" transform="translate(562,52.5) scale(1.1)"><polygon class="pf" points="2,36 2,36 2.9,36 3.7,36 4.6,36 5.5,36 6.3,35.9 7.2,35.9 8.1,35.8 8.9,35.7 9.8,35.6 10.7,35.4 11.5,35.1 12.4,34.7 13.3,34.2 14.1,33.5 15,32.6 15.9,31.5 16.7,30.1 17.6,28.4 18.5,26.5 19.3,24.2 20.2,21.8 21.1,19.1 21.9,16.4 22.8,13.7 23.7,11.1 24.5,8.7 25.4,6.8 26.3,5.3 27.1,4.3 28,4 28.9,4.3 29.7,5.3 30.6,6.8 31.5,8.7 32.3,11.1 33.2,13.7 34.1,16.4 34.9,19.1 35.8,21.8 36.7,24.2 37.5,26.5 38.4,28.4 39.3,30.1 40.1,31.5 41,32.6 41.9,33.5 42.7,34.2 43.6,34.7 44.5,35.1 45.3,35.4 46.2,35.6 47.1,35.7 47.9,35.8 48.8,35.9 49.7,35.9 50.5,36 51.4,36 52.3,36 53.1,36 54,36 54,36"/></g></g><g class="p-teal"><foreignObject x="436" y="95.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s09-gaussian"><span class="secno"></span>Gaussian version</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="118.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s09-sim1"><span class="secno"></span>Try it</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="200" x2="216" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="188.1" y="249.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">count</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="238" width="210" height="126" rx="12" style="stroke-width:2"/><foreignObject x="18" y="245.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Words</div></foreignObject><g class="pic" transform="translate(144,243) scale(1.1)"><line class="ps" x1="4" y1="6" x2="52" y2="6" style="stroke-width:3;opacity:.75"/><line class="ps" x1="4" y1="14" x2="52" y2="14" style="stroke-width:3;opacity:.75"/><line class="ps" x1="4" y1="22" x2="52" y2="22" style="stroke-width:3;opacity:.75"/><line class="ps" x1="4" y1="30" x2="34" y2="30" style="stroke-width:3;opacity:.75"/></g></g><g class="p-gold"><foreignObject x="18" y="285.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s09-words"><span class="secno"></span>A spam filter</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="308.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s09-smoothing"><span class="secno"></span>Laplace smoothing</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="331.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s09-sim2"><span class="secno"></span>Spam calculator</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="200" x2="424" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="310.3" y="247.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">use it</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="424" y="249.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="436" y="256.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">In practice</div></foreignObject><g class="pic" transform="translate(562,254.5) scale(1.1)"><rect class="pf" x="4" y="4" width="8" height="8"/><line class="ps" x1="17" y1="8" x2="52" y2="8" style="stroke-width:2.2;opacity:.7"/><polyline class="ps" points="5,8 8,11 13,3" style="stroke-width:1.8;fill:none"/><rect class="pf" x="4" y="15" width="8" height="8"/><line class="ps" x1="17" y1="19" x2="44" y2="19" style="stroke-width:2.2;opacity:.7"/><polyline class="ps" points="5,19 8,22 13,14" style="stroke-width:1.8;fill:none"/><rect class="pf" x="4" y="26" width="8" height="8"/><line class="ps" x1="17" y1="30" x2="36" y2="30" style="stroke-width:2.2;opacity:.7"/><polyline class="ps" points="5,30 8,33 13,25" style="stroke-width:1.8;fill:none"/></g></g><g class="p-purple"><foreignObject x="436" y="297.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s09-logs"><span class="secno"></span>Log space</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="320.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s09-when"><span class="secno"></span>When to use it</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="200" rx="72.3" ry="35" style="stroke-width:2.4"/><foreignObject x="90" y="176.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">4.9</div></foreignObject><foreignObject x="90" y="194.8" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Naive Bayes</div></foreignObject></g></svg>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 4.11, Naive Bayes. Start here: Bayes&#x27; rule, with As a classifier, Naive assumption. Numbers: Gaussian, with Gaussian version, Try it. Count: words, with A spam filter, Laplace smoothing, Spam calculator. Use it: in practice, with Log space, When to use it."><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="200" x2="216" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="195.9" y="136.5" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="47.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="54.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Bayes' rule</div></foreignObject><g class="pic" transform="translate(144,52.5) scale(1.1)"><rect class="pf" x="4" y="2" width="48" height="34" style="fill:none"/><rect class="pd" x="4" y="9" width="17" height="27" style="opacity:.85"/><rect class="pd" x="21" y="32" width="31" height="4" style="opacity:.85"/><line class="ps" x1="21" y1="2" x2="21" y2="36" style="stroke-width:1.2"/></g></g><g class="p-blue"><foreignObject x="18" y="95.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s11-bayes"><span class="secno"></span>As a classifier</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="118.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s11-naive"><span class="secno"></span>Naive assumption</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="200" x2="424" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="308.8" y="131.9" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">numbers</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="424" y="47.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="436" y="54.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Gaussian</div></foreignObject><g class="pic" transform="translate(562,52.5) scale(1.1)"><polygon class="pf" points="2,36 2,36 2.9,36 3.7,36 4.6,36 5.5,36 6.3,35.9 7.2,35.9 8.1,35.8 8.9,35.7 9.8,35.6 10.7,35.4 11.5,35.1 12.4,34.7 13.3,34.2 14.1,33.5 15,32.6 15.9,31.5 16.7,30.1 17.6,28.4 18.5,26.5 19.3,24.2 20.2,21.8 21.1,19.1 21.9,16.4 22.8,13.7 23.7,11.1 24.5,8.7 25.4,6.8 26.3,5.3 27.1,4.3 28,4 28.9,4.3 29.7,5.3 30.6,6.8 31.5,8.7 32.3,11.1 33.2,13.7 34.1,16.4 34.9,19.1 35.8,21.8 36.7,24.2 37.5,26.5 38.4,28.4 39.3,30.1 40.1,31.5 41,32.6 41.9,33.5 42.7,34.2 43.6,34.7 44.5,35.1 45.3,35.4 46.2,35.6 47.1,35.7 47.9,35.8 48.8,35.9 49.7,35.9 50.5,36 51.4,36 52.3,36 53.1,36 54,36 54,36"/></g></g><g class="p-teal"><foreignObject x="436" y="95.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s11-gaussian"><span class="secno"></span>Gaussian version</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="118.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s11-sim1"><span class="secno"></span>Try it</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="200" x2="216" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="188.1" y="249.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">count</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="238" width="210" height="126" rx="12" style="stroke-width:2"/><foreignObject x="18" y="245.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Words</div></foreignObject><g class="pic" transform="translate(144,243) scale(1.1)"><line class="ps" x1="4" y1="6" x2="52" y2="6" style="stroke-width:3;opacity:.75"/><line class="ps" x1="4" y1="14" x2="52" y2="14" style="stroke-width:3;opacity:.75"/><line class="ps" x1="4" y1="22" x2="52" y2="22" style="stroke-width:3;opacity:.75"/><line class="ps" x1="4" y1="30" x2="34" y2="30" style="stroke-width:3;opacity:.75"/></g></g><g class="p-gold"><foreignObject x="18" y="285.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s11-words"><span class="secno"></span>A spam filter</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="308.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s11-smoothing"><span class="secno"></span>Laplace smoothing</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="331.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s11-sim2"><span class="secno"></span>Spam calculator</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="200" x2="424" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="310.3" y="247.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">use it</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="424" y="249.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="436" y="256.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">In practice</div></foreignObject><g class="pic" transform="translate(562,254.5) scale(1.1)"><rect class="pf" x="4" y="4" width="8" height="8"/><line class="ps" x1="17" y1="8" x2="52" y2="8" style="stroke-width:2.2;opacity:.7"/><polyline class="ps" points="5,8 8,11 13,3" style="stroke-width:1.8;fill:none"/><rect class="pf" x="4" y="15" width="8" height="8"/><line class="ps" x1="17" y1="19" x2="44" y2="19" style="stroke-width:2.2;opacity:.7"/><polyline class="ps" points="5,19 8,22 13,14" style="stroke-width:1.8;fill:none"/><rect class="pf" x="4" y="26" width="8" height="8"/><line class="ps" x1="17" y1="30" x2="36" y2="30" style="stroke-width:2.2;opacity:.7"/><polyline class="ps" points="5,30 8,33 13,25" style="stroke-width:1.8;fill:none"/></g></g><g class="p-purple"><foreignObject x="436" y="297.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s11-logs"><span class="secno"></span>Log space</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="320.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s11-when"><span class="secno"></span>When to use it</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="200" rx="72.3" ry="35" style="stroke-width:2.4"/><foreignObject x="90" y="176.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">4.11</div></foreignObject><foreignObject x="90" y="194.8" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Naive Bayes</div></foreignObject></g></svg>
     <figcaption><b>Figure.</b> The section as a mind map: Bayes' rule, Gaussian, words and in practice. Each entry shows its subsection number; click one to go there.</figcaption>
   </figure>
   <div class="speaker">The center shows first; each click adds one branch: start here, numbers, count, use it. One sentence per branch, then move on.</div>
 </section>
 
-<section class="unit" data-id="c04-s09-bayes" data-title="Bayes' rule as a classifier">
+<section class="unit" data-id="c04-s11-bayes" data-title="Bayes' rule as a classifier">
   <h3 class="sub">Bayes' rule as a classifier</h3>
   <p class="f">Bayes' rule (2.4) turns "how likely are these features for each class" into "how likely is each class for these features":</p>
   <div class="eq f">$$ \class{sym-post}{P(c \mid x)} = \frac{\class{sym-lik}{P(x \mid c)}\ \class{sym-prior}{P(c)}}{P(x)} . $$</div>
@@ -66,7 +66,7 @@
   <p class="notes-only">The <dfn>prior</dfn> \(P(c)\) is the share of class \(c\) in the training data. The <dfn>likelihood</dfn> \(P(x\mid c)\) describes what examples of class \(c\) look like. Their product, divided by \(P(x)\), is the <dfn>posterior</dfn>. A model built this way is a <dfn>generative classifier</dfn>: it contains a description of each class from which you could, in principle, draw new examples. Everything now depends on how we model the likelihood.</p>
   <div class="speaker">If students are rusty on Bayes' rule, point them to 2.4 and move on.</div>
 </section>
-<section class="unit" data-id="c04-s09-naive" data-title="The naive assumption">
+<section class="unit" data-id="c04-s11-naive" data-title="The naive assumption">
   <h3 class="sub">The naive assumption</h3>
   <p class="f">With many features the likelihood \(P(x_1,\dots,x_d \mid c)\) is a table too large to estimate. For 30 yes/no features it has \(2^{30} - 1\), more than a billion, entries per class.</p>
   <div class="box def f"><b>Definition · Naive Bayes</b>
@@ -79,7 +79,7 @@
   <p class="notes-only">Why does it still classify well? First, a classifier only needs the correct class to receive the highest score. The scores themselves can be badly off, as long as their order is right, and dependence between features often inflates the scores of all classes in a similar way. Second, the model has very few parameters, so it has low variance and can be estimated from little data, which matters when there are thousands of features. The price is paid in the probabilities: correlated features are counted as separate pieces of evidence, so naive Bayes tends to be overconfident, with posteriors pushed toward 0 and 1.</p>
   <div class="speaker">Ask: are "win" and "prize" independent in spam? No. Then ask: does the filter need the exact probability, or only the decision?</div>
 </section>
-<section class="unit" data-id="c04-s09-gaussian" data-title="Gaussian naive Bayes">
+<section class="unit" data-id="c04-s11-gaussian" data-title="Gaussian naive Bayes">
   <h3 class="sub">Numeric features: Gaussian naive Bayes</h3>
   <p class="f">For a numeric feature, model each class by a bell curve with that class's mean \(\class{sym-mu}{\mu_{jc}}\) and variance \(\class{sym-sig}{\sigma^2_{jc}}\):</p>
   <div class="eq f">$$ p(x_j \mid c) = \frac{1}{\sqrt{2\pi\sigma_{jc}^2}}\, \exp\!\Bigl(-\frac{(x_j - \mu_{jc})^2}{2\sigma_{jc}^2}\Bigr). $$</div>
@@ -108,7 +108,7 @@
   <p class="notes-only">The prior favors "normal" nine to one, but both readings are far more typical of a faulty machine, and the posterior for "faulty" is 0.82. With the temperature alone it would be only 0.54: the two features, multiplied, are what overturns the prior.</p>
   <div class="speaker">Reveal the reading and the two heights. The prior is 9 to 1 against "faulty"; the likelihood ratio from this one sensor is about 10 to 1 in favor, so it is nearly a tie until the second sensor is included.</div>
 </section>
-<section class="unit" data-id="c04-s09-sim1" data-title="Simulation: Gaussian naive Bayes">
+<section class="unit" data-id="c04-s11-sim1" data-title="Simulation: Gaussian naive Bayes">
   <h3 class="sub">Simulation: bell curves on the axes</h3>
   <div data-widget="predict" data-answer="1" data-why="It scores 90.8% on held-out points, where a linear boundary that follows the stripes reaches 98.3%. Each bell curve looks along one axis only, so the tilt of the stripes is invisible to the model.">
     <p class="pq">In the "Correlated features" data the two classes are long, parallel, diagonal stripes. Naive Bayes will…</p>
@@ -118,7 +118,7 @@
   <p class="notes-only">The model consists of the eight numbers drawn on the axes: for each class, a bell curve for \(x_1\) along the bottom and one for \(x_2\) along the left edge. Click anywhere to place a query point. The read-out multiplies the prior by the two curve heights for each class, exactly as in the sensor table. With "Round blobs" the assumption holds and the boundary is close to the best possible (97.3% on held-out points). With "Unequal spread" the boundary bends around the tighter class, something a linear model cannot do (91.5% against 87.5% for logistic regression on the same points). With "Correlated features" the assumption fails and accuracy suffers.</p>
   <div class="speaker">Click a point between the stripes in the correlated data and read the two scores: the model is unsure where the answer is obvious to the eye.</div>
 </section>
-<section class="unit" data-id="c04-s09-words" data-title="Word counts: a spam filter">
+<section class="unit" data-id="c04-s11-words" data-title="Word counts: a spam filter">
   <h3 class="sub">Word counts: a spam filter by hand</h3>
   <p class="f">For text, describe a message by how often each word occurs (a <dfn>bag of words</dfn>). Each class has one probability per word: \(\class{sym-theta}{\theta_{wc}}\) = the share of word \(w\) among all words of class \(c\).</p>
   <div class="c4b-tbl f"><table>
@@ -133,7 +133,7 @@
   <p class="notes-only">"Ham" is the customary name for mail that is not spam. Training is one pass over the data to count words, which is why this model scales to millions of documents and vocabularies of hundreds of thousands of words.</p>
   <div class="speaker">Do "free today" on the board from the table. Then ask the class to try "win money lunch" and wait for someone to notice the zeros.</div>
 </section>
-<section class="unit" data-id="c04-s09-smoothing" data-title="Zero counts and Laplace smoothing">
+<section class="unit" data-id="c04-s11-smoothing" data-title="Zero counts and Laplace smoothing">
   <h3 class="sub">Zero counts are fatal: Laplace smoothing</h3>
   <p class="f">Message: <b>"win money lunch"</b>. "lunch" never occurred in spam, so \(P(\text{lunch}\mid\text{spam}) = 0\) and the spam score is 0. "win" never occurred in ham, so the ham score is 0 too. One unseen word vetoes all other evidence.</p>
   <div class="box def f"><b>Definition · Laplace smoothing</b>
@@ -144,7 +144,7 @@
   <p class="notes-only">A count of zero in a small training set does not mean the event is impossible, only that we have not seen it yet. <dfn>Laplace smoothing</dfn> acts as if every word had been seen once more in every class than it really was. Rare events get a small probability instead of none, and the probabilities of a class still add up to 1 because the denominator grows by \(\alpha V\). Other values of \(\alpha\), such as 0.1, give lighter smoothing; \(\alpha\) is a hyperparameter. Words that are not in the vocabulary at all are usually ignored at prediction time.</p>
   <div class="speaker">The smoothed spam score is dominated by "win" and "money"; "lunch" now merely lowers it by a factor of 16 instead of erasing it.</div>
 </section>
-<section class="unit" data-id="c04-s09-sim2" data-title="Simulation: spam calculator">
+<section class="unit" data-id="c04-s11-sim2" data-title="Simulation: spam calculator">
   <h3 class="sub">Simulation: build a message</h3>
   <div data-widget="predict" data-answer="1" data-why="P(lunch | spam) = 0 multiplies the whole spam score down to 0, so ham wins with any positive score. With Laplace smoothing the same message gets P(spam) = 0.63.">
     <p class="pq">The message is "free free free lunch". Without smoothing, naive Bayes answers…</p>
@@ -154,7 +154,7 @@
   <p class="notes-only">The table holds the training counts from this section. Press "add" to append words to the message and watch the two products. Then tick the smoothing box: every probability in the table changes a little, the zeros disappear, and the decision can flip.</p>
   <div class="speaker">Build "free free free lunch" live: clear, add free three times, add lunch. Toggle smoothing on and off.</div>
 </section>
-<section class="unit" data-id="c04-s09-logs" data-title="Work in log space">
+<section class="unit" data-id="c04-s11-logs" data-title="Work in log space">
   <h3 class="sub">Multiply by adding: work in log space</h3>
   <p class="f">A real document has hundreds of words. Multiply 200 probabilities of size 0.01 and the result is \(10^{-400}\), smaller than any number a computer's floating point can hold. It is stored as 0. This is <dfn>underflow</dfn>.</p>
   <div class="eq f">$$ \log \text{score}(c) = \log P(c) + \sum_{w} n_w\, \log \theta_{wc} $$</div>
@@ -163,7 +163,7 @@
   <p class="notes-only">The log form shows something else. The log score is a constant plus a weighted sum of the word counts \(n_w\), with weights \(\log\theta_{wc}\). So multinomial naive Bayes is a <em>linear</em> classifier in the count features, like logistic regression (4.3). The two differ in how the weights are obtained: by counting here, by minimizing the log loss there.</p>
   <div class="speaker">Type 0.01 ** 200 in a Python cell: it prints 0.0. Then 200 * log(0.01).</div>
 </section>
-<section class="unit" data-id="c04-s09-when" data-title="When to use naive Bayes">
+<section class="unit" data-id="c04-s11-when" data-title="When to use naive Bayes">
   <h3 class="sub">Strengths, limits and when to use it</h3>
   <ul>
     <li class="f"><b>Fast and simple.</b> Training is counting; prediction is a sum. No iterations and little to tune.</li>
@@ -171,33 +171,33 @@
     <li class="f"><b>A strong first baseline.</b> If a complex model cannot beat it, look at the data again.</li>
     <li class="f"><b>Limits:</b> correlated features are double-counted, so probabilities are overconfident, and it cannot model interactions between features.</li>
   </ul>
-  <p class="notes-only">An interaction is a pattern that only shows when two features are looked at together. The exclusive or (XOR) data in the next section is the extreme case: each feature alone says nothing about the class, so naive Bayes does no better than guessing there. Because training is counting, the model can also be updated one example at a time, which is convenient for streams of data such as incoming mail.</p>
-  <div class="speaker">Keep it short; the gallery in the next section shows these limits side by side with the other models.</div>
+  <p class="notes-only">An interaction is a pattern that only shows when two features are looked at together. The exclusive or (XOR) data in 4.13 is the extreme case: each feature alone says nothing about the class, so naive Bayes does no better than guessing there. Because training is counting, the model can also be updated one example at a time, which is convenient for streams of data such as incoming mail.</p>
+  <div class="speaker">Keep it short; the gallery in 4.13 shows these limits side by side with the other models.</div>
 </section>
-<section class="unit" data-id="c04-s09-check" data-title="Check your understanding">
+<section class="unit" data-id="c04-s11-check" data-title="Check your understanding">
   <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c04-s09-q1" data-answer="1">
+  <div data-widget="poll" data-poll="c04-s11-q1" data-answer="1">
     <p class="pq">A class contains 10 words in total and the vocabulary has 6 words. "lunch" never occurs in this class. With Laplace smoothing, \(P(\text{lunch}\mid\text{class})\) is…</p>
     <ul><li>0</li><li>1/16</li><li>1/10</li><li>1/6</li></ul>
   </div>
   <div class="speaker">B: (0 + 1) / (10 + 6) = 1/16. A is the unsmoothed value, C forgets to enlarge the denominator, D ignores the data altogether.</div>
 </section>
-<section class="unit" data-id="c04-s09-sum" data-title="Take-aways">
+<section class="unit" data-id="c04-s11-sum" data-title="Take-aways">
   <h3 class="sub">Take-aways</h3>
   <ul>
     <li class="f">Classify by prior times likelihood: \(\hat y = \arg\max_c P(c)\prod_j P(x_j\mid c)\).</li>
     <li class="f">The naive assumption (features independent within a class) is wrong but useful: few parameters, training by counting.</li>
     <li class="f">Gaussian naive Bayes for numeric features; multinomial naive Bayes for counts such as words.</li>
     <li class="f">Smooth the counts so that nothing has probability zero, and add logs instead of multiplying probabilities.</li>
-    <li class="f"><b>Next section:</b> all the models of this chapter on the same data, and how to choose among them.</li>
+    <li class="f"><b>Next section:</b> the bias–variance tradeoff, the two ways any of these models can fail.</li>
   </ul>
   <div class="speaker">Naive Bayes is the baseline to beat on any text classification project.</div>
 </section>
 
-<section class="unit py" data-id="c04-s09-code" data-title="In Python">
+<section class="unit py" data-id="c04-s11-code" data-title="In Python">
   <h3 class="sub">In Python</h3>
   <p class="notes-only">Gaussian naive Bayes from scratch. "Training" is the three lines inside <code>fit</code>; prediction adds log densities and takes the largest.</p>
-  <div class="cell" data-cell="c04-s09-gnb"><script type="text/x-python">
+  <div class="cell" data-cell="c04-s11-gnb"><script type="text/x-python">
 import numpy as np
 import matplotlib.pyplot as plt
 from course import blobs, train_test_split, accuracy, plot_decision_boundary
@@ -229,7 +229,7 @@ plot_decision_boundary(lambda P: predict(model, P), Xtr, ytr, title="Gaussian na
 plt.show()
 </script></div>
   <p class="notes-only">Underflow is easy to see for yourself:</p>
-  <div class="cell notes-only" data-cell="c04-s09-underflow"><script type="text/x-python">
+  <div class="cell notes-only" data-cell="c04-s11-underflow"><script type="text/x-python">
 import numpy as np
 
 probs = np.full(200, 0.01)             # 200 words, each with probability 0.01
@@ -241,7 +241,7 @@ l_spam, l_ham = -6.749, -7.573
 print("P(spam) =", round(1 / (1 + np.exp(-(l_spam - l_ham))), 3))
 </script></div>
   <p class="notes-only">scikit-learn has both variants. The cell rebuilds the spam table from ten short messages and reproduces the hand calculation. The first run downloads about 75 MB.</p>
-  <div class="cell notes-only" data-cell="c04-s09-sklearn"><script type="text/x-python">
+  <div class="cell notes-only" data-cell="c04-s11-sklearn"><script type="text/x-python">
 from sklearn.feature_extraction.text import CountVectorizer
 from sklearn.naive_bayes import MultinomialNB
 
@@ -260,9 +260,9 @@ for message in ["free today", "win money lunch", "free free free lunch"]:
   <div class="speaker">Run the last cell and compare "win money lunch" with the 0.69 on the board.</div>
 </section>
 
-<section class="unit py" data-id="c04-s09-ex" data-title="Exercise: multinomial naive Bayes">
+<section class="unit py" data-id="c04-s11-ex" data-title="Exercise: multinomial naive Bayes">
   <h3 class="sub">Exercise: log scores with Laplace smoothing</h3>
-  <div class="exercise" data-ex="c04-s09-ex1" data-title="Exercise · auto-graded">
+  <div class="exercise" data-ex="c04-s11-ex1" data-title="Exercise · auto-graded">
     <div class="ex-q"><p>Write <code>nb_log_scores(counts, docs, x, alpha)</code> for multinomial naive Bayes. <code>counts[c, w]</code> is how often word <code>w</code> occurred in the training messages of class <code>c</code>; <code>docs[c]</code> is the number of training messages of class <code>c</code>; <code>x[w]</code> is how often word <code>w</code> occurs in the new message; <code>alpha &gt; 0</code> is the smoothing count. Return one log score per class: \(\log P(c) + \sum_w x_w \log \theta_{wc}\) with the smoothed \(\theta_{wc}\). The starter holds the spam table of this section (row 0 = spam, row 1 = ham).</p></div>
     <script type="text/x-python" class="starter">
 import numpy as np

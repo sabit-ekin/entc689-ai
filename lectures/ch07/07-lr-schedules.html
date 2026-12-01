@@ -1,4 +1,4 @@
-<!-- Section 8.4 · Learning-rate schedules (Chapter 8, Deep learning optimization) -->
+<!-- Section 7.7 · Learning-rate schedules (Chapter 7, Training neural networks) -->
 <script type="application/json" class="lecture-meta">
 {
   "symbols": {
@@ -38,7 +38,7 @@
 }
 </script>
 
-<section class="unit section-head" data-id="c08-s04-head" data-title="Learning-rate schedules">
+<section class="unit section-head" data-id="c07-s07-head" data-title="Learning-rate schedules">
   <h2>Learning-rate schedules</h2>
   <p>The best learning rate at the start of training is not the best one at the end. A schedule changes it along the way: large steps while there is distance to cover, small steps when it is time to settle. This section covers the schedules in common use, the warm-up that large models need, and a recipe for putting them together.</p>
   <div class="goals f"><b>After this section you can</b>
@@ -48,19 +48,19 @@
       <li>choose a base learning rate with a range test and combine a schedule with an optimizer.</li>
     </ul>
   </div>
-  <div class="speaker">7.2 introduced the idea in one slide. The noisy bowl at the end of 8.3 showed the need: at a constant rate every optimizer keeps jittering. Today is the systematic treatment.</div>
+  <div class="speaker">7.2 introduced the idea in one slide. The noisy bowl at the end of 7.6 showed the need: at a constant rate every optimizer keeps jittering. Today is the systematic treatment.</div>
 </section>
 
-<section class="unit" data-id="c08-s04-glance" data-title="The section at a glance">
+<section class="unit" data-id="c07-s07-glance" data-title="The section at a glance">
   <h3 class="sub">The section at a glance</h3>
   <figure>
-    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 8.4, Learning-rate schedules. Start here: motivation, with A compromise. Shrink: decays, with Three decays, Cosine, Warm-up, Schedules. React: adaptive, with On plateau, One-cycle. Combine: in practice, with With optimizers, A recipe."><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="200" x2="216" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="195.9" y="136.5" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="59" width="210" height="80" rx="12" style="stroke-width:2"/><foreignObject x="18" y="66.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Motivation</div></foreignObject><g class="pic" transform="translate(144,64) scale(1.1)"><circle class="pf" cx="28" cy="18" r="16" style="stroke-width:2"/><path class="ps" d="M22,13 Q22,6 28,6 Q34,6 34,12 Q34,17 28,19 L28,23" style="stroke-width:2.4" fill="none"/><circle class="pd" cx="28" cy="28" r="1.8"/></g></g><g class="p-blue"><foreignObject x="18" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s04-why"><span class="secno"></span>A compromise</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="200" x2="424" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="310.3" y="130.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">shrink</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="424" y="24.5" width="210" height="149" rx="12" style="stroke-width:2"/><foreignObject x="436" y="31.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Decays</div></foreignObject><g class="pic" transform="translate(562,29.5) scale(1.1)"><line class="ps" x1="2" y1="35" x2="54" y2="35" style="stroke-width:1;opacity:.5"/><polyline class="ps" points="2,4 3.3,7.2 4.6,10 5.9,12.5 7.2,14.8 8.5,16.8 9.8,18.6 11.1,20.2 12.4,21.7 13.7,23 15,24.1 16.3,25.2 17.6,26.1 18.9,26.9 20.2,27.7 21.5,28.3 22.8,28.9 24.1,29.5 25.4,29.9 26.7,30.4 28,30.7 29.3,31.1 30.6,31.4 31.9,31.7 33.2,31.9 34.5,32.1 35.8,32.3 37.1,32.5 38.4,32.7 39.7,32.8 41,32.9 42.3,33 43.6,33.1 44.9,33.2 46.2,33.3 47.5,33.4 48.8,33.5 50.1,33.5 51.4,33.6 52.7,33.6 54,33.6" style="stroke-width:2;fill:none"/></g></g><g class="p-teal"><foreignObject x="436" y="72.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s04-decays"><span class="secno"></span>Three decays</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="95.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s04-cosine"><span class="secno"></span>Cosine</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="118.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s04-warmup"><span class="secno"></span>Warm-up</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="141.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s04-sim"><span class="secno"></span>Schedules</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="200" x2="216" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="188.1" y="249.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">react</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="249.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="256.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Adaptive</div></foreignObject><g class="pic" transform="translate(144,254.5) scale(1.1)"><line class="ps" x1="2" y1="35" x2="54" y2="35" style="stroke-width:1;opacity:.5"/><polyline class="ps" points="2,4 3.3,4 4.6,4.2 5.9,4.4 7.2,4.7 8.5,5.1 9.8,5.6 11.1,6.2 12.4,6.9 13.7,7.6 15,8.4 16.3,9.3 17.6,10.2 18.9,11.2 20.2,12.2 21.5,13.3 22.8,14.4 24.1,15.5 25.4,16.7 26.7,17.8 28,19 29.3,20.2 30.6,21.3 31.9,22.5 33.2,23.6 34.5,24.7 35.8,25.8 37.1,26.8 38.4,27.8 39.7,28.7 41,29.6 42.3,30.4 43.6,31.1 44.9,31.8 46.2,32.4 47.5,32.9 48.8,33.3 50.1,33.6 51.4,33.8 52.7,34 54,34" style="stroke-width:2;fill:none"/></g></g><g class="p-gold"><foreignObject x="18" y="297.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s04-plateau"><span class="secno"></span>On plateau</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="320.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s04-onecycle"><span class="secno"></span>One-cycle</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="200" x2="424" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="308.8" y="246.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">combine</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="424" y="249.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="436" y="256.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">In practice</div></foreignObject><g class="pic" transform="translate(562,254.5) scale(1.1)"><rect class="pf" x="4" y="4" width="8" height="8"/><line class="ps" x1="17" y1="8" x2="52" y2="8" style="stroke-width:2.2;opacity:.7"/><polyline class="ps" points="5,8 8,11 13,3" style="stroke-width:1.8;fill:none"/><rect class="pf" x="4" y="15" width="8" height="8"/><line class="ps" x1="17" y1="19" x2="44" y2="19" style="stroke-width:2.2;opacity:.7"/><polyline class="ps" points="5,19 8,22 13,14" style="stroke-width:1.8;fill:none"/><rect class="pf" x="4" y="26" width="8" height="8"/><line class="ps" x1="17" y1="30" x2="36" y2="30" style="stroke-width:2.2;opacity:.7"/><polyline class="ps" points="5,30 8,33 13,25" style="stroke-width:1.8;fill:none"/></g></g><g class="p-purple"><foreignObject x="436" y="297.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s04-together"><span class="secno"></span>With optimizers</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="320.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s04-recipe"><span class="secno"></span>A recipe</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="200" rx="77.6" ry="35" style="stroke-width:2.4"/><foreignObject x="90" y="176.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">8.4</div></foreignObject><foreignObject x="90" y="194.8" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">LR schedules</div></foreignObject></g></svg>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 7.7, Learning-rate schedules. Start here: motivation, with A compromise. Shrink: decays, with Three decays, Cosine, Warm-up, Schedules. React: adaptive, with On plateau, One-cycle. Combine: in practice, with With optimizers, A recipe."><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="200" x2="216" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="195.9" y="136.5" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="59" width="210" height="80" rx="12" style="stroke-width:2"/><foreignObject x="18" y="66.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Motivation</div></foreignObject><g class="pic" transform="translate(144,64) scale(1.1)"><circle class="pf" cx="28" cy="18" r="16" style="stroke-width:2"/><path class="ps" d="M22,13 Q22,6 28,6 Q34,6 34,12 Q34,17 28,19 L28,23" style="stroke-width:2.4" fill="none"/><circle class="pd" cx="28" cy="28" r="1.8"/></g></g><g class="p-blue"><foreignObject x="18" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c07-s07-why"><span class="secno"></span>A compromise</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="200" x2="424" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="310.3" y="130.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">shrink</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="424" y="24.5" width="210" height="149" rx="12" style="stroke-width:2"/><foreignObject x="436" y="31.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Decays</div></foreignObject><g class="pic" transform="translate(562,29.5) scale(1.1)"><line class="ps" x1="2" y1="35" x2="54" y2="35" style="stroke-width:1;opacity:.5"/><polyline class="ps" points="2,4 3.3,7.2 4.6,10 5.9,12.5 7.2,14.8 8.5,16.8 9.8,18.6 11.1,20.2 12.4,21.7 13.7,23 15,24.1 16.3,25.2 17.6,26.1 18.9,26.9 20.2,27.7 21.5,28.3 22.8,28.9 24.1,29.5 25.4,29.9 26.7,30.4 28,30.7 29.3,31.1 30.6,31.4 31.9,31.7 33.2,31.9 34.5,32.1 35.8,32.3 37.1,32.5 38.4,32.7 39.7,32.8 41,32.9 42.3,33 43.6,33.1 44.9,33.2 46.2,33.3 47.5,33.4 48.8,33.5 50.1,33.5 51.4,33.6 52.7,33.6 54,33.6" style="stroke-width:2;fill:none"/></g></g><g class="p-teal"><foreignObject x="436" y="72.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c07-s07-decays"><span class="secno"></span>Three decays</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="95.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c07-s07-cosine"><span class="secno"></span>Cosine</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="118.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c07-s07-warmup"><span class="secno"></span>Warm-up</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="141.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c07-s07-sim"><span class="secno"></span>Schedules</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="200" x2="216" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="188.1" y="249.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">react</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="249.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="256.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Adaptive</div></foreignObject><g class="pic" transform="translate(144,254.5) scale(1.1)"><line class="ps" x1="2" y1="35" x2="54" y2="35" style="stroke-width:1;opacity:.5"/><polyline class="ps" points="2,4 3.3,4 4.6,4.2 5.9,4.4 7.2,4.7 8.5,5.1 9.8,5.6 11.1,6.2 12.4,6.9 13.7,7.6 15,8.4 16.3,9.3 17.6,10.2 18.9,11.2 20.2,12.2 21.5,13.3 22.8,14.4 24.1,15.5 25.4,16.7 26.7,17.8 28,19 29.3,20.2 30.6,21.3 31.9,22.5 33.2,23.6 34.5,24.7 35.8,25.8 37.1,26.8 38.4,27.8 39.7,28.7 41,29.6 42.3,30.4 43.6,31.1 44.9,31.8 46.2,32.4 47.5,32.9 48.8,33.3 50.1,33.6 51.4,33.8 52.7,34 54,34" style="stroke-width:2;fill:none"/></g></g><g class="p-gold"><foreignObject x="18" y="297.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c07-s07-plateau"><span class="secno"></span>On plateau</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="320.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c07-s07-onecycle"><span class="secno"></span>One-cycle</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="200" x2="424" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="308.8" y="246.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">combine</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="424" y="249.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="436" y="256.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">In practice</div></foreignObject><g class="pic" transform="translate(562,254.5) scale(1.1)"><rect class="pf" x="4" y="4" width="8" height="8"/><line class="ps" x1="17" y1="8" x2="52" y2="8" style="stroke-width:2.2;opacity:.7"/><polyline class="ps" points="5,8 8,11 13,3" style="stroke-width:1.8;fill:none"/><rect class="pf" x="4" y="15" width="8" height="8"/><line class="ps" x1="17" y1="19" x2="44" y2="19" style="stroke-width:2.2;opacity:.7"/><polyline class="ps" points="5,19 8,22 13,14" style="stroke-width:1.8;fill:none"/><rect class="pf" x="4" y="26" width="8" height="8"/><line class="ps" x1="17" y1="30" x2="36" y2="30" style="stroke-width:2.2;opacity:.7"/><polyline class="ps" points="5,30 8,33 13,25" style="stroke-width:1.8;fill:none"/></g></g><g class="p-purple"><foreignObject x="436" y="297.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c07-s07-together"><span class="secno"></span>With optimizers</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="320.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c07-s07-recipe"><span class="secno"></span>A recipe</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="200" rx="77.6" ry="35" style="stroke-width:2.4"/><foreignObject x="90" y="176.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">7.7</div></foreignObject><foreignObject x="90" y="194.8" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">LR schedules</div></foreignObject></g></svg>
     <figcaption><b>Figure.</b> The section as a mind map: motivation, decays, adaptive and in practice. Each entry shows its subsection number; click one to go there.</figcaption>
   </figure>
   <div class="speaker">The center shows first; each click adds one branch: start here, shrink, react, combine. One sentence per branch, then move on.</div>
 </section>
 
-<section class="unit" data-id="c08-s04-why" data-title="A fixed rate is a compromise">
+<section class="unit" data-id="c07-s07-why" data-title="A fixed rate is a compromise">
   <h3 class="sub">A fixed learning rate is a compromise</h3>
   <figure>
     <svg class="fig" viewBox="0 0 640 220" role="img" aria-label="Sketch of three loss curves: a large constant learning rate falls fast and then stays at a high level, a small constant rate falls slowly, and a decayed rate falls fast and ends lowest.">
@@ -84,7 +84,7 @@
   <aside class="aside"><b>Step or epoch?</b> A schedule can be indexed by the step \(\class{sym-t}{t}\) (one mini-batch update) or by the epoch. Formulas are the same. When you read a recipe, check which one is meant: 30 epochs and 30 steps are very different.</aside>
   <div class="speaker">Ask which of the two constant curves the class would pick, then show the third. The slogan: you do not have to choose, because the learning rate does not have to be constant.</div>
 </section>
-<section class="unit" data-id="c08-s04-decays" data-title="Three classic decays">
+<section class="unit" data-id="c07-s07-decays" data-title="Three classic decays">
   <h3 class="sub">Three classic decays</h3>
   <table class="c8-tbl f">
     <tr><th>Schedule</th><th>\(\eta_t\)</th><th>Shape</th></tr>
@@ -97,7 +97,7 @@
   <p class="notes-only"><dfn>Exponential decay</dfn> is the smooth version of the same idea: the rate is multiplied by \(e^{-k}\) at every step and halves every \(\ln 2 / k\) steps, which is 69 steps for \(k = 0.01\). It never stops shrinking, so over a long run it can become so small that training freezes before the model has finished learning. <dfn>Inverse-time decay</dfn> is the schedule of 7.2. It falls quickly at the start, having halved after \(\tau\) steps, and then ever more slowly. It is the classic choice in the theory of stochastic gradient descent: the steps shrink fast enough for the noise to average out, yet slowly enough that their sum is unbounded, so the parameters can still travel any distance.</p>
   <div class="speaker">Three formulas, one idea. Put the three end values side by side: all are between ten and twenty times below the start. The differences are in how they get there, which the plot in the code cell shows.</div>
 </section>
-<section class="unit" data-id="c08-s04-cosine" data-title="Cosine annealing">
+<section class="unit" data-id="c07-s07-cosine" data-title="Cosine annealing">
   <h3 class="sub">Cosine annealing</h3>
   <div class="box def f"><b>Definition · Cosine annealing</b>
     <div class="eq">$$ \eta_t = \class{sym-etamin}{\eta_{\min}} + \tfrac12\,(\eta_0 - \eta_{\min})\Bigl(1 + \cos\frac{\pi\,t}{\class{sym-T}{T}}\Bigr), \qquad t = 0, 1, \dots, T. $$</div>
@@ -111,20 +111,20 @@
   <p class="notes-only">Two things to know. The schedule is tied to \(T\): if you stop early, the rate is still high and the model has not settled, and if you decide to train longer you need a new schedule. And there is a variant with warm restarts, in which the rate jumps back to \(\eta_0\) at the end of each cosine and descends again, often over a longer period each time. The jumps cost some loss for a while but can move the model to a better region.</p>
   <div class="speaker">Draw half a cosine on the board and mark the three values. Its appeal is practical: no knobs besides the base rate and the length of the run.</div>
 </section>
-<section class="unit" data-id="c08-s04-warmup" data-title="Warm-up">
+<section class="unit" data-id="c07-s07-warmup" data-title="Warm-up">
   <h3 class="sub">Warm-up</h3>
   <p class="f">Begin with a rate near zero and raise it linearly to \(\eta_0\) over the first \(\class{sym-Tw}{T_w}\) steps. Then let the main schedule take over.</p>
   <div class="eq f">$$ \eta_t = \eta_0\,\frac{t+1}{T_w} \quad \text{for } t \lt T_w. $$</div>
   <ul>
     <li class="f">The first gradients come from random weights. They are large and say little about where training should go.</li>
-    <li class="f">Adam's averages (8.3) and the statistics of normalization layers (8.2) are built from only a few batches at that point.</li>
+    <li class="f">Adam's averages (7.6) and the statistics of normalization layers (7.5) are built from only a few batches at that point.</li>
     <li class="f">Small first steps let all of these settle before the full rate is applied.</li>
   </ul>
   <p class="notes-only">It can seem odd to begin with small steps after arguing that training should start with large ones. The reason is that the very beginning is special. The weights are random, so the loss is high and the gradients are large. The running averages that Adam divides by have seen a handful of gradients and are poor estimates, so some parameters get steps that are far too long. Batch-normalization statistics are equally unsettled. A full-size step in this state can throw the network into a region from which it recovers slowly or not at all. A <dfn>warm-up</dfn> of a few hundred to a few thousand steps, typically the first one to five percent of training, avoids this at almost no cost.</p>
-  <p class="notes-only">How much it matters depends on the model. Small networks with stochastic gradient descent (SGD) usually train fine without it. Large models trained with large batches and high base rates, and transformers in particular (Chapter 11), often diverge in the first steps without warm-up and train smoothly with it. This is an empirical finding more than a theorem, but a reliable one: "linear warm-up, then cosine decay" is the schedule you will see in most current training recipes.</p>
+  <p class="notes-only">How much it matters depends on the model. Small networks with stochastic gradient descent (SGD) usually train fine without it. Large models trained with large batches and high base rates, and transformers in particular (Chapter 10), often diverge in the first steps without warm-up and train smoothly with it. This is an empirical finding more than a theorem, but a reliable one: "linear warm-up, then cosine decay" is the schedule you will see in most current training recipes.</p>
   <div class="speaker">Address the apparent contradiction head-on: large steps early, yes, but not in the first few hundred updates, when gradients and optimizer statistics are both unreliable. Transformers are the standard example.</div>
 </section>
-<section class="unit" data-id="c08-s04-sim" data-title="Simulation: schedules">
+<section class="unit" data-id="c07-s07-sim" data-title="Simulation: schedules">
   <h3 class="sub">Plot a schedule, then train with it</h3>
   <p class="slides-only">A constant \(\eta_0 = 0.1\) hovers near 0.14. Predict before choosing <b>Cosine annealing</b> from the same \(\eta_0\): how much lower will it end?</p>
   <div class="notes-only" data-widget="predict" data-answer="2" data-why="The constant run hovers at a noise floor. Cosine annealing shrinks the steps and the noise averages out: its final excess loss is about 59 times lower.">
@@ -136,7 +136,7 @@
   <p class="notes-only">Things to try. It opens with the constant rate, so the two curves coincide. With \(\eta_0 = 0.1\), every schedule in the list beats the constant rate, cosine by a factor of about 59. Now lower \(\eta_0\) to 0.03 with cosine: the schedule ends almost 6 times <b>higher</b> than constant. The rate was not large enough to finish the journey in 300 steps, and decaying it made that worse. Go back to 0.1 and choose exponential decay with \(k = 0.05\): the rate collapses within 100 steps and training freezes at a loss 5 times higher than constant. Set a cosine floor of 0.5: the schedule now ends only about 4.5 times below constant, because the rate never becomes small. Raise \(\eta_0\) to 0.14: the constant run is unstable, the scheduled runs are fine. On this small problem a warm-up changes little; it earns its place on large models, as the previous unit explained.</p>
   <div class="speaker">Vote, then choose Cosine annealing and read the factor. Then the two failure modes, both worth showing: a base rate that is too small, and a decay that is too fast. A schedule is not a substitute for choosing the base rate well.</div>
 </section>
-<section class="unit" data-id="c08-s04-plateau" data-title="Reduce on plateau">
+<section class="unit" data-id="c07-s07-plateau" data-title="Reduce on plateau">
   <h3 class="sub">Reduce on plateau: let the loss decide</h3>
   <ul>
     <li class="f">Watch the validation loss (7.3) after every epoch.</li>
@@ -147,7 +147,7 @@
   <p class="notes-only">It has two settings. The factor says how hard to cut. The patience says how long to wait, and it needs care: validation loss is noisy, and with a patience of one a single unlucky epoch triggers a cut that was not needed. A patience of 5 to 10 epochs is common. The method pairs naturally with early stopping (7.3), which uses the same signal with a longer patience to end the run. In the simulation, choose <b>Reduce on plateau</b>: the learning-rate curve is an average over 32 runs that each cut at slightly different times, which is why its steps look rounded.</p>
   <div class="speaker">Contrast clock-driven and loss-driven schedules. The practical hint is the patience: too small and noise triggers needless cuts.</div>
 </section>
-<section class="unit" data-id="c08-s04-onecycle" data-title="One-cycle">
+<section class="unit" data-id="c07-s07-onecycle" data-title="One-cycle">
   <h3 class="sub">The one-cycle policy</h3>
   <ul>
     <li class="f">Rise from a low rate to a high maximum during roughly the first third of training.</li>
@@ -157,20 +157,20 @@
   <p class="notes-only">The <dfn>one-cycle policy</dfn> is warm-up and annealing merged into one shape, with a longer and higher rise than an ordinary warm-up. The stretch at a high rate moves the model quickly and seems to act as a regularizer, and the long descent then lets it settle. Its promoters reported reaching the same accuracy in far fewer epochs on some image tasks. The maximum rate is found with the range test described below. Many implementations also vary the momentum in the opposite direction, lower while the rate is high. In the simulation the one-cycle option rises from \(\eta_0/10\) to \(\eta_0\) and falls to \(\eta_0/100\).</p>
   <div class="speaker">One sentence: a big warm-up and a cosine descent in a single curve. Worth knowing because libraries offer it as a ready-made schedule.</div>
 </section>
-<section class="unit" data-id="c08-s04-together" data-title="Schedules and optimizers">
+<section class="unit" data-id="c07-s07-together" data-title="Schedules and optimizers">
   <h3 class="sub">Schedules and adaptive optimizers work together</h3>
   <table class="c8-tbl f">
-    <tr><th></th><th>Adaptive optimizer (8.3)</th><th>Schedule (this section)</th></tr>
+    <tr><th></th><th>Adaptive optimizer (7.6)</th><th>Schedule (this section)</th></tr>
     <tr><td><b>Adjusts</b></td><td>the step of each parameter relative to the others</td><td>the size of all steps over time</td></tr>
     <tr><td><b>Based on</b></td><td>recent gradients of that parameter</td><td>the step count, or the validation loss</td></tr>
     <tr><td><b>Fixes</b></td><td>badly scaled directions</td><td>gradient noise late in training, instability early</td></tr>
   </table>
   <div class="eq f">$$ \text{gradient} \;\longrightarrow\; \text{optimizer's direction} \;\longrightarrow\; \times\ \eta_t \text{ from the schedule} \;\longrightarrow\; \text{update} $$</div>
-  <p class="notes-only">It is tempting to think that Adam, with its "adaptive learning rates", makes a schedule unnecessary. It does not, because the two adapt different things. Adam rescales parameters relative to each other, so that a weight with tiny gradients and one with huge gradients both take steps of about \(\eta\). It does nothing to make \(\eta\) itself smaller as training proceeds. The race in 8.3 showed the consequence: at a constant rate, RMSProp and Adam keep hopping around the minimum with steps of about \(\eta\), because their step does not shrink when the gradient does. Only a smaller \(\eta\) stops that.</p>
-  <p class="notes-only">So in practice the two are combined. For Adam the update of 8.3 becomes \(\theta_t = \theta_{t-1} - \eta_t\,\hat{\mathbf{m}}_t / (\sqrt{\hat{\mathbf{s}}_t} + \varepsilon)\): the same rule, with the constant \(\eta\) replaced by the scheduled \(\eta_t\). In code the optimizer and the scheduler are two objects, and the scheduler's only job is to overwrite the optimizer's learning rate before each step or each epoch.</p>
+  <p class="notes-only">It is tempting to think that Adam, with its "adaptive learning rates", makes a schedule unnecessary. It does not, because the two adapt different things. Adam rescales parameters relative to each other, so that a weight with tiny gradients and one with huge gradients both take steps of about \(\eta\). It does nothing to make \(\eta\) itself smaller as training proceeds. The race in 7.6 showed the consequence: at a constant rate, RMSProp and Adam keep hopping around the minimum with steps of about \(\eta\), because their step does not shrink when the gradient does. Only a smaller \(\eta\) stops that.</p>
+  <p class="notes-only">So in practice the two are combined. For Adam the update of 7.6 becomes \(\theta_t = \theta_{t-1} - \eta_t\,\hat{\mathbf{m}}_t / (\sqrt{\hat{\mathbf{s}}_t} + \varepsilon)\): the same rule, with the constant \(\eta\) replaced by the scheduled \(\eta_t\). In code the optimizer and the scheduler are two objects, and the scheduler's only job is to overwrite the optimizer's learning rate before each step or each epoch.</p>
   <div class="speaker">Clear up the common confusion: adaptive means per parameter, not over time. Adam plus warm-up plus cosine is not redundant; each of the three does a different job.</div>
 </section>
-<section class="unit" data-id="c08-s04-recipe" data-title="A practical recipe">
+<section class="unit" data-id="c07-s07-recipe" data-title="A practical recipe">
   <h3 class="sub">A practical recipe, and the range test</h3>
   <ol>
     <li class="f"><b>Find the base rate.</b> Run a <dfn>learning-rate range test</dfn>: a short run in which \(\eta\) grows from tiny to large. Take \(\eta_0\) a factor of about 3 below the value at which the loss blows up.</li>
@@ -180,15 +180,15 @@
   </ol>
   <div class="speaker">Four steps to write down. Spend the time on step one: the range test costs a minute and replaces a grid search over learning rates.</div>
 </section>
-<section class="unit" data-id="c08-s04-check" data-title="Check your understanding">
+<section class="unit" data-id="c07-s07-check" data-title="Check your understanding">
   <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c08-s04-q1" data-answer="1">
+  <div data-widget="poll" data-poll="c07-s07-q1" data-answer="1">
     <p class="pq">A model trained with Adam at a constant learning rate improves quickly for ten epochs. After that the training loss fluctuates around the same level, without diverging. What should you try first?</p>
     <ul><li>A larger constant learning rate</li><li>Decaying the learning rate from here on</li><li>Switching from Adam to plain stochastic gradient descent (SGD) at the same rate</li><li>Removing the bias correction from Adam</li></ul>
   </div>
   <div class="speaker">B. Fluctuating around a level is the noise floor of a constant rate; Adam's per-parameter scaling does not shrink the overall step. A raises the floor. C and D change the optimizer without touching the cause.</div>
 </section>
-<section class="unit" data-id="c08-s04-sum" data-title="Take-aways">
+<section class="unit" data-id="c07-s07-sum" data-title="Take-aways">
   <h3 class="sub">Take-aways</h3>
   <ul>
     <li class="f">A constant learning rate must trade speed early against a noise floor late. A schedule gives you both.</li>
@@ -196,18 +196,18 @@
     <li class="f">Warm-up protects the first steps of large models. Reduce on plateau lets the validation loss set the timing.</li>
     <li class="f">A schedule changes all steps over time; an adaptive optimizer balances parameters against each other. Use both.</li>
     <li class="f">Find \(\eta_0\) with a range test. A schedule cannot rescue a base rate that is too small or a decay that is too fast.</li>
-    <li class="f"><b>Next chapter:</b> a low training loss is not the goal. Generalization and model selection.</li>
+    <li class="f"><b>Next chapter:</b> a low training loss is not the goal. Generalization in deep networks.</li>
   </ul>
-  <div class="speaker">Close the chapter: a signal that reaches every layer (8.1, 8.2), an update rule that uses it well (8.3), and a step size that changes with the stage of training (8.4). Chapter 9 asks what all this optimization is for.</div>
+  <div class="speaker">Close the chapter: a signal that reaches every layer (7.4, 7.5), an update rule that uses it well (7.6), and a step size that changes with the stage of training (7.7). Chapter 8 asks what all this optimization is for.</div>
 </section>
 
-<section class="unit py" data-id="c08-s04-morepy" data-title="More Python for this section">
+<section class="unit py" data-id="c07-s07-morepy" data-title="More Python for this section">
   <h3 class="sub">More Python for this section</h3>
   <p>The notes hold more code for these parts of the section:</p>
   <ul><li>A practical recipe, and the range test</li></ul>
   <p class="notes-only"><b>A practical recipe, and the range test.</b></p>
     <p class="notes-only">The range test replaces guessing. Train for a hundred steps or so while multiplying the learning rate by a constant factor at each step, and record the loss. At first the rate is too small to do anything, then the loss falls faster and faster, and at some point it shoots up. The useful region is the stretch of steep descent before the blow-up. The cell runs the test on the 40-point line fit.</p>
-  <div class="cell notes-only" data-cell="c08-s04-range"><script type="text/x-python">
+  <div class="cell notes-only" data-cell="c07-s07-range"><script type="text/x-python">
 import numpy as np
 import matplotlib.pyplot as plt
 from course import x, y
@@ -237,7 +237,7 @@ plt.title("Learning-rate range test")
 plt.show()
 </script></div>
     <p class="notes-only">The three runs blow up at rates between 0.2 and 0.3, and a third of that is about 0.1, the base rate at which the schedules in the simulation worked well. For this problem you can check the answer against theory: 4.2 gave the full-batch limit \(2/\lambda_{\max} \approx 0.156\), and noisy mini-batches need to stay somewhat below it. For a deep network there is no formula, and the range test is how the number is found.</p>
-  <div class="cell notes-only" data-cell="c08-s04-torch" data-static data-note="PyTorch does not run in the browser. A scheduler wraps an optimizer and changes its learning rate when you call scheduler.step()."><script type="text/x-python">
+  <div class="cell notes-only" data-cell="c07-s07-torch" data-static data-note="PyTorch does not run in the browser. A scheduler wraps an optimizer and changes its learning rate when you call scheduler.step()."><script type="text/x-python">
 import torch
 
 optimizer = torch.optim.AdamW(model.parameters(), lr=1e-3)
@@ -246,17 +246,17 @@ scheduler = torch.optim.lr_scheduler.CosineAnnealingLR(optimizer, T_max=num_epoc
 # scheduler = torch.optim.lr_scheduler.OneCycleLR(optimizer, max_lr=1e-2, total_steps=total_steps)
 
 for epoch in range(num_epochs):
-    train_one_epoch(model, optimizer)   # the loop of 8.3: zero_grad, backward, step
+    train_one_epoch(model, optimizer)   # the loop of 7.6: zero_grad, backward, step
     scheduler.step()                    # once per epoch here; ReduceLROnPlateau takes the validation loss,
                                         # and OneCycleLR is stepped after every batch instead
 </script></div>
   <div class="speaker">These cells are in the notes only. Open the notes to run them.</div>
 </section>
 
-<section class="unit py" data-id="c08-s04-code" data-title="Schedules in NumPy">
+<section class="unit py" data-id="c07-s07-code" data-title="Schedules in NumPy">
   <h3 class="sub">Schedules in NumPy</h3>
   <p class="notes-only">The first cell computes five schedules as arrays and plots them. The second trains with three of them. Each learning rate is just a number looked up at step <code>t</code>, which is all a schedule is.</p>
-  <div class="cell" data-cell="c08-s04-plot"><script type="text/x-python">
+  <div class="cell" data-cell="c07-s07-plot"><script type="text/x-python">
 import numpy as np
 import matplotlib.pyplot as plt
 
@@ -277,7 +277,7 @@ plt.xlabel("step"); plt.ylabel("learning rate"); plt.legend()
 plt.title("Five schedules with the same starting rate")
 plt.show()
 </script></div>
-  <div class="cell notes-only" data-cell="c08-s04-train"><script type="text/x-python">
+  <div class="cell notes-only" data-cell="c07-s07-train"><script type="text/x-python">
 import numpy as np
 import matplotlib.pyplot as plt
 from course import x, y
@@ -316,9 +316,9 @@ plt.show()
   <div class="speaker">Run the first cell to compare shapes, the second to compare results. Point at the staircase in the step-decay loss: each drop in the rate is visible as a drop in the loss.</div>
 </section>
 
-<section class="unit py" data-id="c08-s04-ex" data-title="Exercise: cosine with warm-up">
+<section class="unit py" data-id="c07-s07-ex" data-title="Exercise: cosine with warm-up">
   <h3 class="sub">Exercise: cosine schedule with warm-up</h3>
-  <div class="exercise" data-ex="c08-s04-ex1" data-title="Exercise · auto-graded">
+  <div class="exercise" data-ex="c07-s07-ex1" data-title="Exercise · auto-graded">
     <div class="ex-q"><p>Write <code>cosine_lr(t, T, eta_max, eta_min=0.0, warmup=0)</code>, the learning rate at step <code>t</code>. During warm-up (<code>t &lt; warmup</code>) it rises linearly: <code>eta_max * (t + 1) / warmup</code>. After that it follows a cosine from <code>eta_max</code> at <code>t = warmup</code> down to <code>eta_min</code> at <code>t = T</code>:</p>
     <div class="eq">$$ \eta_t = \eta_{\min} + \tfrac12\,(\eta_{\max} - \eta_{\min})\Bigl(1 + \cos\frac{\pi\,(t - T_w)}{T - T_w}\Bigr), \qquad T_w = \texttt{warmup}. $$</div></div>
     <script type="text/x-python" class="starter">

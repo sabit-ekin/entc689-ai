@@ -3,6 +3,7 @@
    - A section is one file in lectures/chNN/ and is one web page and one slide deck.
      Sections are numbered automatically: chapter 4, second section = 4.2.
    - scripts: extra simulation files this chapter needs (loaded only when the chapter opens).
+     A file can serve several chapters: sections keep the widgets of the chapter they were written in.
    short: a few words for the slide footer, next to the page number.
    To add a section: create the file (copy lectures/_template.html) and add a line here. */
 window.COURSE_PLAN = {
@@ -10,14 +11,14 @@ window.COURSE_PLAN = {
   parts: [
     { title: 'Introduction', chapters: [1, 2] },
     { title: 'Machine learning', chapters: [3, 4, 5] },
-    { title: 'Deep learning', chapters: [6, 7, 8, 9, 10] },
-    { title: 'Modern (Generative) AI', chapters: [11, 12, 13, 14] },
-    { title: 'Projects', chapters: [15, 16] }
+    { title: 'Deep learning', chapters: [6, 7, 8, 9] },
+    { title: 'Modern (Generative) AI', chapters: [10, 11, 12] },
+    { title: 'Projects', chapters: [13, 14] }
   ],
   chapters: [
     { n: 1, w: [1, 1], title: 'Foundations of AI, ML, generative AI and tools',
-      topics: 'AI vs ML vs DL vs generative AI · responsible AI · prompt engineering · Hugging Face · coding and agentic tools',
-      desc: 'What AI, machine learning, deep learning and generative AI are, how we got here, and the tools you will use all semester.',
+      topics: 'AI vs ML vs DL vs generative AI · responsible AI · prompt engineering · Hugging Face · leaderboards · AI APIs and OpenRouter · agent-building platforms · coding agents',
+      desc: 'What AI, machine learning, deep learning and generative AI are, how we got here, and the tools you will use all semester, from prompts and APIs to agents.',
       scripts: ['js/widgets-ch01.js', 'js/widgets-ch01b.js', 'js/widgets-ch01c.js'],
       sections: [
         { slug: 'what-is-ai', title: 'AI, machine learning, deep learning and generative AI', short: 'What is AI' },
@@ -27,8 +28,9 @@ window.COURSE_PLAN = {
         { slug: 'prompting', title: 'Prompt engineering', short: 'Prompt engineering' },
         { slug: 'tools', title: 'Tools: Hugging Face, coding assistants and agents', short: 'Tools' },
         { slug: 'leaderboards', title: 'Comparing models: leaderboards and benchmarks', short: 'Leaderboards' },
-        { slug: 'vibe-coding', title: 'Vibe coding: building software with AI agents', short: 'Vibe coding' },
-        { slug: 'applications', title: 'Generative AI at work: applications across domains', short: 'Applications' }
+        { slug: 'building-apis', title: 'Building with AI models: APIs, OpenRouter, costs and safety', short: 'APIs and OpenRouter' },
+        { slug: 'agent-platforms', title: 'Building AI agents: platforms and frameworks', short: 'Agent platforms' },
+        { slug: 'vibe-coding', title: 'Vibe coding: building software with AI agents', short: 'Vibe coding' }
       ] },
     { n: 2, review: true, week: 'Review', title: 'Linear algebra and probability refreshers',
       topics: 'Vectors, matrices, eigenvalues · derivatives and gradients · probability, expectation, variance, common distributions',
@@ -42,31 +44,36 @@ window.COURSE_PLAN = {
         { slug: 'likelihood-entropy', title: 'Likelihood, entropy and KL divergence', short: 'Likelihood and entropy' }
       ] },
     { n: 3, w: [2, 2], title: 'Machine learning fundamentals',
-      topics: 'Types of ML · ML pipeline and data · training, validation, testing, generalization',
-      desc: 'What it means for a machine to learn, the kinds of learning, and the pipeline from raw data to a deployed model.',
+      topics: 'Types of ML · ML pipeline and data · training, validation, testing, generalization · scoping a project',
+      desc: 'What it means for a machine to learn, the kinds of learning, the pipeline from raw data to a deployed model, and how to scope a project of your own.',
       scripts: ['js/widgets-ch03.js', 'js/widgets-ch03b.js', 'js/widgets-ch03c.js', 'js/widgets-ch03d.js', 'js/widgets-ch03e.js'],
       sections: [
         { slug: 'what-is-ml', title: 'What is machine learning?', short: 'What is ML' },
         { slug: 'types-of-ml', title: 'Supervised, unsupervised and reinforcement learning', short: 'Types of ML' },
         { slug: 'pipeline', title: 'The machine learning pipeline', short: 'ML pipeline' },
         { slug: 'data', title: 'Data: features, labels and splits', short: 'Data' },
-        { slug: 'generalization', title: 'Training, validation, testing and generalization', short: 'Generalization' }
+        { slug: 'generalization', title: 'Training, validation, testing and generalization', short: 'Generalization' },
+        { slug: 'scoping', title: 'From idea to a project you can finish', short: 'Scoping a project' }
       ] },
     { n: 4, w: [3, 4], title: 'Supervised machine learning',
-      topics: 'Linear and logistic regression · loss functions and gradient descent · k-NN, decision trees, random forests · XGBoost, SVM, naive Bayes · model comparison and evaluation',
-      desc: 'Learning a mapping from inputs to labeled outputs: regression, classification, and the classic models every practitioner should know.',
-      scripts: ['js/widgets-ch04a.js', 'js/widgets-ch04b.js'],
+      topics: 'Linear and logistic regression · loss functions and gradient descent · evaluation and cross-validation · ridge and lasso · k-NN, decision trees, random forests · XGBoost, SVM, naive Bayes · bias–variance and model comparison',
+      desc: 'Learning a mapping from inputs to labeled outputs: regression, classification, how to measure and regularize a model, the classic models every practitioner should know, and why models fail.',
+      scripts: ['js/widgets-ch04a.js', 'js/widgets-ch04b.js', 'js/widgets-ch09.js'],
       sections: [
         { slug: 'linear-regression', title: 'Linear regression and least squares', short: 'Linear regression' },
         { slug: 'gradient-descent', title: 'Gradient descent', short: 'Gradient descent' },
         { slug: 'logistic-regression', title: 'Logistic regression', short: 'Logistic regression' },
         { slug: 'classification-metrics', title: 'Evaluating classifiers', short: 'Evaluating classifiers' },
+        { slug: 'cross-validation', title: 'Cross-validation and model selection', short: 'Cross-validation' },
+        { slug: 'regularization', title: 'Regularization', short: 'Regularization' },
         { slug: 'knn', title: 'k-nearest neighbors', short: 'k-NN' },
         { slug: 'decision-trees', title: 'Decision trees', short: 'Decision trees' },
         { slug: 'ensembles', title: 'Random forests and gradient boosting', short: 'Ensembles' },
         { slug: 'svm', title: 'Support vector machines', short: 'SVMs' },
         { slug: 'naive-bayes', title: 'Naive Bayes', short: 'Naive Bayes' },
-        { slug: 'model-comparison', title: 'Comparing models', short: 'Comparing models' }
+        { slug: 'bias-variance', title: 'The bias–variance tradeoff', short: 'Bias and variance' },
+        { slug: 'model-comparison', title: 'Comparing models', short: 'Comparing models' },
+        { slug: 'overfitting', title: 'Overfitting and underfitting', short: 'Overfitting' } // temporary: its new units merge into 4.12
       ] },
     { exam: true, week: 'After W4', title: 'Exam 1 · Machine learning' },
     { n: 5, w: [5, 6], title: 'Unsupervised machine learning',
@@ -94,37 +101,28 @@ window.COURSE_PLAN = {
         { slug: 'losses', title: 'Loss functions', short: 'Loss functions' },
         { slug: 'forward-propagation', title: 'Forward propagation', short: 'Forward pass' }
       ] },
-    { n: 7, w: [8, 8], title: 'Neural network training', due: 'Project proposal (Fri, W8)',
-      topics: 'Backpropagation · batch, stochastic and mini-batch GD · epochs and learning curves',
-      desc: 'How neural networks are actually trained: backpropagation, mini-batches, epochs and reading learning curves.',
-      scripts: ['js/widgets-ch07.js'],
+    { n: 7, w: [8, 9], title: 'Training neural networks', due: 'Project proposal (Fri, W8)',
+      topics: 'Backpropagation · batch, stochastic and mini-batch GD · epochs and learning curves · vanishing/exploding gradients · initialization and normalization · momentum, RMSProp, Adam, schedules',
+      desc: 'How neural networks are actually trained, and the tricks that make deep ones trainable: backpropagation, mini-batches, healthy gradients, adaptive optimizers and schedules.',
+      scripts: ['js/widgets-ch07.js', 'js/widgets-ch08.js'],
       sections: [
         { slug: 'backpropagation', title: 'Backpropagation', short: 'Backpropagation' },
         { slug: 'minibatch-sgd', title: 'Batch, stochastic and mini-batch gradient descent', short: 'Mini-batch SGD' },
-        { slug: 'learning-curves', title: 'Epochs, batches and learning curves', short: 'Learning curves' }
-      ] },
-    { n: 8, w: [9, 9], title: 'Deep learning optimization',
-      topics: 'Vanishing/exploding gradients · initialization and regularization · momentum, RMSProp, Adam, schedules',
-      desc: 'Why deep networks are hard to train, and the tricks that make it work: good initialization, adaptive optimizers and schedules.',
-      scripts: ['js/widgets-ch08.js'],
-      sections: [
+        { slug: 'learning-curves', title: 'Epochs, batches and learning curves', short: 'Learning curves' },
         { slug: 'vanishing-gradients', title: 'Vanishing and exploding gradients', short: 'Vanishing gradients' },
         { slug: 'initialization', title: 'Weight initialization and normalization', short: 'Initialization' },
         { slug: 'optimizers', title: 'Momentum, RMSProp and Adam', short: 'Optimizers' },
         { slug: 'lr-schedules', title: 'Learning-rate schedules', short: 'LR schedules' }
       ] },
-    { n: 9, w: [10, 10], title: 'Generalization and model selection',
-      topics: 'Bias–variance · over/underfitting · double descent · cross-validation and regularization',
-      desc: 'Why a model that fits the training data can still fail, and how to choose and regularize models that generalize.',
+    { n: 8, w: [10, 10], title: 'Generalization in deep networks',
+      topics: 'Dropout, early stopping and data augmentation · overparameterization and double descent',
+      desc: 'The network trains; will it work on new data? Regularizers built for networks, and why very large networks can still generalize.',
       scripts: ['js/widgets-ch09.js'],
       sections: [
-        { slug: 'bias-variance', title: 'The bias–variance tradeoff', short: 'Bias and variance' },
-        { slug: 'overfitting', title: 'Overfitting and underfitting', short: 'Overfitting' },
-        { slug: 'double-descent', title: 'Overparameterization and double descent', short: 'Double descent' },
-        { slug: 'cross-validation', title: 'Cross-validation and model selection', short: 'Cross-validation' },
-        { slug: 'regularization', title: 'Regularization', short: 'Regularization' }
+        { slug: 'regularizing-networks', title: 'Regularizing neural networks: dropout, early stopping and augmentation', short: 'Regularizing networks' },
+        { slug: 'double-descent', title: 'Overparameterization and double descent', short: 'Double descent' }
       ] },
-    { n: 10, w: [11, 11], title: 'Deep learning architectures',
+    { n: 9, w: [11, 11], title: 'Deep learning architectures',
       topics: 'CNNs · RNNs, LSTMs, GRUs · graph neural networks',
       desc: 'Architectures that build in structure: convolutions for images, recurrence for sequences, message passing for graphs.',
       scripts: ['js/widgets-ch10.js'],
@@ -134,26 +132,21 @@ window.COURSE_PLAN = {
         { slug: 'gnn', title: 'Graph neural networks', short: 'GNNs' }
       ] },
     { exam: true, week: 'After W11', title: 'Exam 2 · Deep learning' },
-    { n: 11, w: [12, 12], title: 'Attention and transformers',
-      topics: 'Tokens and embeddings · positional encoding · self-attention (Q, K, V) · the transformer block',
-      desc: 'How a transformer reads text: tokens become vectors, attention lets every token look at every other, and blocks stack into deep models.',
+    { n: 10, w: [12, 13], title: 'Transformers and large language models',
+      topics: 'Tokens and embeddings · self-attention (Q, K, V) and multi-head attention · positional encoding · the transformer block · encoder/decoder models · pretraining · fine-tuning and alignment · decoding',
+      desc: 'How a transformer reads text and how a chatbot is built from it: tokens become vectors, attention lets every token look at every other, blocks stack into deep models trained on next-token prediction and tuned to follow instructions.',
       sections: [
         { slug: 'tokens-embeddings', title: 'Tokens and embeddings', short: 'Tokens and embeddings' },
-        { slug: 'positional-encoding', title: 'Positional encoding', short: 'Positional encoding' },
         { slug: 'self-attention', title: 'Self-attention: queries, keys and values', short: 'Self-attention' },
-        { slug: 'transformer-block', title: 'The transformer block: residuals, layer norm and feed-forward', short: 'Transformer block' }
-      ] },
-    { n: 12, w: [13, 13], title: 'Large language models',
-      topics: 'Multi-head attention · encoder/decoder models · pretraining · fine-tuning and alignment · decoding and retrieval',
-      desc: 'From one attention head to a chatbot: how large language models are built, trained on next-token prediction, tuned to follow instructions, and used.',
-      sections: [
         { slug: 'multi-head-attention', title: 'Multi-head attention', short: 'Multi-head attention' },
+        { slug: 'positional-encoding', title: 'Positional encoding', short: 'Positional encoding' },
+        { slug: 'transformer-block', title: 'The transformer block: residuals, layer norm and feed-forward', short: 'Transformer block' },
         { slug: 'encoder-decoder', title: 'Encoder, decoder and encoder–decoder models', short: 'Encoders and decoders' },
         { slug: 'pretraining', title: 'Pretraining: next-token prediction at scale', short: 'Pretraining' },
         { slug: 'fine-tuning', title: 'Fine-tuning, instruction tuning and alignment', short: 'Fine-tuning' },
-        { slug: 'decoding-rag', title: 'Decoding and retrieval: temperature, top-p and RAG', short: 'Decoding and RAG' }
+        { slug: 'decoding', title: 'Decoding: temperature, top-k and top-p', short: 'Decoding' }
       ] },
-    { n: 13, w: [14, 14], title: 'Generative models: VAEs, GANs and diffusion',
+    { n: 11, w: [14, 14], title: 'Generative models: VAEs, GANs and diffusion',
       topics: 'Autoencoders and VAEs · GANs · diffusion models · evaluating generated content',
       desc: 'Models that create images, audio and more: learn a compact space, play a forger against a critic, or learn to remove noise step by step.',
       sections: [
@@ -162,25 +155,28 @@ window.COURSE_PLAN = {
         { slug: 'diffusion', title: 'Diffusion models', short: 'Diffusion' },
         { slug: 'evaluating-generative', title: 'Evaluating generative models', short: 'Evaluating generation' }
       ] },
-    { n: 14, w: [14, 14], title: 'Multimodal and agentic AI',
-      topics: 'Vision–language models · speech and audio · AI agents: tools, planning and memory · building with AI APIs',
-      desc: 'Models that see, hear and act: shared spaces for text and images, speech models, and agents that use tools to finish multi-step tasks.',
+    { n: 12, w: [14, 14], title: 'Multimodal and agentic AI',
+      topics: 'Vision–language models · speech and audio · retrieval-augmented generation · AI agents: tools, planning and memory',
+      desc: 'Models that see, hear, look things up and act: shared spaces for text and images, retrieval of your own documents, and agents that use tools to finish multi-step tasks.',
       sections: [
         { slug: 'multimodal', title: 'Multimodal models: text, images and audio', short: 'Multimodal models' },
-        { slug: 'agents', title: 'AI agents: tools, planning and memory', short: 'AI agents' },
-        { slug: 'building-apis', title: 'Building with AI models: APIs, costs and safety', short: 'Building with APIs' }
+        { slug: 'rag', title: 'Retrieval-augmented generation', short: 'RAG' },
+        { slug: 'agents', title: 'AI agents: tools, planning and memory', short: 'AI agents' }
       ] },
     { exam: true, week: 'After W14', title: 'Exam 3 · Advanced techniques' },
-    { n: 15, w: [15, 15], title: 'Project development', topics: 'From idea to proposal · data, baselines and evaluation · building a demo · reporting results',
-      desc: 'A practical guide for the final project: scope it, pick a baseline, evaluate honestly, and wrap the model in a small app others can try.',
+    { n: 13, w: [15, 15], title: 'Project development', topics: 'Data, baselines and evaluation · building a demo · reporting results',
+      desc: 'A practical guide for the final project: pick a baseline, evaluate honestly, and wrap the model in a small app others can try.',
       sections: [
-        { slug: 'scoping', title: 'From idea to a project you can finish', short: 'Scoping' },
         { slug: 'baselines-evaluation', title: 'Data, baselines and honest evaluation', short: 'Baselines' },
         { slug: 'demo-app', title: 'Building a demo app', short: 'Demo app' },
         { slug: 'reporting', title: 'Reporting results and limitations', short: 'Reporting' }
       ] },
-    { n: 16, w: [16, 16], title: 'Final presentations and wrap-up', topics: 'Project showcase · future learning and careers in AI' }
+    { n: 14, w: [16, 16], title: 'Final presentations and wrap-up', topics: 'Project showcase · generative AI across domains · future learning and careers in AI',
+      scripts: ['js/widgets-ch01c.js'],
+      sections: [
+        { slug: 'applications', title: 'Generative AI at work: applications across domains', short: 'Applications' }
+      ] }
   ],
   // Section files that exist. Generated by tools/update_ready.py; a section not listed here shows as "coming soon".
-  ready: ['1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '1.9', '2.1', '2.2', '2.3', '2.4', '2.5', '3.1', '3.2', '3.3', '3.4', '3.5', '4.1', '4.2', '4.3', '4.4', '4.5', '4.6', '4.7', '4.8', '4.9', '4.10', '5.5', '5.6', '5.7', '5.8', '6.1', '6.2', '6.3', '6.4', '6.5', '7.1', '7.2', '7.3', '8.1', '8.2', '8.3', '8.4', '9.1', '9.2', '9.3', '9.4', '9.5', '10.1', '10.2', '10.3']
+  ready: ['1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.10', '2.1', '2.2', '2.3', '2.4', '2.5', '3.1', '3.2', '3.3', '3.4', '3.5', '4.1', '4.2', '4.3', '4.4', '4.5', '4.6', '4.7', '4.8', '4.9', '4.10', '4.11', '4.12', '4.13', '4.14', '5.5', '5.6', '5.7', '5.8', '6.1', '6.2', '6.3', '6.4', '6.5', '7.1', '7.2', '7.3', '7.4', '7.5', '7.6', '7.7', '8.2', '9.1', '9.2', '9.3', '14.1']
 };
