@@ -1179,7 +1179,7 @@
     pill.addEventListener('pointerup', end); pill.addEventListener('pointercancel', end);
   })();
   const pact = { prev: () => prev(), next: () => next(), toc: () => openOutline(), over: () => overview(), notes: () => $('sNotes').click(), pen: () => $('tPen').click(),
-    wb: () => addWhiteboard(), wbdel: () => confirmClick(q2('wbdel'), Ink.count([units[cur]]) > 0, '', removeWhiteboard), hl: () => $('tHl').click(), er: () => $('tEr').click(), undo: () => Ink.undo(), clr: () => $('tClear').click(), full: () => $('sFull').click(), notesview: () => { location.hash = $('mNotes').getAttribute('href'); },
+    wb: () => addWhiteboard(), wbdel: () => confirmClick(q2('wbdel'), Ink.count([units[cur]]) > 0, '', removeWhiteboard), hl: () => $('tHl').click(), er: () => $('tEr').click(), undo: () => Ink.undo(), clr: () => $('tClear').click(), full: () => $('sFull').click(), theme: () => toggleTheme(), notesview: () => { location.hash = $('mNotes').getAttribute('href'); },
     more: () => { pmenu.hidden = !pmenu.hidden; pill.querySelector('[data-p="more"]').setAttribute('aria-expanded', String(!pmenu.hidden)); } };
   const q2 = k => pill.querySelector(`[data-p="${k}"]`);
   pill.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); pact[b.dataset.p](); syncPill(); }));
@@ -1211,7 +1211,7 @@
   pill.querySelectorAll('[data-c]').forEach(b => b.addEventListener('click', () => { Ink.setColor(b.dataset.c); Ink.setTool('pen'); syncPill(); }));
   const tool = n => { const b = document.querySelector(`#toolsMenu [data-tool="${n}"]`); if (b) b.click(); };
   const mact = { presenter: () => $('sPresenter').click(), blank: () => tool('blank'), white: () => tool('white'), spot: () => tool('spot'), timer: () => tool('t2'),
-    print: () => { document.querySelector('.lecbar').classList.add('peek'); $('psBtn').click(); }, theme: () => toggleTheme() };
+    print: () => { document.querySelector('.lecbar').classList.add('peek'); $('psBtn').click(); } };
   const mconfirm = {
     wbdel: b => confirmClick(b, Ink.count([units[cur]]) > 0, 'Click again: delete page and drawing', removeWhiteboard),
     wbdelall: b => { const w = units.filter(u => u.classList.contains('wb')); return confirmClick(b, true, `Click again: delete ${w.length === 1 ? 'it' : 'all ' + w.length}${Ink.count(w) ? ' and the drawings' : ''}`, removeAllWhiteboards); }
@@ -1248,6 +1248,7 @@
       if (k === 'w' || k === 'W') return toggleBlank(true);
       if (k === 'l' || k === 'L') return toggleSpot();
       if (k === 't' || k === 'T') return startTimer(timerEl.hidden ? 2 : 0);
+      if (k === 'd' || k === 'D') return toggleTheme();
     }
     if (k === 'p' || k === 'P') $('tPen').click();
     else if (k === 'h' || k === 'H') $('tHl').click();
@@ -1273,7 +1274,7 @@
     const d = isDark(), next = d ? 'light' : 'dark', lbl = `Switch to ${next} theme`;
     document.documentElement.classList.toggle('is-dark', d);
     const b = $('themeBtn'); if (b) { b.setAttribute('aria-label', lbl); b.title = lbl; }
-    const m = $('pmTheme'); if (m) m.textContent = d ? 'Light theme' : 'Dark theme';
+    const pt = document.querySelector('#sPill [data-p="theme"]'); if (pt) { pt.setAttribute('aria-label', lbl); pt.title = `${lbl} (D)`; }
   }
   function toggleTheme() {
     const next = isDark() ? 'light' : 'dark', follow = next === (sysDark.matches ? 'dark' : 'light');
