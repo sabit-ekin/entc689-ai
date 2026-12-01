@@ -1,6 +1,7 @@
 /* Chapter 3 animations (third file, Section 3.2).
      Widgets.c3rlloop   the reinforcement-learning loop, step by step, on a tiny grid world
-     Widgets.c3project  three numbers to two: a 3-D cloud near a plane is projected and turned into a 2-D view
+     Widgets.c3project  three numbers to two to one: drag the 3-D cloud, then project it onto the best plane and line
+     Widgets.c3explore  every pull of a four-armed bandit labeled EXPLORE or EXPLOIT
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), destroy?() }
    The animation plays once when it first scrolls into view (or when its slide opens), has Replay and
    "Show the end" buttons, and jumps straight to the end state when the reader prefers reduced motion.
@@ -83,16 +84,17 @@
   }
   W.c3clib = { COLS, ROWS, START, GOAL, PIT, WALL, ACTS, SEED, EPISODES, step, rng, learn, total, trail, geometry };
 
-  /* ---------------- pure logic: c3project, three numbers to two ----------------
-     The 60 sensor readings of Section 3.2 (fig32.py, centered, rounded), the principal directions V (rows:
-     the two plane directions and the normal), the quarter of the plane each point falls in, and the share of
-     the spread the plane keeps. The story: the cloud turns (0 to 3.5 s), each point drops onto the plane
-     (3.5 to 5.5 s), and the plane turns to face the viewer (5.5 to 8 s). */
+  /* ---------------- pure logic: c3project, three numbers to two to one ----------------
+     The 60 sensor readings of Section 3.2 (fig32.py, centered, rounded), the principal directions V (rows: the
+     first and second directions of largest spread and the normal of the best plane), the quarter of the plane
+     each point falls in, and the share of the spread kept by two numbers (keep) and by one (keep1).
+     A view is a position pos in [0, 2]: 0 the 3-D cloud seen from the reader's camera (th, ph), 1 the
+     projection onto the best plane, seen face on, 2 the projection onto the first direction, a line. */
   const C3P = { P: [[0.421,0.011,0.356],[0.28,0.392,-0.33],[0.032,-0.281,0.813],[-0.271,0.046,-0.509],[0.855,-0.046,0.474],[-0.782,-0.544,0.097],[0.938,0.369,-0.094],[0.628,-0.13,0.454],[-0.815,0.081,-0.403],[0.742,0.467,0.166],[-0.331,-0.212,0.274],[-0.299,0.293,-0.571],[-0.711,-0.19,-0.051],[0.385,-0.018,0.34],[-0.342,0.161,-0.319],[0.447,0.343,-0.179],[0.216,0.24,0.279],[-0.086,0.086,-0.014],[-0.697,-0.253,-0.596],[0.132,0.184,-0.131],[-1.145,-0.307,-0.616],[0.744,-0.036,0.532],[-0.006,0.047,0.0],[0.559,0.213,-0.11],[0.173,0.287,-0.523],[0.138,-0.421,0.733],[0.287,0.382,-0.356],[-0.019,0.208,-0.06],[0.72,0.617,-0.303],[-1.183,-0.155,-0.702],[-0.509,-0.568,0.46],[-0.048,-0.175,0.323],[-1.114,-0.201,-0.588],[-0.433,-0.289,0.179],[0.415,-0.105,0.242],[-0.626,-0.013,-0.449],[-0.234,-0.167,-0.375],[0.296,-0.09,0.782],[0.487,0.418,-0.249],[0.528,0.336,-0.469],[-0.925,-0.591,0.112],[-0.605,-0.405,0.446],[0.22,-0.078,0.355],[-0.018,-0.273,0.699],[0.622,0.359,-0.426],[0.895,0.223,0.203],[-0.659,-0.468,0.481],[0.719,-0.05,0.627],[0.329,0.41,-0.451],[-0.664,-0.506,0.363],[0.914,0.385,0.033],[0.398,0.389,-0.283],[0.395,0.111,-0.016],[-1.004,-0.262,-0.611],[0.004,-0.103,0.042],[0.3,0.005,-0.092],[0.041,0.055,-0.037],[0.379,0.559,-0.376],[-0.004,-0.077,0.251],[-1.108,-0.661,0.172]],
     V: [[0.9247, 0.3448, 0.1614], [0.0191, -0.4654, 0.8849], [0.3802, -0.8152, -0.4369]],
     quad: [3,1,3,0,3,2,1,3,0,1,2,0,2,3,0,1,3,0,0,1,0,3,1,1,1,3,1,1,1,0,2,2,0,2,3,0,0,3,1,1,2,2,3,3,1,3,2,3,1,2,1,1,1,0,2,1,1,1,3,2],
-    keep: 0.9831 };
-  const deg = Math.PI / 180, T3 = [0, 3.5, 5.5, 8.0], BOX = 1.45;
+    keep: 0.9831, keep1: 0.6634 };
+  const deg = Math.PI / 180, BOX = 1.45, TH0 = -60 * deg, PH0 = 20 * deg;
   const dot3 = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
   const cross3 = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]];
   const matMul = (A, B) => A.map(r => [0, 1, 2].map(j => r[0] * B[0][j] + r[1] * B[1][j] + r[2] * B[2][j]));
@@ -109,56 +111,47 @@
   }
   function axisAngle(R) {
     const a = Math.acos(Math.max(-1, Math.min(1, (R[0][0] + R[1][1] + R[2][2] - 1) / 2))), s = 2 * Math.sin(a);
+    if (Math.abs(s) < 1e-9) return { axis: [0, 0, 1], angle: 0 };
     return { axis: [(R[2][1] - R[1][2]) / s, (R[0][2] - R[2][0]) / s, (R[1][0] - R[0][1]) / s], angle: a };
   }
-  const CAM0 = camera(-60 * deg, 20 * deg), CAM1 = [C3P.V[0], C3P.V[1], cross3(C3P.V[0], C3P.V[1])];
-  const TURN = axisAngle(matMul(CAM1, transp(CAM0)));
-  function phase(s) {
-    const proj = ease((s - T3[1]) / (T3[2] - T3[1])), face = ease((s - T3[2]) / (T3[3] - T3[2]));
-    let C;
-    if (s < T3[1]) C = camera((-60 - 55 * (1 - ease(s / T3[1]))) * deg, 20 * deg);
-    else if (s < T3[2]) C = CAM0;
-    else C = matMul(rodrigues(TURN.axis, face * TURN.angle), CAM0);
-    return { C, proj, face, stage: s < T3[1] ? 0 : s < T3[2] ? 1 : 2 };
+  const CAM1 = [C3P.V[0], C3P.V[1], cross3(C3P.V[0], C3P.V[1])];
+  // the camera on the way from the reader's view (u = 0) to the face-on view of the plane (u = 1)
+  function turnCam(th, ph, u) {
+    const C0 = camera(th, ph); if (u <= 0) return C0; if (u >= 1) return CAM1;
+    const T = axisAngle(matMul(CAM1, transp(C0)));
+    return matMul(rodrigues(T.axis, u * T.angle), C0);
   }
   const scr = (C, p) => [dot3(C[0], p), dot3(C[1], p), dot3(C[2], p)];
-  // everything to draw at time s, in data units (x right, y up)
-  function frame3(s) {
-    const F = phase(s), n = C3P.V[2], C = F.C;
+  function view3(pos, th, ph) {
+    const u = ease(Math.min(1, pos)), v = ease(pos - 1), C = turnCam(th, ph, u), n = C3P.V[2], d1 = C3P.V[1];
     const pts = C3P.P.map((p, i) => {
-      const sd = dot3(p, n), q = [p[0] - F.proj * sd * n[0], p[1] - F.proj * sd * n[1], p[2] - F.proj * sd * n[2]];
-      return { o: scr(C, p), c: scr(C, q), quad: C3P.quad[i], sd };
+      const sd = dot3(p, n), s1 = dot3(p, d1);
+      const a = [0, 1, 2].map(j => p[j] - u * sd * n[j]);             // on the way to the plane
+      const q = [0, 1, 2].map(j => a[j] - v * s1 * d1[j]);           // on the way to the first direction
+      return { from: scr(C, v > 0 ? a : p), c: scr(C, q), quad: C3P.quad[i] };
     });
-    const plane = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => scr(C, [0, 1, 2].map(j => a * 1.35 * C3P.V[0][j] + b * 1.05 * C3P.V[1][j])));
+    const plane = [[-1, -1], [1, -1], [1, 1], [-1, 1]].map(([a, b]) => scr(C, [0, 1, 2].map(j => a * 1.35 * C3P.V[0][j] + b * 1.05 * (1 - v) * C3P.V[1][j])));
     const corners = []; for (let i = 0; i < 8; i++) corners.push([i & 1 ? BOX : -BOX, i & 2 ? BOX : -BOX, i & 4 ? BOX : -BOX]);
     const edges = []; for (let i = 0; i < 8; i++) for (const b of [1, 2, 4]) if (!(i & b)) edges.push([scr(C, corners[i]), scr(C, corners[i | b])]);
-    const labels = [0, 1, 2].map(j => { const p = [-BOX, -BOX, -BOX]; p[j] = BOX * 1.2; return scr(C, p); });
-    // the box and the drop lines fade out in the first 40% of the turn; only then does the view zoom in
-    const fade = Math.max(0, 1 - 2.5 * F.face);
-    return Object.assign(F, { pts, plane, edges, labels, boxAlpha: fade, lineAlpha: fade, zoom: ease((F.face - 0.4) / 0.6) });
+    const labels = [0, 1, 2].map(j => { const p = [-BOX, -BOX, -BOX]; p[j] = BOX * 1.22; return scr(C, p); });
+    const fade = Math.max(0, 1 - 2.5 * u);
+    // drop lines while moving: onto the plane (first half of the turn) or onto the line (2-D to 1-D)
+    const lineAlpha = v > 0 ? 0.8 * Math.sin(Math.PI * v) : 0.8 * Math.sin(Math.PI * Math.min(1, u / 0.6)) * (u < 0.6 ? 1 : 0);
+    return { C, u, v, pts, plane, edges, labels, boxAlpha: fade, lineAlpha, zoom: ease((u - 0.4) / 0.6) };
   }
-  // the largest |x| and |y| while the box is shown (stages 1 and 2), and of the plane at the end
-  function extents() {
-    let ex = 0, ey = 0;
-    for (let s = 0; s <= T3[2] + 1e-9; s += 0.05) {
-      const f = frame3(s), all = [...f.pts.map(p => p.o), ...f.plane, ...f.edges.flat(), ...f.labels];
-      for (const q of all) { ex = Math.max(ex, Math.abs(q[0])); ey = Math.max(ey, Math.abs(q[1])); }
-    }
-    const e = frame3(T3[3]); let fx = 0, fy = 0;
-    for (const q of [...e.plane, ...e.pts.map(p => p.c)]) { fx = Math.max(fx, Math.abs(q[0])); fy = Math.max(fy, Math.abs(q[1])); }
-    return { box: [ex, ey], flat: [fx, fy] };
+  // the drawing scale: the 3-D view fits the box from any angle (its half diagonal and the axis labels),
+  // the flat views fit the plane; the zoom starts after the box has faded and never lets the turning plane,
+  // the points or a visible drop line leave the canvas
+  function scale3(w, h, top, bottom, pad, F) {
+    const fit = (ex, ey) => Math.min((w / 2 - pad) / ex, ((h - top - bottom) / 2 - pad) / ey);
+    const R = Math.hypot(BOX, BOX, BOX * 1.22), k0 = fit(R, R), k1 = fit(1.38, 1.08);
+    const k = k0 + (k1 - k0) * F.zoom;
+    if (F.zoom <= 0) return k;
+    let ex = 1e-9, ey = 1e-9;
+    for (const q of [...F.plane, ...F.pts.map(p => p.c), ...(F.lineAlpha > 0.05 ? F.pts.map(p => p.from) : [])]) { ex = Math.max(ex, Math.abs(q[0])); ey = Math.max(ey, Math.abs(q[1])); }
+    return Math.min(k, fit(ex, ey));
   }
-  // drawing scale at time s for a canvas of w x h with margins: zooms from the box to the plane as it turns
-  // (never larger than what keeps the frame inside the canvas; the box and the drop lines, which fade out as
-  // the plane turns, count less and less, so the scale changes smoothly)
-  function scale3(w, h, top, bottom, pad, E, f) {
-    const fit = qs => { let ex = 1e-9, ey = 1e-9; for (const q of qs) { ex = Math.max(ex, Math.abs(q[0])); ey = Math.max(ey, Math.abs(q[1])); }
-      return Math.min((w / 2 - pad) / ex, ((h - top - bottom) / 2 - pad) / ey); };
-    const A = [...f.pts.map(p => p.c), ...f.plane], kA = fit(A), kB = fit([...A, ...f.pts.map(p => p.o), ...f.edges.flat()]);
-    const k0 = Math.min((w / 2 - pad) / E.box[0], ((h - top - bottom) / 2 - pad) / E.box[1]);
-    return Math.min(k0 + (kA - k0) * f.zoom, kB + (kA - kB) * f.zoom);
-  }
-  // share of the spread kept by the plane, recomputed from the embedded points (Jacobi eigenvalues of the covariance)
+  // shares of the spread kept by the first two and by the first direction, from the embedded points
   function keptSpread() {
     const P = C3P.P, n = P.length, m = [0, 1, 2].map(j => P.reduce((t, p) => t + p[j], 0) / n);
     const A = [0, 1, 2].map(i => [0, 1, 2].map(j => P.reduce((t, p) => t + (p[i] - m[i]) * (p[j] - m[j]), 0) / n));
@@ -168,10 +161,33 @@
       for (let k = 0; k < 3; k++) { const a = A[k][p], b = A[k][q]; A[k][p] = c * a - s * b; A[k][q] = s * a + c * b; }
       for (let k = 0; k < 3; k++) { const a = A[p][k], b = A[q][k]; A[p][k] = c * a - s * b; A[q][k] = s * a + c * b; }
     }
-    const ev = [A[0][0], A[1][1], A[2][2]].sort((a, b) => b - a);
-    return (ev[0] + ev[1]) / (ev[0] + ev[1] + ev[2]);
+    const ev = [A[0][0], A[1][1], A[2][2]].sort((a, b) => b - a), tot = ev[0] + ev[1] + ev[2];
+    return { two: (ev[0] + ev[1]) / tot, one: ev[0] / tot };
   }
-  Object.assign(W.c3clib, { C3P, T3, frame3, extents, scale3, keptSpread, phase, CAM1 });
+  const clampPh = ph => Math.max(-80 * deg, Math.min(80 * deg, ph));
+
+  /* ---------------- pure logic: c3explore, explore or exploit on four machines ----------------
+     Each pull draws a uniform number; below epsilon it EXPLORES (a machine at random, the best one included),
+     otherwise it EXPLOITS (the machine with the highest estimate; ties broken at random). The chosen machine pays
+     1 with its true rate, and its estimate becomes the running average of its rewards. Seeded: Reset replays. */
+  const XRATES = [0.50, 0.20, 0.70, 0.35], XSEED = 11, XBEST = 2;
+  function xNew(seed = XSEED) { return { rnd: rng(seed), Q: [0, 0, 0, 0], N: [0, 0, 0, 0], hist: [] }; }
+  function xPull(S, eps) {
+    const u = S.rnd(), explore = u < eps;
+    let a;
+    if (explore) a = Math.floor(S.rnd() * 4);
+    else { const m = Math.max(...S.Q), b = []; S.Q.forEach((q, i) => { if (q === m) b.push(i); }); a = b.length === 1 ? b[0] : b[Math.floor(S.rnd() * b.length)]; }
+    const r = S.rnd() < XRATES[a] ? 1 : 0;
+    S.N[a] += 1; S.Q[a] += (r - S.Q[a]) / S.N[a];
+    const rec = { a, r, explore, u, eps, tie: !explore && S.Q.filter(q => q === Math.max(...S.Q)).length > 1 };
+    S.hist.push(rec); return rec;
+  }
+  function xStats(S) {
+    const n = S.hist.length; if (!n) return { n: 0, exploreShare: 0, avg: 0, bestShare: 0 };
+    let ex = 0, rw = 0, best = 0; for (const h of S.hist) { ex += h.explore; rw += h.r; best += h.a === XBEST; }
+    return { n, exploreShare: ex / n, avg: rw / n, bestShare: best / n };
+  }
+  Object.assign(W.c3clib, { C3P, view3, scale3, keptSpread, turnCam, CAM1, camera, TH0, PH0, clampPh, XRATES, XBEST, xNew, xPull, xStats });
   if (typeof document === 'undefined') { if (typeof module !== 'undefined') module.exports = W.c3clib; return; }
 
   const G = () => root.GD;
@@ -188,6 +204,11 @@
 .c3c-note { font: 400 .84em/1.45 var(--ui); color: var(--ink-2); margin: .5em 0; }
 .c3c-msg { min-height: 4.4em; }
 .c3c-msg4 { min-height: 5.9em; }
+.c3c-m4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+html.slides .c3c-m4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
+html.slides .c3c-m4 span { font-size: .62em; }
+html.slides .c3c-msg4 { min-height: 4.4em; margin: .3em 0; }
+.c3c-playb { min-width: 5em; }
 .c3c-note b { color: var(--ink); }
 .c3c-loop { display: grid; grid-template-columns: 1fr 1fr; gap: .35em; margin: .2em 0 .6em; }
 .c3c-chip { font: 600 .8em/1.3 var(--ui); color: var(--ink-2); border: 1.5px solid var(--line); border-radius: .5em; padding: .3em .5em; background: var(--surface); }
@@ -332,88 +353,213 @@
     return { redraw: draw, onSlide: draw, destroy() { stop(); seen && seen.disconnect(); } };
   };
   /* ====================================================================
-     c3project: a 3-D cloud near a plane becomes a 2-D picture
+     c3project: three numbers to two to one (drag to turn the 3-D view)
      ==================================================================== */
   W.c3project = function (el) {
-    const E = extents(), KEEP = Math.round(C3P.keep * 100), QC = ['--p-teal', '--p-purple', '--p-orange', '--p-blue'];
-    const STAGES = [['1 · 3-D view', '3', '–'], ['2 · project', '3 → 2', '–'], ['3 · 2-D view', '2', KEEP + '%']];
-    const MSG = [`${C3P.P.length} readings of three sensors. As the view turns, they lie close to a tilted plane.`,
-      'Each point drops onto the plane along a short line: little is lost.',
-      'The plane turns to face you. Each point is now two numbers.',
-      `<b>Two numbers keep ${KEEP}% of the spread.</b> Colors mark the plane's four quarters.`];
+    const K = keptSpread(), QC = ['--p-teal', '--p-purple', '--p-orange', '--p-blue'];
+    const K2 = Math.round(K.two * 100), K1 = Math.round(K.one * 100);
+    const INFO = [['3', '100%', `${C3P.P.length} readings of three sensors. <b>Drag</b> to turn the cloud: it lies close to a tilted plane.`],
+      ['2', K2 + '%', `Each point dropped onto the best plane: two numbers per point keep ${K2}% of the spread.`],
+      ['1', K1 + '%', `Each point dropped onto the first direction: one number keeps ${K1}% of the spread.`]];
+    const FOOT = ['three numbers per point', `two numbers keep ${K2}% of the spread`, `one number keeps ${K1}% of the spread`];
     el.innerHTML = `
-      <div class="bench-h"><b>${esc(el.dataset.title || 'Three numbers to two')}</b></div>
+      <div class="bench-h"><b>${esc(el.dataset.title || 'Three numbers to two to one')}</b></div>
       <div class="bench-b c3c-wrap">
-        <div><canvas class="c3c-proj" role="img" aria-label="Animation. ${C3P.P.length} points in the space of three sensors x1, x2 and x3 turn in an oblique view inside a wire box, showing that they lie close to a tilted plane. Each point then drops onto the plane, and the plane turns to face the viewer, so that each point is described by two numbers. The two numbers keep ${KEEP} percent of the spread."></canvas></div>
+        <div><canvas class="c3c-proj" role="img" aria-label="Interactive. ${C3P.P.length} points in the space of three sensors x1, x2 and x3, near a tilted plane, inside a wire box that can be turned by dragging. The 2D button drops the points onto the best plane and turns it to face the viewer: two numbers per point keep ${K2} percent of the spread. The 1D button drops them onto the first direction, a line: one number keeps ${K1} percent."></canvas></div>
         <div class="panel">
-          <div class="metrics"><div><span>Stage</span><b class="m0">–</b></div><div><span>Numbers per point</span><b class="m1">–</b></div><div><span>Spread kept</span><b class="m2">–</b></div></div>
+          <div class="c3c-mode" role="group" aria-label="Number of dimensions"><button class="btn" data-s="0" aria-pressed="true">3D</button><button class="btn" data-s="1" aria-pressed="false">2D</button><button class="btn" data-s="2" aria-pressed="false">1D</button></div>
+          <div class="metrics"><div><span>Numbers per point</span><b class="m0">3</b></div><div><span>Spread kept</span><b class="m1">100%</b></div><div><span>View</span><b class="m2">3D</b></div></div>
           <p class="c3c-note c3c-msg c3c-msg4" aria-live="polite"></p>
-          <div class="btns"><button class="btn primary" data-a="play">Replay</button><button class="btn" data-a="end">Show the end</button></div>
+          <div class="btns"><button class="btn primary" data-a="play">Replay 3D → 2D → 1D</button></div>
         </div>
       </div>`;
-    const $ = q => el.querySelector(q), cv = $('.c3c-proj'), note = $('.c3c-note');
-    let s = T3[3], raf = 0, last = 0, seen = null;
+    const $ = q => el.querySelector(q), cv = $('.c3c-proj'), note = $('.c3c-note'), segs = [...el.querySelectorAll('[data-s]')];
+    cv.style.touchAction = 'none'; cv.style.cursor = 'grab';
+    let pos = 0, target = 0, th = TH0, ph = PH0, raf = 0, last = 0, seen = null, queue = [], spin = 0, hold = 0, drag = null;
     function draw() {
-      const f = frame3(s), end = s >= T3[3] - 1e-9, st = STAGES[f.stage];
-      $('.m0').textContent = st[0]; $('.m1').textContent = st[1]; $('.m2').textContent = end ? st[2] : '–';
-      note.innerHTML = end ? MSG[3] : MSG[f.stage];
+      const at = Math.round(pos), still = Math.abs(pos - at) < 1e-6 && !queue.length;
+      $('.m0').textContent = INFO[at][0]; $('.m1').textContent = INFO[at][1]; $('.m2').textContent = ['3D', '2D', '1D'][at];
+      segs.forEach((b, i) => b.setAttribute('aria-pressed', String(i === target)));
+      note.innerHTML = INFO[at][2];
+      cv.style.cursor = still && at === 0 ? 'grab' : 'default';
       if (!cv.offsetParent) return;
-      const Fz = G().fit(cv, 1.55), ctx = Fz.ctx, w = Fz.w, h = Fz.h, css = n => G().css(n), ui = css('--ui') || 'sans-serif';
-      const fs = Math.max(10, Math.min(13, w / 34)), top = 6, bottom = fs * 2.2, pad = 8;
-      const k = scale3(w, h, top, bottom, pad, E, f), cx = w / 2, cy = top + (h - top - bottom) / 2;
+      const F = view3(pos, th, ph), Fz = G().fit(cv, 1.5), ctx = Fz.ctx, w = Fz.w, h = Fz.h, css = n => G().css(n), ui = css('--ui') || 'sans-serif';
+      const fs = Math.max(12, Math.min(16, w / 28)), top = 6, bottom = fs * 2.4, pad = 10;
+      const k = scale3(w, h, top, bottom, pad, F), cx = w / 2, cy = top + (h - top - bottom) / 2;
       const X = q => cx + q[0] * k, Y = q => cy - q[1] * k;
       ctx.clearRect(0, 0, w, h);
-      // the wire box and the sensor axes, fading as the plane turns
-      if (f.boxAlpha > 0.01) {
-        ctx.globalAlpha = 0.55 * f.boxAlpha; ctx.strokeStyle = css('--ink-2'); ctx.lineWidth = 1;
-        ctx.beginPath(); for (const [a, b] of f.edges) { ctx.moveTo(X(a), Y(a)); ctx.lineTo(X(b), Y(b)); } ctx.stroke();
-        ctx.globalAlpha = f.boxAlpha; ctx.fillStyle = css('--ink-2'); ctx.font = `600 ${fs}px ${ui}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ['x₁', 'x₂', 'x₃'].forEach((t, j) => { const q = f.labels[j]; ctx.fillText(t, Math.min(w - pad - fs, Math.max(pad + fs, X(q))), Math.min(h - bottom, Math.max(top + fs, Y(q)))); });
+      if (F.boxAlpha > 0.01) {          // the wire box and the sensor axes
+        ctx.globalAlpha = 0.55 * F.boxAlpha; ctx.strokeStyle = css('--ink-2'); ctx.lineWidth = 1.2;
+        ctx.beginPath(); for (const [a, b] of F.edges) { ctx.moveTo(X(a), Y(a)); ctx.lineTo(X(b), Y(b)); } ctx.stroke();
+        ctx.globalAlpha = F.boxAlpha; ctx.fillStyle = css('--ink'); ctx.font = `700 ${fs}px ${ui}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+        ['x₁', 'x₂', 'x₃'].forEach((t, j) => { const q = F.labels[j]; ctx.fillText(t, Math.min(w - pad - fs, Math.max(pad + fs, X(q))), Math.min(h - bottom - fs / 2, Math.max(top + fs, Y(q)))); });
       }
-      // the plane
-      ctx.globalAlpha = 1; ctx.fillStyle = css('--p-slate-soft'); ctx.strokeStyle = css('--p-slate'); ctx.lineWidth = 1.4; ctx.setLineDash([6, 4]);
-      ctx.beginPath(); f.plane.forEach((q, i) => i ? ctx.lineTo(X(q), Y(q)) : ctx.moveTo(X(q), Y(q))); ctx.closePath();
+      // the plane, shrinking to a line in the 1-D step
+      ctx.globalAlpha = 1; ctx.fillStyle = css('--p-slate-soft'); ctx.strokeStyle = css('--p-slate'); ctx.lineWidth = 1.6; ctx.setLineDash([7, 5]);
+      ctx.beginPath(); F.plane.forEach((q, i) => i ? ctx.lineTo(X(q), Y(q)) : ctx.moveTo(X(q), Y(q))); ctx.closePath();
       ctx.globalAlpha = 0.55; ctx.fill(); ctx.globalAlpha = 1; ctx.stroke(); ctx.setLineDash([]);
-      // drop lines while projecting (fading as the plane turns), then the points, far ones first
-      const order = f.pts.map((p, i) => i).sort((a, b) => f.pts[a].c[2] - f.pts[b].c[2]);
-      const dmin = Math.min(...f.pts.map(p => p.c[2])), dmax = Math.max(...f.pts.map(p => p.c[2]));
-      if (f.proj > 0 && f.lineAlpha > 0.01) {
-        ctx.lineWidth = 1.3; ctx.globalAlpha = 0.8 * f.lineAlpha;
-        for (const p of f.pts) { ctx.strokeStyle = css(QC[p.quad]); ctx.beginPath(); ctx.moveTo(X(p.o), Y(p.o)); ctx.lineTo(X(p.c), Y(p.c)); ctx.stroke(); }
+      if (F.lineAlpha > 0.01) {
+        ctx.lineWidth = 1.5; ctx.globalAlpha = F.lineAlpha;
+        for (const p of F.pts) { ctx.strokeStyle = css(QC[p.quad]); ctx.beginPath(); ctx.moveTo(X(p.from), Y(p.from)); ctx.lineTo(X(p.c), Y(p.c)); ctx.stroke(); }
       }
-      const r = Math.max(3, Math.min(5, w / 110));
+      const order = F.pts.map((p, i) => i).sort((a, b) => F.pts[a].c[2] - F.pts[b].c[2]);
+      const zs = F.pts.map(p => p.c[2]), dmin = Math.min(...zs), dmax = Math.max(...zs);
+      const r = Math.max(4.5, Math.min(7, w / 80));
       for (const i of order) {
-        const p = f.pts[i], depthA = 0.45 + 0.55 * (dmax > dmin ? (p.c[2] - dmin) / (dmax - dmin) : 1);
-        ctx.globalAlpha = depthA + (1 - depthA) * f.face;
+        const p = F.pts[i], dA = 0.5 + 0.5 * (dmax > dmin ? (p.c[2] - dmin) / (dmax - dmin) : 1);
+        ctx.globalAlpha = dA + (1 - dA) * F.u * (F.v > 0 ? 1 : 1);
         ctx.fillStyle = css(QC[p.quad]); ctx.beginPath(); ctx.arc(X(p.c), Y(p.c), r, 0, 7); ctx.fill();
-        ctx.strokeStyle = css('--surface'); ctx.lineWidth = 0.8; ctx.stroke();
+        ctx.strokeStyle = css('--surface'); ctx.lineWidth = 1; ctx.stroke();
       }
       ctx.globalAlpha = 1;
-      // the end label, below the picture
-      if (f.face > 0.6) {
-        ctx.globalAlpha = Math.min(1, (f.face - 0.6) / 0.4); ctx.fillStyle = css('--p-teal'); ctx.font = `700 ${fs * 1.08}px ${ui}`;
-        ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
-        ctx.fillText(`two numbers keep ${KEEP}% of the spread`, cx, h - bottom / 2); ctx.globalAlpha = 1;
-      }
+      // the caption under the picture, for the view the reader is closest to
+      ctx.fillStyle = css(at === 0 ? '--ink-2' : '--p-teal'); ctx.font = `700 ${fs}px ${ui}`; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      ctx.globalAlpha = 1 - Math.min(1, Math.abs(pos - at) * 2);
+      ctx.fillText(FOOT[at], cx, h - bottom / 2); ctx.globalAlpha = 1;
     }
     const stop = () => { if (raf) cancelAnimationFrame(raf); raf = 0; };
-    function play() {
-      stop();
-      if (G().reducedMotion()) { s = T3[3]; draw(); return; }
-      s = 0; last = 0; draw();
+    function run() {
+      if (raf) return; last = 0;
       const tick = ts => {
-        if (!cv.offsetParent) { stop(); s = T3[3]; return; }
-        if (!last) last = ts;
-        s = Math.min(T3[3], s + (ts - last) / 1000); last = ts;
+        raf = 0;
+        if (!cv.offsetParent) { spin = 0; hold = 0; const fin = queue.filter(x => x !== 'w'); if (fin.length) target = fin[fin.length - 1]; queue = []; pos = target; return; }
+        const dt = last ? Math.min(0.05, (ts - last) / 1000) : 0; last = ts;
+        if (spin > 0) { const d = Math.min(spin, dt); th += d * 14 * deg; spin -= d; }
+        else if (pos !== target) { const sp = 1 / 2.2; pos = target > pos ? Math.min(target, pos + dt * sp) : Math.max(target, pos - dt * sp); }
+        else if (hold > 0) hold -= dt;
+        else if (queue.length) { const nx = queue.shift(); if (nx === 'w') hold = 0.9; else target = nx; }
         draw();
-        raf = s < T3[3] ? requestAnimationFrame(tick) : 0;
+        if (spin > 0 || pos !== target || hold > 0 || queue.length) raf = requestAnimationFrame(tick);
       };
       raf = requestAnimationFrame(tick);
     }
-    $('[data-a=play]').onclick = play;
-    $('[data-a=end]').onclick = () => { stop(); s = T3[3]; draw(); };
+    function go(stage) {
+      queue = []; spin = 0; hold = 0;
+      if (G().reducedMotion()) { target = pos = stage; draw(); return; }
+      target = stage; run(); draw();
+    }
+    segs.forEach(b => b.onclick = () => go(+b.dataset.s));
+    $('[data-a=play]').onclick = () => {
+      stop(); spin = 0; hold = 0; th = TH0; ph = PH0;
+      if (G().reducedMotion()) { pos = target = 2; draw(); return; }
+      pos = target = 0; hold = 0; queue = ['w', 1, 'w', 2]; draw(); run();
+    };
+    // drag to turn the cloud, only in the 3-D view
+    cv.addEventListener('pointerdown', e => {
+      if (Math.abs(pos) > 1e-6 || queue.length) return;
+      spin = 0; drag = { x: e.clientX, y: e.clientY, th, ph }; cv.setPointerCapture(e.pointerId); cv.style.cursor = 'grabbing';
+    });
+    cv.addEventListener('pointermove', e => {
+      if (!drag) return;
+      th = drag.th - (e.clientX - drag.x) * 0.6 * deg; ph = clampPh(drag.ph + (e.clientY - drag.y) * 0.6 * deg); draw();
+    });
+    const endDrag = () => { drag = null; draw(); };
+    cv.addEventListener('pointerup', endDrag); cv.addEventListener('pointercancel', endDrag);
     draw();
-    seen = whenSeen(el, () => { if (!G().reducedMotion()) play(); });
+    // a gentle turn of the 3-D view when first seen, so the depth shows
+    seen = whenSeen(el, () => { if (!G().reducedMotion() && pos === 0 && !drag) { spin = 3; run(); } });
     return { redraw: draw, onSlide: draw, destroy() { stop(); seen && seen.disconnect(); } };
+  };
+
+  /* ====================================================================
+     c3explore: every pull labeled EXPLORE or EXPLOIT
+     ==================================================================== */
+  W.c3explore = function (el) {
+    const id = 'c3c-' + (++uid), NAMES = ['A', 'B', 'C', 'D'], LAST = 40, AUTO = 200;
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'Explore or exploit?')}</b></div>
+      <div class="bench-b c3c-wrap">
+        <div><canvas class="c3c-xc" role="img" aria-label="Four slot machines A to D with their estimated payout rates as bars. Each pull is tagged EXPLORE, a machine chosen at random, or EXPLOIT, the machine that looks best so far. A strip shows the last 40 pulls, purple for explore and gold for exploit, filled when the machine paid."></canvas></div>
+        <div class="panel">
+          <div class="ctl"><div class="r"><label for="${id}e">Exploration rate ε</label><output>0.10</output></div><input id="${id}e" type="range" min="0" max="1" step="0.05" value="0.1"></div>
+          <div class="metrics c3c-m4"><div><span>Pulls</span><b class="x0">0</b></div><div><span>Explore / exploit</span><b class="x1">–</b></div><div><span>Average reward</span><b class="x2">–</b></div><div><span>On best machine</span><b class="x3">–</b></div></div>
+          <p class="c3c-note c3c-msg c3c-msg4" aria-live="polite"></p>
+          <div class="btns"><button class="btn primary c3c-playb" data-a="play">Play</button><button class="btn" data-a="step">Step</button><button class="btn" data-a="reset">Reset</button></div>
+          <label class="chk"><input type="checkbox" id="${id}t"> Show the true payout rates</label>
+        </div>
+      </div>`;
+    const $ = q => el.querySelector(q), cv = $('.c3c-xc'), note = $('.c3c-note'), eps = $('#' + id + 'e'), show = $('#' + id + 't'), out = el.querySelector('.ctl output'), playB = $('[data-a=play]');
+    let S = xNew(), timer = 0, seen = null;
+    const pct = v => Math.round(v * 100) + '%';
+    function message() {
+      const h = S.hist[S.hist.length - 1];
+      if (!h) return 'Press <b>Step</b> or <b>Play</b>. Purple pulls <b>explore</b>, gold pulls <b>exploit</b>.';
+      const m = NAMES[h.a], won = h.r ? 'it paid' : 'no coin';
+      return h.explore ? `Pull ${S.hist.length}: <b>EXPLORE</b>. Draw ${h.u.toFixed(2)} &lt; ε: random machine ${m}; ${won}.`
+        : `Pull ${S.hist.length}: <b>EXPLOIT</b>. Draw ${h.u.toFixed(2)} ≥ ε: best-looking machine ${m}${h.tie ? ' (tie)' : ''}; ${won}.`;
+    }
+    function draw() {
+      const st = xStats(S);
+      $('.x0').textContent = st.n; $('.x1').textContent = st.n ? `${pct(st.exploreShare)} / ${pct(1 - st.exploreShare)}` : '–';
+      $('.x2').textContent = st.n ? st.avg.toFixed(2) : '–'; $('.x3').textContent = st.n ? pct(st.bestShare) : '–';
+      note.innerHTML = message();
+      if (!cv.offsetParent) return;
+      const F = G().fit(cv, document.documentElement.classList.contains('slides') ? 1.85 : 1.5), ctx = F.ctx, w = F.w, h = F.h, css = n => G().css(n), ui = css('--ui') || 'sans-serif';
+      const fs = Math.max(11, Math.min(15, w / 30)), pad = 8, tagH = fs * 2.3, stripH = fs * 4.2;
+      const cw = (w - 2 * pad) / 4, y0 = tagH, y1 = h - stripH, last = S.hist[S.hist.length - 1];
+      const PURPLE = css('--p-purple'), GOLD = css('--p-gold');
+      ctx.clearRect(0, 0, w, h);
+      for (let i = 0; i < 4; i++) {
+        const x = pad + i * cw, chosen = last && last.a === i, col = chosen ? (last.explore ? PURPLE : GOLD) : css('--line');
+        ctx.fillStyle = css('--sunk'); ctx.strokeStyle = col; ctx.lineWidth = chosen ? 3 : 1.4;
+        ctx.beginPath(); ctx.roundRect ? ctx.roundRect(x + 4, y0, cw - 8, y1 - y0 - 4, 8) : ctx.rect(x + 4, y0, cw - 8, y1 - y0 - 4); ctx.fill(); ctx.stroke();
+        ctx.fillStyle = css('--ink'); ctx.font = `700 ${fs * 1.1}px ${ui}`; ctx.textAlign = 'center'; ctx.textBaseline = 'top';
+        ctx.fillText(NAMES[i], x + cw / 2, y0 + 5);
+        // the estimate as a bar, 0 to 1
+        const bt = y0 + fs * 2, bb = y1 - fs * 2.4, bw = Math.min(cw * 0.38, 34), bx = x + cw / 2 - bw / 2;
+        ctx.fillStyle = css('--surface'); ctx.fillRect(bx, bt, bw, bb - bt);
+        ctx.strokeStyle = css('--line'); ctx.lineWidth = 1; ctx.strokeRect(bx, bt, bw, bb - bt);
+        const q = S.Q[i]; ctx.fillStyle = css('--p-blue'); ctx.fillRect(bx, bb - q * (bb - bt), bw, q * (bb - bt));
+        if (show.checked) {             // the true rate as a dashed line across the bar
+          const ty = bb - XRATES[i] * (bb - bt); ctx.strokeStyle = css('--p-rose'); ctx.lineWidth = 2.2; ctx.setLineDash([5, 3]);
+          ctx.beginPath(); ctx.moveTo(bx - 5, ty); ctx.lineTo(bx + bw + 5, ty); ctx.stroke(); ctx.setLineDash([]);
+        }
+        ctx.font = `600 ${fs * 0.85}px ${ui}`; ctx.fillStyle = css('--ink-2'); ctx.textBaseline = 'alphabetic';
+        ctx.fillText(S.N[i] ? `est. ${q.toFixed(2)}` : 'est. –', x + cw / 2, y1 - fs * 1.25);
+        ctx.fillText(`${S.N[i]} pulls`, x + cw / 2, y1 - fs * 0.25 - 4);
+        if (show.checked) { ctx.fillStyle = css('--p-rose'); ctx.textBaseline = 'top'; ctx.fillText(`true ${XRATES[i].toFixed(2)}`, x + cw / 2, y0 + fs * 0.85 + 6); }
+      }
+      // the tag over the chosen machine
+      if (last) {
+        const t = last.explore ? 'EXPLORE' : 'EXPLOIT', c = last.explore ? PURPLE : GOLD;
+        ctx.font = `800 ${fs * 1.05}px ${ui}`; const tw = ctx.measureText(t).width + fs * 1.2, th_ = fs * 1.7;
+        const tx = Math.min(w - pad - tw, Math.max(pad, pad + last.a * cw + cw / 2 - tw / 2)), ty = (tagH - th_) / 2 - 1;
+        ctx.fillStyle = c; ctx.beginPath(); ctx.roundRect ? ctx.roundRect(tx, ty, tw, th_, th_ / 2) : ctx.rect(tx, ty, tw, th_); ctx.fill();
+        ctx.fillStyle = css('--surface'); ctx.textAlign = 'center'; ctx.textBaseline = 'middle'; ctx.fillText(t, tx + tw / 2, ty + th_ / 2 + 1);
+      }
+      // the last pulls: purple explore, gold exploit; filled = paid, hollow = no coin
+      const sq = Math.min(fs * 0.95, (w - 2 * pad) / LAST - 2), gap = ((w - 2 * pad) - LAST * sq) / (LAST - 1), sy = y1 + fs * 1.0;
+      const recent = S.hist.slice(-LAST);
+      for (let j = 0; j < LAST; j++) {
+        const x = pad + j * (sq + gap), rec = recent[j];
+        ctx.lineWidth = 1.5;
+        if (!rec) { ctx.strokeStyle = css('--line'); ctx.strokeRect(x + 0.75, sy + 0.75, sq - 1.5, sq - 1.5); continue; }
+        const c = rec.explore ? PURPLE : GOLD; ctx.strokeStyle = c; ctx.fillStyle = c;
+        if (rec.r) ctx.fillRect(x, sy, sq, sq); else ctx.strokeRect(x + 0.75, sy + 0.75, sq - 1.5, sq - 1.5);
+      }
+      ctx.font = `600 ${fs * 0.85}px ${ui}`; ctx.textBaseline = 'middle'; ctx.textAlign = 'left';
+      const ly = sy + sq + fs * 0.95, ls = fs * 0.75; let lx = pad;
+      const items = [['explore', PURPLE, true], ['exploit', GOLD, true], ['filled: it paid', css('--ink-2'), false], ['last 40 pulls', css('--ink-2'), false]];
+      for (const [t, c, box] of items) {
+        const need = (box ? ls + 4 : 0) + ctx.measureText(t).width;
+        if (lx + need > w - pad) break;                 // narrow screens drop the last notes
+        if (box) { ctx.fillStyle = c; ctx.fillRect(lx, ly - ls / 2, ls, ls); lx += ls + 4; }
+        ctx.fillStyle = c; ctx.fillText(t, lx, ly); lx += ctx.measureText(t).width + fs * 0.9;
+      }
+    }
+    const stopT = () => { if (timer) clearInterval(timer); timer = 0; playB.textContent = 'Play'; };
+    function step() { xPull(S, +eps.value); draw(); }
+    function play() {
+      if (timer) { stopT(); return; }
+      if (G().reducedMotion()) { const n = AUTO - (S.hist.length % AUTO); for (let i = 0; i < n; i++) xPull(S, +eps.value); draw(); return; }
+      playB.textContent = 'Pause';
+      timer = setInterval(() => { if (!cv.offsetParent) { stopT(); return; } step(); }, 280);
+    }
+    eps.oninput = () => { out.textContent = (+eps.value).toFixed(2); };
+    show.onchange = draw;
+    playB.onclick = play; $('[data-a=step]').onclick = () => { stopT(); step(); };
+    $('[data-a=reset]').onclick = () => { stopT(); S = xNew(); draw(); };
+    draw();
+    return { redraw: draw, onSlide: draw, destroy() { stopT(); seen && seen.disconnect(); } };
   };
 })();
