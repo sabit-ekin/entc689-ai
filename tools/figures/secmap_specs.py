@@ -55,10 +55,11 @@ S('ch01/07-leaderboards', [
     ('p-orange', 'Benchmarks', 'checklist', 'test', [('bench', 'Common benchmarks'), ('more', 'By task'), ('critical', 'Read critically')]),
 ])
 S('ch01/09-agent-platforms', [
-    ('p-blue', 'The loop', 'loop', 'start here', [('agents', 'An agent at work'), ('agentparts', 'How agents work')]),
-    ('p-teal', 'What it adds', 'spark', 'why agents', [('agentcaps', 'What agents add'), ('agentprops', 'Why organizations')]),
-    ('p-gold', 'Designs', 'graph', 'organize', [('agenttypes', 'Kinds of agents'), ('agentarch', 'System designs')]),
-    ('p-purple', 'Build one', 'checklist', 'build', [('agentkit', 'Agents and workflows')]),
+    ('p-slate', 'An agent', 'loop', 'start here', [('agents', 'An agent at work')]),
+    ('p-blue', 'How it works', 'spark', 'the loop', [('agentparts', 'The parts'), ('agentcaps', 'What agents add'), ('agentprops', 'Why organizations')]),
+    ('p-teal', 'Designs', 'graph', 'organize', [('agenttypes', 'Kinds of agents'), ('agentarch', 'System designs'), ('agentkit', 'Agents, workflows')]),
+    ('p-gold', 'Three ways', 'layers', 'build one', [('nocode', 'No-code'), ('hosted', 'Hosted platforms'), ('code', 'Code frameworks')]),
+    ('p-purple', 'Choose', 'checklist', 'pick one', [('ways', 'Three ways'), ('choose', 'For your project')]),
 ])
 S('ch01/08-building-apis', [
     ('p-blue', 'The API', 'code', 'start here', [('api', 'Request, response'), ('first', 'Your first call')]),
