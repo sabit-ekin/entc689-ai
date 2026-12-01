@@ -143,18 +143,20 @@ for k, (lab, col, sp) in enumerate([('inbox', 'p-teal', False), ('spam folder', 
 g.append('</svg>'); out['classifier'] = ''.join(g)
 
 # ---- G. the section opener's hub: data, algorithm, model, prediction ----
-g = ['<svg class="fig" viewBox="0 0 640 150" role="img" aria-label="A cycle: data feed a learning algorithm, which produces a model, which makes predictions; new data and outcomes feed back.">']
+# labels sit above the circles, so the dashed loop back from prediction to data runs below them, clear of all text
+g = ['<svg class="fig" viewBox="0 0 640 176" role="img" aria-label="A cycle: data feed a learning algorithm, which produces a model, which makes predictions; new data and outcomes feed back to the data.">']
 steps = [('data', 'docs', 'p-blue'), ('algorithm', 'gear', 'p-teal'), ('model', 'net', 'p-gold'), ('prediction', 'target', 'p-purple')]
-import importlib.util, sys as _sys
+import sys as _sys
 _sys.path.insert(0, '.'); from units import IC
+CY = 74
 for k, (lab, icn, col) in enumerate(steps):
     cx = 80 + k * 160
-    g.append(f'<g class="{col}"><circle class="pf" cx="{cx}" cy="62" r="40" style="stroke-width:2.4"/>'
-             f'<g transform="translate({cx - 18},{36}) scale(1.5)" style="fill:none;stroke:var(--pc);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round">{IC[icn]}</g>'
-             + text(cx, 122, lab, 'pt h', 'middle') + '</g>')
-    if k < 3: g.append('<g class="p-slate">' + arrow(cx + 44, 62, cx + 114, 62, 'ps', 2) + '</g>')
-g.append('<g class="p-slate"><path class="ps" d="M560,104 C560,146 80,146 80,104" style="stroke-dasharray:6 4;stroke-width:1.8"/><path class="pd" d="M80,100 L75,110 L85,110 z"/></g>')
-g.append(text(320, 146, 'new data and outcomes', 'sm', 'middle'))
+    g.append(f'<g class="{col}">' + text(cx, 20, lab, 'pt h', 'middle') + f'<circle class="pf" cx="{cx}" cy="{CY}" r="40" style="stroke-width:2.4"/>'
+             f'<g transform="translate({cx - 18},{CY - 18}) scale(1.5)" style="fill:none;stroke:var(--pc);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round">{IC[icn]}</g></g>')
+    if k < 3: g.append('<g class="p-slate">' + arrow(cx + 44, CY, cx + 114, CY, 'ps', 2) + '</g>')
+g.append(f'<g class="p-slate"><path class="ps" d="M560,{CY + 42} C560,{CY + 92} 80,{CY + 92} 80,{CY + 52}" style="stroke-dasharray:6 4;stroke-width:1.8"/>'
+         f'<path class="pd" d="M80,{CY + 42} L75,{CY + 53} L85,{CY + 53} z"/></g>')
+g.append(text(320, CY + 98, 'new data and outcomes', 'sm', 'middle'))
 g.append('</svg>'); out['hub'] = ''.join(g)
 
 # ---- H. curve fitting: polynomials of degree 0 to 3 on the same points (after deck slide 5) ----
