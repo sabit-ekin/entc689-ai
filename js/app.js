@@ -1142,7 +1142,7 @@
     pill.addEventListener('pointerup', end); pill.addEventListener('pointercancel', end);
   })();
   const pact = { prev: () => prev(), next: () => next(), toc: () => openOutline(), over: () => overview(), notes: () => $('sNotes').click(), pen: () => $('tPen').click(),
-    wb: () => addWhiteboard(), hl: () => $('tHl').click(), er: () => $('tEr').click(), undo: () => Ink.undo(), clr: () => $('tClear').click(), full: () => $('sFull').click(),
+    wb: () => addWhiteboard(), hl: () => $('tHl').click(), er: () => $('tEr').click(), undo: () => Ink.undo(), clr: () => $('tClear').click(), full: () => $('sFull').click(), notesview: () => { location.hash = $('mNotes').getAttribute('href'); },
     more: () => { pmenu.hidden = !pmenu.hidden; pill.querySelector('[data-p="more"]').setAttribute('aria-expanded', String(!pmenu.hidden)); } };
   pill.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); pact[b.dataset.p](); syncPill(); }));
   // Click (or Enter on) a slide counter (the pill's or the top bar's) to type a slide number; Enter jumps there,
@@ -1173,7 +1173,7 @@
   pill.querySelectorAll('[data-c]').forEach(b => b.addEventListener('click', () => { Ink.setColor(b.dataset.c); Ink.setTool('pen'); syncPill(); }));
   const tool = n => { const b = document.querySelector(`#toolsMenu [data-tool="${n}"]`); if (b) b.click(); };
   const mact = { wbdel: () => removeWhiteboard(), presenter: () => $('sPresenter').click(), blank: () => tool('blank'), white: () => tool('white'), spot: () => tool('spot'), timer: () => tool('t2'),
-    print: () => { document.querySelector('.lecbar').classList.add('peek'); $('psBtn').click(); }, notesview: () => { location.hash = $('mNotes').getAttribute('href'); }, theme: () => toggleTheme() };
+    print: () => { document.querySelector('.lecbar').classList.add('peek'); $('psBtn').click(); }, theme: () => toggleTheme() };
   pmenu.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); pmenu.hidden = true; mact[b.dataset.m](); syncPill(); }));
   document.addEventListener('pointerdown', e => { if (!pmenu.hidden && !pill.contains(e.target)) { pmenu.hidden = true; syncPill(); } }, true);
 
