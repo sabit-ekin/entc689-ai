@@ -106,10 +106,10 @@ S('ch02/05-likelihood-entropy', [
 
 # ------------------------------------------------------------------ Chapter 3
 S('ch03/01-what-is-ml', [
-    ('p-blue', 'Two ways', 'code', 'start here', [('two-ways', 'One task, two ways'), ('flip', 'Programs vs. learning'), ('sim', 'Rules vs. learning')]),
-    ('p-teal', 'Definition', 'book', 'define it', [('def', 'What learning means'), ('ingredients', 'Three ingredients')]),
-    ('p-gold', 'Curve fitting', 'scatter', 'fit', [('curve', 'Just curve fitting?')]),
-    ('p-purple', 'Neighbors', 'graph', 'relate', [('fields', 'Stats, optimization'), ('myths', 'Misconceptions')]),
+    ('p-blue', 'Two ways', 'code', 'start here', [('two-ways', 'One task, two ways'), ('flip', 'Programs vs. learning'), ('why', 'Where it pays off'), ('patterns', 'Patterns from data'), ('sim', 'Rules vs. learning')]),
+    ('p-teal', 'Definition', 'book', 'define it', [('def', 'What learning means'), ('ingredients', 'Three ingredients'), ('sweep', 'Training is a search')]),
+    ('p-gold', 'Curve fitting', 'scatter', 'fit', [('curve', 'Just curve fitting?'), ('curve2', 'Fitting vs. learning')]),
+    ('p-purple', 'Neighbors', 'graph', 'relate', [('fields', 'Stats, optimization'), ('myths', 'Misconceptions'), ('gigo', 'Garbage in, out')]),
 ])
 S('ch03/02-types-of-ml', [
     ('p-blue', 'Supervised', 'scatter', 'with labels', [('supervised', 'With labels'), ('regclass', 'Regression, classes')]),
