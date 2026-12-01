@@ -268,6 +268,25 @@
     units = [...$('chap').querySelectorAll('.unit')];
     footNums(); show(cur - 1, 'all');
   }
+  // Remove every added page in this section; stay on the same slide, or on the slide a removed page followed.
+  function removeAllWhiteboards() {
+    const wbs = units.filter(u => u.classList.contains('wb'));
+    if (!wbs.length) return;
+    let keep = units[cur]; while (keep && keep.classList.contains('wb')) keep = keep.previousElementSibling;
+    const same = keep === units[cur];
+    Ink.clear(wbs); wbSave([]); wbs.forEach(u => u.remove());
+    units = [...$('chap').querySelectorAll('.unit')];
+    footNums(); show(Math.max(0, units.indexOf(keep)), same ? 'keep' : 'all');
+  }
+  // A delete that would lose drawings takes a second click within 3 s: the first click turns the button red.
+  function confirmClick(btn, needed, label, act) {
+    if (!needed || btn.classList.contains('armed')) { clearTimeout(btn._arm); btn.classList.remove('armed'); if (btn._label) btn.textContent = btn._label; act(); return true; }
+    btn.classList.add('armed');
+    if (label) { btn._label = btn.textContent; btn.textContent = label; } else btn.title = 'Click again to delete';
+    clearTimeout(btn._arm);
+    btn._arm = setTimeout(() => { btn.classList.remove('armed'); if (btn._label) btn.textContent = btn._label; if (!label) btn.title = btn.getAttribute('aria-label'); }, 3000);
+    return false;
+  }
 
   function setupSection(c, s) {
     const chap = $('chap');
@@ -1104,7 +1123,10 @@
     q('notes').setAttribute('aria-pressed', $('sNotes').getAttribute('aria-pressed'));
     q('prev').disabled = cur === 0 && !nextSec(-1); q('next').disabled = cur >= units.length - 1 && !frags(units[cur] || document.body).some(f => !f.classList.contains('shown')) && !nextSec(1);
     pill.classList.toggle('pinned', !!t || !pmenu.hidden || pill.classList.contains('dragging'));
-    pmenu.querySelector('[data-m="wbdel"]').hidden = !(units[cur] && units[cur].classList.contains('wb'));
+    const onWb = !!(units[cur] && units[cur].classList.contains('wb')), nWb = units.filter(u => u.classList.contains('wb')).length;
+    pmenu.querySelector('[data-m="wbdel"]').hidden = !onWb; q('wbdel').hidden = !onWb;
+    const all = pmenu.querySelector('[data-m="wbdelall"]'); all.hidden = !nWb;
+    if (!all.classList.contains('armed')) all.textContent = nWb > 1 ? `Delete all ${nWb} added blank pages` : 'Delete the added blank page';
     q('full').setAttribute('aria-label', root.classList.contains('fs') ? 'Leave full screen' : 'Full screen');
   }
   // The pill sits at the bottom by default; drag it by its grip (or pick in the ⋯ menu) to dock it at the top, left or right.
@@ -1142,8 +1164,9 @@
     pill.addEventListener('pointerup', end); pill.addEventListener('pointercancel', end);
   })();
   const pact = { prev: () => prev(), next: () => next(), toc: () => openOutline(), over: () => overview(), notes: () => $('sNotes').click(), pen: () => $('tPen').click(),
-    wb: () => addWhiteboard(), hl: () => $('tHl').click(), er: () => $('tEr').click(), undo: () => Ink.undo(), clr: () => $('tClear').click(), full: () => $('sFull').click(), notesview: () => { location.hash = $('mNotes').getAttribute('href'); },
+    wb: () => addWhiteboard(), wbdel: () => confirmClick(q2('wbdel'), Ink.count([units[cur]]) > 0, '', removeWhiteboard), hl: () => $('tHl').click(), er: () => $('tEr').click(), undo: () => Ink.undo(), clr: () => $('tClear').click(), full: () => $('sFull').click(), notesview: () => { location.hash = $('mNotes').getAttribute('href'); },
     more: () => { pmenu.hidden = !pmenu.hidden; pill.querySelector('[data-p="more"]').setAttribute('aria-expanded', String(!pmenu.hidden)); } };
+  const q2 = k => pill.querySelector(`[data-p="${k}"]`);
   pill.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); pact[b.dataset.p](); syncPill(); }));
   // Click (or Enter on) a slide counter (the pill's or the top bar's) to type a slide number; Enter jumps there,
   // Esc or clicking away cancels.
@@ -1172,9 +1195,17 @@
   });
   pill.querySelectorAll('[data-c]').forEach(b => b.addEventListener('click', () => { Ink.setColor(b.dataset.c); Ink.setTool('pen'); syncPill(); }));
   const tool = n => { const b = document.querySelector(`#toolsMenu [data-tool="${n}"]`); if (b) b.click(); };
-  const mact = { wbdel: () => removeWhiteboard(), presenter: () => $('sPresenter').click(), blank: () => tool('blank'), white: () => tool('white'), spot: () => tool('spot'), timer: () => tool('t2'),
+  const mact = { presenter: () => $('sPresenter').click(), blank: () => tool('blank'), white: () => tool('white'), spot: () => tool('spot'), timer: () => tool('t2'),
     print: () => { document.querySelector('.lecbar').classList.add('peek'); $('psBtn').click(); }, theme: () => toggleTheme() };
-  pmenu.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); pmenu.hidden = true; mact[b.dataset.m](); syncPill(); }));
+  const mconfirm = {
+    wbdel: b => confirmClick(b, Ink.count([units[cur]]) > 0, 'Click again: delete page and drawing', removeWhiteboard),
+    wbdelall: b => { const w = units.filter(u => u.classList.contains('wb')); return confirmClick(b, true, `Click again: delete ${w.length === 1 ? 'it' : 'all ' + w.length}${Ink.count(w) ? ' and the drawings' : ''}`, removeAllWhiteboards); }
+  };
+  pmenu.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', e => {
+    e.stopPropagation();
+    if (mconfirm[b.dataset.m]) { if (mconfirm[b.dataset.m](b)) pmenu.hidden = true; syncPill(); return; }
+    pmenu.hidden = true; mact[b.dataset.m](); syncPill();
+  }));
   document.addEventListener('pointerdown', e => { if (!pmenu.hidden && !pill.contains(e.target)) { pmenu.hidden = true; syncPill(); } }, true);
 
   /* ===== keyboard ===== */
