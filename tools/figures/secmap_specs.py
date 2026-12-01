@@ -118,23 +118,25 @@ S('ch03/02-types-of-ml', [
     ('p-purple', 'Which kind', 'checklist', 'pick one', [('guide', 'Which kind fits?'), ('sort', 'Sort the tasks')]),
 ])
 S('ch03/03-pipeline', [
-    ('p-slate', 'A process', 'pipeline', 'start here', [('process', 'Not an algorithm'), ('sim', 'The pipeline')]),
-    ('p-blue', 'The problem', 'qmark', 'first', [('formulate', 'Formulate')]),
-    ('p-teal', 'Data', 'grid', 'prepare', [('data', 'Collect, clean'), ('features', 'Features')]),
-    ('p-gold', 'Modeling', 'descent', 'fit', [('baseline', 'Baselines first'), ('train', 'Train, evaluate')]),
-    ('p-orange', 'Production', 'gear', 'ship', [('deploy', 'Deploy, monitor'), ('fail', 'Where it fails')]),
+    ('p-slate', 'A process', 'pipeline', 'start here', [('process', 'A loop of stages'), ('sim', 'The pipeline'), ('formulate', 'Formulate')]),
+    ('p-teal', 'Data', 'grid', 'prepare', [('data', 'Collect'), ('clean', 'Clean'), ('features', 'Features')]),
+    ('p-gold', 'Modeling', 'descent', 'fit', [('baseline', 'Baselines first'), ('models', 'Model families'), ('train', 'Train')]),
+    ('p-purple', 'Evaluation', 'twocurves', 'judge', [('eval', 'Evaluate'), ('metrics', 'Metrics')]),
+    ('p-orange', 'Production', 'gear', 'ship', [('deploy', 'Deploy, monitor'), ('drift', 'A model ages'), ('fail', 'Where it fails')]),
 ])
 S('ch03/04-data', [
-    ('p-blue', 'The table', 'grid', 'start here', [('table', 'Features, labels'), ('matrix', 'Design matrix'), ('kinds', 'Kinds of data')]),
-    ('p-teal', 'Preparation', 'gear', 'clean it', [('onehot', 'Encode categories'), ('scale', 'Scale numbers'), ('missing', 'Missing values')]),
-    ('p-gold', 'Splits', 'split', 'hold out', [('split', 'Train, valid, test'), ('sim', 'Splits and leaks')]),
-    ('p-rose', 'Leakage', 'warning', 'avoid it', [('leak', 'Data leakage'), ('safe', 'The safe order')]),
+    ('p-blue', 'The table', 'grid', 'start here', [('why', 'Data come first'), ('table', 'Features, labels'), ('matrix', 'Design matrix')]),
+    ('p-purple', 'To numbers', 'bars', 'encode', [('kinds', 'Kinds of data'), ('onehot', 'Encode categories')]),
+    ('p-teal', 'Preparation', 'gear', 'clean it', [('scale', 'Standardize'), ('units', 'Why scale matters'), ('missing', 'Missing values')]),
+    ('p-gold', 'Splits', 'split', 'hold out', [('split', 'Train, valid, test'), ('sim', 'Splits and leaks'), ('dups', 'Duplicates')]),
+    ('p-rose', 'Leakage', 'warning', 'avoid it', [('leak', 'Data leakage'), ('time', 'Split by time'), ('safe', 'The safe order')]),
 ])
 S('ch03/05-generalization', [
-    ('p-blue', 'Two errors', 'twocurves', 'start here', [('errors', 'Train vs. test')]),
-    ('p-teal', 'Memorizing', 'scatter', 'beware', [('memorize', 'Not learning'), ('three', 'Three models'), ('sim', 'Memorize or not')]),
-    ('p-gold', 'Validation', 'split', 'validate', [('curves', 'Two curves'), ('valid', 'Validation picks'), ('peek', 'Not the test set')]),
-    ('p-purple', 'Tradeoff', 'ucurve', 'balance', [('tradeoff', 'A first look')]),
+    ('p-blue', 'Two errors', 'magnifier', 'start here', [('errors', 'Train vs. test'), ('memorize', 'Not learning'), ('memgen', 'Memorize or learn')]),
+    ('p-rose', 'Overfitting', 'scatter', 'beware', [('three', 'Three models'), ('overfit', 'Overfitting'), ('grow', 'Complexity grows')]),
+    ('p-orange', 'Two curves', 'twocurves', 'measure', [('sim', 'Memorize or not'), ('curves', 'Two curves'), ('gap', 'The gap')]),
+    ('p-gold', 'Validation', 'split', 'validate', [('valid', 'Validation picks'), ('valcurve', 'Pick the degree'), ('peek', 'Not the test set')]),
+    ('p-purple', 'Tradeoff', 'ucurve', 'balance', [('tradeoff', 'A first look'), ('diagnose', 'Read the errors')]),
 ])
 
 # ------------------------------------------------------------------ Chapter 4

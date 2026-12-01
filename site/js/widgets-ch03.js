@@ -623,12 +623,16 @@ html.slides table.c3-tbl { font-size: 1.05em; }
         </div>
       </div>`;
     const gs = [...el.querySelectorAll('.st')], det = el.querySelector('.c3-detail');
+    // All eight texts sit in the same grid cell, so the panel is always as tall as the longest one
+    // and the widget never changes height when the reader steps through the stages.
+    det.style.display = 'grid';
+    det.innerHTML = STAGES.map((s, i) => `<div class="c3-one" data-i="${i}" style="grid-area:1 / 1"><h4>${i + 1}. ${s.t}</h4><p><b>What you do</b>${s.d}</p><p class="mis"><b>Typical mistake</b>${s.m}</p><p><b>Symptom</b>${s.s}</p></div>`).join('');
+    const ones = [...det.querySelectorAll('.c3-one')];
     let cur = 0;
     function show(i) {
       cur = (i + STAGES.length) % STAGES.length;
-      const s = STAGES[cur];
       gs.forEach((g, j) => { g.classList.toggle('on', j === cur); g.setAttribute('aria-pressed', String(j === cur)); });
-      det.innerHTML = `<h4>${cur + 1}. ${s.t}</h4><p><b>What you do</b>${s.d}</p><p class="mis"><b>Typical mistake</b>${s.m}</p><p><b>Symptom</b>${s.s}</p>`;
+      ones.forEach((d, j) => { d.style.visibility = j === cur ? 'visible' : 'hidden'; d.setAttribute('aria-hidden', String(j !== cur)); });
     }
     gs.forEach(g => {
       g.addEventListener('click', () => { if (!inking()) show(+g.dataset.i); });
