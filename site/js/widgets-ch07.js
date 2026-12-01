@@ -1,6 +1,6 @@
 /* Chapter 7 simulations: neural network training.
      Widgets.c7graph     a computational graph: step forward (values), step backward (local derivatives, gradients)
-     Widgets.c7backprop  backpropagation on the 2-3-1 network of section 6.5, with one gradient-descent update
+     Widgets.c7backprop  backpropagation on the 2-3-1 network of section 6.2, with one gradient-descent update
      Widgets.c7epochs    samples, batches, iterations and epochs as a grid of dots
      Widgets.c7curves    a small network trained in the browser: training and validation curves, with presets
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide(), play(), destroy() }.
@@ -89,7 +89,7 @@
     };
   };
 
-  /* ---------- 2. backpropagation on the 2-3-1 network of section 6.5 ----------
+  /* ---------- 2. backpropagation on the 2-3-1 network of section 6.2 ----------
      Hidden layer: ReLU (with f'(z) = 1 for z > 0 and 0 otherwise). Output: sigmoid. Loss: binary cross-entropy. */
   C7.BP_DEFAULT = { W1: [[1, -1], [0.5, 0.5], [-1, 2]], b1: [0.5, -1, -1], W2: [1, -2, 3], b2: 0.5 };
   C7.BP_X = [2, 1];

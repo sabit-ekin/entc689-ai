@@ -1,4 +1,4 @@
-/* Simulations for generalization and model selection: sections 4.5, 4.6, 4.12 and 4.14 (loaded by Chapter 4) and Chapter 8.
+/* Simulations for generalization and model selection: sections 4.5, 4.6 and 4.12 (loaded by Chapter 4) and 8.1 and 8.2 (Chapter 8).
      Widgets.c9bv       bias and variance made visible: many training sets, many polynomial fits, their average
      Widgets.c9lc       learning curves against training-set size for a simple and a complex model
      Widgets.c9dd       double descent: minimum-norm least squares on random Fourier features

@@ -237,9 +237,9 @@ S('ch06/01-perceptron', [
     ('p-purple', 'History', 'timeline', 'context', [('history', 'A short history')]),
 ])
 S('ch06/02-mlp', [
-    ('p-blue', 'Layers', 'net', 'start here', [('layers', 'Neurons to layers'), ('xor', 'XOR solved'), ('xorsim', 'Two spaces')]),
-    ('p-teal', 'Features', 'layers', 'learn features', [('features', 'Learned features')]),
-    ('p-gold', 'Bookkeeping', 'grid', 'count', [('notation', 'Notation'), ('params', 'Parameters')]),
+    ('p-blue', 'Layers', 'net', 'start here', [('layers', 'Neurons to layers'), ('xor', 'XOR solved'), ('xorsim', 'Two spaces'), ('features', 'Learned features')]),
+    ('p-teal', 'Bookkeeping', 'grid', 'count', [('notation', 'Notation'), ('shapes', 'Shapes'), ('params', 'Parameters'), ('cost', 'What it costs')]),
+    ('p-gold', 'Forward pass', 'arrows', 'compute', [('what', 'What it is'), ('hand', 'By hand'), ('sim', 'Step through'), ('batch', 'Many at once')]),
     ('p-purple', 'Capacity', 'spark', 'how big', [('play', 'Playground'), ('depth', 'Width and depth'), ('uat', 'Approximation')]),
 ])
 S('ch06/03-activations', [
@@ -253,12 +253,6 @@ S('ch06/04-losses', [
     ('p-teal', 'Regression', 'scatter', 'numbers', [('sqabs', 'Squared, absolute'), ('huber', 'Huber'), ('simreg', 'One outlier')]),
     ('p-gold', 'Classes', 'sigmoid', 'categories', [('bce', 'Two classes'), ('simclass', 'Confident, wrong'), ('cce', 'K classes')]),
     ('p-purple', 'Matching', 'checklist', 'match', [('match', 'Output and loss'), ('mle', 'Where they come from')]),
-])
-S('ch06/05-forward-propagation', [
-    ('p-blue', 'The pass', 'arrows', 'start here', [('what', 'What it is')]),
-    ('p-teal', 'A layer', 'grid', 'compute', [('layer', 'Shapes'), ('hand', 'By hand'), ('sim', 'Step through')]),
-    ('p-gold', 'Batches', 'layers', 'scale up', [('batch', 'Many at once'), ('output', 'To a prediction')]),
-    ('p-purple', 'Cost', 'clock', 'count', [('cost', 'What it costs'), ('next', 'Backward next')]),
 ])
 
 # ------------------------------------------------------------------ Chapter 7
@@ -310,15 +304,9 @@ S('ch07/07-lr-schedules', [
 # ------------------------------------------------------------------ Chapter 9
 S('ch04/12-bias-variance', [
     ('p-blue', 'Many draws', 'scatter', 'start here', [('draws', 'One draw'), ('sim', 'Many fits')]),
-    ('p-teal', 'Decomposition', 'bars', 'split error', [('decomp', 'The decomposition'), ('meaning', 'Each term')]),
-    ('p-gold', 'Tradeoff', 'ucurve', 'balance', [('moves', 'What moves them'), ('ucurve', 'The U-curve'), ('capacity', 'Capacity')]),
-    ('p-rose', 'Dimensions', 'grid', 'beware', [('curse', 'The curse')]),
-])
-S('ch04/14-overfitting', [
-    ('p-blue', 'Diagnose', 'twocurves', 'start here', [('two', 'Two numbers')]),
-    ('p-teal', 'Two failures', 'scatter', 'name it', [('under', 'Underfitting'), ('over', 'Overfitting'), ('sim', 'Degree, data')]),
-    ('p-gold', 'Remedies', 'checklist', 'act', [('fix', 'What to do')]),
-    ('p-purple', 'Data size', 'decay', 'check size', [('lc', 'Learning curves'), ('lcsim', 'Try it'), ('leak', 'Too good: leakage')]),
+    ('p-teal', 'Decomposition', 'bars', 'split error', [('decomp', 'The decomposition'), ('meaning', 'Each term'), ('moves', 'What moves them')]),
+    ('p-gold', 'Tradeoff', 'ucurve', 'balance', [('ucurve', 'The U-curve'), ('capacity', 'Capacity'), ('curse', 'The curse')]),
+    ('p-purple', 'One run', 'twocurves', 'diagnose', [('two', 'Two numbers'), ('fix', 'What to do'), ('lc', 'Learning curves'), ('lcsim', 'Try it')]),
 ])
 S('ch08/02-double-descent', [
     ('p-blue', 'The puzzle', 'qmark', 'start here', [('puzzle', 'The puzzle')]),
@@ -333,10 +321,16 @@ S('ch04/05-cross-validation', [
     ('p-purple', 'Pitfalls', 'clock', 'report', [('time', 'Time order'), ('report', 'Mean and spread')]),
 ])
 S('ch04/06-regularization', [
-    ('p-blue', 'The idea', 'balance', 'start here', [('idea', 'Prefer simple')]),
-    ('p-teal', 'Penalties', 'rings', 'shrink', [('l2', 'L2, ridge'), ('l1', 'L1, lasso'), ('geo', 'Diamond, circle'), ('paths', r'What \(\lambda\) does')]),
-    ('p-gold', 'In training', 'clock', 'stop, drop', [('early', 'Early stopping'), ('dropout', 'Dropout'), ('dropsim', 'Regularize a net')]),
-    ('p-purple', 'Other methods', 'image', 'augment', [('more', 'Augmentation')]),
+    ('p-blue', 'The idea', 'balance', 'start here', [('idea', 'Prefer simple'), ('overfit', r'Calmed by \(\lambda\)')]),
+    ('p-teal', 'L2: ridge', 'rings', 'shrink', [('l2', 'Ridge, weight decay')]),
+    ('p-purple', 'L1: lasso', 'grid', 'select', [('l1', 'Exact zeros')]),
+    ('p-gold', 'Seeing it', 'scatter', 'explore', [('geo', 'Diamond, circle'), ('paths', r'What \(\lambda\) does')]),
+])
+S('ch08/01-regularizing-networks', [
+    ('p-blue', 'Penalties', 'rings', 'start here', [('wd', 'Weight decay')]),
+    ('p-teal', 'Stop early', 'clock', 'stop', [('early', 'Early stopping')]),
+    ('p-gold', 'Dropout', 'net', 'drop', [('dropout', 'Train and test'), ('dropsim', 'Regularize a net')]),
+    ('p-purple', 'More data', 'image', 'augment', [('more', 'Augmentation')]),
 ])
 
 # ------------------------------------------------------------------ Chapter 10
