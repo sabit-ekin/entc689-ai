@@ -145,9 +145,10 @@
     const crSep = '<svg class="cr-sep" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg>';
     const pIdx = Math.max(0, PLAN.parts.findIndex(p => p.chapters.includes(n)));
     const pCol = ['--p-teal', '--p-blue', '--p-purple', '--p-orange', '--p-gold'][pIdx % 5];
+    const chFirst = c && c.sections ? (c.readySecs[0] || c.sections[0]) : null;   // the chapter chip opens the chapter's first section
     $('crumb').innerHTML = `<a class="cr-home" href="#home" aria-label="Home" title="Home"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 11l9-7 9 7"/><path d="M5 10v10h5v-6h4v6h5V10"/></svg></a>${crSep}`
-      + `<a class="cr-ch" style="--pc:var(${pCol})" title="${esc(chTxt)}" href="#lecture-${n}${slides ? '-slides' : ''}"${s ? '' : ' aria-current="page"'}><b>Ch ${n}</b><span>${esc(c ? c.title : '')}</span></a>`
-      + (s ? `${crSep}<a class="cr-sec" href="${secHash(s, slides)}" aria-current="page"><b>${esc(s.pid)}</b><span>${esc(s.title)}</span></a>` : '');
+      + `<a class="cr-ch" style="--pc:var(${pCol})" title="${esc(chTxt)}: go to its start" href="${chFirst ? secHash(chFirst, slides) : '#lecture-' + n + (slides ? '-slides' : '')}"${chFirst ? ` data-start="${esc(chFirst.pid)}"` : ''}${s ? '' : ' aria-current="page"'}><b>Ch ${n}</b><span>${esc(c ? c.title : '')}</span></a>`
+      + (s ? `${crSep}<a class="cr-sec" title="${esc(secTxt)}: go to its start" href="${secHash(s, slides)}" data-start="${esc(s.pid)}" aria-current="page"><b>${esc(s.pid)}</b><span>${esc(s.title)}</span></a>` : '');
     $('crumb').title = ['Home', chTxt, secTxt].filter(Boolean).join(' / ');
     const pid = s ? s.pid : 'ch' + n;
     if (lecN !== pid) {
@@ -187,6 +188,20 @@
     requestAnimationFrame(() => { redrawIn($('chap')); Ink.redrawAll(); });
     syncDock();
   }
+
+  // Breadcrumb chips go to the START (instructor, Nov 2026): the chapter chip to the top / first slide of the chapter's
+  // first section, the section chip to the top / first slide of this section, also when you are already there.
+  $('crumb').addEventListener('click', e => {
+    const a = e.target.closest('a[data-start]'); if (!a) return;
+    const pid = a.dataset.start;
+    if (pid === lecN && units.length) {
+      e.preventDefault();
+      if (location.hash !== a.getAttribute('href')) history.replaceState(null, '', a.getAttribute('href'));
+      if (slides) show(0, 0); else window.scrollTo(0, 0);
+      return;
+    }
+    try { sessionStorage.setItem('slide-' + pid, '0'); } catch (err) { /* ignore */ }   // do not restore the last slide seen there
+  });
 
   // Outline: chapter > section (the unit with an <h2>) > subsection (<h3 class="sub">). Numbers are automatic.
   // Headings are numbered here. All units marked .py (everything after the take-aways) form ONE
