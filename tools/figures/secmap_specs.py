@@ -138,6 +138,13 @@ S('ch03/02-types-of-ml', [
     ('p-gold', 'Reinforcement', 'bandit', 'rewards', [('rl', 'Learn by reward'), ('rlinside', 'Inside the agent'), ('rlloop', 'Step by step'), ('explore', 'Explore, exploit')]),
     ('p-purple', 'Which kind', 'checklist', 'pick one', [('guide', 'Three kinds'), ('flow', 'Which kind fits?'), ('hybrid', 'Combine them'), ('mindmap', 'Applications')]),
 ])
+S('ch03/06-scoping', [
+    ('p-rose', 'Why stall', 'warning', 'start here', [('stall', 'Four traps')]),
+    ('p-blue', 'The question', 'checklist', 'narrow it', [('funnel', 'Topic to question'), ('question', 'A testable question')]),
+    ('p-teal', 'Check it', 'bars', 'check it', [('data', 'Data you can get'), ('yardstick', 'The yardstick'), ('genai', 'Language models')]),
+    ('p-gold', 'The plan', 'layers', 'write it', [('example', 'A plan on one page'), ('game', 'Sort the ideas')]),
+    ('p-purple', 'The work', 'clock', 'finish it', [('work', 'Plan the work')]),
+])
 S('ch03/03-pipeline', [
     ('p-slate', 'A process', 'pipeline', 'start here', [('process', 'A loop of stages'), ('sim', 'The pipeline'), ('formulate', 'Formulate')]),
     ('p-teal', 'Data', 'grid', 'prepare', [('data', 'Collect'), ('clean', 'Clean'), ('features', 'Features')]),
