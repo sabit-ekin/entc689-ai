@@ -1010,7 +1010,7 @@
       const nr = x.readySecs.length, total = (x.sections || []).length;
       const nDone = x.readySecs.filter(s => Progress.has('read', s.pid)).length;
       const status = !nr ? '' : nDone === nr ? '<span class="st read">✓ Done</span>' : nDone ? `<span class="st">${nDone} of ${nr} read</span>` : '<span class="st">Not started</span>';
-      const chips = nr ? `<span class="chip">${nr < total ? nr + ' of ' + total : nr} sections</span><span class="chip">slides</span><span class="chip m">Python</span>${x.review ? '<span class="chip">self-paced review</span>' : ''}` : '<span class="chip soon">Coming soon</span>';
+      const chips = nr ? `<span class="chip">${nr < total ? nr + ' of ' + total : nr} section${total === 1 ? '' : 's'}</span><span class="chip">slides</span><span class="chip m">Python</span>${x.review ? '<span class="chip">self-paced review</span>' : ''}` : '<span class="chip soon">Coming soon</span>';
       return `<tr style="--pc:var(${PCOL[pi % PCOL.length]})"${nr ? '' : ' class="soon"'}><td class="tt">${x.n ? `<span class="cn">${x.n}</span>` : ''}${nr ? `<a href="#lecture-${x.n}">${esc(x.title)}</a>` : esc(x.title)}${x.topics ? `<div class="topics">${esc(x.topics)}</div>` : ''}</td><td class="mat"><div class="chips">${chips}</div></td><td class="stc">${status}</td></tr>`;
     };
     $('schedBody').innerHTML = PLAN.parts.map((p, pi) => partRow(p, pi) + p.chapters.map(k => chByN(k)).filter(Boolean).map(x => schedRow(x, pi)).join('')).join('');
