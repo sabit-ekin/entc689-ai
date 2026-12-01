@@ -24,6 +24,8 @@ Images are credited in the caption where they are used. "Instructor's slides" im
 | logos/artificialanalysis.svg | Artificial Analysis logo mark | https://artificialanalysis.ai/img/logo-icon.svg | trademark of Artificial Analysis; used only to identify the site next to it (instructor's rule: official logos for tools) |
 | logos/arena.svg | Arena (formerly LMArena) logo mark (fill fixed to dark gray for a white tile) | https://arena.ai/images/favicon-rebrand.svg | trademark of Arena; used only to identify the site next to it |
 | logos/epochai.svg | Epoch AI logo mark (editor metadata removed) | https://epoch.ai/favicon.svg | trademark of Epoch AI; used only to identify the site next to it |
+| logos/dify.svg | Dify logo mark (site icon; viewBox added so it scales) | https://dify.ai/favicon.svg | trademark of its owner; used only to identify the tool next to it |
+| logos/langflow.png | Langflow logo mark (cropped from the site logo; the white wordmark left out) | https://www.langflow.org/_next/static/media/logo.f6f14a6e.png | trademark of its owner; used only to identify the tool next to it |
 | logos/aistudio.png | Google AI Studio logo | https://www.gstatic.com/images/branding/productlogos/ai_studio/v1/web-512dp/logo_ai_studio_color_1x_web_512dp.png | trademark or image of its owner; used only to identify the tool or channel next to it |
 | logos/anaconda.png | Anaconda logo | https://www.anaconda.com/wp-content/uploads/2025/05/cropped-favicon-192x192.png | trademark or image of its owner; used only to identify the tool or channel next to it |
 | logos/anthropic.png | Anthropic logo | https://www.anthropic.com/images/icons/apple-touch-icon.png | trademark or image of its owner; used only to identify the tool or channel next to it |
