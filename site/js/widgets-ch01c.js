@@ -170,6 +170,8 @@ html.slides .c1-faminfo { min-height: 0; }
 .c1-ev .tile b { display: block; font: 700 .92em var(--ui); color: var(--ink); }
 .c1-ev .tile i { display: block; font: 600 .76em var(--ui); font-style: normal; color: var(--pc); min-height: 2.5em; transition: color .4s; }
 .c1-ev .tile svg { width: 100%; height: 4.6em; display: block; margin: .25em 0; }
+.c1-ev .tile svg text { font: 600 9px var(--ui); fill: var(--ink-2); }
+.c1-ev .tile svg .af text { font-size: 10px; font-weight: 700; fill: var(--p-blue); }
 .c1-ev.after .tile { border-color: var(--p-blue); background: var(--p-blue-soft); }
 .c1-ev.after .tile i { color: var(--p-blue); }
 .c1-ev .tile .bf, .c1-ev .tile .af { transition: opacity .5s; }
@@ -349,10 +351,10 @@ html.slides .c1-cheat { font-size: .84em; gap: .45em; } html.slides .c1-cheat .c
   /* ====================================================================
      c1everywhere
      ==================================================================== */
-  const TF = `<g class="af"><rect x="38" y="6" width="44" height="58" rx="6" style="fill:var(--p-blue-soft);stroke:var(--p-blue);stroke-width:1.6"/>
-    <rect x="44" y="12" width="32" height="10" rx="2" style="fill:var(--p-orange)"/><rect x="44" y="26" width="32" height="10" rx="2" style="fill:var(--p-teal)"/>
-    <rect x="44" y="40" width="32" height="10" rx="2" style="fill:var(--p-orange)"/><rect x="44" y="54" width="32" height="6" rx="2" style="fill:var(--p-teal)"/>
-    <text x="96" y="30" class="sm" style="fill:var(--p-blue);font-weight:700">attention</text><text x="96" y="46" class="sm" style="fill:var(--p-blue);font-weight:700">+ MLP</text></g>`;
+  const TF = `<g class="af"><rect x="22" y="6" width="44" height="58" rx="6" style="fill:var(--p-blue-soft);stroke:var(--p-blue);stroke-width:1.6"/>
+    <rect x="28" y="12" width="32" height="10" rx="2" style="fill:var(--p-orange)"/><rect x="28" y="26" width="32" height="10" rx="2" style="fill:var(--p-teal)"/>
+    <rect x="28" y="40" width="32" height="10" rx="2" style="fill:var(--p-orange)"/><rect x="28" y="54" width="32" height="6" rx="2" style="fill:var(--p-teal)"/>
+    <text x="74" y="32">attention</text><text x="74" y="46">+ MLP</text></g>`;
   const BEFORE = {
     cv: '<g class="bf"><rect x="14" y="14" width="28" height="40" rx="2" style="fill:var(--p-rose-soft);stroke:var(--p-rose)"/><rect x="50" y="20" width="20" height="30" rx="2" style="fill:var(--p-rose-soft);stroke:var(--p-rose)"/><rect x="78" y="25" width="14" height="20" rx="2" style="fill:var(--p-rose-soft);stroke:var(--p-rose)"/><rect x="100" y="28" width="8" height="14" rx="2" style="fill:var(--p-rose)"/><path d="M42,34 L50,34 M70,34 L78,34 M92,34 L100,34" style="stroke:var(--p-rose)"/></g>',
     nlp: '<g class="bf"><rect x="14" y="22" width="18" height="24" rx="3" style="fill:var(--p-green-soft);stroke:var(--p-green)"/><rect x="44" y="22" width="18" height="24" rx="3" style="fill:var(--p-green-soft);stroke:var(--p-green)"/><rect x="74" y="22" width="18" height="24" rx="3" style="fill:var(--p-green-soft);stroke:var(--p-green)"/><rect x="104" y="22" width="18" height="24" rx="3" style="fill:var(--p-green-soft);stroke:var(--p-green)"/><path d="M32,34 L44,34 M62,34 L74,34 M92,34 L104,34" style="stroke:var(--p-green);stroke-width:2"/><text x="23" y="62" class="sm" text-anchor="middle">h</text><text x="53" y="62" class="sm" text-anchor="middle">e</text><text x="83" y="62" class="sm" text-anchor="middle">l</text><text x="113" y="62" class="sm" text-anchor="middle">l</text></g>',

@@ -17,6 +17,7 @@ Images are credited in the caption where they are used. "Instructor's slides" im
 | app-alphaevolve.png | AlphaEvolve overview (Figure 1), unmodified | https://arxiv.org/abs/2506.13131, A. Novikov et al., 2025 | CC BY-NC-ND 4.0 |
 | app-swebench.png | SWE-bench task (Figure 1) | https://arxiv.org/abs/2310.06770, C. E. Jimenez et al., ICLR 2024 | CC BY 4.0 |
 | app-rt2.png | RT-2 overview (Figure 1) | https://arxiv.org/abs/2307.15818, A. Brohan et al., 2023 | all rights reserved (arXiv non-exclusive license); used for teaching with citation at the instructor's request |
+| paper-attention-header.png | Title and author block from page 1 of "Attention Is All You Need" (cropped above the abstract; Section 1.2) | https://arxiv.org/abs/1706.03762, A. Vaswani et al., 2017 | all rights reserved (arXiv non-exclusive license); used for teaching with citation at the instructor's request |
 | app-design-review.jpg | Deep generative design overview (Figure 1) | https://arxiv.org/abs/2110.10863, L. Regenwetter, A. H. Nobari, F. Ahmed, 2022 | CC BY 4.0 |
 | app-telecom-config.png | LLM-based network configuration generation (Figure 7) | https://arxiv.org/abs/2405.10825, H. Zhou et al., 2024 | CC0 1.0 |
 | app-ai-scientist.png | The AI Scientist pipeline (Figure 1) | https://arxiv.org/abs/2408.06292, C. Lu et al., 2024 | CC BY 4.0 |
