@@ -163,6 +163,12 @@ def pic_spark(x, y):
 def pic_globe(x, y):
     return (C(x + 28, y + 18, 16, 'pf', ' style="stroke-width:2"') + f'<ellipse class="ps" cx="{x+28}" cy="{y+18}" rx="7" ry="16" style="fill:none;stroke-width:1.4"/>'
             + L(x + 12, y + 18, x + 44, y + 18, 1.4) + L(x + 15, y + 10, x + 41, y + 10, 1, ';opacity:.6') + L(x + 15, y + 26, x + 41, y + 26, 1, ';opacity:.6'))
+def _hf_logo_inner():    # the official logo file, inlined so the map needs no extra request
+    import pathlib
+    src = (pathlib.Path(__file__).resolve().parents[2] / 'site/img/logos/huggingface.svg').read_text()
+    return re.sub(r'\s+', ' ', src[src.index('>') + 1:src.rindex('</svg>')]).strip()
+def pic_hflogo(x, y):
+    return f'<svg x="{x+8}" y="{y-2}" width="42" height="39" viewBox="0 0 95 88">{_hf_logo_inner()}</svg>'
 def pic_book(x, y):
     return P(f'M{x+28},{y+8} C{x+20},{y+3} {x+10},{y+3} {x+4},{y+6} L{x+4},{y+33} C{x+10},{y+30} {x+20},{y+30} {x+28},{y+34} Z', 'pf', 1.6) + P(f'M{x+28},{y+8} C{x+36},{y+3} {x+46},{y+3} {x+52},{y+6} L{x+52},{y+33} C{x+46},{y+30} {x+36},{y+30} {x+28},{y+34} Z', 'pf', 1.6)
 def pic_eye(x, y): return P(f'M{x+3},{y+18} Q{x+28},{y-4} {x+53},{y+18} Q{x+28},{y+40} {x+3},{y+18} Z', 'pf', 1.8) + C(x + 28, y + 18, 7, 'pd')
