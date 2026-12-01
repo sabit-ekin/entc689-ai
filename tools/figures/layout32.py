@@ -186,12 +186,12 @@ put('c03-s02-unsup', 'c03-s02-cluster', f'''<section class="unit" data-id="c03-s
 
 put('c03-s02-cluster', 'c03-s02-dimred3', f'''<section class="unit" data-id="c03-s02-dimred3" data-title="Three numbers to two">
   <h3 class="sub">Fewer dimensions: three numbers to two</h3>
-  <p class="f slides-only">Three sensors, but the points lie close to a plane: two numbers describe each one.</p>
-  <figure class="f">
+  <div class="bench" data-widget="c3project" data-title="Animation · Three numbers to two"></div>
+  <figure class="notes-only">
     @@dimred3d@@
     <figcaption><b>Figure.</b> {N['dimred3d_n']:.0f} readings of three sensors, drawn in an oblique view. They lie close to a tilted plane. Describing each point by its two coordinates in that plane keeps {N['dimred3d_keep']*100:.0f}% of the spread. The colors mark the four quarters of the plane in both views.</figcaption>
   </figure>
-  <p class="notes-only">Each point is one moment of a machine, measured by three sensors. The three readings move together, so the points do not fill the space: they lie close to a plane. The plane is found by principal component analysis: its two directions are those in which the points spread most. The {N['dimred3d_n']:.0f} points sit a little above or below it; in the left view the {N['dimred3d_front']:.0f} points in front of the plane have a short line down to it, and those behind it are drawn fainter. Replacing each point by its position in the plane, two numbers instead of three, keeps {N['dimred3d_keep']*100:.0f}% of the spread (the total variance) of the data. The right view is that description, and it is a picture you can read at a glance, which the three-dimensional cloud only barely is.</p>
+  <p class="notes-only">The animation turns the cloud so that its depth shows, drops each point onto the plane, and then turns the plane to face you; the figure shows its first and last views side by side. Each point is one moment of a machine, measured by three sensors. The three readings move together, so the points do not fill the space: they lie close to a plane. The plane is found by principal component analysis: its two directions are those in which the points spread most. The {N['dimred3d_n']:.0f} points sit a little above or below it; in the left view the {N['dimred3d_front']:.0f} points in front of the plane have a short line down to it, and those behind it are drawn fainter. Replacing each point by its position in the plane, two numbers instead of three, keeps {N['dimred3d_keep']*100:.0f}% of the spread (the total variance) of the data. The right view is that description, and it is a picture you can read at a glance, which the three-dimensional cloud only barely is.</p>
   <div class="speaker">Ask what was lost: only the small distance of each point from the plane. The next slide does the same thing one dimension lower.</div>
 </section>''')
 
@@ -313,10 +313,10 @@ expl_unused = ''.join([
     card('p-rose', 'warn', 'Never explore', 'Lock onto a safe choice and miss a better one.')])
 put(None, 'c03-s02-explore', f'''<section class="unit" data-id="c03-s02-explore" data-title="Exploration vs. exploitation">
   <h3 class="sub">Exploration vs. exploitation</h3>
-  <p class="f slides-only">Four slot machines, unknown payout rates. Pull the best so far, or try the others?</p>
+  <p class="f slides-only">Exploit: pull the best machine so far. Explore: try the others. ε is the share of random pulls.</p>
   <figure class="f">
     @@banditcurve@@
-    <figcaption><b>Figure.</b> Average reward per pull, over 2,000 players for each setting. A player who never explores (ε = 0) settles at about {N['bandit_eps0.0'][0]:.2f}; one who only explores (ε = 1) stays at the average of the four rates; a little exploration (ε = 0.1) climbs toward the best machine.</figcaption>
+    <figcaption><b>Figure.</b> Left: average reward per pull over 2,000 players for each setting, smoothed over {N['bandit_win']:.0f} pulls. A player who never explores (ε = 0) settles at about {N['bandit_eps0.0'][0]:.2f}; one who only explores (ε = 1) stays at the average of the four rates; a little exploration (ε = 0.1) climbs toward the best machine. Right: the share of all pulls that went to the best machine.</figcaption>
   </figure>
   <p class="notes-only">Four slot machines pay with unknown probabilities. You want as many coins as possible. Do you keep pulling the machine that has paid best so far (<dfn>exploitation</dfn>), or try the others to learn more (<dfn>exploration</dfn>)?</p>
   <ul class="notes-only">
@@ -324,7 +324,7 @@ put(None, 'c03-s02-explore', f'''<section class="unit" data-id="c03-s02-explore"
     <li><b>Exploit:</b> choose the best-looking action, to collect reward now.</li>
     <li><b>Never explore:</b> lock onto a safe choice and miss a better one.</li>
   </ul>
-  <p class="notes-only">The figure plays the four machines of this section (payout rates 0.20, 0.35, 0.50 and 0.70) with the epsilon-greedy player defined on the next slide: 500 pulls for each of 2,000 independent players per setting, with the reward of each pull averaged over the players (and smoothed over 9 pulls for the drawing). Over all 500 pulls the average reward is {N['bandit_eps0.0'][0]:.3f} for ε = 0, {N['bandit_eps0.1'][0]:.3f} for ε = 0.1 and {N['bandit_eps1.0'][0]:.3f} for ε = 1, and the share of pulls that go to the best machine is {N['bandit_eps0.0'][1]*100:.0f}%, {N['bandit_eps0.1'][1]*100:.0f}% and {N['bandit_eps1.0'][1]*100:.0f}%. The Python cell at the end of the section repeats the experiment with 100 players, so its numbers differ slightly.</p>
+  <p class="notes-only">The figure plays the four machines of this section (payout rates 0.20, 0.35, 0.50 and 0.70) with the epsilon-greedy player defined on the next slide: 500 pulls for each of 2,000 independent players per setting, with the reward of each pull averaged over the players (and smoothed over {N['bandit_win']:.0f} pulls for the drawing). Over all 500 pulls the average reward is {N['bandit_eps0.0'][0]:.3f} for ε = 0, {N['bandit_eps0.1'][0]:.3f} for ε = 0.1 and {N['bandit_eps1.0'][0]:.3f} for ε = 1, and the share of pulls that go to the best machine is {N['bandit_eps0.0'][1]*100:.0f}%, {N['bandit_eps0.1'][1]*100:.0f}% and {N['bandit_eps1.0'][1]*100:.0f}%. The Python cell at the end of the section repeats the experiment with 100 players, so its numbers differ slightly.</p>
   <p class="notes-only">The tradeoff is real in both directions. An agent that never explores can lock onto a mediocre choice forever, because it never gathers the evidence that would change its mind. An agent that always explores learns the value of every action precisely and never uses that knowledge. Every reinforcement learner, and many everyday decisions (which restaurant tonight?), must balance the two: learn, or earn. A problem with a single state and several actions, like the slot machines, is called a multi-armed bandit, and it isolates exactly this tradeoff.</p>
   <div class="speaker">Restaurant version: always go to your favorite, or sometimes try a new one?</div>
 </section>''')
