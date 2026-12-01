@@ -63,7 +63,7 @@ S('ch01/08-vibe-coding', [
 S('ch01/09-applications', [
     ('p-slate', 'One recipe', 'fan', 'start here', [('map', 'Many domains'), ('pattern', 'Propose, verify')]),
     ('p-rose', 'Health', 'people', 'heal', [('med', 'Medicine'), ('bio', 'Life sciences')]),
-    ('p-teal', 'The world', 'globe', 'model it', [('mat', 'Materials'), ('weather', 'Weather')]),
+    ('p-teal', 'The world', 'globe', 'model it', [('mat', 'Materials'), ('weather', 'Weather'), ('gencast', 'A real typhoon')]),
     ('p-blue', 'Computing', 'code', 'compute', [('math', 'Math, algorithms'), ('code', 'Software'), ('research', 'Research itself')]),
     ('p-orange', 'Engineering', 'gear', 'build', [('robot', 'Robotics'), ('design', 'Design'), ('net', 'Networks, signals')]),
 ])

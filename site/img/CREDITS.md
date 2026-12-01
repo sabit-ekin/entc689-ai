@@ -8,6 +8,19 @@ Images are credited in the caption where they are used. "Instructor's slides" im
 | deep-blue.jpg | An IBM Deep Blue computer | https://commons.wikimedia.org/wiki/File:Deep_Blue.jpg, James the photographer | CC BY 2.0, https://creativecommons.org/licenses/by/2.0 |
 | sklearn-ml-map.svg | scikit-learn estimator map (DOCTYPE and editor data removed) | https://github.com/scikit-learn/scikit-learn/blob/main/doc/images/ml_map.svg, scikit-learn developers; original chart by Andreas Mueller | BSD 3-Clause |
 | logo-icon.svg | ENTC 689 course logo | drawn for this course | course's own |
+| slide-zebra-crosswalk.jpg | Zebra and crosswalk with swapped labels | instructor's slides (deck "Overview to ML, AI & Gen AI", slide 71); original source unknown | used at the instructor's request |
+| app-medpalm2-medqa.png | MedQA accuracy over time, Med-PaLM 2 (Section 1.9) | https://arxiv.org/abs/2305.09617, Figure 1, K. Singhal et al., 2023 | CC BY 4.0 |
+| app-amie-radar.png | AMIE versus physicians, radar chart (part of Figure 1, cropped) | https://doi.org/10.1038/s41586-025-08866-7, T. Tu et al., Nature, 2025 | CC BY 4.0 |
+| app-rfdiffusion-denoise.jpg | RFdiffusion denoising trajectory (panel c of Figure 1, cropped) | https://doi.org/10.1038/s41586-023-06415-8, J. L. Watson et al., Nature, 2023 | CC BY 4.0 |
+| app-mattergen.png | MatterGen overview (Figure 1) | https://doi.org/10.1038/s41586-025-08628-5, C. Zeni et al., Nature, 2025 | CC BY 4.0 |
+| app-gencast-hagibis.png | GenCast and ENS ensemble tracks of Typhoon Hagibis (supplementary figure, rows a-j and legend, cropped) | https://arxiv.org/abs/2312.15796, I. Price et al., 2023 | CC BY 4.0 |
+| app-alphaevolve.png | AlphaEvolve overview (Figure 1), unmodified | https://arxiv.org/abs/2506.13131, A. Novikov et al., 2025 | CC BY-NC-ND 4.0 |
+| app-swebench.png | SWE-bench task (Figure 1) | https://arxiv.org/abs/2310.06770, C. E. Jimenez et al., ICLR 2024 | CC BY 4.0 |
+| app-rt2.png | RT-2 overview (Figure 1) | https://arxiv.org/abs/2307.15818, A. Brohan et al., 2023 | all rights reserved (arXiv non-exclusive license); used for teaching with citation at the instructor's request |
+| app-design-review.jpg | Deep generative design overview (Figure 1) | https://arxiv.org/abs/2110.10863, L. Regenwetter, A. H. Nobari, F. Ahmed, 2022 | CC BY 4.0 |
+| app-telecom-config.png | LLM-based network configuration generation (Figure 7) | https://arxiv.org/abs/2405.10825, H. Zhou et al., 2024 | CC0 1.0 |
+| app-ai-scientist.png | The AI Scientist pipeline (Figure 1) | https://arxiv.org/abs/2408.06292, C. Lu et al., 2024 | CC BY 4.0 |
+| app-adrs-loop.png | AI-driven research for systems (ADRS) overview figure | https://arxiv.org/abs/2510.06189, A. Cheng et al., 2025 | all rights reserved (arXiv non-exclusive license); used for teaching with citation at the instructor's request |
 | logos/artificialanalysis.svg | Artificial Analysis logo mark | https://artificialanalysis.ai/img/logo-icon.svg | trademark of Artificial Analysis; used only to identify the site next to it (instructor's rule: official logos for tools) |
 | logos/arena.svg | Arena (formerly LMArena) logo mark (fill fixed to dark gray for a white tile) | https://arena.ai/images/favicon-rebrand.svg | trademark of Arena; used only to identify the site next to it |
 | logos/epochai.svg | Epoch AI logo mark (editor metadata removed) | https://epoch.ai/favicon.svg | trademark of Epoch AI; used only to identify the site next to it |
