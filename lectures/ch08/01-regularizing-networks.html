@@ -1,0 +1,217 @@
+<!-- Section 8.1 · Regularizing neural networks: dropout, early stopping and augmentation (Chapter 8, Generalization in deep networks) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "lam": "λ (lambda): the strength of the weight penalty (weight decay).",
+    "w": "w: the weights of the model. Biases (intercepts) are usually left out of the penalty.",
+    "eta": "η (eta): the learning rate.",
+    "p": "p: the dropout rate, the probability that a unit is dropped in one training step.",
+    "m": "m: the dropout mask, one entry per unit: 1 if the unit is kept in this step, 0 if it is dropped.",
+    "a": "a: the activations of a layer (6.2), before dropout is applied."
+  },
+  "glossary": {
+    "early stopping": "Stopping training when the validation loss stops improving and keeping the weights from the best epoch.",
+    "dropout": "During training, each unit is switched off at random with probability p in every step. At test time all units are used.",
+    "inverted dropout": "The usual form of dropout: the surviving activations are divided by 1 − p during training, so that nothing needs to change at test time.",
+    "data augmentation": "Creating extra training examples by applying label-preserving changes, such as flips, crops or added noise, to the examples you have."
+  },
+  "references": [
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Chapter 7 (regularization for deep learning): Sections 7.4 (dataset augmentation), 7.8 (early stopping) and 7.12 (dropout)." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 9 (regularization)." },
+    { "text": "N. Srivastava, G. Hinton, A. Krizhevsky, I. Sutskever, R. Salakhutdinov, Dropout: a simple way to prevent neural networks from overfitting, Journal of Machine Learning Research, 2014." },
+    { "text": "I. Loshchilov, F. Hutter, Decoupled weight decay regularization, International Conference on Learning Representations, 2019.", "url": "https://arxiv.org/abs/1711.05101" },
+    { "text": "PyTorch documentation: torch.nn.Dropout.", "url": "https://pytorch.org/docs/stable/generated/torch.nn.Dropout.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c08-s01-head" data-title="Regularizing neural networks">
+  <h2>Regularizing neural networks: dropout, early stopping and augmentation</h2>
+  <p>A network large enough to fit its training set will also fit the noise in it. Section 4.6 tamed a linear model with a weight penalty, and that penalty still works for networks. This section adds the regularizers deep learning relies on most, which act on training itself: stopping early, dropping units at random and varying the data.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>explain why early stopping acts like a regularization strength,</li>
+      <li>describe what dropout does during training and at test time, and implement inverted dropout,</li>
+      <li>choose label-preserving data augmentations for a task,</li>
+      <li>combine weight decay, dropout, augmentation and early stopping into a training recipe.</li>
+    </ul>
+  </div>
+  <div class="speaker">Chapter 7 made networks train. This chapter asks whether they work on new data. Every method today lowers variance and raises bias a little; 4.5 gave the tool for deciding how much.</div>
+</section>
+<section class="unit" data-id="c08-s01-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+  <figure>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 8.1, Regularizing neural networks: dropout, early stopping and augmentation. Start here: penalties, with Weight decay. Stop: stop early, with Early stopping. Drop: dropout, with Train and test, Regularize a net. Augment: more data, with Augmentation."><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="200" x2="216" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="192.8" y="133.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="59" width="210" height="80" rx="12" style="stroke-width:2"/><foreignObject x="18" y="66.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Penalties</div></foreignObject><g class="pic" transform="translate(144,64) scale(1.1)"><circle class="pf" cx="28" cy="18" r="15" style="fill:none;stroke-width:1.2;stroke-dasharray:3 2"/><circle class="pd" cx="43" cy="18" r="2.2" style="opacity:.5"/><circle class="pd" cx="37.4" cy="29.7" r="2.2" style="opacity:.5"/><circle class="pd" cx="24.7" cy="32.6" r="2.2" style="opacity:.5"/><circle class="pd" cx="14.5" cy="24.5" r="2.2" style="opacity:.5"/><circle class="pd" cx="14.5" cy="11.5" r="2.2" style="opacity:.5"/><circle class="pd" cx="24.7" cy="3.4" r="2.2" style="opacity:.5"/><circle class="pd" cx="37.4" cy="6.3" r="2.2" style="opacity:.5"/><circle class="pd" cx="25.1" cy="19.9" r="2.2"/><circle class="pd" cx="30.2" cy="21.5" r="2.2"/><circle class="pd" cx="24.2" cy="15.3" r="2.2"/><circle class="pd" cx="23.8" cy="15.3" r="2.2"/><circle class="pd" cx="30.8" cy="14.3" r="2.2"/></g></g><g class="p-blue"><foreignObject x="18" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s01-wd"><span class="secno"></span>Weight decay</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="200" x2="424" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="316.6" y="124.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">stop</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="424" y="59" width="210" height="80" rx="12" style="stroke-width:2"/><foreignObject x="436" y="66.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Stop early</div></foreignObject><g class="pic" transform="translate(562,64) scale(1.1)"><circle class="pf" cx="28" cy="18" r="15" style="stroke-width:2"/><line class="ps" x1="28" y1="18" x2="28" y2="8" style="stroke-width:2.2"/><line class="ps" x1="28" y1="18" x2="36" y2="22" style="stroke-width:2.2"/></g></g><g class="p-teal"><foreignObject x="436" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s01-early"><span class="secno"></span>Early stopping</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="200" x2="216" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="183.4" y="253.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">drop</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="249.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="256.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Dropout</div></foreignObject><g class="pic" transform="translate(144,254.5) scale(1.1)"><line class="ps" x1="6" y1="8" x2="28" y2="5" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="6" y1="8" x2="28" y2="14" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="6" y1="8" x2="28" y2="23" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="6" y1="8" x2="28" y2="32" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="6" y1="18" x2="28" y2="5" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="6" y1="18" x2="28" y2="14" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="6" y1="18" x2="28" y2="23" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="6" y1="18" x2="28" y2="32" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="6" y1="28" x2="28" y2="5" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="6" y1="28" x2="28" y2="14" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="6" y1="28" x2="28" y2="23" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="6" y1="28" x2="28" y2="32" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="28" y1="5" x2="50" y2="12" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="28" y1="5" x2="50" y2="24" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="28" y1="14" x2="50" y2="12" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="28" y1="14" x2="50" y2="24" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="28" y1="23" x2="50" y2="12" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="28" y1="23" x2="50" y2="24" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="28" y1="32" x2="50" y2="12" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="28" y1="32" x2="50" y2="24" style="stroke-width:0.8;opacity:.6"/><circle class="pd" cx="6" cy="8" r="3.2"/><circle class="pd" cx="6" cy="18" r="3.2"/><circle class="pd" cx="6" cy="28" r="3.2"/><circle class="pd" cx="28" cy="5" r="3.2"/><circle class="pd" cx="28" cy="14" r="3.2"/><circle class="pd" cx="28" cy="23" r="3.2"/><circle class="pd" cx="28" cy="32" r="3.2"/><circle class="pd" cx="50" cy="12" r="3.2"/><circle class="pd" cx="50" cy="24" r="3.2"/></g></g><g class="p-gold"><foreignObject x="18" y="297.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s01-dropout"><span class="secno"></span>Train and test</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="320.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s01-dropsim"><span class="secno"></span>Regularize a net</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="200" x2="424" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="312.4" y="249.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">augment</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="424" y="261" width="210" height="80" rx="12" style="stroke-width:2"/><foreignObject x="436" y="268.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">More data</div></foreignObject><g class="pic" transform="translate(562,266) scale(1.1)"><rect class="pd" x="4" y="2" width="7" height="7" style="opacity:0.20"/><rect class="pd" x="4" y="10" width="7" height="7" style="opacity:0.63"/><rect class="pd" x="4" y="18" width="7" height="7" style="opacity:0.46"/><rect class="pd" x="4" y="26" width="7" height="7" style="opacity:0.29"/><rect class="pd" x="12" y="2" width="7" height="7" style="opacity:0.46"/><rect class="pd" x="12" y="10" width="7" height="7" style="opacity:0.29"/><rect class="pd" x="12" y="18" width="7" height="7" style="opacity:0.71"/><rect class="pd" x="12" y="26" width="7" height="7" style="opacity:0.54"/><rect class="pd" x="20" y="2" width="7" height="7" style="opacity:0.71"/><rect class="pd" x="20" y="10" width="7" height="7" style="opacity:0.54"/><rect class="pd" x="20" y="18" width="7" height="7" style="opacity:0.37"/><rect class="pd" x="20" y="26" width="7" height="7" style="opacity:0.20"/><rect class="pd" x="28" y="2" width="7" height="7" style="opacity:0.37"/><rect class="pd" x="28" y="10" width="7" height="7" style="opacity:0.20"/><rect class="pd" x="28" y="18" width="7" height="7" style="opacity:0.63"/><rect class="pd" x="28" y="26" width="7" height="7" style="opacity:0.46"/><rect class="pf" x="3" y="1" width="17" height="17" style="fill:none;stroke-width:2.2"/><line class="ps" x1="38" y1="18" x2="46" y2="18" style="stroke-width:1.6"/><rect class="pd" x="47" y="13" width="8" height="8"/></g></g><g class="p-purple"><foreignObject x="436" y="308.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s01-more"><span class="secno"></span>Augmentation</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="200" rx="77.6" ry="43.5" style="stroke-width:2.4"/><foreignObject x="90" y="168.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">8.1</div></foreignObject><foreignObject x="90" y="186.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Regularizing</div></foreignObject><foreignObject x="90" y="203.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">networks</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: penalties, stop early, dropout and more data. Each entry shows its subsection number; click one to go there.</figcaption>
+  </figure>
+  <div class="speaker">The center shows first; each click adds one branch: start here, stop, drop, augment. One sentence per branch, then move on.</div>
+</section>
+<section class="unit" data-id="c08-s01-wd" data-title="From penalties to networks">
+  <h3 class="sub">From penalties to networks</h3>
+  <p class="f">The L2 penalty of 4.6 works for any network: each update shrinks every weight a little. That is weight decay.</p>
+  <p class="f">With Adam, use the decoupled form, AdamW (7.6).</p>
+  <p class="f">A network often has far more weights than training examples. Deep learning adds regularizers that act on training itself.</p>
+  <p class="notes-only">Nothing about the penalty \(\lambda\Omega(\mathbf{w})\) depends on the model being linear. Added to any loss, it contributes \(\lambda\mathbf{w}\) to the gradient, and a gradient step becomes \(\mathbf{w} \leftarrow (1 - \eta\lambda)\mathbf{w} - \eta\nabla L\), which is why the method is called weight decay. What changes for networks is the scale of the problem. A small image classifier can have more weights than there are training images, and the penalty alone rarely keeps such a model in check. The three methods in this section express the preference for simple solutions in other ways: by limiting how far training moves the weights, by keeping units from relying on each other, and by showing the model variations of its data that should not change the answer.</p>
+  <div class="speaker">One slide of recap: the penalty from 4.6 carries over unchanged, and AdamW is how it is applied with Adam. Then move on to the methods that are specific to training networks.</div>
+</section>
+<section class="unit" data-id="c08-s01-early" data-title="Early stopping as regularization">
+  <h3 class="sub">Early stopping as regularization</h3>
+  <p class="f">Training starts from small weights and moves them step by step. Stopping early limits how far they can travel.</p>
+  <p class="f"><dfn>Early stopping</dfn> (7.3): watch the validation loss, stop when it has not improved for a set number of epochs, keep the weights from the best epoch.</p>
+  <p class="f">The number of training steps acts like a regularization strength: few steps, simple model.</p>
+  <p class="notes-only">Section 7.3 introduced early stopping as a way to read learning curves and gave the mechanics, including patience. Here is why it belongs in this section. The directions in which the loss is steep, the ones the data determine strongly, are learned in the first steps. The directions in which the loss is nearly flat, which mostly fit noise, are learned slowly. Stopping early keeps the first kind and leaves the second kind near their small initial values. For a linear model with squared error this can be made precise: stopping gradient descent after \(t\) steps with learning rate \(\eta\) behaves much like an L2 penalty of strength about \(1/(\eta t)\).</p>
+  <p class="notes-only">Early stopping is popular because it is nearly free. It needs no extra training runs to tune, since a single run visits every "strength" along the way, and it saves computation instead of costing it. Its one requirement is a validation set that the model does not train on. It combines well with the other methods here.</p>
+  <div class="speaker">Tie back to the learning-curve picture in 7.3: the validation minimum is the point where further training starts fitting noise. Stopping there is choosing a regularization strength with no grid search.</div>
+</section>
+<section class="unit" data-id="c08-s01-dropout" data-title="Dropout">
+  <h3 class="sub">Dropout</h3>
+  <p class="f"><b>Training.</b> In every step, switch off each hidden unit at random with probability \(\class{sym-p}{p}\), and divide the survivors by \(1 - p\):</p>
+  <div class="eq f">$$ \tilde{\mathbf{a}} = \frac{\class{sym-m}{\mathbf{m}} \odot \class{sym-a}{\mathbf{a}}}{1 - \class{sym-p}{p}}, \qquad m_j = \begin{cases} 1 & \text{with probability } 1 - p \\ 0 & \text{with probability } p \end{cases} $$</div>
+  <p class="f"><b>Test.</b> Use every unit, unchanged: \(\tilde{\mathbf{a}} = \mathbf{a}\).</p>
+  <p class="f">No unit can rely on a particular partner being present, so the network spreads what it learns over many units.</p>
+  <p class="notes-only"><dfn>Dropout</dfn> draws a fresh mask \(\mathbf{m}\) for every training example in every step; \(\odot\) multiplies entry by entry. Dividing by \(1 - p\) is the "inverted" part of <dfn>inverted dropout</dfn>. A unit is present a fraction \(1 - p\) of the time, so without the correction the next layer would receive, on average, only \(1 - p\) times its usual input during training and the full input at test time. The division makes the average the same in both modes, \(\mathbb{E}[\tilde a_j] = a_j\), so the test-time code needs no change at all. Backpropagation uses the same mask: a dropped unit passes no gradient in that step.</p>
+  <p class="notes-only">Two ways to see why it helps. First, co-adaptation: in an unregularized network, units can form fragile arrangements in which one corrects the mistakes of another on specific training examples. With dropout such arrangements break half the time, so each unit is pushed to be useful on its own. Second, averaging: every mask defines a thinned network that shares weights with all the others. Training samples a different one at each step, and using all units at test time approximates the average of their predictions. Averaging many models is a standard way to cut variance (4.9).</p>
+  <div class="speaker">Do the arithmetic for p = 0.5 on the board: half the units are zero, the other half are doubled, the expected sum is unchanged. Then ask what happens at test time with inverted dropout: nothing. That is why it is the form every library uses.</div>
+</section>
+<section class="unit" data-id="c08-s01-dropsim" data-title="Simulation: regularizing a network">
+  <h3 class="sub">Regularizing a small network</h3>
+  <p class="slides-only">The gray curves are the same network without regularization. Predict what dropout does to the training loss and to the validation loss.</p>
+  <div class="bench" data-widget="c9dropout" data-title="Simulation · Dropout, weight decay and early stopping"></div>
+  <p class="notes-only">The network has 2 inputs, two hidden layers of 24 ReLU units and one output: about 700 parameters for 60 noisy training points. The gray curves show it trained plain. Its training loss goes to zero while its validation loss climbs to nearly 1.9, and its decision regions (choose <b>Plain network</b>) wrap around individual points. The colored curves use your settings, starting from the same initial weights.</p>
+  <p class="notes-only">With the starting setting, dropout at 0.4, the training loss stays well above zero and the final validation loss is about 0.7. Try the others one at a time. Weight decay 0.3 alone ends near 0.4. Early stopping alone halts after about 200 steps and restores weights with a validation loss near 0.34. Dropout 0.4, weight decay 0.1 and early stopping together reach about 0.30. Press <b>Train slowly</b> to watch the hidden units blink off and on, and <b>New data</b> to check that the ordering is not a fluke of one sample. It usually is not, though the exact numbers change.</p>
+  <div class="speaker">Start with everything off: both runs coincide and the validation loss climbs. Turn on dropout 0.4, compare the boundaries with the toggle. Then switch on early stopping and point at the green marker: it stops near the validation minimum. Use "Train slowly" for half a minute to show the units dropping.</div>
+</section>
+<section class="unit" data-id="c08-s01-more" data-title="Data augmentation and other regularizers">
+  <h3 class="sub">Data augmentation and other regularizers</h3>
+  <p class="f"><dfn>Data augmentation</dfn>: make new training examples from the ones you have, using changes that do not alter the label.</p>
+  <ul>
+    <li class="f">Images: flips, small shifts and rotations, crops, brightness changes.</li>
+    <li class="f">Signals and audio: time shifts, added noise, changes of speed.</li>
+    <li class="f">Text: replacing words with synonyms, translating to another language and back.</li>
+  </ul>
+  <p class="f">More varied data lower variance directly (4.12), without constraining the model.</p>
+  <p class="notes-only">Augmentation teaches the model what should not matter. A cat shifted five pixels to the left is still a cat; showing the network both tells it that position is irrelevant, something it would otherwise need many more real images to learn. Two rules keep it honest. The change must preserve the label: turning a handwritten 6 upside down produces a 9. And it is applied to training data only, so that validation and test data still look like what the model will meet in use.</p>
+  <div class="tw notes-only"><table class="tbl">
+    <tr><th>Method</th><th>How it expresses "prefer simple"</th><th>Main setting to tune</th></tr>
+    <tr><td>L2 penalty, weight decay</td><td>small weights</td><td>λ</td></tr>
+    <tr><td>L1 penalty</td><td>few nonzero weights</td><td>λ</td></tr>
+    <tr><td>Early stopping</td><td>weights stay near their starting values</td><td>patience</td></tr>
+    <tr><td>Dropout</td><td>no reliance on any single unit</td><td>rate p</td></tr>
+    <tr><td>Data augmentation</td><td>predictions that ignore irrelevant changes</td><td>which changes, how strong</td></tr>
+    <tr><td>Smaller model, shared weights</td><td>fewer functions to choose from</td><td>architecture (Chapter 9)</td></tr>
+  </table></div>
+  <p class="notes-only">Batch normalization (7.5) has a mild regularizing side effect as well: each example's normalized activations depend on which other examples share its mini-batch, which acts as a small amount of noise. The methods are routinely combined. A common recipe for a neural network is a model large enough to fit the training set, weight decay, augmentation suited to the data, dropout where layers are wide, and early stopping on a validation set, with the strengths chosen by validation (4.5).</p>
+  <div class="speaker">Ask for a transformation that would be wrong for a given task: horizontal flips for reading text, large rotations for digits, time reversal for speech. The label-preserving rule is the whole skill.</div>
+</section>
+<section class="unit" data-id="c08-s01-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c08-s01-q1" data-answer="2">
+    <p class="pq">A network is trained with inverted dropout at rate \(p = 0.2\). What happens to the output of a hidden unit at <b>test</b> time?</p>
+    <ul>
+      <li>It is multiplied by 0.8</li>
+      <li>It is divided by 0.8</li>
+      <li>It is used unchanged</li>
+      <li>It is set to zero with probability 0.2</li>
+    </ul>
+  </div>
+  <div class="speaker">C. Inverted dropout does the rescaling during training (divide by 0.8), so the expected activation already matches the test-time value. A is what the original, non-inverted form did at test time. D describes training.</div>
+</section>
+<section class="unit" data-id="c08-s01-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Weight decay is the L2 penalty of 4.6 applied to a network; with Adam, use AdamW.</li>
+    <li class="f">Early stopping limits how far training moves the weights: the number of steps acts as the strength.</li>
+    <li class="f">Dropout switches units off at random during training and uses all of them at test time.</li>
+    <li class="f">Data augmentation teaches the model which changes should not matter. Choose every strength by validation (4.5).</li>
+    <li class="f"><b>Next section:</b> very large networks seem to break the bias–variance rules of 4.12. Why they do not.</li>
+  </ul>
+  <div class="speaker">Bridge: by the diagnosis table of 4.12, a network with a hundred times more parameters than data points should be hopeless even with these regularizers. It is not. That is 8.2.</div>
+</section>
+
+<section class="unit py" data-id="c08-s01-code" data-title="Dropout in NumPy and PyTorch">
+  <h3 class="sub">Dropout in NumPy and PyTorch</h3>
+  <p class="notes-only">The cell applies inverted dropout to the activations of one layer for 1,000 examples and checks the property that makes it work: the average activation is the same in training and at test time, even though 40 % of the units are zero in training.</p>
+  <div class="cell" data-cell="c08-s01-numpy"><script type="text/x-python">
+import numpy as np
+
+rng = np.random.default_rng(0)
+a = rng.uniform(0, 2, size=(1000, 50))      # activations of one layer: 1000 examples, 50 units
+p = 0.4                                     # dropout rate: probability of dropping a unit
+
+mask = rng.uniform(size=a.shape) >= p       # True = keep, False = drop (a fresh mask every step)
+a_train = a * mask / (1 - p)                # inverted dropout: zero the dropped units, scale the rest
+a_test = a                                  # test time: every unit, unchanged
+
+print(f"fraction of units dropped : {1 - mask.mean():.3f}   (p = {p})")
+print(f"mean activation, test     : {a_test.mean():.3f}")
+print(f"mean activation, training : {a_train.mean():.3f}   (same on average)")
+print(f"largest training value    : {a_train.max():.2f}   (survivors are scaled by 1 / (1 - p) = {1 / (1 - p):.3f})")
+print("\nfirst example, first 8 units")
+print("  test    :", np.round(a_test[0, :8], 2))
+print("  training:", np.round(a_train[0, :8], 2))
+</script></div>
+  <p class="notes-only">The two means agree to three decimals (1.000 and 1.001), while individual training activations are either 0 or scaled up by 1/0.6. Typical rates are 0.5 for wide fully connected hidden layers and 0.1 to 0.2 near the input. Dropout makes the training loss noisier and training somewhat slower, and with dropout on, the training loss can sit above the validation loss, since only the training pass is handicapped.</p>
+  <p class="notes-only">In PyTorch the layer is <code>nn.Dropout</code>, and the switch between the two behaviors is <code>model.train()</code> and <code>model.eval()</code>. Forgetting <code>model.eval()</code> before validation is a classic bug: predictions become random and worse.</p>
+  <div class="cell notes-only" data-cell="c08-s01-torch" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python."><script type="text/x-python">
+import torch
+from torch import nn
+
+model = nn.Sequential(
+    nn.Linear(2, 24), nn.ReLU(), nn.Dropout(p=0.4),      # p is the probability of DROPPING a unit
+    nn.Linear(24, 24), nn.ReLU(), nn.Dropout(p=0.4),
+    nn.Linear(24, 1),
+)
+# weight_decay is the L2 strength. AdamW applies it as a separate shrink step (7.6).
+optimizer = torch.optim.AdamW(model.parameters(), lr=0.03, weight_decay=0.01)
+
+model.train()          # training mode: dropout is active, survivors are scaled by 1 / (1 - p)
+# ... the training loop of 7.3: loss.backward(); optimizer.step() ...
+
+model.eval()           # evaluation mode: dropout is switched off, every unit is used
+with torch.no_grad():
+    pass               # compute validation or test predictions here
+</script></div>
+  <div class="speaker">Run the NumPy cell and compare the two means. Then show the PyTorch listing and stress model.train() and model.eval().</div>
+</section>
+
+<section class="unit py" data-id="c08-s01-ex" data-title="Exercise: inverted dropout">
+  <h3 class="sub">Exercise: inverted dropout</h3>
+  <div class="exercise" data-ex="c08-s01-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Write the forward pass of inverted dropout. <code>a</code> holds the activations of a layer and <code>u</code> holds uniform random numbers in \([0, 1)\) of the same shape, passed in so the result can be checked. Drop a unit when its <code>u</code> is below <code>p</code>. In training mode return the activations with the dropped units set to zero and the others divided by \(1 - p\). In test mode return <code>a</code> unchanged.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def dropout_forward(a, u, p, training=True):
+    """a: activations.  u: uniform random numbers in [0, 1), same shape as a.
+    p: probability of dropping a unit (0 <= p < 1).  Unit i is dropped when u[i] < p."""
+    # TODO: build the mask from u and p, apply it, and rescale the survivors
+    return a
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+_a = _np.array([[1.0, 2.0, 3.0, 4.0], [5.0, 6.0, 7.0, 8.0]])
+_u = _np.array([[0.10, 0.90, 0.30, 0.55], [0.75, 0.05, 0.50, 0.20]])
+_a0 = _a.copy()
+_out = _np.asarray(dropout_forward(_a, _u, 0.5, training=True), dtype=float)
+check("keeps the shape", _out.shape == _a.shape, "return an array with the same shape as a")
+check("dropped units are zero", _out.shape == _a.shape and _np.all(_out[_u < 0.5] == 0), "units with u < p must be set to 0 in training mode")
+check("kept units are divided by 1 - p", _out.shape == _a.shape and _np.allclose(_out[_u >= 0.5], _a0[_u >= 0.5] / 0.5), "survivors are scaled by 1 / (1 - p): with p = 0.5 they are doubled")
+check("the input array is not modified", _np.array_equal(_a, _a0), "build a new array, for example a * mask / (1 - p); do not write into a")
+check("test mode returns the activations unchanged", _np.allclose(dropout_forward(_a, _u, 0.5, training=False), _a0), "at test time nothing is dropped and nothing is scaled")
+_rng = _np.random.default_rng(0)
+_big = _np.ones(200000); _ub = _rng.uniform(size=200000)
+_ob = _np.asarray(dropout_forward(_big, _ub, 0.3, training=True), dtype=float)
+check("about 30 % are dropped when p = 0.3", abs(_np.mean(_ob == 0) - 0.3) < 0.01, "drop when u < p, so a fraction p of the units is zero")
+check("the average activation is preserved", abs(_ob.mean() - 1.0) < 0.01, "dividing by 1 - p keeps the expected value equal to a")
+check("p = 0 changes nothing", _np.allclose(dropout_forward(_a, _u, 0.0, training=True), _a0), "with p = 0 no unit is dropped and the scale factor is 1")
+</script>
+    <script type="text/x-python" class="solution">
+def dropout_forward(a, u, p, training=True):
+    if not training:
+        return a
+    mask = (u >= p).astype(float)          # 1 = keep, 0 = drop
+    return a * mask / (1 - p)
+</script>
+  </div>
+  <div class="speaker">Five minutes. Common mistakes: dividing by p instead of 1 − p, scaling at test time as well, and keeping the units with u below p (which drops 1 − p of them).</div>
+</section>

@@ -164,6 +164,7 @@
   </table>
   <p class="f">In each matched pair the gradient at the output is simply prediction minus target.</p>
   <p class="notes-only">Here \(z\) is the logit, the score of the output layer before its activation. The last column is the slope of the loss with respect to that score, which is where backpropagation starts (7.1). For all three pairs it comes out as the error itself: large when the prediction is far off, small when it is close. The logarithm in the cross-entropy cancels the exponential inside the sigmoid or softmax, and what is left is linear in the error.</p>
+  <p class="notes-only">To turn the output into an answer: for regression the output is the answer; for classification the predicted class is the most probable one. Because the sigmoid and the softmax preserve order, the same class can be read from the logits directly, the sign of \(z\) for two classes and the largest \(z_k\) for \(K\) classes. The probabilities are still needed whenever you want to know how sure the network is, and the threshold of 0.5 can be moved when the two kinds of mistake have different costs, exactly as for logistic regression (4.3 and 4.4).</p>
   <p class="notes-only">A mismatched pair loses this property. Put a sigmoid output together with squared error and the gradient picks up an extra factor \(\sigma'(z) = p(1 - p)\). Suppose the label is 1 and the network is confidently wrong, with \(z = -5\), so \(p = 0.0067\). With cross-entropy the gradient is \(p - 1 = -0.993\): a strong push in the right direction. With squared error \((p - 1)^2\) it is \(2(p - 1)\,p\,(1 - p) = -0.013\), about 75 times weaker. The sigmoid is saturated (6.3), and the squared error does nothing to undo it. The worse the mistake, the slower the learning, which is the opposite of what you want.</p>
   <div class="box pit notes-only"><b>Common pitfall</b><p>Applying the activation twice. Library losses such as PyTorch's <code>CrossEntropyLoss</code> and <code>BCEWithLogitsLoss</code> expect raw logits and apply the softmax or sigmoid internally. If your network already ends in a softmax, you are feeding probabilities where logits are expected, and training quietly gets worse.</p></div>
   <div class="speaker">The table is the summary of 6.3 and 6.4 together. The last column is the reason these pairs are the standard ones.</div>
@@ -195,9 +196,9 @@
     <li class="f">MSE punishes large errors heavily and follows outliers. MAE and Huber resist them.</li>
     <li class="f">Cross-entropy is \(-\ln\) of the probability given to the true class. Confident mistakes are very expensive.</li>
     <li class="f">Matched pairs (linear + squared error, sigmoid + binary cross-entropy, softmax + categorical cross-entropy) give the output gradient \(\hat y - y\).</li>
-    <li class="f"><b>Next section:</b> computing the network's output, layer by layer.</li>
+    <li class="f"><b>Next chapter:</b> backpropagation, which finds the gradient of the loss for every weight.</li>
   </ul>
-  <div class="speaker">We now have every piece of a network except the procedure that runs it. That is forward propagation.</div>
+  <div class="speaker">Chapter 6 in one sentence: a network is layers of weighted sums and activations (6.2, 6.3), scored by a loss. A forward pass and a loss say how wrong the network is, not which of its weights to change. Chapter 7 makes it learn.</div>
 </section>
 
 <section class="unit py" data-id="c06-s04-code" data-title="Losses in NumPy">

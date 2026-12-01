@@ -9,7 +9,10 @@
     "yh": "ŷ_D(x): the prediction at input x of the model that was trained on the training set D.",
     "ED": "E_D: the average over many independent training sets D of the same size.",
     "n": "n: the number of examples in the training set.",
-    "d": "d: the number of input features (the dimension of the input)."
+    "d": "d: the number of input features (the dimension of the input).",
+    "Etr": "E_train: the error of the fitted model on the data it was trained on.",
+    "Eva": "E_val: the error of the fitted model on validation data it did not see during training.",
+    "Etar": "E_target: the error level you consider achievable, for example the noise floor, human-level error or the best published result."
   },
   "glossary": {
     "bias": "How far the average prediction, taken over many training sets, is from the truth. High bias means the model family cannot represent the pattern.",
@@ -18,7 +21,10 @@
     "bias–variance decomposition": "The identity: expected squared test error = bias² + variance + noise.",
     "bias–variance tradeoff": "Making a model more flexible lowers its bias and raises its variance. The best model balances the two.",
     "model capacity": "The range of functions a model family can fit. Higher capacity means lower bias and, for a fixed amount of data, higher variance.",
-    "curse of dimensionality": "As the number of features grows, the volume of the input space grows exponentially, so a fixed number of examples covers it more and more thinly."
+    "curse of dimensionality": "As the number of features grows, the volume of the input space grows exponentially, so a fixed number of examples covers it more and more thinly.",
+    "avoidable bias": "Training error minus the error level that is known to be achievable. It is the part of the training error a better model could remove.",
+    "generalization gap": "Validation (or test) error minus training error.",
+    "learning curve": "Error plotted against a measure of training effort: the number of epochs (7.3) or the size of the training set (4.12)."
   },
   "references": [
     { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Section 4.3 (the bias–variance trade-off)." },
@@ -26,34 +32,34 @@
     { "text": "T. Hastie, R. Tibshirani, J. Friedman, The Elements of Statistical Learning, 2nd ed., Springer, 2009. Sections 2.5 (local methods in high dimensions) and 7.3 (the bias–variance decomposition)." },
     { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Chapter 11." },
     { "text": "S. Geman, E. Bienenstock, R. Doursat, Neural networks and the bias/variance dilemma, Neural Computation, 1992." },
-    { "text": "scikit-learn example: Underfitting vs. overfitting.", "url": "https://scikit-learn.org/stable/auto_examples/model_selection/plot_underfitting_overfitting.html" }
+    { "text": "scikit-learn example: Underfitting vs. overfitting.", "url": "https://scikit-learn.org/stable/auto_examples/model_selection/plot_underfitting_overfitting.html" },
+    { "text": "scikit-learn user guide: Validation curves and learning curves.", "url": "https://scikit-learn.org/stable/modules/learning_curve.html" }
   ]
 }
 </script>
 
 <section class="unit section-head" data-id="c04-s12-head" data-title="The bias–variance tradeoff">
   <h2>The bias–variance tradeoff</h2>
-  <p>A model can be wrong on new data for three different reasons. It may be too rigid to follow the pattern. It may follow the accidents of the particular sample it was trained on. Or the labels may simply be noisy. This section separates the three and shows what moves each one.</p>
+  <p>A model can be wrong on new data for three different reasons. It may be too rigid to follow the pattern. It may follow the accidents of the particular sample it was trained on. Or the labels may simply be noisy. This section separates the three, shows what moves each one, and ends with the practical version: how to tell from one training run which problem you have, and what to change.</p>
   <div class="goals f"><b>After this section you can</b>
     <ul>
       <li>write the expected squared test error as bias² + variance + noise and say what each term measures,</li>
       <li>estimate bias² and variance of a model by simulation,</li>
       <li>predict how model complexity, training-set size and label noise move each term,</li>
       <li>explain model capacity and the curse of dimensionality.</li>
+      <li>diagnose underfitting and overfitting from the training and validation errors, and read a learning curve against training-set size.</li>
     </ul>
   </div>
-  <div class="speaker">Section 3.5 showed the two error curves and named underfitting and overfitting. Today we open up the test error and see what it is made of. The whole chapter rests on this one picture: many training sets, many fits.</div>
+  <div class="speaker">Section 3.5 showed the two error curves and named underfitting and overfitting. Today we open up the test error and see what it is made of. The rest of the section rests on this one picture: many training sets, many fits.</div>
 </section>
-
 <section class="unit" data-id="c04-s12-glance" data-title="The section at a glance">
   <h3 class="sub">The section at a glance</h3>
   <figure>
-    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 4.12, The bias–variance tradeoff. Start here: many draws, with One draw, Many fits. Split error: decomposition, with The decomposition, Each term. Balance: tradeoff, with What moves them, The U-curve, Capacity. Beware: dimensions, with The curse."><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="200" x2="216" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="192.8" y="133.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="47.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="54.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Many draws</div></foreignObject><g class="pic" transform="translate(144,52.5) scale(1.1)"><circle class="pd" cx="4" cy="31.2" r="2.2"/><circle class="pd" cx="10" cy="29.4" r="2.2"/><circle class="pd" cx="16" cy="27" r="2.2"/><circle class="pd" cx="22" cy="25.4" r="2.2"/><circle class="pd" cx="28" cy="20.4" r="2.2"/><circle class="pd" cx="34" cy="19.2" r="2.2"/><circle class="pd" cx="40" cy="7.3" r="2.2"/><circle class="pd" cx="46" cy="8.7" r="2.2"/><circle class="pd" cx="52" cy="10.4" r="2.2"/><line class="ps" x1="2" y1="33" x2="54" y2="6" style="stroke-width:2"/></g></g><g class="p-blue"><foreignObject x="18" y="95.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s12-draws"><span class="secno"></span>One draw</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="118.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s12-sim"><span class="secno"></span>Many fits</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="200" x2="424" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="303.6" y="135" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">split error</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="424" y="47.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="436" y="54.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Decomposition</div></foreignObject><g class="pic" transform="translate(562,52.5) scale(1.1)"><rect class="pf" x="3" y="24" width="7.5" height="12"/><rect class="pf" x="13.5" y="14" width="7.5" height="22"/><rect class="pf" x="24" y="4" width="7.5" height="32"/><rect class="pf" x="34.5" y="18" width="7.5" height="18"/><rect class="pf" x="45" y="10" width="7.5" height="26"/></g></g><g class="p-teal"><foreignObject x="436" y="95.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s12-decomp"><span class="secno"></span>The decomposition</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="118.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s12-meaning"><span class="secno"></span>Each term</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="200" x2="216" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="187.6" y="249.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">balance</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="238" width="210" height="126" rx="12" style="stroke-width:2"/><foreignObject x="18" y="245.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Tradeoff</div></foreignObject><g class="pic" transform="translate(144,243) scale(1.1)"><polyline class="ps" points="4,4 5.2,6.5 6.4,8.9 7.6,11.1 8.8,13.3 10,15.3 11.2,17.2 12.4,19 13.6,20.7 14.8,22.2 16,23.7 17.2,25 18.4,26.2 19.6,27.3 20.8,28.3 22,29.2 23.2,29.9 24.4,30.6 25.6,31.1 26.8,31.5 28,31.8 29.2,31.9 30.4,32 31.6,31.9 32.8,31.8 34,31.5 35.2,31.1 36.4,30.6 37.6,29.9 38.8,29.2 40,28.3 41.2,27.3 42.4,26.2 43.6,25 44.8,23.7 46,22.2 47.2,20.7 48.4,19 49.6,17.2 50.8,15.3 52,13.3" style="stroke-width:2;fill:none"/><circle class="pd" cx="30.4" cy="32" r="3"/></g></g><g class="p-gold"><foreignObject x="18" y="285.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s12-moves"><span class="secno"></span>What moves them</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="308.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s12-ucurve"><span class="secno"></span>The U-curve</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="331.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s12-capacity"><span class="secno"></span>Capacity</span></div></foreignObject></g></g><g class="f"><g class="p-rose"><line class="ps" x1="320" y1="200" x2="424" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-rose"><foreignObject x="314" y="251.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">beware</span></div></foreignObject></g><g class="p-rose"><rect class="pf" x="424" y="261" width="210" height="80" rx="12" style="stroke-width:2"/><foreignObject x="436" y="268.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Dimensions</div></foreignObject><g class="pic" transform="translate(562,266) scale(1.1)"><rect class="pf" x="12" y="3" width="9" height="9"/><rect class="pf" x="12" y="14" width="9" height="9"/><rect class="pf" x="12" y="25" width="9" height="9"/><rect class="pf" x="23" y="3" width="9" height="9"/><rect class="pf" x="23" y="14" width="9" height="9"/><rect class="pf" x="23" y="25" width="9" height="9"/><rect class="pf" x="34" y="3" width="9" height="9"/><rect class="pf" x="34" y="14" width="9" height="9"/><rect class="pf" x="34" y="25" width="9" height="9"/><polyline class="ps" points="9,2 6,2 6,34 9,34" style="stroke-width:2;fill:none"/><polyline class="ps" points="47,2 50,2 50,34 47,34" style="stroke-width:2;fill:none"/></g></g><g class="p-rose"><foreignObject x="436" y="308.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s12-curse"><span class="secno"></span>The curse</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="200" rx="70" ry="43.5" style="stroke-width:2.4"/><foreignObject x="90" y="168.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">4.12</div></foreignObject><foreignObject x="90" y="186.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Bias and</div></foreignObject><foreignObject x="90" y="203.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">variance</div></foreignObject></g></svg>
-    <figcaption><b>Figure.</b> The section as a mind map: many draws, decomposition, tradeoff and dimensions. Each entry shows its subsection number; click one to go there.</figcaption>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 4.12, The bias–variance tradeoff. Start here: many draws, with One draw, Many fits. Split error: decomposition, with The decomposition, Each term, What moves them. Balance: tradeoff, with The U-curve, Capacity, The curse. Diagnose: one run, with Two numbers, What to do, Learning curves, Try it."><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="200" x2="216" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="192.8" y="133.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="47.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="54.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Many draws</div></foreignObject><g class="pic" transform="translate(144,52.5) scale(1.1)"><circle class="pd" cx="4" cy="31.2" r="2.2"/><circle class="pd" cx="10" cy="29.4" r="2.2"/><circle class="pd" cx="16" cy="27" r="2.2"/><circle class="pd" cx="22" cy="25.4" r="2.2"/><circle class="pd" cx="28" cy="20.4" r="2.2"/><circle class="pd" cx="34" cy="19.2" r="2.2"/><circle class="pd" cx="40" cy="7.3" r="2.2"/><circle class="pd" cx="46" cy="8.7" r="2.2"/><circle class="pd" cx="52" cy="10.4" r="2.2"/><line class="ps" x1="2" y1="33" x2="54" y2="6" style="stroke-width:2"/></g></g><g class="p-blue"><foreignObject x="18" y="95.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s12-draws"><span class="secno"></span>One draw</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="118.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s12-sim"><span class="secno"></span>Many fits</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="200" x2="424" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="303.6" y="135" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">split error</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="424" y="36" width="210" height="126" rx="12" style="stroke-width:2"/><foreignObject x="436" y="43.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Decomposition</div></foreignObject><g class="pic" transform="translate(562,41) scale(1.1)"><rect class="pf" x="3" y="24" width="7.5" height="12"/><rect class="pf" x="13.5" y="14" width="7.5" height="22"/><rect class="pf" x="24" y="4" width="7.5" height="32"/><rect class="pf" x="34.5" y="18" width="7.5" height="18"/><rect class="pf" x="45" y="10" width="7.5" height="26"/></g></g><g class="p-teal"><foreignObject x="436" y="83.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s12-decomp"><span class="secno"></span>The decomposition</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s12-meaning"><span class="secno"></span>Each term</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="129.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s12-moves"><span class="secno"></span>What moves them</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="200" x2="216" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="187.6" y="249.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">balance</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="238" width="210" height="126" rx="12" style="stroke-width:2"/><foreignObject x="18" y="245.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Tradeoff</div></foreignObject><g class="pic" transform="translate(144,243) scale(1.1)"><polyline class="ps" points="4,4 5.2,6.5 6.4,8.9 7.6,11.1 8.8,13.3 10,15.3 11.2,17.2 12.4,19 13.6,20.7 14.8,22.2 16,23.7 17.2,25 18.4,26.2 19.6,27.3 20.8,28.3 22,29.2 23.2,29.9 24.4,30.6 25.6,31.1 26.8,31.5 28,31.8 29.2,31.9 30.4,32 31.6,31.9 32.8,31.8 34,31.5 35.2,31.1 36.4,30.6 37.6,29.9 38.8,29.2 40,28.3 41.2,27.3 42.4,26.2 43.6,25 44.8,23.7 46,22.2 47.2,20.7 48.4,19 49.6,17.2 50.8,15.3 52,13.3" style="stroke-width:2;fill:none"/><circle class="pd" cx="30.4" cy="32" r="3"/></g></g><g class="p-gold"><foreignObject x="18" y="285.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s12-ucurve"><span class="secno"></span>The U-curve</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="308.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s12-capacity"><span class="secno"></span>Capacity</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="331.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s12-curse"><span class="secno"></span>The curse</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="200" x2="424" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="311.4" y="248.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">diagnose</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="424" y="226.5" width="210" height="149" rx="12" style="stroke-width:2"/><foreignObject x="436" y="233.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">One run</div></foreignObject><g class="pic" transform="translate(562,231.5) scale(1.1)"><polyline class="ps" points="3,4 4.2,6.9 5.5,9.6 6.8,11.9 8,14 9.2,15.9 10.5,17.6 11.8,19.1 13,20.5 14.2,21.7 15.5,22.8 16.8,23.8 18,24.6 19.2,25.4 20.5,26.1 21.8,26.7 23,27.3 24.2,27.8 25.5,28.2 26.8,28.6 28,29 29.2,29.3 30.5,29.6 31.8,29.8 33,30.1 34.2,30.3 35.5,30.4 36.8,30.6 38,30.8 39.2,30.9 40.5,31 41.8,31.1 43,31.2 44.2,31.3 45.5,31.4 46.8,31.4 48,31.5 49.2,31.5 50.5,31.6 51.8,31.6 53,31.7" style="stroke-width:2;fill:none"/><polyline class="ps" points="3,6 4.2,9.2 5.5,12 6.8,14.4 8,16.4 9.2,18.3 10.5,19.8 11.8,21.2 13,22.3 14.2,23.4 15.5,24.2 16.8,25 18,25.7 19.2,26.3 20.5,26.8 21.8,27.2 23,27.5 24.2,27.7 25.5,27.8 26.8,27.9 28,27.8 29.2,27.7 30.5,27.6 31.8,27.3 33,27 34.2,26.7 35.5,26.2 36.8,25.8 38,25.2 39.2,24.7 40.5,24 41.8,23.4 43,22.6 44.2,21.8 45.5,21 46.8,20.1 48,19.2 49.2,18.2 50.5,17.2 51.8,16.2 53,15" style="stroke-width:2;fill:none;stroke-dasharray:3 2"/></g></g><g class="p-purple"><foreignObject x="436" y="274.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s12-two"><span class="secno"></span>Two numbers</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="297.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s12-fix"><span class="secno"></span>What to do</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="320.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s12-lc"><span class="secno"></span>Learning curves</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="343.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s12-lcsim"><span class="secno"></span>Try it</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="200" rx="70" ry="43.5" style="stroke-width:2.4"/><foreignObject x="90" y="168.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">4.12</div></foreignObject><foreignObject x="90" y="186.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Bias and</div></foreignObject><foreignObject x="90" y="203.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">variance</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: many draws, decomposition, tradeoff and one run. Each entry shows its subsection number; click one to go there.</figcaption>
   </figure>
-  <div class="speaker">The center shows first; each click adds one branch: start here, split error, balance, beware. One sentence per branch, then move on.</div>
+  <div class="speaker">The center shows first; each click adds one branch: start here, split error, balance, diagnose. One sentence per branch, then move on.</div>
 </section>
-
 <section class="unit" data-id="c04-s12-draws" data-title="One training set is one draw">
   <h3 class="sub">One training set is one draw</h3>
   <p class="f">Your training set is a random sample. A different sample would have given a different model.</p>
@@ -119,7 +125,7 @@
     <tr><td>Variance</td><td>How much does my answer depend on which sample I happened to get?</td><td>Training error is low, test error is much higher. Retraining on new data gives a visibly different model.</td><td>The model is flexible and the training set is small or noisy.</td></tr>
     <tr><td>Noise</td><td>How well could anyone do, knowing \(f\) exactly?</td><td>A floor that no model gets under.</td><td>Missing features, measurement error, chance.</td></tr>
   </table></div>
-  <p class="notes-only">In a real project you throw one dart. One dart cannot tell you whether you aimed at the wrong place or were unlucky. Section 4.14 gives the practical diagnosis, which compares training error with validation error instead of comparing many models.</p>
+  <p class="notes-only">In a real project you throw one dart. One dart cannot tell you whether you aimed at the wrong place or were unlucky. The second half of this section gives the practical diagnosis, which compares training error with validation error instead of comparing many models.</p>
   <p class="notes-only">The noise term is called <dfn>irreducible noise</dfn> because no choice of model changes it. The only way to lower it is to change the problem: measure more carefully or add features that explain what is now treated as chance.</p>
   <div class="speaker">Reveal the targets one at a time. For each, ask which model from the simulation it looks like: the line is target three, degree 9 on 25 points is target two.</div>
 </section>
@@ -185,6 +191,67 @@
   <p class="notes-only">Real data are learnable in high dimensions because they are not spread uniformly. Images, speech and sensor records occupy a thin, lower-dimensional part of the space (5.7). Models that succeed there either are told the structure, as convolutional networks are (Chapter 9), or learn a representation in which the data are low-dimensional (6.2).</p>
   <div class="speaker">Do the 1 % cube on the board for d = 2: side 0.1. Then ask them to guess d = 100 before showing 0.955. The punchline: adding features without adding data makes the problem harder, not easier.</div>
 </section>
+<section class="unit" data-id="c04-s12-two" data-title="From one training run: two numbers and a yardstick">
+  <h3 class="sub">Two numbers and a yardstick</h3>
+  <p class="f">After training you know the training error \(\class{sym-Etr}{E_{\text{train}}}\) and the validation error \(\class{sym-Eva}{E_{\text{val}}}\) (3.5). Add a yardstick: the error \(\class{sym-Etar}{E_{\text{target}}}\) you believe is achievable.</p>
+  <div class="eq f">$$ \underbrace{E_{\text{train}} - E_{\text{target}}}_{\text{avoidable bias}} \qquad\qquad \underbrace{E_{\text{val}} - E_{\text{train}}}_{\text{generalization gap (variance)}} $$</div>
+  <div class="tw f"><table class="tbl">
+    <tr><th>Training error</th><th>Validation error</th><th>Diagnosis</th></tr>
+    <tr><td>high</td><td>high, close to training</td><td>underfitting (high bias)</td></tr>
+    <tr><td>low</td><td>much higher</td><td>overfitting (high variance)</td></tr>
+    <tr><td>near the target</td><td>close to training</td><td>a good fit</td></tr>
+  </table></div>
+  <p class="notes-only">"High" and "low" mean nothing without the yardstick. A training error of 10 % is excellent if the labels themselves are wrong 9 % of the time, and poor if a person gets 1 %. Good yardsticks are the noise floor when you can estimate it, human performance on the task, the best published result, or a strong simple baseline. The distance from the yardstick to the training error is the <dfn>avoidable bias</dfn>. The distance from the training error to the validation error is the <dfn>generalization gap</dfn>, and it is the visible trace of variance.</p>
+  <p class="notes-only">The two differences are stand-ins for the bias and variance terms of the decomposition, and useful ones. A model with high bias cannot fit even its own training data, so the first difference is large. A model with high variance has fitted the accidents of its training data, which do not repeat in the validation data, so the second difference is large. Both can be large at once: a model that is too limited in one respect and too flexible in another has a high training error and a validation error that is higher still.</p>
+  <div class="speaker">Write three numbers on the board: target 5 %, train 6 %, validation 15 %. Ask for the diagnosis (variance). Then target 5 %, train 14 %, validation 15 % (bias). Same validation error, opposite remedies.</div>
+</section>
+<section class="unit" data-id="c04-s12-fix" data-title="What to do about each">
+  <h3 class="sub">What to do about each</h3>
+  <div class="tw f"><table class="tbl">
+    <tr><th>Action</th><th>If the model underfits</th><th>If the model overfits</th></tr>
+    <tr><td>Get more training data</td><td>does not help</td><td>helps</td></tr>
+    <tr><td>Use a larger or more flexible model</td><td>helps</td><td>makes it worse</td></tr>
+    <tr><td>Use a smaller or simpler model</td><td>makes it worse</td><td>helps</td></tr>
+    <tr><td>Add informative features</td><td>helps</td><td>can help</td></tr>
+    <tr><td>Strengthen regularization (4.6)</td><td>makes it worse</td><td>helps</td></tr>
+    <tr><td>Train longer</td><td>helps while the loss still falls</td><td>makes it worse: stop earlier (7.3)</td></tr>
+  </table></div>
+  <p class="f">Diagnose first. Most remedies for one problem aggravate the other.</p>
+  <p class="notes-only">A workable routine for a new model: first drive the training error down to the target, ignoring the validation error. That removes bias, and it also proves that the code, the data pipeline and the optimizer work. Then look at the gap and reduce it with data, regularization or a smaller model, checking that the training error does not drift back up. Fixing one thing at a time keeps you from changing three settings and not knowing which one mattered.</p>
+  <p class="notes-only">Two rows deserve a comment. Adding features helps an underfitted model only if the features carry new information; adding irrelevant ones raises variance. And "more data" for an overfitted model includes data you manufacture: data augmentation (8.1) creates new training examples from the ones you have.</p>
+  <div class="speaker">Cover the right two columns and ask the class to fill them in row by row. The first row is the one people get wrong: more data does not fix bias.</div>
+</section>
+<section class="unit" data-id="c04-s12-lc" data-title="Learning curves against training-set size">
+  <h3 class="sub">Learning curves against training-set size</h3>
+  <figure>
+    <svg class="fig" viewBox="0 0 640 232" role="img" aria-label="Two learning curves against training-set size. High bias: training and validation error meet at a high level, far above the error you need. High variance: training error is low, validation error is much higher, and the gap narrows slowly as data are added.">
+<g><line class="axis" x1="40" y1="190" x2="302" y2="190"/><line class="axis" x1="40" y1="190" x2="40" y2="22"/>
+    <text x="44" y="14" style="fill:var(--ink);font-weight:700">High bias</text>
+    <line x1="40" y1="156" x2="302" y2="156" style="stroke:var(--ink-2);stroke-width:1.6;stroke-dasharray:6 5"/><text x="298" y="172" text-anchor="end">error you need</text>
+    <polyline points="50,26.0 60,39.2 70,49.0 80,56.3 90,61.8 100,65.9 110,69.0 120,71.2 130,73.0 140,74.2 150,75.2 160,75.9 170,76.4 180,76.8 190,77.1 200,77.3 210,77.5 220,77.6 230,77.7 240,77.8 250,77.8 260,77.9 270,77.9 280,77.9 290,78.0" style="fill:none;stroke:var(--ink-blue);stroke-width:2.6"/><polyline points="50,148.0 60,132.3 70,120.6 80,111.8 90,105.3 100,100.4 110,96.8 120,94.0 130,92.0 140,90.5 150,89.4 160,88.5 170,87.9 180,87.4 190,87.0 200,86.8 210,86.6 220,86.4 230,86.3 240,86.2 250,86.2 260,86.1 270,86.1 280,86.1 290,86.1" style="fill:none;stroke:var(--maroon-ink);stroke-width:2.6"/>
+    <text x="110" y="59" style="fill:var(--ink-blue)">validation</text><text x="110" y="117" style="fill:var(--maroon-ink)">training</text>
+    <text x="171" y="208" text-anchor="middle">training-set size n →</text><text x="171" y="226" text-anchor="middle" style="fill:var(--ink)">curves meet, too high: data will not help</text></g>
+<g class="f"><line class="axis" x1="350" y1="190" x2="612" y2="190"/><line class="axis" x1="350" y1="190" x2="350" y2="22"/>
+    <text x="354" y="14" style="fill:var(--ink);font-weight:700">High variance</text>
+    <line x1="350" y1="128" x2="612" y2="128" style="stroke:var(--ink-2);stroke-width:1.6;stroke-dasharray:6 5"/><text x="608" y="144" text-anchor="end">error you need</text>
+    <polyline points="360,28.0 370,43.9 380,50.5 390,55.6 400,59.8 410,63.6 420,67.0 430,70.1 440,73.0 450,75.8 460,78.3 470,80.8 480,83.2 490,85.4 500,87.6 510,89.7 520,91.7 530,93.6 540,95.5 550,97.4 560,99.2 570,101.0 580,102.7 590,104.4 600,106.0" style="fill:none;stroke:var(--ink-blue);stroke-width:2.6"/><polyline points="360,178.0 370,172.1 380,169.3 390,167.2 400,165.3 410,163.7 420,162.1 430,160.7 440,159.4 450,158.2 460,157.0 470,155.9 480,154.8 490,153.7 500,152.7 510,151.7 520,150.8 530,149.9 540,149.0 550,148.1 560,147.2 570,146.4 580,145.6 590,144.8 600,144.0" style="fill:none;stroke:var(--maroon-ink);stroke-width:2.6"/>
+    <text x="420" y="57" style="fill:var(--ink-blue)">validation</text><text x="420" y="182" style="fill:var(--maroon-ink)">training</text>
+    <text x="481" y="208" text-anchor="middle">training-set size n →</text><text x="481" y="226" text-anchor="middle" style="fill:var(--ink)">wide gap, still closing: data will help</text></g>
+</svg>
+    <figcaption><b>Figure.</b> Train the same model on larger and larger subsets of the data and plot both errors. The shape tells you whether collecting more data is worth it.</figcaption>
+  </figure>
+  <p class="f">Training error rises with \(\class{sym-n}{n}\): more points are harder to fit. Validation error falls. Where and how they meet is the diagnosis.</p>
+  <p class="notes-only">A <dfn>learning curve</dfn> in 7.3 had epochs on the horizontal axis and answered "should I keep training?". This one has the training-set size on the horizontal axis and answers "should I collect more data?". To draw it, train the model on, say, 10 %, 20 %, 40 % and 100 % of the training set and measure both errors each time.</p>
+  <p class="notes-only">With high bias the two curves come together quickly and flatten at a level above your target. The model has learned everything it can represent, and more data only confirm it. With high variance the training error stays low, the validation error starts high and comes down slowly, and a wide gap remains at the largest \(n\) you have. Extend the curves in your mind: if they are still converging, more data will keep lowering the validation error.</p>
+  <div class="speaker">Reveal the right panel after discussing the left. The practical question is always: is the validation curve still falling at the right edge? If yes, data is a good investment.</div>
+</section>
+<section class="unit" data-id="c04-s12-lcsim" data-title="Simulation: learning curves">
+  <h3 class="sub">Two models, one growing dataset</h3>
+  <p class="slides-only">Which model gains more when the training set grows from 20 to 320 points: the straight line or the degree-8 polynomial?</p>
+  <div class="bench" data-widget="c9lc" data-title="Simulation · Learning curves against training-set size"></div>
+  <p class="notes-only">Both panels use data from the sine curve of the first simulation in this section. The left model is a straight line. Its two curves meet almost at once and stay about 0.19 above the noise floor, however many points you add. The right model is a polynomial. At small \(n\) its training error is close to zero and its validation error is off the chart; as \(n\) grows the two approach each other and both head for the noise floor. Press <b>Grow the training set</b> to watch the fits change, then raise the degree of the complex model and see the gap at small \(n\) widen.</p>
+  <div class="speaker">Press "Grow the training set". Narrate: the line never improves, the polynomial keeps improving. Then set the complex degree to 10 and repeat: the same picture, shifted right. More capacity needs more data.</div>
+</section>
 <section class="unit" data-id="c04-s12-check" data-title="Check your understanding">
   <h3 class="sub">Check your understanding</h3>
   <div data-widget="poll" data-poll="c04-s12-q1" data-answer="1">
@@ -198,16 +265,29 @@
   </div>
   <div class="speaker">B. Training error is already high, and it equals the test error, so there is no gap for data to close. The expert's 5 % shows the noise floor is far below 18 %. The fix is a more capable model or better features, not more data.</div>
 </section>
+<section class="unit" data-id="c04-s12-check2" data-title="Check: what would you change?">
+  <h3 class="sub">Check: what would you change?</h3>
+  <div data-widget="poll" data-poll="c04-s12-q2" data-answer="2">
+    <p class="pq">A network reaches 1 % training error and 12 % validation error. People make about 2 % errors on this task. Which action is <b>least</b> likely to help?</p>
+    <ul>
+      <li>Collect more training data</li>
+      <li>Add dropout or weight decay</li>
+      <li>Make the network larger and train it longer</li>
+      <li>Stop training earlier</li>
+    </ul>
+  </div>
+  <div class="speaker">C. Training error is already below human level, so there is no bias to remove. The 11-point gap is variance. A, B and D all attack variance; a bigger network trained longer adds capacity to a model that already has too much for its data.</div>
+</section>
 <section class="unit" data-id="c04-s12-sum" data-title="Take-aways">
   <h3 class="sub">Take-aways</h3>
   <ul>
     <li class="f">Expected squared test error = bias² + variance + noise. Bias: the average model is wrong. Variance: the model depends on its sample.</li>
-    <li class="f">More flexibility trades bias for variance. The sum is U-shaped in model capacity.</li>
-    <li class="f">More data lowers variance, roughly like \(1/n\), and leaves bias alone.</li>
-    <li class="f">More features without more data spread the examples thin: the curse of dimensionality.</li>
+    <li class="f">More flexibility trades bias for variance. The sum is U-shaped in model capacity. More data lowers variance and leaves bias alone.</li>
+    <li class="f">From one run: training error far above the target means bias; validation error far above training error means variance. Diagnose before you act.</li>
+    <li class="f">A learning curve against training-set size shows whether more data would help.</li>
     <li class="f"><b>Next section:</b> all the models of this chapter on the same data, and how to choose among them.</li>
   </ul>
-  <div class="speaker">Bridge to 4.14: we cannot draw 500 training sets in real life. We get training error and validation error from one run, and we have to diagnose from those.</div>
+  <div class="speaker">The first half named the two error sources; the second half turned them into a diagnosis you can make from one training run. Section 8.2 shows where the classical picture bends for very large networks.</div>
 </section>
 
 <section class="unit py" data-id="c04-s12-code" data-title="Measure it in Python">
@@ -313,4 +393,85 @@ def bias_variance(P, f_true):
 </script>
   </div>
   <div class="speaker">Five minutes. The usual mistake is squaring before averaging over models, which returns the total instead of the bias. The last test catches a wrong axis.</div>
+</section>
+
+<section class="unit py" data-id="c04-s12-lcpy" data-title="Learning curves in Python">
+  <h3 class="sub">Learning curves in Python</h3>
+  <p class="notes-only">The cell fits a line and a degree-8 polynomial to training sets of six sizes, 100 training sets per size, and averages the training and validation errors.</p>
+  <div class="cell" data-cell="c04-s12-lccode"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+f = lambda x: np.sin(2 * np.pi * x)
+sigma = 0.3
+rng = np.random.default_rng(1)
+
+def design(x, degree):
+    return np.vander(2 * x - 1, degree + 1, increasing=True)
+
+def sample(n):
+    x = (np.arange(n) + rng.uniform(size=n)) / n
+    return x, f(x) + sigma * rng.normal(size=n)
+
+x_val, y_val = sample(2000)                      # a large validation set
+
+def learning_curve(degree, sizes, repeats=100):
+    V = design(x_val, degree)                    # validation inputs, computed once
+    train, val = [], []
+    for n in sizes:
+        e_tr, e_va = [], []
+        for _ in range(repeats):                 # average over many training sets of size n
+            x, y = sample(n)
+            w = np.linalg.lstsq(design(x, degree), y, rcond=None)[0]
+            e_tr.append(np.mean((design(x, degree) @ w - y) ** 2))
+            e_va.append(np.mean((V @ w - y_val) ** 2))
+        train.append(np.mean(e_tr)); val.append(np.mean(e_va))
+    return np.array(train), np.array(val)
+
+sizes = [12, 20, 40, 80, 160, 320]
+fig, axes = plt.subplots(1, 2, figsize=(9, 3.2), sharey=True)
+for ax, degree in zip(axes, [1, 8]):
+    tr, va = learning_curve(degree, sizes)
+    print(f"degree {degree}   n:       " + "  ".join(f"{n:5d}" for n in sizes))
+    print("           training " + "  ".join(f"{v:5.3f}" for v in tr))
+    print("           validation " + "  ".join(f"{v:5.3f}" for v in va))
+    ax.plot(sizes, tr, "o-", color="#500000", label="training")
+    ax.plot(sizes, va, "o-", color="#1f5fbf", label="validation")
+    ax.axhline(sigma ** 2, color="gray", ls="--", label="noise floor")
+    ax.set_xscale("log"); ax.set_ylim(0, 0.6); ax.set_xlabel("training-set size n"); ax.set_title(f"degree {degree}")
+axes[0].set_ylabel("mean squared error"); axes[0].legend(fontsize=8)
+plt.tight_layout(); plt.show()
+</script></div>
+  <p class="notes-only">Read the printed rows as two diagnoses. The line's training error (0.263 to 0.283) and validation error (0.301 to 0.283) are within 0.04 of each other at every size and never approach the noise floor of 0.09: bias. The polynomial's validation error starts at 0.895 with 12 points and reaches 0.091 with 320, while its training error climbs from 0.023 to 0.087: variance, cured by data.</p>
+  <div class="speaker">Ask what they expect if the degree is changed to 3 (small gap early, near the floor quickly), then change it and run.</div>
+</section>
+
+<section class="unit py" data-id="c04-s12-ex2" data-title="Exercise: diagnose a model">
+  <h3 class="sub">Exercise: diagnose a model</h3>
+  <div class="exercise" data-ex="c04-s12-ex2" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Write <code>diagnose(train_err, val_err, target, tol=0.05)</code>. Return <code>"underfit"</code> if the training error is more than <code>tol</code> above <code>target</code>. Otherwise return <code>"overfit"</code> if the validation error is more than <code>tol</code> above the training error. Otherwise return <code>"ok"</code>. Check the training error first: a model that cannot fit its training data needs that fixed before anything else.</p></div>
+    <script type="text/x-python" class="starter">
+def diagnose(train_err, val_err, target, tol=0.05):
+    """Return "underfit", "overfit" or "ok"."""
+    # TODO: compare train_err with target, then val_err with train_err
+    return "ok"
+</script>
+    <script type="text/x-python" class="tests">
+check("high training error is underfitting", diagnose(0.30, 0.32, 0.09) == "underfit", "training error 0.30 is 0.21 above the target 0.09, more than tol")
+check("low training error with a large gap is overfitting", diagnose(0.02, 0.40, 0.09) == "overfit", "the gap val_err - train_err is 0.38, more than tol")
+check("both errors near the target is ok", diagnose(0.09, 0.11, 0.09) == "ok", "neither difference exceeds tol")
+check("underfitting is reported first when both problems are present", diagnose(0.30, 0.60, 0.09) == "underfit", "test the training error against the target before you look at the gap")
+check("the tol argument is used", diagnose(0.10, 0.25, 0.09, tol=0.2) == "ok" and diagnose(0.10, 0.25, 0.09, tol=0.1) == "overfit", "compare with tol, not with a fixed number")
+check("a training error below the target is not underfitting", diagnose(0.01, 0.02, 0.09) == "ok", "use train_err - target, not its absolute value")
+</script>
+    <script type="text/x-python" class="solution">
+def diagnose(train_err, val_err, target, tol=0.05):
+    if train_err - target > tol:
+        return "underfit"
+    if val_err - train_err > tol:
+        return "overfit"
+    return "ok"
+</script>
+  </div>
+  <div class="speaker">Three minutes. Afterwards feed it the numbers printed by the learning-curve cell: the line with target 0.09 is "underfit" at every n; the polynomial is "overfit" at n = 12 and 20 and "ok" from n = 40.</div>
 </section>

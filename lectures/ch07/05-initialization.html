@@ -154,7 +154,7 @@
     <li class="f">\(\gamma\) and \(\beta\) are learned, one pair per unit. They start at 1 and 0.</li>
     <li class="f">Example: a unit sees \(z = (2, 4, 6, 8)\). Then \(\mu_B = 5\), \(\sigma_B^2 = 5\), \(\hat z = (-1.34, -0.45, 0.45, 1.34)\).</li>
   </ul>
-  <p class="notes-only">The formulas are for one unit; every unit of the layer gets its own \(\mu_B\), \(\sigma_B^2\), \(\gamma\) and \(\beta\). In the batch notation of 6.5, where \(Z\) has one example per row and one unit per column, batch normalization standardizes each column. The constant \(\varepsilon\), typically \(10^{-5}\), only guards against dividing by zero when a unit happens to be constant over the batch.</p>
+  <p class="notes-only">The formulas are for one unit; every unit of the layer gets its own \(\mu_B\), \(\sigma_B^2\), \(\gamma\) and \(\beta\). In the batch notation of 6.2, where \(Z\) has one example per row and one unit per column, batch normalization standardizes each column. The constant \(\varepsilon\), typically \(10^{-5}\), only guards against dividing by zero when a unit happens to be constant over the batch.</p>
   <p class="notes-only">Why add \(\gamma\) and \(\beta\) after going to the trouble of removing the scale and shift? Because forcing every unit to mean 0 and variance 1 would limit what the layer can represent. A sigmoid fed only standardized inputs, for instance, would stay in its nearly linear middle part. The learned scale \(\gamma\) and shift \(\beta\) give the freedom back: with \(\gamma = \sigma_B\) and \(\beta = \mu_B\) the layer could even undo the normalization. The difference is who controls the scale. Without batch normalization, the spread of \(z\) is the result of all the weights in all earlier layers. With it, the spread is set directly by one parameter, \(\gamma\), that gradient descent can adjust easily. In the example, \(\gamma = 2\) and \(\beta = 1\) would turn \(\hat z\) into \((-1.68, 0.11, 1.89, 3.68)\).</p>
   <p class="notes-only">Two details follow. Subtracting \(\mu_B\) cancels any constant added to \(z\), so the bias \(\mathbf{b}\) of a layer followed by batch normalization does nothing, and \(\beta\) takes over its job. And the whole operation is differentiable, so backpropagation passes through it like through any other layer; the framework handles that.</p>
   <div class="speaker">Do the worked example on the board: mean 5, squared deviations 9, 1, 1, 9, variance 5, divide by root 5. Then ask why gamma and beta are there. The answer to steer toward: the network keeps full freedom, but the scale is now one easy parameter.</div>
@@ -240,7 +240,7 @@ def train(W1, w2, steps=500, eta=0.5):
     X = np.array([[0., 0], [0, 1], [1, 0], [1, 1]]); y = np.array([0., 1, 1, 0])
     b1 = np.zeros(3); b2 = 0.0
     for _ in range(steps):
-        A1 = np.tanh(X @ W1.T + b1)                  # forward pass (6.5)
+        A1 = np.tanh(X @ W1.T + b1)                  # forward pass (6.2)
         p = 1 / (1 + np.exp(-(A1 @ w2 + b2)))
         d2 = (p - y) / 4                             # backward pass (7.1)
         D1 = np.outer(d2, w2) * (1 - A1 ** 2)
