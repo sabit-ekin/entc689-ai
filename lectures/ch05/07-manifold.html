@@ -1,4 +1,4 @@
-<!-- Section 5.7 · t-SNE, UMAP and autoencoders (Chapter 5, Unsupervised machine learning) -->
+<!-- Section 5.7 · t-SNE and UMAP (Chapter 5, Unsupervised machine learning) -->
 <script type="application/json" class="lecture-meta">
 {
   "symbols": {
@@ -9,21 +9,14 @@
     "sig": "σ_i: the width of the Gaussian around point i. t-SNE sets it separately for every point so that the perplexity matches.",
     "KL": "KL(P ‖ Q): the Kullback-Leibler divergence, a measure of how badly Q matches P (Section 2.5). Zero when they agree.",
     "perp": "Perp: the perplexity, roughly the number of neighbors each point pays attention to.",
-    "z": "z: the code, the low-dimensional representation at the bottleneck of an autoencoder.",
-    "f": "f: the encoder, a network that maps an input x to its code z.",
-    "g": "g: the decoder, a network that maps a code z back to a reconstruction of x."
+    "f": "f: the encoder, a network that maps an input x to its code z."
   },
   "glossary": {
     "manifold": "A curved low-dimensional surface inside a higher-dimensional space, such as a sheet rolled up in 3-D. Many data sets lie near one.",
     "embedding": "A set of low-dimensional positions, one per data point, chosen to preserve some structure of the original data.",
     "t-SNE": "t-distributed stochastic neighbor embedding: a nonlinear method that places points in 2-D so that each point keeps its close neighbors.",
     "perplexity": "The main setting of t-SNE: the effective number of neighbors each point considers. Typical values are 5 to 50.",
-    "UMAP": "Uniform manifold approximation and projection: a nonlinear method that builds a nearest-neighbor graph and lays it out in low dimensions. Faster than t-SNE and able to place new points.",
-    "autoencoder": "A neural network trained to reproduce its input after passing it through a narrow middle layer.",
-    "encoder": "The first half of an autoencoder: it maps an input to its code.",
-    "decoder": "The second half of an autoencoder: it maps a code back to a reconstruction of the input.",
-    "bottleneck": "The narrow middle layer of an autoencoder. Its activations are the code, the compressed representation.",
-    "reconstruction loss": "The quantity an autoencoder minimizes: the average squared difference between each input and its reconstruction."
+    "UMAP": "Uniform manifold approximation and projection: a nonlinear method that builds a nearest-neighbor graph and lays it out in low dimensions. Faster than t-SNE and able to place new points."
   },
   "references": [
     { "text": "L. van der Maaten, G. Hinton, Visualizing data using t-SNE, Journal of Machine Learning Research 9, 2008." },
@@ -31,36 +24,31 @@
     { "text": "L. McInnes, J. Healy, J. Melville, UMAP: Uniform manifold approximation and projection for dimension reduction, 2018.", "url": "https://arxiv.org/abs/1802.03426" },
     { "text": "P. Baldi, K. Hornik, Neural networks and principal component analysis: learning from examples without local minima, Neural Networks 2(1), 1989." },
     { "text": "G. E. Hinton, R. R. Salakhutdinov, Reducing the dimensionality of data with neural networks, Science 313, 2006." },
-    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Chapter 14, Autoencoders." },
-    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 19, Autoencoders." },
     { "text": "scikit-learn user guide: Manifold learning.", "url": "https://scikit-learn.org/stable/modules/manifold.html" }
   ]
 }
 </script>
 
-<section class="unit section-head" data-id="c05-s07-head" data-title="t-SNE, UMAP and autoencoders">
-  <h2>t-SNE, UMAP and autoencoders</h2>
-  <p>Principal component analysis (PCA) can only rotate the data and flatten it. When the structure is curved, a flat shadow hides it. This section introduces three nonlinear ways to get a low-dimensional view: t-distributed stochastic neighbor embedding (t-SNE) and uniform manifold approximation and projection (UMAP), which draw pictures that keep neighbors together, and autoencoders, which learn to compress with a neural network. The aim is to know what each one does and how far to trust what it shows.</p>
+<section class="unit section-head" data-id="c05-s07-head" data-title="t-SNE and UMAP">
+  <h2>t-SNE and UMAP</h2>
+  <p>Principal component analysis (PCA) can only rotate the data and flatten it. When the structure is curved, a flat shadow hides it. This section introduces two nonlinear ways to get a low-dimensional view: t-distributed stochastic neighbor embedding (t-SNE) and uniform manifold approximation and projection (UMAP), which draw pictures that keep neighbors together. A third, the autoencoder, learns to compress with a neural network and comes in Section 11.1. The aim is to know what each one does and how far to trust what it shows.</p>
   <div class="goals f"><b>After this section you can</b>
     <ul>
       <li>explain why a linear projection can miss curved structure,</li>
       <li>describe how t-SNE works and what perplexity controls,</li>
-      <li>say which features of a t-SNE or UMAP picture carry meaning and which do not,</li>
-      <li>describe an autoencoder and how it relates to PCA.</li>
+      <li>say which features of a t-SNE or UMAP picture carry meaning and which do not.</li>
     </ul>
   </div>
-  <div class="speaker">This is a high-level section: intuition and responsible use, not derivations. The mechanics of neural networks come in Chapter 6.</div>
+  <div class="speaker">This is a high-level section: intuition and responsible use, not derivations. Autoencoders wait for Section 11.1, after neural networks.</div>
 </section>
-
 <section class="unit" data-id="c05-s07-glance" data-title="The section at a glance">
   <h3 class="sub">The section at a glance</h3>
   <figure>
-    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 5.7, t-SNE, UMAP and autoencoders. Start here: curved data, with Beyond flat. Keep neighbors: t-SNE, with Neighbors as odds, Next to PCA, What it hides, Read it well. Faster: UMAP, with UMAP. Compress: autoencoders, with Learned compression, Linear = PCA, Tiny autoencoder."><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="200" x2="216" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="192.8" y="133.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="59" width="210" height="80" rx="12" style="stroke-width:2"/><foreignObject x="18" y="66.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Curved data</div></foreignObject><g class="pic" transform="translate(144,64) scale(1.1)"><polyline class="ps" points="2,18 2.9,15.3 3.7,12.8 4.6,10.6 5.5,8.8 6.3,7.4 7.2,6.4 8.1,6 8.9,6.2 9.8,6.8 10.7,7.9 11.5,9.5 12.4,11.3 13.3,13.4 14.1,15.7 15,18 15.9,20.3 16.7,22.4 17.6,24.3 18.5,25.8 19.3,27 20.2,27.8 21.1,28.1 21.9,28 22.8,27.5 23.7,26.5 24.5,25.2 25.4,23.7 26.3,21.9 27.1,20 28,18 28.9,16.1 29.7,14.3 30.6,12.7 31.5,11.4 32.3,10.4 33.2,9.7 34.1,9.4 34.9,9.5 35.8,10 36.7,10.8 37.5,11.9 38.4,13.2 39.3,14.7 40.1,16.3 41,18 41.9,19.6 42.7,21.1 43.6,22.5 44.5,23.6 45.3,24.5 46.2,25 47.1,25.3 47.9,25.2 48.8,24.8 49.7,24.1 50.5,23.2 51.4,22.1 52.3,20.8 53.1,19.4 54,18" style="stroke-width:2;fill:none"/></g></g><g class="p-blue"><foreignObject x="18" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c05-s07-curved"><span class="secno"></span>Beyond flat</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="200" x2="424" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="293.6" y="135" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">keep neighbors</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="424" y="24.5" width="210" height="149" rx="12" style="stroke-width:2"/><foreignObject x="436" y="31.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">t-SNE</div></foreignObject><g class="pic" transform="translate(562,29.5) scale(1.1)"><circle class="pd" cx="9.5" cy="6.5" r="2.2" style="opacity:1"/><circle class="pd" cx="14.1" cy="5.7" r="2.2" style="opacity:1"/><circle class="pd" cx="12.5" cy="8.7" r="2.2" style="opacity:1"/><circle class="pd" cx="5.8" cy="10.1" r="2.2" style="opacity:1"/><circle class="pd" cx="5.5" cy="9.3" r="2.2" style="opacity:1"/><circle class="pd" cx="6" cy="5.9" r="2.2" style="opacity:1"/><circle class="pd" cx="40.9" cy="15.3" r="2.2" style="opacity:.6"/><circle class="pd" cx="36.7" cy="9.2" r="2.2" style="opacity:.6"/><circle class="pd" cx="43.8" cy="16.5" r="2.2" style="opacity:.6"/><circle class="pd" cx="43.1" cy="11" r="2.2" style="opacity:.6"/><circle class="pd" cx="48.7" cy="7.5" r="2.2" style="opacity:.6"/><circle class="pd" cx="47" cy="9.9" r="2.2" style="opacity:.6"/><circle class="pd" cx="21" cy="24.2" r="2.2" style="opacity:.35"/><circle class="pd" cx="23.3" cy="31.2" r="2.2" style="opacity:.35"/><circle class="pd" cx="21.5" cy="28.8" r="2.2" style="opacity:.35"/><circle class="pd" cx="27.9" cy="26.7" r="2.2" style="opacity:.35"/><circle class="pd" cx="26.7" cy="23.6" r="2.2" style="opacity:.35"/><circle class="pd" cx="19.8" cy="25.1" r="2.2" style="opacity:.35"/></g></g><g class="p-teal"><foreignObject x="436" y="72.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c05-s07-tsne"><span class="secno"></span>Neighbors as odds</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="95.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c05-s07-sim-tsne"><span class="secno"></span>Next to PCA</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="118.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c05-s07-misread"><span class="secno"></span>What it hides</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="141.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c05-s07-rules"><span class="secno"></span>Read it well</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="200" x2="216" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="186" y="251.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">faster</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="261" width="210" height="80" rx="12" style="stroke-width:2"/><foreignObject x="18" y="268.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">UMAP</div></foreignObject><g class="pic" transform="translate(144,266) scale(1.1)"><line class="ps" x1="8" y1="10" x2="26" y2="4" style="stroke-width:1.5"/><line class="ps" x1="26" y1="4" x2="46" y2="12" style="stroke-width:1.5"/><line class="ps" x1="8" y1="10" x2="14" y2="30" style="stroke-width:1.5"/><line class="ps" x1="14" y1="30" x2="38" y2="30" style="stroke-width:1.5"/><line class="ps" x1="46" y1="12" x2="38" y2="30" style="stroke-width:1.5"/><line class="ps" x1="26" y1="4" x2="38" y2="30" style="stroke-width:1.5"/><circle class="pd" cx="8" cy="10" r="4"/><circle class="pd" cx="26" cy="4" r="4"/><circle class="pd" cx="46" cy="12" r="4"/><circle class="pd" cx="14" cy="30" r="4"/><circle class="pd" cx="38" cy="30" r="4"/></g></g><g class="p-gold"><foreignObject x="18" y="308.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c05-s07-umap"><span class="secno"></span>UMAP</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="200" x2="424" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="311.4" y="248.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">compress</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="424" y="238" width="210" height="126" rx="12" style="stroke-width:2"/><foreignObject x="436" y="245.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Autoencoders</div></foreignObject><g class="pic" transform="translate(562,243) scale(1.1)"><line class="ps" x1="6" y1="8" x2="28" y2="5" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="6" y1="8" x2="28" y2="14" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="6" y1="8" x2="28" y2="23" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="6" y1="8" x2="28" y2="32" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="6" y1="18" x2="28" y2="5" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="6" y1="18" x2="28" y2="14" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="6" y1="18" x2="28" y2="23" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="6" y1="18" x2="28" y2="32" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="6" y1="28" x2="28" y2="5" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="6" y1="28" x2="28" y2="14" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="6" y1="28" x2="28" y2="23" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="6" y1="28" x2="28" y2="32" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="28" y1="5" x2="50" y2="12" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="28" y1="5" x2="50" y2="24" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="28" y1="14" x2="50" y2="12" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="28" y1="14" x2="50" y2="24" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="28" y1="23" x2="50" y2="12" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="28" y1="23" x2="50" y2="24" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="28" y1="32" x2="50" y2="12" style="stroke-width:0.8;opacity:.6"/><line class="ps" x1="28" y1="32" x2="50" y2="24" style="stroke-width:0.8;opacity:.6"/><circle class="pd" cx="6" cy="8" r="3.2"/><circle class="pd" cx="6" cy="18" r="3.2"/><circle class="pd" cx="6" cy="28" r="3.2"/><circle class="pd" cx="28" cy="5" r="3.2"/><circle class="pd" cx="28" cy="14" r="3.2"/><circle class="pd" cx="28" cy="23" r="3.2"/><circle class="pd" cx="28" cy="32" r="3.2"/><circle class="pd" cx="50" cy="12" r="3.2"/><circle class="pd" cx="50" cy="24" r="3.2"/></g></g><g class="p-purple"><foreignObject x="436" y="285.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c05-s07-ae"><span class="secno"></span>Learned compression</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="308.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c05-s07-ae-pca"><span class="secno"></span>Linear = PCA</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="331.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c05-s07-sim-ae"><span class="secno"></span>Tiny autoencoder</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="200" rx="70" ry="43.5" style="stroke-width:2.4"/><foreignObject x="90" y="168.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">5.7</div></foreignObject><foreignObject x="90" y="186.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">t-SNE and</div></foreignObject><foreignObject x="90" y="203.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">UMAP</div></foreignObject></g></svg>
-    <figcaption><b>Figure.</b> The section as a mind map: curved data, t-SNE, UMAP and autoencoders. Each entry shows its subsection number; click one to go there.</figcaption>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 5.7, t-SNE and UMAP. Start here: curved data, with Beyond flat. Keep neighbors: t-SNE, with Neighbors as odds, Next to PCA. Trust wisely: reading it, with What it hides, Read it well. Faster: UMAP, with UMAP."><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="200" x2="216" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="192.8" y="133.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="59" width="210" height="80" rx="12" style="stroke-width:2"/><foreignObject x="18" y="66.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Curved data</div></foreignObject><g class="pic" transform="translate(144,64) scale(1.1)"><polyline class="ps" points="2,18 2.9,15.3 3.7,12.8 4.6,10.6 5.5,8.8 6.3,7.4 7.2,6.4 8.1,6 8.9,6.2 9.8,6.8 10.7,7.9 11.5,9.5 12.4,11.3 13.3,13.4 14.1,15.7 15,18 15.9,20.3 16.7,22.4 17.6,24.3 18.5,25.8 19.3,27 20.2,27.8 21.1,28.1 21.9,28 22.8,27.5 23.7,26.5 24.5,25.2 25.4,23.7 26.3,21.9 27.1,20 28,18 28.9,16.1 29.7,14.3 30.6,12.7 31.5,11.4 32.3,10.4 33.2,9.7 34.1,9.4 34.9,9.5 35.8,10 36.7,10.8 37.5,11.9 38.4,13.2 39.3,14.7 40.1,16.3 41,18 41.9,19.6 42.7,21.1 43.6,22.5 44.5,23.6 45.3,24.5 46.2,25 47.1,25.3 47.9,25.2 48.8,24.8 49.7,24.1 50.5,23.2 51.4,22.1 52.3,20.8 53.1,19.4 54,18" style="stroke-width:2;fill:none"/></g></g><g class="p-blue"><foreignObject x="18" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c05-s07-curved"><span class="secno"></span>Beyond flat</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="200" x2="424" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="293.6" y="135" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">keep neighbors</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="424" y="47.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="436" y="54.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">t-SNE</div></foreignObject><g class="pic" transform="translate(562,52.5) scale(1.1)"><circle class="pd" cx="9.5" cy="6.5" r="2.2" style="opacity:1"/><circle class="pd" cx="14.1" cy="5.7" r="2.2" style="opacity:1"/><circle class="pd" cx="12.5" cy="8.7" r="2.2" style="opacity:1"/><circle class="pd" cx="5.8" cy="10.1" r="2.2" style="opacity:1"/><circle class="pd" cx="5.5" cy="9.3" r="2.2" style="opacity:1"/><circle class="pd" cx="6" cy="5.9" r="2.2" style="opacity:1"/><circle class="pd" cx="40.9" cy="15.3" r="2.2" style="opacity:.6"/><circle class="pd" cx="36.7" cy="9.2" r="2.2" style="opacity:.6"/><circle class="pd" cx="43.8" cy="16.5" r="2.2" style="opacity:.6"/><circle class="pd" cx="43.1" cy="11" r="2.2" style="opacity:.6"/><circle class="pd" cx="48.7" cy="7.5" r="2.2" style="opacity:.6"/><circle class="pd" cx="47" cy="9.9" r="2.2" style="opacity:.6"/><circle class="pd" cx="21" cy="24.2" r="2.2" style="opacity:.35"/><circle class="pd" cx="23.3" cy="31.2" r="2.2" style="opacity:.35"/><circle class="pd" cx="21.5" cy="28.8" r="2.2" style="opacity:.35"/><circle class="pd" cx="27.9" cy="26.7" r="2.2" style="opacity:.35"/><circle class="pd" cx="26.7" cy="23.6" r="2.2" style="opacity:.35"/><circle class="pd" cx="19.8" cy="25.1" r="2.2" style="opacity:.35"/></g></g><g class="p-teal"><foreignObject x="436" y="95.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c05-s07-tsne"><span class="secno"></span>Neighbors as odds</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="118.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c05-s07-sim-tsne"><span class="secno"></span>Next to PCA</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="200" x2="216" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="199.3" y="244" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">trust wisely</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="6" y="249.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="256.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Reading it</div></foreignObject><g class="pic" transform="translate(144,254.5) scale(1.1)"><rect class="pf" x="4" y="4" width="8" height="8"/><line class="ps" x1="17" y1="8" x2="52" y2="8" style="stroke-width:2.2;opacity:.7"/><polyline class="ps" points="5,8 8,11 13,3" style="stroke-width:1.8;fill:none"/><rect class="pf" x="4" y="15" width="8" height="8"/><line class="ps" x1="17" y1="19" x2="44" y2="19" style="stroke-width:2.2;opacity:.7"/><polyline class="ps" points="5,19 8,22 13,14" style="stroke-width:1.8;fill:none"/><rect class="pf" x="4" y="26" width="8" height="8"/><line class="ps" x1="17" y1="30" x2="36" y2="30" style="stroke-width:2.2;opacity:.7"/><polyline class="ps" points="5,30 8,33 13,25" style="stroke-width:1.8;fill:none"/></g></g><g class="p-purple"><foreignObject x="18" y="297.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c05-s07-misread"><span class="secno"></span>What it hides</span></div></foreignObject></g><g class="p-purple"><foreignObject x="18" y="320.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c05-s07-rules"><span class="secno"></span>Read it well</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="200" x2="424" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="314" y="251.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">faster</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="424" y="261" width="210" height="80" rx="12" style="stroke-width:2"/><foreignObject x="436" y="268.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">UMAP</div></foreignObject><g class="pic" transform="translate(562,266) scale(1.1)"><line class="ps" x1="8" y1="10" x2="26" y2="4" style="stroke-width:1.5"/><line class="ps" x1="26" y1="4" x2="46" y2="12" style="stroke-width:1.5"/><line class="ps" x1="8" y1="10" x2="14" y2="30" style="stroke-width:1.5"/><line class="ps" x1="14" y1="30" x2="38" y2="30" style="stroke-width:1.5"/><line class="ps" x1="46" y1="12" x2="38" y2="30" style="stroke-width:1.5"/><line class="ps" x1="26" y1="4" x2="38" y2="30" style="stroke-width:1.5"/><circle class="pd" cx="8" cy="10" r="4"/><circle class="pd" cx="26" cy="4" r="4"/><circle class="pd" cx="46" cy="12" r="4"/><circle class="pd" cx="14" cy="30" r="4"/><circle class="pd" cx="38" cy="30" r="4"/></g></g><g class="p-gold"><foreignObject x="436" y="308.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c05-s07-umap"><span class="secno"></span>UMAP</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="200" rx="70" ry="43.5" style="stroke-width:2.4"/><foreignObject x="90" y="168.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">5.7</div></foreignObject><foreignObject x="90" y="186.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">t-SNE and</div></foreignObject><foreignObject x="90" y="203.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">UMAP</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: curved data, t-SNE, reading it and UMAP. Each entry shows its subsection number; click one to go there.</figcaption>
   </figure>
-  <div class="speaker">The center shows first; each click adds one branch: start here, keep neighbors, faster, compress. One sentence per branch, then move on.</div>
+  <div class="speaker">The center shows first; each click adds one branch: start here, keep neighbors, trust wisely, faster. One sentence per branch, then move on.</div>
 </section>
-
 <section class="unit" data-id="c05-s07-curved" data-title="When a flat shadow is not enough">
   <h3 class="sub">When a flat shadow is not enough</h3>
   <p class="f">Take a sheet of paper, draw on it and roll it up. The drawing is two-dimensional, but the paper now sits in 3-D. Two points on neighboring layers are close in space and far apart on the paper.</p>
@@ -148,54 +136,10 @@
       <tr><td>PCA</td><td>linear</td><td>overall variance</td><td>yes</td><td>compression, preprocessing, a first look</td></tr>
       <tr><td>t-SNE</td><td>nonlinear</td><td>near neighbors</td><td>no</td><td>2-D pictures of a few thousand points</td></tr>
       <tr><td>UMAP</td><td>nonlinear</td><td>near neighbors, some large-scale layout</td><td>yes</td><td>pictures of large data, features for a model</td></tr>
-      <tr><td>Autoencoder</td><td>nonlinear, learned</td><td>whatever is needed to rebuild the input</td><td>yes</td><td>compression and features for images, signals</td></tr>
+      <tr><td>Autoencoder (11.1)</td><td>nonlinear, learned</td><td>whatever is needed to rebuild the input</td><td>yes</td><td>compression and features for images, signals</td></tr>
     </tbody>
   </table>
   <div class="speaker">Keep this short: same family as t-SNE, three practical differences. The table in the notes compares all four methods of 5.6 and 5.7.</div>
-</section>
-<section class="unit" data-id="c05-s07-ae" data-title="Autoencoders: learned compression">
-  <h3 class="sub">Autoencoders: learned compression</h3>
-  <p class="f">An <dfn>autoencoder</dfn> is a neural network that is trained to output its own input. The catch is a narrow middle layer, the <dfn>bottleneck</dfn>, that everything must pass through.</p>
-  <figure class="f">
-    <svg class="fig" viewBox="0 0 640 250" role="img" aria-label="An autoencoder: the input x passes through an encoder that narrows to a small code z, then through a decoder that widens again to the reconstruction. The loss compares the reconstruction with the input.">
-      <rect x="60" y="40" width="34" height="160" rx="4" style="fill:var(--sunk); stroke:var(--ink-2); stroke-width:1.6"/>
-      <polygon points="120,40 250,92 250,148 120,200" style="fill:var(--maroon-soft); stroke:var(--maroon-ink); stroke-width:1.8"/>
-      <rect x="272" y="96" width="36" height="48" rx="4" style="fill:var(--surface); stroke:var(--ink); stroke-width:2.4"/>
-      <polygon points="330,92 460,40 460,200 330,148" style="fill:var(--maroon-soft); stroke:var(--maroon-ink); stroke-width:1.8"/>
-      <rect x="486" y="40" width="34" height="160" rx="4" style="fill:var(--sunk); stroke:var(--ink-2); stroke-width:1.6"/>
-      <g style="stroke:var(--ink); stroke-width:1.8"><line x1="96" y1="120" x2="116" y2="120"/><line x1="252" y1="120" x2="268" y2="120"/><line x1="310" y1="120" x2="326" y2="120"/><line x1="462" y1="120" x2="482" y2="120"/></g>
-      <g style="fill:var(--ink)"><path d="M120,120 L112,115 L112,125 z"/><path d="M272,120 L264,115 L264,125 z"/><path d="M330,120 L322,115 L322,125 z"/><path d="M486,120 L478,115 L478,125 z"/></g>
-      <path d="M503,204 L503,236 L77,236 L77,204" style="fill:none; stroke:var(--ink-blue); stroke-width:2; stroke-dasharray:6 4"/>
-      <g text-anchor="middle">
-        <text class="lbl" x="77" y="28">x</text><text class="lbl" x="290" y="84">z</text><text class="lbl" x="503" y="28">x̂</text>
-        <text x="185" y="125" style="fill:var(--maroon-ink)">encoder f</text><text x="395" y="125" style="fill:var(--maroon-ink)">decoder g</text>
-        <text x="290" y="164">code</text>
-        <text x="290" y="228" style="fill:var(--ink-blue)">reconstruction loss: how far is x̂ from x?</text>
-      </g>
-    </svg>
-    <figcaption><b>Figure.</b> The encoder squeezes the input \(x\) into a short code \(z\). The decoder rebuilds \(\hat x\) from the code alone. Training minimizes the difference between \(\hat x\) and \(x\).</figcaption>
-  </figure>
-  <div class="eq f">$$ \class{sym-z}{z} = \class{sym-f}{f}(x), \qquad \hat x = \class{sym-g}{g}(z), \qquad \text{loss} = \frac{1}{n} \sum_{i=1}^{n} \lVert x_i - \class{sym-g}{g}(\class{sym-f}{f}(x_i)) \rVert^2 . $$</div>
-  <p class="notes-only">The <dfn>encoder</dfn> \(f\) and the <dfn>decoder</dfn> \(g\) are neural networks, and their weights are found by gradient descent on the <dfn>reconstruction loss</dfn>. No labels are needed, because the target of each input is the input itself. Copying the input would be a useless task if the network could just pass it through. The bottleneck prevents that: with 64 pixels in and only 2 numbers in the middle, the network must discover which 2 numbers say the most about an image. Those numbers are a learned, nonlinear low-dimensional representation, the counterpart of the PCA scores.</p>
-  <p class="notes-only">Unlike t-SNE, a trained autoencoder is a function. The encoder turns any new input into a code, and the decoder turns any code into an output. That makes autoencoders useful for compression, for removing noise (train with noisy inputs and clean targets), for anomaly detection (Section 5.8), and as feature extractors for other models. The price is that they need more data, more computing and more tuning than PCA, and the code is harder to interpret.</p>
-  <div class="speaker">The key sentence: the target is the input. The bottleneck is what makes the task non-trivial.</div>
-</section>
-<section class="unit" data-id="c05-s07-ae-pca" data-title="A linear autoencoder is PCA">
-  <h3 class="sub">How autoencoders relate to PCA</h3>
-  <div class="box thm f"><b>Fact · Linear autoencoders find the PCA subspace</b>
-    <p>If the encoder and the decoder are linear and the loss is the squared reconstruction error, the best autoencoder with a \(k\)-number code reconstructs every point exactly as PCA with \(k\) components does.</p>
-  </div>
-  <p class="f">With nonlinear layers the decoder can trace a <b>curve</b> (or a curved surface) through the data where PCA can only place a line (or a flat plane).</p>
-  <p class="f"><b>Later in the course:</b> Chapter 6 explains how such networks compute. Chapter 11 turns the autoencoder into a generator of new data, the variational autoencoder.</p>
-  <p class="notes-only">The reason is the result from Section 5.6: among all flat \(k\)-dimensional subspaces, the one spanned by the first \(k\) principal directions gives the smallest squared reconstruction error. A linear encoder followed by a linear decoder can only produce reconstructions in some flat \(k\)-dimensional subspace, so the best it can do is find that same subspace.</p>
-  <p class="notes-only">The match is in the subspace, not in the individual axes. PCA returns perpendicular directions sorted by variance. A linear autoencoder returns some \(k\) directions that span the same plane, usually neither perpendicular nor sorted, because any mixing of the code can be undone by the decoder. The Python cell below shows both facts: the errors agree, and the decoder's directions are mixtures of the principal directions.</p>
-  <div class="speaker">Stress "same subspace, not same components". Then: what do nonlinear layers buy? The simulation on the next slide answers that.</div>
-</section>
-<section class="unit" data-id="c05-s07-sim-ae" data-title="Simulation: a tiny autoencoder">
-  <h3 class="sub">Simulation: squeeze a curve through one number</h3>
-  <p class="notes-only">Eighty points along an arc. The network has 2 inputs, 6 hidden units, a bottleneck of <b>one</b> number, 6 hidden units and 2 outputs. Press <b>Play</b> to train it from random weights. The maroon curve is every output the decoder can produce. With tanh layers it bends to follow the arc and the error ends near 0.003, against 0.26 for the PCA line. Switch to linear layers: the curve becomes a straight line and the error settles exactly on the PCA error.</p>
-  <div class="bench" data-widget="c5ae" data-title="Simulation · An autoencoder with a one-number bottleneck"></div>
-  <div class="speaker">Play with tanh first: the error drops quickly, then the maroon curve keeps bending until it lies on the arc. Then press Linear: the loss curve falls onto the dashed PCA line and never goes below it. Try the S-curve: the tanh network sits near the PCA error for a while before it finds the bend.</div>
 </section>
 <section class="unit" data-id="c05-s07-check" data-title="Check your understanding">
   <h3 class="sub">Check your understanding</h3>
@@ -216,17 +160,16 @@
     <li class="f">Curved structure cannot be flattened by a linear projection. Nonlinear methods keep neighbors together instead of keeping all distances.</li>
     <li class="f">t-SNE matches neighbor probabilities between the data and a 2-D picture. Perplexity sets the neighborhood size.</li>
     <li class="f">In t-SNE and UMAP pictures, trust who is next to whom. Do not read sizes, gaps or axes, and rerun with other settings.</li>
-    <li class="f">UMAP is faster and can place new points. An autoencoder learns an encoder and a decoder by minimizing reconstruction error.</li>
-    <li class="f">A linear autoencoder finds the PCA subspace. Nonlinear layers let it follow curves.</li>
+    <li class="f">UMAP is faster and can place new points.</li>
     <li class="f"><b>Next section:</b> anomaly detection, where reconstruction error becomes an alarm signal.</li>
   </ul>
-  <div class="speaker">One sentence each. Point forward to Chapter 6 (how the networks work) and Chapter 11 (variational autoencoders).</div>
+  <div class="speaker">One sentence each. Point forward to Section 11.1, where autoencoders learn the compression with a neural network.</div>
 </section>
 
 <section class="unit py" data-id="c05-s07-morepy" data-title="More Python for this section">
   <h3 class="sub">More Python for this section</h3>
   <p>The notes hold more code for these parts of the section:</p>
-  <ul><li>UMAP: the same goal, a different recipe</li><li>Autoencoders: learned compression</li></ul>
+  <ul><li>UMAP: the same goal, a different recipe</li></ul>
   <p class="notes-only"><b>UMAP: the same goal, a different recipe.</b></p>
     <p class="notes-only">The <code>umap-learn</code> package is not available in the in-browser Python, so this listing is read-only. Note the last line: unlike t-SNE, a fitted UMAP model has a <code>transform</code> method.</p>
   <div class="cell notes-only" data-cell="c05-s07-umap" data-static data-note="umap-learn does not run in the browser. Copy this into Colab or your own Python after pip install umap-learn."><script type="text/x-python">
@@ -238,75 +181,12 @@ reducer = umap.UMAP(n_neighbors=15, min_dist=0.1, n_components=2, random_state=0
 Z = reducer.fit_transform(X[:1500])            # learn the 2-D layout from 1500 images
 Z_new = reducer.transform(X[1500:])            # place the remaining images in the same picture
 </script></div>
-  <p class="notes-only"><b>Autoencoders: learned compression.</b></p>
-    <p class="notes-only">How the layers compute and how the weights are trained is the subject of Chapters 6 and 7. In a framework the whole model is a few lines. The listing is PyTorch, which does not run in the browser.</p>
-  <div class="cell notes-only" data-cell="c05-s07-torch" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python."><script type="text/x-python">
-import torch
-from torch import nn
-
-class Autoencoder(nn.Module):
-    def __init__(self, d=64, code=2):
-        super().__init__()
-        self.encoder = nn.Sequential(nn.Linear(d, 32), nn.ReLU(), nn.Linear(32, code))
-        self.decoder = nn.Sequential(nn.Linear(code, 32), nn.ReLU(), nn.Linear(32, d))
-
-    def forward(self, x):
-        return self.decoder(self.encoder(x))
-
-model = Autoencoder()
-optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
-X = torch.rand(500, 64)                        # stand-in data: use your own (n, 64) tensor
-for epoch in range(200):
-    loss = ((model(X) - X) ** 2).mean()        # reconstruction loss: the target is the input
-    optimizer.zero_grad()
-    loss.backward()
-    optimizer.step()
-codes = model.encoder(X)                       # the learned 2-D representation
-</script></div>
   <div class="speaker">These cells are in the notes only. Open the notes to run them.</div>
 </section>
 
 <section class="unit py" data-id="c05-s07-code" data-title="In Python">
-  <h3 class="sub">In Python: a linear autoencoder meets PCA</h3>
-  <p class="notes-only">This cell trains a linear autoencoder with a 2-number code on 5-dimensional data by plain gradient descent and compares it with PCA. Watch three things: the loss approaches the PCA error and does not go below it, the two planes coincide (all cosines equal 1), and the decoder's rows are mixtures of the two principal directions, not the directions themselves.</p>
-  <div class="cell" data-cell="c05-s07-linear-ae"><script type="text/x-python">
-import numpy as np
-
-rng = np.random.default_rng(0)
-n = 200
-causes = rng.normal(size=(n, 2)) * [2.0, 1.0]
-X = causes @ rng.normal(size=(2, 5)) + 0.2 * rng.normal(size=(n, 5))
-Xc = X - X.mean(axis=0)                       # 200 centered points in 5-D
-
-# PCA with k = 2 (Section 5.6)
-lam, V = np.linalg.eigh(Xc.T @ Xc / (n - 1))
-Vk = V[:, ::-1][:, :2]                        # the two leading directions as columns
-pca_error = np.mean(np.sum((Xc - Xc @ Vk @ Vk.T) ** 2, axis=1))
-
-# linear autoencoder 5 -> 2 -> 5, trained by gradient descent on the reconstruction loss
-init = np.random.default_rng(1)
-We = 0.3 * init.normal(size=(5, 2))           # encoder weights
-Wd = 0.3 * init.normal(size=(2, 5))           # decoder weights
-eta = 0.01
-for step in range(3001):
-    Z = Xc @ We                               # codes: one row of 2 numbers per point
-    E = Z @ Wd - Xc                           # reconstruction minus input
-    loss = np.mean(np.sum(E ** 2, axis=1))
-    grad_Wd = 2 * Z.T @ E / n
-    grad_We = 2 * Xc.T @ (E @ Wd.T) / n
-    We -= eta * grad_We
-    Wd -= eta * grad_Wd
-    if step in (0, 10, 100, 1000, 3000):
-        print(f"step {step:4d}   autoencoder loss = {loss:.4f}")
-print(f"PCA error with 2 components  = {pca_error:.4f}")
-
-Q, _ = np.linalg.qr(Wd.T)                     # orthonormal basis of the decoder's plane
-cosines = np.linalg.svd(Vk.T @ Q, compute_uv=False)
-print("cosines of the angles between the two planes:", np.round(cosines, 4))
-print("decoder rows written in terms of v1 and v2:")
-print(np.round(Wd @ Vk, 2))
-</script></div>
-  <p class="notes-only">For t-SNE itself, use a library. The next cell runs scikit-learn's <code>TSNE</code> on 300 handwritten digits and shows the result next to PCA, colored by the true digit (which neither method sees). It needs scikit-learn, which your browser downloads once (about 75 MB), and the t-SNE step takes a few seconds. Change <code>perplexity</code> and <code>random_state</code> and run it again to see how much of the picture is stable.</p>
+  <h3 class="sub">In Python: t-SNE next to PCA</h3>
+  <p class="notes-only">For t-SNE itself, use a library. The cell runs scikit-learn's <code>TSNE</code> on 300 handwritten digits and shows the result next to PCA, colored by the true digit (which neither method sees). It needs scikit-learn, which your browser downloads once (about 75 MB), and the t-SNE step takes a few seconds. Change <code>perplexity</code> and <code>random_state</code> and run it again to see how much of the picture is stable.</p>
   <div class="cell notes-only" data-cell="c05-s07-sklearn"><script type="text/x-python">
 import numpy as np
 import matplotlib.pyplot as plt
@@ -327,7 +207,7 @@ for a, Z, title in [(ax[0], Z_pca, "PCA"), (ax[1], Z_tsne, "t-SNE, perplexity 30
     a.set_title(title); a.set_xticks([]); a.set_yticks([])
 plt.show()
 </script></div>
-  <div class="speaker">Run the first cell live. The loss lands on the PCA error to four decimals. The 2 by 2 matrix at the end is not the identity: the decoder found the same plane with different axes.</div>
+  <div class="speaker">The cell needs scikit-learn, so it is in the notes. Compare the two pictures: PCA keeps the overall spread, t-SNE separates the digits into tight groups.</div>
 </section>
 
 <section class="unit py" data-id="c05-s07-ex" data-title="Exercise: neighbor probabilities">
