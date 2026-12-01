@@ -19,7 +19,7 @@
     aws: 'aws.png', azure: 'azure.svg', chatgpt: 'chatgpt.svg', claude: 'claude.svg',
     claudecode: 'claude.svg', codex: 'codex.svg', copilotms: 'copilotms.png', cursor: 'cursor.svg',
     dify: 'dify.svg', dlai: 'dlai.png', dspy: 'dspy.png', epochai: 'epochai.svg', github: 'github.svg',
-    githubcopilot: 'githubcopilot.svg', google: 'google.png', googlecloud: 'googlecloud.png', googlecolab: 'googlecolab.png',
+    git: 'git.svg', githubcopilot: 'githubcopilot.svg', google: 'google.png', googlecloud: 'googlecloud.png', googlecolab: 'googlecolab.png',
     googlegemini: 'googlegemini.png', grok: 'grok.svg', huggingface: 'huggingface.svg', jax: 'jax.png',
     jules: 'jules.svg', jupyter: 'jupyter.svg', langchain: 'langchain.png', langflow: 'langflow.png', langgraph: 'langgraph.png',
     livebench: 'livebench.png', llamaindex: 'llamaindex.svg', matplotlib: 'matplotlib.png', meta: 'meta.png',

@@ -74,6 +74,13 @@ S('ch01/10-vibe-coding', [
     ('p-orange', 'Good habits', 'checklist', 'habits', [('goodbad', 'Shines and fails'), ('habits', 'Good habits'), ('example', 'Write a spec')]),
     ('p-blue', 'Second view', 'people', 'check it', [('codex', 'Codex review'), ('advisor', 'The advisor'), ('second', 'Which one when')]),
 ])
+S('ch01/11-github', [
+    ('p-slate', 'A repository', 'book', 'start here', [('what', 'One page')]),
+    ('p-blue', 'Get it', 'code', 'copy it', [('git', 'Clones and forks'), ('read', 'Read it first'), ('get', 'Five ways to get it'), ('data', 'Data files')]),
+    ('p-purple', 'With an agent', 'loop', 'hand it over', [('agent', 'The prompt'), ('session', 'An agent at work'), ('cloud', 'Cloud agents')]),
+    ('p-teal', 'Good repos', 'globe', 'find them', [('learn', 'For learning'), ('tools', 'Tools and data'), ('example', 'Page to code')]),
+    ('p-rose', 'Use it well', 'lock', 'stay honest', [('license', 'Licenses'), ('safety', 'Stay safe'), ('yours', 'Your own repo')]),
+])
 S('ch14/01-applications', [
     ('p-slate', 'One recipe', 'fan', 'start here', [('map', 'Many domains'), ('pattern', 'Propose, verify')]),
     ('p-rose', 'Health', 'people', 'heal', [('med', 'Medicine'), ('bio', 'Life sciences')]),

@@ -41,6 +41,7 @@ Images are credited in the caption where they are used. "Instructor's slides" im
 | logos/cursor.svg | Cursor logo | https://cursor.com/marketing-static/favicon-light.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
 | logos/dlai.png | DeepLearning.AI logo | https://www.deeplearning.ai/favicon.ico | trademark or image of its owner; used only to identify the tool or channel next to it |
 | logos/dspy.png | DSPy logo | https://dspy.ai/current/static/img/logo.png | trademark or image of its owner; used only to identify the tool or channel next to it |
+| logos/git.svg | Git logo (fixed size removed) | https://git-scm.com/images/logos/downloads/Git-Icon-1788C.svg (from https://git-scm.com/community/logos) | Git Logo by Jason Long, CC BY 3.0; used only to identify the tool next to it |
 | logos/github.svg | GitHub logo | https://github.githubassets.com/favicons/favicon.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
 | logos/githubcopilot.svg | GitHub (Copilot) logo | https://github.githubassets.com/favicons/favicon.svg | trademark or image of its owner; used only to identify the tool or channel next to it |
 | logos/google.png | Google logo | https://www.gstatic.com/images/branding/googleg/1x/googleg_standard_color_128dp.png | trademark or image of its owner; used only to identify the tool or channel next to it |
