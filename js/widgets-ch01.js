@@ -222,8 +222,9 @@
 .c1-tl .band text { font: 700 11.5px var(--ui); fill: var(--ink-blue); }
 .c1-tl .ax { stroke: var(--ink-2); stroke-width: 1.6; }
 .c1-tl .tick { font: 600 11px var(--mono); fill: var(--ink-2); }
-.c1-tlinfo { min-height: 8.6em; }
-html.slides .c1-tlinfo { min-height: 0; }
+.c1-tlinfo { display: grid; }
+.c1-tlinfo > .c1-tlp { grid-area: 1 / 1; visibility: hidden; }
+.c1-tlinfo > .c1-tlp.on { visibility: visible; }
 .c1-sent { font: 400 .86em/1.45 var(--mono); background: var(--sunk); border-radius: 6px; padding: .45em .7em; min-height: 3.2em; max-height: 6em; overflow-y: auto; overflow-wrap: anywhere; }
 .c1-sent b { color: var(--p-orange); }
 .c1-word { font: 600 .9em var(--mono); padding: .45em .6em; border-radius: 6px; border: 1px solid var(--line); background: var(--bg); color: var(--ink); width: 100%; box-sizing: border-box; }
@@ -373,16 +374,16 @@ html.slides .c1-prompt { font-size: .95em; }
           <text class="tick" x="${X0 - 14}" y="${AX + 94}">1950</text><text class="tick" x="${XB}" y="${AX + 94}" text-anchor="middle">2010 (scale widens)</text><text class="tick" x="${X1 + 14}" y="${AX + 94}" text-anchor="end">today</text>
           ${marks.filter((m, i) => !evs[i].band).join('')}
         </svg></div>
-        <div class="c1-info c1-tlinfo" aria-live="polite"></div>
+        <div class="c1-info c1-tlinfo">${evs.map(e => `<div class="c1-tlp" aria-hidden="true"><h4>${e.band ? '' : e.y + ' · '}${esc(e.title)}</h4><p><span class="k">What happened</span>${esc(e.what)}</p><p><span class="k">Why it mattered</span>${esc(e.why)}</p></div>`).join('')}</div>
         <div class="btns"><button class="btn" data-a="prev">Earlier</button><button class="btn primary" data-a="next">Later</button><span class="mini pos" style="align-self:center;margin:0 0 0 .4em"></span></div>
       </div>`;
-    const $ = s => el.querySelector(s), nodes = [...el.querySelectorAll('[data-i]')];
+    const $ = s => el.querySelector(s), nodes = [...el.querySelectorAll('[data-i]')], panes = [...el.querySelectorAll('.c1-tlp')];
     let cur = 0;
     function show(i) {
+      // every event's text sits in the same grid cell, so the box always has the height of the longest one
       cur = Math.max(0, Math.min(evs.length - 1, i));
-      const e = evs[cur];
       nodes.forEach(nd => nd.classList.toggle('on', +nd.dataset.i === cur));
-      $('.c1-info').innerHTML = `<h4>${e.band ? '' : e.y + ' · '}${esc(e.title)}</h4><p><span class="k">What happened</span>${esc(e.what)}</p><p><span class="k">Why it mattered</span>${esc(e.why)}</p>`;
+      panes.forEach((p, k) => { p.classList.toggle('on', k === cur); p.setAttribute('aria-hidden', k === cur ? 'false' : 'true'); });
       $('.pos').textContent = `${cur + 1} of ${evs.length}`;
       $('[data-a=prev]').disabled = cur === 0; $('[data-a=next]').disabled = cur === evs.length - 1;
     }
