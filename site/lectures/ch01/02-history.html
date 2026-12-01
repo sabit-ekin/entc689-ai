@@ -53,7 +53,6 @@
   </div>
   <div class="speaker">Frame the section with one question: why did ideas from the 1950s and 1980s only start working in 2012? The answer is the three ingredients from Section 1.1.</div>
 </section>
-
 <section class="unit" data-id="c01-s02-glance" data-title="The section at a glance">
   <h3 class="sub">The section at a glance</h3>
   <figure>
@@ -62,7 +61,6 @@
   </figure>
   <div class="speaker">The center shows first; each click adds one branch: start here, it begins, it returns, it scales, today. One sentence per branch, then move on.</div>
 </section>
-
 <section class="unit" data-id="c01-s02-timeline" data-title="The timeline">
   <h3 class="sub">The timeline</h3>
   <p class="notes-only">Click an event to see what happened and why it mattered. The shaded bands are the two AI winters; click them too. The years after 2010 are drawn on a wider scale because so much happens there.</p>
@@ -195,7 +193,7 @@
   <p class="f"><b>2018 to 2020.</b> Pretrain one large model on unlabelled text, then adapt it: BERT (Bidirectional Encoder Representations from Transformers), GPT (generative pre-trained transformer), and in 2020 GPT-3.</p>
   <p class="f"><b>November 2022.</b> ChatGPT puts a large language model behind a chat window that anyone can use.</p>
   <p class="f"><b>Since then.</b> Models that take images and audio as well as text, and that use tools to carry out tasks.</p>
-  <p class="notes-only">Before 2017 the standard networks for language read a sentence one word at a time and carried a summary forward (the recurrent networks of Chapter 9). That is slow to train, because step 50 cannot start until step 49 has finished, and information from early words fades. The transformer, introduced by Vaswani and co-authors, drops the step-by-step reading. Every position looks directly at the other positions (in a decoder, at all earlier ones) through a mechanism called attention, and during training all positions are computed at once. This suits GPUs perfectly. The practical effect is that much larger models can be trained on much more text. Chapter 10 explain how it works.</p>
+  <p class="notes-only">Before 2017 the standard networks for language read a sentence one word at a time and carried a summary forward (the recurrent networks of Chapter 9). That is slow to train, because step 50 cannot start until step 49 has finished, and information from early words fades. The transformer, introduced by Vaswani and co-authors, drops the step-by-step reading. Every position looks directly at the other positions (in a decoder, at all earlier ones) through a mechanism called attention, and during training all positions are computed at once. This suits GPUs perfectly. The practical effect is that much larger models can be trained on much more text. Chapter 10 explains how it works.</p>
   <p class="notes-only">The second idea is about data. Labelled data is scarce, but plain text is nearly unlimited. In 2018 two models showed that a transformer can first be trained on plain text with no human labels, by predicting hidden or upcoming words, and then adapted to a specific task with little labelled data. GPT-3 in 2020 took this further: with 175 billion parameters it could often perform a new task from an instruction and a few examples written into its input, with no additional training at all. The public release of ChatGPT in November 2022, and of text-to-image models in the same year, turned a research topic into a tool that millions of people use. Section 1.3 looks at how these systems work.</p>
   <div class="speaker">The one-sentence version: the transformer made it possible to turn unlimited plain text into training data at scale. Do not explain attention here.</div>
 </section>
@@ -239,7 +237,7 @@
     </svg>
     <figcaption><b>Figure.</b> A simplified family tree of transformer language models, by year of first release. Today's chat models are almost all on the decoder-only branch. Simplified from the much larger tree in Yang et al. (2023).</figcaption>
   </figure>
-  <p class="notes-only">The original transformer had two halves: an encoder that reads the input and a decoder that writes the output, which suits translation. Later models kept one half or both. Encoder-only models such as BERT read a whole text at once and are good at understanding tasks: classifying, tagging, finding similar documents. Encoder-decoder models such as T5 map one text to another. Decoder-only models such as the GPT series predict the next token, which turned out to be the most general recipe: with enough scale, writing the next token can express almost any task. Chapter 10 open up each branch.</p>
+  <p class="notes-only">The original transformer had two halves: an encoder that reads the input and a decoder that writes the output, which suits translation. Later models kept one half or both. Encoder-only models such as BERT read a whole text at once and are good at understanding tasks: classifying, tagging, finding similar documents. Encoder-decoder models such as T5 map one text to another. Decoder-only models such as the GPT series predict the next token, which turned out to be the most general recipe: with enough scale, writing the next token can express almost any task. Chapter 10 opens up each branch.</p>
   <div class="speaker">Trace one path out loud: transformer, GPT, GPT-3, ChatGPT. Then point out that the left branch is still in heavy use inside search engines, even if it gets fewer headlines.</div>
 </section>
 <section class="unit" data-id="c01-s02-family2" data-title="The family, model by model">
@@ -283,73 +281,4 @@
   <div class="speaker">Leave them with the pattern: an idea, a missing ingredient, a stall, then the ingredient arrives. Ask what might be the missing ingredient today.</div>
 </section>
 
-<section class="unit py" data-id="c01-s02-code" data-title="The perceptron in Python">
-  <h3 class="sub">The 1958 learning rule in Python</h3>
-  <p class="notes-only">The whole learning rule is three lines inside the loop: predict, and if the prediction is wrong, move the weights toward the right answer. Run it on AND, OR and XOR. Chapter 6 returns to the perceptron in detail; here it is a piece of history you can execute.</p>
-  <div class="cell" data-cell="c01-s02-rule"><script type="text/x-python">
-import numpy as np
-import matplotlib.pyplot as plt
 
-X = np.array([[0, 0], [0, 1], [1, 0], [1, 1]])
-tasks = {"AND": [0, 0, 0, 1], "OR": [0, 1, 1, 1], "XOR": [0, 1, 1, 0]}
-
-def train_perceptron(X, y, max_epochs=1000):
-    w, b = np.zeros(2), 0.0
-    for epoch in range(1, max_epochs + 1):
-        mistakes = 0
-        for xi, yi in zip(X, y):
-            pred = int(w @ xi + b > 0)
-            if pred != yi:                    # wrong: nudge the line toward this point
-                w += (yi - pred) * xi
-                b += (yi - pred)
-                mistakes += 1
-        if mistakes == 0:                     # a full pass with no mistakes: done
-            return w, b, epoch
-    return w, b, None
-
-fig, axes = plt.subplots(1, 3, figsize=(9, 3))
-for ax, (name, y) in zip(axes, tasks.items()):
-    y = np.array(y)
-    w, b, epoch = train_perceptron(X, y)
-    acc = np.mean((X @ w + b > 0).astype(int) == y)
-    status = f"learned in {epoch} passes" if epoch else "never converges"
-    print(f"{name:3s}: {status:21s} w = {w}, b = {b:+.0f}, accuracy = {acc:.0%}")
-    ax.scatter(X[:, 0], X[:, 1], c=y, cmap="coolwarm", s=120, edgecolors="k")
-    if epoch and w[1] != 0:                   # draw the line w1*x1 + w2*x2 + b = 0
-        xs = np.array([-0.3, 1.3]); ax.plot(xs, -(w[0] * xs + b) / w[1], "k--")
-    ax.set_title(f"{name}: {status}"); ax.set_xlim(-0.3, 1.3); ax.set_ylim(-0.3, 1.3)
-plt.tight_layout(); plt.show()
-</script></div>
-  <div class="speaker">Raise max_epochs to 100000 for XOR: it still never converges. No amount of training fixes a model that cannot represent the answer.</div>
-</section>
-
-<section class="unit py" data-id="c01-s02-exercise" data-title="Exercise: a perceptron's output">
-  <h3 class="sub">Exercise: a perceptron's output</h3>
-  <div class="exercise" data-ex="c01-s02-ex1" data-title="Exercise · auto-graded">
-    <div class="ex-q"><p>Write <code>perceptron_predict(w, b, X)</code>. <code>X</code> has one example per row. Return an integer array with a 1 for every row whose weighted sum <code>X @ w + b</code> is strictly greater than 0, and a 0 otherwise.</p></div>
-    <script type="text/x-python" class="starter">
-import numpy as np
-
-def perceptron_predict(w, b, X):
-    """Output of a perceptron with weights w and bias b for every row of X."""
-    # TODO: weighted sum, then compare with 0
-    return np.zeros(len(X), dtype=int)
-</script>
-    <script type="text/x-python" class="tests">
-import numpy as _np
-_X = _np.array([[0, 0], [0, 1], [1, 0], [1, 1]])
-_and = _np.asarray(perceptron_predict(_np.array([1.0, 1.0]), -1.5, _X))
-check("returns one output per row", _and.shape == (4,), "return an array with len(X) entries")
-check("w = (1, 1), b = -1.5 computes AND", list(_and) == [0, 0, 0, 1], "compute X @ w + b and output 1 where it is above 0")
-check("w = (1, 1), b = -0.5 computes OR", list(_np.asarray(perceptron_predict(_np.array([1.0, 1.0]), -0.5, _X))) == [0, 1, 1, 1], "the bias b must be added to the weighted sum")
-check("a sum of exactly 0 gives output 0", list(_np.asarray(perceptron_predict(_np.array([1.0, -1.0]), 0.0, _X))) == [0, 0, 1, 0], "use > 0, not >= 0")
-_rng = _np.random.default_rng(5); _Xr = _rng.normal(size=(50, 3)); _wr = _np.array([0.5, -2.0, 1.0])
-check("works for three inputs", list(_np.asarray(perceptron_predict(_wr, 0.3, _Xr))) == list((_Xr @ _wr + 0.3 > 0).astype(int)), "do not assume two inputs; X @ w works for any number of columns")
-</script>
-    <script type="text/x-python" class="solution">
-def perceptron_predict(w, b, X):
-    return (X @ w + b > 0).astype(int)
-</script>
-  </div>
-  <div class="speaker">Three minutes. Afterwards ask: which w and b would compute NOT x1? (For example w = (-1, 0), b = 0.5.)</div>
-</section>

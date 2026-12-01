@@ -1,0 +1,232 @@
+<!-- Section 1.8 · Building with AI models: APIs, OpenRouter, costs and safety (Chapter 1, Foundations of AI, ML, generative AI and tools) -->
+<script type="application/json" class="lecture-meta">
+{
+  "glossary": {
+    "application programming interface (API)": "A documented way for one program to use another. A model API takes a request (model, messages, settings) over the internet and returns the model's answer and the tokens it used.",
+    "API key": "A secret string that identifies you to an API and is billed for your use. Keep it in an environment variable, never in code or a repository.",
+    "OpenRouter": "A service that gives one API and one key for models from many providers, with prices passed through and the option to fall back to another model.",
+    "rate limit": "A cap on how many requests (or tokens) you may send per minute or per day. Going over it returns an error, usually status 429.",
+    "structured output": "A setting that makes a model reply in a fixed format, usually JSON that matches a schema you provide, so a program can read the reply directly.",
+    "zero data retention": "A provider policy of not storing prompts or responses after a request is processed, and not training on them."
+  },
+  "references": [
+    { "text": "OpenRouter documentation: Quickstart.", "url": "https://openrouter.ai/docs/quickstart" },
+    { "text": "OpenRouter documentation: Frequently asked questions (pricing, credits, free models).", "url": "https://openrouter.ai/docs/faq" },
+    { "text": "OpenRouter documentation: API rate limits.", "url": "https://openrouter.ai/docs/api/reference/limits" },
+    { "text": "OpenRouter documentation: Model fallbacks.", "url": "https://openrouter.ai/docs/guides/routing/model-fallbacks" },
+    { "text": "OpenRouter documentation: Structured outputs.", "url": "https://openrouter.ai/docs/guides/features/structured-outputs" },
+    { "text": "OpenRouter documentation: Zero data retention.", "url": "https://openrouter.ai/docs/guides/features/zdr" },
+    { "text": "OpenAI Python library (used here with OpenRouter's compatible endpoint).", "url": "https://github.com/openai/openai-python" },
+    { "text": "Anthropic Python library (the direct provider route in this section).", "url": "https://github.com/anthropics/anthropic-sdk-python" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c01-s08-head" data-title="Building with AI models: APIs, OpenRouter, costs and safety">
+  <h2>Building with AI models: APIs, OpenRouter, costs and safety</h2>
+  <p>A chat window is fine for trying a model. A project needs the model inside your own program. This section shows how to call a model from Python through an application programming interface (API), how OpenRouter gives you many providers' models through one key, what a call costs, and how to keep keys, data and budgets safe.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul><li>describe what a model API request and response contain,</li><li>call a model through OpenRouter and switch models by changing one string,</li><li>estimate what a project will cost from token counts and prices,</li><li>keep API keys out of your code and choose a data policy that fits your data.</li></ul>
+  </div>
+  <div class="speaker">Every student project that uses a hosted model starts here. The live calls happen on their own machines or in Colab; the browser on these pages cannot reach the internet, so the code here is read-only except for the cost calculator.</div>
+</section>
+<section class="unit" data-id="c01-s08-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+  <figure>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 1.8, Building with AI models: APIs, OpenRouter, costs and safety. Start here: the API, with Request, response, Your first call. Many models: OpenRouter, with One key, many models, Switch models, The direct route. Plan it: cost, format, with What a call costs, Readable replies. Stay safe: safety, with Keys, limits, data."><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="200" x2="216" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="192.8" y="133.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="47.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="54.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">The API</div></foreignObject><g class="pic" transform="translate(144,52.5) scale(1.1)"><polyline class="ps" points="16,6 5,18 16,30" style="stroke-width:2.6;fill:none"/><polyline class="ps" points="40,6 51,18 40,30" style="stroke-width:2.6;fill:none"/><line class="ps" x1="32" y1="4" x2="24" y2="32" style="stroke-width:2.4"/></g></g><g class="p-blue"><foreignObject x="18" y="95.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c01-s08-api"><span class="secno"></span>Request, response</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="118.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c01-s08-first"><span class="secno"></span>Your first call</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="200" x2="424" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="303.6" y="135" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">many models</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="424" y="36" width="210" height="126" rx="12" style="stroke-width:2"/><foreignObject x="436" y="43.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">OpenRouter</div></foreignObject><g class="pic" transform="translate(562,41) scale(1.1)"><line class="ps" x1="8" y1="10" x2="26" y2="4" style="stroke-width:1.5"/><line class="ps" x1="26" y1="4" x2="46" y2="12" style="stroke-width:1.5"/><line class="ps" x1="8" y1="10" x2="14" y2="30" style="stroke-width:1.5"/><line class="ps" x1="14" y1="30" x2="38" y2="30" style="stroke-width:1.5"/><line class="ps" x1="46" y1="12" x2="38" y2="30" style="stroke-width:1.5"/><line class="ps" x1="26" y1="4" x2="38" y2="30" style="stroke-width:1.5"/><circle class="pd" cx="8" cy="10" r="4"/><circle class="pd" cx="26" cy="4" r="4"/><circle class="pd" cx="46" cy="12" r="4"/><circle class="pd" cx="14" cy="30" r="4"/><circle class="pd" cx="38" cy="30" r="4"/></g></g><g class="p-teal"><foreignObject x="436" y="83.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c01-s08-openrouter"><span class="secno"></span>One key, many models</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c01-s08-switch"><span class="secno"></span>Switch models</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="129.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c01-s08-direct"><span class="secno"></span>The direct route</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="200" x2="216" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="187.6" y="249.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">plan it</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="249.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="256.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Cost, format</div></foreignObject><g class="pic" transform="translate(144,254.5) scale(1.1)"><rect class="pf" x="3" y="24" width="7.5" height="12"/><rect class="pf" x="13.5" y="14" width="7.5" height="22"/><rect class="pf" x="24" y="4" width="7.5" height="32"/><rect class="pf" x="34.5" y="18" width="7.5" height="18"/><rect class="pf" x="45" y="10" width="7.5" height="26"/></g></g><g class="p-gold"><foreignObject x="18" y="297.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c01-s08-cost"><span class="secno"></span>What a call costs</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="320.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c01-s08-structured"><span class="secno"></span>Readable replies</span></div></foreignObject></g></g><g class="f"><g class="p-rose"><line class="ps" x1="320" y1="200" x2="424" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-rose"><foreignObject x="309.8" y="247.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">stay safe</span></div></foreignObject></g><g class="p-rose"><rect class="pf" x="424" y="261" width="210" height="80" rx="12" style="stroke-width:2"/><foreignObject x="436" y="268.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Safety</div></foreignObject><g class="pic" transform="translate(562,266) scale(1.1)"><path class="ps" d="M19,16 L19,10 A9,9 0 0,1 37,10 L37,16" style="stroke-width:2.6" fill="none"/><rect class="pd" x="14" y="16" width="28" height="19" rx="3"/></g></g><g class="p-rose"><foreignObject x="436" y="308.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c01-s08-safety"><span class="secno"></span>Keys, limits, data</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="200" rx="70" ry="43.5" style="stroke-width:2.4"/><foreignObject x="90" y="168.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">1.8</div></foreignObject><foreignObject x="90" y="186.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">APIs and</div></foreignObject><foreignObject x="90" y="203.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">OpenRouter</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: the API, OpenRouter, cost, format and safety. Each entry shows its subsection number; click one to go there.</figcaption>
+  </figure>
+  <div class="speaker">The center shows first; each click adds one branch: start here, many models, plan it, stay safe. One sentence per branch, then move on.</div>
+</section>
+<section class="unit" data-id="c01-s08-api" data-title="From chat window to API">
+  <h3 class="sub">From chat window to API</h3>
+  <div class="ccards">
+    <div class="ccard p-blue f"><b>Request</b>Which model · the messages (instructions and input) · settings such as the maximum length.</div>
+    <div class="ccard p-teal f"><b>Response</b>The model's reply · the number of tokens it read and wrote · why it stopped.</div>
+    <div class="ccard p-gold f"><b>Key</b>An <dfn>API key</dfn> says who you are and who pays. It lives in an environment variable.</div>
+  </div>
+  <p class="notes-only">An <dfn>application programming interface (API)</dfn> is a documented way for one program to use another. For a language model, your program sends a request over the internet: the name of the model, a list of messages (a system instruction, then the user's text, and any earlier turns of the conversation) and a few settings. The provider runs the model and sends back the reply together with a usage record: how many tokens it read and how many it wrote. Those two counts are what you pay for.</p>
+  <p class="notes-only">The model behind the API is the same one you talk to in a chat window, but nothing is added for you. There is no memory between calls unless you send the earlier messages again, no web search unless you turn a tool on, and no safety net around what your program does with the answer. That is what makes the API useful in a project: you decide exactly what goes in and what happens to what comes out.</p>
+  <div class="speaker">Draw the round trip on the board: program, request, provider, response. Point at the usage record: tokens in and tokens out are the bill.</div>
+</section>
+<section class="unit" data-id="c01-s08-openrouter" data-title="One key, many models: OpenRouter">
+  <h3 class="sub">One key, many models: OpenRouter</h3>
+  <div class="media"><div>
+    <ul>
+      <li class="f">One API and one key reach models from many providers: Anthropic, OpenAI, Google, open-weights models and more.</li>
+      <li class="f">Model names look like <code>provider/model</code>. Switching models means changing one string.</li>
+      <li class="f">You pay the provider's token price. The fee is charged when you buy credits.</li>
+    </ul>
+  </div>
+  <div class="logo-grid compact" data-widget="logos"><a href="https://openrouter.ai/" data-logo="openrouter"><b>OpenRouter</b></a></div></div>
+  <p class="notes-only"><dfn>OpenRouter</dfn> sits between your program and the model providers. You open one account, buy credits in US dollars and create one key; each request then names the model it wants, and its cost is taken from your balance. OpenRouter states that it adds no markup to the price of inference: you pay the provider's price per token. The fee is on buying credits, 5.5 % with a minimum of $0.80 at the time of writing (December 2026). If you already have a key from a provider, you can attach it to OpenRouter and use it through the same API.</p>
+  <p class="notes-only">For a course project this has three advantages. You can compare models on your own task without signing up with every provider. You can start on a free model, whose name ends in <code>:free</code>, and move to a stronger one by changing a string. And the interface follows the format of OpenAI's API, so the widely used <code>openai</code> Python library works with it once you point it at OpenRouter's address. Free models are rate-limited: 20 requests per minute, and 50 requests per day until you have bought at least 10 credits, 1,000 per day after that.</p>
+  <div class="speaker">The one-sentence pitch: one key, every model, the provider's price. Mention the free models so nobody has an excuse not to try a call this week.</div>
+</section>
+<section class="unit" data-id="c01-s08-first" data-title="Your first call">
+  <h3 class="sub">Your first call</h3>
+  <div class="cell" data-cell="c01-s08-first" data-static data-note="This needs internet access and your own OpenRouter key, so it does not run in the browser. Run it on your computer or in Colab after pip install openai."><script type="text/x-python">
+import os
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="https://openrouter.ai/api/v1",           # OpenRouter instead of OpenAI
+    api_key=os.environ["OPENROUTER_API_KEY"],          # the key lives outside the code
+)
+
+response = client.chat.completions.create(
+    model="anthropic/claude-sonnet-5.5",               # provider/model
+    messages=[
+        {"role": "system", "content": "You are a concise teaching assistant."},
+        {"role": "user", "content": "Explain gradient descent in one sentence."},
+    ],
+)
+print(response.choices[0].message.content)
+print(response.usage)                                  # prompt_tokens, completion_tokens, cost
+</script></div>
+  <p class="notes-only">Set the key once in your shell (<code>export OPENROUTER_API_KEY=...</code> on macOS and Linux, or in Colab's secrets panel), never in the file. The reply's <code>usage</code> record lists <code>prompt_tokens</code>, <code>completion_tokens</code> and the <code>cost</code> of the call in dollars, so a project can log its own spending call by call.</p>
+  <div class="speaker">Walk through the four parts: client with base URL and key, model name, messages, reply. Students who have never called an API usually expect more ceremony than this.</div>
+</section>
+<section class="unit" data-id="c01-s08-switch" data-title="Switching models is one string">
+  <h3 class="sub">Switching models is one string</h3>
+  <div class="tw f"><table class="tbl">
+    <tr><th>Model name on OpenRouter</th><th>Input, $ per million tokens</th><th>Output, $ per million tokens</th></tr>
+    <tr><td><code>anthropic/claude-sonnet-5.5</code></td><td>2</td><td>10</td></tr>
+    <tr><td><code>openai/gpt-6.2-sol</code></td><td>2</td><td>10</td></tr>
+    <tr><td><code>google/gemini-4-neon</code></td><td>3</td><td>15</td></tr>
+    <tr><td><code>google/gemma-4-31b-it:free</code></td><td>0</td><td>0</td></tr>
+  </table></div>
+  <p class="f">Prices on December 1, 2026. Check <a href="https://openrouter.ai/models">openrouter.ai/models</a> before you plan a budget.</p>
+  <p class="notes-only">The models listing (<code>GET https://openrouter.ai/api/v1/models</code>) returns each model's price as strings in dollars per token, for example <code>"0.000002"</code> for input, which is $2 per million tokens. Output tokens usually cost several times more than input tokens, because the model has to generate them one at a time.</p>
+  <p class="notes-only">A request can also name a list of models in order of preference. If the first fails, because it is down, rate-limited or the input is too long for it, OpenRouter tries the next and bills you for the one that answered. With the <code>openai</code> library the list goes in <code>extra_body={"models": [...]}</code>. For a project demo this is cheap insurance against one provider having a bad day.</p>
+  <div class="speaker">Ask which column matters more for a chatbot that writes long answers (output) and for a tool that classifies long documents (input).</div>
+</section>
+<section class="unit" data-id="c01-s08-direct" data-title="The same call, direct from a provider">
+  <h3 class="sub">The same call, direct from a provider</h3>
+  <div class="cell" data-cell="c01-s08-direct" data-static data-note="This needs internet access and your own Anthropic key, so it does not run in the browser. Run it on your computer or in Colab after pip install anthropic."><script type="text/x-python">
+import anthropic
+
+client = anthropic.Anthropic()                         # reads ANTHROPIC_API_KEY from the environment
+
+response = client.messages.create(
+    model="claude-sonnet-5-5",                         # the provider's own model name
+    max_tokens=1024,
+    system="You are a concise teaching assistant.",
+    messages=[{"role": "user", "content": "Explain gradient descent in one sentence."}],
+)
+print("".join(block.text for block in response.content if block.type == "text"))
+print(response.usage)                                  # input_tokens, output_tokens
+</script></div>
+  <p class="notes-only">Same model, different route. Going direct uses the provider's own library, model name and response format: here the reply is a list of content blocks and the usage record says <code>input_tokens</code> and <code>output_tokens</code>. A provider's own API is where its newest features appear first, and you deal with one company's terms and data policy instead of two. OpenRouter is the easier way to try and compare many models; the direct route is the natural choice once a project has settled on one provider.</p>
+  <div class="speaker">Put the two listings side by side and ask students to spot the three differences: library, model name, response shape. The idea is the same.</div>
+</section>
+<section class="unit" data-id="c01-s08-cost" data-title="What a call costs">
+  <h3 class="sub">What a call costs</h3>
+  <div class="eq f">$$ \text{cost} = \text{input tokens} \times \text{input price} + \text{output tokens} \times \text{output price} $$</div>
+  <div class="example f" data-title="A class project's bill">
+    <div class="ex-prob">Your tool summarizes 500 reports. Each call sends 3,000 tokens and gets back 300. The model costs $2 per million input tokens and $10 per million output tokens. What does the run cost?</div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span>Input per call: \(3000 \times 2 / 10^6 = \$0.006\).</span></li>
+      <li><span>Output per call: \(300 \times 10 / 10^6 = \$0.003\).</span></li>
+      <li><span>Per call \(\$0.009\); for 500 calls \(500 \times 0.009 = \$4.50\).</span></li>
+    </ol><p class="ex-ans">About $4.50 for the whole run.</p></div>
+  </div>
+  <p class="notes-only">Two habits keep the bill predictable. Estimate before you run: count the tokens of one typical input (roughly three quarters of a word per token for English text) and multiply out, as the Python at the end of this section does. And cap the damage: most providers, OpenRouter included, let you set a spending limit on each key, and every request can set a maximum output length.</p>
+  <div class="speaker">Do the example on the board before revealing the solution. Then ask how the bill changes if the summaries become ten times longer (output cost ten times: 3,000 × 10 / 10⁶ = $0.030 per call, so $0.036 per call and $18.00 for the run).</div>
+</section>
+<section class="unit" data-id="c01-s08-structured" data-title="Replies a program can read">
+  <h3 class="sub">Replies a program can read</h3>
+  <ul>
+    <li class="f"><dfn>Structured output</dfn>: ask for JSON (JavaScript Object Notation) that matches a schema, and parse it directly.</li>
+    <li class="f">Streaming: receive the reply piece by piece, so a user sees text appear at once.</li>
+    <li class="f">Check why the reply stopped: finished, cut off at the length limit, or refused.</li>
+  </ul>
+  <p class="notes-only">A program cannot use "Sure! Here are the three key points..." as data. With structured output you send a schema, for example an object with a <code>title</code> string and a <code>risk</code> number from 1 to 5, and the model's reply is constrained to match it. On OpenRouter this is the <code>response_format</code> setting with type <code>json_schema</code>. Support varies by model and provider, so ask OpenRouter to route only to providers that support every setting you send. Streaming (<code>stream=True</code>) changes nothing about the content, only when it arrives, and matters for anything interactive.</p>
+  <div class="speaker">The practical rule: if a program reads the reply, use structured output; if a person reads it, stream it.</div>
+</section>
+<section class="unit" data-id="c01-s08-safety" data-title="Keys, limits and data">
+  <h3 class="sub">Keys, limits and data</h3>
+  <div class="ccards">
+    <div class="ccard p-rose f"><b>Keys</b>Environment variable or secrets manager. Never in code, notebooks you share, or a repository. Set a spending limit per key.</div>
+    <div class="ccard p-gold f"><b>Limits</b>Error 429: too many requests, wait and retry. Error 402: out of credits.</div>
+    <div class="ccard p-purple f"><b>Data</b>Read each provider's data policy. Choose zero data retention for sensitive data, or do not send it at all.</div>
+  </div>
+  <p class="notes-only">A leaked key is spent money: automated scanners find keys pushed to public repositories within minutes. If one leaks, revoke it at once and create a new one. A <dfn>rate limit</dfn> caps how fast you can call; when you hit it, the right response is to wait (the reply often says how long) and try again, not to retry in a tight loop.</p>
+  <p class="notes-only">Every prompt you send leaves your computer. OpenRouter labels each provider's endpoint by what it does with your data, from <dfn>zero data retention</dfn> (no routine storage after the request, no training) to retention that may include training, and lets you require zero data retention for a request or for your whole account. That covers the provider's storage, not the decision to send the data in the first place: student records, health data or anything under a confidentiality agreement should not go to a hosted model without permission. Prompt injection (1.4) is the other risk: text your program reads, such as a web page or an email, can contain instructions aimed at the model.</p>
+  <div class="speaker">Make the key rule concrete: ask who has ever pushed a password to GitHub. Then the data rule: if you would not email it to a stranger, do not put it in a prompt without permission.</div>
+</section>
+<section class="unit" data-id="c01-s08-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c01-s08-q1" data-answer="0">
+    <p class="pq">A call sends 4,000 tokens and receives 1,000. The model costs $2 per million input tokens and $10 per million output tokens. What does the call cost?</p>
+    <ul><li>$0.018</li><li>$0.042</li><li>$0.008</li><li>$18</li></ul>
+  </div>
+  <div class="speaker">A: 4,000 × 2 / 10⁶ = $0.008 plus 1,000 × 10 / 10⁶ = $0.010. B swaps the two prices, C forgets the output tokens, D forgets that prices are per million tokens.</div>
+</section>
+<section class="unit" data-id="c01-s08-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">An API call sends a model name, messages and settings, and returns a reply and a token count.</li>
+    <li class="f">OpenRouter: one key, many providers' models, switch with one string, provider prices.</li>
+    <li class="f">Cost = input tokens × input price + output tokens × output price. Estimate before you run.</li>
+    <li class="f">Keys stay out of code; set spending limits; send sensitive data only with permission and a fitting data policy.</li>
+    <li class="f"><b>Next section:</b> agents, which call a model in a loop and let it use tools.</li>
+  </ul>
+  <div class="speaker">Homework suggestion: create an OpenRouter key, make one call to a free model, and print the usage record.</div>
+</section>
+
+<section class="unit py" data-id="c01-s08-code" data-title="Estimate the cost of your project">
+  <h3 class="sub">Estimate the cost of your project</h3>
+  <p class="notes-only">This cell runs here, because it only does arithmetic. It uses the prices of the switching table and a project that makes 1,000 calls of 1,500 input tokens and 400 output tokens each. Change the three numbers to match your own project.</p>
+  <div class="cell" data-cell="c01-s08-cost"><script type="text/x-python">
+# What would your project cost? Prices from openrouter.ai/models on Dec 1, 2026,
+# in US dollars per token, as the models listing returns them (strings).
+prices = {
+    "anthropic/claude-sonnet-5.5":  {"prompt": "0.000002", "completion": "0.00001"},
+    "openai/gpt-6.2-sol":           {"prompt": "0.000002", "completion": "0.00001"},
+    "google/gemini-4-neon":         {"prompt": "0.000003", "completion": "0.000015"},
+    "google/gemma-4-31b-it:free":   {"prompt": "0",        "completion": "0"},
+}
+
+requests = 1000              # calls your project will make
+prompt_tokens = 1500         # tokens sent per call (instructions + input)
+completion_tokens = 400      # tokens the model writes per call
+
+print(f"{'model':30s} {'per call':>10s} {'project':>9s}")
+for model, p in prices.items():
+    per_call = prompt_tokens * float(p["prompt"]) + completion_tokens * float(p["completion"])
+    print(f"{model:30s} ${per_call:9.4f} ${per_call * requests:8.2f}")
+
+credits = 10.00                                 # buying $10 of OpenRouter credits
+fee = max(0.055 * credits, 0.80)                # 5.5 %, at least $0.80
+print(f"\nfee for buying ${credits:.2f} of credits: ${fee:.2f}")
+</script></div>
+  <p class="notes-only">At these prices the project costs $7.00 on either of the first two models, $10.50 on the third and nothing on the free one, and buying $10 of credits costs $0.80 more. A useful habit is to run a tool on the free model while you build it and switch to a paid one for the final runs.</p>
+  <div class="speaker">Change prompt_tokens to 15000 and run it again: input now dominates the bill.</div>
+</section>
+
+<section class="unit py" data-id="c01-s08-ex" data-title="Exercise: the cost of one call">
+  <h3 class="sub">Exercise: the cost of one call</h3>
+  <div class="exercise" data-ex="c01-s08-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>OpenRouter's models listing gives each price as a <b>string</b> in dollars per token, for example <code>{"prompt": "0.000002", "completion": "0.00001"}</code>. Write <code>call_cost(prompt_tokens, completion_tokens, price)</code> that returns the cost of one call in dollars as a float.</p></div>
+    <script type="text/x-python" class="starter">
+def call_cost(prompt_tokens, completion_tokens, price):
+    """price: dict with "prompt" and "completion", each a string in dollars per token."""
+    # TODO: convert the two prices to numbers and add up input and output cost
+    return 0.0
+</script>
+    <script type="text/x-python" class="tests">
+_p = {"prompt": "0.000002", "completion": "0.00001"}
+check("returns a number", isinstance(call_cost(1, 1, _p), float), "return a float, for example the result of float(...) * ...")
+check("the example of the slide", abs(call_cost(3000, 300, _p) - 0.009) < 1e-12, "3,000 input tokens at $0.000002 plus 300 output tokens at $0.00001 is $0.009")
+check("input and output prices are not swapped", abs(call_cost(4000, 1000, _p) - 0.018) < 1e-12, "multiply prompt tokens by the prompt price and completion tokens by the completion price")
+check("a free model costs nothing", call_cost(5000, 5000, {"prompt": "0", "completion": "0"}) == 0.0, "prices of \"0\" give a cost of 0.0")
+check("works with other prices", abs(call_cost(1500, 400, {"prompt": "0.000003", "completion": "0.000015"}) - 0.0105) < 1e-12, "1,500 x 0.000003 + 400 x 0.000015 = 0.0105")
+</script>
+    <script type="text/x-python" class="solution">
+def call_cost(prompt_tokens, completion_tokens, price):
+    return prompt_tokens * float(price["prompt"]) + completion_tokens * float(price["completion"])
+</script>
+  </div>
+  <div class="speaker">Three minutes. The usual mistake is multiplying by the strings: Python repeats a string when you multiply it by an integer, so the error message is confusing. Convert with float first.</div>
+</section>

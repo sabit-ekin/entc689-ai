@@ -1,0 +1,117 @@
+<!-- Units removed from 5.7 on 2026-12-01 for Section 11.1 (Autoencoders and VAEs). Ids still carry the 5.7 prefix; rename to c11-s01-* when used.
+     Glossary terms removed from 5.7: autoencoder, encoder, decoder, bottleneck, reconstruction loss. The autoencoder simulation widget is in js/widgets-ch05b.js.
+     References removed from 5.7: Goodfellow et al. 2016, Chapter 14 (Autoencoders); Bishop and Bishop 2024, Chapter 19 (Autoencoders). -->
+
+<section class="unit" data-id="c05-s07-ae" data-title="Autoencoders: learned compression">
+  <h3 class="sub">Autoencoders: learned compression</h3>
+  <p class="f">An <dfn>autoencoder</dfn> is a neural network that is trained to output its own input. The catch is a narrow middle layer, the <dfn>bottleneck</dfn>, that everything must pass through.</p>
+  <figure class="f">
+    <svg class="fig" viewBox="0 0 640 250" role="img" aria-label="An autoencoder: the input x passes through an encoder that narrows to a small code z, then through a decoder that widens again to the reconstruction. The loss compares the reconstruction with the input.">
+      <rect x="60" y="40" width="34" height="160" rx="4" style="fill:var(--sunk); stroke:var(--ink-2); stroke-width:1.6"/>
+      <polygon points="120,40 250,92 250,148 120,200" style="fill:var(--maroon-soft); stroke:var(--maroon-ink); stroke-width:1.8"/>
+      <rect x="272" y="96" width="36" height="48" rx="4" style="fill:var(--surface); stroke:var(--ink); stroke-width:2.4"/>
+      <polygon points="330,92 460,40 460,200 330,148" style="fill:var(--maroon-soft); stroke:var(--maroon-ink); stroke-width:1.8"/>
+      <rect x="486" y="40" width="34" height="160" rx="4" style="fill:var(--sunk); stroke:var(--ink-2); stroke-width:1.6"/>
+      <g style="stroke:var(--ink); stroke-width:1.8"><line x1="96" y1="120" x2="116" y2="120"/><line x1="252" y1="120" x2="268" y2="120"/><line x1="310" y1="120" x2="326" y2="120"/><line x1="462" y1="120" x2="482" y2="120"/></g>
+      <g style="fill:var(--ink)"><path d="M120,120 L112,115 L112,125 z"/><path d="M272,120 L264,115 L264,125 z"/><path d="M330,120 L322,115 L322,125 z"/><path d="M486,120 L478,115 L478,125 z"/></g>
+      <path d="M503,204 L503,236 L77,236 L77,204" style="fill:none; stroke:var(--ink-blue); stroke-width:2; stroke-dasharray:6 4"/>
+      <g text-anchor="middle">
+        <text class="lbl" x="77" y="28">x</text><text class="lbl" x="290" y="84">z</text><text class="lbl" x="503" y="28">x̂</text>
+        <text x="185" y="125" style="fill:var(--maroon-ink)">encoder f</text><text x="395" y="125" style="fill:var(--maroon-ink)">decoder g</text>
+        <text x="290" y="164">code</text>
+        <text x="290" y="228" style="fill:var(--ink-blue)">reconstruction loss: how far is x̂ from x?</text>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> The encoder squeezes the input \(x\) into a short code \(z\). The decoder rebuilds \(\hat x\) from the code alone. Training minimizes the difference between \(\hat x\) and \(x\).</figcaption>
+  </figure>
+  <div class="eq f">$$ \class{sym-z}{z} = \class{sym-f}{f}(x), \qquad \hat x = \class{sym-g}{g}(z), \qquad \text{loss} = \frac{1}{n} \sum_{i=1}^{n} \lVert x_i - \class{sym-g}{g}(\class{sym-f}{f}(x_i)) \rVert^2 . $$</div>
+  <p class="notes-only">The <dfn>encoder</dfn> \(f\) and the <dfn>decoder</dfn> \(g\) are neural networks, and their weights are found by gradient descent on the <dfn>reconstruction loss</dfn>. No labels are needed, because the target of each input is the input itself. Copying the input would be a useless task if the network could just pass it through. The bottleneck prevents that: with 64 pixels in and only 2 numbers in the middle, the network must discover which 2 numbers say the most about an image. Those numbers are a learned, nonlinear low-dimensional representation, the counterpart of the PCA scores.</p>
+  <p class="notes-only">Unlike t-SNE, a trained autoencoder is a function. The encoder turns any new input into a code, and the decoder turns any code into an output. That makes autoencoders useful for compression, for removing noise (train with noisy inputs and clean targets), for anomaly detection (Section 5.8), and as feature extractors for other models. The price is that they need more data, more computing and more tuning than PCA, and the code is harder to interpret.</p>
+  <div class="speaker">The key sentence: the target is the input. The bottleneck is what makes the task non-trivial.</div>
+</section>
+
+<!-- from 5.7 "In Python" -->
+  <p class="notes-only">This cell trains a linear autoencoder with a 2-number code on 5-dimensional data by plain gradient descent and compares it with PCA. Watch three things: the loss approaches the PCA error and does not go below it, the two planes coincide (all cosines equal 1), and the decoder's rows are mixtures of the two principal directions, not the directions themselves.</p>
+  <div class="cell" data-cell="c05-s07-linear-ae"><script type="text/x-python">
+import numpy as np
+
+rng = np.random.default_rng(0)
+n = 200
+causes = rng.normal(size=(n, 2)) * [2.0, 1.0]
+X = causes @ rng.normal(size=(2, 5)) + 0.2 * rng.normal(size=(n, 5))
+Xc = X - X.mean(axis=0)                       # 200 centered points in 5-D
+
+# PCA with k = 2 (Section 5.6)
+lam, V = np.linalg.eigh(Xc.T @ Xc / (n - 1))
+Vk = V[:, ::-1][:, :2]                        # the two leading directions as columns
+pca_error = np.mean(np.sum((Xc - Xc @ Vk @ Vk.T) ** 2, axis=1))
+
+# linear autoencoder 5 -> 2 -> 5, trained by gradient descent on the reconstruction loss
+init = np.random.default_rng(1)
+We = 0.3 * init.normal(size=(5, 2))           # encoder weights
+Wd = 0.3 * init.normal(size=(2, 5))           # decoder weights
+eta = 0.01
+for step in range(3001):
+    Z = Xc @ We                               # codes: one row of 2 numbers per point
+    E = Z @ Wd - Xc                           # reconstruction minus input
+    loss = np.mean(np.sum(E ** 2, axis=1))
+    grad_Wd = 2 * Z.T @ E / n
+    grad_We = 2 * Xc.T @ (E @ Wd.T) / n
+    We -= eta * grad_We
+    Wd -= eta * grad_Wd
+    if step in (0, 10, 100, 1000, 3000):
+        print(f"step {step:4d}   autoencoder loss = {loss:.4f}")
+print(f"PCA error with 2 components  = {pca_error:.4f}")
+
+Q, _ = np.linalg.qr(Wd.T)                     # orthonormal basis of the decoder's plane
+cosines = np.linalg.svd(Vk.T @ Q, compute_uv=False)
+print("cosines of the angles between the two planes:", np.round(cosines, 4))
+print("decoder rows written in terms of v1 and v2:")
+print(np.round(Wd @ Vk, 2))
+</script></div>
+
+<!-- from 5.7 "More Python" -->
+  <p class="notes-only"><b>Autoencoders: learned compression.</b></p>
+    <p class="notes-only">How the layers compute and how the weights are trained is the subject of Chapters 6 and 7. In a framework the whole model is a few lines. The listing is PyTorch, which does not run in the browser.</p>
+  <div class="cell notes-only" data-cell="c05-s07-torch" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python."><script type="text/x-python">
+import torch
+from torch import nn
+
+class Autoencoder(nn.Module):
+    def __init__(self, d=64, code=2):
+        super().__init__()
+        self.encoder = nn.Sequential(nn.Linear(d, 32), nn.ReLU(), nn.Linear(32, code))
+        self.decoder = nn.Sequential(nn.Linear(code, 32), nn.ReLU(), nn.Linear(32, d))
+
+    def forward(self, x):
+        return self.decoder(self.encoder(x))
+
+model = Autoencoder()
+optimizer = torch.optim.Adam(model.parameters(), lr=1e-3)
+X = torch.rand(500, 64)                        # stand-in data: use your own (n, 64) tensor
+for epoch in range(200):
+    loss = ((model(X) - X) ** 2).mean()        # reconstruction loss: the target is the input
+    optimizer.zero_grad()
+    loss.backward()
+    optimizer.step()
+codes = model.encoder(X)                       # the learned 2-D representation
+</script></div>
+
+<!-- two more teaching units from 5.7 -->
+<section class="unit" data-id="c05-s07-ae-pca" data-title="A linear autoencoder is PCA">
+  <h3 class="sub">How autoencoders relate to PCA</h3>
+  <div class="box thm f"><b>Fact · Linear autoencoders find the PCA subspace</b>
+    <p>If the encoder and the decoder are linear and the loss is the squared reconstruction error, the best autoencoder with a \(k\)-number code reconstructs every point exactly as PCA with \(k\) components does.</p>
+  </div>
+  <p class="f">With nonlinear layers the decoder can trace a <b>curve</b> (or a curved surface) through the data where PCA can only place a line (or a flat plane).</p>
+  <p class="f"><b>Later in the course:</b> Chapter 6 explains how such networks compute. Chapter 11 turns the autoencoder into a generator of new data, the variational autoencoder.</p>
+  <p class="notes-only">The reason is the result from Section 5.6: among all flat \(k\)-dimensional subspaces, the one spanned by the first \(k\) principal directions gives the smallest squared reconstruction error. A linear encoder followed by a linear decoder can only produce reconstructions in some flat \(k\)-dimensional subspace, so the best it can do is find that same subspace.</p>
+  <p class="notes-only">The match is in the subspace, not in the individual axes. PCA returns perpendicular directions sorted by variance. A linear autoencoder returns some \(k\) directions that span the same plane, usually neither perpendicular nor sorted, because any mixing of the code can be undone by the decoder. The Python cell below shows both facts: the errors agree, and the decoder's directions are mixtures of the principal directions.</p>
+  <div class="speaker">Stress "same subspace, not same components". Then: what do nonlinear layers buy? The simulation on the next slide answers that.</div>
+</section>
+<section class="unit" data-id="c05-s07-sim-ae" data-title="Simulation: a tiny autoencoder">
+  <h3 class="sub">Simulation: squeeze a curve through one number</h3>
+  <p class="notes-only">Eighty points along an arc. The network has 2 inputs, 6 hidden units, a bottleneck of <b>one</b> number, 6 hidden units and 2 outputs. Press <b>Play</b> to train it from random weights. The maroon curve is every output the decoder can produce. With tanh layers it bends to follow the arc and the error ends near 0.003, against 0.26 for the PCA line. Switch to linear layers: the curve becomes a straight line and the error settles exactly on the PCA error.</p>
+  <div class="bench" data-widget="c5ae" data-title="Simulation · An autoencoder with a one-number bottleneck"></div>
+  <div class="speaker">Play with tanh first: the error drops quickly, then the maroon curve keeps bending until it lies on the arc. Then press Linear: the loss curve falls onto the dashed PCA line and never goes below it. Try the S-curve: the tanh network sits near the PCA error for a while before it finds the bend.</div>
+</section>
