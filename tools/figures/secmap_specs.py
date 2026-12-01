@@ -62,8 +62,8 @@ S('ch01/09-agent-platforms', [
     ('p-purple', 'Choose', 'checklist', 'pick one', [('ways', 'Three ways'), ('choose', 'For your project')]),
 ])
 S('ch01/08-building-apis', [
-    ('p-blue', 'The API', 'code', 'start here', [('api', 'Request, response'), ('first', 'Your first call')]),
-    ('p-teal', 'OpenRouter', 'graph', 'many models', [('openrouter', 'One key, many models'), ('switch', 'Switch models'), ('direct', 'The direct route')]),
+    ('p-blue', 'The API', 'code', 'start here', [('api', 'Request, response'), ('providers', 'Every provider'), ('first', 'Your first call')]),
+    ('p-teal', 'Routes', 'graph', 'direct or not', [('openrouter', 'OpenRouter'), ('direct', 'Direct or router?'), ('switch', 'Comparing prices')]),
     ('p-gold', 'Cost, format', 'bars', 'plan it', [('cost', 'What a call costs'), ('structured', 'Readable replies')]),
     ('p-rose', 'Safety', 'lock', 'stay safe', [('safety', 'Keys, limits, data')]),
 ])

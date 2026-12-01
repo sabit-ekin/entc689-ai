@@ -17,7 +17,7 @@ window.COURSE_PLAN = {
   ],
   chapters: [
     { n: 1, w: [1, 1], title: 'Foundations of AI, ML, generative AI and tools',
-      topics: 'AI vs ML vs DL vs generative AI · responsible AI · prompt engineering · Hugging Face · leaderboards · AI APIs and OpenRouter · agent-building platforms · coding agents',
+      topics: 'AI vs ML vs DL vs generative AI · responsible AI · prompt engineering · Hugging Face · leaderboards · AI model APIs (OpenAI, Claude, Gemini, Grok, OpenRouter) · agent-building platforms · coding agents',
       desc: 'What AI, machine learning, deep learning and generative AI are, how we got here, and the tools you will use all semester, from prompts and APIs to agents.',
       scripts: ['js/widgets-ch01.js', 'js/widgets-ch01b.js', 'js/widgets-ch01c.js'],
       sections: [
@@ -28,7 +28,7 @@ window.COURSE_PLAN = {
         { slug: 'prompting', title: 'Prompt engineering', short: 'Prompt engineering' },
         { slug: 'tools', title: 'Tools: Python, Hugging Face and where to run code', short: 'Tools' },
         { slug: 'leaderboards', title: 'Comparing models: leaderboards and benchmarks', short: 'Leaderboards' },
-        { slug: 'building-apis', title: 'Building with AI models: APIs, OpenRouter, costs and safety', short: 'APIs and OpenRouter' },
+        { slug: 'building-apis', title: 'Building with AI models: APIs, costs and safety', short: 'APIs' },
         { slug: 'agent-platforms', title: 'Building AI agents: platforms and frameworks', short: 'Agent platforms' },
         { slug: 'vibe-coding', title: 'Vibe coding: building software with AI agents', short: 'Vibe coding' }
       ] },
