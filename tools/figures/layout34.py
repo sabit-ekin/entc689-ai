@@ -81,9 +81,7 @@ U.replace('c03-s04-matrix', r'''<section class="unit" data-id="c03-s04-matrix" d
 # ---- structured and unstructured data ----
 U.replace('c03-s04-kinds', r'''<section class="unit" data-id="c03-s04-kinds" data-title="Structured and unstructured data">
   <h3 class="sub">Structured and unstructured data</h3>
-  <div class="ccards">''' + card('p-teal', 'table', 'Structured', '<ul><li>tables: rows and named columns</li><li>a fixed schema: the same columns in every row</li><li>a row is almost a feature vector</li></ul>')
-    + card('p-purple', 'image', 'Unstructured', '<ul><li>text, images, audio, video</li><li>no fixed format or length</li><li>needs feature extraction first</li></ul>') + r'''</div>
-  <p class="f">Either way, the model receives a vector of numbers per example: \(x_i = \varphi(\text{raw object}_i) \in \mathbb{R}^d\).</p>
+''' + fig('kinds', 'Structured data come as tables with fixed columns; unstructured data must first be turned into vectors.') + r'''  <p class="f">Either way, the model receives a vector of numbers per example: \(x_i = \varphi(\text{raw object}_i) \in \mathbb{R}^d\).</p>
   <div class="tw notes-only"><table class="tbl">
     <tr><th></th><th>Structured</th><th>Unstructured</th></tr>
     <tr><td><b>Looks like</b></td><td>a table with named columns</td><td>images, text, audio, video</td></tr>
@@ -206,12 +204,18 @@ put('c03-s04-dups', '''<section class="unit" data-id="c03-s04-dups" data-title="
 </section>''', 'c03-s04-sources')
 
 # ---- data in time (new) ----
+put('c03-s04-timesplit', '''<section class="unit" data-id="c03-s04-timesplit" data-title="Shuffled or by time">
+  <h3 class="sub">Two ways to split data in time</h3>
+''' + fig('timetable', 'The first 8 days of the temperature series in the next figure. A shuffled split mixes past and future; a split by time keeps the test days last.') + '''  <p class="notes-only">The table shows both splits on the first 8 days of the bearing-temperature series used in the next figure. The shuffled split of these 8 days sends days 0 and 6 to the test set. The model is then trained on day 7, which comes after test day 6, and on days 1 to 5, which come after test day 0: it learns from the future of the days it is tested on. Split by time, days 0 to 5 are for training and days 6 and 7 for testing, so every test day lies after the last training day, exactly as tomorrow's reading will when the model is in use.</p>
+  <div class="speaker">Ask which split matches how the model will be used. Then ask what the model could learn from day 7 that helps it with day 6.</div>
+</section>''', 'c03-s04-dups')
+
 put('c03-s04-time', '''<section class="unit" data-id="c03-s04-time" data-title="Data in time">
   <h3 class="sub">Data in time: split by time</h3>
 ''' + fig('time', "Sixty days of one pump's bearing temperature (simulated). A shuffled split tests filling gaps; a split by time tests forecasting, the job done in use.") + '''  <p class="notes-only"><b>Time leakage.</b> With data ordered in time, a random split puts next week's examples in the training set and last week's in the test set. The model is then tested on filling gaps in the past, which is far easier than predicting the future. Split by time instead: train on everything up to a date, test on what comes after it.</p>
   <p class="notes-only">The figure makes this concrete with simulated data: 60 days of bearing temperature that rises slowly and follows a weekly cycle. The model is deliberately simple. It predicts the temperature of a test day by drawing a straight line between the nearest training days before and after it, and after the last training day it repeats the last known value. In the shuffled split almost every test day has training days on both sides, and the mean error is 0.51 °C; over 500 different shuffles it averages 0.61 °C, and the worst of them gives 1.14 °C. In the split by time the model has to forecast the last 12 days from the first 48, which is the job it would do in use, and the mean error is 1.49 °C. The shuffled split did not lie about the model's skill at filling gaps; it answered a question nobody asked.</p>
   <div class="speaker">Ask what "the future" means for their data: next week, the next machine, the next patient? The split should copy how the model will be used.</div>
-</section>''', 'c03-s04-dups')
+</section>''', 'c03-s04-timesplit')
 
 # ---- the safe order ----
 U.replace('c03-s04-safe', '''<section class="unit" data-id="c03-s04-safe" data-title="The safe order">

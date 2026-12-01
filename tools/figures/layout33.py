@@ -28,6 +28,9 @@ V = {  # every number the text quotes, formatted from the computations
     'fail_pct': f"{N['fail_rate'] * 100:.0f}%",
     'gd_L0': f"{N['gd_L0']:.3f}", 'gd_L10': f"{N['gd_L10']:.3f}", 'gd_Lend': f"{N['gd_Lend']:.3f}", 'gd_steps': str(N['gd_steps']), 'gd_eta': f"{N['gd_eta']:g}",
     'gd_test': f"{N['gd_test_acc']:.3f}",
+    'b_eta': f"{N['bowl_eta']:g}", 'b_w0': f"{N['bowl_w0']:g}", 'b_L0': f"{N['bowl_L'][0]:.3f}", 'b_k': str(N['bowl_steps']),
+    'b_seq': ', '.join(f'{w:.2f}' for w in N['bowl_its'][1:4]), 'b_wend': f"{N['bowl_its'][-1]:.2f}", 'b_Lend': f"{N['bowl_L'][-1]:.3f}",
+    'b_wstar': f"{N['bowl_wstar']:.2f}", 'b_Lstar': f"{N['bowl_Lstar']:.3f}",
     'nc_tr': f"{N['gaps'][0][1] * 100:.1f}%", 'nc_te': f"{N['gaps'][0][2] * 100:.1f}%", 'nc_gap': f"{N['gaps'][0][3] * 100:.1f}",
     'nn_tr': f"{N['gaps'][1][1] * 100:.1f}%", 'nn_te': f"{N['gaps'][1][2] * 100:.1f}%", 'nn_gap': f"{N['gaps'][1][3] * 100:.1f}",
     'acc3': f"{N['acc_test']:.3f}", 'drift3': f"{N['acc_drift']:.3f}", 'base3': f"{N['base']:.3f}",
@@ -188,11 +191,12 @@ put('c03-s03-train', None, r'''<section class="unit" data-id="c03-s03-train" dat
   <div class="eq f">$$ \class{sym-theta}{\theta}^\star = \arg\min_{\theta}\ \frac{1}{n_{\text{train}}} \sum_{i \in \text{train}} \class{sym-ell}{\ell}\bigl(\class{sym-f}{f}_{\theta}(\class{sym-x}{x}_i),\, \class{sym-y}{y}_i\bigr) $$</div>
   <figure class="f">
     @GDLOSS@
-    <figcaption><b>Figure.</b> Training is loss minimization: @gd_steps@ steps of gradient descent on the 450 training pumps. Each step moves \(\class{sym-theta}{\theta}\) a little downhill and the loss falls from @gd_L0@ to @gd_Lend@.</figcaption>
+    <figcaption><b>Figure.</b> Training is loss minimization on the 450 training pumps. Left: along one weight the loss is a bowl, and gradient descent rolls down it, with big steps where it is steep and small ones near the bottom. Right: with all three parameters \(\class{sym-theta}{\theta}\) moving, the loss falls from @gd_L0@ to @gd_Lend@ in @gd_steps@ steps.</figcaption>
   </figure>
   <p class="notes-only"><b>Train:</b> choose the parameters with the smallest average loss on the training examples.</p>
   <p class="notes-only">Training is the stage this course spends the most time on: the loss functions, the search by gradient descent (section 4.2), and what can go wrong with it. From the pipeline's point of view it is a box that takes training data and returns parameters.</p>
   <p class="notes-only">The search usually works by small steps. Start from some \(\class{sym-theta}{\theta}\), compute the gradient \(\class{sym-gradL}{\nabla L}(\theta)\), the direction in which the loss grows fastest, and step against it: \(\theta \leftarrow \theta - \class{sym-eta}{\eta}\, \nabla L(\theta)\), where the learning rate \(\eta\) sets the step size. The figure runs this on the pump data of the Python cell, with a logistic regression model (section 4.3), cross-entropy loss and \(\eta = @gd_eta@\). The loss starts at @gd_L0@ (the model says 50% for every pump), is down to @gd_L10@ after 10 steps, and reaches @gd_Lend@ after @gd_steps@. The trained model scores @gd_test@ on the test rows. Section 4.2 explains why the gradient points uphill and how to choose \(\eta\).</p>
+  <p class="notes-only">The left panel shows the same search in one dimension, where it can be drawn. Hold the bias and the temperature weight at their trained values and vary only the weight on vibration, \(w\): the loss becomes a bowl with its lowest point, @b_Lstar@, at \(w = @b_wstar@\). Gradient descent with \(\eta = @b_eta@\) starts at \(w = @b_w0@\) (loss @b_L0@) and moves to @b_seq@, and after @b_k@ steps it is at @b_wend@ (loss @b_Lend@). The steps shrink by themselves, because the slope \(\nabla L\) shrinks near the bottom: the learning rate stays the same.</p>
   <div class="speaker">One sentence on the equation, one on the curve: training turns this formula into this falling line. The details wait for section 4.2.</div>
 </section>''')
 

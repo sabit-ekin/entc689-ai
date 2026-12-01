@@ -304,21 +304,52 @@ for _ in range(STEPS):
 p_te = 1 / (1 + np.exp(-np.c_[np.ones(len(te)), Z[te]] @ th)); gd_test_acc = float(np.mean((p_te > 0.5) == y[te]))
 assert all(b <= a + 1e-12 for a, b in zip(Ls, Ls[1:]))
 nums.update(gd_eta=eta, gd_steps=STEPS, gd_L0=Ls[0], gd_L10=Ls[10], gd_Lend=Ls[-1], gd_theta=th.tolist(), gd_test_acc=gd_test_acc)
-F = Fig(640, 218)
-ymin_, ymax_ = math.floor(min(Ls) * 10) / 10, 0.7
-PXg = lambda s: 70 + s / STEPS * 550; PYg = lambda L: 176 - (L - ymin_) / (ymax_ - ymin_) * 156
-g = [f'<svg class="fig big" viewBox="0 0 640 218" role="img" aria-label="Training loss of a logistic model on the 450 training pumps during {STEPS} steps of gradient descent with learning rate {eta}: it falls from {Ls[0]:.3f} to {Ls[-1]:.3f}, fast at first and then slowly.">']
-g.append(f'<line class="axis" x1="70" y1="176" x2="624" y2="176"/><line class="axis" x1="70" y1="176" x2="70" y2="14"/>')
-for s in range(0, STEPS + 1, 10): g.append(text(PXg(s), 192, str(s), 'sm', 'middle'))
-for L in np.arange(ymin_, ymax_ + 1e-9, 0.1): g.append(text(62, PYg(L) + 4, f'{L:.1f}', 'sm', 'end'))
-g.append(F.lab(347, 210, 'gradient-descent step', '', 'middle'))
-g.append('<text x="18" y="95" text-anchor="middle" transform="rotate(-90 18 95)">training loss</text>')
-g.append('<g class="p-gold"><polyline class="ps" points="' + ' '.join(f'{f(PXg(s))},{f(PYg(L))}' for s, L in enumerate(Ls)) + '" style="stroke-width:2.6"/>'
-         + ''.join(f'<circle class="pd" cx="{f(PXg(s))}" cy="{f(PYg(L))}" r="2.6"/>' for s, L in enumerate(Ls)) + '</g>')
-g.append('<g class="p-gold">' + F.lab(82, PYg(Ls[0]) + 4, f'start: {Ls[0]:.3f}', 'pt h') + F.lab(616, PYg(Ls[-1]) - 12, f'after {STEPS} steps: {Ls[-1]:.3f}', 'pt h', 'end') + '</g>')
-g.append('<g class="p-maroon">' + M(616, 46, r'update: \(\theta \leftarrow \theta - \eta\, \nabla L(\theta)\)', 'pt h', 'end') + '</g>')
-F.block(616 - 240, 30, 616, 54)
-g.append('</svg>'); out['gdloss'] = ''.join(g); F.check('gdloss', [(PXg(s), PYg(L)) for s, L in enumerate(Ls)])
+# the bowl: the same loss along one weight (vibration), the other two parameters held at their trained values
+L1 = lambda w: ce(np.array([th[0], th[1], w]))
+g1 = lambda w: float(A[:, 2] @ (1 / (1 + np.exp(-A @ np.array([th[0], th[1], w]))) - yt_) / len(tr))
+wstar = -1.0
+for _ in range(50): wstar -= g1(wstar) / float(np.mean(A[:, 2] ** 2 * (lambda p: p * (1 - p))(1 / (1 + np.exp(-A @ np.array([th[0], th[1], wstar]))))))   # Newton
+assert abs(g1(wstar)) < 1e-10
+ETA1, W0, K1 = 3.0, -1.0, 8
+its = [W0]
+for _ in range(K1): its.append(its[-1] - ETA1 * g1(its[-1]))
+assert all(L1(b) < L1(a) for a, b in zip(its, its[1:]))
+nums.update(bowl_eta=ETA1, bowl_w0=W0, bowl_steps=K1, bowl_its=its, bowl_L=[L1(w) for w in its], bowl_wstar=wstar, bowl_Lstar=L1(wstar))
+F = Fig(640, 222)
+LMIN, LMAX = 0.3, 1.1
+PYb = lambda L: 176 - (L - LMIN) / (LMAX - LMIN) * 156
+WMIN, WMAX = -1.5, 4.8
+PXb = lambda w: 56 + (w - WMIN) / (WMAX - WMIN) * 244
+PXg = lambda s: 380 + s / STEPS * 244
+g = [f'<svg class="fig big" viewBox="0 0 640 222" role="img" aria-label="Left: the training loss of the pump model along one weight, the weight on vibration, with the other two parameters held at their trained values. It is a bowl with its lowest point, {L1(wstar):.3f}, at w = {wstar:.2f}. Gradient descent with learning rate {ETA1:g} starts at w = {W0:g} and rolls down in {K1} steps to w = {its[-1]:.2f}, taking big steps where the bowl is steep and small ones near the bottom. Right: the loss of all three parameters during {STEPS} steps of gradient descent with learning rate {eta}: it falls from {Ls[0]:.3f} to {Ls[-1]:.3f}, fast at first and then slowly.">']
+for x0_ in (56, 380):
+    g.append(f'<line class="axis" x1="{x0_}" y1="176" x2="{x0_ + 246}" y2="176"/><line class="axis" x1="{x0_}" y1="176" x2="{x0_}" y2="20"/>')
+    for L in np.arange(0.4, LMAX + 1e-9, 0.2): g.append(text(x0_ - 6, PYb(L) + 4, f'{L:.1f}', 'sm', 'end'))
+g.append('<text x="16" y="98" text-anchor="middle" transform="rotate(-90 16 98)">training loss</text>')
+# left panel: the bowl and the rolling iterates
+for w in range(-1, 5): g.append(text(PXb(w), 192, str(w).replace('-', '−'), 'sm', 'middle'))
+g.append(F.lab(178, 212, 'weight on vibration, w', '', 'middle'))
+g.append('<g class="p-slate"><polyline class="ps" points="' + ' '.join(f'{f(PXb(w))},{f(PYb(L1(w)))}' for w in np.linspace(WMIN, WMAX, 120)) + '" style="stroke-width:2.4"/></g>')
+g.append('<g class="p-slate">' + F.lab(300, 14, 'the loss along one weight', 'pt h', 'end') + '</g>')
+pts_b = [(PXb(w), PYb(L1(w))) for w in its]
+arr = []
+for (x1_, y1_), (x2_, y2_) in zip(pts_b, pts_b[1:]):
+    if math.hypot(x2_ - x1_, y2_ - y1_) > 16:
+        ux, uy = (x2_ - x1_), (y2_ - y1_); Ln = math.hypot(ux, uy); ux, uy = ux / Ln, uy / Ln
+        arr.append(arrow(x1_ + 5 * ux, y1_ + 5 * uy - 4, x2_ - 5 * ux, y2_ - 5 * uy - 4, 'ps', 1.8, 7))
+g.append('<g class="f"><g class="p-gold">' + ''.join(arr) + ''.join(f'<circle class="pd" cx="{f(x)}" cy="{f(y_)}" r="3.6"/>' for x, y_ in pts_b)
+         + F.lab(pts_b[0][0] + 10, pts_b[0][1] - 8, 'start', 'pt h') + '</g></g>')
+xs_, ys_ = PXb(wstar), PYb(L1(wstar))
+g.append(f'<g class="p-maroon"><line class="ps" x1="{f(xs_)}" y1="128" x2="{f(xs_)}" y2="{f(ys_ - 6)}" style="stroke-dasharray:4 3;stroke-width:1.6"/>' + F.lab(xs_, 122, 'minimum', 'pt h', 'middle') + '</g>')
+# right panel: loss per step, all three parameters
+for st_ in range(0, STEPS + 1, 10): g.append(text(PXg(st_), 192, str(st_), 'sm', 'middle'))
+g.append(F.lab(502, 212, 'gradient-descent step', '', 'middle'))
+g.append('<g class="p-gold">' + F.lab(626, 14, 'all three parameters, step by step', 'pt h', 'end') + '</g>')
+g.append('<g class="p-gold"><polyline class="ps" points="' + ' '.join(f'{f(PXg(s_))},{f(PYb(L))}' for s_, L in enumerate(Ls)) + '" style="stroke-width:2.6"/>'
+         + ''.join(f'<circle class="pd" cx="{f(PXg(s_))}" cy="{f(PYb(L))}" r="2.4"/>' for s_, L in enumerate(Ls)) + '</g>')
+g.append('<g class="p-gold">' + F.lab(392, PYb(Ls[0]) - 6, f'start: {Ls[0]:.3f}', 'pt h') + F.lab(626, PYb(Ls[-1]) - 22, f'after {STEPS}: {Ls[-1]:.3f}', 'pt h', 'end') + '</g>')
+g.append('</svg>'); out['gdloss'] = ''.join(g)
+F.check('gdloss', pts_b + [(PXb(w), PYb(L1(w))) for w in np.linspace(WMIN, WMAX, 60)] + [(PXg(s_), PYb(L)) for s_, L in enumerate(Ls)])
 
 # ================================================================ J. evaluation: split, train vs. test error, the gap
 D = np.linalg.norm(Z[te][:, None, :] - Z[tr][None, :, :], axis=2)

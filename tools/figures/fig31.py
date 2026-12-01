@@ -122,5 +122,73 @@ for k, (name, col, t, a) in enumerate(res):
 g.append('<line class="axis" x1="10" y1="16" x2="10" y2="214"/>')
 g.append('</svg>'); out['gigo'] = ''.join(g)
 
+
+# ---- F. a spam filter is a classifier (after the instructor's deck, slide 34) ----
+def envelope(x, y, col, spam):
+    s = f'<g class="{col}"><rect class="pf" x="{x}" y="{y}" width="64" height="42" rx="5" style="stroke-width:2"/><path class="ps" d="M{x},{y + 2} L{x + 32},{y + 24} L{x + 64},{y + 2}" style="stroke-width:2"/>'
+    if spam: s += f'<rect class="pd" x="{x + 12}" y="{y + 26}" width="40" height="13" rx="3"/><text x="{x + 32}" y="{y + 36}" text-anchor="middle" style="fill:var(--surface);font:700 9.5px var(--ui)">SPAM</text>'
+    return s + '</g>'
+g = ['<svg class="fig big" viewBox="0 0 640 236" role="img" aria-label="Three incoming messages, two of them spam, go into a classifier that reads features such as links per 100 words, the sender and the formatting. Good messages go to the inbox; spam goes to the spam folder.">']
+for k, sp in enumerate([True, False, True]):
+    g.append(envelope(14, 22 + k * 66, 'p-orange' if sp else 'p-teal', sp))
+    g.append('<g class="p-slate">' + arrow(80, 43 + k * 66, 188, 118, 'ps', 1.8) + '</g>')
+g.append('<g class="p-blue"><rect class="pd" x="192" y="78" width="150" height="80" rx="12"/><text x="267" y="112" text-anchor="middle" style="fill:var(--surface);font:700 16px var(--ui)">classifier</text><text x="267" y="132" text-anchor="middle" style="fill:var(--surface);font:500 11.5px var(--ui)">spam or not spam?</text></g>')
+g.append(text(267, 182, 'reads features: links per 100 words,', 'sm', 'middle') + text(267, 197, 'sender, formatting', 'sm', 'middle'))
+g.append('<g class="p-slate">' + arrow(342, 104, 430, 62, 'ps', 1.8) + arrow(342, 132, 430, 174, 'ps', 1.8) + '</g>')
+for k, (lab, col, sp) in enumerate([('inbox', 'p-teal', False), ('spam folder', 'p-orange', True)]):
+    y0 = 20 + k * 112
+    g.append(f'<g class="{col}"><rect class="pf" x="434" y="{y0}" width="196" height="88" rx="10" style="stroke-width:2"/>' + text(532, y0 + 18, lab, 'pt h', 'middle') + '</g>')
+    for j in range(3):
+        g.append(envelope(446 + j * 61, y0 + 30, col, sp).replace('width="64" height="42"', 'width="54" height="36"').replace(f'L{446 + j * 61 + 32},{y0 + 30 + 24} L{446 + j * 61 + 64}', f'L{446 + j * 61 + 27},{y0 + 30 + 20} L{446 + j * 61 + 54}'))
+g.append('</svg>'); out['classifier'] = ''.join(g)
+
+# ---- G. the section opener's hub: data, algorithm, model, prediction ----
+g = ['<svg class="fig" viewBox="0 0 640 150" role="img" aria-label="A cycle: data feed a learning algorithm, which produces a model, which makes predictions; new data and outcomes feed back.">']
+steps = [('data', 'docs', 'p-blue'), ('algorithm', 'gear', 'p-teal'), ('model', 'net', 'p-gold'), ('prediction', 'target', 'p-purple')]
+import importlib.util, sys as _sys
+_sys.path.insert(0, '.'); from units import IC
+for k, (lab, icn, col) in enumerate(steps):
+    cx = 80 + k * 160
+    g.append(f'<g class="{col}"><circle class="pf" cx="{cx}" cy="62" r="40" style="stroke-width:2.4"/>'
+             f'<g transform="translate({cx - 18},{36}) scale(1.5)" style="fill:none;stroke:var(--pc);stroke-width:1.7;stroke-linecap:round;stroke-linejoin:round">{IC[icn]}</g>'
+             + text(cx, 122, lab, 'pt h', 'middle') + '</g>')
+    if k < 3: g.append('<g class="p-slate">' + arrow(cx + 44, 62, cx + 114, 62, 'ps', 2) + '</g>')
+g.append('<g class="p-slate"><path class="ps" d="M560,104 C560,146 80,146 80,104" style="stroke-dasharray:6 4;stroke-width:1.8"/><path class="pd" d="M80,100 L75,110 L85,110 z"/></g>')
+g.append(text(320, 146, 'new data and outcomes', 'sm', 'middle'))
+g.append('</svg>'); out['hub'] = ''.join(g)
+
+# ---- H. curve fitting: polynomials of degree 0 to 3 on the same points (after deck slide 5) ----
+r2 = np.random.default_rng(3)
+xd = np.linspace(0.5, 4.5, 9); yd = 1.2 + 0.35 * xd ** 1.6 + r2.normal(0, 0.35, xd.size)
+g = ['<svg class="fig big" viewBox="0 0 640 260" role="img" aria-label="Nine data points fitted by least-squares polynomials of degree 0, 1, 2 and 3. ']
+ox, oy, W, H = 60, 222, 360, 196
+X = lambda v: ox + (v - 0) / 5 * W; Yv = lambda v: oy - (v - 0) / 8 * H
+g.append(f'<line class="axis" x1="{ox}" y1="{oy}" x2="{ox + W}" y2="{oy}"/><line class="axis" x1="{ox}" y1="{oy}" x2="{ox}" y2="{oy - H}"/>')
+for v in range(0, 6): g.append(text(X(v), oy + 16, str(v), 'sm', 'middle'))
+for v in range(0, 9, 2): g.append(text(ox - 8, Yv(v) + 4, str(v), 'sm', 'end'))
+g.append(text(X(2.5), oy + 34, 'x', 'lbl', 'middle')); g.append(text(ox - 30, Yv(4), 'y', 'lbl', 'middle'))
+cols = ['p-slate', 'p-orange', 'p-teal', 'p-purple']; desc = []
+xs = np.linspace(0.3, 4.7, 120)
+for d, col in enumerate(cols):
+    c = np.polyfit(xd, yd, d); mse = float(np.mean((np.polyval(c, xd) - yd) ** 2)); nums[f'deg{d}'] = mse
+    pts = ' '.join(f'{f(X(a))},{f(Yv(b))}' for a, b in zip(xs, np.polyval(c, xs)) if 0 <= b <= 8)
+    g.append(f'<g class="{col}"><polyline class="ps" points="{pts}" style="stroke-width:2.6"/></g>')
+    g.append(f'<g class="{col}"><line class="ps" x1="452" y1="{58 + d * 40}" x2="482" y2="{58 + d * 40}" style="stroke-width:3"/>' + text(490, 63 + d * 40, f'degree {d}', 'pt h') + text(490, 79 + d * 40, f'training error {mse:.3f}', 'sm') + '</g>')
+    desc.append(f'degree {d}: mean squared error {mse:.3f}')
+g.append('<g class="p-blue">' + ''.join(f'<circle class="pd" cx="{f(X(a))}" cy="{f(Yv(b))}" r="4.6"/>' for a, b in zip(xd, yd)) + '</g>')
+g.append(text(452, 30, 'least-squares fits', 'h'))
+g[0] += '; '.join(desc) + '. Each higher degree fits the points a little better.">'
+g.append('</svg>'); out['degrees'] = ''.join(g)
+
+# ---- I. statistics, optimization, computing: machine learning in the middle (Venn, after deck slide 12) ----
+g = ['<svg class="fig big" viewBox="110 0 420 290" role="img" aria-label="A Venn diagram of three overlapping circles: statistics (models of data and uncertainty), optimization (searching for the best parameters) and computing (data and hardware at scale). Machine learning sits where all three overlap.">']
+C = [(262, 112, 'p-purple', 'Statistics', 'models of data,', 'uncertainty', 222, 82), (378, 112, 'p-orange', 'Optimization', 'search for the best', 'parameters', 418, 82), (320, 196, 'p-green', 'Computing', 'data and hardware', 'at scale', 320, 228)]
+for cx, cy, col, *_ in C:
+    g.append(f'<g class="{col}"><circle class="pf" cx="{cx}" cy="{cy}" r="88" style="fill-opacity:.5;stroke-width:2.4"/></g>')
+for cx, cy, col, t1, t2, t3, lx, ly in C:
+    g.append(f'<g class="{col}">' + text(lx, ly, t1, 'pt h', 'middle') + text(lx, ly + 18, t2, '', 'middle') + text(lx, ly + 35, t3, '', 'middle') + '</g>')
+g.append('<g class="p-blue"><rect class="pd" x="266" y="122" width="108" height="44" rx="22"/><text x="320" y="141" text-anchor="middle" style="fill:var(--surface);font:700 14px var(--ui)">machine</text><text x="320" y="158" text-anchor="middle" style="fill:var(--surface);font:700 14px var(--ui)">learning</text></g>')
+g.append('</svg>'); out['venn'] = ''.join(g)
+
 json.dump(out, open('fig31.json', 'w'), indent=1)
 for k, v in nums.items(): print(k, v)

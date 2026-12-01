@@ -128,15 +128,20 @@ U.after('c03-s01-curve', f'''<section class="unit" data-id="c03-s01-curve2" data
 
 U.replace('c03-s01-fields', f'''<section class="unit" data-id="c03-s01-fields" data-title="Statistics, optimization and ML">
   <h3 class="sub">How it relates to statistics and optimization</h3>
-  <div class="ccards">
-    {card('p-purple', 'bell', 'Statistics', '<i>What can we conclude about the process behind the data?</i> Judged by sound conclusions, with their uncertainty.')}
-    {card('p-orange', 'bowl', 'Optimization', '<i>Which choice makes a given objective smallest?</i> Judged by the value of that objective.')}
-    {card('p-blue', 'net', 'Machine learning', '<i>Which rule will predict well on new cases?</i> Judged by the error on data the rule has not seen.')}
-  </div>
+  <figure class="f">
+    {F['venn']}
+    <figcaption><b>Figure.</b> Machine learning draws on statistics, optimization and computing, and sits where the three overlap. What sets it apart is how success is judged: by the error on data the rule has not seen.</figcaption>
+  </figure>
   <p class="f">Machine learning = data + optimization + the demand to generalize.</p>
+  <div class="ccards notes-only">
+    {card('p-purple', 'bell', 'Statistics', '<i>What can we conclude about the process behind the data?</i> Judged by sound conclusions, with their uncertainty.', f=False)}
+    {card('p-orange', 'bowl', 'Optimization', '<i>Which choice makes a given objective smallest?</i> Judged by the value of that objective.', f=False)}
+    {card('p-blue', 'net', 'Machine learning', '<i>Which rule will predict well on new cases?</i> Judged by the error on data the rule has not seen.', f=False)}
+  </div>
   <p class="notes-only"><b>Statistics.</b> Machine learning borrows most of its mathematics from statistics: averages, variance, likelihood, and the idea that data are samples from a process. The emphasis differs. A statistician fitting a line often wants to know whether the slope is really different from zero, and how sure we can be. A machine learning engineer fitting the same line wants the predictions to be accurate next month. The first goal favors simple models whose parts can be interpreted, smaller data sets and explicit assumptions. The second accepts any model that predicts well, including ones nobody can interpret, and usually has far more data. Many real projects need both views, and the border between the fields is not sharp.</p>
   <p class="notes-only"><b>Optimization.</b> Training is an optimization problem: minimize the loss over the parameters. But the loss on the training data is only a stand-in for what we care about, which is the loss on future data. An optimizer that drives the training loss to zero has solved its own problem perfectly and may have produced the left curve of the curve-fitting figure. Optimization is the engine of machine learning, not its destination.</p>
-  <div class="speaker">One sentence each. The card to remember is the last one: only machine learning is judged on data it has not seen.</div>
+  <p class="notes-only"><b>Computing.</b> The third circle is what made the field practical: data in large amounts, and hardware fast enough to fit models with millions of parameters to them (Section 1.1, "Three ingredients").</p>
+  <div class="speaker">Point at the middle of the diagram, then at the line below it: only machine learning is judged on data it has not seen.</div>
 </section>''')
 
 U.replace('c03-s01-myths', f'''<section class="unit" data-id="c03-s01-myths" data-title="Common misconceptions">
@@ -153,16 +158,58 @@ U.replace('c03-s01-myths', f'''<section class="unit" data-id="c03-s01-myths" dat
   <div class="speaker">Ask for a real example of each. For the second, a hiring model trained on past hiring decisions works well.</div>
 </section>''')
 
-U.after('c03-s01-myths', f'''<section class="unit" data-id="c03-s01-gigo" data-title="Garbage in, garbage out">
+GIGO = f'''<section class="unit" data-id="c03-s01-gigo" data-title="Garbage in, garbage out">
   <h3 class="sub">Garbage in, garbage out</h3>
   <p class="f slides-only">The same learner, the same 200 messages, three sets of labels. Scores on 2,000 new messages:</p>
-  <figure class="f">
-    {F['gigo']}
-    <figcaption><b>Figure.</b> Random mistakes in the labels barely hurt: they push the threshold both ways and mostly cancel. A labeler with a systematic bias is copied exactly: the learner reproduces the labeler's rule of 6 links and its 62%.</figcaption>
-  </figure>
+  <div class="media f" style="grid-template-columns:minmax(0,1fr) minmax(7em,15em)">
+    <figure style="margin:0">
+      {F['gigo']}
+      <figcaption><b>Figure.</b> Random mistakes in the labels barely hurt: they push the threshold both ways and mostly cancel. A labeler with a systematic bias is copied exactly: the learner reproduces the labeler's rule of 6 links and its 62%.</figcaption>
+    </figure>
+    <figure class="photo"><img src="img/ch03-gigo.jpg" alt="Illustration: a pile of garbage goes into a machine of gears and comes out as garbage." width="1280" height="712" loading="lazy" style="max-height:9em"><figcaption>Garbage in, garbage out. <span class="credit">Illustration from R. Girdhar, "Machine learning: garbage in, garbage out", Medium; via the instructor's slides.</span></figcaption></figure>
+  </div>
   <p class="notes-only">The experiment repeats the spam learner three times. With the correct labels it learns \\(t = 3.73\\) and gets 84.8% of new messages right. Flipping 30% of the labels at random, so that every third message has the wrong answer, moves the threshold only to 3.83 and the score to 84.4%. A labeler who marks a message as spam only when it has more than 6 links per 100 words is a different matter: the learner finds that labeler's rule, \\(t = 6.00\\), and scores 62.3% on the true labels, exactly as badly as the hand-written rule.</p>
   <p class="notes-only">The lesson is the one in the second card of the previous slide. A learner imitates its labels, so whatever is systematic in them, a habit, a blind spot or a prejudice, becomes part of the model. Random noise is a nuisance; systematic bias is inherited. No choice of algorithm can undo it, because from the learner's point of view the biased labels are the truth.</p>
   <div class="speaker">Before revealing the bars, ask which they expect to hurt more: 30% random errors or one careless labeler. Most expect the random errors.</div>
-</section>''') if not U.has('c03-s01-gigo') else None
+</section>'''
+if U.has('c03-s01-gigo'): U.replace('c03-s01-gigo', GIGO)
+else: U.after('c03-s01-myths', GIGO)
+
+# a spam filter is a classifier (new unit before "One task, two ways")
+CLS = f'''<section class="unit" data-id="c03-s01-classifier" data-title="A spam filter is a classifier">
+  <h3 class="sub">A spam filter is a classifier</h3>
+  <figure class="f">
+    {F['classifier']}
+    <figcaption><b>Figure.</b> Every incoming message goes through a classifier that reads a few measurements of it and decides: inbox or spam folder. The question of this section is where the classifier's rule comes from.</figcaption>
+  </figure>
+  <p class="notes-only">A spam filter is the standard first example of a learning problem. Its input is a message, described by measurements such as the number of links, the sender and the formatting. Its output is one of two classes, spam or not spam. Spam is a good case for learning because the rules keep changing, as spammers adapt to whatever filter is in use, and because there are enormous numbers of messages, many of which people have already marked.</p>
+  <div class="speaker">Ask who has had a good message land in the spam folder. That mistake is the subject of the exercise at the end of the section.</div>
+</section>'''
+if U.has('c03-s01-classifier'): U.replace('c03-s01-classifier', CLS)
+else: U.after('c03-s01-glance', CLS)
+
+# polynomial fits of degree 0 to 3 (new unit before "Is it just curve fitting?")
+DEG = f'''<section class="unit" data-id="c03-s01-degrees" data-title="Fitting a curve">
+  <h3 class="sub">Fitting a curve: degree 0 to 3</h3>
+  <p class="f slides-only">Curve fitting chooses a function \\(f(x)\\) from a family and makes its error on the points small.</p>
+  <figure class="f">
+    {F['degrees']}
+    <figcaption><b>Figure.</b> Nine points fitted by least squares with polynomials of degree 0 (a constant), 1 (a line), 2 and 3. Each family contains the previous one, so the error on these points can only go down as the degree grows.</figcaption>
+  </figure>
+  <p class="notes-only">The figure is curve fitting in its classic form: a family of functions (polynomials up to some degree), an error to minimize (the mean squared vertical distance to the points), and the best member of the family. The training errors fall from 1.430 for the constant to 0.246 for the line, 0.165 for the parabola and 0.151 for the cubic. The constant is clearly too simple. Whether the cubic is better than the line cannot be told from these numbers alone, because they are measured on the same points the curves were fitted to. The next slide shows what happens when the degree keeps growing.</p>
+  <div class="speaker">Ask which curve they would trust for a new x between the points, and which for x = 6, beyond them.</div>
+</section>'''
+if U.has('c03-s01-degrees'): U.replace('c03-s01-degrees', DEG)
+else: U.after('c03-s01-sweep', DEG)
+
+# section opener: a small hub figure (data, algorithm, model, prediction)
+head = U.get('c03-s01-head')
+if 'data-fig="hub"' not in head:
+    k = head.index('  <div class="goals f">')
+    head = head[:k] + f'''  <figure class="f" data-fig="hub">{F['hub']}</figure>\n''' + head[k:]
+else:
+    a = head.index('<figure class="f" data-fig="hub">'); b = head.index('</figure>', a) + 9
+    head = head[:a] + f'''<figure class="f" data-fig="hub">{F['hub']}</figure>''' + head[b:]
+U.replace('c03-s01-head', head)
 
 U.save(); print('ok')

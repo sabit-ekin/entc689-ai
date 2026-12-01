@@ -106,15 +106,15 @@ S('ch02/05-likelihood-entropy', [
 
 # ------------------------------------------------------------------ Chapter 3
 S('ch03/01-what-is-ml', [
-    ('p-blue', 'Two ways', 'code', 'start here', [('two-ways', 'One task, two ways'), ('flip', 'Programs vs. learning'), ('why', 'Where it pays off'), ('patterns', 'Patterns from data'), ('sim', 'Rules vs. learning')]),
+    ('p-blue', 'Two ways', 'code', 'start here', [('classifier', 'A spam classifier'), ('two-ways', 'One task, two ways'), ('flip', 'Programs vs. learning'), ('why', 'Where it pays off'), ('sim', 'Rules vs. learning')]),
     ('p-teal', 'Definition', 'book', 'define it', [('def', 'What learning means'), ('ingredients', 'Three ingredients'), ('sweep', 'Training is a search')]),
-    ('p-gold', 'Curve fitting', 'scatter', 'fit', [('curve', 'Just curve fitting?'), ('curve2', 'Fitting vs. learning')]),
+    ('p-gold', 'Curve fitting', 'scatter', 'fit', [('degrees', 'Degree 0 to 3'), ('curve', 'Just curve fitting?'), ('curve2', 'Fitting vs. learning')]),
     ('p-purple', 'Neighbors', 'graph', 'relate', [('fields', 'Stats, optimization'), ('myths', 'Misconceptions'), ('gigo', 'Garbage in, out')]),
 ])
 S('ch03/02-types-of-ml', [
-    ('p-blue', 'Supervised', 'scatter', 'with labels', [('supervised', 'With labels'), ('house', 'A house price'), ('regclass', 'Regression, classes')]),
-    ('p-teal', 'Unsupervised', 'clusters', 'no labels', [('unsup', 'No labels'), ('cluster', 'Clustering'), ('anomaly', 'Anomalies'), ('selfsup', 'Self-supervised')]),
-    ('p-gold', 'Reinforcement', 'bandit', 'rewards', [('rl', 'Learn by reward'), ('rlloop', 'Step by step'), ('explore', 'Explore, exploit'), ('bandit', 'The bandit')]),
+    ('p-blue', 'Supervised', 'scatter', 'with labels', [('supervised', 'With labels'), ('suppics', 'Labeled pictures'), ('house', 'A house price'), ('regclass', 'Regression, classes')]),
+    ('p-teal', 'Unsupervised', 'clusters', 'no labels', [('unsup', 'Three tasks'), ('cluster', 'Clustering'), ('dimred3', 'Fewer dimensions'), ('selfsup', 'Self-supervised')]),
+    ('p-gold', 'Reinforcement', 'bandit', 'rewards', [('rl', 'Learn by reward'), ('rlinside', 'Inside the agent'), ('rlloop', 'Step by step'), ('explore', 'Explore, exploit')]),
     ('p-purple', 'Which kind', 'checklist', 'pick one', [('guide', 'Three kinds'), ('flow', 'Which kind fits?'), ('hybrid', 'Combine them'), ('sort', 'Sort the tasks')]),
 ])
 S('ch03/03-pipeline', [

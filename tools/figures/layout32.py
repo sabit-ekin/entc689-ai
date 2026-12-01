@@ -68,7 +68,18 @@ labeled = ''.join([
     card('p-teal', 'home', 'House → sale price', 'Features: size, location, age. Label: the price it sold for.'),
     card('p-purple', 'image', 'Image → object', 'Features: pixel values. Label: cat, dog, car, ...'),
     card('p-orange', 'wave', 'Vibration → time to failure', 'Features: signal samples. Label: hours until the part failed.')])
-put('c03-s02-supervised', 'c03-s02-labeled', f'''<section class="unit" data-id="c03-s02-labeled" data-title="Labeled data">
+put('c03-s02-supervised', 'c03-s02-suppics', r'''<section class="unit" data-id="c03-s02-suppics" data-title="Learning from labeled pictures">
+  <h3 class="sub">Learning from labeled pictures</h3>
+  <p class="f slides-only">Show the model pictures with their names; it then names a picture it has never seen.</p>
+  <figure class="f">
+    @@supicons@@
+    <figcaption><b>Figure.</b> Supervised learning in pictures. Labeled images train a model; the trained model gives a label to a new image that came without one.</figcaption>
+  </figure>
+  <p class="notes-only">The same two steps as the house example, with images instead of numbers. During training the model sees many pictures, each with its label (apple, car, house, tree), and adjusts itself until its outputs agree with the labels. After training it is shown a new picture with no label, here a car of a different color than any it was trained on, and it outputs the label it finds most likely. Real image classifiers are trained on thousands to millions of labeled pictures, and the model is a neural network (Chapters 6 and 7), but the shape of the problem is exactly this.</p>
+  <div class="speaker">Ask what the model would say for a picture of a bicycle, a class it never saw. It can only answer with one of the four labels it knows.</div>
+</section>''')
+
+put('c03-s02-suppics', 'c03-s02-labeled', f'''<section class="unit" data-id="c03-s02-labeled" data-title="Labeled data">
   <h3 class="sub">Labeled data: features in, a label out</h3>
   <div class="ccards">{labeled}</div>
   <p class="f">Each example pairs its features (the inputs) with a label (the correct output).</p>
@@ -128,13 +139,14 @@ put('c03-s02-regclass', 'c03-s02-regvscls', f'''<section class="unit" data-id="c
 # ---------------------------------------------------------------- unsupervised
 put(None, 'c03-s02-unsup', r'''<section class="unit" data-id="c03-s02-unsup" data-title="Unsupervised learning">
   <h3 class="sub">Unsupervised learning: structure without answers</h3>
-  <div class="box def f"><b>Definition · Unsupervised learning</b>
+  <figure>
+    @@unsup3@@
+    <figcaption><b>Figure.</b> The three main unsupervised tasks, each on computed data with no labels, with the methods most often used for each.</figcaption>
+  </figure>
+  <div class="box def notes-only"><b>Definition · Unsupervised learning</b>
     <p>Given inputs \(\class{sym-x}{x}_i\) only, with no correct outputs, find structure in them: groups, a simpler description, or points that do not fit. This is <dfn>unsupervised learning</dfn>.</p>
   </div>
-  <figure class="f">
-    @@unsup3@@
-    <figcaption><b>Figure.</b> The three main unsupervised tasks, each on computed data with no labels: find groups, describe each point with fewer numbers, and find the points that do not fit.</figcaption>
-  </figure>
+  <p class="notes-only">The methods under each panel are the ones you will meet most often. Clustering: k-means, density-based spatial clustering of applications with noise (DBSCAN) and hierarchical clustering (Chapter 5). Dimensionality reduction: principal component analysis (PCA), t-distributed stochastic neighbor embedding (t-SNE) for pictures of high-dimensional data, and autoencoders, neural networks trained to squeeze their input through a few numbers and rebuild it. Anomaly detection: autoencoders again (a point they rebuild badly is unusual), clustering (a point far from every cluster), k-nearest neighbors (k-NN) (a point whose nearest neighbors are far away) and the one-class support vector machine (SVM), which draws a boundary around the normal data.</p>
   <p class="notes-only">Unlabeled data are everywhere: customer behavior logs, sensor measurements, network traffic, images nobody has annotated. Only the inputs are there, with no target column. Unsupervised learning is often exploratory rather than predictive. Its key question is not "what is the output for this input?" but "what structure is in these data?". The next slides take the three panels one at a time and then add a fourth idea, self-supervised learning.</p>
   <div class="speaker">Name the three panels before explaining any of them: groups, a shorter description, the odd ones out.</div>
 </section>''')
@@ -170,6 +182,17 @@ put('c03-s02-unsup', 'c03-s02-cluster', f'''<section class="unit" data-id="c03-s
   <p class="notes-only">This is the k-means algorithm in one dimension. Section 5.1 develops it for many dimensions, and the rest of Chapter 5 covers other ways to cluster (hierarchical clustering, density-based spatial clustering of applications with noise (DBSCAN), Gaussian mixtures).</p>
   <p class="notes-only">Unsupervised learning matters because most data have no labels. Logs, sensor streams, documents and images pile up at no cost, while labels need people. The price is that there is no answer key. A clustering cannot be "92% correct", because nobody defined the correct groups. Whether the two groups above are useful depends on what you do with them, for example sending them different offers.</p>
   <div class="speaker">Ask: are the three segments "right"? There is no answer key. The test is whether the grouping is useful, for example for choosing offers.</div>
+</section>''')
+
+put('c03-s02-cluster', 'c03-s02-dimred3', f'''<section class="unit" data-id="c03-s02-dimred3" data-title="Three numbers to two">
+  <h3 class="sub">Fewer dimensions: three numbers to two</h3>
+  <p class="f slides-only">Three sensors, but the points lie close to a plane: two numbers describe each one.</p>
+  <figure class="f">
+    @@dimred3d@@
+    <figcaption><b>Figure.</b> {N['dimred3d_n']:.0f} readings of three sensors, drawn in an oblique view. They lie close to a tilted plane. Describing each point by its two coordinates in that plane keeps {N['dimred3d_keep']*100:.0f}% of the spread. The colors mark the four quarters of the plane in both views.</figcaption>
+  </figure>
+  <p class="notes-only">Each point is one moment of a machine, measured by three sensors. The three readings move together, so the points do not fill the space: they lie close to a plane. The plane is found by principal component analysis: its two directions are those in which the points spread most. The {N['dimred3d_n']:.0f} points sit a little above or below it; in the left view the {N['dimred3d_front']:.0f} points in front of the plane have a short line down to it, and those behind it are drawn fainter. Replacing each point by its position in the plane, two numbers instead of three, keeps {N['dimred3d_keep']*100:.0f}% of the spread (the total variance) of the data. The right view is that description, and it is a picture you can read at a glance, which the three-dimensional cloud only barely is.</p>
+  <div class="speaker">Ask what was lost: only the small distance of each point from the plane. The next slide does the same thing one dimension lower.</div>
 </section>''')
 
 put(None, 'c03-s02-dimred', f'''<section class="unit" data-id="c03-s02-dimred" data-title="Dimensionality reduction">
@@ -224,12 +247,12 @@ put('c03-s02-selfsup', 'c03-s02-supvsun', f'''<section class="unit" data-id="c03
 # ---------------------------------------------------------------- reinforcement learning
 put(None, 'c03-s02-rl', r'''<section class="unit" data-id="c03-s02-rl" data-title="Reinforcement learning">
   <h3 class="sub">Reinforcement learning: learning by acting</h3>
-  <figure>
-    @@rlloop@@
-    <figcaption><b>Figure.</b> The reinforcement-learning loop. The agent acts, the environment responds with a new state and a reward, and the cycle repeats.</figcaption>
+  <figure class="photo big f">
+    <img src="img/ch03-rl-loop.png" alt="The agent-environment loop. The agent receives the state S_t and the reward R_t and sends the action A_t to the environment; the environment returns the next reward R_t+1 and the next state S_t+1." width="1403" height="597" style="max-height:19em">
+    <figcaption><b>Figure.</b> The reinforcement-learning loop. The agent acts, the environment responds with a new state and a reward, and the cycle repeats. <span class="credit">After Sutton and Barto, Reinforcement Learning: An Introduction, 2nd ed., 2018, Figure 3.1; image from the instructor's slides</span></figcaption>
   </figure>
   <p class="f">An <dfn>agent</dfn> acts on an <dfn>environment</dfn>. Its only feedback is a <dfn>reward</dfn>. It never sees the "correct" action.</p>
-  <p class="notes-only">In <dfn>reinforcement learning</dfn> the learner is not given a table of examples. It produces its own data by acting. At each step it observes the state \(\class{sym-s}{s}\) (what it can see of the situation), chooses an action \(\class{sym-a}{a}\), and receives a reward \(\class{sym-r}{r}\) and a new state. Its goal is a <dfn>policy</dfn>, a rule for choosing actions, that collects as much reward as possible over time.</p>
+  <p class="notes-only">In <dfn>reinforcement learning</dfn> the learner is not given a table of examples. It produces its own data by acting. At each step it observes the state \(\class{sym-s}{s}\) (what it can see of the situation), chooses an action \(\class{sym-a}{a}\), and receives a reward \(\class{sym-r}{r}\) and a new state. The subscripts in the figure count the steps: in state \(S_t\) the agent takes action \(A_t\), and the environment answers with the reward \(R_{t+1}\) and the next state \(S_{t+1}\). Its goal is a <dfn>policy</dfn>, a rule for choosing actions, that collects as much reward as possible over time.</p>
   <div class="speaker">Trace one loop with a thermostat: state is the room temperature, action is heat on or off, reward combines comfort and energy cost.</div>
 </section>''')
 
@@ -240,7 +263,17 @@ parts = ''.join([
     card('p-gold', 'pointer', 'Action', 'A choice it makes: heating on or off.'),
     card('p-green', 'coin', 'Reward', 'A number after each action: comfort minus energy cost.'),
     card('p-purple', 'route', 'Policy', 'Its rule from state to action: the thing that is learned.')])
-put('c03-s02-rl', 'c03-s02-rlparts', f'''<section class="unit" data-id="c03-s02-rlparts" data-title="The parts of the loop">
+put('c03-s02-rl', 'c03-s02-rlinside', r'''<section class="unit" data-id="c03-s02-rlinside" data-title="Inside the agent">
+  <h3 class="sub">Inside the agent: a policy and a learner</h3>
+  <figure class="f">
+    @@rlinside@@
+    <figcaption><b>Figure.</b> The agent holds a policy, which turns the state into an action, and a learning algorithm, which uses the states and rewards to improve the policy.</figcaption>
+  </figure>
+  <p class="notes-only">Looking inside the agent separates two jobs. The policy acts: given the current state (or observation, when the agent cannot see everything), it picks the action that goes out to the environment. The learning algorithm watches: it receives the same states and the rewards that follow the actions, and from them it updates the policy so that actions that led to more reward become more likely. In the bandit of this section the policy is epsilon-greedy and the learning algorithm is the running-average update of \(\class{sym-Q}{Q}\); in the grid world it is Q-learning.</p>
+  <div class="speaker">Point at the two incoming arrows of the learning algorithm: it needs the state and the reward. The policy needs only the state.</div>
+</section>''')
+
+put('c03-s02-rlinside', 'c03-s02-rlparts', f'''<section class="unit" data-id="c03-s02-rlparts" data-title="The parts of the loop">
   <h3 class="sub">The parts of the loop</h3>
   <div class="ccards">{parts}</div>
   <p class="notes-only">Every reinforcement-learning problem is described by these six parts, and naming them is the first step of setting one up. The thermostat is a small example: the controller is the agent, the room is the environment, the temperature it reads is the state, switching the heating is the action, and the reward rewards comfort and penalizes energy use. Rewards can be positive (encouragement) or negative (a penalty), and they may arrive long after the action that earned them. The policy is the output of learning, in the way a fitted line is the output of regression.</p>
@@ -255,25 +288,43 @@ put('c03-s02-rlparts', 'c03-s02-rlloop', '''<section class="unit" data-id="c03-s
   <div class="speaker">Play the first try and narrate the four phases aloud for two steps, then let it run. Ask what the agent should conclude from the pit. Then show "After 30 tries".</div>
 </section>''')
 
-ex = (ucard('p-gold', 'robot', 'Walking robot', ['agent: the controller', "environment: the robot's body and the floor", 'action: motor commands', 'reward: distance covered without falling']) +
+ex_unused = (ucard('p-gold', 'robot', 'Walking robot', ['agent: the controller', "environment: the robot's body and the floor", 'action: motor commands', 'reward: distance covered without falling']) +
       ucard('p-purple', 'game', 'Board game', ['agent: the player program', 'environment: board and opponent', 'action: a move', 'reward: win or loss at the end']) +
       ucard('p-teal', 'antenna', 'Network scheduler', ['agent: the scheduler', 'environment: users and the radio channel', 'action: who transmits next, and at what power', 'reward: throughput and fairness']))
 put('c03-s02-rlloop', 'c03-s02-rlex', f'''<section class="unit" data-id="c03-s02-rlex" data-title="Where reinforcement learning is used">
   <h3 class="sub">Robots, games and schedulers</h3>
-  <div class="ccards">{ex}</div>
+  <figure class="f">
+    @@rlex3@@
+    <figcaption><b>Figure.</b> Three agent-environment loops: a walking robot, a board game and a network scheduler, each with its own action, state and reward.</figcaption>
+  </figure>
   <p class="f">Same loop each time; only the meaning of state, action and reward changes.</p>
-  <p class="notes-only">The three cards are the classic application areas: robotics, games, and the allocation of resources such as bandwidth, transmit power or time slots. A robot's physics is hard to model exactly, and its control is a continuous interaction, which favors learning from experience. A game has a clear reward and needs a long-term strategy, since a move that looks bad now may win later. A scheduler in a wireless network decides again many times a second, and its reward mixes how much data gets through with how fairly the users are served.</p>
+  <ul class="notes-only">
+    <li><b>Walking robot:</b> the agent is the controller; the environment is the robot's body and the floor; an action is a set of motor commands; the reward is the distance covered without falling.</li>
+    <li><b>Board game:</b> the agent is the player program; the environment is the board and the opponent; an action is a move; the reward is a win or a loss at the end.</li>
+    <li><b>Network scheduler:</b> the agent is the scheduler; the environment is the users and the radio channel; an action is who transmits next, and at what power; the reward is throughput and fairness.</li>
+  </ul>
+  <p class="notes-only">The three loops are the classic application areas: robotics, games, and the allocation of resources such as bandwidth, transmit power or time slots. A robot's physics is hard to model exactly, and its control is a continuous interaction, which favors learning from experience. A game has a clear reward and needs a long-term strategy, since a move that looks bad now may win later. A scheduler in a wireless network decides again many times a second, and its reward mixes how much data gets through with how fairly the users are served.</p>
   <div class="speaker">For each card ask what the state is: what does the agent observe before it acts?</div>
 </section>''')
 
-expl = ''.join([
+expl_unused = ''.join([
     card('p-purple', 'search', 'Explore', 'Try actions whose value is uncertain, to learn more.'),
     card('p-gold', 'target', 'Exploit', 'Choose the best-looking action, to collect reward now.'),
     card('p-rose', 'warn', 'Never explore', 'Lock onto a safe choice and miss a better one.')])
 put(None, 'c03-s02-explore', f'''<section class="unit" data-id="c03-s02-explore" data-title="Exploration vs. exploitation">
   <h3 class="sub">Exploration vs. exploitation</h3>
-  <p class="f">Four slot machines pay with unknown probabilities. You want as many coins as possible. Do you keep pulling the machine that has paid best so far (<dfn>exploitation</dfn>), or try the others to learn more (<dfn>exploration</dfn>)?</p>
-  <div class="ccards">{expl}</div>
+  <p class="f slides-only">Four slot machines, unknown payout rates. Pull the best so far, or try the others?</p>
+  <figure class="f">
+    @@banditcurve@@
+    <figcaption><b>Figure.</b> Average reward per pull, over 2,000 players for each setting. A player who never explores (ε = 0) settles at about {N['bandit_eps0.0'][0]:.2f}; one who only explores (ε = 1) stays at the average of the four rates; a little exploration (ε = 0.1) climbs toward the best machine.</figcaption>
+  </figure>
+  <p class="notes-only">Four slot machines pay with unknown probabilities. You want as many coins as possible. Do you keep pulling the machine that has paid best so far (<dfn>exploitation</dfn>), or try the others to learn more (<dfn>exploration</dfn>)?</p>
+  <ul class="notes-only">
+    <li><b>Explore:</b> try actions whose value is uncertain, to learn more.</li>
+    <li><b>Exploit:</b> choose the best-looking action, to collect reward now.</li>
+    <li><b>Never explore:</b> lock onto a safe choice and miss a better one.</li>
+  </ul>
+  <p class="notes-only">The figure plays the four machines of this section (payout rates 0.20, 0.35, 0.50 and 0.70) with the epsilon-greedy player defined on the next slide: 500 pulls for each of 2,000 independent players per setting, with the reward of each pull averaged over the players (and smoothed over 9 pulls for the drawing). Over all 500 pulls the average reward is {N['bandit_eps0.0'][0]:.3f} for ε = 0, {N['bandit_eps0.1'][0]:.3f} for ε = 0.1 and {N['bandit_eps1.0'][0]:.3f} for ε = 1, and the share of pulls that go to the best machine is {N['bandit_eps0.0'][1]*100:.0f}%, {N['bandit_eps0.1'][1]*100:.0f}% and {N['bandit_eps1.0'][1]*100:.0f}%. The Python cell at the end of the section repeats the experiment with 100 players, so its numbers differ slightly.</p>
   <p class="notes-only">The tradeoff is real in both directions. An agent that never explores can lock onto a mediocre choice forever, because it never gathers the evidence that would change its mind. An agent that always explores learns the value of every action precisely and never uses that knowledge. Every reinforcement learner, and many everyday decisions (which restaurant tonight?), must balance the two: learn, or earn. A problem with a single state and several actions, like the slot machines, is called a multi-armed bandit, and it isolates exactly this tradeoff.</p>
   <div class="speaker">Restaurant version: always go to your favorite, or sometimes try a new one?</div>
 </section>''')
@@ -304,15 +355,23 @@ put('c03-s02-bandit', 'c03-s02-rlhard', f'''<section class="unit" data-id="c03-s
 </section>''')
 
 # ---------------------------------------------------------------- which kind fits?
-kinds = (ucard('p-blue', 'tag', 'Supervised', ['have: inputs with correct outputs', 'feedback: the right answer', 'goal: predict a value or class', 'time: does not matter'], '<i>What is the output for this new input?</i>') +
+kinds_unused = (ucard('p-blue', 'tag', 'Supervised', ['have: inputs with correct outputs', 'feedback: the right answer', 'goal: predict a value or class', 'time: does not matter'], '<i>What is the output for this new input?</i>') +
          ucard('p-teal', 'cluster', 'Unsupervised', ['have: inputs only', 'feedback: none', 'goal: discover structure', 'time: does not matter'], '<i>What structure is in these data?</i>') +
          ucard('p-gold', 'cycle', 'Reinforcement', ['have: a system to act on', 'feedback: rewards, often delayed', 'goal: decide, with a policy', 'time: actions in sequence'], '<i>What should I do next?</i>'))
 put(None, 'c03-s02-guide', f'''<section class="unit" data-id="c03-s02-guide" data-title="Which kind fits?">
   <h3 class="sub">Which kind of learning fits my problem?</h3>
-  <div class="ccards">{kinds}</div>
+  <figure class="f">
+    @@triangle@@
+    <figcaption><b>Figure.</b> The three kinds of learning, told apart by their feedback and their goal. Self-supervised learning sits between supervised and unsupervised.</figcaption>
+  </figure>
   <p class="f">Start from the problem and its feedback, not from an algorithm you like.</p>
-  <p class="notes-only">The three cards summarize the section. They differ in what you have, in the feedback the learner gets, in what it produces (a value or a class, a structure, a policy) and in whether time matters. The full version of each card: a supervised learner has inputs with correct outputs and gets the right answer for every training example; an unsupervised learner has inputs only and gets no feedback; a reinforcement learner has a system it can act on and gets a reward after each action, often delayed. Only reinforcement learning deals with a sequence of decisions in which each action changes what happens next.</p>
-  <div class="speaker">Walk the cards one at a time, then follow the flowchart on the next slide.</div>
+  <ul class="notes-only">
+    <li><b>Supervised</b> (<i>What is the output for this new input?</i>): you have inputs with correct outputs; the feedback is the right answer; the goal is to predict a value or a class; time does not matter.</li>
+    <li><b>Unsupervised</b> (<i>What structure is in these data?</i>): you have inputs only; there is no feedback; the goal is to discover structure; time does not matter.</li>
+    <li><b>Reinforcement</b> (<i>What should I do next?</i>): you have a system to act on; the feedback is rewards, often delayed; the goal is to decide, with a policy; actions come in sequence.</li>
+  </ul>
+  <p class="notes-only">The three corners summarize the section. They differ in what you have, in the feedback the learner gets, in what it produces (a value or a class, a structure, a policy) and in whether time matters. The full version of each card: a supervised learner has inputs with correct outputs and gets the right answer for every training example; an unsupervised learner has inputs only and gets no feedback; a reinforcement learner has a system it can act on and gets a reward after each action, often delayed. Only reinforcement learning deals with a sequence of decisions in which each action changes what happens next.</p>
+  <div class="speaker">Name the three corners, then follow the flowchart on the next slide.</div>
 </section>''')
 
 put('c03-s02-guide', 'c03-s02-flow', r'''<section class="unit" data-id="c03-s02-flow" data-title="Which kind? A flowchart">

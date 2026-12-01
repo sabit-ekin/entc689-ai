@@ -71,25 +71,24 @@ g.append(f'<g class="{TEST}"><circle class="ps" cx="432" cy="100" r="4.5" style=
 g.append(f'<g class="{GOOD}"><line class="ps" x1="424" y1="160" x2="440" y2="160" style="stroke-width:3"/>' + text(446, 164, 'the model: degree-4 polynomial', 'sm') + '</g>')
 g.append('</svg>'); out['errfit'] = ''.join(g)
 
-# ---- B. memorizing (a lookup table) vs. generalizing (degree 4) ----
+# ---- B. memorizing (a lookup table) vs. generalizing (degree 4); the third panel (the U curve) is added below ----
 YR = (-1.3, 1.9)
-g = [f'<svg class="fig big" viewBox="0 0 640 248" role="img" aria-label="Left: a lookup table that stores the 15 training points and answers 0 for any other input. Its training error is 0 and its test error is {lookup_test:.3f}. Right: a polynomial of degree 4, with training error {TR[4]:.3f} and test error {TE[4]:.3f}.">']
-for k, (x0, ttl, col) in enumerate([(10, 'Memorizing: a lookup table', OVER), (330, 'Generalizing: a smooth curve', GOOD)]):
-    X = lambda v, x0=x0: x0 + 6 + v * 288; Y = lambda v: 196 - (v - YR[0]) / (YR[1] - YR[0]) * 166
-    g.append(f'<g class="{col}">' + text(x0, 18, ttl, 'pt h') + '</g>' + frame(x0, 28, 300, 170))
-    g.append(f'<g class="{TEST}">' + dots(x_te[sel], y_te[sel], X, Y, 2.4, 'ps', ' style="stroke-width:1.2;opacity:.6"') + '</g>')
+gB = [f'<svg class="fig big" viewBox="0 0 640 250" role="img" aria-label="Left: a lookup table that stores the 15 training points and answers 0 for any other input. Its training error is 0 and its test error is {lookup_test:.3f}. Middle: a polynomial of degree 4, with training error {TR[4]:.3f} and test error {TE[4]:.3f}. Right: training and test error against polynomial degree from 0 to 14. Training error falls at every step; test error falls to its lowest value, {TE[best]:.3f} at degree {best}, then rises, to {TE[14]:.1f} at degree 14. Underfitting is to the left of the best degree, overfitting to the right.">']
+for k, (x0, ttl, col) in enumerate([(8, 'Memorizing', OVER), (220, 'Generalizing', GOOD)]):
+    X = lambda v, x0=x0: x0 + 5 + v * 190; Y = lambda v: 188 - (v - YR[0]) / (YR[1] - YR[0]) * 156
+    gB.append(f'<g class="{col}">' + text(x0, 18, ttl, 'pt h') + '</g>' + frame(x0, 28, 200, 164))
+    gB.append(f'<g class="{TEST}">' + dots(x_te[sel], y_te[sel], X, Y, 2.1, 'ps', ' style="stroke-width:1.1;opacity:.6"') + '</g>')
     if k == 0:
-        g.append(f'<g class="{OVER}"><line class="ps" x1="{f(X(0))}" y1="{f(Y(0))}" x2="{f(X(1))}" y2="{f(Y(0))}" style="stroke-width:2.6;stroke-dasharray:6 4"/>'
-                 + dots(x_tr, y_tr, X, Y, 7.5, 'ps', ' style="stroke-width:2"') + '</g>')
-        g.append(f'<g class="{OVER}">' + text(x0, 216, 'stored points: exact; anything else: answer 0', 'sm pt') + '</g>')
+        gB.append(f'<g class="{OVER}"><line class="ps" x1="{f(X(0))}" y1="{f(Y(0))}" x2="{f(X(1))}" y2="{f(Y(0))}" style="stroke-width:2.4;stroke-dasharray:6 4"/>'
+                  + dots(x_tr, y_tr, X, Y, 6.2, 'ps', ' style="stroke-width:1.8"') + '</g>')
+        gB.append(f'<g class="{OVER}">' + text(x0, 210, 'a lookup table; else answer 0', 'sm pt') + '</g>')
         tr_, te_ = 0.0, lookup_test
     else:
-        g.append(f'<g class="{GOOD}"><path class="ps" d="{clip_path(xs_fine, P[4](xs_fine), X, Y, *YR)}" style="stroke-width:3"/></g>')
-        g.append(f'<g class="{GOOD}">' + text(x0, 216, 'degree 4: follows the trend, not the points', 'sm pt') + '</g>')
+        gB.append(f'<g class="{GOOD}"><path class="ps" d="{clip_path(xs_fine, P[4](xs_fine), X, Y, *YR)}" style="stroke-width:2.8"/></g>')
+        gB.append(f'<g class="{GOOD}">' + text(x0, 210, 'degree 4: follows the trend', 'sm pt') + '</g>')
         tr_, te_ = TR[4], TE[4]
-    g.append(f'<g class="{TRAIN}">' + dots(x_tr, y_tr, X, Y, 4.2) + text(x0, 240, f'training error {tr_:.3f}', 'pt') + '</g>')
-    g.append(f'<g class="{TEST}">' + text(x0 + 300, 240, f'test error {te_:.3f}', 'pt h', 'end') + '</g>')
-g.append('</svg>'); out['lookup'] = ''.join(g)
+    gB.append(f'<g class="{TRAIN}">' + dots(x_tr, y_tr, X, Y, 3.6) + text(x0, 232, f'train {tr_:.3f}', 'pt') + '</g>')
+    gB.append(f'<g class="{TEST}">' + text(x0 + 200, 232, f'test {te_:.3f}', 'pt h', 'end') + '</g>')
 
 # ---- C. three models: underfitting, balanced, overfitting ----
 YR = (-0.95, 1.85)
@@ -141,6 +140,26 @@ g.append(f'<g class="{GOOD}"><line class="ps" x1="{f(X(best))}" y1="{f(Y(0.14) +
          f'<circle class="ps" cx="{f(X(best))}" cy="{f(Y(TE[best]))}" r="7.5" style="stroke-width:2.4"/>'
          + text(X(best), Y(0.14) - 14, f'best: degree {best}', 'pt h', 'middle') + text(X(best), Y(0.14), f'test error {TE[best]:.3f}', 'sm pt', 'middle') + '</g>')
 g.append('</svg>'); out['errcurve'] = ''.join(g)
+
+# ---- B, third panel: the U curve of figure D in small (same data, same 15% rule) ----
+HI = 0.42; x0, x1, y0, y1 = 456, 632, 192, 34
+X = lambda d: x0 + 6 + d * (x1 - x0 - 12) / 14; Y = lambda v: y0 - v / HI * (y0 - y1)
+gB.append(text(432, 18, 'Error vs. complexity', 'h'))
+for a_, b_, col in [(-0.5, min(good) - 0.5, UNDER), (min(good) - 0.5, max(good) + 0.5, GOOD), (max(good) + 0.5, 14.5, OVER)]:
+    xa, xb = max(X(a_), x0 + 1), min(X(b_), x1)
+    gB.append(f'<g class="{col}"><rect class="pf" x="{f(xa)}" y="{y1}" width="{f(xb - xa)}" height="{y0 - y1}" style="stroke:none;opacity:.55"/></g>')
+gB.append(f'<line class="axis" x1="{x0}" y1="{y0}" x2="{x1}" y2="{y0}"/><line class="axis" x1="{x0}" y1="{y0}" x2="{x0}" y2="{y1}"/>')
+for t_ in (0, 0.2, 0.4): gB.append(text(x0 - 4, Y(t_) + 4, f'{t_:g}', 'sm', 'end'))
+for d in (0, best, 14): gB.append(text(X(d), y0 + 13, str(d), 'sm', 'middle'))
+gB.append(series(DEG, TR, X, Y, TRAIN, HI, 2.4)); gB.append(series(DEG, TE, X, Y, TEST, HI, 2.4))
+gB.append(f'<g class="{TEST}">' + text(X(10), Y(TE[10]) - 12, 'test', 'pt h', 'middle') + '</g>')
+gB.append(f'<g class="{TRAIN}">' + text(X(10.5), Y(0.055), 'training', 'pt h', 'middle') + '</g>')
+gB.append(f'<g class="{GOOD}"><circle class="ps" cx="{f(X(best))}" cy="{f(Y(TE[best]))}" r="5.5" style="stroke-width:2"/>'
+          f'<line class="ps" x1="{f(X(best))}" y1="{f(Y(0.2))}" x2="{f(X(best))}" y2="{f(Y(TE[best]) - 7)}" style="stroke-width:1.4;stroke-dasharray:3 3"/>'
+          + text(X(best), Y(0.2) - 5, f'best: {best}', 'pt h', 'middle') + '</g>')
+gB.append(f'<g class="{UNDER}">' + text(x0, 220, 'underfitting', 'sm pt') + '</g>' + f'<g class="{OVER}">' + text(x1, 220, 'overfitting', 'sm pt', 'end') + '</g>')
+gB.append(text((x0 + x1) / 2, 238, 'polynomial degree', 'sm', 'middle'))
+gB.append('</svg>'); out['lookup'] = ''.join(gB)
 
 # ---- E. the generalization gap ----
 HI = 0.40; D12 = list(range(13)); x0, x1, y0, y1 = 56, 620, 236, 30

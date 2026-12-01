@@ -37,7 +37,7 @@ U.replace('c03-s05-memorize', T(r'''<section class="unit" data-id="c03-s05-memor
   <p class="f slides-only">A lookup table has zero training error on any dataset. Is it a good model?</p>
   <figure class="f">
     %%FIG%%
-    <figcaption><b>Figure.</b> Left: a "model" that stores the 15 training points and answers 0 for any other input. Right: the degree-4 polynomial. Below each panel: mean squared error on the 15 training points and on the 500 test points.</figcaption>
+    <figcaption><b>Figure.</b> Left: a "model" that stores the 15 training points and answers 0 for any other input. Middle: the degree-4 polynomial. Below each: mean squared error on the 15 training points and on the 500 test points. Right: training and test error of polynomials of degree 0 to 14 on the same data, shown full size later in this section.</figcaption>
   </figure>
   <p class="notes-only">Here is a "model" with zero training error on any dataset:</p>
   <ul class="notes-only">
@@ -46,7 +46,8 @@ U.replace('c03-s05-memorize', T(r'''<section class="unit" data-id="c03-s05-memor
     <li>If it is not, return anything.</li>
   </ul>
   <p class="notes-only">It is perfect on the training set and useless everywhere else. This is <dfn>memorization</dfn>.</p>
-  <p class="notes-only">The figure puts numbers on it. The lookup table on the left answers 0 for every input it has not stored, and none of the 500 test inputs is stored. Its training error is exactly 0, and its test error is 0.677: worse than the constant model that always predicts the average of the training labels (0.367). The degree-4 polynomial on the right is wrong on every training point, by a little, and is far better on new data.</p>
+  <p class="notes-only">The figure puts numbers on it. The lookup table on the left answers 0 for every input it has not stored, and none of the 500 test inputs is stored. Its training error is exactly 0, and its test error is 0.677: worse than the constant model that always predicts the average of the training labels (0.367). The degree-4 polynomial in the middle is wrong on every training point, by a little, and is far better on new data.</p>
+  <p class="notes-only">The right panel shows the same contrast for a whole family of models. As the polynomial degree grows, the training error falls at every step and reaches zero at degree 14, where the curve passes through all 15 points like the lookup table. The test error falls only until degree 4 (0.073) and then rises, to 24.6 at degree 14. Left of the best degree the models underfit; right of it they increasingly memorize. "Two error curves" below draws this figure full size.</p>
   <p class="notes-only">The lookup table makes the central point of this chapter in its purest form: the training error can be driven to zero without learning anything. A student who memorizes the answers to last year's exam does the same, and fails as soon as the questions change.</p>
   <p class="notes-only">Real models are rarely pure lookup tables, but flexible models can behave like one. A polynomial with as many coefficients as there are data points passes through every point exactly. So does a nearest-neighbor model that answers with the label of the closest training example: in section 3.4 it scored 0.933 on a test set that contained copies of its training rows, and 0.699 on new data. In both cases the model has stored the training set, noise included, instead of the pattern behind it.</p>
   <p class="notes-only">What separates learning from memorizing is not the training error. It is what happens between and beyond the training points. To do well there, a model has to capture the regularity in the data and ignore the accidents of the particular sample.</p>
