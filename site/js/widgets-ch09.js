@@ -1,4 +1,4 @@
-/* Chapter 9 simulations: generalization and model selection.
+/* Simulations for generalization and model selection: sections 4.5, 4.6, 4.12 and 4.14 (loaded by Chapter 4) and Chapter 8.
      Widgets.c9bv       bias and variance made visible: many training sets, many polynomial fits, their average
      Widgets.c9lc       learning curves against training-set size for a simple and a complex model
      Widgets.c9dd       double descent: minimum-norm least squares on random Fourier features
@@ -483,7 +483,7 @@
     return { loss: loss / m, acc: ok / m };
   };
   C9.adamInit = net => ({ t: 0, mW: net.W.map(w => new Float64Array(w.length)), vW: net.W.map(w => new Float64Array(w.length)), mb: net.b.map(b => new Float64Array(b.length)), vb: net.b.map(b => new Float64Array(b.length)) });
-  // one Adam step with decoupled weight decay (AdamW, 8.3): weights shrink by lr * wd * w, biases do not
+  // one Adam step with decoupled weight decay (AdamW, 7.6): weights shrink by lr * wd * w, biases do not
   C9.adamStep = function (net, opt, grads, lr, wd) {
     const b1 = 0.9, b2 = 0.999, eps = 1e-8;
     opt.t++;

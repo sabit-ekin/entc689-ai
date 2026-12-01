@@ -1,4 +1,4 @@
-/* Chapter 8 simulations: deep learning optimization.
+/* Simulations for sections 7.4 to 7.7 (deep learning optimization; loaded by Chapter 7).
      Widgets.c8depth  gradient norm and activation spread per layer of a deep stack (vanishing / exploding, clipping)
      Widgets.c8init   activation histograms layer by layer for four initializations, with batch normalization
      Widgets.c8race   SGD, momentum, RMSProp and Adam racing on four 2-D loss surfaces
@@ -6,7 +6,7 @@
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide(), destroy() }.
    The math lives in plain functions on window.C8 so it can be tested without a DOM
    (in node: set global.window = {} and require this file).
-   The injected <style> also carries table.c8-tbl, which the Chapter 8 section files use. */
+   The injected <style> also carries table.c8-tbl, which sections 7.4 to 7.7 use. */
 (function () {
   'use strict';
   const root = typeof window !== 'undefined' ? window : globalThis;

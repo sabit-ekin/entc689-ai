@@ -1,4 +1,4 @@
-<!-- Section 9.3 · Overparameterization and double descent (Chapter 9, Generalization and model selection) -->
+<!-- Section 8.2 · Overparameterization and double descent (Chapter 8, Generalization in deep networks) -->
 <script type="application/json" class="lecture-meta">
 {
   "symbols": {
@@ -9,7 +9,7 @@
     "y": "y: the vector of the n training targets.",
     "pinv": "Φ⁺: the pseudo-inverse of Φ. Φ⁺y is the least-squares solution with the smallest norm.",
     "norm": "‖w‖: the Euclidean length of the weight vector, the square root of the sum of the squared weights.",
-    "lam": "λ (lambda): the strength of a ridge penalty on the weights (9.5)."
+    "lam": "λ (lambda): the strength of a ridge penalty on the weights (4.6)."
   },
   "glossary": {
     "overparameterized": "Having more trainable parameters than training examples (p > n).",
@@ -33,39 +33,39 @@
 }
 </script>
 
-<section class="unit section-head" data-id="c09-s03-head" data-title="Overparameterization and double descent">
+<section class="unit section-head" data-id="c08-s02-head" data-title="Overparameterization and double descent">
   <h2>Overparameterization and double descent</h2>
-  <p>By 9.1 and 9.2, a model with far more parameters than data points should overfit badly. Modern networks are exactly that, and they work. This section follows the test error as a model grows past the point where it fits its training data exactly.</p>
+  <p>By 4.12 and 4.14, a model with far more parameters than data points should overfit badly. Modern networks are exactly that, and they work. This section follows the test error as a model grows past the point where it fits its training data exactly.</p>
   <div class="goals f"><b>After this section you can</b>
     <ul>
       <li>define the interpolation threshold and describe the double-descent curve,</li>
       <li>explain why test error peaks near the threshold and why it can fall again beyond it,</li>
       <li>compute a minimum-norm least-squares solution and say why gradient descent finds it,</li>
-      <li>state which advice from 9.1 and 9.2 still holds for very large models and which does not.</li>
+      <li>state which advice from 4.12 and 4.14 still holds for very large models and which does not.</li>
     </ul>
   </div>
-  <div class="speaker">Open with the contradiction: last section's table says "too flexible for the data: overfits". Then show the sizes on the next slide. The goal today is an honest picture: a real phenomenon, a clean explanation for linear models, and an open question for deep networks.</div>
+  <div class="speaker">Open with the contradiction: the diagnosis table of 4.14 says "too flexible for the data: overfits". Then show the sizes on the next slide. The goal today is an honest picture: a real phenomenon, a clean explanation for linear models, and an open question for deep networks.</div>
 </section>
 
-<section class="unit" data-id="c09-s03-glance" data-title="The section at a glance">
+<section class="unit" data-id="c08-s02-glance" data-title="The section at a glance">
   <h3 class="sub">The section at a glance</h3>
   <figure>
-    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 9.3, Overparameterization and double descent. Start here: the puzzle, with The puzzle. See it: the curve, with Interpolation, Double descent, Computed live. Explain: explanations, with The peak, The second drop. Apply: in practice, with What is known, What changes."><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="200" x2="216" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="192.8" y="133.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="59" width="210" height="80" rx="12" style="stroke-width:2"/><foreignObject x="18" y="66.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">The puzzle</div></foreignObject><g class="pic" transform="translate(144,64) scale(1.1)"><circle class="pf" cx="28" cy="18" r="16" style="stroke-width:2"/><path class="ps" d="M22,13 Q22,6 28,6 Q34,6 34,12 Q34,17 28,19 L28,23" style="stroke-width:2.4" fill="none"/><circle class="pd" cx="28" cy="28" r="1.8"/></g></g><g class="p-blue"><foreignObject x="18" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s03-puzzle"><span class="secno"></span>The puzzle</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="200" x2="424" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="314" y="126.9" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">see it</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="424" y="36" width="210" height="126" rx="12" style="stroke-width:2"/><foreignObject x="436" y="43.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">The curve</div></foreignObject><g class="pic" transform="translate(562,41) scale(1.1)"><line class="ps" x1="22.8" y1="2" x2="22.8" y2="36" style="stroke-width:1;stroke-dasharray:3 2;opacity:.6"/><polyline class="ps" points="2,8 7.2,19 13.4,25 18.6,20 22.8,6 27,16 33.2,24 43.6,28 54,30" style="stroke-width:2;fill:none"/></g></g><g class="p-teal"><foreignObject x="436" y="83.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s03-threshold"><span class="secno"></span>Interpolation</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s03-curve"><span class="secno"></span>Double descent</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="129.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s03-sim"><span class="secno"></span>Computed live</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="200" x2="216" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="187.6" y="249.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">explain</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="249.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="256.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Explanations</div></foreignObject><g class="pic" transform="translate(144,254.5) scale(1.1)"><polyline class="ps" points="4,4 5.2,6.5 6.4,8.9 7.6,11.1 8.8,13.3 10,15.3 11.2,17.2 12.4,19 13.6,20.7 14.8,22.2 16,23.7 17.2,25 18.4,26.2 19.6,27.3 20.8,28.3 22,29.2 23.2,29.9 24.4,30.6 25.6,31.1 26.8,31.5 28,31.8 29.2,31.9 30.4,32 31.6,31.9 32.8,31.8 34,31.5 35.2,31.1 36.4,30.6 37.6,29.9 38.8,29.2 40,28.3 41.2,27.3 42.4,26.2 43.6,25 44.8,23.7 46,22.2 47.2,20.7 48.4,19 49.6,17.2 50.8,15.3 52,13.3" style="stroke-width:2;fill:none"/><circle class="pd" cx="30.4" cy="32" r="3"/></g></g><g class="p-gold"><foreignObject x="18" y="297.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s03-peak"><span class="secno"></span>The peak</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="320.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s03-minnorm"><span class="secno"></span>The second drop</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="200" x2="424" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="315" y="252.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">apply</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="424" y="249.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="436" y="256.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">In practice</div></foreignObject><g class="pic" transform="translate(562,254.5) scale(1.1)"><rect class="pf" x="4" y="4" width="8" height="8"/><line class="ps" x1="17" y1="8" x2="52" y2="8" style="stroke-width:2.2;opacity:.7"/><polyline class="ps" points="5,8 8,11 13,3" style="stroke-width:1.8;fill:none"/><rect class="pf" x="4" y="15" width="8" height="8"/><line class="ps" x1="17" y1="19" x2="44" y2="19" style="stroke-width:2.2;opacity:.7"/><polyline class="ps" points="5,19 8,22 13,14" style="stroke-width:1.8;fill:none"/><rect class="pf" x="4" y="26" width="8" height="8"/><line class="ps" x1="17" y1="30" x2="36" y2="30" style="stroke-width:2.2;opacity:.7"/><polyline class="ps" points="5,30 8,33 13,25" style="stroke-width:1.8;fill:none"/></g></g><g class="p-purple"><foreignObject x="436" y="297.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s03-honest"><span class="secno"></span>What is known</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="320.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s03-advice"><span class="secno"></span>What changes</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="200" rx="70" ry="43.5" style="stroke-width:2.4"/><foreignObject x="90" y="168.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">9.3</div></foreignObject><foreignObject x="90" y="186.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Double</div></foreignObject><foreignObject x="90" y="203.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">descent</div></foreignObject></g></svg>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 8.2, Overparameterization and double descent. Start here: the puzzle, with The puzzle. See it: the curve, with Interpolation, Double descent, Computed live. Explain: explanations, with The peak, The second drop. Apply: in practice, with What is known, What changes."><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="200" x2="216" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="192.8" y="133.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="59" width="210" height="80" rx="12" style="stroke-width:2"/><foreignObject x="18" y="66.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">The puzzle</div></foreignObject><g class="pic" transform="translate(144,64) scale(1.1)"><circle class="pf" cx="28" cy="18" r="16" style="stroke-width:2"/><path class="ps" d="M22,13 Q22,6 28,6 Q34,6 34,12 Q34,17 28,19 L28,23" style="stroke-width:2.4" fill="none"/><circle class="pd" cx="28" cy="28" r="1.8"/></g></g><g class="p-blue"><foreignObject x="18" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s02-puzzle"><span class="secno"></span>The puzzle</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="200" x2="424" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="314" y="126.9" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">see it</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="424" y="36" width="210" height="126" rx="12" style="stroke-width:2"/><foreignObject x="436" y="43.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">The curve</div></foreignObject><g class="pic" transform="translate(562,41) scale(1.1)"><line class="ps" x1="22.8" y1="2" x2="22.8" y2="36" style="stroke-width:1;stroke-dasharray:3 2;opacity:.6"/><polyline class="ps" points="2,8 7.2,19 13.4,25 18.6,20 22.8,6 27,16 33.2,24 43.6,28 54,30" style="stroke-width:2;fill:none"/></g></g><g class="p-teal"><foreignObject x="436" y="83.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s02-threshold"><span class="secno"></span>Interpolation</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s02-curve"><span class="secno"></span>Double descent</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="129.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s02-sim"><span class="secno"></span>Computed live</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="200" x2="216" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="187.6" y="249.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">explain</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="249.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="256.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Explanations</div></foreignObject><g class="pic" transform="translate(144,254.5) scale(1.1)"><polyline class="ps" points="4,4 5.2,6.5 6.4,8.9 7.6,11.1 8.8,13.3 10,15.3 11.2,17.2 12.4,19 13.6,20.7 14.8,22.2 16,23.7 17.2,25 18.4,26.2 19.6,27.3 20.8,28.3 22,29.2 23.2,29.9 24.4,30.6 25.6,31.1 26.8,31.5 28,31.8 29.2,31.9 30.4,32 31.6,31.9 32.8,31.8 34,31.5 35.2,31.1 36.4,30.6 37.6,29.9 38.8,29.2 40,28.3 41.2,27.3 42.4,26.2 43.6,25 44.8,23.7 46,22.2 47.2,20.7 48.4,19 49.6,17.2 50.8,15.3 52,13.3" style="stroke-width:2;fill:none"/><circle class="pd" cx="30.4" cy="32" r="3"/></g></g><g class="p-gold"><foreignObject x="18" y="297.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s02-peak"><span class="secno"></span>The peak</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="320.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s02-minnorm"><span class="secno"></span>The second drop</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="200" x2="424" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="315" y="252.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">apply</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="424" y="249.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="436" y="256.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">In practice</div></foreignObject><g class="pic" transform="translate(562,254.5) scale(1.1)"><rect class="pf" x="4" y="4" width="8" height="8"/><line class="ps" x1="17" y1="8" x2="52" y2="8" style="stroke-width:2.2;opacity:.7"/><polyline class="ps" points="5,8 8,11 13,3" style="stroke-width:1.8;fill:none"/><rect class="pf" x="4" y="15" width="8" height="8"/><line class="ps" x1="17" y1="19" x2="44" y2="19" style="stroke-width:2.2;opacity:.7"/><polyline class="ps" points="5,19 8,22 13,14" style="stroke-width:1.8;fill:none"/><rect class="pf" x="4" y="26" width="8" height="8"/><line class="ps" x1="17" y1="30" x2="36" y2="30" style="stroke-width:2.2;opacity:.7"/><polyline class="ps" points="5,30 8,33 13,25" style="stroke-width:1.8;fill:none"/></g></g><g class="p-purple"><foreignObject x="436" y="297.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s02-honest"><span class="secno"></span>What is known</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="320.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s02-advice"><span class="secno"></span>What changes</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="200" rx="70" ry="43.5" style="stroke-width:2.4"/><foreignObject x="90" y="168.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">8.2</div></foreignObject><foreignObject x="90" y="186.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Double</div></foreignObject><foreignObject x="90" y="203.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">descent</div></foreignObject></g></svg>
     <figcaption><b>Figure.</b> The section as a mind map: the puzzle, the curve, explanations and in practice. Each entry shows its subsection number; click one to go there.</figcaption>
   </figure>
   <div class="speaker">The center shows first; each click adds one branch: start here, see it, explain, apply. One sentence per branch, then move on.</div>
 </section>
 
-<section class="unit" data-id="c09-s03-puzzle" data-title="The puzzle">
+<section class="unit" data-id="c08-s02-puzzle" data-title="The puzzle">
   <h3 class="sub">The puzzle</h3>
   <p class="f">A standard image classifier has about 11 million weights. A standard small benchmark has 50,000 training images. That is more than 200 weights per example.</p>
   <p class="f">Such networks reach zero training error. They can do so even when the labels are replaced by random ones, so they have the capacity to memorize.</p>
-  <p class="f">Trained on the real labels, the same networks generalize well. The U-shaped curve of 9.1 says they should not.</p>
-  <p class="notes-only">A model with more parameters than training examples is called <dfn>overparameterized</dfn>. The classical reading of 9.1 treats this as the far right of the U: enormous variance, useless predictions. The random-label experiment (Zhang and co-authors, 2017) made the tension sharp. A network that can fit pure noise has enough capacity to overfit anything, yet with real labels and the usual training procedure it does not behave like an overfitted model on test data.</p>
+  <p class="f">Trained on the real labels, the same networks generalize well. The U-shaped curve of 4.12 says they should not.</p>
+  <p class="notes-only">A model with more parameters than training examples is called <dfn>overparameterized</dfn>. The classical reading of 4.12 treats this as the far right of the U: enormous variance, useless predictions. The random-label experiment (Zhang and co-authors, 2017) made the tension sharp. A network that can fit pure noise has enough capacity to overfit anything, yet with real labels and the usual training procedure it does not behave like an overfitted model on test data.</p>
   <p class="notes-only">The resolution is not that the bias–variance decomposition fails. It is an identity and still holds. What fails is the assumption that variance must keep rising as parameters are added. To see how that can be, we need to look at what happens at the exact point where a model becomes able to fit its training data.</p>
-  <div class="speaker">Let the numbers sink in: 200 weights per training image. By the counting rule of classical statistics this cannot work. Ask the class what they would have predicted from 9.2.</div>
+  <div class="speaker">Let the numbers sink in: 200 weights per training image. By the counting rule of classical statistics this cannot work. Ask the class what they would have predicted from 4.14.</div>
 </section>
-<section class="unit" data-id="c09-s03-threshold" data-title="The interpolation threshold">
+<section class="unit" data-id="c08-s02-threshold" data-title="The interpolation threshold">
   <h3 class="sub">The interpolation threshold</h3>
   <p class="f">Take a linear model on \(\class{sym-p}{p}\) features, \(\hat y = \class{sym-Phi}{\Phi}\class{sym-w}{\mathbf{w}}\), with \(\class{sym-n}{n}\) training examples. Fitting the data exactly means solving \(n\) equations in \(p\) unknowns:</p>
   <div class="eq f">$$ \class{sym-Phi}{\Phi}\,\class{sym-w}{\mathbf{w}} = \class{sym-y}{\mathbf{y}}, \qquad \Phi \in \mathbb{R}^{n \times p} $$</div>
@@ -79,7 +79,7 @@
   <p class="notes-only">The middle row is the dangerous one. With exactly as many unknowns as equations there is no freedom left. The single solution has to pass through every training point, noise included, whatever weights that takes. The last row is where modern networks live, and there the question "which of the infinitely many solutions do we get?" becomes the whole story.</p>
   <div class="speaker">Draw two points and a line through them (p = n = 2): one solution. Add a third parameter: now a whole family of parabolas passes through the two points. Which one? Hold that question.</div>
 </section>
-<section class="unit" data-id="c09-s03-curve" data-title="The double-descent curve">
+<section class="unit" data-id="c08-s02-curve" data-title="The double-descent curve">
   <h3 class="sub">The double-descent curve</h3>
   <figure>
     <svg class="fig" viewBox="0 0 640 250" role="img" aria-label="Double descent. Test error falls, rises to a peak at the interpolation threshold where the number of parameters equals the number of training points, then falls again. Training error falls to zero at the threshold and stays there.">
@@ -97,10 +97,10 @@
     <figcaption><b>Figure.</b> A schematic of <dfn>double descent</dfn>. Left of the threshold is the classical U-shaped curve. At the threshold the test error peaks. Beyond it the test error comes down again while the training error stays at zero. How the two low points compare depends on the problem.</figcaption>
   </figure>
   <p class="f">Test error falls, peaks near the threshold, then falls a second time.</p>
-  <p class="notes-only">The classical U of 9.1 is the left part of this picture. Classical statistics rarely looked further right, because a model that interpolates noisy data was assumed to be useless. Deep learning routinely works on the far right. The curve has been measured for random-feature models, decision-tree ensembles and deep networks (Belkin and co-authors, 2019; Nakkiran and co-authors, 2020).</p>
-  <div class="speaker">Reveal the left branch and say "this is all of 9.1". Then reveal the right branch. Stress that the training error is zero everywhere on the right, so the training error cannot tell these models apart.</div>
+  <p class="notes-only">The classical U of 4.12 is the left part of this picture. Classical statistics rarely looked further right, because a model that interpolates noisy data was assumed to be useless. Deep learning routinely works on the far right. The curve has been measured for random-feature models, decision-tree ensembles and deep networks (Belkin and co-authors, 2019; Nakkiran and co-authors, 2020).</p>
+  <div class="speaker">Reveal the left branch and say "this is all of 4.12". Then reveal the right branch. Stress that the training error is zero everywhere on the right, so the training error cannot tell these models apart.</div>
 </section>
-<section class="unit" data-id="c09-s03-sim" data-title="Simulation: double descent, computed live">
+<section class="unit" data-id="c08-s02-sim" data-title="Simulation: double descent, computed live">
   <h3 class="sub">Double descent, computed live</h3>
   <p class="slides-only">Predict first: 20 training points. At which number of features is the test error largest: 10, 20 or 160?</p>
   <div class="notes-only" data-widget="predict" data-answer="1" data-why="At p = n = 20 there is exactly one set of weights that fits all 20 noisy points. It needs enormous weights and swings wildly between the points. With 160 features there are many fits, and the one with the smallest weights is smooth.">
@@ -112,16 +112,16 @@
   <p class="notes-only">Then switch on the ridge penalty. Even \(\class{sym-lam}{\lambda} = 10^{-6}\) removes most of the peak, because a tiny penalty is enough to stop the weights from exploding. This is one reason the peak is often invisible in practice.</p>
   <div class="speaker">Press "Sweep p" and narrate the three regimes. Pause at p = n and read out the weight norm. Then set ridge to 1e−6 and sweep again: the peak is gone. Finally raise n: the peak moves with it.</div>
 </section>
-<section class="unit" data-id="c09-s03-peak" data-title="Why the peak">
+<section class="unit" data-id="c08-s02-peak" data-title="Why the peak">
   <h3 class="sub">Why the error peaks at the threshold</h3>
   <p class="f">At \(p = n\) there is one interpolating solution and no choice. It must absorb the noise in every label.</p>
   <p class="f">Doing so with barely enough features takes huge weights of opposite signs that nearly cancel at the training points and do not cancel in between.</p>
   <p class="f">A slightly different training set gives a completely different curve. That is variance, at its maximum.</p>
-  <p class="notes-only">In the language of 9.1: bias falls steadily as features are added, as it always does. Variance rises toward the threshold, which is the classical part, and then it comes down again, which is the new part. The decomposition holds at every model size. What changes is the belief that variance is a monotone function of the number of parameters.</p>
+  <p class="notes-only">In the language of 4.12: bias falls steadily as features are added, as it always does. Variance rises toward the threshold, which is the classical part, and then it comes down again, which is the new part. The decomposition holds at every model size. What changes is the belief that variance is a monotone function of the number of parameters.</p>
   <p class="notes-only">The peak needs noise to feed on. Lower the noise slider in the simulation and the peak shrinks. It also needs the freedom to produce huge weights, which is why any regularization flattens it.</p>
   <div class="speaker">Connect to linear algebra: at p = n the matrix Φ is square and nearly singular, so its inverse is huge and amplifies the label noise. The weight-norm tile in the simulation is that inverse at work.</div>
 </section>
-<section class="unit" data-id="c09-s03-minnorm" data-title="Why it comes down again">
+<section class="unit" data-id="c08-s02-minnorm" data-title="Why it comes down again">
   <h3 class="sub">Why it comes down again: the smallest solution</h3>
   <p class="f">For \(p &gt; n\) infinitely many weight vectors fit the data. Some swing wildly. Some are smooth. The training error cannot tell them apart.</p>
   <div class="box def f"><b>Definition · Minimum-norm solution</b>
@@ -133,7 +133,7 @@
   <p class="notes-only">All three weight vectors fit the ten training targets to rounding error. Gradient descent and the pseudo-inverse agree to about \(10^{-15}\) and have norm 4.115. The third vector fits just as well with norm 7.568: it carries an extra component that the training data cannot see and that changes the predictions everywhere else.</p>
   <div class="speaker">The key sentence: the optimizer, not the loss, chooses among the interpolating solutions. For linear least squares we can prove which one it picks. Keep that precise claim separate from what comes two slides later.</div>
 </section>
-<section class="unit" data-id="c09-s03-honest" data-title="What is established and what is not">
+<section class="unit" data-id="c08-s02-honest" data-title="What is established and what is not">
   <h3 class="sub">What is established and what is not</h3>
   <div class="tw f"><table class="tbl">
     <tr><th>Established</th><th>Still being worked out</th></tr>
@@ -141,11 +141,11 @@
     <tr><td>For linear and random-feature models the curve is derived mathematically.</td><td>Which notion of "simplicity" the optimizer prefers in a deep network.</td></tr>
     <tr><td>Gradient descent on least squares from zero gives the minimum-norm solution.</td><td>When the second descent beats the first minimum.</td></tr>
   </table></div>
-  <p class="notes-only">For deep networks, "gradient descent prefers small-norm solutions" is a working hypothesis supported by partial results, not a theorem. There are proofs for special cases. One example: for logistic regression on separable data, gradient descent converges in direction to the maximum-margin separator (Soudry and co-authors, 2018), the same solution a support vector machine looks for (4.8). For a deep nonlinear network there is no single agreed "norm", and the outcome also depends on the initialization, the learning rate, the batch size and the architecture.</p>
+  <p class="notes-only">For deep networks, "gradient descent prefers small-norm solutions" is a working hypothesis supported by partial results, not a theorem. There are proofs for special cases. One example: for logistic regression on separable data, gradient descent converges in direction to the maximum-margin separator (Soudry and co-authors, 2018), the same solution a support vector machine looks for (4.10). For a deep nonlinear network there is no single agreed "norm", and the outcome also depends on the initialization, the learning rate, the batch size and the architecture.</p>
   <p class="notes-only">Double descent also shows up along other axes. Test error can rise and fall again over training epochs, and near the threshold adding training data can temporarily make a model worse, because it moves the threshold toward the model (Nakkiran and co-authors, 2020). In everyday practice the peak is often hidden: regularization, early stopping, data augmentation and clean labels all flatten it.</p>
   <div class="speaker">Be plain about the state of knowledge. The phenomenon is solid. The linear theory is solid. The deep-network explanation is an active research area, and students should hear "we do not fully know" from us.</div>
 </section>
-<section class="unit" data-id="c09-s03-advice" data-title="What changes, what does not">
+<section class="unit" data-id="c08-s02-advice" data-title="What changes, what does not">
   <h3 class="sub">What this changes, and what it does not</h3>
   <div class="tw f"><table class="tbl">
     <tr><th>Still true</th><th>No longer safe to say</th></tr>
@@ -154,14 +154,14 @@
     <tr><td>Regularization and early stopping lower variance.</td><td>"Past the sweet spot, a bigger model can only hurt."</td></tr>
     <tr><td>With small data and classical models, expect the U.</td><td>"The parameter count measures capacity."</td></tr>
   </table></div>
-  <p class="notes-only">The diagnosis of 9.2 survives intact, because it never counted parameters. It compares training error with validation error, and a large interpolating network that generalizes well shows a small gap. What needs revising is one remedy. When a model sits near its interpolation threshold and overfits, there are two ways out: make it smaller, back to the classical regime, or make it larger and regularize it. For neural networks the second route is usually taken. The common recipe is a network large enough to fit the training data comfortably, plus weight decay, dropout, augmentation and early stopping (9.5).</p>
-  <p class="notes-only">For the models of Chapter 4 on tables of a few thousand rows, nothing changes. A depth-30 decision tree or a degree-15 polynomial on 15 points is on the wrong side of the peak, and the advice of 9.2 applies as written.</p>
+  <p class="notes-only">The diagnosis of 4.14 survives intact, because it never counted parameters. It compares training error with validation error, and a large interpolating network that generalizes well shows a small gap. What needs revising is one remedy. When a model sits near its interpolation threshold and overfits, there are two ways out: make it smaller, back to the classical regime, or make it larger and regularize it. For neural networks the second route is usually taken. The common recipe is a network large enough to fit the training data comfortably, plus weight decay, dropout, augmentation and early stopping (8.1).</p>
+  <p class="notes-only">For the models of Chapter 4 on tables of a few thousand rows, nothing changes. A depth-30 decision tree or a degree-15 polynomial on 15 points is on the wrong side of the peak, and the advice of 4.14 applies as written.</p>
   <aside class="aside"><b>Not covered here.</b> A large network can represent almost any function (the universal approximation theorem, 6.2). That is a statement about bias. This section is about variance.</aside>
   <div class="speaker">Read the right column as things they will hear people say. Each was reasonable advice thirty years ago. Then give the practical recipe from the notes: big enough to fit, then regularize, and let validation error decide.</div>
 </section>
-<section class="unit" data-id="c09-s03-check" data-title="Check your understanding">
+<section class="unit" data-id="c08-s02-check" data-title="Check your understanding">
   <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c09-s03-q1" data-answer="1">
+  <div data-widget="poll" data-poll="c08-s02-q1" data-answer="1">
     <p class="pq">A colleague says: "Our network has 10 million weights, we have 50,000 training images, and it reaches zero training error. So it must be overfitting badly." What is the best reply?</p>
     <ul>
       <li>Correct: more parameters than examples always overfits.</li>
@@ -172,25 +172,25 @@
   </div>
   <div class="speaker">B. A is the classical rule that double descent breaks. C confuses fitting with generalizing: the training error is zero for good and bad interpolating solutions alike. D is wrong: the decomposition is an identity; only the monotone-variance assumption fails.</div>
 </section>
-<section class="unit" data-id="c09-s03-sum" data-title="Take-aways">
+<section class="unit" data-id="c08-s02-sum" data-title="Take-aways">
   <h3 class="sub">Take-aways</h3>
   <ul>
     <li class="f">Past the interpolation threshold, training error is zero and test error can fall a second time: double descent.</li>
     <li class="f">The peak at the threshold is variance: one forced solution with huge weights.</li>
     <li class="f">Beyond it the optimizer chooses among many solutions. For least squares it provably picks the smallest; for deep networks this is a well-supported hypothesis.</li>
     <li class="f">Count on validation error, not on parameter counts.</li>
-    <li class="f"><b>Next:</b> how to measure validation error reliably and use it to choose a model.</li>
+    <li class="f"><b>Next chapter:</b> architectures that build structure into the network: convolutions, recurrence and message passing.</li>
   </ul>
-  <div class="speaker">Close the loop with 9.2: the diagnosis table still works, because it compares errors and never counts parameters.</div>
+  <div class="speaker">Close the loop with 4.14: the diagnosis table still works, because it compares errors and never counts parameters.</div>
 </section>
 
-<section class="unit py" data-id="c09-s03-morepy" data-title="More Python for this section">
+<section class="unit py" data-id="c08-s02-morepy" data-title="More Python for this section">
   <h3 class="sub">More Python for this section</h3>
   <p>The notes hold more code for these parts of the section:</p>
   <ul><li>Why it comes down again: the smallest solution</li></ul>
   <p class="notes-only"><b>Why it comes down again: the smallest solution.</b></p>
     <p class="notes-only">Why gradient descent finds it: the gradient of the squared error is \(\Phi^{\top}(\Phi\mathbf{w} - \mathbf{y})\), a combination of the rows of \(\Phi\). Starting from zero, every step adds such a combination, so \(\mathbf{w}\) never leaves the space spanned by the rows. The only interpolating solution inside that space is the minimum-norm one. The cell checks this numerically.</p>
-  <div class="cell notes-only" data-cell="c09-s03-gd"><script type="text/x-python">
+  <div class="cell notes-only" data-cell="c08-s02-gd"><script type="text/x-python">
 import numpy as np
 
 rng = np.random.default_rng(0)
@@ -214,10 +214,10 @@ print(f"distance between gradient descent and pinv: {np.linalg.norm(w - w_min):.
   <div class="speaker">These cells are in the notes only. Open the notes to run them.</div>
 </section>
 
-<section class="unit py" data-id="c09-s03-code" data-title="Double descent in Python">
+<section class="unit py" data-id="c08-s02-code" data-title="Double descent in Python">
   <h3 class="sub">Double descent in Python</h3>
   <p class="notes-only">The cell is the simulation in 30 lines: 20 training points, random cosine features, <code>np.linalg.pinv</code> for the fit, and the median over 30 random draws.</p>
-  <div class="cell" data-cell="c09-s03-dd"><script type="text/x-python">
+  <div class="cell" data-cell="c08-s02-dd"><script type="text/x-python">
 import numpy as np
 import matplotlib.pyplot as plt
 
@@ -261,9 +261,9 @@ plt.show()
   <div class="speaker">Run it and read the table aloud from top to bottom. Ask which row has the most "parameters per data point" (160/20 = 8) and how it compares with the row at p = 15.</div>
 </section>
 
-<section class="unit py" data-id="c09-s03-ex" data-title="Exercise: the minimum-norm fit">
+<section class="unit py" data-id="c08-s02-ex" data-title="Exercise: the minimum-norm fit">
   <h3 class="sub">Exercise: the minimum-norm fit</h3>
-  <div class="exercise" data-ex="c09-s03-ex1" data-title="Exercise · auto-graded">
+  <div class="exercise" data-ex="c08-s02-ex1" data-title="Exercise · auto-graded">
     <div class="ex-q"><p>Write <code>min_norm_fit(Phi, y)</code>. It returns the weight vector that minimizes \(\lVert\Phi\mathbf{w} - \mathbf{y}\rVert\) and, when several vectors do equally well, the one with the smallest \(\lVert\mathbf{w}\rVert\). It must work for \(p &gt; n\) and for \(p &lt; n\).</p></div>
     <script type="text/x-python" class="starter">
 import numpy as np

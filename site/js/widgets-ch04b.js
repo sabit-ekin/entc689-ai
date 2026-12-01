@@ -1,4 +1,4 @@
-/* Chapter 4 simulations, part B (sections 4.6 to 4.10):
+/* Chapter 4 simulations, part B (sections 4.8 to 4.13):
      Widgets.c4impurity  Gini / entropy / error curves, and a movable split on ten loan applicants
      Widgets.c4tree      grow a decision tree split by split; train vs held-out accuracy
      Widgets.c4forest    one tree vs a random forest; bootstrap samples; accuracy vs number of trees
@@ -35,7 +35,7 @@
   C.miscl = p => Math.min(p, 1 - p);
   C.imp = (kind, p) => (kind === 'entropy' ? C.entropy(p) : kind === 'miscl' ? C.miscl(p) : C.gini(p));
 
-  // The ten loan applicants of section 4.6: balance (thousands) and whether the loan was repaid (1) or not (0).
+  // The ten loan applicants of section 4.8: balance (thousands) and whether the loan was repaid (1) or not (0).
   C.LOAN = { x: [12, 18, 25, 31, 38, 45, 52, 60, 71, 85], y: [0, 0, 0, 1, 0, 1, 1, 1, 1, 1] };
 
   // Split a 1-D labeled sample at threshold t (left: x < t).
@@ -270,7 +270,7 @@
   C.gnbLog = function (m, x, c) { let s = Math.log(m.prior[c]); for (let j = 0; j < x.length; j++) s += Math.log(C.normPdf(x[j], m.mu[c][j], m.v[c][j]) + 1e-300); return s; };
   C.gnbPost = function (m, x) { const a = C.gnbLog(m, x, 0), b = C.gnbLog(m, x, 1); return 1 / (1 + Math.exp(a - b)); };   // P(class 1 | x)
 
-  /* ---------- multinomial naive Bayes on word counts (the spam example of section 4.9) ---------- */
+  /* ---------- multinomial naive Bayes on word counts (the spam example of section 4.11) ---------- */
   C.SPAM = {
     vocab: ['free', 'win', 'money', 'meeting', 'lunch', 'today'],
     counts: { spam: [3, 2, 3, 0, 0, 2], ham: [1, 0, 0, 4, 4, 3] },

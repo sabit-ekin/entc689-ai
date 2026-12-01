@@ -1,4 +1,4 @@
-/* Chapter 10 simulations: deep learning architectures.
+/* Simulations for Chapter 9, deep learning architectures (9.1 to 9.3).
      Widgets.c10conv  a drawable 16 x 16 image convolved with an editable 3 x 3 kernel (step, run, stride, padding)
      Widgets.c10pool  data-view="pool": max / average pooling window by window
                       data-view="calc": shapes and parameter counts for a stack of conv / pool / dense layers
@@ -9,7 +9,7 @@
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide(), destroy() }.
    The math lives in plain functions on window.C10 so it can be tested without a DOM
    (in node: require this file; it exports C10).
-   The injected <style> also carries table.c10-tbl, which the Chapter 10 section files use. */
+   The injected <style> also carries table.c10-tbl, which the Chapter 9 section files use. */
 (function () {
   'use strict';
   const root = typeof window !== 'undefined' ? window : globalThis;
