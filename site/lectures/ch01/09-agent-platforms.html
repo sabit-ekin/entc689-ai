@@ -239,4 +239,90 @@
   <div class="speaker">Bridge to 1.10: a coding agent is this loop with a file editor and a terminal as its tools.</div>
 </section>
 
+<section class="unit py" data-id="c01-s09-loop" data-title="The agent loop in plain Python">
+  <h3 class="sub">The agent loop in plain Python</h3>
+  <p class="notes-only">This cell runs here. The "model" is a stand-in written by hand, so the example needs no key and no internet; a real agent would send the history to a language model and get the same kind of answer back. Everything else is what agent frameworks do for you: keep a history, ask for the next action, run the tool the model asked for, feed the result back, and stop when the model says it is finished or a step limit is reached.</p>
+  <div class="cell" data-cell="c01-s09-loop"><script type="text/x-python">
+# A toy agent. The "model" here is a stand-in that reads the history and picks the next action;
+# a real agent asks a language model instead. The loop around it is the same.
+import math
 
+FACTS = {"earth radius in km": 6371, "moon radius in km": 1737}
+
+def lookup(key):                          # tool 1: a tiny reference table
+    return FACTS.get(key, "not found")
+
+def multiply(x, y):                       # tool 2: arithmetic the model should not do in its head
+    return x * y
+
+TOOLS = {"lookup": lookup, "multiply": multiply}
+
+def fake_model(history):
+    """Return the next action: ("tool", name, args) or ("finish", answer)."""
+    results = [h[1] for h in history if h[0] == "result"]
+    if len(results) == 0:
+        return ("tool", "lookup", ("earth radius in km",))
+    if len(results) == 1:
+        return ("tool", "multiply", (2 * math.pi, results[0]))
+    return ("finish", f"The equator is about {results[1]:,.0f} km long.")
+
+history = [("goal", "How long is the equator?")]
+for step in range(1, 6):                  # cap the steps: an agent must not loop forever
+    action = fake_model(history)
+    if action[0] == "finish":
+        print(f"step {step}: finish -> {action[1]}")
+        break
+    _, name, args = action
+    result = TOOLS[name](*args)           # the program, not the model, runs the tool
+    shown = ', '.join(repr(a) for a in args)
+    print(f"step {step}: {name}({shown}) -> {result}")
+    history += [("call", name, args), ("result", result)]
+</script></div>
+  <p class="notes-only">Three steps: look up the radius, multiply by \(2\pi\), answer (about 40,030 km). Note the two safety habits even in a toy: the program runs the tools, never the model, and the loop has a step limit. Replace the stand-in with a call to a model API (1.8) that describes the tools to the model, and you have the core of every framework in this section.</p>
+  <div class="speaker">Run it, then ask: what happens if the model never says finish? The step limit is why the loop still ends.</div>
+</section>
+
+<section class="unit py" data-id="c01-s09-ex" data-title="Exercise: write the agent loop">
+  <h3 class="sub">Exercise: write the agent loop</h3>
+  <div class="exercise" data-ex="c01-s09-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Write <code>run_agent(model, tools, goal, max_steps)</code>. Start the history as <code>[("goal", goal)]</code>. At each step call <code>model(history)</code>. If it returns <code>("finish", answer)</code>, return <code>(answer, steps)</code>, where <code>steps</code> counts the calls to <code>model</code>. If it returns <code>("tool", name, args)</code>, run <code>tools[name](*args)</code>, append <code>("call", name, args)</code> and <code>("result", result)</code> to the history, and continue. If <code>max_steps</code> calls pass without a finish, return <code>(None, max_steps)</code>.</p></div>
+    <script type="text/x-python" class="starter">
+def run_agent(model, tools, goal, max_steps=5):
+    history = [("goal", goal)]
+    # TODO: ask the model for an action, run tools, record results, stop on finish or at max_steps
+    return None, 0
+</script>
+    <script type="text/x-python" class="tests">
+def _finisher(h):
+    return ("finish", "done")
+check("a model that finishes at once", run_agent(_finisher, {}, "g") == ("done", 1), "the first call to model returns finish, so return ('done', 1)")
+def _adder(h):
+    res = [x[1] for x in h if x[0] == "result"]
+    return ("tool", "add", (2, 3)) if not res else ("finish", res[0])
+check("runs the tool and finishes with its result", run_agent(_adder, {"add": lambda a, b: a + b}, "g") == (5, 2), "call tools[name](*args), append ('call', ...) and ('result', result), then ask the model again")
+_seen = []
+def _spy(h):
+    _seen.append(list(h))
+    return ("tool", "noop", ()) if len(_seen) < 3 else ("finish", len(h))
+_ans = run_agent(_spy, {"noop": lambda: "ok"}, "goal text")
+check("the history starts with the goal", bool(_seen) and _seen[0] == [("goal", "goal text")], "start the history as [('goal', goal)]")
+check("each tool call adds a call and a result entry", _ans == (5, 3), "after two tool calls the history holds 1 + 2 + 2 = 5 entries, and model was called 3 times")
+def _looper(h):
+    return ("tool", "noop", ())
+check("stops at max_steps", run_agent(_looper, {"noop": lambda: 0}, "g", max_steps=4) == (None, 4), "a model that never finishes must stop after max_steps calls and return (None, max_steps)")
+</script>
+    <script type="text/x-python" class="solution">
+def run_agent(model, tools, goal, max_steps=5):
+    history = [("goal", goal)]
+    for step in range(1, max_steps + 1):
+        action = model(history)
+        if action[0] == "finish":
+            return action[1], step
+        _, name, args = action
+        result = tools[name](*args)
+        history += [("call", name, args), ("result", result)]
+    return None, max_steps
+</script>
+  </div>
+  <div class="speaker">Five minutes. The common bug is forgetting the step limit, which the last test catches.</div>
+</section>

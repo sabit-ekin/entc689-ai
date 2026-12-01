@@ -1,12 +1,12 @@
 /* Simulations for sections 7.4 to 7.7 (deep learning optimization; loaded by Chapter 7).
-     Widgets.c8depth  gradient norm and activation spread per layer of a deep stack (vanishing / exploding, clipping)
-     Widgets.c8init   activation histograms layer by layer for four initializations, with batch normalization
-     Widgets.c8race   SGD, momentum, RMSProp and Adam racing on four 2-D loss surfaces
-     Widgets.c8sched  learning-rate schedules, and what each does to noisy SGD on the 40-point regression
+     Widgets.c7depth  gradient norm and activation spread per layer of a deep stack (vanishing / exploding, clipping)
+     Widgets.c7init   activation histograms layer by layer for four initializations, with batch normalization
+     Widgets.c7race   SGD, momentum, RMSProp and Adam racing on four 2-D loss surfaces
+     Widgets.c7sched  learning-rate schedules, and what each does to noisy SGD on the 40-point regression
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide(), destroy() }.
    The math lives in plain functions on window.C8 so it can be tested without a DOM
    (in node: set global.window = {} and require this file).
-   The injected <style> also carries table.c8-tbl, which sections 7.4 to 7.7 use. */
+   The injected <style> also carries table.c7b-tbl, which sections 7.4 to 7.7 use. */
 (function () {
   'use strict';
   const root = typeof window !== 'undefined' ? window : globalThis;
@@ -400,35 +400,35 @@
      ===================================================================== */
   const G = root.GD;
   const CSS = `
-.c8 .bench-h b { flex: 0 1 auto; min-width: 0; }
-.c8-hint { flex: 1 1 18em; font: 400 .78em/1.4 var(--ui); color: var(--ink-2); }
-.c8 canvas { outline: 1px solid var(--line); outline-offset: -1px; background: var(--surface); }
-.c8 canvas + canvas { margin-top: .5em; }
-.c8 canvas.c8-click { cursor: crosshair; }
-.c8 .metrics b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.c8-note { font: 400 .8em/1.45 var(--ui); color: var(--ink-2); min-height: 4.3em; }
-.c8-note b { color: var(--ink); }
-.c8-select { font: 600 1em var(--ui); width: 100%; padding: .4em .5em; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
-.c8-seg .btn { flex: 1; }
-.c8-seg .btn[aria-pressed="true"] { background: var(--maroon); border-color: var(--maroon); color: var(--on-maroon); }
-.c8-check { display: flex; gap: .5em; align-items: center; font: 600 .82em var(--ui); cursor: pointer; }
-.c8-check input { accent-color: var(--maroon); width: 1.1em; height: 1.1em; margin: 0; }
-.c8 .ctl[hidden] { display: none; }
-.c8 .ctl.c8-off { opacity: .45; }
-table.c8-race { width: 100%; border-collapse: collapse; font: 600 .8em/1.3 var(--ui); font-variant-numeric: tabular-nums; }
-table.c8-race th { font: 700 .82em var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); text-align: right; padding: .2em .35em; border-bottom: 1px solid var(--line); }
-table.c8-race th:first-child, table.c8-race td:first-child { text-align: left; }
-table.c8-race td { padding: .26em .35em; border-bottom: 1px solid var(--line); text-align: right; font-family: var(--mono); }
-table.c8-race td:first-child { font-family: var(--ui); }
-.c8-sw { display: inline-block; width: 1.4em; height: .3em; border-radius: 2px; margin-right: .5em; vertical-align: middle; }
-table.c8-tbl { width: 100%; border-collapse: collapse; margin: .3em 0 1em; font: 400 .92em/1.45 var(--ui); }
-table.c8-tbl th { text-align: left; font: 600 .82em var(--head); letter-spacing: .08em; text-transform: uppercase; color: var(--maroon-ink); border-bottom: 2px solid var(--line); padding: .3em .6em; }
-table.c8-tbl td { border-bottom: 1px solid var(--line); padding: .35em .6em; vertical-align: top; }
-html.slides table.c8-tbl { font-size: 1.08em; }
+.c7b .bench-h b { flex: 0 1 auto; min-width: 0; }
+.c7b-hint { flex: 1 1 18em; font: 400 .78em/1.4 var(--ui); color: var(--ink-2); }
+.c7b canvas { outline: 1px solid var(--line); outline-offset: -1px; background: var(--surface); }
+.c7b canvas + canvas { margin-top: .5em; }
+.c7b canvas.c7b-click { cursor: crosshair; }
+.c7b .metrics b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.c7b-note { font: 400 .8em/1.45 var(--ui); color: var(--ink-2); min-height: 4.3em; }
+.c7b-note b { color: var(--ink); }
+.c7b-select { font: 600 1em var(--ui); width: 100%; padding: .4em .5em; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
+.c7b-seg .btn { flex: 1; }
+.c7b-seg .btn[aria-pressed="true"] { background: var(--maroon); border-color: var(--maroon); color: var(--on-maroon); }
+.c7b-check { display: flex; gap: .5em; align-items: center; font: 600 .82em var(--ui); cursor: pointer; }
+.c7b-check input { accent-color: var(--maroon); width: 1.1em; height: 1.1em; margin: 0; }
+.c7b .ctl[hidden] { display: none; }
+.c7b .ctl.c7b-off { opacity: .45; }
+table.c7b-race { width: 100%; border-collapse: collapse; font: 600 .8em/1.3 var(--ui); font-variant-numeric: tabular-nums; }
+table.c7b-race th { font: 700 .82em var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); text-align: right; padding: .2em .35em; border-bottom: 1px solid var(--line); }
+table.c7b-race th:first-child, table.c7b-race td:first-child { text-align: left; }
+table.c7b-race td { padding: .26em .35em; border-bottom: 1px solid var(--line); text-align: right; font-family: var(--mono); }
+table.c7b-race td:first-child { font-family: var(--ui); }
+.c7b-sw { display: inline-block; width: 1.4em; height: .3em; border-radius: 2px; margin-right: .5em; vertical-align: middle; }
+table.c7b-tbl { width: 100%; border-collapse: collapse; margin: .3em 0 1em; font: 400 .92em/1.45 var(--ui); }
+table.c7b-tbl th { text-align: left; font: 600 .82em var(--head); letter-spacing: .08em; text-transform: uppercase; color: var(--maroon-ink); border-bottom: 2px solid var(--line); padding: .3em .6em; }
+table.c7b-tbl td { border-bottom: 1px solid var(--line); padding: .35em .6em; vertical-align: top; }
+html.slides table.c7b-tbl { font-size: 1.08em; }
 `;
-  if (!document.getElementById('c8-css')) {
+  if (!document.getElementById('c7b-css')) {
     const s = document.createElement('style');
-    s.id = 'c8-css'; s.textContent = CSS;
+    s.id = 'c7b-css'; s.textContent = CSS;
     document.head.appendChild(s);
   }
 
@@ -474,11 +474,11 @@ html.slides table.c8-tbl { font-size: 1.08em; }
   // header + two-column body; returns the visual column, the control panel and an id generator
   function shell(el, key, title, hint) {
     el.textContent = '';
-    el.classList.add('c8');
-    const n = ++uid, id = s => `c8${key}${n}-${s}`;
+    el.classList.add('c7b');
+    const n = ++uid, id = s => `c7b${key}${n}-${s}`;
     const head = mk('div', 'bench-h'), b = mk('b');
     b.textContent = el.dataset.title || title;
-    const hintEl = mk('span', 'c8-hint', hint);
+    const hintEl = mk('span', 'c7b-hint', hint);
     head.append(b, hintEl);
     const body = mk('div', 'bench-b'), vis = mk('div'), panel = mk('div', 'panel');
     body.append(vis, panel);
@@ -508,7 +508,7 @@ html.slides table.c8-tbl { font-size: 1.08em; }
     };
   }
   function select(ui, key, label, options, value, onChange) {
-    const box = mk('div', 'ctl'), lab = mk('label', null, label), sel = mk('select', 'c8-select');
+    const box = mk('div', 'ctl'), lab = mk('label', null, label), sel = mk('select', 'c7b-select');
     sel.id = ui.id(key); lab.htmlFor = sel.id;
     options.forEach(([v, text]) => { const o = mk('option'); o.value = v; o.textContent = text; sel.append(o); });
     sel.value = value;
@@ -518,7 +518,7 @@ html.slides table.c8-tbl { font-size: 1.08em; }
   }
   // a row of buttons where exactly one is pressed
   function segmented(ui, label, options, value, onChange) {
-    const row = mk('div', 'btns c8-seg');
+    const row = mk('div', 'btns c7b-seg');
     row.setAttribute('role', 'group'); row.setAttribute('aria-label', label);
     const bs = options.map(([v, text]) => {
       const b = mk('button', 'btn');
@@ -554,7 +554,7 @@ html.slides table.c8-tbl { font-size: 1.08em; }
     return out;
   }
   function checkbox(ui, key, label, checked, onChange) {
-    const lab = mk('label', 'c8-check'), inp = mk('input');
+    const lab = mk('label', 'c7b-check'), inp = mk('input');
     inp.type = 'checkbox'; inp.id = ui.id(key); inp.checked = checked;
     inp.addEventListener('change', () => onChange(inp.checked));
     lab.append(inp, document.createTextNode(label));
@@ -562,7 +562,7 @@ html.slides table.c8-tbl { font-size: 1.08em; }
     return inp;
   }
   function noteBox(ui) {
-    const n = mk('div', 'c8-note');
+    const n = mk('div', 'c7b-note');
     n.setAttribute('aria-live', 'polite');
     ui.panel.append(n);
     return n;
@@ -608,7 +608,7 @@ html.slides table.c8-tbl { font-size: 1.08em; }
   /* =====================================================================
      1. Gradient norm and activation spread per layer
      ===================================================================== */
-  W.c8depth = function (el) {
+  W.c7depth = function (el) {
     const ui = shell(el, 'depth', 'Gradients through a deep network',
       'A stack of equal layers, 32 units wide, on 64 random inputs. Bars start at 1: up is larger, down is smaller (log scales).');
     const cv = canvas('Two bar charts: the spread of the activations in each layer, and the norm of the weight gradient in each layer');
@@ -619,9 +619,9 @@ html.slides table.c8-tbl { font-size: 1.08em; }
     slider(ui, 'd', 'Depth (layers)', { min: 2, max: MAXD, step: 1, value: S.depth, fmt: v => String(v) }, v => { S.depth = v; update(); });
     slider(ui, 's', 'Weight scale s (σ = s / √n)', { min: 0.2, max: 3, step: 0.05, value: S.s, fmt: v => num(v, 2) }, v => { S.s = v; update(); });
     segmented(ui, 'Activation', [['sigmoid', 'Sigmoid'], ['tanh', 'Tanh'], ['relu', 'ReLU']], S.act, v => { S.act = v; update(); });
-    checkbox(ui, 'c', 'Clip the gradient by its norm', S.clip, v => { S.clip = v; sC.box.classList.toggle('c8-off', !v); sC.inp.disabled = !v; draw(); });
+    checkbox(ui, 'c', 'Clip the gradient by its norm', S.clip, v => { S.clip = v; sC.box.classList.toggle('c7b-off', !v); sC.inp.disabled = !v; draw(); });
     const sC = slider(ui, 't', 'Clipping threshold c', { min: 0, max: THR.length - 1, step: 1, value: S.ci, fmt: v => String(THR[v]) }, v => { S.ci = v; draw(); });
-    sC.box.classList.add('c8-off'); sC.inp.disabled = true;
+    sC.box.classList.add('c7b-off'); sC.inp.disabled = true;
     const Mx = metrics(ui, ['Layer 1', 'Last layer', 'All layers']);
     const note = noteBox(ui);
     let R = null;
@@ -697,7 +697,7 @@ html.slides table.c8-tbl { font-size: 1.08em; }
   /* =====================================================================
      2. Initialization: activation histograms layer by layer
      ===================================================================== */
-  W.c8init = function (el) {
+  W.c7init = function (el) {
     const ui = shell(el, 'init', 'Initialization and activations',
       'Ten layers, 64 units wide, 128 random inputs. One histogram of the activations per layer, with their standard deviation.');
     const cv = canvas('Ten histograms, one for the activations of each layer');
@@ -805,9 +805,9 @@ html.slides table.c8-tbl { font-size: 1.08em; }
     bandCache.set(id, off);
     return off;
   }
-  W.c8race = function (el) {
+  W.c7race = function (el) {
     const ui = shell(el, 'race', 'Optimizer race', 'All four start at the same point with the same learning rate. Click the map to move the start. ✕ marks a minimum.');
-    const cv = canvas('Contour map of the loss surface with the paths of four optimizers', 'c8-click');
+    const cv = canvas('Contour map of the loss surface with the paths of four optimizers', 'c7b-click');
     ui.vis.append(cv);
     const ETAS = [0.005, 0.01, 0.02, 0.03, 0.05, 0.07, 0.1, 0.15, 0.2, 0.25, 0.3, 0.4, 0.5], STEPS = 200, RATIO = 1.4;
     const COL = t => ({ sgd: t.ink, momentum: t.b, rmsprop: t.good, adam: t.warn });
@@ -817,12 +817,12 @@ html.slides table.c8-tbl { font-size: 1.08em; }
     const sE = slider(ui, 'e', 'Learning rate η (all four)', { min: 0, max: ETAS.length - 1, step: 1, value: 0, fmt: v => String(ETAS[v]) }, v => { S.ei = v; changed(); });
     slider(ui, 'b', 'β (momentum, and β₁ of Adam)', { min: 0, max: 0.99, step: 0.01, value: S.beta, fmt: v => num(v, 2) }, v => { S.beta = v; changed(); });
     const [bPlay] = buttons(ui, [['Play', true, () => play()], ['Step', false, () => { stop(); S.i = Math.min(S.i + 1, STEPS); draw(); }], ['Reset', false, () => { stop(); S.i = 0; draw(); }]]);
-    const tbl = mk('table', 'c8-race');
+    const tbl = mk('table', 'c7b-race');
     tbl.innerHTML = '<thead><tr><th scope="col">Optimizer</th><th scope="col">Loss now</th><th scope="col">Settled at step</th></tr></thead>';
     const tb = mk('tbody'), thLast = tbl.querySelector('th:last-child'); tbl.append(tb);
     const rows = {};
     C8.OPT_ORDER.forEach(k => {
-      const tr = mk('tr'), a = mk('td'), sw = mk('span', 'c8-sw'), b = mk('td', null, '–'), c = mk('td', null, '–');
+      const tr = mk('tr'), a = mk('td'), sw = mk('span', 'c7b-sw'), b = mk('td', null, '–'), c = mk('td', null, '–');
       a.append(sw, document.createTextNode(C8.OPTS[k].name)); tr.append(a, b, c); tb.append(tr);
       rows[k] = { sw, loss: b, arr: c };
     });
@@ -904,7 +904,7 @@ html.slides table.c8-tbl { font-size: 1.08em; }
   /* =====================================================================
      4. Learning-rate schedules
      ===================================================================== */
-  W.c8sched = function (el) {
+  W.c7sched = function (el) {
     const ui = shell(el, 'sched', 'Learning-rate schedules',
       'Top: the learning rate at every step. Bottom: mini-batch SGD (batch of 4) on the 40-point line fit, averaged over 32 runs.');
     const cvE = canvas('Learning rate against training step'), cvL = canvas('Excess loss against training step for the schedule and for a constant learning rate');
@@ -928,7 +928,7 @@ html.slides table.c8-tbl { font-size: 1.08em; }
         if (q) s.config({ label: q[1], min: q[2], max: q[3], step: q[4], value: S.p[q[0]], fmt: v => num(v, q[6]) });
       });
       const off = S.name === 'onecycle';
-      sW.box.classList.toggle('c8-off', off); sW.inp.disabled = off;
+      sW.box.classList.toggle('c7b-off', off); sW.inp.disabled = off;
     }
     function update() {
       const base = { eta0: S.eta0, T, batch: 4, w0: -0.5, b0: 4 };
