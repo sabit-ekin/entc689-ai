@@ -59,7 +59,7 @@ window.COURSE_PLAN = {
     { n: 4, w: [3, 4], title: 'Supervised machine learning',
       topics: 'Linear and logistic regression · loss functions and gradient descent · evaluation and cross-validation · ridge and lasso · k-NN, decision trees, random forests · XGBoost, SVM, naive Bayes · bias–variance and model comparison',
       desc: 'Learning a mapping from inputs to labeled outputs: regression, classification, how to measure and regularize a model, the classic models every practitioner should know, and why models fail.',
-      scripts: ['js/widgets-ch04a.js', 'js/widgets-ch04b.js', 'js/widgets-ch09.js'],
+      scripts: ['js/widgets-ch04a.js', 'js/widgets-ch04b.js', 'js/widgets-ch04c.js'],
       sections: [
         { slug: 'linear-regression', title: 'Linear regression and least squares', short: 'Linear regression' },
         { slug: 'gradient-descent', title: 'Gradient descent', short: 'Gradient descent' },
@@ -103,7 +103,7 @@ window.COURSE_PLAN = {
     { n: 7, w: [8, 9], title: 'Training neural networks', due: 'Project proposal (Fri, W8)',
       topics: 'Backpropagation · batch, stochastic and mini-batch GD · epochs and learning curves · vanishing/exploding gradients · initialization and normalization · momentum, RMSProp, Adam, schedules',
       desc: 'How neural networks are actually trained, and the tricks that make deep ones trainable: backpropagation, mini-batches, healthy gradients, adaptive optimizers and schedules.',
-      scripts: ['js/widgets-ch07.js', 'js/widgets-ch08.js'],
+      scripts: ['js/widgets-ch07.js', 'js/widgets-ch07b.js'],
       sections: [
         { slug: 'backpropagation', title: 'Backpropagation', short: 'Backpropagation' },
         { slug: 'minibatch-sgd', title: 'Batch, stochastic and mini-batch gradient descent', short: 'Mini-batch SGD' },
@@ -116,7 +116,7 @@ window.COURSE_PLAN = {
     { n: 8, w: [10, 10], title: 'Generalization in deep networks',
       topics: 'Dropout, early stopping and data augmentation · overparameterization and double descent',
       desc: 'The network trains; will it work on new data? Regularizers built for networks, and why very large networks can still generalize.',
-      scripts: ['js/widgets-ch09.js'],
+      scripts: ['js/widgets-ch04c.js'],
       sections: [
         { slug: 'regularizing-networks', title: 'Regularizing neural networks: dropout, early stopping and augmentation', short: 'Regularizing networks' },
         { slug: 'double-descent', title: 'Overparameterization and double descent', short: 'Double descent' }
@@ -124,7 +124,7 @@ window.COURSE_PLAN = {
     { n: 9, w: [11, 11], title: 'Deep learning architectures',
       topics: 'CNNs · RNNs, LSTMs, GRUs · graph neural networks',
       desc: 'Architectures that build in structure: convolutions for images, recurrence for sequences, message passing for graphs.',
-      scripts: ['js/widgets-ch10.js'],
+      scripts: ['js/widgets-ch09.js'],
       sections: [
         { slug: 'cnn', title: 'Convolutional neural networks', short: 'CNNs' },
         { slug: 'rnn', title: 'Recurrent networks: RNNs, LSTMs and GRUs', short: 'RNNs' },
