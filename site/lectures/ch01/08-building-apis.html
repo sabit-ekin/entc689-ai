@@ -65,27 +65,16 @@
 </section>
 <section class="unit" data-id="c01-s08-first" data-title="Your first call">
   <h3 class="sub">Your first call</h3>
-  <div class="cell" data-cell="c01-s08-first" data-static data-note="This needs internet access and your own OpenRouter key, so it does not run in the browser. Run it on your computer or in Colab after pip install openai."><script type="text/x-python">
-import os
-from openai import OpenAI
-
-client = OpenAI(
-    base_url="https://openrouter.ai/api/v1",           # OpenRouter instead of OpenAI
-    api_key=os.environ["OPENROUTER_API_KEY"],          # the key lives outside the code
-)
-
-response = client.chat.completions.create(
-    model="anthropic/claude-sonnet-5.5",               # provider/model
-    messages=[
-        {"role": "system", "content": "You are a concise teaching assistant."},
-        {"role": "user", "content": "Explain gradient descent in one sentence."},
-    ],
-)
-print(response.choices[0].message.content)
-print(response.usage)                                  # prompt_tokens, completion_tokens, cost
-</script></div>
-  <p class="notes-only">Set the key once in your shell (<code>export OPENROUTER_API_KEY=...</code> on macOS and Linux, or in Colab's secrets panel), never in the file. The reply's <code>usage</code> record lists <code>prompt_tokens</code>, <code>completion_tokens</code> and the <code>cost</code> of the call in dollars, so a project can log its own spending call by call.</p>
-  <div class="speaker">Walk through the four parts: client with base URL and key, model name, messages, reply. Students who have never called an API usually expect more ceremony than this.</div>
+  <div class="tw f"><table class="tbl">
+    <tr><th>Part</th><th>With OpenRouter and the <code>openai</code> library</th></tr>
+    <tr><td>Client</td><td>Base address <code>https://openrouter.ai/api/v1</code> and the key from the environment variable <code>OPENROUTER_API_KEY</code></td></tr>
+    <tr><td>Model</td><td>A name such as <code>anthropic/claude-sonnet-5.5</code></td></tr>
+    <tr><td>Messages</td><td>A system instruction, then the user's text</td></tr>
+    <tr><td>Reply</td><td>The text, and a usage record: tokens in, tokens out, cost</td></tr>
+  </table></div>
+  <p class="f">About ten lines of Python. The full listing is in the code at the end of this section.</p>
+  <p class="notes-only">Set the key once in your shell (<code>export OPENROUTER_API_KEY=...</code> on macOS and Linux, or in Colab's secrets panel), never in the file. The reply's usage record lists <code>prompt_tokens</code>, <code>completion_tokens</code> and the <code>cost</code> of the call in dollars, so a project can log its own spending call by call.</p>
+  <div class="speaker">Walk through the four parts. Students who have never called an API usually expect more ceremony than this. The listing at the end of the section is what they copy.</div>
 </section>
 <section class="unit" data-id="c01-s08-switch" data-title="Switching models is one string">
   <h3 class="sub">Switching models is one string</h3>
@@ -103,22 +92,15 @@ print(response.usage)                                  # prompt_tokens, completi
 </section>
 <section class="unit" data-id="c01-s08-direct" data-title="The same call, direct from a provider">
   <h3 class="sub">The same call, direct from a provider</h3>
-  <div class="cell" data-cell="c01-s08-direct" data-static data-note="This needs internet access and your own Anthropic key, so it does not run in the browser. Run it on your computer or in Colab after pip install anthropic."><script type="text/x-python">
-import anthropic
-
-client = anthropic.Anthropic()                         # reads ANTHROPIC_API_KEY from the environment
-
-response = client.messages.create(
-    model="claude-sonnet-5-5",                         # the provider's own model name
-    max_tokens=1024,
-    system="You are a concise teaching assistant.",
-    messages=[{"role": "user", "content": "Explain gradient descent in one sentence."}],
-)
-print("".join(block.text for block in response.content if block.type == "text"))
-print(response.usage)                                  # input_tokens, output_tokens
-</script></div>
-  <p class="notes-only">Same model, different route. Going direct uses the provider's own library, model name and response format: here the reply is a list of content blocks and the usage record says <code>input_tokens</code> and <code>output_tokens</code>. A provider's own API is where its newest features appear first, and you deal with one company's terms and data policy instead of two. OpenRouter is the easier way to try and compare many models; the direct route is the natural choice once a project has settled on one provider.</p>
-  <div class="speaker">Put the two listings side by side and ask students to spot the three differences: library, model name, response shape. The idea is the same.</div>
+  <div class="tw f"><table class="tbl">
+    <tr><th></th><th>Through OpenRouter</th><th>Direct from Anthropic</th></tr>
+    <tr><td>Library</td><td><code>openai</code>, pointed at OpenRouter</td><td><code>anthropic</code></td></tr>
+    <tr><td>Model name</td><td><code>anthropic/claude-sonnet-5.5</code></td><td><code>claude-sonnet-5-5</code></td></tr>
+    <tr><td>Reply</td><td><code>choices[0].message.content</code>; usage in <code>prompt_tokens</code>, <code>completion_tokens</code></td><td>a list of content blocks; usage in <code>input_tokens</code>, <code>output_tokens</code></td></tr>
+  </table></div>
+  <p class="f">Same model, same idea, different route. Both listings are in the code at the end of this section.</p>
+  <p class="notes-only">A provider's own API is where its newest features appear first, and you deal with one company's terms and data policy instead of two. OpenRouter is the easier way to try and compare many models; the direct route is the natural choice once a project has settled on one provider.</p>
+  <div class="speaker">Ask students to spot the three differences in the table. The idea is the same in both rows.</div>
 </section>
 <section class="unit" data-id="c01-s08-cost" data-title="What a call costs">
   <h3 class="sub">What a call costs</h3>
@@ -173,6 +155,46 @@ print(response.usage)                                  # input_tokens, output_to
     <li class="f"><b>Next section:</b> agents, which call a model in a loop and let it use tools.</li>
   </ul>
   <div class="speaker">Homework suggestion: create an OpenRouter key, make one call to a free model, and print the usage record.</div>
+</section>
+
+<section class="unit py" data-id="c01-s08-calls" data-title="Calling a model: two listings">
+  <h3 class="sub">Calling a model: two listings</h3>
+  <p class="notes-only"><b>Through OpenRouter.</b> The <code>openai</code> library works with OpenRouter once it is given OpenRouter's address and your OpenRouter key.</p>
+  <div class="cell" data-cell="c01-s08-first" data-static data-note="This needs internet access and your own OpenRouter key, so it does not run in the browser. Run it on your computer or in Colab after pip install openai."><script type="text/x-python">
+import os
+from openai import OpenAI
+
+client = OpenAI(
+    base_url="https://openrouter.ai/api/v1",           # OpenRouter instead of OpenAI
+    api_key=os.environ["OPENROUTER_API_KEY"],          # the key lives outside the code
+)
+
+response = client.chat.completions.create(
+    model="anthropic/claude-sonnet-5.5",               # provider/model
+    messages=[
+        {"role": "system", "content": "You are a concise teaching assistant."},
+        {"role": "user", "content": "Explain gradient descent in one sentence."},
+    ],
+)
+print(response.choices[0].message.content)
+print(response.usage)                                  # prompt_tokens, completion_tokens, cost
+</script></div>
+  <p class="notes-only"><b>Direct from Anthropic.</b> The provider's own library, model name and response format. The reply is a list of content blocks, so the text is collected from the blocks of type <code>text</code>.</p>
+  <div class="cell" data-cell="c01-s08-direct" data-static data-note="This needs internet access and your own Anthropic key, so it does not run in the browser. Run it on your computer or in Colab after pip install anthropic."><script type="text/x-python">
+import anthropic
+
+client = anthropic.Anthropic()                         # reads ANTHROPIC_API_KEY from the environment
+
+response = client.messages.create(
+    model="claude-sonnet-5-5",                         # the provider's own model name
+    max_tokens=1024,
+    system="You are a concise teaching assistant.",
+    messages=[{"role": "user", "content": "Explain gradient descent in one sentence."}],
+)
+print("".join(block.text for block in response.content if block.type == "text"))
+print(response.usage)                                  # input_tokens, output_tokens
+</script></div>
+  <div class="speaker">These need internet access and a key, so students run them on their own machines or in Colab.</div>
 </section>
 
 <section class="unit py" data-id="c01-s08-code" data-title="Estimate the cost of your project">
