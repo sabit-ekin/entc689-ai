@@ -19,7 +19,7 @@
     "smoothing": "Adding a small constant to every count so that word pairs never seen in the data still get a small, non-zero probability.",
     "logit": "A raw score that a model gives to a possible output before the scores are turned into probabilities.",
     "softmax": "The function that turns a list of scores into probabilities: exponentiate each score, then divide by the sum.",
-    "temperature": "A number that divides the scores before the softmax. Low values make the output more predictable, high values more varied.",
+    "temperature": "A setting that sharpens (low values) or flattens (high values) a model's next-token probabilities before one is picked. Low values make the output more predictable, high values more varied.",
     "pretraining": "The first, expensive stage of training a language model: predicting the next token on a very large collection of unlabelled text.",
     "self-supervised learning": "Training in which the correct answers come from the data itself, for example the next word of a sentence, so no person has to label anything.",
     "fine-tuning": "Continuing to train a pretrained model on a smaller, specific dataset to adapt it to a task or a style of behavior.",
@@ -43,7 +43,7 @@
   <h2>Generative AI and large language models today</h2>
   <p>A chatbot looks like it is thinking and typing. Underneath, it repeats one operation: given the text so far, assign a probability to every possible next token and pick one. This section builds that operation in miniature.</p>
   <div class="goals f"><b>After this section you can</b>
-    <ul><li>describe the loop from text to tokens to probabilities to sampled text,</li><li>compute next-word probabilities from counts, and a softmax with temperature,</li><li>distinguish pretraining from fine-tuning, and define foundation model and multimodal.</li></ul>
+    <ul><li>describe the loop from text to tokens to probabilities to sampled text,</li><li>compute next-word probabilities from counts, and explain what the temperature setting does,</li><li>distinguish pretraining from fine-tuning, and define foundation model and multimodal.</li></ul>
   </div>
   <div class="speaker">Promise the class one thing: by the end of this section they will have run a language model that fits in a table, and everything a large model does will be recognizable as a scaled-up version of it.</div>
 </section>
@@ -121,7 +121,7 @@
 </section>
 <section class="unit" data-id="c01-s03-temp" data-title="Temperature">
   <h3 class="sub">Temperature: how adventurous is the choice?</h3>
-  <div class="eq f">$$ \class{sym-p}{p_i} \;=\; \frac{e^{\class{sym-z}{z_i}/\class{sym-T}{T}}}{\sum_j e^{\class{sym-z}{z_j}/\class{sym-T}{T}}} $$</div>
+  <p class="f">Before it picks, the model can sharpen or flatten its probabilities with one setting: the <dfn>temperature</dfn> \(\class{sym-T}{T}\).</p>
   <div data-widget="predict" data-answer="0" data-why="Dividing the scores by a small T stretches the gaps between them, so the largest one takes most of the probability.">
     <p class="pq">You lower the temperature from 1 to 0.2. The probability of the most likely word…</p>
     <ul><li>goes up</li><li>goes down</li><li>stays the same</li></ul>
@@ -133,27 +133,62 @@
       <tr><td>All 18 never-seen pairs together</td><td>0.0%</td><td>0.4%</td><td>9.0%</td></tr>
     </tbody>
   </table>
-  <p class="notes-only">A network does not output probabilities directly. It outputs one raw score per token, called a <dfn>logit</dfn> and written \(z_i\). The <dfn>softmax</dfn> function turns scores into probabilities: exponentiate each one and divide by the total. The <dfn>temperature</dfn> \(T\) divides every score first. For the scores \((2, 1, 0)\) the probabilities are \((0.665, 0.245, 0.090)\) at \(T = 1\), \((0.867, 0.117, 0.016)\) at \(T = 0.5\), and \((0.506, 0.307, 0.186)\) at \(T = 2\).</p>
-  <p class="notes-only">As \(T\) approaches 0 the model always picks the single most likely token, which gives repeatable but often dull or repetitive text. At \(T = 1\) it samples from the probabilities it learned. Above 1 the distribution flattens and unlikely tokens are chosen more often: more variety, and more nonsense. In the toy model the 18 word pairs that never occurred take 0.4% of the probability at \(T = 1\) and 9.0% at \(T = 2\). For the bigram table the scores are the logarithms of the table's probabilities, \(z_i = \ln p_i\), which is what the simulation and the code at the end of this section use. Move the temperature slider in the simulation above and watch the bars against the blue ticks, which mark \(T = 1\).</p>
+  <p class="f">Low \(T\): safe and repetitive. High \(T\): varied, and more nonsense. How it works inside the model is Section 10.9.</p>
+  <p class="notes-only">You will meet this setting as soon as you use a model directly: the model playgrounds and the code in Section 1.6 have a temperature box. At \(T = 1\) the model samples from the probabilities it learned, the bars in the simulation. Below 1 the likely words become even more likely, and as \(T\) approaches 0 the model almost always takes the top word: repeatable, but often dull or repetitive text. Above 1 the probabilities even out and unlikely words are picked more often: more variety, and more nonsense. After "the", the 18 words that never follow it in the corpus share 0.4% of the probability at \(T = 1\) and 9.0% at \(T = 2\).</p>
+  <p class="notes-only">Move the temperature slider in the simulation above and watch the bars against the blue ticks, which mark \(T = 1\). How temperature works inside the model, as a formula, comes in Section 10.9 together with two related settings, top-k and top-p. It needs the softmax function, which Chapter 4 introduces. The optional exercise at the end of this section is a preview.</p>
   <div class="speaker">After the predict, go back one slide and drag the temperature slider from 0.1 to 2.5, generating a sentence at each end. Low T repeats itself. High T falls apart.</div>
 </section>
 <section class="unit" data-id="c01-s03-pretrain" data-title="Stage one: pretraining">
   <h3 class="sub">Stage one: pretraining</h3>
-  <p class="f"><dfn>Pretraining</dfn>: show the network a huge amount of text and, at every position, ask it to predict the next token.</p>
-  <p class="f">The text supplies its own answers. No one labels anything. This is <dfn>self-supervised learning</dfn>.</p>
-  <div class="eq f">$$ \class{sym-loss}{\text{loss}} = -\ln \class{sym-p}{p}(\text{the token that actually came next}) $$</div>
-  <p class="f">Confident and right, \(p = 0.9\): loss 0.105. Unsure, \(p = 0.25\): loss 1.386. Confident and wrong, \(p = 0.01\): loss 4.605.</p>
+  <p class="f"><dfn>Pretraining</dfn>: at every position in a huge amount of text, predict the next token. The text supplies its own answers: <dfn>self-supervised learning</dfn>.</p>
+  <figure>
+    <svg class="fig big" viewBox="0 0 640 272" role="img" aria-label="Pretraining. A huge collection of web pages, books and code. One sentence, The capital of France is, with the next word hidden. The model guesses; the actual next word is Paris. The loss is minus the log of the probability the model gave Paris: 0.11 when it gave 0.90, 1.39 when it gave 0.25, 4.61 when it gave 0.01. The weights are nudged to lower the loss and the step repeats at every position.">
+      <defs><marker id="c1s3ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink-2)"/></marker><marker id="c1s3ar3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--maroon-ink)"/></marker></defs>
+      <g class="p-slate"><rect class="pf" x="14" y="26" width="84" height="62" rx="4"/><rect class="pf" x="10" y="31" width="84" height="62" rx="4"/><rect class="pf" x="6" y="36" width="84" height="62" rx="4"/><line class="ps" x1="16" y1="52" x2="78" y2="52" style="stroke-width:1.2"/><line class="ps" x1="16" y1="62" x2="72" y2="62" style="stroke-width:1.2"/><line class="ps" x1="16" y1="72" x2="80" y2="72" style="stroke-width:1.2"/><line class="ps" x1="16" y1="82" x2="62" y2="82" style="stroke-width:1.2"/><text class="pt h" x="66" y="118" text-anchor="middle">Web, books, code</text><text class="sm" x="66" y="134" text-anchor="middle">trillions of tokens</text></g>
+      <path d="M100,60 L128,60" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s3ar2)"/>
+      <text class="sm" x="134" y="36">take any sentence, hide the next word</text>
+      <g class="p-blue"><rect class="pf" x="134" y="46" width="36" height="28" rx="5"/><text class="ink" x="152.0" y="65" text-anchor="middle">The</text><rect class="pf" x="174" y="46" width="58" height="28" rx="5"/><text class="ink" x="203.0" y="65" text-anchor="middle">capital</text><rect class="pf" x="236" y="46" width="26" height="28" rx="5"/><text class="ink" x="249.0" y="65" text-anchor="middle">of</text><rect class="pf" x="266" y="46" width="56" height="28" rx="5"/><text class="ink" x="294.0" y="65" text-anchor="middle">France</text><rect class="pf" x="326" y="46" width="24" height="28" rx="5"/><text class="ink" x="338.0" y="65" text-anchor="middle">is</text></g>
+      <g class="p-orange"><rect class="pf" x="354" y="46" width="30" height="28" rx="5" style="stroke-dasharray:4 3"/><text class="pt h" x="369" y="66" text-anchor="middle">?</text></g>
+      <path d="M386,60 L406,60" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s3ar2)"/>
+      <g class="p-purple"><rect class="pf" x="410" y="36" width="72" height="48" rx="10"/><text class="pt h" x="446" y="65" text-anchor="middle">Model</text></g>
+      <path d="M484,60 L504,60" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c1s3ar2)"/>
+      <g class="p-green"><rect class="pf" x="508" y="36" width="126" height="48" rx="10"/><text class="sm ink" x="571.0" y="54" text-anchor="middle">actual next word</text><text class="pt h" x="571.0" y="74" text-anchor="middle">Paris ✓</text></g>
+      <g class="f"><text class="h ink" x="6" y="168">How much probability p did the model give “Paris”?</text><text class="sm" x="604" y="168" text-anchor="end">loss = −ln p</text><g class="p-green"><text class="pt" x="6" y="196">Confident and right</text><text class="sm ink" x="160" y="196">p = 0.90</text><rect class="pd" x="230" y="184" width="6.9" height="16" rx="3"/><text class="pt h" x="244.9" y="197">0.11</text></g><g class="p-gold"><text class="pt" x="6" y="224">Unsure</text><text class="sm ink" x="160" y="224">p = 0.25</text><rect class="pd" x="230" y="212" width="90.3" height="16" rx="3"/><text class="pt h" x="328.3" y="225">1.39</text></g><g class="p-rose"><text class="pt" x="6" y="252">Confident and wrong</text><text class="sm ink" x="160" y="252">p = 0.01</text><rect class="pd" x="230" y="240" width="300.0" height="16" rx="3"/><text class="pt h" x="538.0" y="253">4.61</text></g></g>
+      <g class="f p-maroon"><path class="ps" d="M600,228 L620,228 L620,108 L446,108 L446,90" style="stroke:var(--maroon-ink);stroke-width:1.8" marker-end="url(#c1s3ar3)"/><text class="pt h" x="454" y="126">nudge the weights</text><text class="pt sm" x="454" y="140">to lower the loss; repeat everywhere</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> One step of pretraining. Low probability for the right word means a large loss.</figcaption>
+  </figure>
+  <div class="eq notes-only">$$ \class{sym-loss}{\text{loss}} = -\ln \class{sym-p}{p}(\text{the token that actually came next}) $$</div>
+  <p class="notes-only">The loss at one position is minus the natural logarithm of the probability the model gave to the token that actually came next. Confident and right, \(p = 0.9\), gives a loss of 0.105. Unsure, \(p = 0.25\), gives 1.386. Confident and wrong, \(p = 0.01\), gives 4.605. The loss punishes a confident mistake far more than an honest "I am not sure".</p>
   <p class="notes-only">For the bigram model, training was counting. A neural network cannot be filled in by counting, so it is trained by gradient descent (Chapter 4). At each position the network outputs a probability for every token. The loss is small when the token that really came next received high probability and large when it did not. The weights are then nudged to reduce the loss, and the process is repeated over billions of positions.</p>
   <p class="notes-only">Nothing in this objective mentions grammar, facts or reasoning. But to predict the next token well across a large and varied collection of text, it helps to have picked up all three: the end of "The capital of France is" is easier to predict if the network has absorbed some geography, and the next line of a proof is easier if it has absorbed some logic. How much real understanding this produces is debated. What is not debated is that next-token prediction at scale produces models with broad and useful abilities, and that pretraining is by far the most expensive stage, needing large clusters of graphics processing units (GPUs) running for weeks or months.</p>
   <div class="speaker">Make the link explicit: our counting loop and a large model's pretraining optimize the same thing, the probability of the actual next token. Only the model family and the scale differ.</div>
 </section>
 <section class="unit" data-id="c01-s03-finetune" data-title="Stage two: fine-tuning">
   <h3 class="sub">Stage two: fine-tuning</h3>
-  <p class="f">A pretrained model continues any text. It is not yet an assistant that follows instructions.</p>
+  <figure>
+    <svg class="fig big" viewBox="0 0 640 238" role="img" aria-label="Fine-tuning. Asked What is the boiling point of water, a pretrained model continues with more questions. Fine-tuning trains the same network further on example answers, human ratings, or a field's own documents. Asked the same question, the fine-tuned assistant answers: water boils at 100 degrees Celsius, 212 Fahrenheit, at sea level.">
+      <defs><marker id="c1s3ar4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--maroon-ink)"/></marker></defs>
+      <g class="p-purple"><rect class="pf" x="6" y="6" width="214" height="46" rx="10"/><text class="pt h" x="113" y="26" text-anchor="middle">Pretrained model</text><text class="sm" x="113" y="43" text-anchor="middle">continues any text</text></g>
+      <g class="p-slate"><rect class="pf" x="6" y="64" width="214" height="44" rx="10"/><text class="ink" x="18" y="82" style="font-size:12px">What is the boiling point</text><text class="ink" x="18" y="99" style="font-size:12px">of water?</text></g>
+      <g class="p-rose"><rect class="pf" x="6" y="118" width="214" height="64" rx="10"/><text class="ink" x="18" y="137" style="font-size:12px">What is the freezing point</text><text class="ink" x="18" y="154" style="font-size:12px">of water? What is the</text><text class="ink" x="18" y="171" style="font-size:12px">boiling point of milk? …</text><text class="pt h" x="113" y="204" text-anchor="middle">✗ writes more questions</text></g>
+      <g class="f">
+        <path d="M224,40 L414,40" style="stroke:var(--maroon-ink);stroke-width:2" marker-end="url(#c1s3ar4)"/><text class="h" x="319" y="30" text-anchor="middle" style="fill:var(--maroon-ink)">fine-tuning</text>
+        <g class="p-teal"><rect class="pf" x="240" y="56" width="158" height="50" rx="8"/><text class="pt h" x="319" y="76" text-anchor="middle">Example answers</text><text class="sm ink" x="319" y="94" text-anchor="middle">instruction → good reply</text></g>
+        <g class="p-gold"><rect class="pf" x="240" y="114" width="158" height="50" rx="8"/><text class="pt h" x="319" y="134" text-anchor="middle">Human ratings</text><text class="sm ink" x="319" y="152" text-anchor="middle">answer A beats answer B</text></g>
+        <g class="p-slate"><rect class="pf" x="240" y="172" width="158" height="50" rx="8" style="stroke-dasharray:5 4"/><text class="pt h" x="319" y="192" text-anchor="middle">or your field’s data</text><text class="sm ink" x="319" y="210" text-anchor="middle">documents, code, Q&amp;A</text></g>
+      </g>
+      <g class="f">
+        <g class="p-blue"><rect class="pf" x="420" y="6" width="214" height="46" rx="10"/><text class="pt h" x="527" y="26" text-anchor="middle">Assistant</text><text class="sm" x="527" y="43" text-anchor="middle">same network, follows instructions</text></g>
+        <g class="p-slate"><rect class="pf" x="420" y="64" width="214" height="44" rx="10"/><text class="ink" x="432" y="82" style="font-size:12px">What is the boiling point</text><text class="ink" x="432" y="99" style="font-size:12px">of water?</text></g>
+        <g class="p-green"><rect class="pf" x="420" y="118" width="214" height="64" rx="10"/><text class="ink" x="432" y="146" style="font-size:12px">Water boils at 100 °C</text><text class="ink" x="432" y="163" style="font-size:12px">(212 °F) at sea level.</text><text class="pt h" x="527" y="204" text-anchor="middle">✓ answers the question</text></g>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> The same question before and after fine-tuning.</figcaption>
+  </figure>
   <p class="f"><dfn>Fine-tuning</dfn>: keep training the same network on a much smaller, carefully chosen dataset.</p>
-  <p class="f">For chat models: examples of instructions with good answers, plus human feedback on which answers are better.</p>
-  <p class="f">For a specialty: your own domain's documents, code or question-answer pairs.</p>
   <aside class="aside"><b>Not the only way to adapt.</b> Often you do not change the weights at all. You put instructions, examples or reference documents into the prompt. Section 1.5 is about doing that well.</aside>
+  <p class="notes-only">For a chat model the dataset is examples of instructions with good answers, plus human feedback on which of two answers is better. For a specialty it is your own domain's documents, code or question-answer pairs.</p>
   <p class="notes-only">Give a purely pretrained model the text "What is the boiling point of water?" and it might continue with another question, because lists of questions are common in its training data. Fine-tuning changes the model's habits without starting over. The network keeps what it learned in pretraining, and a comparatively small number of additional training steps on dialogues, instructions and rated answers teaches it to respond helpfully, to follow a requested format and to decline some requests. The same mechanism adapts a general model to a narrow field.</p>
   <p class="notes-only">The economics matter. Pretraining is done once, by organizations with very large budgets. Fine-tuning is cheap by comparison and can be done by a small team, sometimes on a single GPU. Chapter 10 looks at both stages in more detail.</p>
   <div class="speaker">Ask what the cheapest way to specialize a model is. Answer: often no training at all, only a good prompt with the right context in it.</div>
@@ -197,7 +232,7 @@
     <p class="pq">You set the temperature close to 0. What does the model do when it picks the next token?</p>
     <ul><li>Almost always picks the most probable token</li><li>Picks every token with equal probability</li><li>Stops generating text</li><li>Picks the least probable token</li></ul>
   </div>
-  <div class="speaker">A. Dividing the scores by a temperature near zero makes the largest one dominate the softmax, so sampling becomes almost the same as taking the most probable token. A very high temperature moves toward B.</div>
+  <div class="speaker">A. A temperature near zero sharpens the probabilities until the top token takes almost all of it, so sampling becomes almost the same as taking the most probable token. A very high temperature moves toward B.</div>
 </section>
 <section class="unit" data-id="c01-s03-sum" data-title="Take-aways">
   <h3 class="sub">Take-aways</h3>
@@ -268,8 +303,11 @@ for T in [0.3, 1.0, 2.0]:
   <div class="speaker">Run it. Point at a line marked as new and ask: every pair of words in it was seen in training, so why is the whole thing wrong? One word of memory. Then ask how the model could know whether a fluent sentence is true. It cannot. That is the seed of hallucination.</div>
 </section>
 
-<section class="unit py" data-id="c01-s03-exercise" data-title="Exercise: softmax with temperature">
-  <h3 class="sub">Exercise: softmax with temperature</h3>
+<section class="unit py" data-id="c01-s03-exercise" data-title="Optional exercise: softmax with temperature">
+  <h3 class="sub">Optional exercise: softmax with temperature</h3>
+  <p class="notes-only">This exercise previews Section 10.9. A network does not output probabilities directly. It gives each token a raw score, called a <dfn>logit</dfn> and written \(\class{sym-z}{z_i}\), and the <dfn>softmax</dfn> function turns the scores into probabilities: exponentiate each one and divide by the total. The temperature \(\class{sym-T}{T}\) divides every score first:</p>
+  <div class="eq notes-only">$$ \class{sym-p}{p_i} \;=\; \frac{e^{\class{sym-z}{z_i}/\class{sym-T}{T}}}{\sum_j e^{\class{sym-z}{z_j}/\class{sym-T}{T}}} $$</div>
+  <p class="notes-only">For the scores \((2, 1, 0)\) the probabilities are \((0.665, 0.245, 0.090)\) at \(T = 1\), \((0.867, 0.117, 0.016)\) at \(T = 0.5\), and \((0.506, 0.307, 0.186)\) at \(T = 2\). For the bigram table the scores are the logarithms of its probabilities, \(z_i = \ln p_i\), which is what the simulation and the code above use.</p>
   <div class="exercise" data-ex="c01-s03-ex1" data-title="Exercise · auto-graded">
     <div class="ex-q"><p>Write <code>softmax_T(z, T)</code>: divide the scores <code>z</code> by the temperature <code>T</code>, exponentiate, and normalize so the result sums to 1. Large scores must not overflow: subtract the largest value before calling <code>np.exp</code>.</p></div>
     <script type="text/x-python" class="starter">
