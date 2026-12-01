@@ -184,14 +184,15 @@ put('c03-s02-unsup', 'c03-s02-cluster', f'''<section class="unit" data-id="c03-s
   <div class="speaker">Ask: are the three segments "right"? There is no answer key. The test is whether the grouping is useful, for example for choosing offers.</div>
 </section>''')
 
-put('c03-s02-cluster', 'c03-s02-dimred3', f'''<section class="unit" data-id="c03-s02-dimred3" data-title="Three numbers to two">
-  <h3 class="sub">Fewer dimensions: three numbers to two</h3>
-  <div class="bench" data-widget="c3project" data-title="Animation · Three numbers to two"></div>
+put('c03-s02-cluster', 'c03-s02-dimred3', f'''<section class="unit" data-id="c03-s02-dimred3" data-title="Three numbers to two to one">
+  <h3 class="sub">Fewer dimensions: three numbers, two, one</h3>
+  <div class="bench" data-widget="c3project" data-title="Interactive · Three numbers to two to one"></div>
   <figure class="notes-only">
     @@dimred3d@@
     <figcaption><b>Figure.</b> {N['dimred3d_n']:.0f} readings of three sensors, drawn in an oblique view. They lie close to a tilted plane. Describing each point by its two coordinates in that plane keeps {N['dimred3d_keep']*100:.0f}% of the spread. The colors mark the four quarters of the plane in both views.</figcaption>
   </figure>
-  <p class="notes-only">The animation turns the cloud so that its depth shows, drops each point onto the plane, and then turns the plane to face you; the figure shows its first and last views side by side. Each point is one moment of a machine, measured by three sensors. The three readings move together, so the points do not fill the space: they lie close to a plane. The plane is found by principal component analysis: its two directions are those in which the points spread most. The {N['dimred3d_n']:.0f} points sit a little above or below it; in the left view the {N['dimred3d_front']:.0f} points in front of the plane have a short line down to it, and those behind it are drawn fainter. Replacing each point by its position in the plane, two numbers instead of three, keeps {N['dimred3d_keep']*100:.0f}% of the spread (the total variance) of the data. The right view is that description, and it is a picture you can read at a glance, which the three-dimensional cloud only barely is.</p>
+  <p class="notes-only">In the interactive view, drag the three-dimensional cloud to see its depth. <b>2D</b> drops each point onto the best plane and turns the plane to face you; <b>1D</b> drops each point once more, onto the first direction, a line. The figure shows the three- and two-dimensional views side by side. Each point is one moment of a machine, measured by three sensors. The three readings move together, so the points do not fill the space: they lie close to a plane. The plane is found by principal component analysis: its two directions are those in which the points spread most. The {N['dimred3d_n']:.0f} points sit a little above or below it; in the left view the {N['dimred3d_front']:.0f} points in front of the plane have a short line down to it, and those behind it are drawn fainter. Replacing each point by its position in the plane, two numbers instead of three, keeps {N['dimred3d_keep']*100:.0f}% of the spread (the total variance) of the data. The right view is that description, and it is a picture you can read at a glance, which the three-dimensional cloud only barely is.</p>
+  <p class="notes-only">The one-dimensional step keeps only the position along the first direction, the direction of largest spread. That single number keeps {N['dimred1d_keep']*100:.0f}% of the spread: the points spread along the second direction too, so a line throws away much more than the plane did. How many numbers to keep is a choice between a short description and a faithful one, and section 5.6 shows how to make it.</p>
   <div class="speaker">Ask what was lost: only the small distance of each point from the plane. The next slide does the same thing one dimension lower.</div>
 </section>''')
 
@@ -313,8 +314,10 @@ expl_unused = ''.join([
     card('p-rose', 'warn', 'Never explore', 'Lock onto a safe choice and miss a better one.')])
 put(None, 'c03-s02-explore', f'''<section class="unit" data-id="c03-s02-explore" data-title="Exploration vs. exploitation">
   <h3 class="sub">Exploration vs. exploitation</h3>
-  <p class="f slides-only">Exploit: pull the best machine so far. Explore: try the others. ε is the share of random pulls.</p>
-  <figure class="f">
+  <p class="f slides-only">Exploit: pull the best-looking machine. Explore: pull one at random. ε is the share of random pulls.</p>
+  <div class="bench" data-widget="c3explore" data-title="Interactive · Explore or exploit?"></div>
+  <p class="notes-only">In the interactive view every pull is labeled. A purple <b>EXPLORE</b> pull is a machine chosen at random, which happens with probability ε; a gold <b>EXPLOIT</b> pull is the machine whose estimate is highest so far. The bars are the estimates, the running averages of each machine's payouts, and "Show the true payout rates" draws the hidden rates across them. The strip keeps the last 40 pulls; a filled square paid a coin. Reset replays the same sequence. Try ε = 0, where every pull exploits and the player can lock onto a machine that is not the best, and ε = 1, where every pull explores and the estimates become accurate but the reward stays near the average of the four rates.</p>
+  <figure class="notes-only">
     @@banditcurve@@
     <figcaption><b>Figure.</b> Left: average reward per pull over 2,000 players for each setting, smoothed over {N['bandit_win']:.0f} pulls. A player who never explores (ε = 0) settles at about {N['bandit_eps0.0'][0]:.2f}; one who only explores (ε = 1) stays at the average of the four rates; a little exploration (ε = 0.1) climbs toward the best machine. Right: the share of all pulls that went to the best machine.</figcaption>
   </figure>
