@@ -102,6 +102,8 @@
   };
 
   /* ---------------- workbench: momentum GD with synced readouts ---------------- */
+  // The loss map is a little flatter in slide view so the whole simulation fits a 16:9 slide.
+  const mapAspect = () => (document.documentElement.classList.contains('slides') ? 1.5 : 1.25);
   W.gdbench = function (el) {
     const id = 'gb' + (++uid);
     el.innerHTML = `
@@ -126,13 +128,13 @@
     function draw() {
       outs[0].textContent = (+eta.value).toFixed(3); outs[1].textContent = (+beta.value).toFixed(2);
       if (!$('.map').offsetParent) return;
-      const c = C(), A = G.fit($('.map'), 1.25), m = G.mapper(G.VIEW, A.w, A.h);
+      const c = C(), A = G.fit($('.map'), mapAspect()), m = G.mapper(G.VIEW, A.w, A.h);
       G.contour(A.ctx, A.w, A.h, A.dpr, c); G.drawStar(A.ctx, m, c.ink);
       G.drawPath(A.ctx, m, vis(B.path), B.i, c.maroon, { width: 2.4 });
       A.ctx.fillStyle = c.ink2; A.ctx.font = '11px ' + c.font;
       A.ctx.fillText('w (slope) →', A.w - 80, A.h - 8); A.ctx.fillText('↑ b (intercept)', 8, 16);
       const p = B.path[Math.min(B.i, B.path.length - 1)];
-      const F = G.fit($('.fitc'), 1.9);
+      const F = G.fit($('.fitc'), document.documentElement.classList.contains('slides') ? 2.6 : 1.9);
       G.drawFit(F.ctx, F.w, F.h, p, { grid: c.rule, text: c.ink2, point: c.ink2, line: c.maroon, font: c.font });
       if ($('.lossc').offsetParent) { const L = G.fit($('.lossc'), 2.6); G.drawLossCurve(L.ctx, L.w, L.h, [{ path: B.path, color: c.maroon }], { grid: c.rule, text: c.ink2, font: c.font }, B.i); }
       const g = G.grad(p.w, p.b), e = +eta.value, bt = +beta.value, r = e * G.lmax;
@@ -211,7 +213,7 @@
       const o = opts(), outs = el.querySelectorAll('.ctl output');
       outs[0].textContent = o.batch === 40 ? '40 (full batch)' : o.batch; outs[1].textContent = o.eta.toFixed(3);
       if (!$('.map').offsetParent) return;
-      const c = C(), A = G.fit($('.map'), 1.25), m = G.mapper(G.VIEW, A.w, A.h);
+      const c = C(), A = G.fit($('.map'), mapAspect()), m = G.mapper(G.VIEW, A.w, A.h);
       G.contour(A.ctx, A.w, A.h, A.dpr, c); G.drawStar(A.ctx, m, c.ink);
       if ($('.ghost').checked) { A.ctx.globalAlpha = 0.55; G.drawPath(A.ctx, m, vis(S.full), S.i, c.blue, { width: 1.6, ring: false }); A.ctx.globalAlpha = 1; }
       G.drawPath(A.ctx, m, vis(S.path), S.i, c.maroon, { width: 2 });
