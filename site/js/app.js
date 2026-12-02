@@ -80,8 +80,9 @@
       try { instances.set(el, f(el, ctx) || { redraw() {} }); addDetails(el); } catch (e) { console.error(e); el.innerHTML = '<div class="soon-note">This simulation failed to start.</div>'; el.dataset.widgetError = 'crashed'; }
     });
   }
-  // "Details" on every simulation (prototype, Dec 2026): a panel that slides over the right part of the simulation and
-  // shows the unit's own notes text, so it can be read on slides too. The panel is absolutely placed: no height change.
+  // "Details" on every simulation, slides only (instructor, Dec 2026; hidden in the notes by CSS, where the same text
+  // already sits under the simulation): a panel over the right part of the simulation with the unit's notes text.
+  // The panel is absolutely placed: no height change.
   function addDetails(el) {
     const head = el.querySelector(':scope > .bench-h'), unit = el.closest('.unit');
     if (!head || !unit || head.querySelector('.bench-det')) return;
