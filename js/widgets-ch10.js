@@ -7,6 +7,8 @@
      Widgets.c10qlearn  (10.3) Q-learning on the slippery grid world: the Q-table filling in, compared with q* of 10.2
      Widgets.c10replay  (10.4) the replay memory: steps go in, a mini-batch comes out, random or the latest in order
      Widgets.c10dqn     (10.4) a small Q-network on a continuous corridor, with experience replay and a target network as switches
+     Widgets.c10reinforce (10.5) REINFORCE on a four-armed bandit, 100 runs, with or without a baseline, three step sizes
+     Widgets.c10ppo     (10.5) one term of PPO's clipped objective: drag the ratio, flip the advantage, change epsilon
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), destroy?() }
    The grid world is Section 3.2's (Widgets.c3clib in widgets-ch03c.js: layout, rewards, the deterministic step and the
    seeded generator); this file adds the slippery rule, policies, returns and exact policy evaluation in W.c10lib, which
@@ -170,8 +172,27 @@
     }
     return { path, ok: false };
   }
+  /* 10.5: REINFORCE on a four-armed bandit (the same rules as tools/figures/fig105.py). Arms with mean rewards
+     4.0, 4.4, 4.8, 4.2 and noise of size 1; softmax preferences from 0; the baseline is the average of all earlier
+     rewards (0 before the first pull). Returns P(best arm) every 10 pulls and which pulls chose the best arm. */
+  const BAND = { MU: [4.0, 4.4, 4.8, 4.2], BEST: 2, T: 1000, EVERY: 10 };
+  function gauss(rnd) { let u = 0; while (u === 0) u = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rnd()); }
+  function bandRun(alpha, base, rnd) {
+    const K = 4, h = [0, 0, 0, 0], p = [0, 0, 0, 0], P = new Float32Array(BAND.T / BAND.EVERY + 1), best = new Uint8Array(BAND.T);
+    let avg = 0;
+    const soft = () => { const m = Math.max(...h); let z = 0; for (let k = 0; k < K; k++) { p[k] = Math.exp(h[k] - m); z += p[k]; } for (let k = 0; k < K; k++) p[k] /= z; };
+    for (let t = 0; t < BAND.T; t++) {
+      soft(); if (t % BAND.EVERY === 0) P[t / BAND.EVERY] = p[BAND.BEST];
+      let u = rnd(), a = 0; while (a < K - 1 && u >= p[a]) { u -= p[a]; a++; }
+      const r = BAND.MU[a] + gauss(rnd), w = alpha * (r - (base ? avg : 0));
+      for (let k = 0; k < K; k++) h[k] += w * ((k === a ? 1 : 0) - p[k]);
+      avg += (r - avg) / (t + 1); best[t] = a === BAND.BEST ? 1 : 0;
+    }
+    soft(); P[BAND.T / BAND.EVERY] = p[BAND.BEST];
+    return { P, best };
+  }
   W.c10lib = { SLIP, MAX_STEPS, GAMMA, U, R, D, LF, key, nonTerminal, outcomes, slipStep, detPolicy, randomPolicy, MIDDLE, TOP, pick, episode, discounted, evaluate, walk, PATHS, zeros, qval, sweep, greedy, solve,
-    qStar, qZeros, argmaxUnique, qEpisode, CLIFF, isCliff, cliffStep, cliffEpisode, cliffGreedy };
+    qStar, qZeros, argmaxUnique, qEpisode, CLIFF, isCliff, cliffStep, cliffEpisode, cliffGreedy, BAND, gauss, bandRun };
   if (typeof document === 'undefined') { if (typeof module !== 'undefined') module.exports = W.c10lib; return; }
 
   /* ---------------- shared drawing ---------------- */
@@ -1035,5 +1056,154 @@ html.slides .c10 .c10-wide { max-width: 30em; }`;
     const off = G().onTheme ? G().onTheme(draw) : null;
     reset();
     return { redraw: draw, onSlide: draw, destroy() { stop(); if (typeof off === 'function') off(); } };
+  };
+  /* ====================================================================
+     c10reinforce (10.5): REINFORCE on a four-armed bandit, 100 runs at once, with or without a baseline
+     ==================================================================== */
+  W.c10reinforce = function (el) {
+    const lib = W.c10lib, B = lib.BAND, RUNS = 100, NP = B.T / B.EVERY;
+    const SEED = 62;   // runs use seeds SEED*1000 + i; of base seeds 1-200, the one closest in all six settings to 2,000 reference runs
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'REINFORCE on a bandit')}</b></div>
+      <div class="bench-b c10">
+        <div><canvas class="c10-wide c10-rf" role="img" aria-label="Chart of the probability of the best arm against pulls, one faint line per run and a bold median line."></canvas></div>
+        <div class="panel">
+          <div class="c10-lab">Baseline: average reward so far</div><div class="btns c10-base"></div>
+          <div class="c10-lab">Step size α</div><div class="btns c10-alpha"></div>
+          <div class="btns" style="margin-top:.5em"><button class="btn primary" type="button" data-a="run">Run 100 runs</button><button class="btn" type="button" data-a="reset">Reset</button></div>
+          <div class="metrics"><div><span>Pulls</span><b class="m0">0</b></div><div><span>Best arm, last 100 pulls</span><b class="m1">–</b></div><div><span>Runs stuck on a wrong arm</span><b class="m2">–</b></div></div>
+          <p class="c10-note" aria-live="polite"></p>
+        </div>
+      </div>`;
+    const $ = q => el.querySelector(q), cv = $('.c10-rf'), note = $('.c10-note');
+    const HINT = { 'off 0.02': 'Slow, and a few runs still get stuck. Try step 0.2.', 'off 0.2': 'Too big without a baseline: about half the runs lock onto a wrong arm. Now switch the baseline on.',
+      'off 1.6': 'Far too big. Switch the baseline on and try step 0.2.', 'on 0.02': 'Safe, but still learning at the end. Try step 0.2.',
+      'on 0.2': 'Fast and safe: the baseline makes the bigger step work. Now try step 1.6.', 'on 1.6': 'Too far even with a baseline: single steps lock runs onto whatever arm they tried early. PPO is built to prevent this.' };
+    const START = `Each line will be one run of 1,000 pulls, 100 runs in all, with the bold line their median. The vertical axis is the probability of the best arm, which starts at 1/4. Press <b>Run 100 runs</b>.`;
+    const RUNNING = `Pulling. Runs that sink to the bottom have made a wrong arm almost certain, and stop trying the best one.`;
+    const done = (b, w) => `${base ? 'With' : 'Without'} a baseline, step ${alpha}: the best arm got <b>${b}%</b> of the last 100 pulls, and <b>${w} of 100</b> runs ended stuck on a wrong arm. ${HINT[(base ? 'on ' : 'off ') + alpha]}`;
+    const setNote = noteLock(note, [START, RUNNING, `Without a baseline, step 0.02: the best arm got <b>100%</b> of the last 100 pulls, and <b>100 of 100</b> runs ended stuck on a wrong arm. ${HINT['on 1.6']}`, `Without a baseline, step 0.02: the best arm got <b>100%</b> of the last 100 pulls, and <b>100 of 100</b> runs ended stuck on a wrong arm. ${HINT['off 0.2']}`]);
+    let base = false, alpha = 0.02, runs = [], t = 0, timer = null;
+    function reset() {
+      stop(); runs = Array.from({ length: RUNS }, (_, i) => lib.bandRun(alpha, base, L().rng(SEED * 1000 + i))); t = 0; draw();
+    }
+    const stop = () => { if (timer) { clearInterval(timer); timer = null; } const b = $('[data-a=run]'); if (b) b.textContent = t >= B.T ? 'Run again' : 'Run 100 runs'; };
+    seg($('.c10-base'), [['off', 'Off'], ['on', 'On']], 'off', v => { base = v === 'on'; reset(); });
+    seg($('.c10-alpha'), [['0.02', '0.02'], ['0.2', '0.2'], ['1.6', '1.6']], '0.02', v => { alpha = +v; reset(); });
+    $('[data-a=run]').onclick = () => {
+      if (timer) { stop(); draw(); return; }
+      if (t >= B.T) t = 0;
+      if (G().reducedMotion()) { t = B.T; stop(); draw(); return; }
+      $('[data-a=run]').textContent = 'Pause';
+      timer = setInterval(() => { if (!cv.offsetParent) { stop(); return; } t = Math.min(B.T, t + 20); if (t >= B.T) stop(); draw(); }, 40);
+    };
+    $('[data-a=reset]').onclick = reset;
+    function stats() {
+      const k = Math.floor(t / B.EVERY); let b = 0, w = 0;
+      runs.forEach(o => { let s = 0; const a0 = Math.max(0, t - 100); for (let i = a0; i < t; i++) s += o.best[i]; b += t ? s / (t - a0) : 0; if (o.P[k] < 0.1) w++; });
+      return [Math.round(100 * b / RUNS), w];
+    }
+    function draw() {
+      if (!cv.offsetParent) return;
+      const css = G().css, ui = css('--ui') || 'sans-serif', slides = document.documentElement.classList.contains('slides');
+      const F = G().fit(cv, slides ? 2.5 : 1.9), c = F.ctx, w = F.w, h = F.h; c.clearRect(0, 0, w, h);
+      const lft = 36, rgt = 10, top = 10, bot = 30, X = s => lft + s / B.T * (w - lft - rgt), Y = v => top + (1 - v) * (h - top - bot);
+      c.font = `600 10px ${ui}`; c.lineWidth = 1;
+      [0, 0.25, 0.5, 0.75, 1].forEach(v => { c.strokeStyle = css('--line'); c.beginPath(); c.moveTo(lft, Y(v)); c.lineTo(w - rgt, Y(v)); c.stroke(); c.fillStyle = css('--ink-2'); c.textAlign = 'right'; c.textBaseline = 'middle'; c.fillText(String(v), lft - 5, Y(v)); });
+      c.textAlign = 'center'; c.textBaseline = 'top';
+      [0, 250, 500, 750, 1000].forEach(s => c.fillText(s.toLocaleString('en-US'), X(s), h - bot + 4));
+      c.fillText('pulls (vertical: probability of the best arm)', lft + (w - lft - rgt) / 2, h - bot + 16);
+      c.setLineDash([3, 3]); c.strokeStyle = css('--ink-2'); c.beginPath(); c.moveTo(lft, Y(0.1)); c.lineTo(w - rgt, Y(0.1)); c.stroke(); c.setLineDash([]);
+      c.textAlign = 'left'; c.textBaseline = 'bottom'; c.fillStyle = css('--ink-2'); c.fillText('stuck below 0.1', lft + 4, Y(0.1) - 1);
+      const col = css(base ? '--p-blue' : '--p-rose'), k = Math.floor(t / B.EVERY);
+      if (k > 0) {
+        c.strokeStyle = col; c.globalAlpha = 0.16; c.lineWidth = 1.2;
+        runs.forEach(o => { c.beginPath(); for (let j = 0; j <= k; j++) { const x = X(j * B.EVERY), y = Y(o.P[j]); j ? c.lineTo(x, y) : c.moveTo(x, y); } c.stroke(); });
+        c.globalAlpha = 1; c.lineWidth = 3.2; c.beginPath();
+        for (let j = 0; j <= k; j++) { const v = runs.map(o => o.P[j]).sort((a, b) => a - b), m = (v[RUNS / 2 - 1] + v[RUNS / 2]) / 2; j ? c.lineTo(X(j * B.EVERY), Y(m)) : c.moveTo(X(0), Y(m)); }
+        c.stroke();
+      }
+      c.fillStyle = css('--p-gold'); c.beginPath(); c.arc(X(0), Y(0.25), 4.5, 0, 7); c.fill();
+      const [b, wr] = stats();
+      $('.m0').textContent = t.toLocaleString('en-US'); $('.m1').textContent = t ? b + '%' : '–'; $('.m2').textContent = t ? wr + ' of 100' : '–';
+      setNote(!t ? START : t < B.T ? RUNNING : done(b, wr));
+      cv.setAttribute('aria-label', `REINFORCE ${base ? 'with' : 'without'} a baseline, step ${alpha}, after ${t} pulls: ${t ? `best arm in ${b} percent of the last 100 pulls, ${wr} of 100 runs stuck on a wrong arm` : 'not started'}.`);
+    }
+    const off = G().onTheme ? G().onTheme(draw) : null;
+    reset();
+    return { redraw: draw, onSlide: draw, destroy() { stop(); if (typeof off === 'function') off(); } };
+  };
+
+  /* ====================================================================
+     c10ppo (10.5): one term of PPO's clipped objective; drag the ratio, flip the advantage, change epsilon
+     ==================================================================== */
+  W.c10ppo = function (el) {
+    const id = 'c10p-' + (++uid);
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || "PPO's clipped objective")}</b></div>
+      <div class="bench-b c10">
+        <div><canvas class="c10-wide c10-pp" style="touch-action:none;cursor:ew-resize" role="img" aria-label="One term of the clipped objective against the ratio r."></canvas></div>
+        <div class="panel">
+          <div class="c10-lab">The action was</div><div class="btns c10-sign"></div>
+          <div class="ctl"><div class="r"><label for="${id}-r">ratio r = π_new / π_old</label><output id="${id}-ro"></output></div><input type="range" id="${id}-r" min="0" max="2" step="0.01" value="1.3"></div>
+          <div class="ctl"><div class="r"><label for="${id}-e">clip range ε</label><output id="${id}-eo"></output></div><input type="range" id="${id}-e" min="0.05" max="0.5" step="0.05" value="0.2"></div>
+          <div class="metrics"><div><span>r · A</span><b class="m0"></b></div><div><span>clip(r) · A</span><b class="m1"></b></div><div><span>Slope in r</span><b class="m2"></b></div></div>
+          <p class="c10-note" aria-live="polite"></p>
+        </div>
+      </div>`;
+    const $ = q => el.querySelector(q), cv = $('.c10-pp'), note = $('.c10-note'), rIn = $(`#${id}-r`), eIn = $(`#${id}-e`);
+    let A = 1;
+    const msg = (r, e) => {
+      const hi = (1 + e).toFixed(2), lo = (1 - e).toFixed(2), rs = r.toFixed(2);
+      if (A > 0 && r > 1 + e) return `A good action, already ${Math.round((r - 1) * 100)}% more likely than when it was taken. Past 1 + ε = ${hi} the clipped term is the smaller one and is flat: <b>gradient 0</b>, this sample stops pushing the action up.`;
+      if (A > 0 && r < 1 - e) return `A good action that has become <i>less</i> likely (r = ${rs}, below ${lo}). The clip does not hold back a correction: the unclipped term is the smaller one, so the sample <b>still pushes it up</b>.`;
+      if (A > 0) return `A good action with r = ${rs}, inside the range up to ${hi}. The two terms agree, and the sample <b>pushes the action up</b>, with slope A = +1.`;
+      if (r < 1 - e) return `A bad action, already ${Math.round((1 - r) * 100)}% less likely than when it was taken. Below 1 − ε = ${lo} the clipped term is the smaller one and is flat: <b>gradient 0</b>, this sample stops pushing the action down.`;
+      if (r > 1 + e) return `A bad action that has become <i>more</i> likely (r = ${rs}, above ${hi}). The clip does not hold back a correction: the unclipped term is the smaller one, so the sample <b>still pushes it down</b>.`;
+      return `A bad action with r = ${rs}, inside the range down to ${lo}. The two terms agree, and the sample <b>pushes the action down</b>, with slope A = −1.`;
+    };
+    const setNote = noteLock(note, [msg.call(null, 0.3, 0.2), (A = -1, msg(1.9, 0.2)), (A = -1, msg(0.2, 0.2)), (A = 1, msg(1.9, 0.2))]);
+    A = 1;
+    seg($('.c10-sign'), [['1', 'good: A = +1'], ['-1', 'bad: A = −1']], '1', v => { A = +v; draw(); });
+    rIn.oninput = draw; eIn.oninput = draw;
+    let drag = false;
+    const setR = ev => { const b = cv.getBoundingClientRect(), lft = 36, rgt = 10, x = (ev.clientX - b.left - lft) / (b.width - lft - rgt) * 2; rIn.value = Math.max(0, Math.min(2, x)).toFixed(2); draw(); };
+    cv.addEventListener('pointerdown', ev => { drag = true; cv.setPointerCapture(ev.pointerId); setR(ev); });
+    cv.addEventListener('pointermove', ev => { if (drag) setR(ev); });
+    cv.addEventListener('pointerup', () => { drag = false; });
+    cv.addEventListener('pointercancel', () => { drag = false; });
+    function draw() {
+      if (!cv.offsetParent) return;
+      const css = G().css, ui = css('--ui') || 'sans-serif', slides = document.documentElement.classList.contains('slides');
+      const r = +rIn.value, e = +eIn.value, clip = v => Math.min(1 + e, Math.max(1 - e, v)), L = v => Math.min(v * A, clip(v) * A);
+      $(`#${id}-ro`).textContent = r.toFixed(2); $(`#${id}-eo`).textContent = e.toFixed(2);
+      const F = G().fit(cv, slides ? 2.3 : 1.8), c = F.ctx, w = F.w, h = F.h; c.clearRect(0, 0, w, h);
+      const lft = 36, rgt = 10, top = 10, bot = 30, X = v => lft + v / 2 * (w - lft - rgt), Y = v => top + (2.2 - v) / 4.4 * (h - top - bot);
+      const flat = A > 0 ? [1 + e, 2] : [0, 1 - e];
+      c.fillStyle = css('--sunk'); c.fillRect(X(flat[0]), top, X(flat[1]) - X(flat[0]), h - top - bot);
+      c.font = `600 10px ${ui}`; c.fillStyle = css('--ink-2'); c.textAlign = 'center'; c.textBaseline = 'top';
+      c.fillText('gradient 0', (X(flat[0]) + X(flat[1])) / 2, top + 3);
+      c.lineWidth = 1; c.strokeStyle = css('--line');
+      [-2, -1, 0, 1, 2].forEach(v => { c.beginPath(); c.moveTo(lft, Y(v)); c.lineTo(w - rgt, Y(v)); c.stroke(); c.textAlign = 'right'; c.textBaseline = 'middle'; c.fillText(fmt(v, 0), lft - 5, Y(v)); });
+      c.textAlign = 'center'; c.textBaseline = 'top';
+      [0, 0.5, 1, 1.5, 2].forEach(v => c.fillText(String(v), X(v), h - bot + 4));
+      c.fillText('ratio r', lft + (w - lft - rgt) / 2, h - bot + 16);
+      c.setLineDash([3, 3]); c.strokeStyle = css('--ink-2');
+      [1 - e, 1 + e].forEach(v => { c.beginPath(); c.moveTo(X(v), top); c.lineTo(X(v), h - bot); c.stroke(); });
+      c.setLineDash([6, 4]); c.strokeStyle = css('--p-slate'); c.lineWidth = 1.8; c.beginPath(); c.moveTo(X(0), Y(0)); c.lineTo(X(2), Y(2 * A)); c.stroke(); c.setLineDash([]);
+      const col = css(A > 0 ? '--p-green' : '--p-rose');
+      c.strokeStyle = col; c.lineWidth = 3.2; c.beginPath();
+      for (let i = 0; i <= 200; i++) { const v = i / 100; i ? c.lineTo(X(v), Y(L(v))) : c.moveTo(X(v), Y(L(v))); } c.stroke();
+      c.fillStyle = css('--p-gold'); c.beginPath(); c.arc(X(1), Y(A), 4.5, 0, 7); c.fill();
+      if (Math.abs(r * A - L(r)) > 1e-9) { c.strokeStyle = css('--p-slate'); c.lineWidth = 1.6; c.beginPath(); c.arc(X(r), Y(r * A), 5, 0, 7); c.stroke(); }
+      c.fillStyle = css('--p-blue'); c.beginPath(); c.arc(X(r), Y(L(r)), 7, 0, 7); c.fill(); c.strokeStyle = css('--surface'); c.lineWidth = 2; c.stroke();
+      const live = A > 0 ? r <= 1 + e : r >= 1 - e;
+      $('.m0').textContent = fmt(r * A); $('.m1').textContent = fmt(clip(r) * A); $('.m2').textContent = live ? sgn(A, 0) : '0';
+      setNote(msg(r, e));
+      cv.setAttribute('aria-label', `One term of the clipped objective with advantage ${A > 0 ? '+1' : '−1'} and epsilon ${e.toFixed(2)}: at ratio ${r.toFixed(2)} the term is ${fmt(L(r))}, and its slope is ${live ? (A > 0 ? '+1' : '−1') : '0'}.`);
+    }
+    const off = G().onTheme ? G().onTheme(draw) : null;
+    draw();
+    return { redraw: draw, onSlide: draw, destroy() { if (typeof off === 'function') off(); } };
   };
 })();
