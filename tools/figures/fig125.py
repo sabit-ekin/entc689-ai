@@ -2,12 +2,12 @@
 # requires-python = ">=3.12,<3.13"
 # dependencies = ["numpy==1.26.4"]
 # ///
-"""Figures of Section 11.5 (guidance, latent diffusion and text-to-image). Writes fig115.json (one SVG string per
-figure) and prints the numbers quoted in the text.   cd tools/figures && uv run fig115.py
-Then paste with:  uv run fig115.py --paste   (replaces <!--FIG:name--> markers, or an existing figure that
-carries data-fig="name", in site/lectures/ch11/05-text-to-image.html).
+"""Figures of Section 12.5 (guidance, latent diffusion and text-to-image). Writes fig125.json (one SVG string per
+figure) and prints the numbers quoted in the text.   cd tools/figures && uv run fig125.py
+Then paste with:  uv run fig125.py --paste   (replaces <!--FIG:name--> markers, or an existing figure that
+carries data-fig="name", in site/lectures/ch12/05-text-to-image.html).
 
-The toy model is the one of widget c11guide and of the section's Python: three classes in the plane, each a
+The toy model is the one of widget c12guide and of the section's Python: three classes in the plane, each a
 mixture of round Gaussians; the exact noise prediction of a variance-preserving diffusion (linear beta schedule,
 T = 1000) is known in closed form, so guidance can be computed without training a network."""
 import json, math, os, re, sys, subprocess
@@ -96,7 +96,7 @@ for col, ic, name, sym, y in ins:
     g.append(f'<g class="{col}">{arrow(222, y + 25, 300, 105, w=2.2)}</g>')
 g.append(box(302, 52, 176, 106, 'p-purple') + f'<g class="p-purple">{icon("gen", 374, 62, 32)}{text(390, 120, "denoiser", "pt h", "middle")}</g>' + tex(390, 146, '\\(\\boldsymbol{\\epsilon}_\\theta(\\mathbf{x}_t, t, c)\\)', 'sm', 'middle'))
 g.append(f'<g class="p-rose">{arrow(480, 105, 512, 105, w=2.4)}</g>' + box(514, 72, 118, 66, 'p-rose') + f'<g class="p-rose">{text(573, 100, "noise", "pt h", "middle")}{text(573, 120, "estimate", "pt h", "middle")}</g>')
-g.append(text(320, 204, 'the same denoiser as in Section 11.4, with one more input', 'sm', 'middle'))
+g.append(text(320, 204, 'the same denoiser as in Section 12.4, with one more input', 'sm', 'middle'))
 g.append('</svg>'); out['condnet'] = ''.join(g)
 
 # ---------------------------------------------------------------- 2. guidance as vector arithmetic
@@ -132,7 +132,7 @@ ty_ = lambda y: 132 - (y + 0.2) * 24.5
 for i, w in enumerate(WS):
     ox = 6 + i * (PW + 6); tx = tx_(ox)
     g.append(f'<rect x="{ox}" y="40" width="{PW}" height="184" rx="9" style="fill:var(--sunk);stroke:var(--line)"/>')
-    g.append(f'<clipPath id="c11s5clip{i}"><rect x="{ox}" y="40" width="{PW}" height="184" rx="9"/></clipPath><g clip-path="url(#c11s5clip{i})">')
+    g.append(f'<clipPath id="c12s5clip{i}"><rect x="{ox}" y="40" width="{PW}" height="184" rx="9"/></clipPath><g clip-path="url(#c12s5clip{i})">')
     for c in CL:
         for _, m, s in comps(c):
             g.append(f'<g class="{COL[c]}"><circle class="ps" cx="{f(tx(m[0]))}" cy="{f(ty_(m[1]))}" r="{f(2 * s * 24.5)}" style="fill:var(--ps);fill-opacity:.14;stroke-width:1.2;stroke-dasharray:3 3"/></g>')
@@ -313,7 +313,7 @@ ty2 = lambda y: 132 - y * 38
 for k, (ox, title, col) in enumerate([(8, 'flow matching: curved paths', 'p-blue'), (330, 'rectified flow: straight paths', 'p-purple')]):
     tx = tx2(ox)
     g.append(f'<rect x="{ox}" y="34" width="302" height="196" rx="10" style="fill:var(--sunk);stroke:var(--line)"/>')
-    g.append(f'<clipPath id="c11s5fclip{k}"><rect x="{ox}" y="34" width="302" height="196" rx="10"/></clipPath><g clip-path="url(#c11s5fclip{k})">')
+    g.append(f'<clipPath id="c12s5fclip{k}"><rect x="{ox}" y="34" width="302" height="196" rx="10"/></clipPath><g clip-path="url(#c12s5fclip{k})">')
     g.append(f'<g class="{col}">{text(ox + 151, 24, title, "pt h", "middle")}</g>')
     for c in CL:
         for _, m, s in comps(c):
@@ -335,11 +335,11 @@ g.append(f'<g class="p-rose">{text(160, 250, f"one step lands every sample on âœ
 g.append(f'<g class="p-purple">{text(481, 250, "one step lands on the end point", "pt sm", "middle")}</g>')
 g.append('</svg>'); out['flowpaths'] = ''.join(g)
 
-json.dump(out, open(os.path.join(HERE, 'fig115.json'), 'w'))
+json.dump(out, open(os.path.join(HERE, 'fig125.json'), 'w'))
 print(json.dumps(nums, indent=1))
 
 if '--paste' in sys.argv:
-    p = os.path.join(HERE, '../../site/lectures/ch11/05-text-to-image.html')
+    p = os.path.join(HERE, '../../site/lectures/ch12/05-text-to-image.html')
     s = open(p).read()
     for k, v in out.items():
         v = v.replace('<svg ', f'<svg data-fig="{k}" ', 1)

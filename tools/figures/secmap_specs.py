@@ -392,42 +392,42 @@ S('ch10/01-mdp', [
     ('p-purple', 'Policies', 'arrows', 'choose', [('policy', 'Two kinds'), ('expect', 'Expected return'), ('explorer', 'Explore'), ('framing', 'Frame a problem')]),
 ])
 
-# ------------------------------------------------------------------ Chapter 11
-S('ch11/01-generative-modeling', [
+# ------------------------------------------------------------------ Chapter 12
+S('ch12/01-generative-modeling', [
     ('p-slate', 'Why generate', 'icon:gen', 'start here', [('makes', 'What models make')]),
     ('p-blue', 'The goal', 'contour', 'learn p(x)', [('discgen', 'Two questions'), ('goal', 'Learn, then sample'), ('fitsim', 'Fit and sample')]),
     ('p-teal', 'Fitting', 'bell', 'fit it', [('mle', 'Maximum likelihood'), ('kl', 'KL divergence'), ('klsim', 'Cover or seek')]),
     ('p-purple', 'Images', 'image', 'go big', [('hard', 'Why images are hard'), ('latent', 'Noise in, data out')]),
     ('p-orange', 'Families', 'podium', 'compare', [('families', 'Five families'), ('trilemma', 'Pick two of three'), ('timeline', 'A decade')]),
 ])
-S('ch11/06-evaluating-generative', [
+S('ch12/06-evaluating-generative', [
     ('p-slate', 'Why it is hard', 'checklist', 'start here', [('why', 'No single answer')]),
     ('p-blue', 'Scores', 'bars', 'measure', [('likelihood', 'Likelihood'), ('is', 'Inception Score'), ('fid', 'FID'), ('fidsim', 'Two Gaussians')]),
     ('p-teal', 'Coverage', 'clusters', 'separate', [('pr', 'Precision and recall'), ('prpred', 'Drop two clusters'), ('prsim', 'Try it')]),
     ('p-purple', 'Beyond pixels', 'eye', 'judge', [('clip', 'CLIP score'), ('human', 'Human votes'), ('memo', 'Copies?')]),
     ('p-orange', 'Using it well', 'shield', 'deploy', [('society', 'Fakes and provenance'), ('compare', 'Families compared')]),
 ])
-S('ch11/04-diffusion', [
+S('ch12/04-diffusion', [
   ('p-slate','The idea','image','start here',[('idea','Destroy, then undo')]),
   ('p-orange','Forward','cosine','add noise',[('forward','Add a little noise'),('jump','Jump to any step'),('schedsim','Noise schedules')]),
   ('p-blue','Reverse','net','learn to undo',[('reverse','Small steps back'),('loss','Predict the noise'),('algos','Train and sample'),('diffsim','Noise in, data out')]),
   ('p-teal','Scores','contour','go uphill',[('score','The score'),('langsim','Langevin sampling'),('dsm','Denoising = score'),('sde','SDE and ODE')]),
   ('p-purple','In practice','gear','go fast',[('fewsteps','Fewer steps'),('unet','The U-Net'),('compare','Against GANs, VAEs')])])
-S('ch11/02-autoencoders-vae', [
+S('ch12/02-autoencoders-vae', [
     ('p-slate', 'Autoencoders', 'icon:vae', 'start here', [('ae', 'Squeeze, then rebuild')]),
     ('p-teal', 'What they do', 'icon:pca', 'beyond copying', [('pca', 'A linear one is PCA'), ('dae', 'Denoising'), ('uses', 'What they are for')]),
     ('p-orange', 'Sampling', 'dice', 'make new ones', [('latentsim', 'Explore the codes'), ('holes', 'Holes in the space'), ('aevae', 'From point to cloud'), ('interp', 'Latent walks')]),
     ('p-purple', 'The ELBO', 'bell', 'the math', [('model', 'Three distributions'), ('elbo', 'Deriving the ELBO'), ('elbogap', 'How tight it is'), ('klform', 'KL in closed form')]),
     ('p-green', 'Train and use', 'icon:bp', 'make it work', [('reparam', 'Reparameterization'), ('arch', 'The whole VAE'), ('betasim', 'Sharp or full'), ('variants', 'The VAE family')]),
 ])
-S('ch11/05-text-to-image', [
+S('ch12/05-text-to-image', [
  ('p-slate','Conditioning','icon:gen','start here',[('cond','One more input')]),
  ('p-blue','Guidance','icon:diff','steer',[('clsguide','Classifier guidance'),('cfg','Classifier-free'),('cfgsim','Guidance scale'),('tradeoff','Quality vs. variety')]),
  ('p-green','Latents','image','shrink',[('pixels','Why not pixels'),('ldm','The architecture'),('clip','CLIP'),('pipeline','Prompt to picture')]),
  ('p-rose','Editing','icon:map','control',[('img2img','Image-to-image'),('control','Inpaint, ControlNet')]),
  ('p-purple','Faster','icon:tf','today',[('dit','Transformer denoisers'),('flow','Flow matching'),('fast','Fewer steps'),('tools','Tools')]),
 ])
-S('ch11/03-gans', [
+S('ch12/03-gans', [
     ('p-slate', 'The game', 'icon:gen', 'start here', [('game', 'Forger and detective'), ('pipeline', 'Two networks')]),
     ('p-blue', 'The math', 'bell', 'the objective', [('minimax', 'Minimax objective'), ('dstarfig', 'Best discriminator'), ('js', 'What it minimizes')]),
     ('p-orange', 'Training', 'gear', 'take turns', [('loop', 'Take turns'), ('nonsat', 'Non-saturating loss'), ('gansim', 'A 1-D GAN')]),

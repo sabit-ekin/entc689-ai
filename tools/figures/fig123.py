@@ -2,11 +2,11 @@
 # requires-python = ">=3.12,<3.13"
 # dependencies = ["numpy==1.26.4", "scikit-learn==1.4.2"]
 # ///
-"""Figures and data of Section 11.3 (generative adversarial networks).
-    cd tools/figures && uv run fig113.py            writes fig113.json, prints the numbers quoted in the text
-    uv run fig113.py --paste                         also pastes the figures into site/lectures/ch11/03-gans.html
+"""Figures and data of Section 12.3 (generative adversarial networks).
+    cd tools/figures && uv run fig123.py            writes fig123.json, prints the numbers quoted in the text
+    uv run fig123.py --paste                         also pastes the figures into site/lectures/ch12/03-gans.html
                                                      (replaces <!--FIG:name--> markers or an svg with data-fig="name")
-                                                     and the ring-of-8 training snapshots into site/js/widgets-ch11c.js
+                                                     and the ring-of-8 training snapshots into site/js/widgets-ch12c.js
 The ring-of-8 data: two small GANs (NumPy, hand-written backpropagation, Adam with beta1 = 0.9, learning rate 3e-3,
 6,000 steps, seed 0) trained on eight Gaussians on a circle. "plain" is the standard GAN with the non-saturating
 loss; "pac" is the same GAN whose discriminator sees 4 samples at once (PacGAN, Lin et al. 2018). Everything is seeded."""
@@ -326,11 +326,11 @@ for name, pac in (('plain', 1), ('pac', 4)):
     nums['ring_' + name] = {'modes_ge8': [int((c[0] >= 8).sum()) for c in cov], 'final_counts': cov[-1][0].tolist(), 'near_final': round(cov[-1][1], 3)}
 RINGS['every'] = 300
 
-json.dump(out, open(os.path.join(HERE, 'fig113.json'), 'w'))
+json.dump(out, open(os.path.join(HERE, 'fig123.json'), 'w'))
 print(json.dumps(nums, indent=1))
 
 if '--paste' in sys.argv:
-    p = os.path.join(HERE, '../../site/lectures/ch11/03-gans.html')
+    p = os.path.join(HERE, '../../site/lectures/ch12/03-gans.html')
     s = open(p).read()
     for k, v in out.items():
         v = v.replace('<svg ', f'<svg data-fig="{k}" ', 1)
@@ -339,7 +339,7 @@ if '--paste' in sys.argv:
             s2 = re.sub(r'<svg data-fig="%s" .*?</svg>' % k, lambda m: v, s, flags=re.S)
         s = s2
     open(p, 'w').write(s)
-    w = os.path.join(HERE, '../../site/js/widgets-ch11c.js')
+    w = os.path.join(HERE, '../../site/js/widgets-ch12c.js')
     js_src = open(w).read()
     blob = json.dumps(RINGS, separators=(',', ':'))
     js_src = re.sub(r'/\*RING-DATA-START\*/.*?/\*RING-DATA-END\*/', lambda m: '/*RING-DATA-START*/' + blob + '/*RING-DATA-END*/', js_src, flags=re.S)

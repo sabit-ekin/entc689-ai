@@ -2,10 +2,10 @@
 # requires-python = ">=3.12,<3.13"
 # dependencies = ["numpy==1.26.4", "scipy==1.12.0", "scikit-learn==1.4.2"]
 # ///
-"""Figures of Section 11.6 (evaluating generative models). Writes fig116.json (one SVG string per figure)
-and prints every number quoted in the text.   cd tools/figures && uv run fig116.py
-Then paste with:  uv run fig116.py --paste   (replaces <!--FIG:name--> markers, or an existing figure that
-carries data-fig="name", in site/lectures/ch11/06-evaluating-generative.html)."""
+"""Figures of Section 12.6 (evaluating generative models). Writes fig126.json (one SVG string per figure)
+and prints every number quoted in the text.   cd tools/figures && uv run fig126.py
+Then paste with:  uv run fig126.py --paste   (replaces <!--FIG:name--> markers, or an existing figure that
+carries data-fig="name", in site/lectures/ch12/06-evaluating-generative.html)."""
 import json, math, os, re, sys
 import numpy as np
 from scipy.linalg import sqrtm
@@ -169,7 +169,7 @@ for p, (ox, title, col_b, Pb, rad, col_p, Pp, inside, lab) in enumerate([
         (330, 'Recall: is all of the data covered?', 'p-orange', fake, rf, 'p-blue', real, rin, 'recall = %d / %d real points inside' % (rin.sum(), len(real)))]):
     tx = lambda v, ox=ox: ox + 150 + v * 56; ty = lambda v: 140 - v * 56
     g.append(f'<rect x="{ox}" y="34" width="300" height="196" rx="10" style="fill:var(--sunk);stroke:var(--line)"/>')
-    g.append(f'<clipPath id="c11s6clip{p}"><rect x="{ox}" y="34" width="300" height="196" rx="10"/></clipPath><g clip-path="url(#c11s6clip{p})">')
+    g.append(f'<clipPath id="c12s6clip{p}"><rect x="{ox}" y="34" width="300" height="196" rx="10"/></clipPath><g clip-path="url(#c12s6clip{p})">')
     g.append(f'<g class="{col_b}">' + ''.join(f'<circle class="pf" cx="{f(tx(a))}" cy="{f(ty(b))}" r="{f(r*56)}" style="stroke-width:.8;opacity:.5"/>' for (a, b), r in zip(Pb, rad)) + '</g>')
     g.append(f'<g class="{col_b}">' + ''.join(f'<circle class="pd" cx="{f(tx(a))}" cy="{f(ty(b))}" r="1.8" style="opacity:.6"/>' for a, b in Pb) + '</g>')
     pts = []
@@ -285,11 +285,11 @@ nums['elo_expected_100'] = 1 / (1 + 10 ** (-100 / 400))
 nums['elo_update_win_K32'] = 32 * (1 - nums['elo_expected_100'])
 nums['elo_update_loss_K32'] = 32 * (0 - nums['elo_expected_100'])
 
-json.dump(out, open(os.path.join(HERE, 'fig116.json'), 'w'))
+json.dump(out, open(os.path.join(HERE, 'fig126.json'), 'w'))
 print(json.dumps(nums, indent=1))
 
 if '--paste' in sys.argv:
-    p = os.path.join(HERE, '../../site/lectures/ch11/06-evaluating-generative.html')
+    p = os.path.join(HERE, '../../site/lectures/ch12/06-evaluating-generative.html')
     s = open(p).read()
     for k_, v in out.items():
         v = v.replace('<svg ', f'<svg data-fig="{k_}" ', 1)

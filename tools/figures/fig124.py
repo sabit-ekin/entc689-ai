@@ -2,10 +2,10 @@
 # requires-python = ">=3.12,<3.13"
 # dependencies = ["numpy==1.26.4", "scikit-learn==1.4.2"]
 # ///
-"""Figures of Section 11.4 (diffusion models). Writes fig114.json (one SVG string per figure) and prints the
-numbers quoted in the text.   cd tools/figures && uv run fig114.py
-Then paste with:  uv run fig114.py --paste   (replaces <!--FIG:name--> markers, or an existing figure that
-carries data-fig="name", in site/lectures/ch11/04-diffusion.html).
+"""Figures of Section 12.4 (diffusion models). Writes fig124.json (one SVG string per figure) and prints the
+numbers quoted in the text.   cd tools/figures && uv run fig124.py
+Then paste with:  uv run fig124.py --paste   (replaces <!--FIG:name--> markers, or an existing figure that
+carries data-fig="name", in site/lectures/ch12/04-diffusion.html).
 
 Everything uses exact formulas, no trained network: the data are small Gaussian mixtures, whose noised
 versions are again Gaussian mixtures, so the score (and the ideal noise prediction) is known in closed form."""
@@ -316,11 +316,11 @@ g.append(f'<g class="p-gold">{text(140, 246, "time embedding, added in every blo
 g.append(text(20, 180, 'down: smaller, more channels', 'sm', 'start'))
 g.append('</svg>'); out['unet'] = ''.join(g)
 
-json.dump(out, open(os.path.join(HERE, 'fig114.json'), 'w'))
+json.dump(out, open(os.path.join(HERE, 'fig124.json'), 'w'))
 print(json.dumps({k: (round(v, 6) if isinstance(v, float) else v) for k, v in nums.items()}, indent=1))
 
 if '--paste' in sys.argv:
-    p = os.path.join(HERE, '../../site/lectures/ch11/04-diffusion.html')
+    p = os.path.join(HERE, '../../site/lectures/ch12/04-diffusion.html')
     s = open(p).read()
     for k, v in out.items():
         v = v.replace('<svg ', f'<svg data-fig="{k}" ', 1)

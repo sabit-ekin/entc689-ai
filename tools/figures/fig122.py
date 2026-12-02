@@ -2,11 +2,11 @@
 # requires-python = ">=3.12,<3.13"
 # dependencies = ["numpy==1.26.4", "scikit-learn==1.4.2"]
 # ///
-"""Figures of Section 11.2 (autoencoders and variational autoencoders). Writes fig112.json (one SVG string
-per figure) and prints every number quoted in the text.   cd tools/figures && uv run fig112.py
-Then paste with:  uv run fig112.py --paste   (replaces <!--FIG:name--> markers, or an existing figure that
-carries data-fig="name", in site/lectures/ch11/02-autoencoders-vae.html).
-The digit models come from site/js/data-ch11-digits.js (written by ch11_digits.py); the figures decode with
+"""Figures of Section 12.2 (autoencoders and variational autoencoders). Writes fig122.json (one SVG string
+per figure) and prints every number quoted in the text.   cd tools/figures && uv run fig122.py
+Then paste with:  uv run fig122.py --paste   (replaces <!--FIG:name--> markers, or an existing figure that
+carries data-fig="name", in site/lectures/ch12/02-autoencoders-vae.html).
+The digit models come from site/js/data-ch12-digits.js (written by ch12_digits.py); the figures decode with
 their decoders, so every digit image drawn here is a real model output."""
 import json, math, os, re, sys
 import numpy as np
@@ -14,7 +14,7 @@ from sklearn.datasets import load_digits
 from svgkit import f, arrow, text, tex
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-js = open(os.path.join(HERE, '../../site/js/data-ch11-digits.js')).read()
+js = open(os.path.join(HERE, '../../site/js/data-ch12-digits.js')).read()
 D = json.loads(js[js.index('{'):js.rindex('}') + 1])
 out, nums = {}, {}
 
@@ -232,11 +232,11 @@ g.append('<g class="p-purple">' + arrow(446, 80, 478, 80) + '</g>')
 g.append(thumb(486, 40, test[k], 80)); g.append(text(526, 146, 'target: clean x', 'h', 'middle'))
 g.append('</svg>'); out['dae'] = ''.join(g)
 
-json.dump(out, open(os.path.join(HERE, 'fig112.json'), 'w'))
+json.dump(out, open(os.path.join(HERE, 'fig122.json'), 'w'))
 print(json.dumps(nums, indent=1, default=float))
 
 if '--paste' in sys.argv:
-    p = os.path.join(HERE, '../../site/lectures/ch11/02-autoencoders-vae.html')
+    p = os.path.join(HERE, '../../site/lectures/ch12/02-autoencoders-vae.html')
     s = open(p).read()
     for k, v in out.items():
         v = v.replace('<svg ', f'<svg data-fig="{k}" ', 1)

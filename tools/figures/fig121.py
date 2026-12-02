@@ -2,10 +2,10 @@
 # requires-python = ">=3.12,<3.13"
 # dependencies = ["numpy==1.26.4", "matplotlib", "scikit-learn==1.4.2"]
 # ///
-"""Figures of Section 11.1 (what generative models learn). Writes fig111.json (one SVG string per figure)
-and prints the numbers quoted in the text.   cd tools/figures && uv run fig111.py
-Then paste with:  uv run fig111.py --paste   (replaces <!--FIG:name--> markers, or an existing figure that
-carries data-fig="name", in site/lectures/ch11/01-generative-modeling.html)."""
+"""Figures of Section 12.1 (what generative models learn). Writes fig121.json (one SVG string per figure)
+and prints the numbers quoted in the text.   cd tools/figures && uv run fig121.py
+Then paste with:  uv run fig121.py --paste   (replaces <!--FIG:name--> markers, or an existing figure that
+carries data-fig="name", in site/lectures/ch12/01-generative-modeling.html)."""
 import json, math, os, re, sys
 import numpy as np
 import matplotlib
@@ -42,7 +42,7 @@ g = ['<svg class="fig big" viewBox="0 0 640 262" role="img" aria-label="Two pane
 for k, ox in enumerate([10, 340]):
     tx, ty = panel(ox)
     g.append(f'<rect x="{ox}" y="34" width="{W_}" height="{H_-10}" rx="10" style="fill:var(--sunk);stroke:var(--line)"/>')
-    g.append(f'<clipPath id="c11s1clip{k}"><rect x="{ox}" y="34" width="{W_}" height="{H_-10}" rx="10"/></clipPath><g clip-path="url(#c11s1clip{k})">')
+    g.append(f'<clipPath id="c12s1clip{k}"><rect x="{ox}" y="34" width="{W_}" height="{H_-10}" rx="10"/></clipPath><g clip-path="url(#c12s1clip{k})">')
     if k == 0:
         # line w.x + b0 = 0 clipped to the panel box
         xs = np.linspace(-2.7, 2.7, 2); ys = -(wv[0] * xs + b0) / wv[1]
@@ -163,11 +163,11 @@ for i, (yr, name, col, who) in enumerate(EV):
              f'{text(x, ys[1], name, "pt h", "middle")}{text(x, ys[2], who, "sm", "middle")}</g>')
 g.append('</svg>'); out['timeline'] = ''.join(g)
 
-json.dump(out, open(os.path.join(HERE, 'fig111.json'), 'w'))
+json.dump(out, open(os.path.join(HERE, 'fig121.json'), 'w'))
 print(json.dumps(nums, indent=1))
 
 if '--paste' in sys.argv:
-    p = os.path.join(HERE, '../../site/lectures/ch11/01-generative-modeling.html')
+    p = os.path.join(HERE, '../../site/lectures/ch12/01-generative-modeling.html')
     s = open(p).read()
     for k, v in out.items():
         v = v.replace('<svg ', f'<svg data-fig="{k}" ', 1)

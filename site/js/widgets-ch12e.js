@@ -1,16 +1,16 @@
-/* Chapter 11, section 11.5 (guidance, latent diffusion and text-to-image).
-     Widgets.c11guide     classifier-free guidance on a toy: three classes in the plane, exact noise predictions,
+/* Chapter 12, section 12.5 (guidance, latent diffusion and text-to-image).
+     Widgets.c12guide     classifier-free guidance on a toy: three classes in the plane, exact noise predictions,
                           a slider for the guidance scale w; samples, class purity, spread and off-data share
-     Widgets.c11pipe      animation: the text-to-image pipeline step by step (prompt, tokens, text encoder,
+     Widgets.c12pipe      animation: the text-to-image pipeline step by step (prompt, tokens, text encoder,
                           latent noise, guided denoising, decoder, image)
-     Widgets.c11strength  image-to-image on the same toy: noise an input to the start step set by the strength,
+     Widgets.c12strength  image-to-image on the same toy: noise an input to the start step set by the strength,
                           then denoise toward the prompt's class; how far the result moves
-   The toy model matches tools/figures/fig115.py and the section's Python: class 0 (blue) N((-1.6, 1.0), 0.45^2 I),
+   The toy model matches tools/figures/fig125.py and the section's Python: class 0 (blue) N((-1.6, 1.0), 0.45^2 I),
    class 1 (orange) 0.5 N((1.4, 1.2), .) + 0.5 N((0.2, -1.3), .), class 2 (teal) N((-1.2, -1.6), .); equal class
    priors; variance-preserving diffusion with a linear beta schedule from 1e-4 to 0.02 over T = 1000 steps; the
    exact score of the noised mixture gives the exact noise prediction; DDIM (deterministic) sampling.
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide(), destroy() }.
-   Pure logic lives in Widgets.c11elib so it can be tested with node (require this file). */
+   Pure logic lives in Widgets.c12elib so it can be tested with node (require this file). */
 (function () {
   'use strict';
   const root = typeof window !== 'undefined' ? window : globalThis;
@@ -110,7 +110,7 @@
     return [0.98 - 0.25 * v, 0.83 - 0.3 * v, 0.62 + 0.25 * v];
   }
 
-  W.c11elib = { CL, ABAR, score, epsGuided, ddim, stepTimes, logp0, classOf, sampleTrue, stats, REF, noisePoints, picture, mulberry32, normal };
+  W.c12elib = { CL, ABAR, score, epsGuided, ddim, stepTimes, logp0, classOf, sampleTrue, stats, REF, noisePoints, picture, mulberry32, normal };
   if (typeof document === 'undefined') return;
 
   /* ================= shared DOM helpers ================= */
@@ -125,34 +125,34 @@
     io.observe(el);
     return io;
   }
-  if (!document.getElementById('c11e-style')) {
-    const st = document.createElement('style'); st.id = 'c11e-style';
+  if (!document.getElementById('c12e-style')) {
+    const st = document.createElement('style'); st.id = 'c12e-style';
     st.textContent = `
-.c11e canvas { width: 100%; display: block; }
-.c11e-hint { font: 500 .78em var(--ui); color: var(--ink-2); margin-left: auto; }
-.c11e-seg { display: flex; flex-wrap: wrap; gap: .3em; }
-.c11e-seg .btn { flex: 1 1 auto; }
-.c11e-seg .btn[aria-pressed="true"] { background: var(--p-blue); border-color: var(--p-blue); color: #fff; }
-.c11e-legend { display: flex; flex-wrap: wrap; gap: .3em 1em; font: 600 .76em var(--ui); color: var(--ink-2); margin-top: .35em; }
-.c11e-legend i { display: inline-block; width: .8em; height: .8em; border-radius: 50%; vertical-align: -.05em; margin-right: .35em; }
-.c11e-msg { font: 400 .8em/1.45 var(--ui); background: var(--sunk); border-radius: 6px; padding: .45em .6em; min-height: 5.8em; }
-.c11e-msg b { color: var(--ink); }
-.c11e-chips { display: flex; flex-wrap: wrap; gap: .25em; }
-.c11e-chips span { font: 600 .7em var(--ui); padding: .2em .5em; border-radius: 1em; border: 1px solid var(--line); color: var(--ink-2); }
-.c11e-chips span.on { background: var(--p-blue); border-color: var(--p-blue); color: #fff; }
-.c11e-chips span.done { border-color: var(--p-blue); color: var(--ink); }
-.c11e-small { display: flex; gap: .6em; align-items: center; font: 500 .76em var(--ui); color: var(--ink-2); min-height: 4.8em; }
-.bench .c11e-small canvas { width: 4.6em; height: 4.6em; image-rendering: pixelated; border-radius: 4px; border: 1px solid var(--line); flex: none; }
+.c12e canvas { width: 100%; display: block; }
+.c12e-hint { font: 500 .78em var(--ui); color: var(--ink-2); margin-left: auto; }
+.c12e-seg { display: flex; flex-wrap: wrap; gap: .3em; }
+.c12e-seg .btn { flex: 1 1 auto; }
+.c12e-seg .btn[aria-pressed="true"] { background: var(--p-blue); border-color: var(--p-blue); color: #fff; }
+.c12e-legend { display: flex; flex-wrap: wrap; gap: .3em 1em; font: 600 .76em var(--ui); color: var(--ink-2); margin-top: .35em; }
+.c12e-legend i { display: inline-block; width: .8em; height: .8em; border-radius: 50%; vertical-align: -.05em; margin-right: .35em; }
+.c12e-msg { font: 400 .8em/1.45 var(--ui); background: var(--sunk); border-radius: 6px; padding: .45em .6em; min-height: 5.8em; }
+.c12e-msg b { color: var(--ink); }
+.c12e-chips { display: flex; flex-wrap: wrap; gap: .25em; }
+.c12e-chips span { font: 600 .7em var(--ui); padding: .2em .5em; border-radius: 1em; border: 1px solid var(--line); color: var(--ink-2); }
+.c12e-chips span.on { background: var(--p-blue); border-color: var(--p-blue); color: #fff; }
+.c12e-chips span.done { border-color: var(--p-blue); color: var(--ink); }
+.c12e-small { display: flex; gap: .6em; align-items: center; font: 500 .76em var(--ui); color: var(--ink-2); min-height: 4.8em; }
+.bench .c12e-small canvas { width: 4.6em; height: 4.6em; image-rendering: pixelated; border-radius: 4px; border: 1px solid var(--line); flex: none; }
 `;
     document.head.appendChild(st);
   }
   function shell(el, key, title, hint) {
     el.textContent = '';
-    el.classList.add('c11e');
-    const n = ++uid, id = s => `c11e${key}${n}-${s}`;
+    el.classList.add('c12e');
+    const n = ++uid, id = s => `c12e${key}${n}-${s}`;
     const head = mk('div', 'bench-h'), b = mk('b');
     b.textContent = el.dataset.title || title;
-    head.append(b, mk('span', 'c11e-hint', hint || ''));
+    head.append(b, mk('span', 'c12e-hint', hint || ''));
     const body = mk('div', 'bench-b'), vis = mk('div'), panel = mk('div', 'panel');
     body.append(vis, panel);
     el.append(head, body);
@@ -171,7 +171,7 @@
     return { inp, box, set(v) { inp.value = v; show(); }, get: () => +inp.value };
   }
   function segmented(ui, label, options, value, onChange) {
-    const row = mk('div', 'btns c11e-seg');
+    const row = mk('div', 'btns c12e-seg');
     row.setAttribute('role', 'group'); row.setAttribute('aria-label', label);
     const bs = options.map(([v, text]) => {
       const b = mk('button', 'btn'); b.type = 'button'; b.textContent = text; b.id = ui.id('s' + (++seq));
@@ -198,7 +198,7 @@
     return out;
   }
   function legend(parent, items) {
-    const lg = mk('div', 'c11e-legend');
+    const lg = mk('div', 'c12e-legend');
     items.forEach(([tok, text]) => { const s = mk('span'), i = mk('i'); i.style.background = `var(${tok})`; s.append(i, document.createTextNode(text)); lg.append(s); });
     parent.append(lg);
   }
@@ -219,9 +219,9 @@
   }
   function dot(c, x, y, r, col) { c.fillStyle = col; c.beginPath(); c.arc(x, y, r, 0, 7); c.fill(); }
 
-  /* ================= c11guide ================= */
-  W.c11guide = function (el) {
-    const L = W.c11elib;
+  /* ================= c12guide ================= */
+  W.c12guide = function (el) {
+    const L = W.c12elib;
     const ui = shell(el, 'guide', 'Classifier-free guidance', 'dashed rings: where real data of each class lies');
     const cv = canvas('Three classes of points in the plane, blue, orange and teal, shown as dashed rings. Samples from the diffusion model, guided toward the chosen class with guidance scale w, are drawn as dots colored by the class they fall in.');
     ui.vis.append(cv);
@@ -231,7 +231,7 @@
     slider(ui, 'w', 'guidance scale w', { min: 0, max: 10, step: 0.5, value: w, fmt: v => v.toFixed(1) }, v => { w = v; compute(); });
     buttons(ui.panel, ui, [['Play the sampler', true, () => play()], ['New noise', false, () => { seed++; noise = L.noisePoints(400, seed); compute(); }]]);
     const m = metrics(ui, ['in the class', 'spread (data = 1.00)', 'outside the class']);
-    const msgEl = mk('div', 'c11e-msg'); ui.panel.append(msgEl);
+    const msgEl = mk('div', 'c12e-msg'); ui.panel.append(msgEl);
     function stop() { cancelAnimationFrame(raf); raf = 0; }
     function compute() {
       stop();
@@ -272,9 +272,9 @@
     return { redraw: draw, onSlide: draw, destroy() { stop(); seen && seen.disconnect(); } };
   };
 
-  /* ================= c11strength ================= */
-  W.c11strength = function (el) {
-    const L = W.c11elib;
+  /* ================= c12strength ================= */
+  W.c12strength = function (el) {
+    const L = W.c12elib;
     const ui = shell(el, 'str', 'Image-to-image: the strength', 'star: your input · dots: results');
     const cv = canvas('The toy plane. A star marks the input, a blue-class point. Hollow circles show it after adding noise up to the start step; dots show where denoising toward the orange prompt takes each one.');
     ui.vis.append(cv);
@@ -282,11 +282,11 @@
     const IN = [-1.6, 1.0], N = 50, GW = 1;
     let s = 0.5, ends = [], starts = [];
     slider(ui, 's', 'strength', { min: 0, max: 1, step: 0.05, value: s, fmt: v => v.toFixed(2) }, v => { s = v; compute(); });
-    const small = mk('div', 'c11e-small'), pic = mk('canvas'), cap = mk('span');
+    const small = mk('div', 'c12e-small'), pic = mk('canvas'), cap = mk('span');
     pic.width = 40; pic.height = 40; pic.setAttribute('role', 'img'); pic.setAttribute('aria-label', 'A small picture of a red sun over blue hills, with noise added up to the start step.');
     small.append(pic, cap); ui.panel.append(small);
     const m = metrics(ui, ['steps rerun', 'land in the prompt class', 'moved (mean distance)']);
-    const msgEl = mk('div', 'c11e-msg'); ui.panel.append(msgEl);
+    const msgEl = mk('div', 'c12e-msg'); ui.panel.append(msgEl);
     const rnd = L.mulberry32(77), EPS = Array.from({ length: 120 }, () => [L.normal(rnd), L.normal(rnd)]);
     const r2 = L.mulberry32(78), PN = Array.from({ length: 40 * 40 * 3 }, () => L.normal(r2));
     function compute() {
@@ -338,9 +338,9 @@
     return { redraw: () => draw(), onSlide: () => draw(), destroy() {} };
   };
 
-  /* ================= c11pipe ================= */
-  W.c11pipe = function (el) {
-    const L = W.c11elib;
+  /* ================= c12pipe ================= */
+  W.c12pipe = function (el) {
+    const L = W.c12elib;
     const ui = shell(el, 'pipe', 'From a prompt to a picture', 'sizes of Stable Diffusion 1.5');
     const cv = canvas('The text-to-image pipeline: prompt, text encoder, denoising U-Net in latent space with guidance, decoder, image. The current stage is highlighted and shown in detail below.');
     ui.vis.append(cv);
@@ -353,11 +353,11 @@
       ['Decode', 'The decoder of the autoencoder maps the clean latent back to pixels, <b>512 × 512 × 3</b>. It runs once, at the very end.'],
     ];
     let stage = 0, step = 0, raf = 0, seen = null;
-    const chips = mk('div', 'c11e-chips'), chipEls = STAGES.map(([n]) => { const s = mk('span', null, n); chips.append(s); return s; });
+    const chips = mk('div', 'c12e-chips'), chipEls = STAGES.map(([n]) => { const s = mk('span', null, n); chips.append(s); return s; });
     ui.panel.append(chips);
     const [bPrev, bNext] = buttons(ui.panel, ui, [['Previous', false, () => go(stage - 1)], ['Next', true, () => go(stage + 1)], ['Play all', false, () => playAll()]]);
     const st = slider(ui, 'k', 'denoising step', { min: 0, max: 50, step: 1, value: 0, fmt: v => `${v} of 50` }, v => { stop(); stage = 4; step = v; show(); });
-    const msgEl = mk('div', 'c11e-msg'); msgEl.style.minHeight = '7.4em'; ui.panel.append(msgEl);
+    const msgEl = mk('div', 'c12e-msg'); msgEl.style.minHeight = '7.4em'; ui.panel.append(msgEl);
     // a 16 x 16 "latent" in 4 channels made from the picture, and fixed noise
     const LAT = [], r = L.mulberry32(5), NZ = [];
     for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
