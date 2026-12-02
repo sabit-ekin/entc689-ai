@@ -405,3 +405,15 @@ S('ch11/02-self-attention', [
     ('p-gold', 'Weights', 'bars', 'compute', [('scale', 'Divide by √dₖ'), ('scalesim', 'See the scaling'), ('softmax', 'Softmax rows'), ('output', 'Mix the values'), ('example', 'By hand')]),
     ('p-purple', 'The layer', 'grid', 'use it', [('formula', 'One line'), ('attnsim', 'Row by row'), ('perm', 'Blind to order'), ('cost', 'T² scores'), ('compare', 'Versus recurrence')]),
 ])
+S('ch11/03-multi-head-attention', [
+    ('p-slate', 'Why heads', 'seq', 'start here', [('need', 'Several questions'), ('blur', 'One head blends'), ('rel', 'Kinds of relations')]),
+    ('p-blue', 'The layer', 'grid', 'build it', [('idea', 'Heads side by side'), ('split', 'Split d into h'), ('concat', 'Concat and W_O'), ('formula', 'Two lines'), ('example', 'By hand')]),
+    ('p-gold', 'What heads do', 'vectors', 'look inside', [('pred', 'Which heads change?'), ('mhasim', 'Three heads'), ('real', 'Trained heads'), ('induction', 'Induction heads')]),
+    ('p-purple', 'Cost', 'bars', 'scale it', [('params', 'Same parameters'), ('splitsim', 'More heads'), ('models', 'Real models'), ('kv', 'Shared keys, values'), ('kvcost', 'What sharing saves')]),
+])
+S('ch11/04-positional-encoding', [
+    ('p-slate', 'Why position', 'text', 'start here', [('order', 'Order is ignored'), ('add', 'Add a vector'), ('tries', 'Ideas that fail'), ('binary', 'Binary counter')]),
+    ('p-blue', 'Sinusoids', 'wave', 'build it', [('sinus', 'Sines and cosines'), ('waves', 'Fast and slow'), ('pesim', 'Patterns'), ('example', 'By hand')]),
+    ('p-gold', 'Why it works', 'clock', 'distance', [('pred', 'Near or far on?'), ('dot', 'Only distance'), ('rotate', 'Shift = rotation'), ('clocks', 'Clocks')]),
+    ('p-purple', 'Other schemes', 'bars', 'compare', [('learned', 'Learned table'), ('alibi', 'ALiBi'), ('rope', 'Rotary (RoPE)'), ('models', 'Who uses what'), ('longer', 'Longer inputs')]),
+])
