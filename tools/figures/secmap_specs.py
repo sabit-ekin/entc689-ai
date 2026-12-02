@@ -434,3 +434,53 @@ S('ch12/03-gans', [
     ('p-rose', 'Failures', 'dice', 'what breaks', [('failures', 'Why it is hard'), ('ringsim', 'Mode collapse'), ('wgan', 'Wasserstein GAN')]),
     ('p-purple', 'Variants', 'image', 'in practice', [('dcgan', 'DCGAN'), ('cgan', 'Conditional GANs'), ('stylegan', 'StyleGAN')]),
 ])
+# ------------------------------------------------------------------ Chapter 13
+S('ch13/01-vit-clip', [
+    ('p-slate', 'Multimodal', 'icon:multi', 'start here', [('modal', 'Many modalities')]),
+    ('p-blue', 'Tokens', 'icon:token', 'one format', [('tokens', 'Everything is tokens'), ('embed', 'Cosine similarity')]),
+    ('p-teal', 'ViT', 'image', 'see', [('patches', 'Patches as tokens'), ('patchsim', 'Patchify'), ('vit', 'The ViT pipeline'), ('data', 'Data or built-in bias')]),
+    ('p-purple', 'CLIP', 'icon:emb', 'pair up', [('clip', 'Two encoders'), ('loss', 'Contrastive loss'), ('clipsim', 'Temperature'), ('siglip', 'SigLIP')]),
+    ('p-orange', 'Use it', 'magnifier', 'apply', [('zeroshot', 'Zero-shot'), ('search', 'Search by text'), ('uses', 'What it powers'), ('limits', 'Limitations')]),
+])
+S('ch13/02-vlm-audio', [
+    ('p-slate', 'See and hear', 'icon:multi', 'start here', [('bridge', 'Four bridges')]),
+    ('p-blue', 'Vision', 'eye', 'connect', [('llava', 'LLaVA up close'), ('train', 'Two stages'), ('tokens', 'Image tokens'), ('tokensim', 'Token budget')]),
+    ('p-teal', 'Limits', 'warning', 'check it', [('good', 'What VLMs do well'), ('fail', 'Where they fail')]),
+    ('p-gold', 'Sound', 'wave', 'listen', [('sound', 'Waveform to image'), ('specsim', 'Short or long window'), ('mel', 'The Mel scale'), ('whisper', 'Whisper')]),
+    ('p-purple', 'Generate', 'chat', 'speak', [('codec', 'Audio tokens'), ('video', 'Video'), ('voice', 'Voice agents'), ('latency', 'Latency budget')]),
+])
+S('ch13/03-vector-search', [
+    ('p-slate', 'Embeddings', 'icon:emb', 'start here', [('meaning', 'Meaning as position')]),
+    ('p-blue', 'Similarity', 'cosine', 'compare', [('pipeline', 'Search in three steps'), ('measures', 'Three measures'), ('example', 'Three winners'), ('mapsim', 'Cosine or distance?')]),
+    ('p-teal', 'Embed text', 'text', 'train', [('models', 'Words to sentences'), ('contrastive', 'Contrastive training')]),
+    ('p-orange', 'Fast search', 'graph', 'speed up', [('flat', 'Exact k-NN'), ('ivf', 'IVF cells'), ('hnsw', 'HNSW layers'), ('pq', 'Compress with PQ')]),
+    ('p-purple', 'Choose a tool', 'checklist', 'choose', [('indexes', 'Four indexes'), ('db', 'Index or database'), ('tools', 'Tools')]),
+])
+S('ch13/04-rag', [
+    ('p-slate', 'Why retrieve', 'icon:hall', 'start here', [('why', 'Limits of a model')]),
+    ('p-blue', 'The idea', 'icon:rag', 'look it up', [('idea', 'Look it up, answer'), ('compare', 'RAG or fine-tune?'), ('pipeline', 'The pipeline'), ('steps', 'Follow one question')]),
+    ('p-teal', 'Indexing', 'icon:data', 'prepare', [('chunking', 'Five ways to cut'), ('chunksim', 'Size and overlap'), ('metadata', 'Metadata'), ('hier', 'Small to big')]),
+    ('p-gold', 'Retrieval', 'icon:emb', 'search', [('sparse', 'Keywords or meaning'), ('hybrid', 'Hybrid search'), ('rerank', 'Before and after'), ('graph', 'Graph RAG')]),
+    ('p-rose', 'Agents, tests', 'icon:eval', 'check it', [('agentic', 'Agentic RAG'), ('evalret', 'Scoring retrieval'), ('failures', 'Answers, failures')]),
+])
+S('ch13/05-tools-mcp', [
+    ('p-slate', 'Tool calls', 'icon:tool', 'start here', [('recap', 'Augmented model'), ('def', 'A tool definition'), ('round', 'The round trip')]),
+    ('p-blue', 'Good calls', 'code', 'calls', [('parallel', 'Parallel, chained'), ('learned', 'How models learned'), ('design', 'Good tool design')]),
+    ('p-teal', 'MCP', 'icon:api', 'share tools', [('nxm', 'N x M or N + M'), ('mcp', 'Host, client, server'), ('session', 'One MCP exchange')]),
+    ('p-purple', 'A2A', 'icon:multiag', 'peers', [('a2a', 'MCP and A2A'), ('protocols', 'Compare protocols')]),
+    ('p-gold', 'Skills', 'book', 'know-how', [('three', 'Three ways to extend'), ('skill', 'Inside a skill'), ('safety', 'Guardrails')]),
+])
+S('ch13/06-agent-patterns', [
+    ('p-slate', 'Who decides', 'split', 'start here', [('wfagent', 'Workflows or agents')]),
+    ('p-blue', 'Patterns', 'icon:flow', 'fixed paths', [('patterns', 'Five patterns'), ('flowsim', 'Watch a request'), ('anatomy', 'Anatomy of an agent')]),
+    ('p-teal', 'Reasoning', 'tree', 'think first', [('reasoning', 'One jump to search'), ('selfcons', 'When a vote helps'), ('votesim', 'Voting simulation'), ('tot', 'Tree of thoughts')]),
+    ('p-purple', 'Agent loops', 'loop', 'act and check', [('react', 'ReAct trace'), ('plan', 'Plan, then replan'), ('reflect', 'Self-correction'), ('stop', 'Stop conditions')]),
+    ('p-gold', 'Memory', 'icon:ctx', 'remember', [('memory', 'Kinds of memory'), ('memsim', 'A full window'), ('recall', 'Which to recall'), ('choose', 'Choosing a design')]),
+])
+S('ch13/07-multi-agent', [
+    ('p-slate', 'Why a team', 'icon:agent', 'start here', [('why', 'Breadth and cost')]),
+    ('p-blue', 'Teams', 'people', 'organize', [('shapes', 'Four shapes'), ('research', 'A research team'), ('team', 'How many subagents'), ('frameworks', 'Frameworks')]),
+    ('p-teal', 'Running them', 'chip', 'run them', [('computer', 'A computer of its own'), ('triggers', 'On call or always on')]),
+    ('p-gold', 'Evaluation', 'checklist', 'grade them', [('grade', 'Outcome to safety'), ('once', 'Once is not enough'), ('reliab', 'pass@k and pass^k'), ('bench', 'Benchmarks')]),
+    ('p-rose', 'Safety', 'icon:sec', 'stay safe', [('threats', 'The threat map'), ('inject', 'Lethal trifecta'), ('layers', 'Defenses in layers'), ('chapter', 'The chapter')]),
+])
