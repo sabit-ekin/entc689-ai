@@ -9,6 +9,8 @@
    c1vibe       a replay of a short coding-agent session
    c1repo       a replay of an agent cloning a GitHub repository, running it and adapting it (made-up repository)
    c1ranks      live model rankings (Arena boards and SWE-bench Verified), fetched in the browser; saved copy as fallback
+   c1pick       choosing a model for a task: task, where to look, what matters, shortlist and test (animated path)
+   c1agentlive  the parts of an agent (static SVG in the section) brought to life: a pulse travels each arrow in story order
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), destroy?() } */
 (function () {
   'use strict';
@@ -258,6 +260,36 @@ html.slides .c1-cheat { font-size: .84em; gap: .45em; } html.slides .c1-cheat .c
 .c1-rk .foot { display: flex; justify-content: space-between; gap: .8em; flex-wrap: wrap; font: 600 .78em var(--ui); color: var(--ink-2); margin-top: .2em; }
 .c1-rk-status { font: 600 .76em var(--ui); color: var(--ink-2); display: flex; align-items: center; gap: .45em; flex-wrap: wrap; }
 .c1-rk-status .dot { width: .6em; height: .6em; border-radius: 50%; background: var(--ink-2); flex: none; } .c1-rk-status .dot.live { background: var(--good); box-shadow: 0 0 0 3px color-mix(in srgb, var(--good) 25%, transparent); } .c1-rk-status .dot.saved { background: var(--warn); }
+.c1-al svg.fig { width: 100%; height: auto; display: block; max-height: 24em; }
+html.slides .bench .c1-al svg.fig { max-height: 19em; }
+.c1-al [data-k] { transition: opacity .35s; }
+.c1-al.run [data-k] { opacity: .28; }
+.c1-al.run [data-k].on { opacity: 1; }
+.c1-al [data-e] { transition: stroke .3s, stroke-width .3s; }
+.c1-al [data-e].on { stroke: var(--maroon-ink); stroke-width: 2.6; }
+.c1-al .pulse { fill: var(--maroon-ink); }
+.c1-al .cap { display: grid; }
+.c1-al .cap > span { grid-area: 1 / 1; visibility: hidden; font: 500 .9em/1.4 var(--ui); color: var(--ink); }
+.c1-al .cap > span.on { visibility: visible; }
+.c1-al .cap b { color: var(--pc); }
+.c1-pk { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .9em; }
+.c1-pk .st { position: relative; display: grid; white-space: normal; min-width: 0; border: 1.6px solid var(--pc); background: var(--ps); border-radius: 12px; padding: .6em .7em; transition: opacity .35s, transform .35s; }
+.c1-pk .st.dim { opacity: .18; transform: translateY(.3em); }
+.c1-pk .st:not(:last-child)::after { content: ""; position: absolute; right: -.78em; top: 50%; border: .38em solid transparent; border-left: .5em solid var(--ink-2); transform: translateY(-50%); }
+.c1-pk .ly { grid-area: 1 / 1; visibility: hidden; display: grid; align-content: start; gap: .35em; min-width: 0; }
+.c1-pk .ly.on { visibility: visible; }
+.c1-pk .n { font: 700 .7em var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--pc); }
+.c1-pk .h { font: 700 .95em/1.25 var(--ui); color: var(--ink); }
+.c1-pk p { margin: 0; font: 400 .82em/1.4 var(--ui) !important; color: var(--ink); }
+.c1-pk a.go { display: block; overflow-wrap: anywhere; font: 600 .82em/1.3 var(--ui); color: var(--pc); background: var(--surface); border: 1px solid var(--pc); border-radius: 8px; padding: .3em .5em; text-decoration: none; }
+.c1-pk a.go:hover { text-decoration: underline; }
+.c1-pk a.go::after { content: " ↗"; font-size: .85em; }
+.c1-pk .chips { display: flex; flex-wrap: wrap; gap: .3em; }
+.c1-pk .chips span { font: 600 .74em var(--ui); border-radius: 999px; padding: .2em .55em; border: 1px solid var(--line); color: var(--ink-2); background: var(--surface); opacity: .55; }
+.c1-pk .chips span.hot { opacity: 1; color: var(--surface); background: var(--pc); border-color: var(--pc); }
+html.slides .c1-pk { font-size: 1.2em; }
+.c1-pk-foot { display: flex; flex-wrap: wrap; justify-content: space-between; align-items: center; gap: .5em; }
+@media (max-width: 640px) { .c1-pk { grid-template-columns: minmax(0, 1fr); } .c1-pk .st:not(:last-child)::after { right: auto; left: 50%; top: auto; bottom: -.82em; border: .38em solid transparent; border-top: .5em solid var(--ink-2); transform: translateX(-50%); } }
 `;
     document.head.appendChild(st);
   }
@@ -861,6 +893,131 @@ html.slides .c1-cheat { font-size: .84em; gap: .45em; } html.slides .c1-cheat .c
     const start = async () => { if (started) return; started = true; await load(cur); for (let i = 0; i < RANK_BOARDS.length && alive; i++) await load(i); };
     whenSeen(el, start);
     return { redraw: render, onSlide() { render(); start(); }, destroy() { alive = false; } };
+  };
+
+  /* ====================================================================
+     c1pick: how to choose a model for a task. Pick a task; four steps light up in turn:
+     the task, where to look (official leaderboard links), what matters most, then shortlist and test.
+     Every task's text is stacked in the same grid cell, so the figure keeps one height.
+     ==================================================================== */
+  const PICK_ASPECTS = ['Quality', 'Price', 'Speed', 'Open weights', 'Runs on your machine'];
+  const PICK = [
+    // [tab, need, [[link text, url], ...], aspects that matter most, why]
+    ['Coding agent', 'An agent that edits code in your repository and runs the tests.',
+      [['SWE-bench: real GitHub issues fixed', 'https://www.swebench.com/'], ['Arena leaderboards: WebDev board', 'https://arena.ai/leaderboard']],
+      ['Quality', 'Price'], 'A wrong fix costs more than a slow one; agents also use many tokens per task.'],
+    ['Customer chatbot', 'Thousands of short answers a day, each within a second or two.',
+      [['Artificial Analysis: intelligence, speed, price', 'https://artificialanalysis.ai/models'], ['Arena: text board', 'https://arena.ai/leaderboard/chat/text']],
+      ['Price', 'Speed', 'Quality'], 'At this volume the price per million tokens and the response time decide.'],
+    ['Search my documents', 'Find the right page in your own files before a chatbot answers.',
+      [['MTEB: embedding models for retrieval', 'https://huggingface.co/spaces/mteb/leaderboard']],
+      ['Quality', 'Price', 'Open weights'], 'You need an embedding model, so a chat ranking is the wrong board.'],
+    ['Transcribe lectures', 'Turn hours of recorded speech into text.',
+      [['Open ASR leaderboard: error rate and speed', 'https://huggingface.co/spaces/hf-audio/open_asr_leaderboard'], ['Artificial Analysis: speech to text', 'https://artificialanalysis.ai/speech-to-text']],
+      ['Quality', 'Speed', 'Price'], 'Compare the word error rate on speech like yours: accents, noise, terms.'],
+    ['Generate images', 'Pictures for slides or a product page from a text description.',
+      [['Artificial Analysis: text to image', 'https://artificialanalysis.ai/text-to-image'], ['Arena leaderboards: text-to-image board', 'https://arena.ai/leaderboard']],
+      ['Quality', 'Price'], 'People\'s votes rank image quality well; then check the price per image and the license.'],
+    ['Private data, offline', 'Records that must not leave your own computer.',
+      [['Hugging Face: open models, filter by task', 'https://huggingface.co/models'], ['Ollama library: models that run locally', 'https://ollama.com/library']],
+      ['Open weights', 'Runs on your machine', 'Quality'], 'Only open-weight models small enough for your hardware are candidates.']
+  ];
+  W.c1pick = function (el) {
+    const col = ['p-blue', 'p-teal', 'p-orange', 'p-green'];
+    const layer = (k, f) => PICK.map((t, i) => `<div class="ly" data-t="${i}">${f(t)}</div>`).join('');
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'Choosing a model for your task')}</b><span class="mini">pick a task; follow the four steps</span></div>
+      <div class="c1c-wrap">
+        <div class="c1c-tabs" role="tablist">${PICK.map((t, i) => `<button data-i="${i}" role="tab">${esc(t[0])}</button>`).join('')}</div>
+        <div class="c1-pk">
+          <div class="st ${col[0]}" data-s="0">${layer(0, t => `<span class="n">1 · Your task</span><span class="h">${esc(t[0])}</span><p>${esc(t[1])}</p>`)}</div>
+          <div class="st ${col[1]}" data-s="1">${layer(1, t => `<span class="n">2 · Where to look</span>${t[2].map(([x, u]) => `<a class="go" href="${u}" target="_blank" rel="noopener">${esc(x)}</a>`).join('')}`)}</div>
+          <div class="st ${col[2]}" data-s="2">${layer(2, t => `<span class="n">3 · What matters most</span><div class="chips">${PICK_ASPECTS.map(a => `<span class="${t[3].includes(a) ? 'hot' : ''}">${esc(a)}</span>`).join('')}</div><p>${esc(t[4])}</p>`)}</div>
+          <div class="st ${col[3]}" data-s="3">${layer(3, () => `<span class="n">4 · Shortlist and test</span><span class="h">Two or three models from the top</span><p>Run each on 20 of your own examples. Keep the one that gets them right at a price and speed you can afford.</p>`)}</div>
+        </div>
+        <div class="c1-pk-foot"><span class="c1c-src">Not sure where to start? Try the <a href="https://artificialanalysis.ai/models/recommend" target="_blank" rel="noopener">Artificial Analysis model recommender</a>.</span><div class="btns"><button class="btn" data-replay>Replay</button></div></div>
+      </div>`;
+    const steps = [...el.querySelectorAll('.st')];
+    let cur = 0, timers = [];
+    const clear = () => { timers.forEach(clearTimeout); timers = []; };
+    function play() {
+      clear();
+      if (reduced()) { steps.forEach(s => s.classList.remove('dim')); return; }
+      steps.forEach(s => s.classList.add('dim'));
+      steps.forEach((s, k) => timers.push(setTimeout(() => s.classList.remove('dim'), 250 + k * 800)));
+    }
+    function show(i, animate) {
+      cur = i;
+      el.querySelectorAll('[data-i]').forEach(b => { const on = +b.dataset.i === i; b.classList.toggle('on', on); b.setAttribute('aria-selected', on); });
+      el.querySelectorAll('.ly').forEach(l => l.classList.toggle('on', +l.dataset.t === i));
+      if (animate) play();
+    }
+    el.querySelectorAll('[data-i]').forEach(b => b.addEventListener('click', () => show(+b.dataset.i, true)));
+    el.querySelector('[data-replay]').addEventListener('click', play);
+    show(0, false);
+    const seen = whenSeen(el, play);
+    return { redraw() {}, onSlide() { play(); }, destroy() { clear(); seen.disconnect(); } };
+  };
+
+  /* ====================================================================
+     c1agentlive: the section's static "parts of an agent" SVG, animated. Each step lights one part,
+     runs a pulse along its arrow, and shows one caption line (all captions share one grid cell: fixed height).
+     ==================================================================== */
+  const AGENT_STORY = [
+    ['human', 'human-act', 'p-rose', 'Human control', 'You set the goal and the limits: "Find the best sales month. Read files, but do not email anyone."'],
+    ['agent', null, 'p-purple', 'AI agent', 'The language model plans the next step: look at the data first.'],
+    ['tools', 'tools', 'p-teal', 'Tools', 'It calls a tool: run Python on sales.csv.'],
+    ['observe', 'observe', 'p-blue', 'Observe', 'It reads what came back: the largest value is in July.'],
+    ['world', 'world', 'p-slate', 'World', 'The result came from the world outside the model: a real file, a web page, a person.'],
+    ['memory', 'memory', 'p-gold', 'Memory', 'It writes a note so later steps can use it: "units" is the sales count.'],
+    ['delegate', 'delegate', 'p-green', 'Delegate', 'It hands a sub-task to a helper agent: draw the plot.'],
+    ['act', 'act', 'p-orange', 'Act on its own', 'It finishes inside the limits you set and reports back: July, with the plot.']
+  ];
+  W.c1agentlive = function (el) {
+    const svg = el.querySelector('svg');
+    if (!svg) return { redraw() {} };
+    svg.classList.remove('big');
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'The parts of an agent at work')}</b><span class="mini">one task, part by part</span></div>
+      <div class="c1c-wrap c1-al">
+        <div class="fig-slot"></div>
+        <div class="cap" aria-live="polite">${AGENT_STORY.map(s => `<span class="${s[2]}"><b>${esc(s[3])}.</b> ${esc(s[4])}</span>`).join('')}<span class="end"><b>Loop.</b> Plan, act, observe, remember: the agent repeats this until the goal is met.</span></div>
+        <div class="btns"><button class="btn" data-a="step">Step</button><button class="btn primary" data-a="play">Replay</button></div>
+      </div>`;
+    const box = el.querySelector('.c1-al');
+    el.querySelector('.fig-slot').replaceWith(svg);
+    const NS = 'http://www.w3.org/2000/svg';
+    const pulse = document.createElementNS(NS, 'circle'); pulse.setAttribute('r', '5.5'); pulse.setAttribute('class', 'pulse'); pulse.style.display = 'none'; svg.appendChild(pulse);
+    const caps = [...el.querySelectorAll('.cap > span')];
+    let cur = -1, timer = 0, raf = 0;
+    const stopAll = () => { clearTimeout(timer); cancelAnimationFrame(raf); timer = 0; raf = 0; };
+    function showStep(i, animate) {
+      cur = i;
+      const end = i >= AGENT_STORY.length;
+      box.classList.toggle('run', !end && i >= 0);
+      svg.querySelectorAll('[data-k]').forEach(g => g.classList.toggle('on', !end && i >= 0 && g.dataset.k === AGENT_STORY[i][0] || (!end && i >= 0 && g.dataset.k === 'agent' && AGENT_STORY[i][0] !== 'world')));
+      svg.querySelectorAll('[data-e]').forEach(p => p.classList.toggle('on', !end && i >= 0 && p.dataset.e === AGENT_STORY[i][1]));
+      caps.forEach((c, k) => c.classList.toggle('on', end ? k === caps.length - 1 : k === i));
+      pulse.style.display = 'none';
+      const path = !end && i >= 0 && AGENT_STORY[i][1] ? svg.querySelector(`[data-e="${AGENT_STORY[i][1]}"]`) : null;
+      if (path && animate && !reduced()) {
+        const L = path.getTotalLength(); let t0 = 0; pulse.style.display = '';
+        const f = ts => { if (!el.offsetParent) return; if (!t0) t0 = ts; const u = Math.min(1, (ts - t0) / 900); const p = path.getPointAtLength(L * u); pulse.setAttribute('cx', p.x); pulse.setAttribute('cy', p.y); if (u < 1) raf = requestAnimationFrame(f); else pulse.style.display = 'none'; };
+        raf = requestAnimationFrame(f);
+      }
+    }
+    function play() {
+      stopAll();
+      if (reduced()) { showStep(AGENT_STORY.length, false); return; }
+      let i = 0;
+      const tick = () => { if (!el.offsetParent) { timer = 0; return; } showStep(i, true); i++; if (i <= AGENT_STORY.length) timer = setTimeout(tick, i === AGENT_STORY.length ? 2600 : 2300); };
+      tick();
+    }
+    el.querySelector('[data-a="play"]').addEventListener('click', play);
+    el.querySelector('[data-a="step"]').addEventListener('click', () => { stopAll(); showStep(cur >= AGENT_STORY.length ? 0 : cur + 1, true); });
+    showStep(AGENT_STORY.length, false);
+    const seen = whenSeen(el, play);
+    return { redraw() {}, onSlide() { play(); }, destroy() { stopAll(); seen.disconnect(); } };
   };
   W.c1clib.RANK_BOARDS = RANK_BOARDS;
 })();

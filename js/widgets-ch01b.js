@@ -63,7 +63,8 @@
 .c1-trace li { padding: .3em .55em; border-radius: 6px; border-left: 4px solid var(--pc); background: var(--ps); opacity: .35; }
 .c1-trace li.done { opacity: 1; }
 .c1-trace li b { font: 700 .92em var(--ui); color: var(--pc); margin-right: .4em; text-transform: uppercase; letter-spacing: .05em; }
-html.slides .c1-trace { max-height: 9.5em; }`;
+html.slides .c1-trace { max-height: 9.5em; }
+.c1-trace::after { content: ""; height: 7em; }   /* room to scroll the last steps to the top edge */`;
     document.head.appendChild(st);
   }
 
@@ -217,7 +218,11 @@ html.slides .c1-trace { max-height: 9.5em; }`;
       el.querySelectorAll('.nd').forEach(g => g.classList.toggle('on', !!s && s.n.includes(g.dataset.n)));
       el.querySelectorAll('.ed').forEach(p => { const on = !!s && s.e.includes(p.dataset.e); p.classList.toggle('on', on); p.setAttribute('class', 'ed' + (on ? ' on ' + s.c : '')); });
       lis.forEach((li, k) => li.classList.toggle('done', k <= cur));
-      if (lis[cur]) { const box = lis[cur].parentElement; box.scrollTop = Math.max(0, lis[cur].offsetTop - box.offsetTop - box.clientHeight + lis[cur].offsetHeight + 6); }
+      if (lis[cur]) {   // scroll by whole steps: the first visible step starts at the top edge, so no step shows half cut
+        const box = lis[cur].parentElement, top = li => li.offsetTop - lis[0].offsetTop, bottom = top(lis[cur]) + lis[cur].offsetHeight;
+        let k = 0; while (k < cur && bottom - top(lis[k]) > box.clientHeight) k++;
+        box.scrollTop = top(lis[k]);
+      }
       moveDot(s && s.e[0], s ? s.c : '');
       $('[data-a=step]').disabled = cur >= STEPS.length - 1;
     }
