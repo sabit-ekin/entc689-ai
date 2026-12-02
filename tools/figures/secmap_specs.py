@@ -192,10 +192,11 @@ S('ch04/03-logistic-regression', [
     ('p-purple', 'Softmax', 'bars', 'many classes', [('softmax', 'More classes'), ('onehot', 'One-hot labels'), ('regions', 'Class regions')]),
 ])
 S('ch04/04-classification-metrics', [
-    ('p-blue', 'Counts', 'grid', 'start here', [('conf', 'Confusion matrix'), ('acc', 'Accuracy')]),
-    ('p-teal', 'Two rates', 'balance', 'trade off', [('pr', 'Precision, recall'), ('f1', 'F1 score')]),
-    ('p-gold', 'Threshold', 'thresh', 'move it', [('thr', 'A choice'), ('sim', 'Move it')]),
-    ('p-purple', 'Curves', 'roc', 'sweep it', [('roc', 'ROC and AUC'), ('prc', 'PR curve'), ('multi', 'More classes')]),
+    ('p-blue', 'Counts', 'grid', 'start here', [('setup', 'Scores to decisions'), ('conf', 'Confusion matrix'), ('acc', 'Accuracy')]),
+    ('p-teal', 'Two rates', 'balance', 'weigh it', [('pr', 'Precision, recall'), ('f1', 'F1 score'), ('f1map', 'F1 in a picture')]),
+    ('p-gold', 'Threshold', 'thresh', 'move it', [('thr', 'A choice'), ('sim', 'Move it'), ('rates', 'TPR and FPR')]),
+    ('p-purple', 'ROC and AUC', 'roc', 'sweep it', [('roc3', 'Reading ROC'), ('aucp', 'Area under it'), ('pairs', 'AUC as ranking')]),
+    ('p-orange', 'In practice', 'checklist', 'choose', [('prc', 'PR curve'), ('rocpr', 'ROC or PR?'), ('multi', 'More classes')]),
 ])
 S('ch04/07-knn', [
     ('p-blue', 'The idea', 'clusters', 'start here', [('idea', 'Ask the neighbors'), ('algo', 'The algorithm')]),
