@@ -397,8 +397,8 @@ S('ch12/01-generative-modeling', [
     ('p-slate', 'Why generate', 'icon:gen', 'start here', [('makes', 'What models make')]),
     ('p-blue', 'The goal', 'contour', 'learn p(x)', [('discgen', 'Two questions'), ('goal', 'Learn, then sample'), ('fitsim', 'Fit and sample')]),
     ('p-teal', 'Fitting', 'bell', 'fit it', [('mle', 'Maximum likelihood'), ('kl', 'KL divergence'), ('klsim', 'Cover or seek')]),
-    ('p-purple', 'Images', 'image', 'go big', [('hard', 'Why images are hard'), ('latent', 'Noise in, data out')]),
-    ('p-orange', 'Families', 'podium', 'compare', [('families', 'Five families'), ('trilemma', 'Pick two of three'), ('timeline', 'A decade')]),
+    ('p-purple', 'Images', 'image', 'go big', [('hard', 'Why images are hard'), ('latent', 'Noise in, data out'), ('latentmap', 'A latent space')]),
+    ('p-orange', 'Families', 'podium', 'compare', [('families', 'Five families'), ('familiesfig', 'Three, drawn'), ('trilemma', 'Pick two of three'), ('timeline', 'A decade')]),
 ])
 S('ch12/06-evaluating-generative', [
     ('p-slate', 'Why it is hard', 'checklist', 'start here', [('why', 'No single answer')]),
