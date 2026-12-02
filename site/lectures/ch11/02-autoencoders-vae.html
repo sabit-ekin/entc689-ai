@@ -36,6 +36,7 @@
     "vector quantization": "Replacing a vector by the nearest entry of a learned list of vectors (a codebook), which turns a continuous code into a discrete one."
   },
   "references": [
+    { "text": "A. Torralba, P. Isola, W. T. Freeman, Foundations of Computer Vision, MIT Press, 2024. Chapter 33 (generative modeling meets representation learning); Figures 33.4, 33.7, 33.8 and 33.9, CC BY-NC-ND 4.0.", "url": "https://visionbook.mit.edu/generative_modeling_and_rep_learning.html" },
     { "text": "D. P. Kingma, M. Welling, Auto-encoding variational Bayes, ICLR, 2014.", "url": "https://arxiv.org/abs/1312.6114" },
     { "text": "D. P. Kingma, M. Welling, An introduction to variational autoencoders, Foundations and Trends in Machine Learning, 2019.", "url": "https://arxiv.org/abs/1906.02691" },
     { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 16 (continuous latent variables) and Chapter 19 (autoencoders and variational autoencoders)." },
@@ -158,6 +159,16 @@
   <div class="speaker">The numbers say it: a third holes, and the rest mostly three digits. Ask: what single change to the loss would push the codes into the circle?</div>
 </section>
 
+<section class="unit" data-id="c11-s02-holesbook" data-title="Tangled codes">
+  <h3 class="sub">The code space can be as tangled as the data</h3>
+  <figure class="photo big">
+    <img src="img/gen-mit-ae-latent.png" alt="Three shapes in a row: a blue Y-shaped data region, an arrow labeled f to an orange region with an irregular outline and a thin tail, and an arrow labeled g back to the same blue Y shape" width="7371" height="2555" loading="lazy">
+    <figcaption><b>Figure.</b> An encoder \(f\) and decoder \(g\) that reconstruct the data (blue) perfectly can still leave the codes (orange) in an odd shape. Sampling from a simple distribution over that shape lands in holes. <span class="credit">Figure 33.4 of A. Torralba, P. Isola, W. T. Freeman, <i>Foundations of Computer Vision</i>, MIT Press, 2024, CC BY-NC-ND 4.0.</span></figcaption>
+  </figure>
+  <p class="notes-only">The table on the previous slide measured this for our digit autoencoder. Torralba, Isola and Freeman draw the general picture: the autoencoder's loss is satisfied by any code region the decoder can map back, however irregular. Nothing makes the orange region a round ball we could sample from. The VAE's KL term is exactly what pushes it toward one.</p>
+  <div class="speaker">The orange blob is the whole problem in one picture. Ask: where would you sample from? There is no good answer, and the VAE fixes that.</div>
+</section>
+
 <section class="unit" data-id="c11-s02-aevae" data-title="From a point to a cloud">
   <h3 class="sub">From a point to a cloud</h3>
   <figure>
@@ -167,6 +178,16 @@
   <p class="notes-only">A <dfn>variational autoencoder</dfn> changes two things. First, the encoder outputs a distribution instead of a point: for each image, a mean \(\class{sym-mu}{\boldsymbol\mu}\) and a standard deviation \(\class{sym-sigma}{\boldsymbol\sigma}\) for every code number. During training, the code passed to the decoder is a random draw from that cloud, so the decoder learns to rebuild the image from any point near \(\boldsymbol\mu\), not just from \(\boldsymbol\mu\) itself. That fills in the space between nearby codes.</p>
   <p class="notes-only">Second, the loss gets a new term that pulls every cloud toward the standard normal N(0, I): centers toward the origin, spreads toward 1. Clouds can no longer drift off to distant corners or shrink to points. Together, the two changes give a latent space with a known shape, N(0, I), in which the decoder has seen training codes almost everywhere. To make a new image, draw \(\mathbf z\) from N(0, I) and decode it. The next units show where this recipe comes from and how to train it.</p>
   <div class="speaker">Two changes: a cloud instead of a point, and a pull toward the origin. Everything else in the section is the math behind those two.</div>
+</section>
+
+<section class="unit" data-id="c11-s02-encgauss" data-title="The encoder outputs a Gaussian">
+  <h3 class="sub">The encoder outputs a Gaussian</h3>
+  <figure class="photo big">
+    <img src="img/gen-mit-vae-encoder.png" alt="A blue data region p_data with a point x. An arrow leads through a trapezoid labeled f_psi, the encoder, to a gray disk inside a large dashed circle; the disk's center is f_psi^mu(x) and its radius f_psi^Sigma(x)" width="2890" height="1364" loading="lazy">
+    <figcaption><b>Figure.</b> The encoder \(f_\psi\) maps an image \(\mathbf x\) to a Gaussian: a center \(f_\psi^{\mu}(\mathbf x)\) and a spread \(f_\psi^{\Sigma}(\mathbf x)\) (the gray disk), inside the prior (dashed). <span class="credit">Figure 33.9 of A. Torralba, P. Isola, W. T. Freeman, <i>Foundations of Computer Vision</i>, MIT Press, 2024, CC BY-NC-ND 4.0.</span></figcaption>
+  </figure>
+  <p class="notes-only">The same idea as the previous figure, drawn for one image. The book writes the encoder as \(f_\psi\) with weights \(\psi\); in this section it is \(q_\phi(\mathbf z \mid \mathbf x)\) with weights \(\phi\), and the two outputs are \(\boldsymbol\mu\) and \(\boldsymbol\sigma\). The dashed circle is the prior N(0, I): the KL term keeps the gray disk from wandering outside it or shrinking to a point.</p>
+  <div class="speaker">Same picture as before, zoomed in to one image. Point to the two outputs: center and spread.</div>
 </section>
 
 <section class="unit" data-id="c11-s02-model" data-title="The probabilistic model">
@@ -197,7 +218,18 @@
 
 <section class="unit" data-id="c11-s02-elbogap" data-title="The ELBO and the gap">
   <h3 class="sub">How tight is the bound?</h3>
-  <figure>
+  <div class="photos two">
+    <figure class="photo">
+      <img src="img/gen-mit-vae-is1.png" alt="An orange disk p_z with sample points z(1), z(2), z(3). Gray arrows through the generator g_theta lead to many gray circles, Gaussian components in data space, along a dashed outline; one circle contains the data point x" width="2927" height="1400" loading="lazy" style="background:#fff">
+      <figcaption>Codes drawn from the prior: most land on Gaussians far from \(\mathbf x\). <span class="credit">Figure 33.7 of A. Torralba, P. Isola, W. T. Freeman, <i>Foundations of Computer Vision</i>, MIT Press, 2024, CC BY-NC-ND 4.0.</span></figcaption>
+    </figure>
+    <figure class="photo">
+      <img src="img/gen-mit-vae-is2.png" alt="A small orange region p_theta(Z | x) inside a large dashed circle. One arrow through g_theta leads to the gray circle that contains x" width="3032" height="1385" loading="lazy" style="background:#fff">
+      <figcaption>Codes drawn from the posterior: all land on the Gaussian at \(\mathbf x\). <span class="credit">Figure 33.8 of A. Torralba, P. Isola, W. T. Freeman, <i>Foundations of Computer Vision</i>, MIT Press, 2024, CC BY-NC-ND 4.0.</span></figcaption>
+    </figure>
+  </div>
+  <p class="notes-only">The two book figures show why the encoder matters. To estimate \(p_\theta(\mathbf x)\) by sampling codes from the prior (left), almost every code decodes to a Gaussian that puts no probability on \(\mathbf x\): the estimate is wasteful. Sampling from the posterior \(p_\theta(\mathbf z \mid \mathbf x)\) (right) would hit \(\mathbf x\) every time, but the posterior is unknown. The encoder \(q_\phi(\mathbf z \mid \mathbf x)\) is a learned guess at it, and the gap below measures how good that guess is.</p>
+  <figure class="notes-only">
     <svg data-fig="elbo" class="fig big" viewBox="0 0 640 210" role="img" aria-label="The log-likelihood log p(x) drawn as a bar. It splits into the ELBO, which we can compute and maximize, and a gap equal to the KL divergence between the encoder q(z | x) and the true posterior p(z | x), which is never negative. The ELBO itself is the reconstruction term minus the KL divergence to the prior."><g class="p-blue"><rect class="pf" x="40" y="40" width="560" height="36" rx="6" style="stroke-width:2"/></g><foreignObject x="90" y="48.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">\(\log p_\theta(\mathbf x)\): what we want (cannot compute)</div></foreignObject><g class="p-teal"><rect class="pf" x="40" y="96" width="430" height="36" rx="6" style="stroke-width:2"/></g><foreignObject x="25" y="104.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">ELBO: what we maximize</div></foreignObject><g class="p-rose"><rect class="pf" x="474" y="96" width="126" height="36" rx="6" style="stroke-width:2;stroke-dasharray:5 3"/></g><foreignObject x="305" y="104.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">gap \(\ge 0\)</div></foreignObject><foreignObject x="305" y="144.3" width="460" height="28.6"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:13px;text-align:center">\(\mathrm{KL}(q_\phi(\mathbf z|\mathbf x)\,\|\,p_\theta(\mathbf z|\mathbf x))\)</div></foreignObject><foreignObject x="25" y="143.3" width="460" height="30.8"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:14px;text-align:center">\(=\) reconstruction \(-\) \(\mathrm{KL}(q_\phi(\mathbf z|\mathbf x)\,\|\,p(\mathbf z))\)</div></foreignObject><text class="sm" x="320" y="196" text-anchor="middle">a better encoder shrinks the gap; a better decoder raises both bars</text></svg>
     <figcaption><b>Figure.</b> The log-likelihood splits exactly into the ELBO and a gap. The gap is the KL divergence from the encoder to the true posterior.</figcaption>
   </figure>
