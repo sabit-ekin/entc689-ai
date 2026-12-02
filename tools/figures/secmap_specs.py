@@ -405,3 +405,10 @@ S('ch10/03-q-learning', [
     ('p-gold', 'The cliff', 'warning', 'race', [('cliffsim', 'Race them'), ('cliffmap', 'Two routes'), ('cliffcurve', 'Reward earned')]),
     ('p-purple', 'Back to q*', 'grid', 'converge', [('qsim', 'Watch it learn'), ('qtables', 'Learned vs q*'), ('qconv', 'How fast'), ('limits', 'Its limits')]),
 ])
+S('ch10/04-dqn', [
+    ('p-slate', 'Too big', 'grid', 'start here', [('recap', 'Tables stop')]),
+    ('p-blue', 'A network', 'net', 'approximate', [('states', 'Count states'), ('tablenet', 'Table to net'), ('regress', 'Regression'), ('example', 'One update')]),
+    ('p-rose', 'Two fixes', 'warning', 'stabilize', [('triad', 'Why unstable'), ('replay', 'Replay'), ('replaysim', 'The memory'), ('target', 'Target copy')]),
+    ('p-teal', 'Does it work', 'loop', 'test', [('algo', 'The loop'), ('dqnsim', 'Corridor'), ('corrcurve', 'What helped')]),
+    ('p-gold', 'Atari, beyond', 'image', 'scale up', [('atari', 'Atari'), ('atarires', '49 games'), ('overest', 'Optimism'), ('improve', 'Improvements')]),
+])
