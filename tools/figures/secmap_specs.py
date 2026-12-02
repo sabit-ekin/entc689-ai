@@ -355,10 +355,11 @@ S('ch04/05-cross-validation', [
     ('p-purple', 'Honest score', 'avg', 'report', [('nested', 'Nested'), ('report', 'Mean and spread')]),
 ])
 S('ch04/06-regularization', [
-    ('p-blue', 'The idea', 'balance', 'start here', [('idea', 'Prefer simple'), ('overfit', r'Calmed by \(\lambda\)')]),
-    ('p-teal', 'L2: ridge', 'rings', 'shrink', [('l2', 'Ridge, weight decay')]),
-    ('p-purple', 'L1: lasso', 'grid', 'select', [('l1', 'Exact zeros')]),
+    ('p-blue', 'The idea', 'balance', 'start here', [('idea', 'Prefer simple'), ('overfit', r'Calmed by \(\lambda\)'), ('tradeoff', 'Bias for variance')]),
+    ('p-green', 'L2: ridge', 'rings', 'shrink', [('l2', 'Ridge'), ('valley', 'One answer'), ('decay', 'Weight decay')]),
+    ('p-purple', 'L1: lasso', 'grid', 'select', [('l1', 'Exact zeros'), ('shapes', 'Three shapes')]),
     ('p-gold', 'Seeing it', 'scatter', 'explore', [('geo', 'Diamond, circle'), ('paths', r'What \(\lambda\) does')]),
+    ('p-orange', 'Tuning', 'ucurve', 'tune', [('choose', 'Cross-validation'), ('beyond', 'Beyond penalties')]),
 ])
 S('ch08/01-regularizing-networks', [
     ('p-blue', 'Penalties', 'rings', 'start here', [('wd', 'Weight decay')]),

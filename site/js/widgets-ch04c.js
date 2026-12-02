@@ -1189,8 +1189,8 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
     const ui = shell(el, 'reg', 'L1 against L2', '');
     const cvG = canvas('Two maps of the weight plane: loss contours with a diamond-shaped L1 region on the left and a circular L2 region on the right', 'c4c-drag');
     const cvP = canvas('Coefficient paths: each weight of a six-feature regression against the penalty strength, for lasso and for ridge');
-    const capG = mk('div', 'mini', 'Two weights' + key('loss contours', '--ink-2') + key('penalty region', '--maroon-ink') + key('solution', '--ink-blue', 'dot'));
-    const capP = mk('div', 'mini', 'Six weights against λ (log scale)' + key('features that matter', '--maroon-ink') + key('features that do not', '--ink-2', 'dash'));
+    const capG = mk('div', 'mini', 'Two weights' + key('loss contours', '--ink-2') + key('L1 region', '--p-purple') + key('L2 region', '--p-green') + key('solution', '--ink-blue', 'dot'));
+    const capP = mk('div', 'mini', 'Six weights against λ (log scale)' + key('matter, lasso', '--p-purple') + key('matter, ridge', '--p-green') + key('features that do not', '--ink-2', 'dash'));
     ui.vis.append(capG, cvG, capP, cvP);
     const VIEW = [-1.3, 2.7], LMAX = 3;
     const D = C9.regData(3), LAMS = Array.from({ length: 61 }, (_, i) => Math.pow(10, -3 + i * (Math.log10(2) + 3) / 60)), P = C9.paths(D, LAMS);
@@ -1230,7 +1230,7 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
       let e = Math.abs(h.b) > 1e-9 ? [l1 - h.d, h.b] : (h.a >= h.d ? [1, 0] : [0, 1]);
       const en = Math.hypot(e[0], e[1]); e = [e[0] / en, e[1] / en];
       S.map = [];
-      [[w1, 'L1: |w₁| + |w₂|', true], [w2, 'L2: w₁² + w₂²', false]].forEach(([w, title, diamond], k) => {
+      [[w1, 'L1: |w₁| + |w₂|', true, t.l1], [w2, 'L2: w₁² + w₂²', false, t.l2]].forEach(([w, title, diamond, pc], k) => {
         const ox = k * half + (half - size) / 2, oy = (A.h - size) / 2, sc = size / (VIEW[1] - VIEW[0]);
         const X = v => ox + (v - VIEW[0]) * sc, Y = v => oy + size - (v - VIEW[0]) * sc;
         S.map.push({ ox, oy, size, sc });
@@ -1247,7 +1247,7 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
         };
         [0.05, 0.2, 0.45, 0.8, 1.25, 1.8, 2.45, 3.2].forEach(v => ell(v, rgba(t.ink2, 0.4), 1));
         const r = diamond ? Math.abs(w[0]) + Math.abs(w[1]) : Math.hypot(w[0], w[1]);
-        c.fillStyle = rgba(t.a, 0.16); c.strokeStyle = t.a; c.lineWidth = 2;
+        c.fillStyle = rgba(pc, 0.18); c.strokeStyle = pc; c.lineWidth = 2;
         c.beginPath();
         if (diamond) { c.moveTo(X(r), Y(0)); c.lineTo(X(0), Y(r)); c.lineTo(X(-r), Y(0)); c.lineTo(X(0), Y(-r)); c.closePath(); }
         else c.arc(X(0), Y(0), Math.max(0.5, r * sc), 0, 7);
@@ -1278,20 +1278,22 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
           : `Lasso has removed ${6 - nz(wl)} of the 6 features. Ridge keeps all six and only shrinks them.` + (wl[3] === 0 && wl[4] === 0 && wl[5] === 0 && nz(wl) === 3 ? ' At this λ lasso has found exactly the three features that matter.' : '');
       const A = fit(cvP, 1.45, 17);
       if (!A) return;
-      const c = A.c, cols = [t.a, t.a, t.a, t.ink2, t.ink2, t.ink2];
-      [['Lasso (L1)', P.l1], ['Ridge (L2)', P.l2]].forEach(([title, path], k) => {
+      const c = A.c;
+      [['Lasso (L1)', P.l1, t.l1], ['Ridge (L2)', P.l2, t.l2]].forEach(([title, path, pc], k) => {
+        const cols = [pc, pc, pc, t.ink2, t.ink2, t.ink2];
         const F = frame(A, t, { x: 0, y: k * A.h / 2, w: A.w, h: A.h / 2 }, { title, x: [LAMS[0], LAMS[LAMS.length - 1]], y: [-1.2, 2], logx: true, yt: [-1, 0, 1, 2], xt: [0.001, 0.01, 0.1, 1], left: 2 });
         hline(c, F.x0, F.x1, F.Y(0), rgba(t.ink2, 0.7), 1);
         vline(c, F.X(lam), F.y0, F.y1, t.ink, 1, [3, 3]);
         for (let j = 5; j >= 0; j--) {
           line(c, F, LAMS, path.map(w => w[j]), cols[j], j < 3 ? 2.2 : 1.4, j < 3 ? null : [4, 3]);
           dot(c, F.X(lam), F.Y(path[S.li][j]), Math.max(2.4, A.fs * 0.2), cols[j]);
-          if (j < 3) text(A, t, 'w' + '₁₂₃'[j], F.x0 + A.fs * 0.3, F.Y(path[0][j]) - A.fs * 0.5, t.a, 'left', 0.58, 700);
+          if (j < 3) text(A, t, 'w' + '₁₂₃'[j], F.x0 + A.fs * 0.3, F.Y(path[0][j]) - A.fs * 0.5, pc, 'left', 0.58, 700);
         }
       });
     }
     function draw() {
-      const t = theme();
+      const t = theme();                       // L1 purple, L2 green: the colors of the 4.6 figures
+      t.l1 = css('--p-purple'); t.l2 = css('--p-green');
       if (S.view === 'paths') drawPaths(t); else drawGeo(t);
     }
     function point(ev) {
