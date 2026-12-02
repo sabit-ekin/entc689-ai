@@ -239,7 +239,12 @@ PICS = {k[4:]: v for k, v in globals().items() if k.startswith('pic_')}
 ICON_FOR = {'checklist': 'bench', 'layers': 'dl', 'grid': 'feat', 'scatter': 'reg', 'ucurve': 'loss', 'code': 'py', 'balance': 'fair',
             'bell': 'prob', 'clusters': 'unsup', 'split': 'split', 'tree': 'tree', 'vectors': 'emb', 'decay': 'train', 'descent': 'gd',
             'neuron': 'neuron', 'net': 'nn', 'lock': 'priv', 'chat': 'chat', 'sigmoid': 'logit', 'seq': 'llm', 'chip': 'gpu',
-            'podium': 'board', 'pipeline': 'pipe', 'margin': 'svm', 'folds': 'cv', 'outlier': 'anom', 'contour': 'gd', 'bandit': 'rl', 'relu': 'act'}
+            'podium': 'board', 'pipeline': 'pipe', 'margin': 'svm', 'folds': 'cv', 'outlier': 'anom', 'contour': 'gd', 'bandit': 'rl', 'relu': 'act',
+            'bars': 'bars', 'arrows': 'map', 'people': 'people', 'warning': 'warn', 'loop': 'iter', 'graph': 'graph', 'qmark': 'quest',
+            'gear': 'eng', 'twocurves': 'lcurve', 'rings': 'norm', 'clock': 'time', 'dice': 'dice', 'globe': 'world', 'image': 'img',
+            'zigzag': 'path', 'timeline': 'hist', 'text': 'token', 'spark': 'gen', 'book': 'book', 'funnel': 'funnel', 'fan': 'fan',
+            'rv': 'dice', 'sum': 'sigma', 'two': 'reg', 'avg': 'sigma', 'magnifier': 'cm', 'hand': 'feat', 'thresh': 'thresh', 'roc': 'roc',
+            'basket': 'basket', 'wave': 'wave', 'curves3': 'act', 'residual': 'resid', 'cosine': 'sched', 'double': 'ddesc'}   # hflogo keeps the official logo
 def _library():
     import subprocess, pathlib
     js = pathlib.Path(__file__).resolve().parents[2] / 'site/js/icons-data.js'
