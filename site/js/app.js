@@ -339,13 +339,21 @@
     const pv = k => `--pc:var(--p-${PCOL[k % 5]});--ps:var(--p-${PCOL[k % 5]}-soft)`;
     const pi = Math.max(0, PLAN.parts.findIndex(p => p.chapters.includes(c.n))), part = PLAN.parts[pi];
     const nCh = CHAPTERS.filter(x => x.n).length;
-    const track = PLAN.parts.map((p, k) => `<div class="co-seg${k === pi ? ' on' : ''}" style="--n:${p.chapters.length};${pv(k)}"><div class="co-lab">${esc(p.title)}</div><div class="co-bar"></div>`
-      + `<div class="co-dots">${p.chapters.map(n => `<i class="${n === c.n ? 'here' : n < c.n ? 'done' : ''}">${n === c.n ? n : ''}</i>`).join('')}</div></div>`).join('');
+    // every dot opens that chapter's first slide, every part label its first chapter (instructor, Dec 2026)
+    const startOf = n => { const ch = CHAPTERS.find(x => x.n === n); return ch && (ch.sections || []).find(x => x.ready); };
+    const dot = n => {
+      const ch = CHAPTERS.find(x => x.n === n), st = startOf(n), cls = n === c.n ? 'here' : n < c.n ? 'done' : '', tip = `Chapter ${n}: ${ch ? ch.title : ''}`;
+      return st ? `<a class="${cls}" href="${secHash(st, true)}" title="${esc(tip)}" aria-label="${esc(tip)}"${n === c.n ? ' aria-current="page"' : ''}>${n === c.n ? n : ''}</a>`
+        : `<i class="${cls} off" title="${esc(tip)} (coming soon)">${n === c.n ? n : ''}</i>`;
+    };
+    const lab = p => { const n = p.chapters.find(startOf); return n ? `<a class="co-lab" href="${secHash(startOf(n), true)}" title="${esc(p.title)}: go to its first chapter">${esc(p.title)}</a>` : `<div class="co-lab">${esc(p.title)}</div>`; };
+    const track = PLAN.parts.map((p, k) => `<div class="co-seg${k === pi ? ' on' : ''}" style="--n:${p.chapters.length};${pv(k)}">${lab(p)}<div class="co-bar"></div>`
+      + `<div class="co-dots">${p.chapters.map(dot).join('')}</div></div>`).join('');
     const secs = c.sections.map(x => x.ready ? `<a href="${secHash(x, true)}">${esc(x.pid)} ${esc(x.short || x.title)}</a>` : `<span class="off">${esc(x.pid)} ${esc(x.short || x.title)}</span>`).join('');
     const u = document.createElement('section');
     u.className = 'unit chopen'; u.dataset.id = `c${pad(c.n)}-opener`; u.dataset.title = `Chapter ${c.n}`; u.setAttribute('style', pv(pi));
     u.innerHTML = `<div class="co-bg" aria-hidden="true">${String(c.n).padStart(2, '0')}</div>`
-      + `<div class="co-track" role="img" aria-label="Chapter ${c.n} of ${nCh}, in part ${ROMAN[pi]}: ${esc(part.title)}">${track}</div>`
+      + `<nav class="co-track" aria-label="Course map: chapter ${c.n} of ${nCh}, in part ${ROMAN[pi]}, ${esc(part.title)}">${track}</nav>`
       + `<div class="co-body"><div class="co-kick">Part ${ROMAN[pi]} · ${esc(part.title)}</div><div class="co-k2">Chapter ${c.n}</div>`
       + `<p class="co-title" role="heading" aria-level="1">${esc(c.title)}</p><div class="co-rule"></div>`
       + (c.desc ? `<p class="co-desc">${esc(c.desc)}</p>` : '') + `<nav class="co-secs" aria-label="Sections of chapter ${c.n}">${secs}</nav></div>`;
