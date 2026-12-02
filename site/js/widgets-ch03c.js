@@ -207,7 +207,8 @@
 .c3c-m4 { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 html.slides .c3c-m4 { grid-template-columns: repeat(4, minmax(0, 1fr)); }
 html.slides .c3c-m4 span { font-size: .62em; }
-html.slides .c3c-msg4 { min-height: 4.4em; margin: .3em 0; }
+html.slides .c3c-msg4 { min-height: 3.2em; margin: .3em 0; font-size: .82em; }
+html.slides .c3c-m4 b { white-space: nowrap; font-size: .9em; }   /* keeps "31% / 69%" on one line, so the tiles stay one row tall */
 .c3c-playb { min-width: 5em; }
 .c3c-note b { color: var(--ink); }
 .c3c-loop { display: grid; grid-template-columns: 1fr 1fr; gap: .35em; margin: .2em 0 .6em; }

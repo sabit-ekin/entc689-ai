@@ -306,8 +306,8 @@ expl_unused = ''.join([
     card('p-rose', 'warn', 'Never explore', 'Lock onto a safe choice and miss a better one.')])
 put(None, 'c03-s02-explore', f'''<section class="unit" data-id="c03-s02-explore" data-title="Exploration vs. exploitation">
   <h3 class="sub">Exploration vs. exploitation</h3>
-  <p class="f slides-only">Exploit: pull the best-looking machine. Explore: pull one at random. ε is the share of random pulls.</p>
   <div class="bench" data-widget="c3explore" data-title="Interactive · Explore or exploit?"></div>
+  <p class="f slides-only">Exploit: pull the best-looking machine. Explore: pull one at random. ε is the share of random pulls.</p>
   <p class="notes-only">In the interactive view every pull is labeled. A purple <b>EXPLORE</b> pull is a machine chosen at random, which happens with probability ε; a gold <b>EXPLOIT</b> pull is the machine whose estimate is highest so far. The bars are the estimates, the running averages of each machine's payouts, and "Show the true payout rates" draws the hidden rates across them. The strip keeps the last 40 pulls; a filled square paid a coin. Reset replays the same sequence. Try ε = 0, where every pull exploits and the player can lock onto a machine that is not the best, and ε = 1, where every pull explores and the estimates become accurate but the reward stays near the average of the four rates.</p>
   <figure class="notes-only">
     @@banditcurve@@
