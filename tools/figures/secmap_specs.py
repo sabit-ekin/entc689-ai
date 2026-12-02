@@ -233,6 +233,13 @@ S('ch04/13-model-comparison', [
 ])
 
 # ------------------------------------------------------------------ Chapter 5
+S('ch05/01-kmeans', [
+    ('p-slate', 'The chapter', 'layers', 'start here', [('chapter', 'Four jobs'), ('what', 'Clustering'), ('uses', 'Uses')]),
+    ('p-blue', 'Objective', 'scatter', 'define', [('objective', 'WCSS'), ('loop', 'Assign, update'), ('steps', 'Why it stops')]),
+    ('p-teal', 'See it work', 'loop', 'simulate', [('voronoi', 'Straight borders'), ('example', 'By hand'), ('wcss', 'Objective falls')]),
+    ('p-gold', 'Start and k', 'checklist', 'choose', [('init', 'Local minima'), ('kpp', 'k-means++'), ('choosek', 'Elbow, silhouette')]),
+    ('p-purple', 'Use it well', 'warning', 'beware', [('scaling', 'Scaling'), ('limits', 'Failures'), ('practice', 'Checklist')]),
+])
 S('ch05/05-association-rules', [
     ('p-blue', 'Baskets', 'basket', 'start here', [('baskets', 'Itemsets')]),
     ('p-teal', 'Measures', 'bars', 'score rules', [('support', 'Support'), ('conf', 'Confidence, lift'), ('critical', 'Worthless rules')]),
