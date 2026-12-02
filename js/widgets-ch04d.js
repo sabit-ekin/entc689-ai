@@ -1,6 +1,7 @@
 /* Chapter 4 animations (fourth file, the visual-first redo).
    c4squares  residual squares shrink as a guessed line turns into the least-squares line (Section 4.1)
    c4gdsync   the loss curve and the fitted line move together as gradient descent steps (Section 4.2)
+   c4search   trial and error: local random search on the loss map, compared with gradient descent (Section 4.2)
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), destroy?() }
    Animations play once when they first scroll into view (or when their slide opens), have a Replay
    button, and jump straight to the end state when the reader prefers reduced motion.
@@ -33,7 +34,27 @@
     for (let k = 0; k < steps; k++) th.push(th[k] - eta * dL(th[k]));
     return { th, L, dL, star: sxy / sxx, limit: 1 / sxx };
   }
-  W.c4dlib = { lsq, sse, ease, syncPath };
+  // local random search (slide 47): at each point try P random unit directions of length alpha, keep the best
+  // one if it lowers the loss, otherwise halve alpha and stay. Seeded, so every viewer sees the same run.
+  function mulberry(a) { return () => { a |= 0; a = (a + 0x6D2B79F5) | 0; let t = Math.imul(a ^ (a >>> 15), 1 | a); t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t; return ((t ^ (t >>> 14)) >>> 0) / 4294967296; }; }
+  function randomSearch(L, w0, b0, o) {
+    const rnd = mulberry(o.seed || 1), P = o.P, steps = o.steps;
+    let w = w0, b = b0, alpha = o.alpha || 1, Lc = L(w, b);
+    const path = [{ w, b, L: Lc, alpha }], cand = [], pick = [];
+    for (let k = 0; k < steps; k++) {
+      const c = []; let best = -1, bestL = Lc;
+      for (let j = 0; j < P; j++) {
+        const a = 2 * Math.PI * rnd(), dw = alpha * Math.cos(a), db = alpha * Math.sin(a), Lj = L(w + dw, b + db);
+        c.push({ dw, db, L: Lj });
+        if (Lj < bestL) { bestL = Lj; best = j; }
+      }
+      cand.push(c); pick.push(best);
+      if (best >= 0) { w += c[best].dw; b += c[best].db; Lc = bestL; } else alpha /= 2;
+      path.push({ w, b, L: Lc, alpha });
+    }
+    return { path, cand, pick };
+  }
+  W.c4dlib = { lsq, sse, ease, syncPath, randomSearch };
   if (typeof document === 'undefined') return;
 
   const G = () => root.GD;
@@ -228,5 +249,95 @@
     draw();
     seen = whenSeen(el, () => { if (!reduced()) play(); });
     return { redraw: draw, onSlide() { if (!reduced()) play(); else draw(); }, destroy() { stop(); seen && seen.disconnect(); } };
+  };
+
+  /* ====================================================================
+     c4search: trial and error (local random search) versus the gradient
+     ==================================================================== */
+  W.c4search = function (el) {
+    const id = 'c4rs' + (++uid), STEPS = 30, START = { w: -0.5, b: 4 }, SEED = 4;
+    let P = 8, k = 0, timer = 0, seen = null, showGD = false, R = null, GDp = null;
+    el.innerHTML = `
+      <div class="bench-h"><b>${(el.dataset.title || 'Simulation').replace(/</g, '&lt;')}</b><span class="mini">dotted: directions tried · solid: the one kept</span></div>
+      <div class="bench-b">
+        <div class="panel"><canvas class="c4d-cv" aria-label="Contour map of the loss over slope w and intercept b. From the current point, several random directions are tried (dotted); the one with the lowest loss is kept (solid). The path of kept steps runs toward the minimum."></canvas></div>
+        <div class="panel">
+          <div class="metrics"><div><b data-m="k">-</b><span>step k</span></div><div><b data-m="n">-</b><span>loss evaluations</span></div><div><b data-m="L">-</b><span>loss</span></div></div>
+          <div class="ctl"><div class="r"><label for="${id}-p">directions tried per step</label><output data-m="p"></output></div><input type="range" id="${id}-p" min="1" max="16" step="1" value="${P}"></div>
+          <label class="chk"><input type="checkbox" data-a="gd"> show −∇L and gradient descent at equal cost</label>
+          <div class="btns"><button class="btn primary" data-a="play">Replay</button><button class="btn" data-a="step">Step</button><button class="btn" data-a="end">Jump to end</button></div>
+          <p class="c4d-msg" data-m="msg" style="min-height:5.7em"></p>
+        </div>
+      </div>`;
+    const cv = el.querySelector('canvas'), $ = s => el.querySelector(s), rng = $('input[type=range]'), chk = $('input[type=checkbox]');
+    function compute() {
+      const g = G();
+      R = randomSearch(g.loss, START.w, START.b, { P, steps: STEPS, seed: SEED, alpha: 1 });
+      GDp = g.run({ w0: START.w, b0: START.b, eta: 0.1, steps: STEPS * 16 });
+    }
+    function arrowTo(ctx, x0, y0, x1, y1, col, wdt, dash) {
+      ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = wdt; ctx.setLineDash(dash || []);
+      ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.stroke(); ctx.setLineDash([]);
+      if (dash) return;
+      const a = Math.atan2(y1 - y0, x1 - x0), hd = 9;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - hd * Math.cos(a - 0.4), y1 - hd * Math.sin(a - 0.4)); ctx.lineTo(x1 - hd * Math.cos(a + 0.4), y1 - hd * Math.sin(a + 0.4)); ctx.closePath(); ctx.fill();
+    }
+    function draw() {
+      if (!cv.offsetParent) return;
+      const g = G(), { ctx, w, h, dpr } = g.fit(cv, 1.7), m = g.mapper(g.VIEW, w, h);
+      const c = { low: tok('--c-low'), high: tok('--c-high'), line: tok('--c-line') };
+      g.contour(ctx, w, h, dpr, c); g.drawStar(ctx, m, tok('--ink'));
+      const orange = tok('--p-orange'), ink = tok('--ink'), ink2 = tok('--ink-2'), teal = tok('--p-teal');
+      if (showGD) g.drawPath(ctx, m, GDp.slice(0, k * P + 1), null, tok('--ink-blue'), { width: 2, ring: false });
+      // the kept steps so far
+      const p = R.path;
+      ctx.strokeStyle = orange; ctx.lineWidth = 2.4; ctx.lineJoin = 'round'; ctx.beginPath();
+      for (let j = 0; j <= k; j++) { const X = m.x(p[j].w), Y = m.y(p[j].b); j ? ctx.lineTo(X, Y) : ctx.moveTo(X, Y); }
+      ctx.stroke(); ctx.fillStyle = orange;
+      for (let j = 0; j < k; j++) { ctx.beginPath(); ctx.arc(m.x(p[j].w), m.y(p[j].b), 2.6, 0, 7); ctx.fill(); }
+      // the directions tried from the current point (the next step)
+      const q = p[k], X0 = m.x(q.w), Y0 = m.y(q.b);
+      if (k < STEPS) {
+        const cs = R.cand[k], best = R.pick[k];
+        cs.forEach((d, j) => { if (j !== best) arrowTo(ctx, X0, Y0, m.x(q.w + d.dw), m.y(q.b + d.db), d.L < q.L ? teal : ink2, 1.6, [3, 3]); });
+        if (best >= 0) arrowTo(ctx, X0, Y0, m.x(q.w + cs[best].dw), m.y(q.b + cs[best].db), ink, 2.6);
+        if (showGD) { const gr = g.grad(q.w, q.b), n = Math.hypot(gr[0], gr[1]) || 1; arrowTo(ctx, X0, Y0, m.x(q.w - q.alpha * gr[0] / n), m.y(q.b - q.alpha * gr[1] / n), tok('--ink-blue'), 2.6); }
+      }
+      ctx.fillStyle = orange; ctx.strokeStyle = ink; ctx.lineWidth = 1.5; ctx.beginPath(); ctx.arc(X0, Y0, 6, 0, 7); ctx.fill(); ctx.stroke();
+      const evals = k * P;
+      $('[data-m=k]').textContent = k; $('[data-m=n]').textContent = evals; $('[data-m=L]').textContent = q.L.toFixed(3); $('[data-m=p]').textContent = P;
+      const none = k < STEPS && R.pick[k] < 0;
+      let msg;
+      if (showGD) {
+        const gq = GDp[Math.min(k * P, GDp.length - 1)];
+        let ang = '';
+        if (k < STEPS && !none) {
+          const gr = g.grad(q.w, q.b), d = R.cand[k][R.pick[k]], cs = -(gr[0] * d.dw + gr[1] * d.db) / (Math.hypot(gr[0], gr[1]) * Math.hypot(d.dw, d.db));
+          ang = `Kept direction: ${Math.round(Math.acos(Math.max(-1, Math.min(1, cs))) * 180 / Math.PI)}° off −∇L (blue). `;
+        }
+        msg = ang + `Gradient descent with the same ${evals} evaluations: loss ${gq.L.toFixed(3)}.`;
+      } else msg = k === 0 ? `Try ${P} random direction${P > 1 ? 's' : ''} of length ${q.alpha}; keep the one with the lowest loss.`
+        : k >= STEPS ? `Done: loss ${q.L.toFixed(3)} after ${evals} loss evaluations (minimum ${g.Lmin.toFixed(3)}).`
+        : none ? `Next step: no direction lowers the loss, so stay and halve the step length.`
+        : `Next step: ${R.cand[k].filter(d => d.L < q.L).length} of ${P} directions go downhill (teal); the best is kept.`;
+      $('[data-m=msg]').textContent = msg;
+    }
+    function stop() { clearInterval(timer); timer = 0; }
+    function play() {
+      stop();
+      if (reduced()) { k = STEPS; draw(); return; }
+      k = 0; draw();
+      timer = setInterval(() => { if (!cv.offsetParent) { stop(); return; } k++; draw(); if (k >= STEPS) stop(); }, 420);
+    }
+    compute();
+    rng.oninput = () => { P = +rng.value; compute(); stop(); k = 0; draw(); };
+    rng.onchange = () => play();
+    chk.onchange = () => { showGD = chk.checked; draw(); };
+    $('[data-a=play]').onclick = play;
+    $('[data-a=step]').onclick = () => { stop(); k = k >= STEPS ? 0 : k + 1; draw(); };
+    $('[data-a=end]').onclick = () => { stop(); k = STEPS; draw(); };
+    draw();
+    seen = whenSeen(el, () => { if (!reduced()) play(); });
+    return { redraw: draw, onSlide() { if (!reduced()) play(); else { k = STEPS; draw(); } }, destroy() { stop(); seen && seen.disconnect(); } };
   };
 })();
