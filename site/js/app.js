@@ -343,8 +343,8 @@
     const startOf = n => { const ch = CHAPTERS.find(x => x.n === n); return ch && (ch.sections || []).find(x => x.ready); };
     const dot = n => {
       const ch = CHAPTERS.find(x => x.n === n), st = startOf(n), cls = n === c.n ? 'here' : n < c.n ? 'done' : '', tip = `Chapter ${n}: ${ch ? ch.title : ''}`;
-      return st ? `<a class="${cls}" href="${secHash(st, true)}" title="${esc(tip)}" aria-label="${esc(tip)}"${n === c.n ? ' aria-current="page"' : ''}>${n === c.n ? n : ''}</a>`
-        : `<i class="${cls} off" title="${esc(tip)} (coming soon)">${n === c.n ? n : ''}</i>`;
+      return st ? `<a class="${cls}" href="${secHash(st, true)}" title="${esc(tip)}" aria-label="${esc(tip)}"${n === c.n ? ' aria-current="page"' : ''}>${n}</a>`
+        : `<i class="${cls} off" title="${esc(tip)} (coming soon)">${n}</i>`;
     };
     const lab = p => { const n = p.chapters.find(startOf); return n ? `<a class="co-lab" href="${secHash(startOf(n), true)}" title="${esc(p.title)}: go to its first chapter">${esc(p.title)}</a>` : `<div class="co-lab">${esc(p.title)}</div>`; };
     const track = PLAN.parts.map((p, k) => `<div class="co-seg${k === pi ? ' on' : ''}" style="--n:${p.chapters.length};${pv(k)}">${lab(p)}<div class="co-bar"></div>`
