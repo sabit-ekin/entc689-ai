@@ -11,6 +11,7 @@
    c1ranks      live model rankings (Arena boards and SWE-bench Verified), fetched in the browser; saved copy as fallback
    c1pick       choosing a model for a task: task, where to look, what matters, shortlist and test (animated path)
    c1agentlive  the parts of an agent (static SVG in the section) brought to life: a pulse travels each arrow in story order
+   c1artifact   a Claude artifact: ask, get a working mini app, refine it, share a link, install it as a desktop app (made-up session)
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), destroy?() } */
 (function () {
   'use strict';
@@ -272,6 +273,43 @@ html.slides .bench .c1-al svg.fig { max-height: 19em; }
 .c1-al .cap > span { grid-area: 1 / 1; visibility: hidden; font: 500 .9em/1.4 var(--ui); color: var(--ink); }
 .c1-al .cap > span.on { visibility: visible; }
 .c1-al .cap b { color: var(--pc); }
+.c1-art { display: grid; grid-template-columns: minmax(0, .9fr) minmax(0, 1.1fr); gap: .7em; }
+.c1-art .chat2 { display: grid; align-content: start; gap: .45em; border: 1px solid var(--line); border-radius: 10px; padding: .6em; background: var(--surface); }
+.c1-art .msg { font: 400 .82em/1.4 var(--ui); padding: .4em .6em; border-radius: 9px; transition: opacity .35s; }
+.c1-art .msg.u { background: var(--sunk); color: var(--ink); justify-self: end; max-width: 92%; }
+.c1-art .msg.c { background: var(--p-orange-soft); color: var(--ink); border-left: 3px solid var(--p-orange); max-width: 92%; }
+.c1-art .msg b { font-weight: 700; }
+.c1-art .hide { opacity: 0; }
+.c1-art .pane { position: relative; border: 1.6px solid var(--p-purple); border-radius: 10px; background: var(--p-purple-soft); display: grid; grid-template-rows: auto 1fr; overflow: hidden; min-height: 15em; }
+.c1-art .bar2 { display: flex; align-items: center; gap: .5em; padding: .35em .6em; border-bottom: 1px solid color-mix(in srgb, var(--p-purple) 35%, transparent); font: 700 .78em var(--ui); color: var(--p-purple); }
+.c1-art .bar2 .sp { flex: 1; }
+.c1-art .bar2 .shr { font: 600 .95em var(--ui); border: 1px solid var(--p-purple); border-radius: 6px; padding: .1em .5em; background: var(--surface); color: var(--p-purple); transition: box-shadow .3s; }
+.c1-art .bar2 .shr.hot { box-shadow: 0 0 0 3px color-mix(in srgb, var(--p-purple) 35%, transparent); }
+.c1-art .app { display: grid; place-content: center; justify-items: center; gap: .5em; padding: .8em .8em 4.6em; transition: opacity .4s; }   /* bottom room for the desktop strip */
+.c1-art .app .t { font: 700 .9em var(--ui); color: var(--ink); }
+.c1-art .app .clk { font: 700 2.4em var(--mono); color: var(--ink); font-variant-numeric: tabular-nums; }
+.c1-art .app .bt { display: flex; gap: .4em; }
+.c1-art .app button { font: 700 .82em var(--ui); border-radius: 7px; padding: .35em .9em; border: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
+.c1-art .app button.go { background: var(--ink-2); color: var(--surface); border-color: var(--ink-2); }
+.c1-art.v2 .app button.go { background: var(--maroon); border-color: var(--maroon); color: #fff; }
+.c1-art .app .brk { display: none; }
+.c1-art.v2 .app .brk { display: inline-block; }
+.c1-art .menu { position: absolute; right: .6em; top: 2.2em; display: grid; gap: .15em; background: var(--surface); border: 1px solid var(--line); border-radius: 8px; padding: .35em; font: 500 .78em var(--ui); color: var(--ink); box-shadow: 0 .3em .9em rgba(0,0,0,.15); transition: opacity .3s; }
+.c1-art .menu span { padding: .2em .5em; border-radius: 5px; }
+.c1-art .menu span.hot { background: var(--p-purple); color: #fff; }
+.c1-art .menu .lnk { font: 600 .95em var(--mono); color: var(--p-purple); }
+.c1-art .desk { position: absolute; inset: auto 0 0 0; display: flex; align-items: end; justify-content: center; gap: .8em; padding: .5em; background: color-mix(in srgb, var(--ink) 10%, var(--surface)); border-top: 1px solid var(--line); transition: opacity .4s; }
+.c1-art .desk .ico { display: grid; justify-items: center; gap: .15em; font: 600 .7em var(--ui); color: var(--ink-2); }
+.c1-art .desk .ico i { width: 2.6em; height: 2.6em; border-radius: .6em; background: var(--line); display: block; }
+.c1-art .desk .ico.me i { background: var(--maroon); box-shadow: 0 0 0 2px var(--surface), 0 0 0 4px var(--maroon); position: relative; }
+.c1-art .desk .ico.me i::after { content: "25"; position: absolute; inset: 0; display: grid; place-content: center; color: #fff; font: 700 1.1em var(--mono); }
+.c1-art .desk .ico.me b { color: var(--ink); }
+.c1-art-cap { display: grid; }
+.c1-art-cap > span { grid-area: 1 / 1; visibility: hidden; font: 500 .88em/1.4 var(--ui); color: var(--ink); }
+.c1-art-cap > span.on { visibility: visible; }
+.c1-art-cap b { color: var(--p-purple); }
+html.slides .c1-art { font-size: 1.1em; }
+@media (max-width: 640px) { .c1-art { grid-template-columns: minmax(0, 1fr); } }
 .c1-pk { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: .9em; }
 .c1-pk .st { position: relative; display: grid; white-space: normal; min-width: 0; border: 1.6px solid var(--pc); background: var(--ps); border-radius: 12px; padding: .6em .7em; transition: opacity .35s, transform .35s; }
 .c1-pk .st.dim { opacity: .18; transform: translateY(.3em); }
@@ -1019,6 +1057,78 @@ html.slides .c1-pk { font-size: 1.2em; }
     showStep(AGENT_STORY.length, false);
     const seen = whenSeen(el, play);
     return { redraw() {}, onSlide() { play(); }, destroy() { stopAll(); seen.disconnect(); } };
+  };
+
+  /* ====================================================================
+     c1artifact: what a Claude artifact is, as a short made-up session. The study timer in the pane really works.
+     Steps: ask, Claude builds it, refine, share a link, install as a desktop app. Every state is laid out up front
+     (messages hidden by opacity, captions stacked in one cell), so the widget keeps one height.
+     ==================================================================== */
+  const ART_CAPS = [
+    ['You ask', 'Describe the app in plain words. No setup, no files.'],
+    ['Claude builds it', 'The artifact opens beside the chat, and it already works: press Start.'],
+    ['You refine it', 'Ask for changes in the chat; the same artifact updates.'],
+    ['Share a link', 'Artifacts start private. Share gives a link, and most open without a Claude account.'],
+    ['Install as app', 'In Claude Desktop for Mac or Windows (beta), the artifact gets its own window and icon. It needs to be online and signed in.']
+  ];
+  W.c1artifact = function (el) {
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'A Claude artifact')}</b><span class="mini">a made-up session; the timer works</span></div>
+      <div class="c1c-wrap">
+        <div class="c1-art">
+          <div class="chat2">
+            <div class="msg u" data-s="0">Make me a study timer: 25 minutes of work and a Start button.</div>
+            <div class="msg c" data-s="1"><b>Claude:</b> Here is a study timer. It counts down from 25:00 when you press Start.</div>
+            <div class="msg u" data-s="2">Add a 5-minute break button, and make Start maroon.</div>
+            <div class="msg c" data-s="2"><b>Claude:</b> Done. The Break button starts a 5:00 countdown.</div>
+          </div>
+          <div class="pane">
+            <div class="bar2"><span>Artifact · Study timer</span><span class="sp"></span><span class="shr">Share</span></div>
+            <div class="app"><span class="t">Study timer</span><span class="clk">25:00</span><span class="bt"><button class="go" type="button">Start</button><button class="brk" type="button">Break</button><button class="rs" type="button">Reset</button></span></div>
+            <div class="menu"><span class="m-only">Only you</span><span class="m-link">Anyone with the link</span><span class="lnk">claude.ai/…/study-timer</span><span class="m-inst">Install as app</span></div>
+            <div class="desk"><span class="ico"><i></i>Mail</span><span class="ico"><i></i>Files</span><span class="ico me"><i></i><b>Study timer</b></span><span class="ico"><i></i>Browser</span></div>
+          </div>
+        </div>
+        <div class="c1-art-cap" aria-live="polite">${ART_CAPS.map(c => `<span><b>${esc(c[0])}.</b> ${esc(c[1])}</span>`).join('')}</div>
+        <div class="btns"><button class="btn" data-a="step">Step</button><button class="btn primary" data-a="play">Replay</button></div>
+      </div>`;
+    const art = el.querySelector('.c1-art'), $ = q => el.querySelector(q);
+    const msgs = [...el.querySelectorAll('.msg')], caps = [...el.querySelectorAll('.c1-art-cap > span')];
+    const app = $('.app'), menu = $('.menu'), desk = $('.desk'), shr = $('.shr'), mOnly = $('.m-only'), mLink = $('.m-link'), mInst = $('.m-inst'), lnk = $('.lnk'), clk = $('.clk');
+    // the working timer
+    let left = 1500, tick = 0;
+    const fmt = s => String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+    const stopClock = () => { clearInterval(tick); tick = 0; };
+    const run = secs => { stopClock(); left = secs; clk.textContent = fmt(left); tick = setInterval(() => { if (!el.offsetParent) { stopClock(); return; } left = Math.max(0, left - 1); clk.textContent = fmt(left); if (!left) stopClock(); }, 1000); };
+    $('.app .go').onclick = () => run(left > 0 && left !== 1500 && left !== 300 ? left : 1500);
+    $('.app .brk').onclick = () => run(300);
+    $('.app .rs').onclick = () => { stopClock(); left = 1500; clk.textContent = fmt(left); };
+    let cur = 4, timer = 0;
+    function show(i) {
+      cur = i;
+      msgs.forEach(m => m.classList.toggle('hide', +m.dataset.s > i));
+      app.classList.toggle('hide', i < 1);
+      art.classList.toggle('v2', i >= 2);
+      const menuOn = i >= 3;
+      menu.classList.toggle('hide', !menuOn); shr.classList.toggle('hot', menuOn);
+      mLink.classList.toggle('hot', i === 3); mInst.classList.toggle('hot', i === 4);
+      [mOnly, mLink, lnk].forEach(r => { r.style.display = i === 3 ? '' : 'none'; }); mInst.style.display = i === 4 ? '' : 'none';
+      desk.classList.toggle('hide', i < 4);
+      caps.forEach((c, k) => c.classList.toggle('on', k === i));
+    }
+    const stopPlay = () => { clearTimeout(timer); timer = 0; };
+    function play() {
+      stopPlay();
+      if (reduced()) { show(4); return; }
+      let i = 0;
+      const next = () => { if (!el.offsetParent) { timer = 0; return; } show(i); i++; if (i < ART_CAPS.length) timer = setTimeout(next, 2600); };
+      next();
+    }
+    $('[data-a="play"]').addEventListener('click', play);
+    $('[data-a="step"]').addEventListener('click', () => { stopPlay(); show(cur >= 4 ? 0 : cur + 1); });
+    show(4);
+    const seen = whenSeen(el, play);
+    return { redraw() {}, onSlide() { play(); }, destroy() { stopPlay(); stopClock(); seen.disconnect(); } };
   };
   W.c1clib.RANK_BOARDS = RANK_BOARDS;
 })();
