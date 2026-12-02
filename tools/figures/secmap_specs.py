@@ -412,3 +412,10 @@ S('ch10/04-dqn', [
     ('p-teal', 'Does it work', 'loop', 'test', [('algo', 'The loop'), ('dqnsim', 'Corridor'), ('corrcurve', 'What helped')]),
     ('p-gold', 'Atari, beyond', 'image', 'scale up', [('atari', 'Atari'), ('atarires', '49 games'), ('overest', 'Optimism'), ('improve', 'Improvements')]),
 ])
+S('ch10/05-policy-gradients', [
+    ('p-slate', 'Why policies', 'bandit', 'start here', [('recap', 'Values stop')]),
+    ('p-blue', 'The gradient', 'descent', 'derive', [('policynet', 'Policy net'), ('stochastic', 'Random wins'), ('trick', 'Score trick'), ('continuous', 'Continuous')]),
+    ('p-rose', 'Less noise', 'bell', 'baseline', [('baseline', 'Baseline'), ('rfsim', 'Bandit race'), ('advantage', 'Advantage'), ('actorcritic', 'Actor–critic')]),
+    ('p-teal', 'Safe steps', 'warning', 'clip', [('bigstep', 'Too far'), ('ppo', 'The clip'), ('pposim', 'Explorer')]),
+    ('p-gold', 'PPO at work', 'chat', 'apply', [('pporeuse', 'Reuse data'), ('ppoloop', 'PPO loop'), ('uses', 'Where used'), ('rlhf', 'Chatbots')]),
+])
