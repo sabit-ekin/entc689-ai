@@ -14,20 +14,23 @@
   const NS = 'http://www.w3.org/2000/svg';
   // official logos (key: data-logo value; value: file in img/logos/)
   const IMG = {
+    a2a: 'a2a.svg', agentskills: 'agentskills.svg',
     aistudio: 'aistudio.png', anaconda: 'anaconda.png', anthropic: 'anthropic.png', antigravity: 'antigravity.svg',
     arena: 'arena.svg', artificialanalysis: 'artificialanalysis.svg', arxiv: 'arxiv.png', autogen: 'autogen.png',
-    aws: 'aws.png', azure: 'azure.svg', chatgpt: 'chatgpt.svg', claude: 'claude.svg',
-    claudecode: 'claude.svg', codex: 'codex.svg', copilotms: 'copilotms.png', cursor: 'cursor.svg',
-    dify: 'dify.svg', dlai: 'dlai.png', dspy: 'dspy.png', epochai: 'epochai.svg', github: 'github.svg',
+    aws: 'aws.png', azure: 'azure.svg', chatgpt: 'chatgpt.svg', chroma: 'chroma.png', claude: 'claude.svg',
+    claudecode: 'claude.svg', codex: 'codex.svg', copilotms: 'copilotms.png', cursor: 'cursor.svg', deepeval: 'deepeval.svg',
+    dify: 'dify.svg', dlai: 'dlai.png', dspy: 'dspy.png', elasticsearch: 'elasticsearch.png', elevenlabs: 'elevenlabs.svg',
+    epochai: 'epochai.svg', faiss: 'faiss.png', github: 'github.svg',
     git: 'git.svg', githubcopilot: 'githubcopilot.svg', google: 'google.png', googlecloud: 'googlecloud.png', googlecolab: 'googlecolab.png',
     googlegemini: 'googlegemini.png', grok: 'grok.svg', huggingface: 'huggingface.svg', jax: 'jax.png',
     jules: 'jules.svg', jupyter: 'jupyter.svg', langchain: 'langchain.png', langflow: 'langflow.png', langgraph: 'langgraph.png',
-    livebench: 'livebench.png', llamaindex: 'llamaindex.svg', matplotlib: 'matplotlib.png', meta: 'meta.png',
-    mistralai: 'mistralai.png', numpy: 'numpy.svg', ollama: 'ollama.png', openai: 'openai.svg',
-    opencv: 'opencv.svg', openrouter: 'openrouter.png', pandas: 'pandas.svg', perplexity: 'perplexity.svg',
-    python: 'python.png', pytorch: 'pytorch.webp', replit: 'replit.png', scaleai: 'scaleai.svg',
+    livebench: 'livebench.png', llamaindex: 'llamaindex.svg', llava: 'llava.png', matplotlib: 'matplotlib.png', meta: 'meta.png',
+    metagpt: 'metagpt.png', milvus: 'milvus.svg', mistralai: 'mistralai.png', modelcontextprotocol: 'modelcontextprotocol.svg',
+    msagentframework: 'msagentframework.svg', numpy: 'numpy.svg', ollama: 'ollama.png', openai: 'openai.svg',
+    opencv: 'opencv.svg', openrouter: 'openrouter.png', pandas: 'pandas.svg', perplexity: 'perplexity.svg', pinecone: 'pinecone.svg',
+    python: 'python.png', pytorch: 'pytorch.webp', qdrant: 'qdrant.png', ragas: 'ragas.png', replit: 'replit.png', scaleai: 'scaleai.svg',
     scikitlearn: 'scikitlearn.png', scipy: 'scipy.svg', swebench: 'swebench.png', tensorboard: 'tensorflow.png',
-    tensorflow: 'tensorflow.png', v0: 'v0.svg', vscode: 'vscode.png',
+    tensorflow: 'tensorflow.png', trulens: 'trulens.png', v0: 'v0.svg', vscode: 'vscode.png', weaviate: 'weaviate.png',
     windsurf: 'windsurf.svg', xgboost: 'xgboost.png', 'yt-3blue1brown': 'yt-3blue1brown.jpg', 'yt-karpathy': 'yt-karpathy.jpg',
     'yt-serrano': 'yt-serrano.jpg', 'yt-statquest': 'yt-statquest.jpg', zapier: 'zapier.png'
   };
