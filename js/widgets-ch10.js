@@ -5,6 +5,8 @@
      Widgets.c10vi      (10.2) value iteration with the reward per move and the discount as sliders
      Widgets.c10cliff   (10.3) cliff walking: SARSA and Q-learning learning side by side, greedy routes and reward curves
      Widgets.c10qlearn  (10.3) Q-learning on the slippery grid world: the Q-table filling in, compared with q* of 10.2
+     Widgets.c10replay  (10.4) the replay memory: steps go in, a mini-batch comes out, random or the latest in order
+     Widgets.c10dqn     (10.4) a small Q-network on a continuous corridor, with experience replay and a target network as switches
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), destroy?() }
    The grid world is Section 3.2's (Widgets.c3clib in widgets-ch03c.js: layout, rewards, the deterministic step and the
    seeded generator); this file adds the slippery rule, policies, returns and exact policy evaluation in W.c10lib, which
@@ -602,7 +604,7 @@ html.slides .c10 .c10-wide { max-width: 30em; }`;
     x.clearRect(0, 0, w, h); x.font = `600 10px ${ui}`; x.lineWidth = 1;
     o.yt.forEach(v => {
       x.strokeStyle = css('--line'); x.beginPath(); x.moveTo(lft, Y(v)); x.lineTo(w - rgt, Y(v)); x.stroke();
-      x.fillStyle = css('--ink-2'); x.textAlign = 'right'; x.textBaseline = 'middle'; x.fillText(fmt(v, 0), lft - 5, Y(v));
+      x.fillStyle = css('--ink-2'); x.textAlign = 'right'; x.textBaseline = 'middle'; x.fillText(fmt(v, o.yd || 0), lft - 5, Y(v));
     });
     x.textAlign = 'center'; x.textBaseline = 'top'; x.fillStyle = css('--ink-2'); x.fillText(o.xlab, lft + (w - lft - rgt) / 2, h - bot + 3);
     o.series.forEach(sr => {
@@ -788,6 +790,247 @@ html.slides .c10 .c10-wide { max-width: 30em; }`;
       else msg = `After ${n.toLocaleString('en-US')} episodes: the best action is right in <b>${k} of 9</b> cells. ${beh === 'rand' ? 'The agent moves at random, yet learns the optimal values.' : 'Exploring 20% of the time.'}`;
       note.innerHTML = msg;
       cv.setAttribute('aria-label', `Grid world with learned action values after ${n} episodes; average distance to q star ${e.toFixed(2)}; best action right in ${k} of 9 cells.`);
+    }
+    const off = G().onTheme ? G().onTheme(draw) : null;
+    reset();
+    return { redraw: draw, onSlide: draw, destroy() { stop(); if (typeof off === 'function') off(); } };
+  };
+  /* ---------------- Section 10.4: deep Q-networks ---------------- */
+  const EPCOL = ['--p-teal', '--p-blue', '--p-purple', '--p-gold', '--p-green', '--p-orange'];
+  function roundRect(c, x, y, w, h, r) { c.beginPath(); c.moveTo(x + r, y); c.arcTo(x + w, y, x + w, y + h, r); c.arcTo(x + w, y + h, x, y + h, r); c.arcTo(x, y + h, x, y, r); c.arcTo(x, y, x + w, y, r); c.closePath(); }
+
+  /* ====================================================================
+     c10replay: the replay memory as a row of cards
+     ==================================================================== */
+  // Sets a note's text while keeping its height fixed: room is reserved for the longest message
+  // (re-measured when the width changes), so the widget never grows or shrinks as it runs.
+  function noteLock(note, longest) {
+    let w = -1;
+    return msg => {
+      if (note.offsetWidth && note.offsetWidth !== w) {
+        w = note.offsetWidth; note.style.minHeight = ''; let mx = 0;
+        for (const m of longest) { note.innerHTML = m; mx = Math.max(mx, note.offsetHeight); }
+        note.style.minHeight = (mx / (parseFloat(getComputedStyle(note).fontSize) || 16)).toFixed(2) + 'em';   // em, so slide autofit can shrink it
+      }
+      note.innerHTML = msg;
+    };
+  }
+
+  W.c10replay = function (el) {
+    const CAP = 16, BATCH = 4;
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'Replay memory')}</b></div>
+      <div class="bench-b c10">
+        <div><canvas class="c10-wide" role="img" aria-label="A replay memory of 16 slots, drawn as cards numbered by time step and colored by episode; below it, the mini-batch of 4 cards used for the next gradient step, joined to the slots they came from."></canvas></div>
+        <div class="panel">
+          <div class="c10-lab">Mini-batch</div><div class="btns c10-mode"></div>
+          <div class="btns" style="margin-top:.5em"><button class="btn primary" type="button" data-a="play">Play</button><button class="btn" type="button" data-a="one">+1 step</button><button class="btn" type="button" data-a="reset">Reset</button></div>
+          <div class="metrics"><div><span>Steps so far</span><b class="m0">0</b></div><div><span>Episodes in batch</span><b class="m1">–</b></div><div><span>Uses per step</span><b class="m2">–</b></div></div>
+          <p class="c10-note" aria-live="polite"></p>
+        </div>
+      </div>`;
+    const $ = q => el.querySelector(q), cv = $('canvas'), note = $('.c10-note');
+    let mode = 'rand', rnd, mem, t, ep, left, batch, uses, gone, timer = null;
+    const setNote = noteLock(note, [`Ten steps are already stored; colors mark the episodes they came from. Press <b>Play</b> or <b>+1 step</b>: each new step goes in, then one mini-batch is drawn.`,
+      `This batch mixes <b>4</b> episodes, from steps 100 to 115. Steps that have left the memory were used <b>4.0</b> times on average.`,
+      `The batch is always the latest stretch: <b>2</b> episodes, consecutive steps that look alike. Each step is used <b>4.0</b> times, then never again.`]);
+    function reset() {
+      stop(); rnd = L().rng(404 + (mode === 'rand' ? 0 : 9)); mem = []; t = 0; ep = 0; left = 3 + Math.floor(rnd() * 5); batch = []; uses = []; gone = [];
+      for (let i = 0; i < 10; i++) add(false);
+      draw();
+    }
+    function add(learn = true) {
+      t++; mem.push({ t, ep, used: 0 }); if (--left <= 0) { ep++; left = 3 + Math.floor(rnd() * 5); }
+      if (mem.length > CAP) gone.push(mem.shift().used);
+      if (!learn || mem.length < BATCH) { batch = []; return; }
+      if (mode === 'rand') { const s = new Set(); while (s.size < BATCH) s.add(Math.floor(rnd() * mem.length)); batch = [...s].sort((a, b) => a - b); }
+      else batch = mem.map((_, i) => i).slice(-BATCH);
+      batch.forEach(i => mem[i].used++);
+    }
+    const stop = () => { if (timer) { clearInterval(timer); timer = null; } const b = $('[data-a=play]'); if (b) b.textContent = 'Play'; };
+    seg($('.c10-mode'), [['rand', 'Random from memory'], ['last', 'Latest 4, in order']], 'rand', v => { mode = v; reset(); });
+    $('[data-a=play]').onclick = () => {
+      if (timer) { stop(); return; }
+      if (G().reducedMotion()) { for (let i = 0; i < 40; i++) add(); draw(); return; }
+      $('[data-a=play]').textContent = 'Pause';
+      timer = setInterval(() => { if (!cv.offsetParent) { stop(); return; } add(); draw(); }, 650);
+    };
+    $('[data-a=one]').onclick = () => { stop(); add(); draw(); };
+    $('[data-a=reset]').onclick = reset;
+    function draw() {
+      if (!cv.offsetParent) return;
+      const css = G().css, ui = css('--ui') || 'sans-serif';
+      const F = G().fit(cv, 1.55), c = F.ctx, w = F.w, h = F.h; c.clearRect(0, 0, w, h);
+      const COLS = 8, gap = Math.max(4, w * 0.012), x0 = 8, cw = (w - 2 * x0 - gap * (COLS - 1)) / COLS, chh = Math.min(cw * 1.1, h * 0.19), y0 = h * 0.11;
+      const tf = Math.max(10, Math.min(14, w * 0.034));
+      c.font = `700 ${tf}px ${ui}`; c.textBaseline = 'alphabetic'; c.textAlign = 'left'; c.fillStyle = css('--ink-2');
+      c.fillText(`replay memory: the last ${CAP} steps, oldest first`, x0, y0 - tf * 0.55);
+      const slot = i => [x0 + (i % COLS) * (cw + gap), y0 + Math.floor(i / COLS) * (chh + gap)];
+      const by = y0 + 2 * chh + gap + h * 0.13, bw = Math.min(cw * 1.25, (w - 40) / 6), bgap = bw * 0.45, bx0 = (w - (BATCH * bw + (BATCH - 1) * bgap)) / 2;
+      // lines first, so the cards sit on top of them
+      batch.forEach((i, k) => {
+        const [sx, sy] = slot(i), bx = bx0 + k * (bw + bgap);
+        c.strokeStyle = css('--p-gold'); c.lineWidth = 1.6; c.setLineDash([4, 3]); c.beginPath(); c.moveTo(sx + cw / 2, sy + chh / 2); c.lineTo(bx + bw / 2, by - 2); c.stroke(); c.setLineDash([]);
+      });
+      for (let i = 0; i < CAP; i++) { const [x, y] = slot(i); c.fillStyle = css('--surface'); c.strokeStyle = css('--line'); c.setLineDash([3, 3]); c.lineWidth = 1; roundRect(c, x, y, cw, chh, 5); c.fill(); c.stroke(); c.setLineDash([]); }
+      const fs = Math.max(10, Math.min(15, cw * 0.36));
+      mem.forEach((m, i) => {
+        const [x, y] = slot(i), col = css(EPCOL[m.ep % EPCOL.length]), on = batch.includes(i);
+        c.fillStyle = css('--surface'); roundRect(c, x, y, cw, chh, 5); c.fill();
+        c.fillStyle = css(EPCOL[m.ep % EPCOL.length] + '-soft'); c.strokeStyle = on ? css('--p-gold') : col; c.lineWidth = on ? 3.2 : 1.4;
+        roundRect(c, x, y, cw, chh, 5); c.fill(); c.stroke();
+        c.fillStyle = css('--ink'); c.textAlign = 'center'; c.font = `700 ${fs}px ${ui}`; c.fillText(String(m.t), x + cw / 2, y + chh * 0.47);
+        c.font = `500 ${fs * 0.8}px ${ui}`; c.fillStyle = css('--ink-2'); c.fillText('×' + m.used, x + cw / 2, y + chh * 0.82);
+      });
+      c.textAlign = 'center'; c.font = `700 ${tf}px ${ui}`; c.fillStyle = css('--p-gold');
+      c.fillText(batch.length ? (mode === 'rand' ? 'mini-batch: 4 steps drawn at random' : 'mini-batch: the latest 4 steps, in order') : 'mini-batch: none yet', w / 2, h - 6);
+      batch.forEach((i, k) => {
+        const bx = bx0 + k * (bw + bgap), m = mem[i];
+        c.fillStyle = css('--surface'); roundRect(c, bx, by, bw, chh, 6); c.fill();
+        c.fillStyle = css(EPCOL[m.ep % EPCOL.length] + '-soft'); c.strokeStyle = css(EPCOL[m.ep % EPCOL.length]); c.lineWidth = 2.6;
+        roundRect(c, bx, by, bw, chh, 6); c.fill(); c.stroke();
+        c.fillStyle = css('--ink'); c.font = `700 ${fs * 1.1}px ${ui}`; c.fillText(String(m.t), bx + bw / 2, by + chh * 0.6);
+      });
+      // numbers
+      const eps = new Set(batch.map(i => mem[i].ep)).size, all = gone.concat(mem.map(m => m.used));
+      $('.m0').textContent = t; $('.m1').textContent = batch.length ? eps : '–';
+      $('.m2').textContent = gone.length ? (gone.reduce((a, b) => a + b, 0) / gone.length).toFixed(1) : '–';
+      let msg;
+      if (!batch.length) msg = `Ten steps are already stored; colors mark the episodes they came from. Press <b>Play</b> or <b>+1 step</b>: each new step goes in, then one mini-batch is drawn.`;
+      else if (mode === 'rand') msg = `This batch mixes <b>${eps}</b> episode${eps === 1 ? '' : 's'}, from steps ${mem[batch[0]].t} to ${mem[batch[batch.length - 1]].t}. ${gone.length ? `Steps that have left the memory were used <b>${(gone.reduce((a, b) => a + b, 0) / gone.length).toFixed(1)}</b> times on average.` : 'Each step stays long enough to be used several times.'}`;
+      else msg = `The batch is always the latest stretch: <b>${eps}</b> episode${eps === 1 ? '' : 's'}, consecutive steps that look alike. ${gone.length ? `Each step is used <b>${(gone.reduce((a, b) => a + b, 0) / gone.length).toFixed(1)}</b> times, then never again.` : ''}`;
+      void all; setNote(msg);
+      cv.setAttribute('aria-label', `Replay memory after ${t} steps, ${mem.length} stored. ` + (batch.length ? `Mini-batch: steps ${batch.map(i => mem[i].t).join(', ')}, from ${eps} episode${eps === 1 ? '' : 's'}.` : 'No mini-batch yet.'));
+    }
+    const off = G().onTheme ? G().onTheme(draw) : null;
+    reset();
+    return { redraw: draw, onSlide: draw, destroy() { stop(); if (typeof off === 'function') off(); } };
+  };
+
+  /* ====================================================================
+     c10dqn: a small Q-network on a continuous corridor
+     (the setting of tools/figures/fig104.py: step 0.05, gamma 0.95, 32 tanh units, step size 0.1, batches of 16,
+      epsilon lowered from 1 to 0.1 over the first 3,000 steps, memory 2,000, target copied every 100 steps; without replay, the latest 16 steps in order)
+     ==================================================================== */
+  const COR = { G: 0.95, STEP: 0.05, H: 32, LR: 0.1, EPS1: 0.1, EPST: 3000, B: 16, C: 100, CAP: 2000, MAXT: 30 };
+  const corK = x => Math.max(1, Math.ceil((1 - x) / COR.STEP - 1e-9));
+  const corQ = x => [COR.G * Math.pow(COR.G, corK(Math.max(x - COR.STEP, 0)) - 1), Math.pow(COR.G, corK(x) - 1)];
+  function corEnv(x, a) { const n = a === 1 ? x + COR.STEP : Math.max(x - COR.STEP, 0); return n >= 1 - 1e-9 ? [n, 1, true] : [n, 0, false]; }
+  function gauss(r) { let u = 0; while (u === 0) u = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * r()); }
+  function corNet(r) {
+    const H = COR.H, n = { W1: new Float64Array(H), b1: new Float64Array(H), W2: new Float64Array(H * 2), b2: new Float64Array(2), h: new Float64Array(H) };
+    for (let j = 0; j < H; j++) { n.W1[j] = gauss(r); n.W2[j * 2] = gauss(r) / Math.sqrt(H); n.W2[j * 2 + 1] = gauss(r) / Math.sqrt(H); }
+    return n;
+  }
+  const corCopy = n => ({ W1: n.W1.slice(), b1: n.b1.slice(), W2: n.W2.slice(), b2: n.b2.slice(), h: new Float64Array(COR.H) });
+  function corF(n, x, out) {
+    const u = 2 * x - 1; let q0 = n.b2[0], q1 = n.b2[1];
+    for (let j = 0; j < COR.H; j++) { const hj = Math.tanh(u * n.W1[j] + n.b1[j]); n.h[j] = hj; q0 += hj * n.W2[j * 2]; q1 += hj * n.W2[j * 2 + 1]; }
+    out[0] = q0; out[1] = q1; return out;
+  }
+  function corStep(n, batch, ys) {                       // one gradient step on the mean of (y - Q(x, a))^2 / 2 over the batch
+    const H = COR.H, B = batch.length, gW1 = new Float64Array(H), gb1 = new Float64Array(H), gW2 = new Float64Array(H * 2), gb2 = new Float64Array(2), q = [0, 0];
+    batch.forEach((e, k) => {
+      corF(n, e[0], q); const a = e[1], d = (q[a] - ys[k]) / B, u = 2 * e[0] - 1;
+      gb2[a] += d;
+      for (let j = 0; j < H; j++) { const hj = n.h[j]; gW2[j * 2 + a] += hj * d; const dh = d * n.W2[j * 2 + a] * (1 - hj * hj); gW1[j] += u * dh; gb1[j] += dh; }
+    });
+    for (let j = 0; j < H; j++) { n.W1[j] -= COR.LR * gW1[j]; n.b1[j] -= COR.LR * gb1[j]; n.W2[j * 2] -= COR.LR * gW2[j * 2]; n.W2[j * 2 + 1] -= COR.LR * gW2[j * 2 + 1]; }
+    n.b2[0] -= COR.LR * gb2[0]; n.b2[1] -= COR.LR * gb2[1];
+  }
+  W.c10dqn = function (el) {
+    const END = 9000, XS = Array.from({ length: 100 }, (_, i) => i / 100 + 0.005), QT = XS.map(corQ);
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'A Q-network on a corridor')}</b></div>
+      <div class="bench-b c10">
+        <div><canvas class="c10-wide c10-q" role="img" aria-label="Chart of the corridor from x = 0 to 1: dashed staircases are the true values of left and right, solid curves the network's estimates; below, the corridor with the agent and the goal at the right end."></canvas><canvas class="c10-chart" role="img" aria-label="Chart of the average distance between the network's values and the true values, against training steps."></canvas></div>
+        <div class="panel">
+          <div class="c10-lab">Experience replay</div><div class="btns c10-rep"></div>
+          <div class="c10-lab">Target network</div><div class="btns c10-tgt"></div>
+          <div class="btns" style="margin-top:.5em"><button class="btn primary" type="button" data-a="run">Run 9,000 steps</button><button class="btn" type="button" data-a="hund">+100</button><button class="btn" type="button" data-a="reset">Reset</button></div>
+          <div class="metrics"><div><span>Steps</span><b class="m0">0</b></div><div><span>Average |Q − q*|</span><b class="m1">–</b></div><div><span>Greedy action right</span><b class="m2">–</b></div></div>
+          <p class="c10-note" aria-live="polite"></p>
+        </div>
+      </div>`;
+    const $ = q => el.querySelector(q), cv = $('.c10-q'), ch = $('.c10-chart'), note = $('.c10-note');
+    const setNote = noteLock(note, [`Dashed: the true values, staircases because the corridor is crossed in steps of 0.05. Solid: the untrained network. Press <b>Run 9,000 steps</b>.`,
+      `Gold ticks on the corridor: the positions in the last mini-batch, bunched together because they are the latest steps.`,
+      `Done. Without replay and with a target network: average error over the last 3,000 steps <b>0.000</b>, greedy action right at <b>100%</b> of positions; highest error after step 3,000: 0.00. Switch replay on and run again.`,
+      `Gold ticks on the corridor: the positions in the last mini-batch, spread out because they are drawn from memory.`]);
+    let rep = true, tgtOn = true, rnd, net, tgt, buf, x, tt, n, hist, batchX, timer = null, peak;
+    const q = [0, 0], q2 = [0, 0];
+    const evalNet = () => { let e = 0, ok = 0; XS.forEach((xv, i) => { corF(net, xv, q); e += (Math.abs(q[0] - QT[i][0]) + Math.abs(q[1] - QT[i][1])) / 2; if (q[1] > q[0]) ok++; }); return [e / XS.length, ok / XS.length]; };
+    function reset() {
+      stop(); rnd = L().rng(1199);   // of seeds 1100-1299, the run closest to the median in all four settings
+      net = corNet(rnd); tgt = corCopy(net); buf = []; x = rnd(); tt = 0; n = 0; batchX = []; peak = 0;
+      hist = [[0, evalNet()[0]]]; draw();
+    }
+    function step(k) {
+      for (let i = 0; i < k && n < END; i++) {
+        const eps = Math.max(COR.EPS1, 1 - (1 - COR.EPS1) * n / COR.EPST);
+        corF(net, x, q); const a = rnd() < eps ? (rnd() < 0.5 ? 0 : 1) : (q[1] > q[0] ? 1 : 0);
+        const [nx, r, d] = corEnv(x, a); tt++;
+        buf.push([x, a, r, nx, d]); if (buf.length > COR.CAP) buf.shift();
+        if (buf.length >= COR.B) {
+          const batch = rep ? Array.from({ length: COR.B }, () => buf[Math.floor(rnd() * buf.length)]) : buf.slice(-COR.B);
+          const src = tgtOn ? tgt : net;
+          const ys = batch.map(e => { if (e[4]) return e[2]; corF(src, e[3], q2); return e[2] + COR.G * Math.max(q2[0], q2[1]); });
+          corStep(net, batch, ys); batchX = batch.map(e => e[0]);
+        }
+        n++;
+        if (tgtOn && n % COR.C === 0) tgt = corCopy(net);
+        x = nx; if (d || tt >= COR.MAXT) { x = rnd(); tt = 0; }
+        if (n % 100 === 0) { const e = evalNet()[0]; hist.push([n, e]); if (n > 3000) peak = Math.max(peak, e); }
+      }
+    }
+    const stop = () => { if (timer) { clearInterval(timer); timer = null; } const b = $('[data-a=run]'); if (b) b.textContent = 'Run 9,000 steps'; };
+    seg($('.c10-rep'), [['on', 'On'], ['off', 'Off: latest 16 in order']], 'on', v => { rep = v === 'on'; reset(); });
+    seg($('.c10-tgt'), [['on', 'On, copied every 100'], ['off', 'Off']], 'on', v => { tgtOn = v === 'on'; reset(); });
+    $('[data-a=run]').onclick = () => {
+      if (timer) { stop(); draw(); return; }
+      if (n >= END) return;
+      if (G().reducedMotion()) { step(END - n); draw(); return; }
+      $('[data-a=run]').textContent = 'Pause';
+      timer = setInterval(() => { if (!cv.offsetParent || n >= END) { stop(); draw(); return; } step(60); draw(); }, 40);
+    };
+    $('[data-a=hund]').onclick = () => { stop(); step(100); draw(); };
+    $('[data-a=reset]').onclick = reset;
+    function draw() {
+      if (!cv.offsetParent) return;
+      const css = G().css, ui = css('--ui') || 'sans-serif';
+      const F = G().fit(cv, 2.3), c = F.ctx, w = F.w, h = F.h; c.clearRect(0, 0, w, h);
+      const lft = 34, rgt = 70, top = 10, cy1 = h * 0.72, X = v => lft + v * (w - lft - rgt), Y = v => cy1 - Math.max(-0.1, Math.min(1.15, v)) / 1.1 * (cy1 - top);
+      c.font = `600 10px ${ui}`; c.lineWidth = 1;
+      [0, 0.5, 1].forEach(v => { c.strokeStyle = css('--line'); c.beginPath(); c.moveTo(lft, Y(v)); c.lineTo(w - rgt, Y(v)); c.stroke(); c.fillStyle = css('--ink-2'); c.textAlign = 'right'; c.textBaseline = 'middle'; c.fillText(v.toFixed(1), lft - 5, Y(v)); });
+      const cols = ['--p-orange', '--p-blue'], names = ['left', 'right'];
+      [0, 1].forEach(a => {                                // the true values: dashed staircases
+        c.strokeStyle = css(cols[a]); c.lineWidth = 1.6; c.setLineDash([4, 3]); c.beginPath();
+        XS.forEach((xv, i) => { i ? c.lineTo(X(xv), Y(QT[i][a])) : c.moveTo(X(xv), Y(QT[i][a])); }); c.stroke(); c.setLineDash([]);
+      });
+      [0, 1].forEach(a => {                                // the network's values
+        c.strokeStyle = css(cols[a]); c.lineWidth = 2.8; c.beginPath();
+        XS.forEach((xv, i) => { corF(net, xv, q); i ? c.lineTo(X(xv), Y(q[a])) : c.moveTo(X(xv), Y(q[a])); }); c.stroke();
+        corF(net, 0.995, q); c.fillStyle = css(cols[a]); c.textAlign = 'left'; c.font = `700 11px ${ui}`; c.fillText(`Q(x, ${names[a]})`, w - rgt + 6, Y(q[a]) + (a ? -7 : 7));
+      });
+      // the corridor strip
+      const sy = h * 0.86;
+      c.strokeStyle = css('--ink-2'); c.lineWidth = 2; c.beginPath(); c.moveTo(X(0), sy); c.lineTo(X(1), sy); c.stroke();
+      c.fillStyle = css('--p-green'); c.fillRect(X(1) - 2, sy - 12, 4, 18); c.font = `700 10px ${ui}`; c.textAlign = 'left'; c.fillText('goal +1', X(1) + 6, sy + 4);
+      c.fillStyle = css('--ink-2'); c.textAlign = 'center'; c.fillText('0', X(0), sy + 14); c.fillText('position x', X(0.5), sy + 14);
+      c.fillStyle = css('--p-gold'); batchX.forEach(bx => { c.fillRect(X(bx) - 1, sy - 7, 2, 7); });
+      c.fillStyle = css('--p-teal'); c.beginPath(); c.arc(X(Math.min(x, 1)), sy, 6, 0, 7); c.fill(); c.strokeStyle = css('--surface'); c.lineWidth = 1.5; c.stroke();
+      // chart
+      const A = G().fit(ch, chartAspect());
+      lineChart(A.ctx, A.w, A.h, css, ui, { x0: 0, x1: END, y0: 0, y1: 0.4, yt: [0, 0.2, 0.4], yd: 1, xlab: 'training steps (0 to 9,000)', series: [{ pts: hist, col: rep ? '--p-blue' : '--p-rose' }] });
+      const [e, ok] = evalNet();
+      $('.m0').textContent = n.toLocaleString('en-US'); $('.m1').textContent = e.toFixed(3); $('.m2').textContent = Math.round(ok * 100) + '%';
+      let msg;
+      if (!n) msg = `Dashed: the true values, staircases because the corridor is crossed in steps of 0.05. Solid: the untrained network. Press <b>Run 9,000 steps</b>.`;
+      else if (n < END) msg = `Gold ticks on the corridor: the positions in the last mini-batch, ${rep ? 'spread out because they are drawn from memory' : 'bunched together because they are the latest steps'}.`;
+      else { const late = hist.filter(p => p[0] > END - 3000), le = late.reduce((a, p) => a + p[1], 0) / late.length;
+        msg = `Done. ${rep ? 'With replay' : 'Without replay'}${tgtOn ? ' and with a target network' : ', no target network'}: average error over the last 3,000 steps <b>${le.toFixed(3)}</b>, greedy action right at <b>${Math.round(ok * 100)}%</b> of positions; highest error after step 3,000: ${peak.toFixed(2)}. Switch replay ${rep ? 'off' : 'on'} and run again.`; }
+      setNote(msg);
+      cv.setAttribute('aria-label', `Corridor Q-network after ${n} steps, replay ${rep ? 'on' : 'off'}, target network ${tgtOn ? 'on' : 'off'}: average distance to the true values ${e.toFixed(3)}, greedy action right at ${Math.round(ok * 100)} percent of positions.`);
     }
     const off = G().onTheme ? G().onTheme(draw) : null;
     reset();
