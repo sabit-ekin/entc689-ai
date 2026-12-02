@@ -846,6 +846,7 @@ html.slides .c1-pk { font-size: 1.2em; }
         <p class="c1c-cap" data-cap style="margin:.55em 0 .5em"></p>
         <div class="c1-rk" aria-live="polite"></div>
         <div class="c1-rk-status"><span class="dot"></span><span data-st>Loading…</span></div>
+        <p class="c1c-src" style="margin:.35em 0 0">Intelligence, speed and price for the same models: <a href="https://artificialanalysis.ai/leaderboards/models" target="_blank" rel="noopener">Artificial Analysis leaderboard ↗</a> (shown on their site; their terms do not allow copying the data here).</p>
       </div>`;
     const box = el.querySelector('.c1-rk'), st = el.querySelector('[data-st]'), dot = el.querySelector('.dot'), cap = el.querySelector('[data-cap]');
     let cur = 0, alive = true;
