@@ -2,6 +2,7 @@
    c4squares  residual squares shrink as a guessed line turns into the least-squares line (Section 4.1)
    c4gdsync   the loss curve and the fitted line move together as gradient descent steps (Section 4.2)
    c4search   trial and error: local random search on the loss map, compared with gradient descent (Section 4.2)
+     c4lrfit    logistic regression fitting one feature: the curve, the path on the log-loss map and the loss per step (Section 4.3)
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), destroy?() }
    Animations play once when they first scroll into view (or when their slide opens), have a Replay
    button, and jump straight to the end state when the reader prefers reduced motion.
@@ -54,7 +55,22 @@
     }
     return { path, cand, pick };
   }
-  W.c4dlib = { lsq, sse, ease, syncPath, randomSearch };
+
+  // logistic regression on one feature (Section 4.3): gradient descent on the mean log loss; pts = [{x, c}]
+  const sgm = z => 1 / (1 + Math.exp(-z));
+  function lrLoss(pts, w, b) { let L = 0; for (const p of pts) { const s = p.c ? -(w * p.x + b) : (w * p.x + b); L += s > 30 ? s : Math.log1p(Math.exp(s)); } return L / pts.length; }
+  function lrPath(pts, w, b, eta, steps) {
+    const acc = (w, b) => pts.filter(p => (w * p.x + b >= 0) === (p.c === 1)).length / pts.length;
+    const out = [{ w, b, L: lrLoss(pts, w, b), acc: acc(w, b) }];
+    for (let k = 0; k < steps; k++) {
+      let gw = 0, gb = 0;
+      for (const p of pts) { const e = sgm(w * p.x + b) - p.c; gw += e * p.x; gb += e; }
+      w -= eta * gw / pts.length; b -= eta * gb / pts.length;
+      out.push({ w, b, L: lrLoss(pts, w, b), acc: acc(w, b) });
+    }
+    return out;
+  }
+  W.c4dlib = { lsq, sse, ease, syncPath, randomSearch, lrLoss, lrPath };
   if (typeof document === 'undefined') return;
 
   const G = () => root.GD;
@@ -339,5 +355,120 @@
     draw();
     seen = whenSeen(el, () => { if (!reduced()) play(); });
     return { redraw: draw, onSlide() { if (!reduced()) play(); else { k = STEPS; draw(); } }, destroy() { stop(); seen && seen.disconnect(); } };
+  };
+  /* ====================================================================
+     c4lrfit: one-feature logistic regression trained by gradient descent,
+     seen three ways: the curve on the data, the path on the log-loss map
+     over (w, b), and the loss per step. Same points as c4sigmoid (4.3).
+     ==================================================================== */
+  W.c4lrfit = function (el) {
+    const id = 'c4lf' + (++uid), STEPS = 40, W0 = -1, B0 = 1.5, VW = [-2.5, 3.5], VB = [-2.5, 3];
+    let eta = 1, k = 0, timer = 0, seen = null, path = null, heat = null, heatKey = '';
+    const pts = root.C4A.points1d(), best = root.C4A.logFit1d(pts);
+    el.innerHTML = `
+      <div class="bench-h"><b>${(el.dataset.title || 'Simulation').replace(/</g, '&lt;')}</b><span class="mini">one color per step: green first, red last</span></div>
+      <div class="bench-b">
+        <div class="panel"><canvas class="c4d-cv" aria-label="Left: 24 labeled points on one feature and the logistic curve after the current step. Right: the log loss over w and b as a shaded map, with the gradient-descent path. Bottom: the loss after each step."></canvas></div>
+        <div class="panel">
+          <div class="metrics"><div><b data-m="k">-</b><span>step k</span></div><div><b data-m="L">-</b><span>log loss</span></div><div><b data-m="a">-</b><span>accuracy</span></div></div>
+          <div class="ctl"><div class="r"><label for="${id}-e">learning rate η</label><output data-m="e"></output></div><input type="range" id="${id}-e" min="0.2" max="4" step="0.2" value="${eta}"></div>
+          <div class="btns"><button class="btn primary" data-a="play">Replay</button><button class="btn" data-a="step">Step</button><button class="btn" data-a="end">Jump to end</button></div>
+          <p class="c4d-msg" data-m="msg" style="min-height:4.4em"></p>
+        </div>
+      </div>`;
+    const cv = el.querySelector('canvas'), $ = s => el.querySelector(s), rng = $('input[type=range]');
+    const rgbOf = s => { s = (s || '').trim(); if (s[0] === '#') { const h = s.length === 4 ? s.slice(1).split('').map(c => c + c).join('') : s.slice(1, 7); return [0, 2, 4].map(i => parseInt(h.slice(i, i + 2), 16)); } const m = s.match(/[\d.]+/g); return m ? m.slice(0, 3).map(Number) : [128, 128, 128]; };
+    const mixc = (a, b, t) => a.map((v, i) => Math.round(v + (b[i] - v) * t));
+    const css = c => `rgb(${c[0]},${c[1]},${c[2]})`;
+    function stepCol(j) {   // green -> gold -> rose, as in the three-view figure of Section 4.2
+      const t = j / STEPS, G = rgbOf(tok('--p-green')), Y = rgbOf(tok('--p-gold')), R = rgbOf(tok('--p-rose'));
+      return css(t < 0.5 ? mixc(G, Y, t * 2) : mixc(Y, R, t * 2 - 1));
+    }
+    function buildHeat(pw, ph) {
+      const key = pw + 'x' + ph + tok('--c-low') + tok('--c-high');
+      if (key === heatKey) return heat;
+      const nx = Math.max(40, Math.round(pw / 2)), ny = Math.max(30, Math.round(ph / 2)), off = document.createElement('canvas');
+      off.width = nx; off.height = ny;
+      const oc = off.getContext('2d'), im = oc.createImageData(nx, ny), lo = rgbOf(tok('--c-low')), hi = rgbOf(tok('--c-high'));
+      const lmin = Math.log(best.loss), lmax = Math.log(lrLoss(pts, VW[0], VB[1]) + 1);
+      for (let j = 0; j < ny; j++) for (let i = 0; i < nx; i++) {
+        const w = VW[0] + (VW[1] - VW[0]) * (i + 0.5) / nx, b = VB[1] - (VB[1] - VB[0]) * (j + 0.5) / ny;
+        let t = (Math.log(lrLoss(pts, w, b)) - lmin) / (lmax - lmin); t = Math.max(0, Math.min(1, t));
+        const band = Math.floor(t * 11) / 11, c = mixc(lo, hi, band), o = 4 * (j * nx + i);
+        im.data[o] = c[0]; im.data[o + 1] = c[1]; im.data[o + 2] = c[2]; im.data[o + 3] = 255;
+      }
+      oc.putImageData(im, 0, 0); heat = off; heatKey = key; return heat;
+    }
+    function draw() {
+      if (!cv.offsetParent || !path) return;
+      const g = G(), { ctx, w, h } = g.fit(cv, 1.55), ink = tok('--ink'), ink2 = tok('--ink-2'), line = tok('--line'), font = tok('--ui') || 'sans-serif';
+      const fs = Math.max(10, Math.min(13, w / 46)), pad = fs * 0.6, cur = path[k];
+      ctx.clearRect(0, 0, w, h); ctx.font = `${fs}px ${font}`; ctx.textBaseline = 'middle';
+      const topH = h * 0.6, half = w / 2;
+      // ---- left: data and curve ----
+      const L = { x0: pad + fs * 1.6, x1: half - pad, y0: pad + fs * 0.4, y1: topH - fs * 1.6 };
+      const XL = -4.6, XR = 4.6, X = x => L.x0 + (x - XL) / (XR - XL) * (L.x1 - L.x0), Y = p => L.y1 - (p + 0.08) / 1.16 * (L.y1 - L.y0);
+      ctx.strokeStyle = line; ctx.lineWidth = 1;
+      [0, 0.5, 1].forEach(p => { ctx.setLineDash(p === 0.5 ? [4, 4] : []); ctx.beginPath(); ctx.moveTo(L.x0, Y(p)); ctx.lineTo(L.x1, Y(p)); ctx.stroke(); });
+      ctx.setLineDash([]); ctx.fillStyle = ink2; ctx.textAlign = 'right';
+      [0, 0.5, 1].forEach(p => ctx.fillText(String(p), L.x0 - 4, Y(p)));
+      ctx.textAlign = 'center'; ctx.fillText('feature x', (L.x0 + L.x1) / 2, L.y1 + fs * 1.05);
+      const curve = (q, col, wd) => { ctx.strokeStyle = col; ctx.lineWidth = wd; ctx.beginPath(); for (let i = 0; i <= 90; i++) { const x = XL + (XR - XL) * i / 90, yy = Y(sgm(q.w * x + q.b)); i ? ctx.lineTo(X(x), yy) : ctx.moveTo(X(x), yy); } ctx.stroke(); };
+      ctx.globalAlpha = 0.35;
+      for (let j = 0; j < k; j += 5) curve(path[j], stepCol(j), 1.4);
+      ctx.globalAlpha = 1; curve(cur, ink, 2.8);
+      const c0 = tok('--p-rose'), c1 = tok('--p-blue'), sf = tok('--surface');
+      for (const p of pts) { ctx.fillStyle = p.c ? c1 : c0; ctx.strokeStyle = sf; ctx.lineWidth = 1; ctx.beginPath(); ctx.arc(X(p.x), Y(p.c), fs * 0.3, 0, 7); ctx.fill(); ctx.stroke(); }
+      // ---- right: loss map with the path ----
+      const R = { x0: half + pad + fs * 1.2, x1: w - pad, y0: pad, y1: topH - fs * 1.6 };
+      const MX = v => R.x0 + (v - VW[0]) / (VW[1] - VW[0]) * (R.x1 - R.x0), MY = v => R.y0 + (VB[1] - v) / (VB[1] - VB[0]) * (R.y1 - R.y0);
+      ctx.imageSmoothingEnabled = true; ctx.drawImage(buildHeat(R.x1 - R.x0, R.y1 - R.y0), R.x0, R.y0, R.x1 - R.x0, R.y1 - R.y0);
+      ctx.strokeStyle = line; ctx.strokeRect(R.x0, R.y0, R.x1 - R.x0, R.y1 - R.y0);
+      ctx.fillStyle = ink2; ctx.textAlign = 'center'; ctx.fillText('slope w', (R.x0 + R.x1) / 2, R.y1 + fs * 1.05);
+      ctx.save(); ctx.translate(R.x0 - fs * 0.7, (R.y0 + R.y1) / 2); ctx.rotate(-Math.PI / 2); ctx.fillText('bias b', 0, 0); ctx.restore();
+      ctx.save(); ctx.beginPath(); ctx.rect(R.x0, R.y0, R.x1 - R.x0, R.y1 - R.y0); ctx.clip();
+      ctx.strokeStyle = ink; ctx.lineWidth = 1.4; ctx.beginPath();
+      for (let j = 0; j <= k; j++) { const a = MX(path[j].w), c = MY(path[j].b); j ? ctx.lineTo(a, c) : ctx.moveTo(a, c); }
+      ctx.stroke();
+      for (let j = 0; j <= k; j++) { ctx.fillStyle = stepCol(j); ctx.strokeStyle = ink; ctx.lineWidth = 0.8; ctx.beginPath(); ctx.arc(MX(path[j].w), MY(path[j].b), j === k ? fs * 0.42 : fs * 0.26, 0, 7); ctx.fill(); ctx.stroke(); }
+      const sx = MX(best.w), sy = MY(best.b), r = fs * 0.4; ctx.strokeStyle = ink; ctx.lineWidth = 2;
+      ctx.beginPath(); ctx.moveTo(sx - r, sy - r); ctx.lineTo(sx + r, sy + r); ctx.moveTo(sx + r, sy - r); ctx.lineTo(sx - r, sy + r); ctx.stroke();
+      ctx.restore();
+      // ---- bottom: loss per step ----
+      const B = { x0: pad + fs * 2.4, x1: w - pad - fs * 0.5, y0: topH + fs * 0.6, y1: h - fs * 1.5 };
+      const L0 = path[0].L, BX = j => B.x0 + j / STEPS * (B.x1 - B.x0), BY = v => B.y1 - Math.min(v, L0) / L0 * (B.y1 - B.y0);
+      ctx.strokeStyle = line; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(B.x0, B.y0); ctx.lineTo(B.x0, B.y1); ctx.lineTo(B.x1, B.y1); ctx.stroke();
+      ctx.setLineDash([4, 4]); ctx.beginPath(); ctx.moveTo(B.x0, BY(best.loss)); ctx.lineTo(B.x1, BY(best.loss)); ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = ink2; ctx.textAlign = 'right'; ctx.fillText(L0.toFixed(2), B.x0 - 4, B.y0); ctx.fillText(best.loss.toFixed(2), B.x0 - 4, BY(best.loss) - fs * 0.5);
+      ctx.textAlign = 'center'; [0, 10, 20, 30, 40].forEach(j => ctx.fillText(String(j), BX(j), B.y1 + fs * 0.9));
+      ctx.textAlign = 'right'; ctx.fillText('log loss per step k', B.x1, B.y0 + fs * 1.2);
+      ctx.strokeStyle = ink; ctx.lineWidth = 1.6; ctx.beginPath();
+      for (let j = 0; j <= k; j++) { j ? ctx.lineTo(BX(j), BY(path[j].L)) : ctx.moveTo(BX(j), BY(path[j].L)); }
+      ctx.stroke();
+      for (let j = 0; j <= k; j++) { ctx.fillStyle = stepCol(j); ctx.strokeStyle = ink; ctx.lineWidth = 0.7; ctx.beginPath(); ctx.arc(BX(j), BY(path[j].L), fs * 0.28, 0, 7); ctx.fill(); ctx.stroke(); }
+      $('[data-m=k]').textContent = k; $('[data-m=L]').textContent = cur.L.toFixed(3); $('[data-m=a]').textContent = (Math.round(1000 * cur.acc) / 10) + '%';
+      $('[data-m=e]').textContent = eta.toFixed(1);
+      $('[data-m=msg]').textContent = k === 0 ? `Start: w = ${W0}, b = ${B0}. The curve slopes the wrong way, so the loss is high (${cur.L.toFixed(2)}).`
+        : k >= STEPS ? `After ${STEPS} steps: w = ${cur.w.toFixed(2)}, b = ${cur.b.toFixed(2)}, loss ${cur.L.toFixed(3)}. The minimum (cross) is ${best.loss.toFixed(3)} at w = ${best.w.toFixed(2)}, b = ${best.b.toFixed(2)}.`
+        : `Step ${k}: w = ${cur.w.toFixed(2)}, b = ${cur.b.toFixed(2)}. Each step moves against the gradient (1/n)Σ(p − y)·(x, 1).`;
+    }
+    function compute() { path = lrPath(pts, W0, B0, eta, STEPS); }
+    function stop() { clearInterval(timer); timer = 0; }
+    function play() {
+      stop();
+      if (reduced()) { k = STEPS; draw(); return; }
+      k = 0; draw();
+      timer = setInterval(() => { if (!cv.offsetParent) { stop(); return; } k++; draw(); if (k >= STEPS) stop(); }, 260);
+    }
+    compute();
+    rng.oninput = () => { eta = +rng.value; compute(); stop(); k = 0; draw(); };
+    rng.onchange = () => play();
+    $('[data-a=play]').onclick = play;
+    $('[data-a=step]').onclick = () => { stop(); k = k >= STEPS ? 0 : k + 1; draw(); };
+    $('[data-a=end]').onclick = () => { stop(); k = STEPS; draw(); };
+    draw();
+    G().onTheme && G().onTheme(() => { heatKey = ''; draw(); });
+    seen = whenSeen(el, play);   // play() jumps to the last step under reduced motion
+    return { redraw: draw, onSlide: play, destroy() { stop(); seen && seen.disconnect(); } };
   };
 })();
