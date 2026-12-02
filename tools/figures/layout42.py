@@ -31,6 +31,15 @@ WHY = r'''<section class="unit" data-id="c04-s02-why" data-title="Why not always
   <div class="speaker">Recall the limits slide at the end of 4.1. Gradient descent is the answer to all three cards.</div>
 </section>'''
 
+SEARCH = r'''<section class="unit" data-id="c04-s02-search" data-title="Trial and error">
+  <h3 class="sub">Trial and error: try directions, keep the best</h3>
+  <div class="bench" data-widget="c4search" data-title="Simulation · Random search on the loss map"></div>
+  <p class="notes-only">Before using any calculus, here is the simplest way to walk downhill. From the current parameters \((w, b)\), try a few random directions, each a step of length \(\alpha\). Compute the loss at the end of each one and move to the best of them if it is lower than where you stand. If none is lower, stay and halve \(\alpha\). Repeat. This is <dfn>random search</dfn>, a zero-order method: it uses only values of the loss, never its derivatives. The map is the loss of the 40 course points over the slope \(w\) and the intercept \(b\); the cross marks the minimum.</p>
+  <p class="notes-only">With two parameters it works well. With 8 directions per step the run reaches the minimum loss 0.340 within 10 steps, at a cost of 80 loss evaluations; gradient descent with \(\eta = 0.1\) needs about the same budget (loss 0.351 after 80 steps). Check the box to see the steepest direction \(-\nabla L\) in blue and how far the kept direction is from it.</p>
+  <p class="notes-only">The trouble starts in high dimensions. Half of all directions still go downhill, but a random direction is almost perpendicular to the steepest one. The cosine between the best of 8 random directions and \(-\nabla L\) averages 0.90 with 2 parameters, 0.45 with 10, 0.14 with 100 and 0.045 with 1000. A cosine near zero means a step that barely lowers the loss, so random search slows to a crawl on models with thousands or millions of parameters. The gradient gives the steepest direction directly, at a cost comparable to one loss evaluation. That is the idea of the rest of this section.</p>
+  <div class="speaker">Let it play once. Ask: what does each step cost? (8 loss evaluations.) Then tick the box: the blue arrow is what the gradient would give in one computation. Close with the dimension argument from the notes.</div>
+</section>'''
+
 PICTURE = r'''<section class="unit" data-id="c04-s02-picture" data-title="Gradient descent in one picture">
   <h3 class="sub">Gradient descent in one picture</h3>
   <figure>@@picture@@
@@ -80,8 +89,8 @@ WORKED = r'''<section class="unit" data-id="c04-s02-worked" data-title="Worked e
     <div class="ex-sol"><ol class="ex-steps">
       <li><span>Residuals at the start: \(r = \hat y - y = (0-2,\ 0-3,\ 0-5)\) \(= (-2,\ -3,\ -5)\).</span></li>
       <li><span>Slope gradient: \(\frac{2}{3}\bigl[(-2)(1) + (-3)(2) + (-5)(3)\bigr]\) \(= \frac23(-23) = -15.3333\).</span></li>
-      <li><span>Intercept gradient: \(\frac{2}{3}(-2 - 3 - 5) = \frac23(-10) = -6.6667\).</span></li>
-      <li><span>Step: \(w_1 = 0 - 0.05(-15.3333) = 0.7667\), \(b_1 = 0 - 0.05(-6.6667) = 0.3333\).</span></li>
+      <li><span>Intercept gradient: \(\frac{2}{3}(-2 - 3 - 5)\) \(= \frac23(-10) = -6.6667.\)</span></li>
+      <li><span>Step: \(w_1 = 0 - 0.05(-15.3333)\) \(= 0.7667,\) \(b_1 = 0 - 0.05(-6.6667)\) \(= 0.3333.\)</span></li>
     </ol>
     <p class="ex-ans">\(w_1 = 0.7667,\ b_1 = 0.3333\). The loss falls from 12.6667 to 2.5652.</p></div>
   </div>
@@ -90,23 +99,45 @@ WORKED = r'''<section class="unit" data-id="c04-s02-worked" data-title="Worked e
   <div class="speaker">Do this on the board with the class. Ask first: will w and b go up or down? Both residual sums are negative, so both go up.</div>
 </section>'''
 
+WORKED2 = r'''<section class="unit" data-id="c04-s02-worked2" data-title="Worked example: the second step">
+  <h3 class="sub">Worked example: the second step</h3>
+  @@ex2@@
+  <p class="notes-only">The gradients are less than half as large as in the first step, because the line is closer to the points. The step shrinks by itself even though \(\eta\) stays fixed: near the bottom of the bowl the slope is gentler.</p>
+  <div class="speaker">Same four moves as step 1: predictions, residuals, two gradients, update. Let the class do the residuals.</div>
+</section>'''
+
+WORKED3 = r'''<section class="unit" data-id="c04-s02-worked3" data-title="Worked example: the third step">
+  <h3 class="sub">Worked example: the third step</h3>
+  @@ex3@@
+  <p class="notes-only">The intercept is now \(b_3 = 0.5436\), above the least-squares value \(b^\star = 0.3333\), and it keeps rising for three more steps before it turns back. Each step follows the steepest direction at the current point, not the straight line to the answer.</p>
+  <div class="speaker">Ask: is b getting closer to the least-squares 0.333? (No, it moves away for now.) The next slide shows why.</div>
+</section>'''
+
+LCURVE = r'''<section class="unit" data-id="c04-s02-lcurve" data-title="The learning curve">
+  <h3 class="sub">One run, three views: the learning curve</h3>
+  <figure>@@lcurve@@
+    <figcaption><b>Figure.</b> Ten steps of the worked example in three views. Each color is one step.</figcaption>
+  </figure>
+  <p class="notes-only">The three views show the same ten steps. On the surface the dots run down into a long, narrow trough; on the map they cross the contours quickly and then creep along the trough floor; on the bottom plot the loss drops from 12.67 to 2.57, 0.56 and 0.16 in the first three steps and then flattens: 0.0640 after ten steps, still above the minimum 0.0556, because \((w_{10}, b_{10}) = (1.393, 0.576)\) is still far from \((1.5, 0.333)\) along the trough.</p>
+  <p class="notes-only">The bottom plot is a <dfn>learning curve</dfn>: the loss against the step number. It is the one view you always have, whatever the number of parameters, and the first thing to look at in any training run. A curve that falls and flattens has converged or is crawling; a curve that rises has diverged.</p>
+  <div class="speaker">Point at the green dot in all three views, then the red one. The bowl and the map need two parameters; the learning curve works for a million.</div>
+</section>'''
+
 ITERS = r'''<section class="unit" data-id="c04-s02-iters" data-title="Three steps toward least squares">
   <h3 class="sub">Three steps toward least squares</h3>
   <figure>@@iters@@
     <figcaption><b>Figure.</b> The first three steps of the worked example. Each line is closer to the dashed least-squares line \(\hat y = 1.5x + 0.3333\).</figcaption>
   </figure>
-  <p class="notes-only"><b>Step 2.</b> At \((w_1, b_1) = (0.7667, 0.3333)\) the predictions are \(1.1,\ 1.8667,\ 2.6333\) and the residuals \(-0.9,\ -1.1333,\ -2.3667\). The gradients are \(\frac23(-0.9 - 2.2667 - 7.1)\) \(= \frac23(-10.2667)\) \(= -6.8444\) for \(w\) and \(\frac23(-4.4) = -2.9333\) for \(b\), so \(w_2 = 0.7667 + 0.05 \times 6.8444\) \(= 1.1089\) and \(b_2 = 0.3333 + 0.05 \times 2.9333\) \(= 0.4800\).</p>
-  <p class="notes-only"><b>Step 3.</b> At \((1.1089, 0.4800)\) the residuals are \(-0.4111,\ -0.3022,\ -1.1933\). The gradients are \(\frac23(-4.5956) = -3.0637\) and \(\frac23(-1.9067) = -1.2711\), so \(w_3 = 1.2621\) and \(b_3 = 0.5436\), with loss 0.1639.</p>
   <p class="notes-only">After three steps the loss has fallen from 12.67 to 0.164, close to the least-squares minimum 0.0556, but the parameters are not there yet: \(b_3 = 0.5436\) has even overshot \(b^\star = 0.3333\). Slope and intercept are coupled, and the slow direction of the bowl takes many more steps: both parameters are within 0.01 of the least-squares values only after 274 steps. The two eigenvalues of the curvature (Hessian) matrix here are 0.240 and 11.09, a ratio of 46, which is what makes the valley long and narrow. A larger \(\eta\) helps up to the limit \(2/11.09 \approx 0.18\).</p>
   <div class="speaker">Reveal the lines one at a time; the table rows come with them. Point out that b overshoots: steps follow the gradient, not the straight path to the answer.</div>
 </section>'''
 
-CURVES = r'''<section class="unit" data-id="c04-s02-curves" data-title="Watch the loss">
-  <h3 class="sub">Watch the loss: the learning curve</h3>
+CURVES = r'''<section class="unit" data-id="c04-s02-curves" data-title="Comparing learning rates">
+  <h3 class="sub">Comparing learning rates with learning curves</h3>
   <figure>@@curves@@
     <figcaption><b>Figure.</b> The loss after each step on the 40 course points, from the same start, for four learning rates. The vertical axis is logarithmic.</figcaption>
   </figure>
-  <p class="notes-only">Plotting the loss against the step number gives a <dfn>learning curve</dfn>, the first thing to look at in any training run. On a logarithmic axis, steady progress is a straight downward line. With \(\eta = 0.02\) the loss is still 1.541 after 60 steps; with \(\eta = 0.10\) it reaches 0.383; with \(\eta = 0.15\) it reaches 0.345, close to the minimum 0.340. Just above the limit, \(\eta = 0.16\) makes the loss grow: 10.18 after 10 steps, 978 after 60.</p>
+  <p class="notes-only">Learning curves are also how you choose \(\eta\). On a logarithmic axis, steady progress is a straight downward line. With \(\eta = 0.02\) the loss is still 1.541 after 60 steps; with \(\eta = 0.10\) it reaches 0.383; with \(\eta = 0.15\) it reaches 0.345, close to the minimum 0.340. Just above the limit, \(\eta = 0.16\) makes the loss grow: 10.18 after 10 steps, 978 after 60.</p>
   <p class="notes-only">In practice you rarely know the limit. Try learning rates on a logarithmic grid such as \(10^{-4}, 10^{-3}, 10^{-2}, 10^{-1}\), keep the largest one whose learning curve falls steadily, and stop with the rules of the flow chart: when the curve flattens, when the gradient is tiny, or when the step budget runs out. Scaling the features to similar ranges (standardizing, Section 3.4) makes the bowl rounder and lets a larger \(\eta\) work.</p>
   <div class="speaker">Ask before revealing the rose curve: what will η = 0.16 look like? Then connect it to the 2/λmax limit two slides later.</div>
 </section>'''
@@ -176,8 +207,8 @@ cards_same = ''.join([card('p-blue', 'target', 'One feature', r'\(X\) has two co
                       card('p-green', 'net', 'Neural networks', 'Every layer is updated by this same step.')])
 F.update(cards_why=cards_why, cards_same=cards_same)
 
-teaching = [HEAD, keep['l4-glance'], WHY, PICTURE, keep['l4-loss'], keep['l4-rule'], SYNC, GRADS, ALGO, keep['l4-story'],
-            WORKED, ITERS, CURVES, keep['l4-eta'], keep['l4-thm'], VERSUS, VARIANTS, keep['l4-lab'], keep['l4-check'], SUM]
+teaching = [HEAD, keep['l4-glance'], WHY, SEARCH, PICTURE, keep['l4-loss'], keep['l4-rule'], SYNC, GRADS, ALGO, keep['l4-story'],
+            WORKED, WORKED2, WORKED3, ITERS, LCURVE, CURVES, keep['l4-eta'], keep['l4-thm'], VERSUS, VARIANTS, keep['l4-lab'], keep['l4-check'], SUM]
 a = U.span('l4-sec-gd')[0]; b = U.span('l4-sum')[1]
 U.s = U.s[:a] + '\n\n'.join(fill(t) if '@@' in t else t for t in teaching) + U.s[b:]
 if U.has('c04-s02-workedpy'): U.replace('c04-s02-workedpy', WORKEDPY)
@@ -188,6 +219,7 @@ m = re.search(r'(<script type="application/json" class="lecture-meta">)(.*?)(</s
 meta = json.loads(m.group(2))
 meta['glossary'].update({
     'gradient descent': 'An iterative method that minimizes a function by repeatedly stepping against its gradient.',
+    'random search': 'A zero-order method: try a few random directions from the current point and move to the best one if it lowers the loss.',
     'learning curve': 'The loss plotted against the training step (or epoch). It shows whether and how fast training converges.',
     'batch gradient descent': 'Gradient descent in which every step uses the exact gradient over all training examples.',
     'stochastic gradient descent': 'Gradient descent in which each step uses the gradient of one randomly chosen example (SGD).',

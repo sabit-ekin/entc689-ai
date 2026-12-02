@@ -170,16 +170,17 @@ for v in (1, 2, 3, 4, 5): g.append(text(ox - 8, P(0, v)[1] + 4, str(v), 'sm', 'e
 cols = ['p-slate', 'p-blue', 'p-teal', 'p-purple']
 (a1, b1), (a2, b2) = P(0, ebs), P(3.4, ews * 3.4 + ebs)
 g.append(f'<g class="p-green"><line class="ps" x1="{f(a1)}" y1="{f(b1)}" x2="{f(a2)}" y2="{f(b2)}" style="stroke-width:2.4;stroke-dasharray:7 5"/>' + text(a2 - 2, b2 - 8, 'least squares', 'pt sm', 'end') + '</g>')
+steplines = []
 for k in range(4):
     w, b = ep[k]; (a1, b1), (a2, b2) = P(0, b), P(3.4, w * 3.4 + b)
-    g.append(f'<g class="f"><g class="{cols[k]}"><line class="ps" x1="{f(a1)}" y1="{f(b1)}" x2="{f(a2)}" y2="{f(b2)}" style="stroke-width:2.6"/>' + text(a2 + 4, b2 + 4, f'k = {k}', 'pt sm') + '</g></g>')
+    steplines.append(f'<g class="{cols[k]}"><line class="ps" x1="{f(a1)}" y1="{f(b1)}" x2="{f(a2)}" y2="{f(b2)}" style="stroke-width:2.6"/>' + text(a2 + 4, b2 + 4, f'k = {k}', 'pt sm') + '</g>')
 g.append('<g class="p-orange">' + ''.join(f'<circle class="pd" cx="{f(P(a, c)[0])}" cy="{f(P(a, c)[1])}" r="6"/>' for a, c in zip(ex, ey)) + '</g>')
 tx = 352; hdr = [(tx, 'step k'), (tx + 62, 'w'), (tx + 142, 'b'), (tx + 222, 'loss L')]
 for x0, h in hdr: g.append(text(x0, 34, h, 'h'))
 g.append(f'<line class="axis" x1="{tx - 6}" y1="42" x2="{tx + 284}" y2="42"/>')
 for k in range(4):
     yy = 70 + k * 36; w, b = ep[k]
-    g.append(f'<g class="f"><g class="{cols[k]}"><rect class="pf" x="{tx - 6}" y="{yy - 22}" width="290" height="30" rx="7" style="stroke-width:0;fill-opacity:.5"/>' + text(tx + 16, yy, str(k), 'pt h', 'middle') + '</g>'
+    g.append(f'<g class="f">' + steplines[k] + f'<g class="{cols[k]}"><rect class="pf" x="{tx - 6}" y="{yy - 22}" width="290" height="30" rx="7" style="stroke-width:0;fill-opacity:.5"/>' + text(tx + 16, yy, str(k), 'pt h', 'middle') + '</g>'
              + text(tx + 62, yy, f'{w:.4f}') + text(tx + 142, yy, f'{b:.4f}') + text(tx + 222, yy, f'{eL[k]:.4f}') + '</g>')
 yy = 70 + 4 * 36 + 8
 g.append(f'<g class="f"><g class="p-green"><rect class="pf" x="{tx - 6}" y="{yy - 22}" width="290" height="30" rx="7" style="stroke-width:1.2"/>' + text(tx + 16, yy, 'LS', 'pt h', 'middle') + '</g>'
@@ -218,6 +219,116 @@ for j, (col, name, sub, used) in enumerate(variants):
         else: g.append(f'<circle cx="{f(cx)}" cy="{f(cy)}" r="6" style="fill:none;stroke:var(--ink-2);stroke-width:1.3;opacity:.55"/>')
     g.append('</g>')
 g.append('</svg>'); out['variants'] = ''.join(g)
+
+# ---- D2. worked examples for steps 2 and 3 (HTML, every number from the run above) ----
+def ex_html(k):
+    w, b = ep[k - 1]; r = w * ex + b - ey; yh = w * ex + b
+    gw, gb = 2 * np.mean(r * ex), 2 * np.mean(r); w1, b1 = ep[k]
+    n4 = lambda v: f'{v:.4f}' if abs(v - round(v)) > 5e-5 else f'{v:.0f}'
+    sg = lambda v: f'+ {n4(v)}' if v >= 0 else f'- {n4(-v)}'
+    terms = '\\) \\(+ '.join(f'({n4(ri)})({xi:g})' for ri, xi in zip(r, ex))
+    ordw = {2: 'second', 3: 'third'}[k]
+    return (f'<div class="example" data-title="The {ordw} step of gradient descent">\n'
+            f'    <div class="ex-prob"><p>Continue the worked example from \\((w_{k-1}, b_{k-1}) = ({n4(w)},\\ {n4(b)})\\) with \\(\\eta = 0.05\\). Compute \\(w_{k}\\) and \\(b_{k}\\).</p></div>\n'
+            f'    <div class="ex-sol"><ol class="ex-steps">\n'
+            f'      <li><span>Residuals of \\(\\hat y = {n4(w)}x {sg(b)}\\): \\(r = ({n4(r[0])},\\ {n4(r[1])},\\) \\({n4(r[2])}).\\)</span></li>\n'
+            f'      <li><span>Slope gradient: \\(\\frac23\\bigl[{terms}\\bigr]\\) \\(= \\frac23({n4(np.sum(r * ex))}) = {n4(gw)}.\\)</span></li>\n'
+            f'      <li><span>Intercept gradient: \\(\\frac23({n4(np.sum(r))}) = {n4(gb)}.\\)</span></li>\n'
+            f'      <li><span>Step: \\(w_{k} = {n4(w)} - 0.05({n4(gw)})\\) \\(= {n4(w1)},\\) \\(b_{k} = {n4(b)} - 0.05({n4(gb)})\\) \\(= {n4(b1)}.\\)</span></li>\n'
+            f'    </ol>\n'
+            f'    <p class="ex-ans">\\(w_{k} = {n4(w1)},\\ b_{k} = {n4(b1)}\\). The loss falls from {n4(eL[k - 1])} to {n4(eL[k])}.</p></div>\n'
+            f'  </div>\n  <p class="notes-only">The predictions at the start of this step are \\(\\hat y = ({",\\ ".join(n4(v) for v in yh)})\\) for \\(x = 1, 2, 3\\).</p>')
+out['ex2'], out['ex3'] = ex_html(2), ex_html(3)
+
+# ---- D3. one run, three views (a recreation of the deck's slide 51): bowl, contour map, loss per step ----
+KL = 10
+pl = ep[:KL + 1]; Lk = eL[:KL + 1]
+Hm = 2 / 3 * np.column_stack([ex, np.ones(3)]).T @ np.column_stack([ex, np.ones(3)])
+def stepcol(k):   # green -> gold -> rose, theme-aware through the palette tokens
+    t = k / KL
+    return (f'color-mix(in srgb, var(--p-gold) {t * 200:.0f}%, var(--p-green))' if t <= 0.5
+            else f'color-mix(in srgb, var(--p-rose) {(t - 0.5) * 200:.0f}%, var(--p-gold))')
+VW0, VW1, VB0, VB1 = -0.3, 2.0, -0.7, 1.3
+g = ['<svg class="fig big xl" viewBox="0 0 640 372" role="img" aria-label="One run of gradient descent on the worked example, seen three ways. Top left: the loss surface, a long narrow trough, with the first ten steps as colored dots running down into it. Top right: the same steps on the contour map, from green at the start to red at step ten. Bottom: the loss at each step, falling steeply for three steps and then flattening, with the dots in the same colors.">']
+# top right: contour map
+mx0, my0, mw, mh = 372, 14, 256, 196
+MX = lambda w: mx0 + (w - VW0) / (VW1 - VW0) * mw
+MY = lambda b: my0 + mh - (b - VB0) / (VB1 - VB0) * mh
+evals, evecs = np.linalg.eigh(Hm); ws_, bs_ = ews, ebs; LS = loss(ex, ey, ews, ebs)
+g.append(f'<clipPath id="c42-lc-clip"><rect x="{mx0}" y="{my0}" width="{mw}" height="{mh}"/></clipPath>')
+g.append(f'<g clip-path="url(#c42-lc-clip)"><g class="p-blue"><rect class="pf" x="{mx0}" y="{my0}" width="{mw}" height="{mh}" style="stroke-width:0;fill-opacity:.9"/>')
+levels = [20, 12, 6, 3, 1.4, 0.6, 0.25, 0.08]
+for j, c in enumerate(levels):
+    th = np.linspace(0, 2 * np.pi, 160)
+    pts = [(ws_ + sum(evecs[0, i] * math.sqrt(2 * c / evals[i]) * (math.cos(t) if i == 0 else math.sin(t)) for i in range(2)),
+            bs_ + sum(evecs[1, i] * math.sqrt(2 * c / evals[i]) * (math.cos(t) if i == 0 else math.sin(t)) for i in range(2))) for t in th]
+    g.append(f'<path d="{poly([(MX(a), MY(bb)) for a, bb in pts])} z" style="fill:var(--surface);fill-opacity:{0.28 + 0.09 * j:.2f};stroke:var(--ink-2);stroke-width:.8;stroke-opacity:.6"/>')
+g.append('</g></g>')
+g.append(f'<rect x="{mx0}" y="{my0}" width="{mw}" height="{mh}" style="fill:none;stroke:var(--line)"/>')
+for v in (0, 1, 2): g.append(text(MX(v), my0 + mh + 15, str(v), 'sm', 'middle'))
+for v in (-0.5, 0, 0.5, 1): g.append(text(mx0 - 6, MY(v) + 4, f'{v:g}', 'sm', 'end'))
+g.append(M(mx0 + mw + 4, my0 + mh - 8, r'\(w\)', 'sm', 'start', 13) + M(mx0 - 30, my0 - 2, r'\(b\)', 'sm', 'start', 13))
+g.append('<g style="stroke:var(--ink);stroke-width:1.6;fill:none">' + f'<path d="{poly([(MX(a), MY(bb)) for a, bb in pl])}"/></g>')
+for k, (a, bb) in enumerate(pl):
+    g.append(f'<circle cx="{f(MX(a))}" cy="{f(MY(bb))}" r="{5.5 if k < 4 else 4.2}" style="fill:{stepcol(k)};stroke:var(--ink);stroke-width:.8"/>')
+g.append(f'<g class="p-slate"><path class="ps" style="stroke-width:2" d="M{f(MX(ws_) - 5)},{f(MY(bs_) - 5)} L{f(MX(ws_) + 5)},{f(MY(bs_) + 5)} M{f(MX(ws_) + 5)},{f(MY(bs_) - 5)} L{f(MX(ws_) - 5)},{f(MY(bs_) + 5)}"/></g>')
+g.append(text(MX(pl[0][0]) + 8, MY(pl[0][1]) + 16, 'start', 'sm'))
+# top left: the loss surface as a wireframe, the same steps as dots on it
+ZMAX = 16.0
+def P3(w, b, z):
+    u = (w - VW0) / (VW1 - VW0) * 2 - 1; v = (b - VB0) / (VB1 - VB0) * 2 - 1
+    return 172 + 112 * u - 70 * v, 190 + 24 * u + 20 * v - min(z, ZMAX) / ZMAX * 128
+fl = [P3(VW0, VB0, 0), P3(VW1, VB0, 0), P3(VW1, VB1, 0), P3(VW0, VB1, 0)]
+g.append(f'<path d="{poly(fl)} z" style="fill:var(--sunk);stroke:var(--line);stroke-width:1"/>')
+lines = []
+for a in np.linspace(VW0, VW1, 13):
+    seg = []
+    for bb in np.linspace(VB0, VB1, 60):
+        z = loss(ex, ey, a, bb)
+        if z <= ZMAX: seg.append(P3(a, bb, z))
+        elif seg: lines.append(seg); seg = []
+    if seg: lines.append(seg)
+for bb in np.linspace(VB0, VB1, 11):
+    seg = []
+    for a in np.linspace(VW0, VW1, 60):
+        z = loss(ex, ey, a, bb)
+        if z <= ZMAX: seg.append(P3(a, bb, z))
+        elif seg: lines.append(seg); seg = []
+    if seg: lines.append(seg)
+g.append('<g style="fill:none;stroke:var(--ink-2);stroke-width:.8;opacity:.55">' + ''.join(f'<path d="{poly(sg_)}"/>' for sg_ in lines if len(sg_) > 1) + '</g>')
+g.append('<g style="stroke:var(--ink);stroke-width:1.4;fill:none">' + f'<path d="{poly([P3(a, bb, loss(ex, ey, a, bb)) for a, bb in pl])}"/></g>')
+for k, (a, bb) in enumerate(pl):
+    X_, Y_ = P3(a, bb, loss(ex, ey, a, bb)); g.append(f'<circle cx="{f(X_)}" cy="{f(Y_)}" r="{5 if k < 4 else 3.8}" style="fill:{stepcol(k)};stroke:var(--ink);stroke-width:.8"/>')
+g.append(M(8, 12, r'loss surface \(L(w, b)\)', 'sm', 'start', 13))
+g.append(M(mx0, my0 - 22 + 6, r'contour map', 'sm', 'start', 13) if False else '')
+fw = P3((VW0 + VW1) / 2, VB0, 0); fb = P3(VW0, (VB0 + VB1) / 2, 0)
+g.append(M(fw[0] + 4, fw[1] + 2, r'\(w\)', 'sm', 'start', 13) + M(fb[0] - 22, fb[1] - 4, r'\(b\)', 'sm', 'start', 13))
+# bottom: the loss per step
+g.append('<g class="f">')
+ox, oy, W_, H_ = 70, 350, 520, 88
+Xk = lambda k: ox + k / KL * W_; Yk = lambda L: oy - L / eL[0] * H_
+g.append(f'<line class="axis" x1="{ox}" y1="{oy}" x2="{ox + W_ + 10}" y2="{oy}"/><line class="axis" x1="{ox}" y1="{oy}" x2="{ox}" y2="{oy - H_ - 6}"/>')
+for k in range(0, KL + 1, 2): g.append(text(Xk(k), oy + 15, str(k), 'sm', 'middle'))
+for v in (0, 5, 10): g.append(text(ox - 6, Yk(v) + 4, str(v), 'sm', 'end'))
+g.append(M(ox + W_ + 14, oy + 6, r'step \(k\)', 'sm', 'start', 13) + M(ox + 14, oy - H_ - 14, r'loss \(L(w_k, b_k)\)', 'sm', 'start', 13))
+g.append(f'<g class="p-slate"><line class="ps" x1="{ox}" y1="{f(Yk(LS))}" x2="{ox + W_}" y2="{f(Yk(LS))}" style="stroke-width:1.1;stroke-dasharray:5 4"/></g>')
+g.append('<g style="stroke:var(--ink);stroke-width:1.8;fill:none">' + f'<path d="{poly([(Xk(k), Yk(L)) for k, L in enumerate(Lk)])}"/></g>')
+for k, L in enumerate(Lk): g.append(f'<circle cx="{f(Xk(k))}" cy="{f(Yk(L))}" r="5.5" style="fill:{stepcol(k)};stroke:var(--ink);stroke-width:.8"/>')
+g.append(M(Xk(1) + 10, Yk(Lk[1]) - 4, f'{Lk[1]:.2f}', 'sm', 'start', 12) + M(Xk(0) + 10, Yk(Lk[0]) + 2, f'{Lk[0]:.2f}', 'sm', 'start', 12))
+g.append('</g></svg>'); out['lcurve'] = ''.join(g)
+nums['lcurve'] = dict(L=[round(v, 4) for v in Lk], w=[round(a, 4) for a, _ in pl], b=[round(bb, 4) for _, bb in pl], Lstar=round(LS, 4))
+
+# ---- D4. random search in many dimensions: the best of P random directions vs the steepest one ----
+rs = np.random.default_rng(5)
+def best_cos(d, P, trials=4000):
+    u = rs.normal(size=(trials, P, d)) if d * P * trials < 4e7 else None
+    if u is None:
+        out_ = []
+        for _ in range(trials):
+            v = rs.normal(size=(P, d)); out_.append(np.max(v[:, 0] / np.linalg.norm(v, axis=1)))
+        return float(np.mean(out_))
+    return float(np.mean(np.max(u[:, :, 0] / np.linalg.norm(u, axis=2), axis=1)))
+nums['search_cos'] = {f'd={d}': round(best_cos(d, 8, 2000 if d > 100 else 4000), 3) for d in (2, 10, 100, 1000)}
 
 # ---- data for the c4gdsync animation (one parameter, model y = theta x) ----
 rng = np.random.default_rng(11)

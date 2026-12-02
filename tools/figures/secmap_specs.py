@@ -177,10 +177,10 @@ S('ch04/01-linear-regression', [
     ('p-green', 'In practice', 'checklist', 'judge it', [('r2', 'R squared'), ('why', 'Everywhere'), ('limits', 'Limits')]),
 ])
 S('ch04/02-gradient-descent', [
-    ('p-blue', 'The idea', 'descent', 'start here', [('why', 'Why iterate'), ('picture', 'In one picture'), ('loss', 'Minimize a loss')]),
-    ('p-teal', 'The rule', 'arrows', 'one step', [('rule', 'The update rule'), ('sync', 'Loss and line'), ('grads', 'The gradient')]),
+    ('p-blue', 'The idea', 'descent', 'start here', [('why', 'Why iterate'), ('search', 'Trial and error'), ('picture', 'In one picture')]),
+    ('p-teal', 'The rule', 'arrows', 'one step', [('loss', 'Minimize a loss'), ('rule', 'The update rule'), ('grads', 'The gradient')]),
     ('p-gold', 'The algorithm', 'loop', 'repeat it', [('algo', 'Flow chart'), ('story', 'Step by step'), ('worked', 'Worked example')]),
-    ('p-orange', 'Step size', 'zigzag', 'tune it', [('curves', 'Learning curve'), ('eta', r'Choosing \(\eta\)'), ('thm', 'When it converges')]),
+    ('p-orange', 'Step size', 'zigzag', 'tune it', [('lcurve', 'Learning curve'), ('eta', r'Choosing \(\eta\)'), ('thm', 'When it converges')]),
     ('p-purple', 'In practice', 'gear', 'use it', [('versus', 'Formula or steps'), ('variants', 'Three variants'), ('lab', 'Workbench')]),
 ])
 
