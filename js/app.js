@@ -303,6 +303,26 @@
     return false;
   }
 
+  // Chapter opener (instructor's design F, Dec 2026): the course map across the top, then the part, chapter number,
+  // title, description and the chapter's sections as links; a large outlined chapter number behind. Built from the plan.
+  function chapterOpener(c) {
+    const PCOL = ['teal', 'blue', 'purple', 'orange', 'gold'], ROMAN = ['I', 'II', 'III', 'IV', 'V', 'VI', 'VII', 'VIII'];
+    const pv = k => `--pc:var(--p-${PCOL[k % 5]});--ps:var(--p-${PCOL[k % 5]}-soft)`;
+    const pi = Math.max(0, PLAN.parts.findIndex(p => p.chapters.includes(c.n))), part = PLAN.parts[pi];
+    const nCh = CHAPTERS.filter(x => x.n).length;
+    const track = PLAN.parts.map((p, k) => `<div class="co-seg${k === pi ? ' on' : ''}" style="--n:${p.chapters.length};${pv(k)}"><div class="co-lab">${esc(p.title)}</div><div class="co-bar"></div>`
+      + `<div class="co-dots">${p.chapters.map(n => `<i class="${n === c.n ? 'here' : n < c.n ? 'done' : ''}">${n === c.n ? n : ''}</i>`).join('')}</div></div>`).join('');
+    const secs = c.sections.map(x => x.ready ? `<a href="${secHash(x, true)}">${esc(x.pid)} ${esc(x.short || x.title)}</a>` : `<span class="off">${esc(x.pid)} ${esc(x.short || x.title)}</span>`).join('');
+    const u = document.createElement('section');
+    u.className = 'unit chopen'; u.dataset.id = `c${pad(c.n)}-opener`; u.dataset.title = `Chapter ${c.n}`; u.setAttribute('style', pv(pi));
+    u.innerHTML = `<div class="co-bg" aria-hidden="true">${String(c.n).padStart(2, '0')}</div>`
+      + `<div class="co-track" role="img" aria-label="Chapter ${c.n} of ${nCh}, in part ${ROMAN[pi]}: ${esc(part.title)}">${track}</div>`
+      + `<div class="co-body"><div class="co-kick">Part ${ROMAN[pi]} · ${esc(part.title)}</div><div class="co-k2">Chapter ${c.n}</div>`
+      + `<p class="co-title" role="heading" aria-level="1">${esc(c.title)}</p><div class="co-rule"></div>`
+      + (c.desc ? `<p class="co-desc">${esc(c.desc)}</p>` : '') + `<nav class="co-secs" aria-label="Sections of chapter ${c.n}">${secs}</nav></div>`;
+    return u;
+  }
+
   function setupSection(c, s) {
     const chap = $('chap');
     units = [...chap.querySelectorAll('.unit')];
@@ -317,6 +337,8 @@
       const headUnit = [...chap.querySelectorAll('.unit')].find(u => u.querySelector(':scope > h2'));
       headUnit.classList.add('section-head');
       if (!headUnit.querySelector('.kick')) headUnit.insertAdjacentHTML('afterbegin', `<div class="kick">Chapter ${c.n} · ${esc(c.title)}</div>`);
+      // the first section of a chapter opens its slides with a chapter-opener slide (slides only, like whiteboard pages)
+      if (c.sections[0] === s && !chap.querySelector('.unit.chopen')) chap.prepend(chapterOpener(c));
       if (meta.references && meta.references.length) {
         const r = document.createElement('section');
         r.className = 'unit refs-unit'; r.dataset.id = `c${pad(c.n)}-s${pad(s.m)}-refs`; r.dataset.title = 'References';
@@ -389,7 +411,7 @@
     const mj = window.MathJax;
     if (mj && mj.startup && mj.startup.promise) mj.startup.promise.then(() => mj.typesetPromise([chap])).then(() => { chap.dataset.typeset = lecN; Ink.redrawAll(); redrawIn(chap); }).catch(() => {});
     Ink.attach(units);
-    Feedback.attach(units.filter(u => !u.classList.contains('wb')), c ? { n: c.n, title: c.title } : { n: 0, title: '' });
+    Feedback.attach(units.filter(u => !u.classList.contains('wb') && !u.classList.contains('chopen')), c ? { n: c.n, title: c.title } : { n: 0, title: '' });
     const last = units[units.length - 1];
     if (last && s && s.ready) {
       const io = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && !slides) { Progress.mark('read', s.pid); io.disconnect(); } }), { threshold: 0.3 });
