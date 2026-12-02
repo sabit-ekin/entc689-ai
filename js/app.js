@@ -77,8 +77,36 @@
       if (instances.has(el)) return;
       const f = window.Widgets && window.Widgets[el.dataset.widget];
       if (!f) { el.innerHTML = '<div class="soon-note">This simulation could not load.</div>'; el.dataset.widgetError = 'missing'; return; }
-      try { instances.set(el, f(el, ctx) || { redraw() {} }); } catch (e) { console.error(e); el.innerHTML = '<div class="soon-note">This simulation failed to start.</div>'; el.dataset.widgetError = 'crashed'; }
+      try { instances.set(el, f(el, ctx) || { redraw() {} }); addDetails(el); } catch (e) { console.error(e); el.innerHTML = '<div class="soon-note">This simulation failed to start.</div>'; el.dataset.widgetError = 'crashed'; }
     });
+  }
+  // "Details" on every simulation (prototype, Dec 2026): a panel that slides over the right part of the simulation and
+  // shows the unit's own notes text, so it can be read on slides too. The panel is absolutely placed: no height change.
+  function addDetails(el) {
+    const head = el.querySelector(':scope > .bench-h'), unit = el.closest('.unit');
+    if (!head || !unit || head.querySelector('.bench-det')) return;
+    const notes = () => [...unit.querySelectorAll(':scope > p.notes-only, :scope > ul.notes-only, :scope > ol.notes-only')];
+    if (!notes().length) return;
+    const b = document.createElement('button');
+    b.type = 'button'; b.className = 'bench-det'; b.setAttribute('aria-expanded', 'false');
+    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg><span>Details</span>';
+    head.appendChild(b);
+    let panel = null;
+    const close = () => { if (!panel) return; panel.hidden = true; b.setAttribute('aria-expanded', 'false'); b.querySelector('span').textContent = 'Details'; b.focus(); };
+    b.onclick = () => {
+      if (panel && !panel.hidden) { close(); return; }
+      if (!panel) {
+        panel = document.createElement('div'); panel.className = 'bench-more'; panel.setAttribute('role', 'region'); panel.setAttribute('aria-label', 'Details about this simulation');
+        panel.innerHTML = '<div class="bm-h"><b>About this simulation</b><button type="button" class="bm-x" aria-label="Close details">Close</button></div><div class="bm-b"></div>';
+        notes().forEach(n => { const c = n.cloneNode(true); c.classList.remove('notes-only'); panel.querySelector('.bm-b').appendChild(c); });
+        panel.querySelector('.bm-x').onclick = close;
+        panel.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); close(); } });
+        el.appendChild(panel);
+      }
+      panel.style.top = head.offsetHeight + 'px';
+      panel.hidden = false; b.setAttribute('aria-expanded', 'true'); b.querySelector('span').textContent = 'Hide details';
+      panel.querySelector('.bm-b').scrollTop = 0; panel.querySelector('.bm-x').focus();
+    };
   }
   function destroyWidgets(scope) {
     [...instances.keys()].forEach(el => { if (!scope || scope.contains(el)) { const i = instances.get(el); try { i.destroy && i.destroy(); } catch (e) { /* ignore */ } instances.delete(el); } });
