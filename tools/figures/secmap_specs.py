@@ -70,7 +70,7 @@ S('ch01/08-building-apis', [
 ])
 S('ch01/10-vibe-coding', [
     ('p-slate', 'The idea', 'chat', 'start here', [('what', 'What it means')]),
-    ('p-teal', 'Tools', 'code', 'pick a tool', [('spectrum', 'Autocomplete to agent'), ('tools', 'The tools')]),
+    ('p-teal', 'Tools', 'code', 'pick a tool', [('spectrum', 'Autocomplete to agent'), ('tools', 'The tools'), ('artifacts', 'Artifacts')]),
     ('p-purple', 'Agents', 'loop', 'watch it', [('loop', 'The agent loop'), ('session', 'An agent at work')]),
     ('p-orange', 'Good habits', 'checklist', 'habits', [('goodbad', 'Shines and fails'), ('habits', 'Good habits'), ('example', 'Write a spec')]),
     ('p-blue', 'Second view', 'people', 'check it', [('codex', 'Codex review'), ('advisor', 'The advisor'), ('second', 'Which one when')]),
