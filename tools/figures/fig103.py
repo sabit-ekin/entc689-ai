@@ -124,6 +124,7 @@ for m in 'qs':
     CLIFF[m] = dict(avg=avg, last=sum(avg[-100:]) / 100, falls=sum(sum(r[1][-100:]) for r in rs) / CRUNS / 100,
                     modal=modal, share=paths[modal], greedy_len=sum(len(r[2]) - 1 for r in rs) / CRUNS,
                     edge=sum(1 for r in rs if all(p[1] >= 2 for p in r[2])),
+                    others=sorted(len(r[2]) - 1 for r in rs if r[2][-1] == C_GOAL and not (len(r[2]) == 18 and min(p[1] for p in r[2]) == 0)),
                     ok=sum(1 for r in rs if r[2][-1] == C_GOAL), top17=sum(1 for r in rs if r[2][-1] == C_GOAL and len(r[2]) == 18 and min(p[1] for p in r[2]) == 0))
 
 
@@ -331,11 +332,11 @@ def cliffmap():
     o.append(f'<g class="p-teal"><line class="ps" x1="{lx}" y1="14" x2="{lx+26}" y2="14" style="stroke-width:3.4"/><text class="pt h" x="{lx+34}" y="19">SARSA: {len(CLIFF["s"]["modal"])-1} steps, up and away from the edge</text></g>')
     o.append(f'<g class="p-blue"><line class="ps" x1="{lx}" y1="{y0+4*cs+22}" x2="{lx+26}" y2="{y0+4*cs+22}" style="stroke-width:3.4"/><text class="pt h" x="{lx+34}" y="{y0+4*cs+27}">Q-learning: {len(CLIFF["q"]["modal"])-1} steps, right along the edge</text></g>')
     o.append(f'<text class="sm" x="{lx}" y="{y0+4*cs+48}">Greedy routes after {CEP} episodes, {CRUNS} runs, ε = 0.1, α = 0.5. Q-learning: this route in all {CLIFF["q"]["share"]}.</text>'
-             f'<text class="sm" x="{lx}" y="{y0+4*cs+65}">SARSA: 17 steps along the top row in {CLIFF["s"]["top17"]}; in {CRUNS - CLIFF["s"]["ok"]} its greedy route still circles.</text>')
-    CHECK['cliffmap'] = {m: (len(CLIFF[m]['modal']) - 1, CLIFF[m]['share'], CLIFF[m]['ok'], CLIFF[m]['top17']) for m in 'sq'}
+             f'<text class="sm" x="{lx}" y="{y0+4*cs+65}">SARSA: 17 steps along the top row in {CLIFF["s"]["top17"]}, another route to the goal in {CLIFF["s"]["ok"] - CLIFF["s"]["top17"]}, still circling in {CRUNS - CLIFF["s"]["ok"]}.</text>')
+    CHECK['cliffmap'] = {m: (len(CLIFF[m]['modal']) - 1, CLIFF[m]['share'], CLIFF[m]['ok'], CLIFF[m]['top17'], CLIFF[m]['others']) for m in 'sq'}
     aria = (f'The cliff-walking world: 12 by 4 cells, start bottom left, goal bottom right, and the ten cells between them along the bottom are the cliff. '
             f'Drawn are the most common greedy routes after {CEP} episodes, over {CRUNS} runs. Q-learning goes up one row and right along the edge of the cliff, '
-            f'{len(CLIFF["q"]["modal"])-1} steps, in all {CLIFF["q"]["share"]} runs. SARSA climbs to the top row, away from the edge: 17 steps in {CLIFF["s"]["top17"]} of {CRUNS} runs; in {CRUNS - CLIFF["s"]["ok"]} runs its greedy route still circles.')
+            f'{len(CLIFF["q"]["modal"])-1} steps, in all {CLIFF["q"]["share"]} runs. SARSA climbs to the top row, away from the edge: 17 steps in {CLIFF["s"]["top17"]} of {CRUNS} runs; in {CLIFF["s"]["ok"] - CLIFF["s"]["top17"]} runs another route reaches the goal, and in {CRUNS - CLIFF["s"]["ok"]} runs its greedy route still circles.')
     return svg('cliffmap', '0 0 640 312', aria, ''.join(o))
 
 
