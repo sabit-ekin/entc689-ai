@@ -53,6 +53,7 @@ S('ch01/07-leaderboards', [
     ('p-teal', 'Three ways', 'balance', 'compare', [('ways', 'Three ways to rank'), ('aa', 'Speed and price')]),
     ('p-gold', 'Arenas', 'people', 'vote', [('arena', 'How an arena works'), ('elo', 'The Elo update')]),
     ('p-orange', 'Benchmarks', 'checklist', 'test', [('bench', 'Common benchmarks'), ('more', 'By task'), ('critical', 'Read critically')]),
+    ('p-green', 'Choose', 'funnel', 'decide', [('pick', 'For your task')]),
 ])
 S('ch01/09-agent-platforms', [
     ('p-slate', 'An agent', 'loop', 'start here', [('agents', 'An agent at work')]),
