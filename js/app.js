@@ -115,7 +115,7 @@
   const redrawIn = scope => instances.forEach((inst, el) => { if (scope.contains(el)) { try { inst.redraw(); } catch (e) { /* ignore */ } } });
 
   /* ===== router ===== */
-  const VIEWS = ['home', 'lecture', 'lab', 'glossary', 'references', 'license', 'guide', 'presenter', 'vote', 'feedback'];
+  const VIEWS = ['home', 'lecture', 'lab', 'glossary', 'references', 'icons', 'license', 'guide', 'presenter', 'vote', 'feedback'];
   async function route() {
     const h = location.hash || '#home';
     let m;
@@ -137,6 +137,7 @@
     if (v === 'lab') renderLab();
     if (v === 'glossary') renderGlossary();
     if (v === 'references') renderReferences();
+    if (v === 'icons') renderIcons();
     if (v === 'license') renderCredits();
     if (v === 'feedback') Feedback.renderPage($('v-feedback'), feedbackChapters());
     if (v !== 'lecture') window.scrollTo(0, 0);
@@ -997,6 +998,36 @@
   });
 
   /* ===== glossary, references, simulation index ===== */
+  // Icons page: the course icon library from js/icons-data.js, with a name filter
+  async function renderIcons() {
+    await loadScript('js/icons-data.js');
+    const I = window.COURSE_ICONS; if (!I) { $('iclBody').innerHTML = '<p class="icl-none">The icons could not be loaded.</p>'; return; }
+    const ico = (body, ink, soft, kind) => `<span class="icl ${kind}" style="--pc:${ink};--ps:${soft}"><svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg></span>`;
+    const pal = c => [`var(--p-${c})`, `var(--p-${c}-soft)`];
+    const draw = q => {
+      q = (q || '').trim().toLowerCase();
+      const hit = label => !q || label.toLowerCase().includes(q);
+      let n = 0;
+      let html = I.groups.map(([title, color, items]) => {
+        const shown = items.filter(it => hit(it[1])); n += shown.length; if (!shown.length) return '';
+        return `<section class="icl-grp" style="--pc:var(--p-${color})"><h2>${esc(title)}<small>${shown.length} icons</small></h2><div class="icl-grid">`
+          + shown.map(([, label, body, , c2]) => `<div class="icl-tile">${ico(body, ...pal(c2 || color), 'tile')}<b>${esc(label)}</b></div>`).join('') + '</div></section>';
+      }).join('');
+      const acts = I.activities.filter(a => hit(a[1])); n += acts.length;
+      if (acts.length) html += `<section class="icl-grp" style="--pc:var(--maroon-ink)"><h2>Course activities<small>outline icons in each block's own color, beside the block's label</small></h2><div class="icl-grid">`
+        + acts.map(([, label, [ink, soft], body]) => `<div class="icl-tile">${ico(body, ink, soft, 'line')}<b>${esc(label)}</b></div>`).join('') + '</div></section>';
+      if (!q) {
+        const find = k => { for (const [, color, items] of I.groups) for (const it of items) if (it[0] === k) return [it, it[4] || color]; return null; };
+        html += `<section class="icl-grp" style="--pc:var(--p-slate)"><h2>Inside colored cards<small>the same drawings as outlines, so a card does not get a box inside a box</small></h2><div class="icl-cards">`
+          + [['sup', 'Learn from examples with answers.'], ['unsup', 'Find structure without answers.'], ['rl', 'Learn from rewards by acting.'], ['neuron', 'Weighted sum, then an activation.'], ['llm', 'Predicts the next token.'], ['priv', 'Keep personal data out of prompts.']]
+            .map(([k, t]) => { const r = find(k); if (!r) return ''; const [it, c] = r, [ink, soft] = pal(c); return `<div class="icl-card" style="--pc:${ink};--ps:${soft}">${ico(it[2], ink, soft, 'line')}<div><b>${esc(it[1])}</b><span>${esc(t)}</span></div></div>`; }).join('')
+          + '</div></section>';
+      }
+      $('iclBody').innerHTML = html || '<p class="icl-none">No icon matches that name.</p>';
+      $('iclCount').textContent = q ? `${n} found` : `${n} icons`;
+    };
+    const box = $('iclFind'); box.oninput = () => draw(box.value); draw(box.value);
+  }
   async function renderGlossary() {
     const idx = await buildIndex();
     const rows = idx.glossary.slice().sort((a, b) => a.t.localeCompare(b.t));
