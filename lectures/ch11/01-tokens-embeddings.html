@@ -41,8 +41,8 @@
     { "text": "Hugging Face model card and configuration: BERT base (google-bert/bert-base-uncased).", "url": "https://huggingface.co/google-bert/bert-base-uncased" },
     { "text": "Hugging Face Tokenizers documentation.", "url": "https://huggingface.co/docs/tokenizers" },
     { "text": "OpenAI, tiktoken: a fast BPE tokenizer for OpenAI's models.", "url": "https://github.com/openai/tiktoken" },
-    { "text": "OpenAI Tokenizer, a web page that shows how GPT models split text into tokens (screenshot in 11.1.9).", "url": "https://platform.openai.com/tokenizer" },
-    { "text": "Tiktokenizer, a web app that shows the tokens and token IDs of a chat for OpenAI models (screenshot in 11.1.9).", "url": "https://tiktokenizer.vercel.app/" }
+    { "text": "OpenAI Tokenizer, a web page that shows how GPT models split text into tokens (screenshot in 11.1.10).", "url": "https://platform.openai.com/tokenizer" },
+    { "text": "Tiktokenizer, a web app that shows the tokens and token IDs of a chat for OpenAI models (screenshot in 11.1.10).", "url": "https://tiktokenizer.vercel.app/" }
   ]
 }
 </script>
@@ -85,6 +85,24 @@
   <p class="notes-only">Every transformer language model has the same outline. Text is split into <b>tokens</b>, each token is replaced by an integer <b>ID</b>, each ID selects a <b>vector</b>, and a stack of transformer blocks transforms the vectors so that each one takes in information from the others. The last vector is turned into a score for every vocabulary token, and a softmax gives the probabilities of the next token. This section covers the first three arrows. The position signal added to the vectors is the subject of 11.4.</p>
   <p class="notes-only">The token IDs in the animation are made up: each model family has its own tokenizer and its own numbering, so the same text gets different IDs in different models. What all of them share is the shape of the data. A text of \(\class{sym-T}{T}\) tokens becomes a list of \(T\) integers, and then a matrix \(\class{sym-X}{X}\) with \(T\) rows and \(\class{sym-d}{d}\) columns, one row per token. From this point on, a transformer works only on such matrices.</p>
   <div class="speaker">Click through the six stages slowly. This slide comes back at the start of every section of the chapter as "you are here".</div>
+</section>
+
+<section class="unit" data-id="c11-s01-paper" data-title="The same road map in the paper">
+  <h3 class="sub">The same road map in the original paper</h3>
+  <div class="photos two tall">
+  <figure class="photo">
+    <img src="img/ch11-transformer-figure1.png" alt="Figure 1 of 'Attention Is All You Need'. Left, the encoder: inputs go through an input embedding, a positional encoding is added, then a block of multi-head attention and feed forward, each followed by add and norm, repeated N times. Right, the decoder: outputs shifted right go through an output embedding and positional encoding, then masked multi-head attention, multi-head attention over the encoder's output, and feed forward, each with add and norm, repeated N times; then a linear layer and a softmax give the output probabilities." width="1320" height="1860" loading="lazy">
+    <figcaption><b>Figure.</b> The transformer as drawn in 2017: an encoder (left) and a decoder (right). <span class="credit">Figure 1 of <a href="https://arxiv.org/abs/1706.03762">Vaswani et al., 2017</a>, reproduced with attribution as the paper permits, from the instructor's slides</span></figcaption>
+  </figure>
+  <figure class="photo f">
+    <img src="img/ch11-transformer-simplified.png" alt="A simplified transformer diagram. Input goes through an input embedding and a positional encoding into an encoder box with self attention and feed forward; the encoder's output feeds a decoder box with self attention and feed forward, which takes the output shifted right through an output embedding and positional encoding; the decoder ends in a softmax that gives output probabilities. Notes say the encoder breaks the input into meaningful representations, the decoder generates the output sequence, and positional encodings capture each token's location." width="1366" height="768" loading="lazy">
+    <figcaption><b>Figure.</b> The same picture with the details removed. <span class="credit">Simplified diagram from <a href="https://sushant-kumar.com/blog/transformers">sushant-kumar.com</a>, from the instructor's slides</span></figcaption>
+  </figure>
+  </div>
+  <p class="f">Bottom to top: embedding, + position, N blocks, linear, softmax. The six stages again.</p>
+  <p class="notes-only">This is the figure most people mean when they say "the transformer". It comes from the 2017 paper that introduced the architecture, which was built for translation, so it has two stacks. Read each stack from the bottom up and you find the road map of the previous slide. <i>Inputs</i> are the token IDs. <i>Input Embedding</i> turns each ID into a vector, the subject of this section. The circle marked <i>Positional Encoding</i> adds a position signal to each vector (11.4). The gray box marked <i>N×</i> is one transformer block, repeated \(N\) times (\(N = 6\) in the paper): attention (11.2 and 11.3), then a feed-forward network, each followed by <i>Add &amp; Norm</i>, the residual connection and layer normalization of 11.5. At the top, <i>Linear</i> gives a score for every vocabulary token and <i>Softmax</i> turns the scores into the next-token probabilities.</p>
+  <p class="notes-only">The left stack, the <b>encoder</b>, reads the whole source sentence. The right stack, the <b>decoder</b>, writes the translation one token at a time. Its input is the translation so far, "shifted right" by one position so that each position predicts the token after it, and its middle attention layer looks at the encoder's output. A chatbot model keeps only the right-hand stack, without that middle layer. Section 11.6 compares the three families: encoder only, decoder only, and encoder–decoder. The simplified diagram on the right shows the same two stacks with only the parts named in this chapter.</p>
+  <div class="speaker">Trace the six stages on the paper's figure with the pen: bottom of the left stack to the softmax at the top. Do not explain cross-attention yet; say "the decoder also looks at the encoder", and that 11.6 comes back to it.</div>
 </section>
 
 <section class="unit" data-id="c11-s01-why" data-title="Characters, words or pieces?">
@@ -509,7 +527,7 @@ print(sum(p.numel() for p in emb.parameters()))   # 50257 * 768 = 38,597,376
 <section class="unit py" data-id="c11-s01-ex" data-title="Exercise: one BPE merge">
   <h3 class="sub">Exercise: one BPE merge</h3>
   <div class="exercise" data-ex="c11-s01-ex1" data-title="Exercise · auto-graded">
-    <div class="ex-q"><p>Write <code>merge(symbols, a, b)</code>: given a list of tokens and a pair <code>(a, b)</code>, return a new list in which every occurrence of <code>a</code> immediately followed by <code>b</code> is replaced by the single token <code>a + b</code>. Scan left to right; a token that has been merged is not used again. For example, <code>merge(["n","e","w","e","s","t","_"], "e", "s")</code> gives <code>["n","e","w","es","t","_"]</code>.</p></div>
+    <div class="ex-q"><p>Write <code>merge(symbols, a, b)</code>: given a list of tokens and a pair <code>(a, b)</code>, return a new list in which every occurrence of <code>a</code> immediately followed by <code>b</code> is replaced by the single token <code>a + b</code>. Scan left to right; a token that has been merged is not used again. For example, <code>merge(["n", "e", "w", "e", "s", "t", "_"], "e", "s")</code> gives <code>["n", "e", "w", "es", "t", "_"]</code>.</p></div>
     <script type="text/x-python" class="starter">
 def merge(symbols, a, b):
     out = []
