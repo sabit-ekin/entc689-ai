@@ -423,3 +423,10 @@ S('ch11/05-transformer-block', [
     ('p-gold', 'Norms', 'residual', 'keep it stable', [('ln', 'Per token'), ('lnex', 'Normalize by hand'), ('rms', 'RMSNorm'), ('prepost', 'Pre or post'), ('depthsim', 'Deep stacks')]),
     ('p-purple', 'Size', 'bars', 'count it', [('stack', 'Real models'), ('count', '12d² per block'), ('gpt2ex', 'Count GPT-2'), ('paramsim', 'Any model'), ('viz', 'See a model')]),
 ])
+
+S('ch11/06-encoder-decoder', [
+    ('p-slate', 'Families', 'split', 'start here', [('three', 'Three shapes'), ('bert', 'Fill in the blank'), ('encuse', 'Encoders at work')]),
+    ('p-blue', 'Decoders', 'lock', 'only the past', [('mask', 'Causal mask'), ('maskmath', 'Mask in the formula'), ('maskex', 'Mask by hand'), ('masksim', 'Change one word'), ('parallel', 'Train all at once')]),
+    ('p-purple', 'Both stacks', 'arrows', 'translate', [('cross', 'Cross-attention'), ('crossmath', 'Shapes'), ('decblock', 'Three sublayers'), ('gen', 'Translate a phrase'), ('countex', 'Count the 2017 model')]),
+    ('p-gold', 'Which won', 'timeline', 'since 2018', [('bleu', '2017 results'), ('t5', 'Everything as text'), ('timeline', 'Family tree'), ('why', 'Why decoders won'), ('thennow', '2017 and 2024')]),
+])
