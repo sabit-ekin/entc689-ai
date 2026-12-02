@@ -236,6 +236,7 @@
   // Outline: chapter > section (the unit with an <h2>) > subsection (<h3 class="sub">). Numbers are automatic.
   // Headings are numbered here. All units marked .py (everything after the take-aways) form ONE
   // subsection, "Python (self-study)": they share its number and appear once in the contents.
+  const ACT = (k, ink) => (window.ActIcon ? window.ActIcon(k, ink) : '');   // activity icons (js/icons-data.js)
   function numberHeadings(s) {
     let sub = 0, pyNo = null;
     units.forEach(u => {
@@ -249,8 +250,13 @@
         span.textContent = ''; span.hidden = true;
         // the subsection is titled "Python (self-study)" (instructor, Nov 2026); the unit's own title becomes its subtitle
         u.classList.toggle('pyfirst', first); h.classList.add('pysub');
-        if (!u.querySelector(':scope > .pyhead')) h.insertAdjacentHTML('beforebegin', `<div class="pyhead" role="heading" aria-level="3"><span class="no">${esc(pyNo)}</span>Python (self-study)</div>`);
+        if (!u.querySelector(':scope > .pyhead')) h.insertAdjacentHTML('beforebegin', `<div class="pyhead" role="heading" aria-level="3"><span class="no">${esc(pyNo)}</span>${ACT('py')}Python (self-study)</div>`);
         return;
+      }
+      if (h3 && !h3.querySelector('.aic')) {
+        const t = (u.dataset.title || '').toLowerCase();
+        const k = t.startsWith('check your understanding') ? 'check' : (t === 'take-aways' || t === 'takeaways') ? 'take' : '';
+        if (k) span.insertAdjacentHTML('afterend', ACT(k));
       }
       const no = h2 ? s.pid : s.pid + '.' + (++sub);
       u.dataset.level = h2 ? '1' : '2';
@@ -390,14 +396,14 @@
       chap.querySelectorAll('.example').forEach((ex, k) => {
         if (ex.querySelector(':scope > .ex-h')) return;
         const no = `${s.pid}.${k + 1}`; ex.dataset.no = no;
-        ex.insertAdjacentHTML('afterbegin', `<div class="ex-h"><span class="ex-tag">Example ${esc(no)}</span><span class="ex-tt">${esc(ex.dataset.title || '')}</span></div>`);
+        ex.insertAdjacentHTML('afterbegin', `<div class="ex-h">${ACT('we')}<span class="ex-tag">Example ${esc(no)}</span><span class="ex-tt">${esc(ex.dataset.title || '')}</span></div>`);
         const sol = ex.querySelector(':scope > .ex-sol');
         if (!sol) return;
-        sol.insertAdjacentHTML('afterbegin', '<div class="ex-lbl">Solution</div>');
-        const b = document.createElement('button'); b.type = 'button'; b.className = 'ex-tog'; b.textContent = 'Show solution'; b.setAttribute('aria-expanded', 'false');
+        sol.insertAdjacentHTML('afterbegin', `<div class="ex-lbl">${ACT('sol', 'var(--p-slate)')}Solution</div>`);
+        const b = document.createElement('button'); b.type = 'button'; b.className = 'ex-tog'; b.innerHTML = `${ACT('sol', 'var(--p-slate)')}<span class="blbl">Show solution</span>`; b.setAttribute('aria-expanded', 'false');
         sol.before(b); ex.classList.add('closed');
         if (!ex.closest('.notes-only')) sol.classList.add('f');
-        b.onclick = () => { const open = ex.classList.toggle('closed') === false; b.textContent = open ? 'Hide solution' : 'Show solution'; b.setAttribute('aria-expanded', String(open)); if (open) redrawIn(sol); };
+        b.onclick = () => { const open = ex.classList.toggle('closed') === false; b.querySelector('.blbl').textContent = open ? 'Hide solution' : 'Show solution'; b.setAttribute('aria-expanded', String(open)); if (open) redrawIn(sol); };
       });
       // blank whiteboard pages the presenter added to this section's slides earlier (they keep their ink)
       wbList().forEach(w => { let a = chap.querySelector(`.unit[data-id="${CSS.escape(w.after)}"]`); if (!a) return; while (a.nextElementSibling && a.nextElementSibling.classList.contains('wb')) a = a.nextElementSibling; a.after(wbUnit(w.id)); });
@@ -1000,7 +1006,7 @@
   /* ===== glossary, references, simulation index ===== */
   // Icons page: the course icon library from js/icons-data.js, with a name filter
   async function renderIcons() {
-    await loadScript('js/icons-data.js');
+    if (!window.COURSE_ICONS) await loadScript('js/icons-data.js');
     const I = window.COURSE_ICONS; if (!I) { $('iclBody').innerHTML = '<p class="icl-none">The icons could not be loaded.</p>'; return; }
     const ico = (body, ink, soft, kind) => `<span class="icl ${kind}" style="--pc:${ink};--ps:${soft}"><svg viewBox="0 0 24 24" aria-hidden="true">${body}</svg></span>`;
     const pal = c => [`var(--p-${c})`, `var(--p-${c}-soft)`];

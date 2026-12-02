@@ -251,7 +251,7 @@
     const q = el.querySelector('.pq');
     el.innerHTML = '';
     el.classList.add('predict');
-    el.appendChild(h('<div class="pk">Predict first</div>'));
+    el.appendChild(h(`<div class="pk">${window.ActIcon ? window.ActIcon('pred') : ''}Predict first</div>`));
     if (q) el.appendChild(q);
     const box = h('<div class="opts"></div>');
     opts.forEach((o, k) => { const b = document.createElement('button'); b.innerHTML = o; b.dataset.k = k; box.appendChild(b); });
@@ -285,7 +285,7 @@
     const ans = el.dataset.answer != null ? +el.dataset.answer : -1;
     const counts = opts.map(() => 0);
     el.classList.add('poll');
-    el.innerHTML = `<div class="pk">Class poll</div><div class="pq">${q}</div><div class="bars"></div>
+    el.innerHTML = `<div class="pk">${window.ActIcon ? window.ActIcon('poll') : ''}Class poll</div><div class="pq">${q}</div><div class="bars"></div>
       <div class="btns"><button class="btn" data-a="reveal">Reveal answer</button><button class="btn" data-a="reset">Reset votes</button><a class="btn" data-a="open" href="#vote-${pid}" target="_blank" rel="noopener">Open voting page</a></div>
       <div class="pnote">Click a bar to add a vote, or open the voting page in other windows. Votes from students' phones need a shared server (see the authoring guide).</div>`;
     const bars = el.querySelector('.bars');

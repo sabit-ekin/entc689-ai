@@ -119,4 +119,9 @@
     ['sim', 'Simulation', BLUE, '<rect class="s" x="2.5" y="4" width="19" height="13" rx="2"/><path d="M6 13l3-4 3 2.5 3.5-4.5"/><path class="s" d="M13.5 13.5l6 3.4-2.6.7 1.7 2.9-1.5.8-1.7-2.9-1.9 1.9z"/>']
   ];
   window.COURSE_ICONS = { groups: G, activities: A };
+  // an activity icon as inline SVG, in its block's color (or the color given), to sit before a block's label
+  window.ActIcon = function (key, ink) {
+    const a = A.find(x => x[0] === key); if (!a) return '';
+    return `<span class="aic aic-${key}" aria-hidden="true" style="--aic:${ink || a[2][0]}"><svg viewBox="0 0 24 24">${a[3]}</svg></span>`;
+  };
 })();
