@@ -1041,9 +1041,9 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
     const cvR = canvas('The dataset as a row of blocks, repeated once per fold, with the validation fold of each round highlighted');
     const cvD = canvas('Dot plot: the score of one validation split against the k-fold average, each over 60 different shuffles');
     const cvS = canvas('Cross-validated error, training error and true test error for each polynomial degree');
-    const capR = mk('div', 'mini', 'Rounds' + key('training', '--ink-2', 'dot') + key('validation', '--maroon-ink', 'dot'));
+    const capR = mk('div', 'mini', 'Rounds' + key('training', '--p-teal', 'dot') + key('validation', '--p-gold', 'dot'));
     const capD = mk('div', 'mini', '60 different shuffles of the same data');
-    const capS = mk('div', 'mini', 'Error against degree' + key('cross-validation ± 1 SE', '--ink-blue') + key('training', '--maroon-ink') + key('true test error', '--ink-2', 'dash'));
+    const capS = mk('div', 'mini', 'Error against degree' + key('cross-validation ± 1 SE', '--ink-blue') + key('training', '--p-teal') + key('true test error', '--p-rose', 'dash'));
     ui.vis.append(capR, cvR, capD, cvD, capS, cvS);
     const S = { mode: el.dataset.mode === 'select' ? 'select' : 'folds', ki: 3, deg: 3, seedD: 2, seedS: 1, f: 0, shown: 0, d: null, folds: null, sc: null, rep: null, sel: null, cur: null };
     segmented(ui, 'What to show', [['folds', 'The folds'], ['select', 'Choose a degree']], S.mode, v => { T.stop(); S.mode = v; layout(); compute(); draw(); });
@@ -1065,7 +1065,7 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
       sD.box.hidden = sel; bPlay.hidden = sel; bNext.hidden = sel;
       ui.hint.textContent = sel ? 'Run k-fold cross-validation once for every degree and keep the degree with the lowest average validation error. The test set is never touched.'
         : 'Every point is used for validation exactly once. Each round trains on the other folds and scores on the held-out fold.';
-      capF.innerHTML = sel ? 'Chosen degree, refitted on all the data' + key('fit', '--ink-blue') : 'This round' + key('fit on training folds', '--ink-blue') + key('validation', '--maroon-ink', 'dot');
+      capF.innerHTML = sel ? 'Chosen degree, refitted on all the data' + key('fit', '--ink-blue') : 'This round' + key('fit on training folds', '--ink-blue') + key('validation', '--p-gold', 'dot');
     }
     function current() {
       const deg = S.mode === 'select' ? S.sel.best : S.deg, val = S.mode === 'select' ? [] : S.folds[S.f];
@@ -1088,7 +1088,7 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
       S.cur.val.forEach(i => { isVal[i] = 1; });
       const tr = { x: [], y: [] }, va = { x: [], y: [] };
       for (let i = 0; i < N; i++) { (isVal[i] ? va : tr).x.push(S.d.x[i]); (isVal[i] ? va : tr).y.push(S.d.y[i]); }
-      drawData(A, t, F, { curves: [{ y: S.cur.pred, color: t.b }], points: [{ x: tr.x, y: tr.y, fill: rgba(t.ink2, 0.75) }, { x: va.x, y: va.y, fill: t.a, stroke: t.surface, r: Math.max(3, A.fs * 0.26) }] });
+      drawData(A, t, F, { curves: [{ y: S.cur.pred, color: t.b }], points: [{ x: tr.x, y: tr.y, fill: rgba(t.tr, 0.75) }, { x: va.x, y: va.y, fill: t.val, stroke: t.surface, r: Math.max(3, A.fs * 0.26) }] });
     }
     function drawFolds(t) {
       const k = KS[S.ki], sc = S.sc;
@@ -1106,7 +1106,7 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
           const y = r * rh, on = r === S.f, done = r < S.shown, pad = wide ? Math.min(3, rh * 0.14) : 0.5, h = Math.max(1, rh - 2 * pad);
           for (let i = 0; i < N; i++) {
             const val = i >= starts[r] && i < starts[r] + S.folds[r].length;
-            c.fillStyle = val ? rgba(t.a, on ? 1 : done ? 0.7 : 0.25) : rgba(t.ink2, on ? 0.45 : done ? 0.22 : 0.1);
+            c.fillStyle = val ? rgba(t.val, on ? 1 : done ? 0.7 : 0.25) : rgba(t.tr, on ? 0.5 : done ? 0.28 : 0.12);
             c.fillRect(x0 + i * bw + (wide ? 0.6 : 0), y + pad, Math.max(1, bw - (wide ? 1.2 : 0)), h);
           }
           if (wide) {
@@ -1123,7 +1123,7 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
         hline(c, x0, x1, y1, rgba(t.ink2, 0.8), 1);
         [0, hi / 2, hi].forEach(v => text(B, t, num(v, 2), X(v), y1 + fs * 0.62, t.ink2, 'center', 0.56, 500));
         text(B, t, 'validation MSE', x1, fs * 0.5, t.ink2, 'right', 0.54, 500);
-        [['one split', S.rep.single, t.a, sc.scores[0]], [k + '-fold mean', S.rep.cv, t.b, sc.mean]].forEach(([lab, arr, col, now], r) => {
+        [['one split', S.rep.single, t.val, sc.scores[0]], [k + '-fold mean', S.rep.cv, t.b, sc.mean]].forEach(([lab, arr, col, now], r) => {
           const y = (y1 - fs * 0.2) * (r + 0.5) / 2 + fs * 0.1, m = mean(arr), sd = sdev(arr);
           text(B, t, lab, x0 - fs * 0.5, y, t.ink, 'right', 0.62, 600);
           arr.forEach((v, i) => dot(c, X(v), y + ((i * 7) % 5 - 2) * fs * 0.11, Math.max(2, fs * 0.17), rgba(col, 0.4)));
@@ -1144,19 +1144,20 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
       const c = A.c, F = frame(A, t, { x: 0, y: 0, w: A.w, h: A.h }, { x: [-0.4, 10.4], y: [0, 0.7], yt: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7], xt: DEGS, left: 2.2, right: 'polynomial degree →' });
       c.fillStyle = rgba(t.b, 0.12); c.fillRect(F.X(sel.best - 0.4), F.y0, F.X(sel.best + 0.4) - F.X(sel.best - 0.4), F.y1 - F.y0);
       text(A, t, 'picked', F.X(sel.best), F.y0 + A.fs * 1.5, t.b, 'center', 0.6, 700);
-      line(c, F, DEGS, rows.map(r => r.test), t.ink2, 1.6, [5, 4]);
-      line(c, F, DEGS, rows.map(r => r.train), t.a, 2.2);
+      line(c, F, DEGS, rows.map(r => r.test), t.te, 1.8, [5, 4]);
+      line(c, F, DEGS, rows.map(r => r.train), t.tr, 2.2);
       line(c, F, DEGS, rows.map(r => r.mean), t.b, 2.6);
       rows.forEach(r => {
         c.save(); c.beginPath(); c.rect(F.x0, F.y0, F.x1 - F.x0, F.y1 - F.y0); c.clip();
         vline(c, F.X(r.deg), F.Y(r.mean + r.se), F.Y(r.mean - r.se), t.b, 1.6);
         c.restore();
-        dot(c, F.X(r.deg), F.Y(r.mean), Math.max(2.6, A.fs * 0.22), t.b); dot(c, F.X(r.deg), F.Y(r.train), Math.max(2, A.fs * 0.17), t.a);
+        dot(c, F.X(r.deg), F.Y(r.mean), Math.max(2.6, A.fs * 0.22), t.b); dot(c, F.X(r.deg), F.Y(r.train), Math.max(2, A.fs * 0.17), t.tr);
         if (r.mean > 0.7) text(A, t, sci(r.mean) + ' ↑', F.X(r.deg), F.y0 + A.fs * 0.5, t.b, 'center', 0.54, 700);
       });
     }
     function draw() {
-      const t = theme();
+      const t = theme();                       // validation gold, training teal, test rose: the colors of the 4.5 figures
+      t.val = css('--p-gold'); t.tr = css('--p-teal'); t.te = css('--p-rose');
       if (S.mode === 'select') drawSelect(t); else drawFolds(t);
       drawFit(t);
     }
