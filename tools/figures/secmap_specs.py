@@ -382,3 +382,11 @@ S('ch09/03-gnn', [
     ('p-gold', 'Depth', 'layers', 'stack', [('depth', 'Over-smoothing')]),
     ('p-purple', 'Uses', 'globe', 'apply', [('tasks', 'Node, edge, graph'), ('uses', 'Where used')]),
 ])
+
+# ------------------------------------------------------------------ Chapter 11
+S('ch11/01-tokens-embeddings', [
+    ('p-blue', 'Tokens', 'text', 'start here', [('next', 'Next-token machine'), ('pipe', 'Text to prediction'), ('why', 'Pieces of words'), ('bpe', 'Byte-pair encoding'), ('bpesim', 'Merge by merge')]),
+    ('p-teal', 'In practice', 'code', 'use them', [('example', 'Count by hand'), ('tools', 'Real tokenizers'), ('see', 'Tokenizer pages'), ('special', 'Special tokens'), ('quirks', 'Why tokens matter')]),
+    ('p-gold', 'Embeddings', 'vectors', 'make vectors', [('onehot', 'IDs to vectors'), ('emb', 'Embedding matrix'), ('lookup', 'A lookup'), ('size', 'Table size'), ('learned', 'Learned, not set')]),
+    ('p-purple', 'Meaning', 'cosine', 'compare them', [('cosine', 'The cosine'), ('embsim', 'A map of words'), ('analogy', 'Directions'), ('context', 'The limit')]),
+])
