@@ -1,11 +1,11 @@
-/* Chapter 11, section 11.6 (evaluating generative models).
-     Widgets.c11pr    real data (four clusters) against a generated set whose mode coverage, spread and share of
+/* Chapter 12, section 12.6 (evaluating generative models).
+     Widgets.c12pr    real data (four clusters) against a generated set whose mode coverage, spread and share of
                       junk points you control; live k-nearest-neighbor precision and recall (Kynkäänniemi et al.,
                       2019) and the Fréchet distance between Gaussian fits, the idea behind FID
-     Widgets.c11fid   the Fréchet distance between two 2-D Gaussians drawn as ellipses: shift, scale and rotate
+     Widgets.c12fid   the Fréchet distance between two 2-D Gaussians drawn as ellipses: shift, scale and rotate
                       the generated one and watch the mean term and the shape (covariance) term separately
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide(), destroy() }.
-   Pure logic lives in Widgets.c11flib so it can be tested with node (require this file). */
+   Pure logic lives in Widgets.c12flib so it can be tested with node (require this file). */
 (function () {
   'use strict';
   const root = typeof window !== 'undefined' ? window : globalThis;
@@ -86,14 +86,14 @@
       fd: frechet2(fr.m, fr.S, fg.m, fg.S), inReal, genR
     };
   }
-  // c11fid: real N(0, diag(1, 0.3)); generated: mean (shift, 0), widths times k, rotated by angle (degrees)
+  // c12fid: real N(0, diag(1, 0.3)); generated: mean (shift, 0), widths times k, rotated by angle (degrees)
   const REAL_S = [[1, 0], [0, 0.3]];
   function genCov(k, deg) {
     const t = deg * Math.PI / 180, c = Math.cos(t), s = Math.sin(t), a = k * k * 1, b = k * k * 0.3;
     return [[c * c * a + s * s * b, c * s * (a - b)], [c * s * (a - b), s * s * a + c * c * b]];
   }
 
-  W.c11flib = { mulberry32, normal, gaussFit, frechet2, knnRadii, covered, realSet, genBase, genSet, evaluate, CENTERS, K, REAL_S, genCov };
+  W.c12flib = { mulberry32, normal, gaussFit, frechet2, knnRadii, covered, realSet, genBase, genSet, evaluate, CENTERS, K, REAL_S, genCov };
   if (typeof document === 'undefined') return;
 
   /* ================= shared DOM helpers ================= */
@@ -101,26 +101,26 @@
   const css = n => G().css(n);
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   let uid = 0, seq = 0;
-  if (!document.getElementById('c11f-style')) {
-    const st = document.createElement('style'); st.id = 'c11f-style';
+  if (!document.getElementById('c12f-style')) {
+    const st = document.createElement('style'); st.id = 'c12f-style';
     st.textContent = `
-.c11f canvas { width: 100%; display: block; }
-.c11f-hint { font: 500 .78em var(--ui); color: var(--ink-2); margin-left: auto; }
-.c11f-legend { display: flex; flex-wrap: wrap; gap: .3em 1em; font: 600 .76em var(--ui); color: var(--ink-2); margin-top: .35em; }
-.c11f-legend i { display: inline-block; width: .8em; height: .8em; border-radius: 50%; vertical-align: -.08em; margin-right: .35em; box-sizing: border-box; }
-.c11f-msg { font: 400 .8em/1.45 var(--ui); background: var(--sunk); border-radius: 6px; padding: .45em .6em; min-height: 5.9em; }
-.c11f-msg b { color: var(--ink); }
-.c11f-chk { display: flex; align-items: center; gap: .45em; font: 500 .8em var(--ui); color: var(--ink-2); margin: .1em 0 .3em; }
+.c12f canvas { width: 100%; display: block; }
+.c12f-hint { font: 500 .78em var(--ui); color: var(--ink-2); margin-left: auto; }
+.c12f-legend { display: flex; flex-wrap: wrap; gap: .3em 1em; font: 600 .76em var(--ui); color: var(--ink-2); margin-top: .35em; }
+.c12f-legend i { display: inline-block; width: .8em; height: .8em; border-radius: 50%; vertical-align: -.08em; margin-right: .35em; box-sizing: border-box; }
+.c12f-msg { font: 400 .8em/1.45 var(--ui); background: var(--sunk); border-radius: 6px; padding: .45em .6em; min-height: 5.9em; }
+.c12f-msg b { color: var(--ink); }
+.c12f-chk { display: flex; align-items: center; gap: .45em; font: 500 .8em var(--ui); color: var(--ink-2); margin: .1em 0 .3em; }
 `;
     document.head.appendChild(st);
   }
   function shell(el, key, title, hint) {
     el.textContent = '';
-    el.classList.add('c11f');
-    const n = ++uid, id = s => `c11f${key}${n}-${s}`;
+    el.classList.add('c12f');
+    const n = ++uid, id = s => `c12f${key}${n}-${s}`;
     const head = mk('div', 'bench-h'), b = mk('b');
     b.textContent = el.dataset.title || title;
-    head.append(b, mk('span', 'c11f-hint', hint || ''));
+    head.append(b, mk('span', 'c12f-hint', hint || ''));
     const body = mk('div', 'bench-b'), vis = mk('div'), panel = mk('div', 'panel');
     body.append(vis, panel);
     el.append(head, body);
@@ -158,7 +158,7 @@
     return out;
   }
   function legend(parent, items) {
-    const lg = mk('div', 'c11f-legend');
+    const lg = mk('div', 'c12f-legend');
     items.forEach(([tok, text, hollow]) => {
       const s = mk('span'), i = mk('i');
       i.style.background = hollow ? 'transparent' : `var(${tok})`;
@@ -168,9 +168,9 @@
     parent.append(lg);
   }
 
-  /* ================= c11pr ================= */
-  W.c11pr = function (el) {
-    const L = W.c11flib, N = 160;
+  /* ================= c12pr ================= */
+  W.c12pr = function (el) {
+    const L = W.c12flib, N = 160;
     const real = L.realSet(N, 61), realR = L.knnRadii(real, L.K);
     let seed = 7, base = L.genBase(N, seed), modes = 4, spread = 1, junk = 0, balls = false, res = null, gen = [];
     const ui = shell(el, 'pr', 'Precision, recall and FID', 'blue: real · orange: generated');
@@ -180,7 +180,7 @@
     const sm = slider(ui, 'm', 'clusters the generator covers', { min: 1, max: 4, step: 1, value: modes, fmt: v => v + ' of 4' }, v => { modes = v; update(); });
     const ss = slider(ui, 's', 'spread (× real width)', { min: 0.3, max: 3, step: 0.05, value: spread, fmt: v => v.toFixed(2) }, v => { spread = v; update(); });
     const sj = slider(ui, 'j', 'junk points', { min: 0, max: 0.6, step: 0.02, value: junk, fmt: v => Math.round(v * 100) + ' %' }, v => { junk = v; update(); });
-    const lab = mk('label', 'c11f-chk'), chk = mk('input');
+    const lab = mk('label', 'c12f-chk'), chk = mk('input');
     chk.type = 'checkbox'; chk.id = ui.id('balls');
     lab.htmlFor = chk.id; lab.append(chk, document.createTextNode('show the balls around real points (k = 3)'));
     chk.addEventListener('change', () => { balls = chk.checked; draw(); });
@@ -189,7 +189,7 @@
     buttons(ui, [['Good model', false, () => set(4, 1, 0)], ['Mode collapse', false, () => set(1, 1, 0)], ['Blurry', false, () => set(4, 2.4, 0)],
                  ['New samples', true, () => { seed++; base = L.genBase(N, seed); update(); }]]);
     const m = metrics(ui, ['precision', 'recall', 'Fréchet distance']);
-    const msg = mk('div', 'c11f-msg'); ui.panel.append(msg);
+    const msg = mk('div', 'c12f-msg'); ui.panel.append(msg);
     function update() { gen = L.genSet(base, modes, spread, junk); res = L.evaluate(real, realR, gen); draw(); }
     function draw() {
       if (!res) return;
@@ -224,9 +224,9 @@
     return { redraw: draw, onSlide: draw, destroy() {} };
   };
 
-  /* ================= c11fid ================= */
-  W.c11fid = function (el) {
-    const L = W.c11flib;
+  /* ================= c12fid ================= */
+  W.c12fid = function (el) {
+    const L = W.c12flib;
     let shift = 1, k = 1, ang = 0;
     const ui = shell(el, 'fid', 'Fréchet distance between two Gaussians', 'blue: real · orange: generated');
     const cv = canvas('Two ellipses: the real Gaussian in blue and the generated Gaussian in orange, with a bar below that splits the Fréchet distance into its mean term and its shape term.');
@@ -238,7 +238,7 @@
     const set = (a, b, c) => { shift = a; k = b; ang = c; s1.set(a); s2.set(b); s3.set(c); draw(); };
     buttons(ui, [['Only shifted', false, () => set(1, 1, 0)], ['Only too narrow', false, () => set(0, 0.5, 0)], ['Only rotated', false, () => set(0, 1, 90)]]);
     const m = metrics(ui, ['mean term', 'shape term', 'Fréchet distance']);
-    const msg = mk('div', 'c11f-msg'); ui.panel.append(msg);
+    const msg = mk('div', 'c12f-msg'); ui.panel.append(msg);
     // the kk-sigma ellipse of N((mx, 0), S); canvas y points down, so the angle is negated
     function ell(c, X, Y, sc, mx, S, kk) {
       const a = S[0][0], b = S[0][1], d = S[1][1], tr = a + d, det = a * d - b * b;

@@ -1,11 +1,11 @@
-/* Chapter 11, section 11.2 (autoencoders and variational autoencoders).
-     Widgets.c11latent  the 2-number latent space of a trained autoencoder or VAE (400 held-out digits drawn
+/* Chapter 12, section 12.2 (autoencoders and variational autoencoders).
+     Widgets.c12latent  the 2-number latent space of a trained autoencoder or VAE (400 held-out digits drawn
                         at their codes); drag the cursor and the decoder draws the 8 x 8 image for that point
-     Widgets.c11reparam animation of a forward and a backward pass through a VAE: with a sampling node the
+     Widgets.c12reparam animation of a forward and a backward pass through a VAE: with a sampling node the
                         gradient stops at z; with z = mu + sigma * eps it reaches the encoder
-     Widgets.c11beta    the beta trade-off: latent codes and a 7 x 7 grid of decoded prior samples for the
+     Widgets.c12beta    the beta trade-off: latent codes and a 7 x 7 grid of decoded prior samples for the
                         autoencoder and for VAEs trained with beta = 0.1, 1, 2 and 4
-   Data: window.C11DIGITS (site/js/data-ch11-digits.js, written by tools/figures/ch11_digits.py).
+   Data: window.C12DIGITS (site/js/data-ch12-digits.js, written by tools/figures/ch12_digits.py).
    Decoder: g = relu(z V1 + c1), x = sigmoid(g V2 + c2).
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide(), destroy() }. */
 (function () {
@@ -46,14 +46,14 @@
     };
   }
   function normal(rnd) { let u = 0; while (u === 0) u = rnd(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * rnd()); }
-  W.c11blib = { decode, nearest, extent, mulberry32, normal };
+  W.c12blib = { decode, nearest, extent, mulberry32, normal };
   if (typeof document === 'undefined') return;
 
   /* ================= shared DOM helpers ================= */
   const G = () => root.GD;
   const css = n => G().css(n);
   const reduced = () => (G() && G().reducedMotion) ? G().reducedMotion() : false;
-  const data = () => root.C11DIGITS;
+  const data = () => root.C12DIGITS;
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   let uid = 0, seq = 0;
   const DCOL = ['--p-blue', '--p-orange', '--p-green', '--p-rose', '--p-purple', '--p-gold', '--p-teal', '--p-slate', '--maroon-ink', '--ink-2'];
@@ -63,32 +63,32 @@
     io.observe(el);
     return io;
   }
-  if (!document.getElementById('c11b-style')) {
-    const st = document.createElement('style'); st.id = 'c11b-style';
+  if (!document.getElementById('c12b-style')) {
+    const st = document.createElement('style'); st.id = 'c12b-style';
     st.textContent = `
-.c11b canvas { width: 100%; display: block; }
-.c11b canvas.c11b-drag { touch-action: none; cursor: crosshair; }
-.c11b canvas:focus-visible { outline: 2px solid var(--p-blue); outline-offset: 2px; }
-.c11b-hint { font: 500 .78em var(--ui); color: var(--ink-2); margin-left: auto; }
-.c11b-seg { display: flex; flex-wrap: wrap; gap: .3em; }
-.c11b-seg .btn { flex: 1 1 auto; }
-.c11b-seg .btn[aria-pressed="true"] { background: var(--p-blue); border-color: var(--p-blue); color: #fff; }
-.c11b-msg { font: 400 .8em/1.45 var(--ui); background: var(--sunk); border-radius: 6px; padding: .45em .6em; display: grid; }
-.c11b-msg > div { grid-area: 1 / 1; }
-.c11b-msg > div.off { visibility: hidden; }
-.c11b .metrics b { white-space: nowrap; }
-.c11b-msg b { color: var(--ink); }
-.c11b-err { font: 500 .85em var(--ui); color: var(--ink-2); padding: 1em; }
+.c12b canvas { width: 100%; display: block; }
+.c12b canvas.c12b-drag { touch-action: none; cursor: crosshair; }
+.c12b canvas:focus-visible { outline: 2px solid var(--p-blue); outline-offset: 2px; }
+.c12b-hint { font: 500 .78em var(--ui); color: var(--ink-2); margin-left: auto; }
+.c12b-seg { display: flex; flex-wrap: wrap; gap: .3em; }
+.c12b-seg .btn { flex: 1 1 auto; }
+.c12b-seg .btn[aria-pressed="true"] { background: var(--p-blue); border-color: var(--p-blue); color: #fff; }
+.c12b-msg { font: 400 .8em/1.45 var(--ui); background: var(--sunk); border-radius: 6px; padding: .45em .6em; display: grid; }
+.c12b-msg > div { grid-area: 1 / 1; }
+.c12b-msg > div.off { visibility: hidden; }
+.c12b .metrics b { white-space: nowrap; }
+.c12b-msg b { color: var(--ink); }
+.c12b-err { font: 500 .85em var(--ui); color: var(--ink-2); padding: 1em; }
 `;
     document.head.appendChild(st);
   }
   function shell(el, key, title, hint) {
     el.textContent = '';
-    el.classList.add('c11b');
-    const n = ++uid, id = s => `c11b${key}${n}-${s}`;
+    el.classList.add('c12b');
+    const n = ++uid, id = s => `c12b${key}${n}-${s}`;
     const head = mk('div', 'bench-h'), b = mk('b');
     b.textContent = el.dataset.title || title;
-    head.append(b, mk('span', 'c11b-hint', hint || ''));
+    head.append(b, mk('span', 'c12b-hint', hint || ''));
     const body = mk('div', 'bench-b'), vis = mk('div'), panel = mk('div', 'panel');
     body.append(vis, panel);
     el.append(head, body);
@@ -111,7 +111,7 @@
     return { inp, box, set(v) { inp.value = v; show(); } };
   }
   function segmented(ui, label, options, value, onChange) {
-    const row = mk('div', 'btns c11b-seg');
+    const row = mk('div', 'btns c12b-seg');
     row.setAttribute('role', 'group'); row.setAttribute('aria-label', label);
     const bs = options.map(([v, text]) => {
       const b = mk('button', 'btn');
@@ -143,7 +143,7 @@
   }
   // every message of a widget stacked in one grid cell, only one visible: the box is always as tall as the longest
   function msgBox(ui, msgs) {
-    const box = mk('div', 'c11b-msg'), el = {};
+    const box = mk('div', 'c12b-msg'), el = {};
     box.setAttribute('aria-live', 'polite');
     for (const k in msgs) { const d = mk('div', 'off'); d.innerHTML = msgs[k]; d.setAttribute('aria-hidden', 'true'); box.append(d); el[k] = d; }
     ui.panel.append(box);
@@ -189,13 +189,13 @@
   }
   function rrect(c, x, y, w, h, r) { c.beginPath(); if (c.roundRect) c.roundRect(x, y, w, h, r); else c.rect(x, y, w, h); }
 
-  /* ================= c11latent ================= */
-  W.c11latent = function (el) {
-    const L = W.c11blib, DD = data();
+  /* ================= c12latent ================= */
+  W.c12latent = function (el) {
+    const L = W.c12blib, DD = data();
     const ui = shell(el, 'lat', 'The latent space of a trained model', 'drag in the map');
-    if (!DD) { el.append(mk('div', 'c11b-err', 'The digit models did not load.')); return { redraw() {}, onSlide() {}, destroy() {} }; }
+    if (!DD) { el.append(mk('div', 'c12b-err', 'The digit models did not load.')); return { redraw() {}, onSlide() {}, destroy() {} }; }
     const cv = canvas('Map of a two-number latent space: 400 held-out digits are drawn as colored numerals at their codes, with a dashed circle for the prior N(0, I). A cursor marks the point you choose; next to the map, the decoder turns that point into an 8 by 8 image.');
-    cv.className = 'c11b-drag'; cv.tabIndex = 0;
+    cv.className = 'c12b-drag'; cv.tabIndex = 0;
     ui.vis.append(cv);
     let model = 'ae', z, down = false, geo = null;
     const rnd = L.mulberry32(17);
@@ -264,9 +264,9 @@
     return { redraw: draw, onSlide: draw, destroy() {} };
   };
 
-  /* ================= c11reparam ================= */
-  W.c11reparam = function (el) {
-    const L = W.c11blib;
+  /* ================= c12reparam ================= */
+  W.c12reparam = function (el) {
+    const L = W.c12blib;
     const ui = shell(el, 'rep', 'Can the gradient get back to the encoder?', 'blue: forward · orange: gradient');
     const cv = canvas('A VAE as a graph of operations: input x, encoder, mean mu and spread sigma, the latent z, decoder and loss. A forward pass flows left to right, then the gradient of the loss flows right to left. With a sampling node the gradient stops at z; with z = mu + sigma times epsilon it continues to mu, sigma and the encoder.');
     ui.vis.append(cv);
@@ -361,11 +361,11 @@
     return { redraw: draw, onSlide: draw, destroy() { stop(); seen && seen.disconnect(); } };
   };
 
-  /* ================= c11beta ================= */
-  W.c11beta = function (el) {
-    const L = W.c11blib, DD = data();
+  /* ================= c12beta ================= */
+  W.c12beta = function (el) {
+    const L = W.c12blib, DD = data();
     const ui = shell(el, 'beta', 'Reconstruction against regularization', 'left: codes · right: samples from N(0, I)');
-    if (!DD) { el.append(mk('div', 'c11b-err', 'The digit models did not load.')); return { redraw() {}, onSlide() {}, destroy() {} }; }
+    if (!DD) { el.append(mk('div', 'c12b-err', 'The digit models did not load.')); return { redraw() {}, onSlide() {}, destroy() {} }; }
     const cv = canvas('Left: the latent codes of 400 held-out digits for the chosen model, with the prior circle. Right: a 7 by 7 grid of images decoded from points spread over the prior, from minus 2 to plus 2 in each latent number.');
     ui.vis.append(cv);
     let key = 'vae';

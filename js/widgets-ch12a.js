@@ -1,12 +1,12 @@
-/* Chapter 11, section 11.1 (what generative models learn).
-     Widgets.c11fit   fit a density to 1-D data (one Gaussian, a two-Gaussian mixture, or a kernel density
+/* Chapter 12, section 12.1 (what generative models learn).
+     Widgets.c12fit   fit a density to 1-D data (one Gaussian, a two-Gaussian mixture, or a kernel density
                       estimate with a bandwidth slider), then sample from it; log-likelihoods and gap metric
-     Widgets.c11kl    one Gaussian q against a two-peak target p: forward KL(p||q) and reverse KL(q||p),
+     Widgets.c12kl    one Gaussian q against a two-peak target p: forward KL(p||q) and reverse KL(q||p),
                       with buttons that move q to the best fit under each
-     Widgets.c11push  animation: points drawn from a 2-D Gaussian are carried by a fixed function g to a
+     Widgets.c12push  animation: points drawn from a 2-D Gaussian are carried by a fixed function g to a
                       spiral, a ring or two moons (noise in, data out)
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide(), destroy() }.
-   Pure logic lives in Widgets.c11alib so it can be tested with node (require this file). */
+   Pure logic lives in Widgets.c12alib so it can be tested with node (require this file). */
 (function () {
   'use strict';
   const root = typeof window !== 'undefined' ? window : globalThis;
@@ -35,7 +35,7 @@
   }
   const Phi = z => 0.5 * (1 + erf(z / Math.SQRT2));
 
-  // The 1-D data of c11fit: 60 % from N(-1.6, 0.55^2), 40 % from N(1.7, 0.75^2)
+  // The 1-D data of c12fit: 60 % from N(-1.6, 0.55^2), 40 % from N(1.7, 0.75^2)
   const TRUE = [[0.6, -1.6, 0.55], [0.4, 1.7, 0.75]];
   function drawData(n, seed) {
     const r = mulberry32(seed), out = [];
@@ -87,7 +87,7 @@
   const GAP = [-0.25, 0.35];     // the nearly empty stretch between the two clusters
   const gapShare = s => s.filter(x => x > GAP[0] && x < GAP[1]).length / s.length;
 
-  // c11kl: target p = 0.5 N(-2, 0.6^2) + 0.5 N(2, 0.6^2); q = N(mu, sigma^2). KL on a grid of step 0.005.
+  // c12kl: target p = 0.5 N(-2, 0.6^2) + 0.5 N(2, 0.6^2); q = N(mu, sigma^2). KL on a grid of step 0.005.
   const KLX = []; for (let x = -10; x <= 10.0000001; x += 0.005) KLX.push(x);
   const pTarget = x => 0.5 * npdf(x, -2, 0.6) + 0.5 * npdf(x, 2, 0.6);
   function kl(mu, sg) {
@@ -98,9 +98,9 @@
     }
     return { fwd: f * 0.005, rev: r * 0.005 };
   }
-  const KL_BEST = { fwd: [0, 2.09], rev: [2, 0.6] };   // grid search (step 0.01), see section 11.1's Python
+  const KL_BEST = { fwd: [0, 2.09], rev: [2, 0.6] };   // grid search (step 0.01), see section 12.1's Python
 
-  // c11push: from z ~ N(0, I) to a shape
+  // c12push: from z ~ N(0, I) to a shape
   function pushPoint(shape, z1, z2) {
     const u = Phi(z1);
     if (shape === 'ring') {
@@ -116,7 +116,7 @@
     return [r * Math.cos(th), r * Math.sin(th)];
   }
 
-  W.c11alib = { mulberry32, normal, npdf, Phi, drawData, fitGauss, fitMixture, mixPdf, kdePdf, avgLL, sampleMix, sampleKde, gapShare, GAP, kl, pTarget, KL_BEST, pushPoint };
+  W.c12alib = { mulberry32, normal, npdf, Phi, drawData, fitGauss, fitMixture, mixPdf, kdePdf, avgLL, sampleMix, sampleKde, gapShare, GAP, kl, pTarget, KL_BEST, pushPoint };
   if (typeof document === 'undefined') return;
 
   /* ================= shared DOM helpers ================= */
@@ -131,29 +131,29 @@
     io.observe(el);
     return io;
   }
-  if (!document.getElementById('c11a-style')) {
-    const st = document.createElement('style'); st.id = 'c11a-style';
+  if (!document.getElementById('c12a-style')) {
+    const st = document.createElement('style'); st.id = 'c12a-style';
     st.textContent = `
-.c11a canvas { width: 100%; display: block; touch-action: auto; }
-.c11a-hint { font: 500 .78em var(--ui); color: var(--ink-2); margin-left: auto; }
-.c11a-seg { display: flex; flex-wrap: wrap; gap: .3em; }
-.c11a-seg .btn { flex: 1 1 auto; }
-.c11a-seg .btn[aria-pressed="true"] { background: var(--p-blue); border-color: var(--p-blue); color: #fff; }
-.c11a-legend { display: flex; flex-wrap: wrap; gap: .3em 1em; font: 600 .76em var(--ui); color: var(--ink-2); margin-top: .35em; }
-.c11a-legend i { display: inline-block; width: 1.1em; height: .7em; border-radius: 2px; vertical-align: -.05em; margin-right: .35em; }
-.c11a-msg { font: 400 .8em/1.45 var(--ui); background: var(--sunk); border-radius: 6px; padding: .45em .6em; min-height: 4.4em; }
-.c11a-msg b { color: var(--ink); }
-.c11a .ctl.off { opacity: .45; }
+.c12a canvas { width: 100%; display: block; touch-action: auto; }
+.c12a-hint { font: 500 .78em var(--ui); color: var(--ink-2); margin-left: auto; }
+.c12a-seg { display: flex; flex-wrap: wrap; gap: .3em; }
+.c12a-seg .btn { flex: 1 1 auto; }
+.c12a-seg .btn[aria-pressed="true"] { background: var(--p-blue); border-color: var(--p-blue); color: #fff; }
+.c12a-legend { display: flex; flex-wrap: wrap; gap: .3em 1em; font: 600 .76em var(--ui); color: var(--ink-2); margin-top: .35em; }
+.c12a-legend i { display: inline-block; width: 1.1em; height: .7em; border-radius: 2px; vertical-align: -.05em; margin-right: .35em; }
+.c12a-msg { font: 400 .8em/1.45 var(--ui); background: var(--sunk); border-radius: 6px; padding: .45em .6em; min-height: 4.4em; }
+.c12a-msg b { color: var(--ink); }
+.c12a .ctl.off { opacity: .45; }
 `;
     document.head.appendChild(st);
   }
   function shell(el, key, title, hint) {
     el.textContent = '';
-    el.classList.add('c11a');
-    const n = ++uid, id = s => `c11a${key}${n}-${s}`;
+    el.classList.add('c12a');
+    const n = ++uid, id = s => `c12a${key}${n}-${s}`;
     const head = mk('div', 'bench-h'), b = mk('b');
     b.textContent = el.dataset.title || title;
-    head.append(b, mk('span', 'c11a-hint', hint || ''));
+    head.append(b, mk('span', 'c12a-hint', hint || ''));
     const body = mk('div', 'bench-b'), vis = mk('div'), panel = mk('div', 'panel');
     body.append(vis, panel);
     el.append(head, body);
@@ -176,7 +176,7 @@
     return { inp, box, set(v) { inp.value = v; show(); }, get: () => +inp.value };
   }
   function segmented(ui, label, options, value, onChange) {
-    const row = mk('div', 'btns c11a-seg');
+    const row = mk('div', 'btns c12a-seg');
     row.setAttribute('role', 'group'); row.setAttribute('aria-label', label);
     const bs = options.map(([v, text]) => {
       const b = mk('button', 'btn');
@@ -207,7 +207,7 @@
     return out;
   }
   function legend(parent, items) {
-    const lg = mk('div', 'c11a-legend');
+    const lg = mk('div', 'c12a-legend');
     items.forEach(([tok, text, dashed]) => {
       const s = mk('span'), i = mk('i');
       i.style.background = dashed ? 'transparent' : `var(${tok})`;
@@ -228,9 +228,9 @@
   }
   const fmt = (v, d) => (v < 0 ? '−' : '') + Math.abs(v).toFixed(d);
 
-  /* ================= c11fit ================= */
-  W.c11fit = function (el) {
-    const L = W.c11alib;
+  /* ================= c12fit ================= */
+  W.c12fit = function (el) {
+    const L = W.c12alib;
     const train = L.drawData(160, 7), test = L.drawData(160, 8);
     const ui = shell(el, 'fit', 'Fit a density, then sample', 'gray: data · blue: model · orange: samples');
     const cv = canvas('Histogram of 160 data points with two clusters, the fitted model density as a curve, and samples drawn from the model as dots and an outline histogram.');
@@ -241,7 +241,7 @@
     const hs = slider(ui, 'h', 'kernel width h', { min: -2, max: 0.2, step: 0.02, value: logh, fmt: v => (10 ** v).toFixed(v < -1 ? 3 : 2) }, v => { logh = v; refit(); });
     buttons(ui, [['Draw new samples', true, () => { seed++; resample(); draw(); }]]);
     const m = metrics(ui, ['train log-lik', 'held-out log-lik', 'samples in the gap']);
-    msgEl = mk('div', 'c11a-msg'); ui.panel.append(msgEl);
+    msgEl = mk('div', 'c12a-msg'); ui.panel.append(msgEl);
     let fitted = null;
     function refit() {
       hs.box.classList.toggle('off', model !== 'kde'); hs.inp.disabled = model !== 'kde';
@@ -296,9 +296,9 @@
     return { redraw: draw, onSlide: draw, destroy() {} };
   };
 
-  /* ================= c11kl ================= */
-  W.c11kl = function (el) {
-    const L = W.c11alib;
+  /* ================= c12kl ================= */
+  W.c12kl = function (el) {
+    const L = W.c12alib;
     const ui = shell(el, 'kl', 'Two ways to fit one Gaussian to two peaks', 'gray: target p · blue: model q');
     const cv = canvas('A target density with two peaks at minus 2 and plus 2, and one Gaussian q whose mean and width you set. The two KL divergences are shown on the right.');
     ui.vis.append(cv);
@@ -316,7 +316,7 @@
     };
     buttons(ui, [['Best KL(p‖q)', true, () => go(...L.KL_BEST.fwd)], ['Best KL(q‖p)', false, () => go(...L.KL_BEST.rev)]]);
     const m = metrics(ui, ['KL(p‖q) forward', 'KL(q‖p) reverse', 'q looks like']);
-    const msgEl = mk('div', 'c11a-msg'); ui.panel.append(msgEl);
+    const msgEl = mk('div', 'c12a-msg'); ui.panel.append(msgEl);
     function draw() {
       if (!cv.offsetParent && cv.width) return;
       const { ctx: c, w, h } = G().fit(cv, 2.0);
@@ -343,14 +343,14 @@
     return { redraw: draw, onSlide: draw, destroy() { cancelAnimationFrame(anim); } };
   };
 
-  /* ================= c11push ================= */
+  /* ================= c12push ================= */
   function hexRgb(s) {
     s = (s || '').trim();
     if (s.startsWith('#')) { if (s.length === 4) s = '#' + [...s.slice(1)].map(c => c + c).join(''); const n = parseInt(s.slice(1, 7), 16); return [n >> 16 & 255, n >> 8 & 255, n & 255]; }
     const m = s.match(/\d+(\.\d+)?/g); return m ? m.slice(0, 3).map(Number) : [128, 128, 128];
   }
-  W.c11push = function (el) {
-    const L = W.c11alib;
+  W.c12push = function (el) {
+    const L = W.c12alib;
     const r = L.mulberry32(29), Z = [];
     for (let i = 0; i < 900; i++) Z.push([L.normal(r), L.normal(r)]);
     const ui = shell(el, 'push', 'From noise to data', 'color = where a point started');
@@ -360,7 +360,7 @@
     const seg = segmented(ui, 'Target shape', [['spiral', 'Spiral'], ['ring', 'Ring'], ['moons', 'Two moons']], shape, v => { shape = v; play(); });
     const ts = slider(ui, 't', 'noise z → data g(z)', { min: 0, max: 1, step: 0.01, value: t, fmt: v => 't = ' + v.toFixed(2) }, v => { stop(); t = v; draw(); });
     buttons(ui, [['Play', true, () => play()]]);
-    const msgEl = mk('div', 'c11a-msg'); ui.panel.append(msgEl);
+    const msgEl = mk('div', 'c12a-msg'); ui.panel.append(msgEl);
     function stop() { cancelAnimationFrame(raf); raf = 0; }
     function play() {
       stop();

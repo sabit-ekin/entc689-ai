@@ -1,14 +1,14 @@
-/* Chapter 11, section 11.4 (diffusion models).
-     Widgets.c11diff   2-D diffusion on a mixture of Gaussians (a ring of 8 clusters or a spiral). The t slider
+/* Chapter 12, section 12.4 (diffusion models).
+     Widgets.c12diff   2-D diffusion on a mixture of Gaussians (a ring of 8 clusters or a spiral). The t slider
                        noises the data with the closed-form jump; "Generate" runs the reverse (DDPM) process from
                        pure noise. The noise predictor is exact (the noised data is again a Gaussian mixture, so its
                        score is known in closed form): no training, only the sampling algorithm.
-     Widgets.c11lang   Langevin dynamics on a 1-D two-peak density: plain Langevin, no noise (gradient ascent) or
+     Widgets.c12lang   Langevin dynamics on a 1-D two-peak density: plain Langevin, no noise (gradient ascent) or
                        annealed Langevin (a falling sequence of noise levels), from spread-out or one-sided starts.
-     Widgets.c11sched  the noise schedule: alpha-bar_t for the linear and the cosine schedule, and an 8 x 8 digit
+     Widgets.c12sched  the noise schedule: alpha-bar_t for the linear and the cosine schedule, and an 8 x 8 digit
                        noised to step t under each.
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide(), destroy() }.
-   Pure logic lives in Widgets.c11dlib so it can be tested with node (require this file). */
+   Pure logic lives in Widgets.c12dlib so it can be tested with node (require this file). */
 (function () {
   'use strict';
   const root = typeof window !== 'undefined' ? window : globalThis;
@@ -108,7 +108,7 @@
     }
     return s2;
   }
-  W.c11dlib = { mulberry32, normal, T, LIN, COS, MIX, sampleMix2, density2, score2, ddpmStep, TAU, pdf1, score1, SIGMAS, langStep };
+  W.c12dlib = { mulberry32, normal, T, LIN, COS, MIX, sampleMix2, density2, score2, ddpmStep, TAU, pdf1, score1, SIGMAS, langStep };
   if (typeof document === 'undefined') return;
 
   /* ================= shared DOM helpers ================= */
@@ -117,28 +117,28 @@
   const reduced = () => (G() && G().reducedMotion) ? G().reducedMotion() : false;
   const mk = (tag, cls, text) => { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; };
   let uid = 0, seq = 0;
-  if (!document.getElementById('c11d-style')) {
-    const st = document.createElement('style'); st.id = 'c11d-style';
+  if (!document.getElementById('c12d-style')) {
+    const st = document.createElement('style'); st.id = 'c12d-style';
     st.textContent = `
-.c11d canvas { width: 100%; display: block; touch-action: auto; }
-.c11d-hint { font: 500 .78em var(--ui); color: var(--ink-2); margin-left: auto; }
-.c11d-seg { display: flex; flex-wrap: wrap; gap: .3em; }
-.c11d-seg .btn { flex: 1 1 auto; }
-.c11d-seg .btn[aria-pressed="true"] { background: var(--p-blue); border-color: var(--p-blue); color: #fff; }
-.c11d-legend { display: flex; flex-wrap: wrap; gap: .3em 1em; font: 600 .76em var(--ui); color: var(--ink-2); margin-top: .35em; }
-.c11d-legend i { display: inline-block; width: 1.1em; height: .7em; border-radius: 2px; vertical-align: -.05em; margin-right: .35em; }
-.c11d-msg { font: 400 .8em/1.45 var(--ui); background: var(--sunk); border-radius: 6px; padding: .45em .6em; min-height: 5.8em; }
-.c11d-msg b { color: var(--ink); }
+.c12d canvas { width: 100%; display: block; touch-action: auto; }
+.c12d-hint { font: 500 .78em var(--ui); color: var(--ink-2); margin-left: auto; }
+.c12d-seg { display: flex; flex-wrap: wrap; gap: .3em; }
+.c12d-seg .btn { flex: 1 1 auto; }
+.c12d-seg .btn[aria-pressed="true"] { background: var(--p-blue); border-color: var(--p-blue); color: #fff; }
+.c12d-legend { display: flex; flex-wrap: wrap; gap: .3em 1em; font: 600 .76em var(--ui); color: var(--ink-2); margin-top: .35em; }
+.c12d-legend i { display: inline-block; width: 1.1em; height: .7em; border-radius: 2px; vertical-align: -.05em; margin-right: .35em; }
+.c12d-msg { font: 400 .8em/1.45 var(--ui); background: var(--sunk); border-radius: 6px; padding: .45em .6em; min-height: 5.8em; }
+.c12d-msg b { color: var(--ink); }
 `;
     document.head.appendChild(st);
   }
   function shell(el, key, title, hint) {
     el.textContent = '';
-    el.classList.add('c11d');
-    const n = ++uid, id = s => `c11d${key}${n}-${s}`;
+    el.classList.add('c12d');
+    const n = ++uid, id = s => `c12d${key}${n}-${s}`;
     const head = mk('div', 'bench-h'), b = mk('b');
     b.textContent = el.dataset.title || title;
-    head.append(b, mk('span', 'c11d-hint', hint || ''));
+    head.append(b, mk('span', 'c12d-hint', hint || ''));
     const body = mk('div', 'bench-b'), vis = mk('div'), panel = mk('div', 'panel');
     body.append(vis, panel);
     el.append(head, body);
@@ -161,7 +161,7 @@
     return { inp, box, set(v) { inp.value = v; show(); }, get: () => +inp.value };
   }
   function segmented(ui, label, options, value, onChange) {
-    const row = mk('div', 'btns c11d-seg');
+    const row = mk('div', 'btns c12d-seg');
     row.setAttribute('role', 'group'); row.setAttribute('aria-label', label);
     const bs = options.map(([v, text]) => {
       const b = mk('button', 'btn');
@@ -200,7 +200,7 @@
     return inp;
   }
   function legend(parent, items) {
-    const lg = mk('div', 'c11d-legend');
+    const lg = mk('div', 'c12d-legend');
     items.forEach(([tok, text]) => {
       const s = mk('span'), i = mk('i');
       i.style.background = `var(${tok})`;
@@ -223,9 +223,9 @@
     c.beginPath(); c.moveTo(x2, y2); c.lineTo(x2 - ux * h - uy * h * 0.45, y2 - uy * h + ux * h * 0.45); c.lineTo(x2 - ux * h + uy * h * 0.45, y2 - uy * h - ux * h * 0.45); c.closePath(); c.fill();
   }
 
-  /* ================= c11diff ================= */
-  W.c11diff = function (el) {
-    const L = W.c11dlib, N = 500;
+  /* ================= c12diff ================= */
+  W.c12diff = function (el) {
+    const L = W.c12dlib, N = 500;
     const ui = shell(el, 'diff', 'Diffusion in two dimensions', 'orange: data being noised · blue: generated');
     const cv = canvas('A cloud of points in the plane. At t = 0 they form the data (eight clusters on a ring, or a spiral). Moving t up blurs them into a round cloud of pure noise. Generate starts from pure noise and runs the reverse process, which carries the points back onto the data. The shaded background is the density of the noised data at step t; optional arrows show the direction the denoiser pushes each point.');
     ui.vis.append(cv);
@@ -243,7 +243,7 @@
     buttons(ui, [['Add noise', false, () => playFwd()], ['Generate from noise', true, () => generate()]]);
     check(ui, 'arr', 'Show denoising arrows', arrows, v => { arrows = v; draw(); });
     const m = metrics(ui, ['step t', 'signal √ᾱₜ', 'noise √(1−ᾱₜ)']);
-    const msgEl = mk('div', 'c11d-msg'); ui.panel.append(msgEl);
+    const msgEl = mk('div', 'c12d-msg'); ui.panel.append(msgEl);
     function stop() { cancelAnimationFrame(raf); raf = 0; }
     function playFwd() {
       stop(); mode = 'fwd';
@@ -326,9 +326,9 @@
     return { redraw: draw, onSlide: draw, destroy() { stop(); } };
   };
 
-  /* ================= c11lang ================= */
-  W.c11lang = function (el) {
-    const L = W.c11dlib, N = 400, TOTAL = 600;
+  /* ================= c12lang ================= */
+  W.c12lang = function (el) {
+    const L = W.c12dlib, N = 400, TOTAL = 600;
     const ui = shell(el, 'lang', 'Langevin dynamics: sample by following the score', 'gray: target p · blue: particles');
     const cv = canvas('A target density with a small peak at minus 2 (30 percent of the mass) and a large peak at plus 2 (70 percent). Four hundred particles move by following the score plus random noise; their histogram is drawn over the target.');
     ui.vis.append(cv);
@@ -345,7 +345,7 @@
     slider(ui, 'eta', 'step size η', { min: -3, max: -0.8, step: 0.05, value: logEta, fmt: v => (10 ** v).toFixed(v < -2 ? 4 : 3) }, v => { logEta = v; reset(); });
     buttons(ui, [['Run 600 steps', true, () => run()], ['Reset', false, () => { seed++; reset(); }]]);
     const m = metrics(ui, ['steps', 'right peak (true 70 %)', 'right-peak width (true 0.50)']);
-    const msgEl = mk('div', 'c11d-msg'); ui.panel.append(msgEl);
+    const msgEl = mk('div', 'c12d-msg'); ui.panel.append(msgEl);
     function stop() { cancelAnimationFrame(raf); raf = 0; }
     function advance(k) {
       const r = L.mulberry32(1000 + seed * 7919 + step);
@@ -403,20 +403,20 @@
     return { redraw: draw, onSlide: draw, destroy() { stop(); } };
   };
 
-  /* ================= c11sched ================= */
-  W.c11sched = function (el) {
-    const L = W.c11dlib;
+  /* ================= c12sched ================= */
+  W.c12sched = function (el) {
+    const L = W.c12dlib;
     const ui = shell(el, 'sched', 'The noise schedule', 'blue: linear · orange: cosine');
     const cv = canvas('A plot of alpha-bar t, the share of the signal variance left at step t, for the linear schedule (blue, falls fast) and the cosine schedule (orange, falls slowly and evenly). Below: a clean handwritten digit and the same digit noised to step t under each schedule.');
     ui.vis.append(cv);
     let t = 250, idx = 0, raf = 0;
-    const data = () => root.C11DIGITS && root.C11DIGITS.test;
+    const data = () => root.C12DIGITS && root.C12DIGITS.test;
     function eps(k) { const r = L.mulberry32(500 + k), e = []; for (let i = 0; i < 64; i++) e.push(L.normal(r)); return e; }
     let E = eps(0);
     const ts = slider(ui, 't', 'diffusion step t', { min: 0, max: 1000, step: 1, value: t, fmt: v => 't = ' + v }, v => { stop(); t = v; draw(); });
     buttons(ui, [['Play 0 → 1000', true, () => play()], ['Another digit', false, () => { const n = data() ? data().length : 1; idx = (idx + 1) % n; E = eps(idx); draw(); }]]);
     const m = metrics(ui, ['linear ᾱₜ', 'cosine ᾱₜ', 'step t']);
-    const msgEl = mk('div', 'c11d-msg'); ui.panel.append(msgEl);
+    const msgEl = mk('div', 'c12d-msg'); ui.panel.append(msgEl);
     function stop() { cancelAnimationFrame(raf); raf = 0; }
     function play() {
       stop();
