@@ -391,3 +391,10 @@ S('ch10/01-mdp', [
     ('p-gold', 'The return', 'bars', 'add it up', [('return', 'Discounting'), ('recur', 'Step by step'), ('example', 'Short or detour?'), ('builder', 'Build a return')]),
     ('p-purple', 'Policies', 'arrows', 'choose', [('policy', 'Two kinds'), ('expect', 'Expected return'), ('explorer', 'Explore'), ('framing', 'Frame a problem')]),
 ])
+S('ch10/02-bellman', [
+    ('p-slate', 'Values', 'grid', 'start here', [('values', 'State values')]),
+    ('p-blue', 'The equation', 'loop', 'relate', [('qvals', 'Action values'), ('bellman', 'One step ahead'), ('backup', 'Backup diagram'), ('example', 'Check by hand')]),
+    ('p-teal', 'Evaluation', 'descent', 'compute', [('linear', 'Linear system'), ('evaluation', 'Sweeps'), ('sweeper', 'Watch it'), ('ripple', 'Values spread')]),
+    ('p-gold', 'Best policy', 'podium', 'optimize', [('optimal', 'Optimality'), ('best', 'Beat 1.04'), ('vi', 'Value iteration'), ('vibench', 'Explore')]),
+    ('p-purple', 'Solve it', 'gear', 'iterate', [('converge', 'Why it converges'), ('pi', 'Policy iteration'), ('improve', 'Why it improves'), ('limits', 'Its limits')]),
+])
