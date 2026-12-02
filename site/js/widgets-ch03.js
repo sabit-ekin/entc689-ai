@@ -520,7 +520,7 @@ html.slides table.c3-tbl { font-size: 1.05em; }
       $('.m0').textContent = B.t;
       $('.m1').textContent = B.t ? (B.total / B.t).toFixed(3) : '–';
       $('.m2').textContent = show.checked && B.t ? Math.round(100 * B.N[B.best] / B.t) + '% of pulls' : (show.checked ? NAMES[B.best] : 'hidden');
-      const A = fit($('.arms'), 1.45, cap(14, 10.5));
+      const A = fit($('.arms'), 1.45, cap(14, 9.8));
       if (A) {
         const c = C(), ctx = A.ctx, pl = A.fs * 2, pb = A.fs * 2.7, pt = A.fs * 1.5, pr = A.fs * 0.5;
         const Y = v => A.h - pb - v * (A.h - pt - pb), bw = (A.w - pl - pr) / B.K;
@@ -543,7 +543,7 @@ html.slides table.c3-tbl { font-size: 1.05em; }
         }
         ctx.textAlign = 'left'; ctx.textBaseline = 'alphabetic';
       }
-      const D = fit($('.avg'), 4, cap(6.5, 5.5));
+      const D = fit($('.avg'), 4, cap(6.5, 4));
       if (D) {
         const c = C(), ctx = D.ctx, pl = D.fs * 2, pb = D.fs * 1.2, pt = D.fs * 0.4, pr = D.fs * 0.5;
         const n = Math.max(100, B.t), X = i => pl + i / n * (D.w - pl - pr), Y = v => D.h - pb - v * (D.h - pt - pb);
