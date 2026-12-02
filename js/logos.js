@@ -16,6 +16,7 @@
   const IMG = {
     aistudio: 'aistudio.png', anaconda: 'anaconda.png', anthropic: 'anthropic.png', antigravity: 'antigravity.svg',
     arena: 'arena.svg', artificialanalysis: 'artificialanalysis.svg', arxiv: 'arxiv.png', autogen: 'autogen.png',
+    bbycroft: 'bbycroft.png', 'transformer-explainer': 'transformer-explainer.png',
     aws: 'aws.png', azure: 'azure.svg', chatgpt: 'chatgpt.svg', claude: 'claude.svg',
     claudecode: 'claude.svg', codex: 'codex.svg', copilotms: 'copilotms.png', cursor: 'cursor.svg',
     dify: 'dify.svg', dlai: 'dlai.png', dspy: 'dspy.png', epochai: 'epochai.svg', github: 'github.svg',
