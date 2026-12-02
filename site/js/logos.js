@@ -14,6 +14,8 @@
   const NS = 'http://www.w3.org/2000/svg';
   // official logos (key: data-logo value; value: file in img/logos/)
   const IMG = {
+    adobefirefly: 'adobefirefly.png', blackforestlabs: 'blackforestlabs.svg', comfyui: 'comfyui.svg', midjourney: 'midjourney.png',
+    runway: 'runway.png', stabilityai: 'stabilityai.png',
     aistudio: 'aistudio.png', anaconda: 'anaconda.png', anthropic: 'anthropic.png', antigravity: 'antigravity.svg',
     arena: 'arena.svg', artificialanalysis: 'artificialanalysis.svg', arxiv: 'arxiv.png', autogen: 'autogen.png',
     aws: 'aws.png', azure: 'azure.svg', chatgpt: 'chatgpt.svg', claude: 'claude.svg',
