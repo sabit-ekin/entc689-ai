@@ -31,6 +31,15 @@ WHY = r'''<section class="unit" data-id="c04-s02-why" data-title="Why not always
   <div class="speaker">Recall the limits slide at the end of 4.1. Gradient descent is the answer to all three cards.</div>
 </section>'''
 
+RSPIC = r'''<section class="unit" data-id="c04-s02-rspic" data-title="Trial and error, pictured">
+  <h3 class="sub">Trial and error, pictured</h3>
+  <figure>@@rspic@@
+    <figcaption><b>Figure.</b> A bowl-shaped loss \(J(\mathbf{w})\) above its contour map. From each point, try a few directions and keep the one that lowers the loss most.</figcaption>
+  </figure>
+  <p class="notes-only">Think of the loss as a bowl over the plane of parameters \(\mathbf{w} = (w_1, w_2)\); the contour map below it is the bowl seen from above, and the bottom of the bowl sits over the centre of the map. Here the bowl is \(J(\mathbf{w}) = w_1^2 + 2w_2^2\). From \(\mathbf{w}^0\) the search tries five random directions, each a step of length 1 (dotted), and keeps the one that lowers \(J\) most (solid). Only two of the five go downhill at each step, yet keeping the best is enough: \(J\) falls from 8.34 at \(\mathbf{w}^0\) to 4.59 at \(\mathbf{w}^1\) and 1.51 at \(\mathbf{w}^2\). The simulation that follows runs the same idea on the loss of the 40 course points.</p>
+  <div class="speaker">Point at the dotted arrows first: most directions are wasted. Then ask what would tell us the best direction without trying any (the gradient).</div>
+</section>'''
+
 SEARCH = r'''<section class="unit" data-id="c04-s02-search" data-title="Trial and error">
   <h3 class="sub">Trial and error: try directions, keep the best</h3>
   <div class="bench" data-widget="c4search" data-title="Simulation · Random search on the loss map"></div>
@@ -207,7 +216,7 @@ cards_same = ''.join([card('p-blue', 'target', 'One feature', r'\(X\) has two co
                       card('p-green', 'net', 'Neural networks', 'Every layer is updated by this same step.')])
 F.update(cards_why=cards_why, cards_same=cards_same)
 
-teaching = [HEAD, keep['l4-glance'], WHY, SEARCH, PICTURE, keep['l4-loss'], keep['l4-rule'], SYNC, GRADS, ALGO, keep['l4-story'],
+teaching = [HEAD, keep['l4-glance'], WHY, RSPIC, SEARCH, PICTURE, keep['l4-loss'], keep['l4-rule'], SYNC, GRADS, ALGO, keep['l4-story'],
             WORKED, WORKED2, WORKED3, ITERS, LCURVE, CURVES, keep['l4-eta'], keep['l4-thm'], VERSUS, VARIANTS, keep['l4-lab'], keep['l4-check'], SUM]
 a = U.span('l4-sec-gd')[0]; b = U.span('l4-sum')[1]
 U.s = U.s[:a] + '\n\n'.join(fill(t) if '@@' in t else t for t in teaching) + U.s[b:]

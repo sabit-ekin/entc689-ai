@@ -169,7 +169,7 @@ for v in (1, 2, 3): g.append(text(P(v, 0)[0], oy + 16, str(v), 'sm', 'middle'))
 for v in (1, 2, 3, 4, 5): g.append(text(ox - 8, P(0, v)[1] + 4, str(v), 'sm', 'end'))
 cols = ['p-slate', 'p-blue', 'p-teal', 'p-purple']
 (a1, b1), (a2, b2) = P(0, ebs), P(3.4, ews * 3.4 + ebs)
-g.append(f'<g class="p-green"><line class="ps" x1="{f(a1)}" y1="{f(b1)}" x2="{f(a2)}" y2="{f(b2)}" style="stroke-width:2.4;stroke-dasharray:7 5"/>' + text(a2 - 2, b2 - 8, 'least squares', 'pt sm', 'end') + '</g>')
+lsline = f'<g class="p-green"><line class="ps" x1="{f(a1)}" y1="{f(b1)}" x2="{f(a2)}" y2="{f(b2)}" style="stroke-width:2.4;stroke-dasharray:7 5"/>' + text(a2 - 2, b2 - 8, 'least squares', 'pt sm', 'end') + '</g>'   # revealed with the LS row
 steplines = []
 for k in range(4):
     w, b = ep[k]; (a1, b1), (a2, b2) = P(0, b), P(3.4, w * 3.4 + b)
@@ -183,7 +183,7 @@ for k in range(4):
     g.append(f'<g class="f">' + steplines[k] + f'<g class="{cols[k]}"><rect class="pf" x="{tx - 6}" y="{yy - 22}" width="290" height="30" rx="7" style="stroke-width:0;fill-opacity:.5"/>' + text(tx + 16, yy, str(k), 'pt h', 'middle') + '</g>'
              + text(tx + 62, yy, f'{w:.4f}') + text(tx + 142, yy, f'{b:.4f}') + text(tx + 222, yy, f'{eL[k]:.4f}') + '</g>')
 yy = 70 + 4 * 36 + 8
-g.append(f'<g class="f"><g class="p-green"><rect class="pf" x="{tx - 6}" y="{yy - 22}" width="290" height="30" rx="7" style="stroke-width:1.2"/>' + text(tx + 16, yy, 'LS', 'pt h', 'middle') + '</g>'
+g.append(f'<g class="f">' + lsline + f'<g class="p-green"><rect class="pf" x="{tx - 6}" y="{yy - 22}" width="290" height="30" rx="7" style="stroke-width:1.2"/>' + text(tx + 16, yy, 'LS', 'pt h', 'middle') + '</g>'
          + text(tx + 62, yy, f'{ews:.4f}') + text(tx + 142, yy, f'{ebs:.4f}') + text(tx + 222, yy, f'{loss(ex, ey, ews, ebs):.4f}') + '</g>')
 g.append('</svg>'); out['iters'] = ''.join(g)
 
@@ -337,6 +337,57 @@ sxs, sys_ = np.round(sxs, 3), np.round(sys_, 3)   # the widget uses these rounde
 th_star = float(np.sum(sxs * sys_) / np.sum(sxs ** 2)); curv = float(2 * np.mean(sxs ** 2))
 nums['sync'] = dict(theta_star=round(th_star, 4), L_star=round(float(np.mean((th_star * sxs - sys_) ** 2)), 4), curvature=round(curv, 4), limit=round(2 / curv, 3),
                     xs=[round(v, 3) for v in sxs], ys=[round(v, 3) for v in sys_])
+
+# ---- D5. random search pictured (a recreation of the deck's slide 47): a bowl above its contour map ----
+# A generic bowl J(w) = w1^2 + 2 w2^2; from each point try 5 random directions of length 1, keep the best.
+Jb = lambda u, v: u * u + 2 * v * v
+rng = np.random.default_rng(15); RA = 1.0; wq = np.array([-2.8, 0.5]); rpath, rcands = [wq], []
+for s_ in range(2):
+    ph = rng.uniform(0, 2 * np.pi, 5); C = wq + RA * np.column_stack([np.cos(ph), np.sin(ph)])
+    Js = [Jb(*c) for c in C]; i = int(np.argmin(Js)); assert Js[i] < Jb(*wq)
+    rcands.append((C, i)); wq = C[i]; rpath.append(wq)
+nums['rspic'] = dict(J=[round(Jb(*q), 2) for q in rpath], downhill=[int(sum(Jb(*c) < Jb(*q) for c in C)) for (C, _), q in zip(rcands, rpath)])
+CXp, CYp, GAP, HZ = 280, 304, 74, 10.5
+PL = lambda u, v: (CXp + 54 * u + 30 * v, CYp - 24 * v)              # point on the floor (the contour map)
+PB = lambda u, v: (PL(u, v)[0], PL(u, v)[1] - GAP - HZ * Jb(u, v))   # point on the bowl above it
+pth = lambda pts: 'M' + ' L'.join(f'{f(a)},{f(b)}' for a, b in pts)
+ring = lambda J, P: [P(math.sqrt(J) * math.cos(t), math.sqrt(J / 2) * math.sin(t)) for t in np.linspace(0, 2 * np.pi, 73)]
+g = ['<svg class="fig big xl" viewBox="0 0 640 376" role="img" aria-label="A bowl-shaped loss surface floats above its contour map. On the map, three points w0, w1 and w2 move toward the centre. Around each of the first two, dotted arrows show five random directions that were tried and a solid arrow shows the one that was kept, the one with the lowest loss.">']
+# the floor and its filled contours
+g.append('<path d="' + pth([PL(-3.9, -2.5), PL(3.9, -2.5), PL(3.9, 2.5), PL(-3.9, 2.5)]) + ' z" style="fill:var(--surface);stroke:var(--ink-2);stroke-width:1"/>')
+g.append('<g class="p-blue">' + ''.join(f'<path class="pf" d="{pth(ring(J, PL))} z" style="fill-opacity:.38;stroke-width:.8"/>' for J in (9, 6, 3.6, 1.8, 0.6, 0.15)) + '</g>')
+# the bowl: rings of equal loss and meridians
+mesh = [pth(ring(J, PB)) for J in (0.25, 1, 2.25, 4, 6.25, 9)]
+for t in np.linspace(0, 2 * np.pi, 17)[:-1]:
+    mesh.append(pth([PB(r * math.cos(t), r * math.sin(t) / math.sqrt(2)) for r in np.linspace(0, 3, 13)]))
+g.append('<g style="fill:none;stroke:var(--ink-2);stroke-width:.8;opacity:.75">' + ''.join(f'<path d="{d}"/>' for d in mesh) + '</g>')
+# the minimum: from the bottom of the bowl down to the centre of the map
+(xb, yb), (xm, ym) = PB(0, 0), PL(0, 0)
+g.append('<g class="p-slate">' + arrow(xb, yb, xm, ym - 3, 'ps', 1.4, 7) + '</g>' + text(xb + 8, (yb + ym) / 2 - 4, 'minimum', 'sm'))
+g.append(M(PB(-3, 0)[0] - 8, PB(-3, 0)[1] - 18, r'\(J(\mathbf{w})\)', 'lbl', 'end', 19))
+# the search on the floor: tried directions (dotted), the kept one (solid), and the same points on the bowl
+pc = ['p-green', 'p-gold', 'p-rose']
+def karrow(x1, y1, x2, y2, head=9):   # the kept direction, in ink
+    dx, dy = x2 - x1, y2 - y1; L = math.hypot(dx, dy); ux, uy = dx / L, dy / L
+    bx, by = x2 - ux * head, y2 - uy * head; px, py = -uy * head * 0.45, ux * head * 0.45
+    return (f'<line x1="{f(x1)}" y1="{f(y1)}" x2="{f(bx)}" y2="{f(by)}" style="stroke:var(--ink);stroke-width:2.4"/>'
+            f'<path d="M{f(x2)},{f(y2)} L{f(bx+px)},{f(by+py)} L{f(bx-px)},{f(by-py)} z" style="fill:var(--ink)"/>')
+for k, (C, i) in enumerate(rcands):
+    q = rpath[k]; x0, y0 = PL(*q)
+    g.append('<g class="p-slate"><path class="ps" d="' + pth([PL(q[0] + RA * math.cos(t), q[1] + RA * math.sin(t)) for t in np.linspace(0, 2 * np.pi, 49)]) + ' z" style="fill:none;stroke-width:.8;opacity:.6"/>')
+    for j, c in enumerate(C):
+        if j != i: g.append(f'<line class="ps" x1="{f(x0)}" y1="{f(y0)}" x2="{f(PL(*c)[0])}" y2="{f(PL(*c)[1])}" style="stroke-width:1.3;stroke-dasharray:2 3"/>')
+    g.append('</g>' + karrow(x0, y0, *PL(*C[i])))
+for k, q in enumerate(rpath):
+    (x0, y0), (x1, y1) = PL(*q), PB(*q)
+    g.append(f'<g class="{pc[k]}"><circle class="pd" cx="{f(x0)}" cy="{f(y0)}" r="5.5" style="stroke:var(--ink);stroke-width:.8"/><circle class="pd" cx="{f(x1)}" cy="{f(y1)}" r="4.5" style="stroke:var(--ink);stroke-width:.8"/></g>')
+    g.append(M(x0, y0 - 30, rf'\(\mathbf{{w}}^{k}\)', 'h', 'middle', 15))
+# legend
+lx, ly = 488, 112
+g.append('<g class="p-slate">' + f'<line class="ps" x1="{lx}" y1="{ly}" x2="{lx + 38}" y2="{ly}" style="stroke-width:1.3;stroke-dasharray:2 3"/>' + '</g>' + text(lx + 48, ly + 5, 'direction tried', 'sm'))
+g.append(karrow(lx, ly + 28, lx + 38, ly + 28) + text(lx + 48, ly + 33, 'direction kept', 'sm'))
+g.append(text(lx, ly + 62, 'step length 1', 'sm') + text(lx, ly + 80, '5 directions per step', 'sm'))
+g.append('</svg>'); out['rspic'] = ''.join(g)
 
 json.dump(out, open(os.path.join(os.path.dirname(os.path.abspath(__file__)), 'fig42.json'), 'w'))
 print(json.dumps(nums, indent=1))

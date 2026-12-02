@@ -185,10 +185,11 @@ S('ch04/02-gradient-descent', [
 ])
 
 S('ch04/03-logistic-regression', [
-    ('p-blue', 'The sigmoid', 'sigmoid', 'start here', [('why', 'Numbers to classes'), ('sigmoid', 'The sigmoid')]),
-    ('p-teal', 'The model', 'margin', 'draw a line', [('model', 'Model, boundary'), ('sim1', 'w, b and the curve')]),
-    ('p-gold', 'Training', 'descent', 'fit it', [('loss', 'Log loss'), ('grad', 'Gradient'), ('train', 'Train in 2-D')]),
-    ('p-purple', 'Softmax', 'bars', 'many classes', [('softmax', 'More classes'), ('softsim', 'Softmax')]),
+    ('p-blue', 'The sigmoid', 'sigmoid', 'start here', [('why', 'Numbers to classes'), ('picture', 'In one picture'), ('sigmoid', 'The sigmoid')]),
+    ('p-teal', 'The model', 'margin', 'a line', [('model', 'Model, boundary'), ('neuron', 'As a neuron'), ('bound2d', 'Two features')]),
+    ('p-gold', 'The loss', 'ucurve', 'score it', [('likeli', 'Likelihood'), ('loss', 'Log loss'), ('grad', 'Gradient')]),
+    ('p-orange', 'Training', 'loop', 'fit it', [('worked', 'One step by hand'), ('fit', 'Watch it fit'), ('train', 'Train in 2-D')]),
+    ('p-purple', 'Softmax', 'bars', 'many classes', [('softmax', 'More classes'), ('onehot', 'One-hot labels'), ('regions', 'Class regions')]),
 ])
 S('ch04/04-classification-metrics', [
     ('p-blue', 'Counts', 'grid', 'start here', [('conf', 'Confusion matrix'), ('acc', 'Accuracy')]),
