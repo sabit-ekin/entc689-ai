@@ -348,10 +348,11 @@ S('ch08/02-double-descent', [
     ('p-purple', 'In practice', 'checklist', 'apply', [('honest', 'What is known'), ('advice', 'What changes')]),
 ])
 S('ch04/05-cross-validation', [
-    ('p-blue', 'One split', 'dice', 'start here', [('noisy', 'Noisy measure')]),
-    ('p-teal', 'k-fold', 'folds', 'rotate', [('kfold', 'k-fold'), ('sim', 'Folds take turns'), ('variants', 'Variants, k')]),
-    ('p-gold', 'Model choice', 'ucurve', 'tune', [('select', 'Hyperparameters'), ('selsim', 'Pick a degree'), ('nested', 'Nested')]),
-    ('p-purple', 'Pitfalls', 'clock', 'report', [('time', 'Time order'), ('report', 'Mean and spread')]),
+    ('p-blue', 'One split', 'dice', 'start here', [('holdout', 'Three sets'), ('noisy', 'Noisy measure')]),
+    ('p-teal', 'k-fold', 'folds', 'rotate', [('kfold', 'k-fold'), ('sim', 'Folds take turns'), ('choosek', 'Choosing k')]),
+    ('p-orange', 'Fit the data', 'clock', 'adapt', [('variants', 'Four variants'), ('time', 'Time order')]),
+    ('p-gold', 'Model choice', 'ucurve', 'tune', [('select', 'The workflow'), ('gridtab', 'Grid search'), ('selsim', 'Pick a degree')]),
+    ('p-purple', 'Honest score', 'avg', 'report', [('nested', 'Nested'), ('report', 'Mean and spread')]),
 ])
 S('ch04/06-regularization', [
     ('p-blue', 'The idea', 'balance', 'start here', [('idea', 'Prefer simple'), ('overfit', r'Calmed by \(\lambda\)')]),
