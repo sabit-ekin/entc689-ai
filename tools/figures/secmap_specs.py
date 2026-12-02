@@ -136,7 +136,7 @@ S('ch03/01-what-is-ml', [
 S('ch03/02-types-of-ml', [
     ('p-blue', 'Supervised', 'scatter', 'with labels', [('tree', 'The overview'), ('supervised', 'With labels'), ('suppics', 'Labeled pictures'), ('house', 'A house price'), ('regclass', 'Regression, classes')]),
     ('p-teal', 'Unsupervised', 'clusters', 'no labels', [('unsup', 'Three tasks'), ('cluster', 'Clustering'), ('dimred3', 'Fewer dimensions'), ('selfsup', 'Self-supervised')]),
-    ('p-gold', 'Reinforcement', 'bandit', 'rewards', [('rl', 'Learn by reward'), ('rlinside', 'Inside the agent'), ('rlloop', 'Step by step'), ('explore', 'Explore, exploit')]),
+    ('p-gold', 'Reinforcement', 'bandit', 'rewards', [('rlinside', 'Learn by reward'), ('rlloop', 'Step by step'), ('explore', 'Explore, exploit')]),
     ('p-purple', 'Which kind', 'checklist', 'pick one', [('guide', 'Three kinds'), ('flow', 'Which kind fits?'), ('hybrid', 'Combine them'), ('mindmap', 'Applications')]),
 ])
 S('ch03/06-scoping', [
