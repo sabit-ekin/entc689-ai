@@ -36,7 +36,8 @@
     "vector quantization": "Replacing a vector by the nearest entry of a learned list of vectors (a codebook), which turns a continuous code into a discrete one."
   },
   "references": [
-    { "text": "A. Torralba, P. Isola, W. T. Freeman, Foundations of Computer Vision, MIT Press, 2024. Chapter 33 (generative modeling meets representation learning); Figures 33.4, 33.7, 33.8 and 33.9, CC BY-NC-ND 4.0.", "url": "https://visionbook.mit.edu/generative_modeling_and_rep_learning.html" },
+    { "text": "A. Torralba, P. Isola, W. T. Freeman, Foundations of Computer Vision, MIT Press, 2024. Chapter 33 (generative modeling meets representation learning); Figures 33.2, 33.4, 33.7, 33.8, 33.9, 33.10 and 33.11, CC BY-NC-ND 4.0.", "url": "https://visionbook.mit.edu/generative_modeling_and_rep_learning.html" },
+    { "text": "A. Torralba, P. Isola, W. T. Freeman, Foundations of Computer Vision, MIT Press, 2024. Chapter 30 (representation learning); Figure 30.2, CC BY-NC-ND 4.0.", "url": "https://visionbook.mit.edu/representation_learning.html" },
     { "text": "D. P. Kingma, M. Welling, Auto-encoding variational Bayes, ICLR, 2014.", "url": "https://arxiv.org/abs/1312.6114" },
     { "text": "D. P. Kingma, M. Welling, An introduction to variational autoencoders, Foundations and Trends in Machine Learning, 2019.", "url": "https://arxiv.org/abs/1906.02691" },
     { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 16 (continuous latent variables) and Chapter 19 (autoencoders and variational autoencoders)." },
@@ -89,6 +90,16 @@
   <p class="notes-only">Training needs no labels: the target is the input itself, so this is self-supervised learning. The loss compares the reconstruction \(\class{sym-xhat}{\hat{\mathbf x}}\) with the input. The squared error above is the simplest choice; the models in this section's widgets use binary cross-entropy summed over the 64 pixels, which suits pixel values between 0 and 1 and is the same loss as in logistic regression (Section 4.3). Training is ordinary backpropagation (Section 7.1) through both halves at once.</p>
   <p class="notes-only">The set of all possible codes is the <dfn>latent space</dfn>. With 2 numbers it is a plane, which is why this section can draw it. Real autoencoders use tens to thousands of numbers, but the ideas are the same. All the digit models in this section were trained on the 1,397 training images of the scikit-learn digits data set and evaluated on 400 held-out digits; their decoders run in your browser.</p>
   <div class="speaker">Trace one digit through: 64 pixels, 2 numbers, 64 pixels. Ask: what would the network have to know to rebuild a 6 from two numbers?</div>
+</section>
+
+<section class="unit" data-id="c12-s02-aebook" data-title="The autoencoder in the book">
+  <h3 class="sub">The same idea, drawn as spaces</h3>
+  <figure class="photo big">
+    <img src="img/gen-mit-ae-diagram.png" alt="Left to right: a grey Y-shaped region labeled data space with a point x, an encoder f mapping x to a point z inside a shaded ball labeled representation space, a decoder g mapping z back to a point x hat in a second copy of the data space, with a short red line between x and x hat labeled reconstruction error. At the far right, a photo of a bird goes up through f, a thin bottleneck z and g, and comes out as a copy of the bird." width="6786" height="1784" loading="lazy">
+    <figcaption><b>Figure.</b> Left: an autoencoder maps a point of data space to representation space and back; the gap between \(\mathbf x\) and \(\hat{\mathbf x}\) is the reconstruction error. Right: the same network run on a photo of a bird. <span class="credit">Figure 30.2 of A. Torralba, P. Isola, W. T. Freeman, <i>Foundations of Computer Vision</i>, MIT Press, 2024, CC BY-NC-ND 4.0.</span></figcaption>
+  </figure>
+  <p class="notes-only">The previous slide followed one digit through our trained network. Torralba, Isola and Freeman draw the general picture. The data live on an odd-shaped region of a huge space; the encoder \(f\) maps each point to a code \(\mathbf z\) in a much smaller space, and the decoder \(g\) maps it back. Training shrinks the red gap, the reconstruction error, averaged over the data. The bird on the right is the same diagram turned on its side, the way networks are usually drawn.</p>
+  <div class="speaker">Same thing as the digit, drawn as spaces. Keep the Y-shaped data region in mind: it comes back in four more of the book's figures in this section.</div>
 </section>
 
 <section class="unit" data-id="c12-s02-pca" data-title="A linear autoencoder is PCA">
@@ -178,6 +189,16 @@
   <p class="notes-only">A <dfn>variational autoencoder</dfn> changes two things. First, the encoder outputs a distribution instead of a point: for each image, a mean \(\class{sym-mu}{\boldsymbol\mu}\) and a standard deviation \(\class{sym-sigma}{\boldsymbol\sigma}\) for every code number. During training, the code passed to the decoder is a random draw from that cloud, so the decoder learns to rebuild the image from any point near \(\boldsymbol\mu\), not just from \(\boldsymbol\mu\) itself. That fills in the space between nearby codes.</p>
   <p class="notes-only">Second, the loss gets a new term that pulls every cloud toward the standard normal N(0, I): centers toward the origin, spreads toward 1. Clouds can no longer drift off to distant corners or shrink to points. Together, the two changes give a latent space with a known shape, N(0, I), in which the decoder has seen training codes almost everywhere. To make a new image, draw \(\mathbf z\) from N(0, I) and decode it. The next units show where this recipe comes from and how to train it.</p>
   <div class="speaker">Two changes: a cloud instead of a point, and a pull toward the origin. Everything else in the section is the math behind those two.</div>
+</section>
+
+<section class="unit" data-id="c12-s02-genrep" data-title="Two directions">
+  <h3 class="sub">Representation learning and generation run in opposite directions</h3>
+  <figure class="photo big">
+    <img src="img/gen-mit-genrep.png" alt="Two panels separated by a dotted line. Left, titled representation learning: a blue Y-shaped region labeled data space with density p data, and an encoder f mapping a point x to a point z in an orange ball labeled representation space. Right, titled generative modeling: an orange ball labeled representation space with density p z, and a generator g mapping a point z to a point x in the blue data space." width="6706" height="1728" loading="lazy">
+    <figcaption><b>Figure.</b> Representation learning maps data \(\mathbf x \sim p_{\text{data}}\) to codes with an encoder \(f\). Generative modeling maps codes \(\mathbf z \sim p_{\mathbf z}\) to data with a generator \(g\). A VAE trains both at once. <span class="credit">Figure 33.2 of A. Torralba, P. Isola, W. T. Freeman, <i>Foundations of Computer Vision</i>, MIT Press, 2024, CC BY-NC-ND 4.0.</span></figcaption>
+  </figure>
+  <p class="notes-only">An autoencoder has both halves, but what it is good for is the encoder direction: the codes are a representation of the data. A generative model needs the other direction, plus one thing the autoencoder never gave us: a known distribution \(p_{\mathbf z}\) over the codes, simple enough to sample from. The clouds and the pull toward N(0, I) on the previous slide provide exactly that. In a VAE the encoder plays the left panel, and the decoder, now a generator, plays the right one.</p>
+  <div class="speaker">Left is what an autoencoder is good at, right is what we want. The difference is p_z: on the right we must know it, so we can sample.</div>
 </section>
 
 <section class="unit" data-id="c12-s02-encgauss" data-title="The encoder outputs a Gaussian">
@@ -286,6 +307,16 @@
   <div class="speaker">This is the slide to photograph. Point at the two dashed losses; then at ε coming in from below.</div>
 </section>
 
+<section class="unit" data-id="c12-s02-archbook" data-title="The VAE as an autoencoder">
+  <h3 class="sub">The VAE drawn as an autoencoder</h3>
+  <figure class="photo big">
+    <img src="img/gen-mit-vae-as-ae.png" alt="A blue Y-shaped data region with a point x; an encoder f psi maps x to a mean mu z inside an orange ball, with a short arrow to the sampled code mu z plus epsilon sigma z; a decoder g theta maps that code back to a cloud of grey circles shaped like the data region, one circle centered at mu x with spread sigma x near the original x. Under the encoder: mu z and sigma z squared are outputs of f psi of x. Under the decoder: mu x and sigma x squared are outputs of g theta of the sampled code." width="7674" height="2677" loading="lazy">
+    <figcaption><b>Figure.</b> Encode \(x\) to a mean and spread, sample a code \(\mu_z + \epsilon\sigma_z\), decode to a Gaussian over data space. How well that Gaussian covers the original \(x\) is the reconstruction term. <span class="credit">Figure 33.10 of A. Torralba, P. Isola, W. T. Freeman, <i>Foundations of Computer Vision</i>, MIT Press, 2024, CC BY-NC-ND 4.0.</span></figcaption>
+  </figure>
+  <p class="notes-only">This is the previous slide's network in the book's notation: \(f_\psi\) is our encoder (we wrote \(\phi\) for its weights), \(g_\theta\) the decoder, and the code is the reparameterized draw \(\mu_z + \epsilon\sigma_z\). One difference: the book's decoder outputs a Gaussian with mean \(\mu_x\) and variance \(\sigma_x^2\), drawn as grey circles, while our digit decoder outputs pixel probabilities. Either way the reconstruction term asks the same question: how likely is the original \(x\) under what the decoder produced? The book notes that this is one importance sample of the likelihood, which is where the ELBO earlier in this section came from.</p>
+  <div class="speaker">Same network, book notation. Point at the grey circle around x: the reconstruction term is how well it covers x.</div>
+</section>
+
 <section class="unit" data-id="c12-s02-betapred" data-title="Predict: turn up β">
   <h3 class="sub">Predict: a stronger pull toward the prior</h3>
   <div class="eq f">$$ \text{loss} = \text{reconstruction} + \class{sym-beta}{\beta} \cdot \class{sym-KL}{\mathrm{KL}}\big(\class{sym-qzx}{q_\phi(\mathbf z\mid\mathbf x)} \,\|\, \class{sym-pz}{p(\mathbf z)}\big) $$</div>
@@ -312,6 +343,16 @@
   <p class="notes-only">Raising \(\beta\) trades reconstruction for regularity: the KL term falls from 6.01 to 0.00 while the reconstruction error rises from 21.02 to 27.15. The sum, which is the negative ELBO with \(\beta = 1\), is smallest for the plain VAE, as it should be: \(\beta = 1\) is the setting that maximizes the actual bound. At \(\beta = 4\) the model has suffered <dfn>posterior collapse</dfn>: every code is within 0.016 of the origin, the KL term is zero, and 50 decoded samples differ by at most 0.0165 in any pixel (against 0.277 for the \(\beta = 1\) VAE). The decoder has learned the average digit and ignores \(\mathbf z\). Collapse is a real risk whenever the decoder is powerful enough to model the data without the code, for example an autoregressive text decoder.</p>
   <p class="notes-only">Small \(\beta\) has the opposite problem: the reconstructions are best, but the codes spread beyond the prior, and samples from N(0, I) land in thinner regions. Values of \(\beta\) above 1 are used on purpose in the β-VAE, which trades some reconstruction for codes whose individual numbers tend to capture separate factors (such as slant or thickness), called a disentangled representation.</p>
   <div class="speaker">Click through the five buttons left to right and watch the codes shrink and the grid lose variety. At β = 4: one blur, 49 times.</div>
+</section>
+
+<section class="unit" data-id="c12-s02-trainbook" data-title="Watching a VAE train">
+  <h3 class="sub">Watching a VAE train</h3>
+  <figure class="photo big">
+    <img src="img/gen-mit-vae-training.png" alt="Three rows labeled iteration 0, 2500 and 8000. Each row shows dotted lines from points in a blue Y-shaped data region to Gaussian circles in the latent space and on to circles in the data space, with two density images on the right, q psi of z and p theta of x. At iteration 0 the circles sit in one spot and both densities are a single blob. By iteration 2500 the circles spread out; by 8000 they tile the latent ball and trace the Y shape, and p theta of x looks like the Y." width="2014" height="1262" loading="lazy">
+    <figcaption><b>Figure.</b> A VAE learning the blue distribution. Its Gaussian components spread out until they tile both the latent space (\(q_\psi(\mathbf z)\)) and the data space (\(p_\theta(\mathbf x)\)). <span class="credit">Figure 33.11 of A. Torralba, P. Isola, W. T. Freeman, <i>Foundations of Computer Vision</i>, MIT Press, 2024, CC BY-NC-ND 4.0, shown at half resolution.</span></figcaption>
+  </figure>
+  <p class="notes-only">The simulation on the previous slide compared finished models. This figure follows one model during training, on a 2-D toy problem where every part can be drawn. At the start, every point is encoded to the same blob and decoded to the same blob. As training goes on, the encoder's clouds separate and the decoder's circles move out along the data, until the decoded density \(p_\theta(\mathbf x)\) has the Y shape of the data while the codes still fill the round prior. That is the balance the two loss terms strike: the reconstruction term pushes the clouds apart, and the KL term keeps them together around the origin.</p>
+  <div class="speaker">Read it top to bottom: one blob, then spreading, then the Y. The right-hand panel is the model's own density.</div>
 </section>
 
 <section class="unit" data-id="c12-s02-interp" data-title="Walking through the latent space">
