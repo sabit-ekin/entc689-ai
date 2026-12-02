@@ -69,6 +69,36 @@
     }
     return V;
   }
+  /* Section 10.2: dynamic programming. V maps a non-terminal state key to a number (terminal states are worth 0).
+     stepR is the reward for entering a plain cell (−1 in the standard world). All sweeps are synchronous: every new
+     value is computed from the previous sweep's values, as in the text and the Python of Section 10.2. */
+  function zeros() { const V = {}; nonTerminal().forEach(s => { V[key(s)] = 0; }); return V; }
+  function qval(V, s, a, slip, g = GAMMA, stepR = -1) {
+    let q = 0;
+    outcomes(s, a, slip).forEach(o => { q += o.p * ((o.done ? o.r : stepR) + (o.done ? 0 : g * V[key(o.s)])); });
+    return q;
+  }
+  // one synchronous sweep; pol = null means the Bellman optimality backup (value iteration). Returns {V, diff}
+  function sweep(V, slip, g = GAMMA, stepR = -1, pol = null) {
+    const N = {}; let diff = 0;
+    nonTerminal().forEach(s => {
+      const k = key(s), qs = [0, 1, 2, 3].map(a => qval(V, s, a, slip, g, stepR));
+      N[k] = pol ? pol[k].reduce((acc, pa, a) => acc + pa * qs[a], 0) : Math.max(...qs);
+      diff = Math.max(diff, Math.abs(N[k] - V[k]));
+    });
+    return { V: N, diff };
+  }
+  // the best actions in s by a one-step look-ahead; ties (within 1e-9) are all returned
+  function greedy(V, s, slip, g = GAMMA, stepR = -1) {
+    const qs = [0, 1, 2, 3].map(a => qval(V, s, a, slip, g, stepR)), m = Math.max(...qs);
+    return { qs, best: qs.map((q, a) => (q >= m - 1e-9 ? a : -1)).filter(a => a >= 0) };
+  }
+  // sweep until the largest change is below tol (or maxSweeps); returns {V, sweeps}
+  function solve(slip, g = GAMMA, stepR = -1, pol = null, tol = 1e-12, maxSweeps = 20000) {
+    let V = zeros(), k = 0;
+    while (k < maxSweeps) { const r = sweep(V, slip, g, stepR, pol); V = r.V; k++; if (r.diff < tol) break; }
+    return { V, sweeps: k };
+  }
   // a path drawn by hand: a list of intended moves from the start, deterministic, stops at the goal or the pit
   function walk(moves) {
     let s = L().START.slice(); const steps = [];
@@ -76,7 +106,7 @@
     return steps;
   }
   const PATHS = { short: [R, R, U, U, R], detour: [U, U, R, R, D, D, U, U, R], pit: [R, R, R, U] };
-  W.c10lib = { SLIP, MAX_STEPS, GAMMA, U, R, D, LF, key, nonTerminal, outcomes, slipStep, detPolicy, randomPolicy, MIDDLE, TOP, pick, episode, discounted, evaluate, walk, PATHS };
+  W.c10lib = { SLIP, MAX_STEPS, GAMMA, U, R, D, LF, key, nonTerminal, outcomes, slipStep, detPolicy, randomPolicy, MIDDLE, TOP, pick, episode, discounted, evaluate, walk, PATHS, zeros, qval, sweep, greedy, solve };
   if (typeof document === 'undefined') { if (typeof module !== 'undefined') module.exports = W.c10lib; return; }
 
   /* ---------------- shared drawing ---------------- */
@@ -93,9 +123,11 @@
     const st = document.createElement('style'); st.id = 'c10-style';
     st.textContent = `
 .c10 canvas { width: 100%; display: block; }
-.c10 .c10-grid { cursor: pointer; }
+.c10 .c10-grid { cursor: pointer; max-width: 27em; margin: 0 auto; }
+html.slides .c10 .c10-grid { max-width: 21em; }
 .c10-note { font: 400 .84em/1.45 var(--ui); color: var(--ink-2); margin: .45em 0 0; min-height: 4.35em; min-height: 3lh; }
 .c10-note b { color: var(--ink); }
+.c10-note sup { line-height: 0; }
 .c10-lab { font: 700 .72em/1.2 var(--ui); letter-spacing: .06em; text-transform: uppercase; color: var(--ink-2); margin: .55em 0 .25em; }
 .c10 .btns { gap: .3em; }
 .c10 .btn { padding-left: .65em; padding-right: .65em; }
@@ -106,6 +138,8 @@ html.slides .c10-note { font-size: .8em; min-height: 4.35em; min-height: 3lh; }
 html.slides .c10-lab { margin: .35em 0 .15em; }`;
     document.head.appendChild(st);
   }
+  // charts are flatter on slides, where height is scarce
+  const chartAspect = () => document.documentElement.classList.contains('slides') ? 5.4 : 3.4;
   // the grid: cells, labels and a helper to place things; returns {cs, gx, gy, at(s) -> cell center}
   function drawGrid(ctx, w, h, css, ui) {
     const { COLS, ROWS, START, GOAL, PIT, WALL } = L(), same = (a, b) => a[0] === b[0] && a[1] === b[1];
@@ -178,14 +212,13 @@ html.slides .c10-lab { margin: .35em 0 .15em; }`;
     el.innerHTML = `
       <div class="bench-h"><b>${esc(el.dataset.title || 'Return builder')}</b></div>
       <div class="bench-b c10">
-        <div><canvas class="c10-grid" role="img" aria-label="Interactive grid world of 4 by 3 cells: start at the bottom left, a wall in the middle of the left half, the goal worth plus 10 at the top right and the pit worth minus 10 below it. A path drawn from the start is shown as numbered arrows, step 0 first."></canvas></div>
+        <div><canvas class="c10-grid" role="img" aria-label="Interactive grid world of 4 by 3 cells: start at the bottom left, a wall in the middle of the left half, the goal worth plus 10 at the top right and the pit worth minus 10 below it. A path drawn from the start is shown as numbered arrows, step 0 first."></canvas><canvas class="c10-chart" role="img" aria-label="Bar chart of the path's rewards by step. A light outline shows each reward as it is; the filled bar shows it multiplied by gamma to the power t."></canvas></div>
         <div class="panel">
           <div class="ctl"><div class="r"><label for="${id}-g">Discount γ</label><output for="${id}-g"></output></div><input type="range" id="${id}-g" min="0" max="1" step="0.01" value="0.9"></div>
           <div class="c10-lab">Add a step, or click a neighboring cell</div>
           <div class="btns c10-arrows"><button class="btn" type="button" data-d="0" aria-label="Move up">↑</button><button class="btn" type="button" data-d="1" aria-label="Move right">→</button><button class="btn" type="button" data-d="2" aria-label="Move down">↓</button><button class="btn" type="button" data-d="3" aria-label="Move left">←</button><button class="btn" type="button" data-a="undo">Undo</button><button class="btn" type="button" data-a="clear">Clear</button></div>
           <div class="c10-lab">Or pick a path</div>
           <div class="btns c10-paths"></div>
-          <canvas class="c10-chart" role="img" aria-label="Bar chart of the path's rewards by step. A light outline shows each reward as it is; the filled bar shows it multiplied by gamma to the power t."></canvas>
           <div class="metrics"><div><span>Steps</span><b class="m0">0</b></div><div><span>Sum of rewards</span><b class="m1">0</b></div><div><span>Return G₀</span><b class="m2">0</b></div></div>
           <p class="c10-note" aria-live="polite"></p>
         </div>
@@ -205,7 +238,7 @@ html.slides .c10-lab { margin: .35em 0 .15em; }`;
       geo = drawGrid(c, F.w, F.h, css, ui);
       drawTrail(c, geo, st, css, { numbers: true });
       // bars: reward R_{t+1} of step t, plain (outline) and discounted (filled)
-      const A = G().fit(ch, 3.4), x = A.ctx, w = A.w, h = A.h; x.clearRect(0, 0, w, h);
+      const A = G().fit(ch, chartAspect()), x = A.ctx, w = A.w, h = A.h; x.clearRect(0, 0, w, h);
       const lft = 30, rgt = 6, top = 8, bot = 16, n = Math.max(st.length, 5), bw = (w - lft - rgt) / Math.max(n, 9);
       const y0 = top + (h - top - bot) / 2, sy = (h - top - bot) / 2 / 10, Y = v => y0 - v * sy;
       x.font = `600 10px ${ui}`; x.fillStyle = css('--ink-2'); x.textAlign = 'right'; x.textBaseline = 'middle';
@@ -254,12 +287,11 @@ html.slides .c10-lab { margin: .35em 0 .15em; }`;
     el.innerHTML = `
       <div class="bench-h"><b>${esc(el.dataset.title || 'Policy explorer')}</b></div>
       <div class="bench-b c10">
-        <div><canvas class="c10-grid" role="img" aria-label="Grid world with the chosen policy drawn as arrows in every cell and the last episode drawn as a trail. Dashed rose segments are moves where the agent slipped."></canvas></div>
+        <div><canvas class="c10-grid" role="img" aria-label="Grid world with the chosen policy drawn as arrows in every cell and the last episode drawn as a trail. Dashed rose segments are moves where the agent slipped."></canvas><canvas class="c10-chart" role="img" aria-label="Chart of the return of every episode run so far (dots), their running average (solid line) and the policy's exact expected return (dashed line)."></canvas></div>
         <div class="panel">
           <div class="c10-lab">World</div><div class="btns c10-world"></div>
           <div class="c10-lab">Policy (click a cell to turn its arrow)</div><div class="btns c10-pol"></div>
           <div class="btns" style="margin-top:.5em"><button class="btn primary" type="button" data-a="one">Run 1 episode</button><button class="btn" type="button" data-a="many">Run 100</button><button class="btn" type="button" data-a="reset">Reset</button></div>
-          <canvas class="c10-chart" role="img" aria-label="Chart of the return of every episode run so far (dots), their running average (solid line) and the policy's exact expected return (dashed line)."></canvas>
           <div class="metrics"><div><span>Episodes</span><b class="m0">0</b></div><div><span>Average return</span><b class="m1">–</b></div><div><span>Reached the goal</span><b class="m2">–</b></div></div>
           <p class="c10-note" aria-live="polite"></p>
         </div>
@@ -303,7 +335,7 @@ html.slides .c10-lab { margin: .35em 0 .15em; }`;
       c.globalAlpha = 1;
       if (last) drawTrail(c, geo, last, css, { fade: true });
       // chart: returns (dots), running average (line), expected return (dashed)
-      const A = G().fit(ch, 3.4), x = A.ctx, w = A.w, h = A.h; x.clearRect(0, 0, w, h);
+      const A = G().fit(ch, chartAspect()), x = A.ctx, w = A.w, h = A.h; x.clearRect(0, 0, w, h);
       const lft = 30, rgt = 6, top = 6, bot = 6, lo = -11, hi = 4, Y = v => top + (hi - v) / (hi - lo) * (h - top - bot);
       const n = Math.max(100, rets.length), X = i => lft + (i + 0.5) / n * (w - lft - rgt);
       x.font = `600 10px ${ui}`; x.fillStyle = css('--ink-2'); x.textAlign = 'right'; x.textBaseline = 'middle';
@@ -343,6 +375,156 @@ html.slides .c10-lab { margin: .35em 0 .15em; }`;
     $('[data-a=reset]').onclick = reset;
     const off = G().onTheme ? G().onTheme(draw) : null;
     reset();
+    return { redraw: draw, onSlide: draw, destroy() { if (typeof off === 'function') off(); } };
+  };
+
+  /* ---------------- Section 10.2: values on the grid ----------------
+     Each non-terminal cell is tinted green (positive value) or rose (negative), stronger for larger values, and shows
+     its value; arrows (opt.acts: state key -> list of actions) are drawn in purple in the lower part of the cell. */
+  function drawValues(c, geo, V, css, ui, opt = {}) {
+    const ACTS = L().ACTS, scale = opt.scale || 10;
+    nonTerminal().forEach(s => {
+      const k = key(s), v = V[k], [cx, cy] = geo.at(s), cs = geo.cs, x = cx - cs / 2, y = cy - cs / 2;
+      c.globalAlpha = Math.min(1, Math.abs(v) / scale) * 0.5;
+      c.fillStyle = css(v >= 0 ? '--p-green' : '--p-rose');
+      if (Math.abs(v) > 1e-9) c.fillRect(x + 4, y + 4, cs - 8, cs - 8);
+      c.globalAlpha = 1;
+      c.fillStyle = css('--ink'); c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.font = `700 ${Math.max(10, Math.min(17, cs * 0.17))}px ${ui}`;
+      c.fillText(fmt(v, Math.abs(v) >= 100 ? 1 : 2), cx, cy - cs * (opt.acts ? 0.1 : 0));
+      if (opt.acts && opt.acts[k]) {
+        c.strokeStyle = c.fillStyle = css('--p-purple'); c.lineWidth = 2.4; c.lineCap = 'round';
+        const ax = cx, ay = cy + cs * 0.22, Ln = cs * 0.12;
+        opt.acts[k].forEach(a => {
+          const d = ACTS[a], x1 = ax + d[0] * Ln, y1 = ay + d[1] * Ln;
+          c.beginPath(); c.moveTo(ax, ay); c.lineTo(x1, y1); c.stroke(); arrowHead(c, x1, y1, d[0], d[1], 5);
+        });
+      }
+    });
+    c.textAlign = 'left'; c.textBaseline = 'top';
+  }
+  const policyActs = pol => { const A = {}; Object.keys(pol).forEach(k => { A[k] = pol[k].map((p, a) => (p > 0 ? a : -1)).filter(a => a >= 0); }); return A; };
+
+  /* ====================================================================
+     c10sweep: iterative policy evaluation, one synchronous sweep at a time
+     ==================================================================== */
+  W.c10sweep = function (el) {
+    const lib = W.c10lib, TOL = 1e-6, CAP = 400;
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'Policy evaluation')}</b></div>
+      <div class="bench-b c10">
+        <div><canvas class="c10-grid" role="img" aria-label="Grid world with the current value estimate written in every cell, tinted green for positive and rose for negative values, and the policy's arrows in purple."></canvas><canvas class="c10-chart" role="img" aria-label="Chart of the value of the start cell after each sweep (solid line) and its exact value (dashed line)."></canvas></div>
+        <div class="panel">
+          <div class="c10-lab">World</div><div class="btns c10-world"></div>
+          <div class="c10-lab">Policy</div><div class="btns c10-pol"></div>
+          <div class="btns" style="margin-top:.5em"><button class="btn primary" type="button" data-a="one">One sweep</button><button class="btn" type="button" data-a="all">Run to the end</button><button class="btn" type="button" data-a="reset">Reset</button></div>
+          <div class="metrics"><div><span>Sweeps</span><b class="m0">0</b></div><div><span>V(start)</span><b class="m1">0</b></div><div><span>Largest change</span><b class="m2">–</b></div></div>
+          <p class="c10-note" aria-live="polite"></p>
+        </div>
+      </div>`;
+    const $ = q => el.querySelector(q), cv = $('.c10-grid'), ch = $('.c10-chart'), note = $('.c10-note'), K = lib.key(L().START);
+    let slip = false, polName = 'top', V = null, hist = [], diff = null, exact = 0, timer = null;
+    const policy = () => polName === 'random' ? lib.randomPolicy() : lib.detPolicy(polName === 'middle' ? lib.MIDDLE : lib.TOP);
+    const stop = () => { if (timer) { clearInterval(timer); timer = null; } $('[data-a=all]').textContent = 'Run to the end'; };
+    function reset() { stop(); V = lib.zeros(); hist = [0]; diff = null; exact = lib.solve(slip, lib.GAMMA, -1, policy()).V[K]; draw(); }
+    function one() { const r = lib.sweep(V, slip, lib.GAMMA, -1, policy()); V = r.V; diff = r.diff; hist.push(V[K]); }
+    const done = () => diff !== null && (diff < TOL || hist.length - 1 >= CAP);
+    seg($('.c10-world'), [['det', 'Deterministic'], ['slip', 'Slippery']], 'det', v => { slip = v === 'slip'; reset(); });
+    seg($('.c10-pol'), [['random', 'Random'], ['top', 'Along the top'], ['middle', 'Past the pit']], 'top', v => { polName = v; reset(); });
+    $('[data-a=one]').onclick = () => { stop(); if (!done()) one(); draw(); };
+    $('[data-a=reset]').onclick = reset;
+    $('[data-a=all]').onclick = () => {
+      if (timer) { stop(); return; }
+      if (G().reducedMotion()) { while (!done()) one(); draw(); return; }
+      $('[data-a=all]').textContent = 'Pause';
+      timer = setInterval(() => { if (!cv.offsetParent || done()) { stop(); draw(); return; } one(); draw(); }, 90);
+    };
+    function draw() {
+      if (!cv.offsetParent) return;
+      const css = G().css, ui = css('--ui') || 'sans-serif', pol = policy();
+      const F = G().fit(cv, 1.42), c = F.ctx; c.clearRect(0, 0, F.w, F.h);
+      const geo = drawGrid(c, F.w, F.h, css, ui);
+      drawValues(c, geo, V, css, ui, { acts: policyActs(pol) });
+      // chart: V(start) by sweep, exact value dashed
+      const A = G().fit(ch, chartAspect()), x = A.ctx, w = A.w, h = A.h; x.clearRect(0, 0, w, h);
+      const lft = 30, rgt = 6, top = 8, bot = 14, lo = -11, hi = 4, Y = v => top + (hi - v) / (hi - lo) * (h - top - bot);
+      const n = Math.max(30, hist.length - 1), X = i => lft + i / n * (w - lft - rgt);
+      x.font = `600 10px ${ui}`; x.fillStyle = css('--ink-2'); x.textAlign = 'right'; x.textBaseline = 'middle';
+      [0, -10].forEach(v => { x.fillText(v ? '−10' : '0', lft - 5, Y(v)); x.strokeStyle = css('--line'); x.lineWidth = 1; x.beginPath(); x.moveTo(lft, Y(v)); x.lineTo(w - rgt, Y(v)); x.stroke(); });
+      x.textAlign = 'center'; x.textBaseline = 'top'; x.fillText(`sweeps (0 to ${n})`, lft + (w - lft - rgt) / 2, h - bot + 2);
+      x.strokeStyle = css('--p-teal'); x.lineWidth = 2; x.setLineDash([6, 4]); x.beginPath(); x.moveTo(lft, Y(exact)); x.lineTo(w - rgt, Y(exact)); x.stroke(); x.setLineDash([]);
+      x.strokeStyle = css('--p-gold'); x.lineWidth = 2.4; x.beginPath();
+      hist.forEach((v, i) => { const yy = Y(Math.max(lo, Math.min(hi, v))); i ? x.lineTo(X(i), yy) : x.moveTo(X(i), yy); }); x.stroke();
+      const lab = `exact ${fmt(exact)}`, ly = Y(exact) + (exact > -6 ? 5 : -5);
+      x.font = `700 10.5px ${ui}`; x.textAlign = 'right'; x.textBaseline = exact > -6 ? 'top' : 'bottom';
+      x.lineJoin = 'round'; x.lineWidth = 4; x.strokeStyle = css('--surface'); x.strokeText(lab, w - rgt - 4, ly);
+      x.fillStyle = css('--p-teal'); x.fillText(lab, w - rgt - 4, ly);
+      // numbers and note
+      const k = hist.length - 1;
+      $('.m0').textContent = k; $('.m1').textContent = fmt(V[K]); $('.m2').textContent = diff === null ? '–' : diff < 0.001 ? diff.toExponential(0).replace('-', '−') : fmt(diff, 3);
+      note.innerHTML = k === 0 ? 'Every value starts at <b>0</b>. Each sweep recomputes every cell from its neighbors’ values of the sweep before.'
+        : done() ? `Converged after <b>${k}</b> sweeps: no value moved by more than 10<sup>−6</sup> in the last sweep. V(start) = <b>${fmt(V[K])}</b>.`
+        : `After sweep ${k}: the largest change was <b>${fmt(diff, 3)}</b>. Values near the goal and the pit settle first.`;
+      cv.setAttribute('aria-label', `Grid world after ${k} sweeps of policy evaluation. The start cell's value is ${V[K].toFixed(2)}; its exact value is ${exact.toFixed(2)}.`);
+    }
+    const off = G().onTheme ? G().onTheme(draw) : null;
+    reset();
+    return { redraw: draw, onSlide: draw, destroy() { stop(); if (typeof off === 'function') off(); } };
+  };
+
+  /* ====================================================================
+     c10vi: value iteration and the best policy; the reward per move and the discount reshape it
+     ==================================================================== */
+  W.c10vi = function (el) {
+    const lib = W.c10lib, id = 'c10v-' + (++uid), TOL = 1e-9;
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'Value iteration')}</b></div>
+      <div class="bench-b c10">
+        <div><canvas class="c10-grid" role="img" aria-label="Grid world with the value of every cell and the best action in purple."></canvas></div>
+        <div class="panel">
+          <div class="c10-lab">World</div><div class="btns c10-world"></div>
+          <div class="ctl"><div class="r"><label for="${id}-c">Reward per move</label><output for="${id}-c"></output></div><input type="range" id="${id}-c" min="-6" max="2" step="0.5" value="-1"></div>
+          <div class="ctl"><div class="r"><label for="${id}-g">Discount γ</label><output for="${id}-g"></output></div><input type="range" id="${id}-g" min="0.5" max="0.99" step="0.01" value="0.9"></div>
+          <div class="btns" style="margin-top:.5em"><button class="btn primary" type="button" data-a="one">One sweep</button><button class="btn" type="button" data-a="solve">Solve</button><button class="btn" type="button" data-a="zero">Start from zero</button></div>
+          <div class="metrics"><div><span>Sweeps</span><b class="m0">0</b></div><div><span>V*(start)</span><b class="m1">0</b></div><div><span>Largest change</span><b class="m2">–</b></div></div>
+          <p class="c10-note" aria-live="polite"></p>
+        </div>
+      </div>`;
+    const $ = q => el.querySelector(q), cv = $('.c10-grid'), note = $('.c10-note'), K = lib.key(L().START);
+    const cIn = $(`#${id}-c`), gIn = $(`#${id}-g`), cOut = $(`output[for="${id}-c"]`), gOut = $(`output[for="${id}-g"]`);
+    let slip = true, V = null, k = 0, diff = null;
+    const par = () => [slip, +gIn.value, +cIn.value];
+    function zero() { V = lib.zeros(); k = 0; diff = null; draw(); }
+    function one() { const r = lib.sweep(V, ...par()); V = r.V; diff = r.diff; k++; }
+    function solve() { V = lib.zeros(); k = 0; do { one(); } while (diff >= TOL && k < 20000); draw(); }
+    seg($('.c10-world'), [['det', 'Deterministic'], ['slip', 'Slippery']], 'slip', v => { slip = v === 'slip'; solve(); });
+    [cIn, gIn].forEach(i => i.addEventListener('input', solve));
+    $('[data-a=one]').onclick = () => { one(); draw(); };
+    $('[data-a=solve]').onclick = solve;
+    $('[data-a=zero]').onclick = zero;
+    function draw() {
+      if (!cv.offsetParent) return;
+      const css = G().css, ui = css('--ui') || 'sans-serif', [sl, g, cR] = par();
+      cOut.textContent = sgn(cR, 1); gOut.textContent = g.toFixed(2);
+      const F = G().fit(cv, 1.42), c = F.ctx; c.clearRect(0, 0, F.w, F.h);
+      const geo = drawGrid(c, F.w, F.h, css, ui), acts = {};
+      if (k > 0) lib.nonTerminal().forEach(s => { acts[lib.key(s)] = lib.greedy(V, s, sl, g, cR).best; });
+      const scale = Math.max(10, ...Object.values(V).map(Math.abs));
+      drawValues(c, geo, V, css, ui, { acts: k > 0 ? acts : null, scale });
+      $('.m0').textContent = k; $('.m1').textContent = fmt(V[K], Math.abs(V[K]) >= 100 ? 1 : 2);
+      $('.m2').textContent = diff === null ? '–' : diff < 0.001 ? diff.toExponential(0).replace('-', '−') : fmt(diff, 3);
+      const solved = diff !== null && diff < TOL, under = acts['3,2'] || [], nearGoal = acts['2,0'] || [];
+      let msg;
+      if (k === 0) msg = 'All values are <b>0</b>. Press <b>One sweep</b> to back them up one step, or <b>Solve</b>.';
+      else if (!solved) msg = `After sweep ${k} the largest change was <b>${fmt(diff, 3)}</b>. The arrows are the greedy policy for the current values.`;
+      else if (cR > 0 && !nearGoal.includes(lib.R)) msg = `Each move pays more than ending does, so the best policy <b>never ends the episode</b>${Math.abs(V[K] - cR / (1 - g)) < 1e-6 ? `: V*(start) = ${sgn(cR, 1)}/(1 − γ) = <b>${fmt(V[K], 1)}</b>` : ''}. Section 10.6 returns to this.`;
+      else if (under.includes(lib.U)) msg = `Moves cost so much that the best move under the pit is <b>into the pit</b>: −10 once beats a long, costly way round.`;
+      else msg = `Solved in <b>${k}</b> sweeps (no change above 10<sup>−9</sup>). The arrows are the optimal policy; tied best moves are all drawn.`;
+      note.innerHTML = msg;
+      cv.setAttribute('aria-label', `Grid world, ${sl ? 'slippery' : 'deterministic'}, reward per move ${cR}, discount ${g}. After ${k} sweeps the start cell's value is ${V[K].toFixed(2)}.`);
+    }
+    const off = G().onTheme ? G().onTheme(draw) : null;
+    solve();
     return { redraw: draw, onSlide: draw, destroy() { if (typeof off === 'function') off(); } };
   };
 })();
