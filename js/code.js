@@ -221,21 +221,22 @@ def check(name, cond, hint=""):
   function mountExercise(root) {
     const id = root.dataset.ex || 'ex';
     const q = root.querySelector('.ex-q');
+    const AI = k => (window.ActIcon ? window.ActIcon(k) : '');   // activity icons (js/icons-data.js)
     const starter = raw(root.querySelector('script.starter'));
     const tests = raw(root.querySelector('script.tests'));
     const solution = raw(root.querySelector('script.solution'));
     const title = root.dataset.title || 'Exercise';
     root.dataset.starter = starter; root.dataset.solution = solution;
     root.innerHTML = `
-      <div class="ex-head"><b>${title}</b><span class="ex-state" aria-live="polite"></span></div>
+      <div class="ex-head"><b>${AI('auto')}${title}</b><span class="ex-state" aria-live="polite"></span></div>
       <div class="ex-q"></div>
       <div class="cell">
         <div class="cell-bar"><span class="lang">Python</span><span class="edited" hidden>Edited</span><span class="sp"></span>
-          <button class="btn primary" data-check>✓ Check my code</button><button class="btn" data-reset disabled>Reset to starter</button><button class="btn" data-sol disabled title="Available after your first check">Show solution</button></div>
+          <button class="btn primary" data-check>✓ Check my code</button><button class="btn" data-reset disabled>Reset to starter</button><button class="btn" data-sol disabled title="Available after your first check">${AI('sol')}<span class="blbl">Show solution</span></button></div>
         <div class="cell-body one"><div class="ed"></div></div>
       </div>
       <ul class="tests" hidden></ul><pre class="console" hidden></pre>
-      <div class="solution" hidden><div class="mini">Solution</div><pre><code class="language-python"></code></pre></div>`;
+      <div class="solution" hidden><div class="mini">${AI('sol')}Solution</div><pre><code class="language-python"></code></pre></div>`;
     root.querySelector('.ex-q').replaceWith(q || document.createElement('div'));
     const state = root.querySelector('.ex-state'), list = root.querySelector('.tests'), out = root.querySelector('.console');
     const checkB = root.querySelector('[data-check]'), resetB = root.querySelector('[data-reset]'), solB = root.querySelector('[data-sol]');
@@ -249,7 +250,7 @@ def check(name, cond, hint=""):
     resetB.onclick = () => { ed.value = starter; list.hidden = true; out.hidden = true; };
     solB.onclick = () => {
       const s = root.querySelector('.solution'); s.hidden = !s.hidden;
-      solB.textContent = s.hidden ? 'Show solution' : 'Hide solution';
+      solB.querySelector('.blbl').textContent = s.hidden ? 'Show solution' : 'Hide solution';
       const c = s.querySelector('code'); c.innerHTML = hl(solution);
     };
     async function check() {
@@ -264,7 +265,7 @@ def check(name, cond, hint=""):
           state.textContent = 'Your code raised an error'; state.className = 'ex-state bad';
         } else {
           const res = r.ns.get('_results').toJs();
-          list.innerHTML = res.map(([n, ok, hint]) => `<li class="${ok ? 'ok' : 'bad'}"><b>${ok ? '✓' : '✗'}</b> ${n}${!ok && hint ? `<small>${hint}</small>` : ''}</li>`).join('');
+          list.innerHTML = res.map(([n, ok, hint]) => `<li class="${ok ? 'ok' : 'bad'}"><b>${ok ? '✓' : '✗'}</b> ${n}${!ok && hint ? `<small>${AI('hint')}${hint}</small>` : ''}</li>`).join('');
           list.hidden = false;
           const all = res.length && res.every(x => x[1]);
           if (all && window.Progress) Progress.mark('ex', id);
