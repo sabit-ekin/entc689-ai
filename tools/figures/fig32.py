@@ -9,6 +9,8 @@ import json, re, html
 import numpy as np
 from svgkit import f, arrow, tex
 out, nums = {}, {}
+import subprocess, os as _os
+_ICONS = json.loads(subprocess.check_output(['node', '-e', "global.window={};require(process.argv[1]);const o={};for(const g of window.COURSE_ICONS.groups)for(const i of g[2])o[i[0]]=i[2];console.log(JSON.stringify(o))", _os.path.join(_os.path.dirname(_os.path.abspath(__file__)), '../../site/js/icons-data.js')]))
 
 CW = {'h': (8.5, 15), 'sm': (6.0, 11), '': (7.2, 13)}
 def vlen(s):
@@ -343,11 +345,15 @@ g.append('</svg>'); out['selfsup'] = ''.join(g)
 
 # ---------------- K. which kind of learning? a flowchart ----------------
 F = Fig(640, 330)
-def node(cx, cy, w, h, col, title, sub, cls='pf', white=False):
+def node(cx, cy, w, h, col, title, sub, cls='pf', white=False, icon=None):
     s = rect(cx - w / 2, cy - h / 2, w, h, cls, 10)
+    tx = cx
+    if icon:  # (library key, title width): a white icon just left of the title
+        x0 = cx - (icon[1] + 23) / 2; tx = x0 + 23 + icon[1] / 2
+        s += f'<svg class="licon inv" x="{f(x0)}" y="{f(cy - 18)}" width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">' + _ICONS[icon[0]] + '</svg>'
     if white:
         F._check((cx - w / 2 + 4, cy - h / 2 + 4, cx + w / 2 - 4, cy + h / 2 - 4), title)
-        s += f'<text x="{f(cx)}" y="{f(cy - 2)}" text-anchor="middle" style="{WHITE}">{title}</text><text x="{f(cx)}" y="{f(cy + 15)}" text-anchor="middle" style="fill:var(--surface);font:500 11px var(--ui)">{sub}</text>'
+        s += f'<text x="{f(tx)}" y="{f(cy - 2)}" text-anchor="middle" style="{WHITE}">{title}</text><text x="{f(cx)}" y="{f(cy + 15)}" text-anchor="middle" style="fill:var(--surface);font:500 11px var(--ui)">{sub}</text>'
     else:
         s += F.t(cx, cy - 2, title, 'pt h', 'middle') + F.t(cx, cy + 15, sub, 'sm', 'middle')
     return G(col, s)
@@ -363,10 +369,10 @@ g.append(elbow(160, 172, 85, 240, 204) + elbow(160, 172, 235, 240, 204) + elbow(
 g.append(G('p-blue', F.t(116, 198, 'a number', 'pt sm', 'middle'), F.t(204, 198, 'a class', 'pt sm', 'middle')))
 g.append(G('p-gold', F.t(438, 198, 'yes', 'pt sm', 'middle')) + G('p-teal', F.t(522, 198, 'no', 'pt sm', 'middle')))
 g.append('<g class="f">')
-g.append(node(85, 270, 144, 56, 'p-blue', 'Regression', 'house price', 'pd', True))
-g.append(node(235, 270, 144, 56, 'p-blue', 'Classification', 'spam or not', 'pd', True))
-g.append(node(405, 270, 144, 56, 'p-gold', 'Reinforcement', 'game, robot, scheduler', 'pd', True))
-g.append(node(555, 270, 144, 56, 'p-teal', 'Unsupervised', 'groups, anomalies', 'pd', True))
+g.append(node(85, 270, 144, 56, 'p-blue', 'Regression', 'house price', 'pd', True, ('reg', 81)))
+g.append(node(235, 270, 144, 56, 'p-blue', 'Classification', 'spam or not', 'pd', True, ('cls', 100)))
+g.append(node(405, 270, 144, 56, 'p-gold', 'Reinforcement', 'game, robot, scheduler', 'pd', True, ('rl', 112)))
+g.append(node(555, 270, 144, 56, 'p-teal', 'Unsupervised', 'groups, anomalies', 'pd', True, ('unsup', 102)))
 g.append(G('p-blue', F.t(160, 318, 'supervised', 'pt h', 'middle')))
 g.append(G('p-blue', line(20, 304, 300, 304, 'ps', 'stroke-width:2')))
 g.append('</g></svg>'); out['flow'] = ''.join(g)
@@ -577,14 +583,17 @@ g.append('</svg>'); out['rlex3'] = ''.join(g)
 
 # ---------------- R. the three kinds as a triangle ----------------
 F = Fig(640, 300)
-g = [svg(640, 300, 'A triangle with the three kinds of learning at its corners. Top, supervised: feedback labels, goal predict. Bottom left, unsupervised: feedback none, goal discover structure. Bottom right, reinforcement: feedback rewards, goal decide. On the edge between supervised and unsupervised sits self-supervised learning. In the middle: what feedback does the learner get?')]
+g = [svg(640, 300, 'A triangle with the three kinds of learning at its corners. Top, supervised: feedback labels, goal predict. Bottom left, unsupervised: feedback none, goal discover structure. Bottom right, reinforcement: feedback rewards, goal decide. On the edge between supervised and unsupervised sits self-supervised learning, whose labels are made from the data themselves. In the middle: what feedback does the learner get?')]
 V = {'sup': (320, 48), 'uns': (130, 250), 'rl': (510, 250)}
 g.append(G('p-slate', line(*V['sup'], *V['uns'], 'ps', 'stroke-width:2;opacity:.6'), line(*V['sup'], *V['rl'], 'ps', 'stroke-width:2;opacity:.6'), line(*V['uns'], *V['rl'], 'ps', 'stroke-width:2;opacity:.6')))
-for key, ttl, fb, goal, col in [('sup', 'Supervised', 'feedback: labels', 'goal: predict', 'p-blue'), ('uns', 'Unsupervised', 'feedback: none', 'goal: discover structure', 'p-teal'), ('rl', 'Reinforcement', 'feedback: rewards', 'goal: decide', 'p-gold')]:
-    cx_, cy_ = V[key]; wv_ = 210
-    g.append(G(col, rect(cx_ - wv_ / 2, cy_ - 40, wv_, 80, 'pf', 14, 'stroke-width:2.2'), F.t(cx_, cy_ - 13, ttl, 'pt h', 'middle'), F.t(cx_, cy_ + 7, fb, '', 'middle'), F.t(cx_, cy_ + 25, goal, '', 'middle')))
-g.append(G('p-slate', F.t(320, 172, 'What feedback', 'pt h', 'middle'), F.t(320, 190, 'does the learner get?', 'pt h', 'middle')))
-g.append('<g class="f">' + G('p-blue', F.t(212, 150, 'self-supervised', 'pt h', 'end')) + '</g>')
+def licon(key, x, y, s): return f'<svg class="licon" x="{f(x)}" y="{f(y)}" width="{s}" height="{s}" viewBox="0 0 24 24" aria-hidden="true">{_ICONS[key]}</svg>'
+for key, ttl, fb, goal, col, ik, tw in [('sup', 'Supervised', 'feedback: labels', 'goal: predict', 'p-blue', 'sup', 82), ('uns', 'Unsupervised', 'feedback: none', 'goal: discover structure', 'p-teal', 'unsup', 103), ('rl', 'Reinforcement', 'feedback: rewards', 'goal: decide', 'p-gold', 'rl', 112)]:
+    cx_, cy_ = V[key]; wv_ = 210; x0 = cx_ - (tw + 26) / 2
+    g.append(G(col, rect(cx_ - wv_ / 2, cy_ - 40, wv_, 80, 'pf', 14, 'stroke-width:2.2'), licon(ik, x0, cy_ - 30, 21), F.t(x0 + 26 + tw / 2, cy_ - 13, ttl, 'pt h', 'middle'), F.t(cx_, cy_ + 7, fb, '', 'middle'), F.t(cx_, cy_ + 25, goal, '', 'middle')))
+g.append(G('p-slate', F.t(320, 196, 'What feedback', 'pt h', 'middle'), F.t(320, 213, 'does the learner get?', 'pt h', 'middle')))
+# self-supervised: a node on the supervised-unsupervised edge (labels, but made from the data themselves)
+sx, sy = 216, 150
+g.append('<g class="f">' + G('p-purple', rect(sx - 80, sy - 23, 160, 46, 'pf', 12, 'stroke-width:2'), licon('self', sx - 71, sy - 18, 20), F.t(sx + 14, sy - 3, 'Self-supervised', 'pt h', 'middle'), F.t(sx, sy + 15, 'labels made from the data', 'sm', 'middle')) + '</g>')
 g.append('</svg>'); out['triangle'] = ''.join(g)
 
 def plain(v):
