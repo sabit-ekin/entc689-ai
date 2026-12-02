@@ -170,16 +170,18 @@ S('ch03/05-generalization', [
 
 # ------------------------------------------------------------------ Chapter 4
 S('ch04/01-linear-regression', [
-    ('p-blue', 'The model', 'scatter', 'start here', [('model', 'A line'), ('resid', 'Residuals')]),
-    ('p-teal', 'The loss', 'ucurve', 'score it', [('mse', 'Mean squared error'), ('sim', 'Beat the formula')]),
-    ('p-gold', 'One feature', 'hand', 'set slope to 0', [('closed', 'Zero gradient'), ('worked', 'Worked example')]),
-    ('p-purple', 'Many features', 'grid', 'use matrices', [('matrix', 'Matrix form'), ('normal', 'Normal equations'), ('limits', 'Limits')]),
+    ('p-blue', 'The model', 'scatter', 'start here', [('roster', 'Chapter models'), ('model', 'A line'), ('resid', 'Residuals')]),
+    ('p-teal', 'The loss', 'ucurve', 'score it', [('mse', 'Squared error'), ('shrink', 'Squares shrink'), ('gauss', 'Gaussian noise')]),
+    ('p-gold', 'One feature', 'hand', 'solve it', [('closed', 'Cov over var'), ('derive', 'Derivation'), ('worked', 'Worked example')]),
+    ('p-purple', 'Many features', 'grid', 'use matrices', [('matrix', 'Design matrix'), ('plane', 'A plane'), ('normal', 'Normal equations')]),
+    ('p-green', 'In practice', 'checklist', 'judge it', [('r2', 'R squared'), ('why', 'Everywhere'), ('limits', 'Limits')]),
 ])
 S('ch04/02-gradient-descent', [
-    ('p-blue', 'The goal', 'descent', 'start here', [('loss', 'Minimize a loss')]),
-    ('p-teal', 'The rule', 'arrows', 'one step', [('rule', 'The update rule'), ('story', 'Step by step')]),
-    ('p-orange', 'Step size', 'zigzag', 'tune it', [('eta', r'Choosing \(\eta\)'), ('thm', 'When it converges')]),
-    ('p-purple', 'Workbench', 'gear', 'play', [('lab', 'Workbench')]),
+    ('p-blue', 'The idea', 'descent', 'start here', [('why', 'Why iterate'), ('picture', 'In one picture'), ('loss', 'Minimize a loss')]),
+    ('p-teal', 'The rule', 'arrows', 'one step', [('rule', 'The update rule'), ('sync', 'Loss and line'), ('grads', 'The gradient')]),
+    ('p-gold', 'The algorithm', 'loop', 'repeat it', [('algo', 'Flow chart'), ('story', 'Step by step'), ('worked', 'Worked example')]),
+    ('p-orange', 'Step size', 'zigzag', 'tune it', [('curves', 'Learning curve'), ('eta', r'Choosing \(\eta\)'), ('thm', 'When it converges')]),
+    ('p-purple', 'In practice', 'gear', 'use it', [('versus', 'Formula or steps'), ('variants', 'Three variants'), ('lab', 'Workbench')]),
 ])
 
 S('ch04/03-logistic-regression', [

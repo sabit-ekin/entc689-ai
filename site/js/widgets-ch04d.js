@@ -1,0 +1,232 @@
+/* Chapter 4 animations (fourth file, the visual-first redo).
+   c4squares  residual squares shrink as a guessed line turns into the least-squares line (Section 4.1)
+   c4gdsync   the loss curve and the fitted line move together as gradient descent steps (Section 4.2)
+   Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), destroy?() }
+   Animations play once when they first scroll into view (or when their slide opens), have a Replay
+   button, and jump straight to the end state when the reader prefers reduced motion.
+   Pure logic lives in W.c4dlib so it can be tested with node. */
+(function () {
+  'use strict';
+  const root = typeof window !== 'undefined' ? window : globalThis;
+  const W = (root.Widgets = root.Widgets || {});
+  let uid = 0;
+
+  /* ---------------- pure logic ---------------- */
+  function lsq(xs, ys) {
+    const n = xs.length, xb = xs.reduce((a, b) => a + b, 0) / n, yb = ys.reduce((a, b) => a + b, 0) / n;
+    let sxy = 0, sxx = 0;
+    for (let i = 0; i < n; i++) { sxy += (xs[i] - xb) * (ys[i] - yb); sxx += (xs[i] - xb) ** 2; }
+    const w = sxy / sxx; return { w, b: yb - w * xb };
+  }
+  function sse(xs, ys, w, b) { let s = 0; for (let i = 0; i < xs.length; i++) s += (w * xs[i] + b - ys[i]) ** 2; return s; }
+  // smooth 0..1 easing
+  const ease = t => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
+  /* c4gdsync data: one parameter, model y = theta x (tools/figures/fig42.py, seed 11) */
+  const SX = [0.056, 0.095, 0.148, 0.149, 0.157, 0.166, 0.283, 0.369, 0.489, 0.5, 0.501, 0.535, 0.583, 0.602, 0.64, 0.647, 0.755, 0.781, 0.884, 0.902];
+  const SY = [-0.006, -0.017, 0.333, 0.197, 0.049, 0.21, 0.477, 0.547, 0.736, 0.956, 1.069, 0.986, 1.012, 1.194, 1.309, 1.19, 1.505, 1.62, 1.653, 1.609];
+  function syncPath(th0, eta, steps) {
+    const n = SX.length; let sxx = 0, sxy = 0, syy = 0;
+    for (let i = 0; i < n; i++) { sxx += SX[i] * SX[i]; sxy += SX[i] * SY[i]; syy += SY[i] * SY[i]; }
+    sxx /= n; sxy /= n; syy /= n;
+    const L = t => t * t * sxx - 2 * t * sxy + syy, dL = t => 2 * (t * sxx - sxy);
+    const th = [th0];
+    for (let k = 0; k < steps; k++) th.push(th[k] - eta * dL(th[k]));
+    return { th, L, dL, star: sxy / sxx, limit: 1 / sxx };
+  }
+  W.c4dlib = { lsq, sse, ease, syncPath };
+  if (typeof document === 'undefined') return;
+
+  const G = () => root.GD;
+  const tok = n => G().css(n);
+  const reduced = () => (G() && G().reducedMotion) ? G().reducedMotion() : false;
+  function whenSeen(el, cb) {
+    if (!('IntersectionObserver' in root)) { cb(); return { disconnect() {} }; }
+    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); cb(); } }, { threshold: 0.35 });
+    io.observe(el);
+    return io;
+  }
+  if (!document.getElementById('c4d-style')) {
+    const st = document.createElement('style'); st.id = 'c4d-style';
+    st.textContent = `
+.c4d-cv { width: 100%; display: block; }
+.c4d-msg { font: .86em/1.4 var(--ui); color: var(--ink-2); min-height: 4.2em; }
+.c4d-bar { height: .9em; border-radius: .45em; background: var(--sunk); overflow: hidden; margin: .2em 0 .5em; }
+.c4d-bar > i { display: block; height: 100%; background: var(--p-orange); border-radius: .45em; }
+`;
+    document.head.appendChild(st);
+  }
+
+  /* ====================================================================
+     c4squares: the squares shrink as the line turns into the best line
+     ==================================================================== */
+  W.c4squares = function (el) {
+    const id = 'c4sq' + (++uid);
+    const xs = [1, 2, 3, 4, 5], ys = [1.9, 1.1, 2.9, 2.0, 3.0];
+    const start = { w: -0.35, b: 3.3 }, best = lsq(xs, ys);
+    const s0 = sse(xs, ys, start.w, start.b), s1 = sse(xs, ys, best.w, best.b);
+    let t = 1, raf = 0, last = 0, seen = null;
+    el.innerHTML = `
+      <div class="bench-h"><b>${(el.dataset.title || 'Animation').replace(/</g, '&lt;')}</b><span class="mini">five points; the orange squares have area r²</span></div>
+      <div class="bench-b">
+        <div class="panel"><canvas class="c4d-cv" aria-label="Five points, a line and a square on each residual. The line turns from a poor guess into the least-squares line and the squares shrink."></canvas></div>
+        <div class="panel">
+          <div class="metrics"><div><b data-m="w">-</b><span>slope w</span></div><div><b data-m="b">-</b><span>intercept b</span></div><div><b data-m="s">-</b><span>sum of squares</span></div></div>
+          <div class="mini">Total orange area, compared with the starting guess</div>
+          <div class="c4d-bar"><i data-m="bar"></i></div>
+          <div class="btns"><button class="btn primary" data-a="play">Replay</button><button class="btn" data-a="end">Jump to end</button></div>
+          <p class="c4d-msg" data-m="msg"></p>
+        </div>
+      </div>`;
+    const cv = el.querySelector('canvas'), $ = s => el.querySelector(s);
+    function params() { const e = ease(t); return { w: start.w + e * (best.w - start.w), b: start.b + e * (best.b - start.b) }; }
+    function draw() {
+      if (!cv.offsetParent) return;
+      const { ctx, w, h } = G().fit(cv, 1.45);
+      ctx.clearRect(0, 0, w, h);
+      const ink2 = tok('--ink-2'), line = tok('--line'), font = tok('--ui');
+      const padL = 30, padB = 24, U = Math.min((w - padL - 8) / 6.2, (h - padB - 8) / 4.2);
+      const X = v => padL + v * U, Y = v => h - padB - v * U;
+      ctx.strokeStyle = line; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(padL, Y(4.2)); ctx.lineTo(padL, Y(0)); ctx.lineTo(X(6.2), Y(0)); ctx.stroke();
+      ctx.fillStyle = ink2; ctx.font = `600 ${Math.max(11, Math.round(U / 6))}px ${font}`; ctx.textAlign = 'center';
+      for (let v = 1; v <= 6; v++) ctx.fillText(String(v), X(v), Y(0) + 16);
+      ctx.textAlign = 'right'; for (let v = 1; v <= 4; v++) ctx.fillText(String(v), padL - 6, Y(v) + 4);
+      const p = params();
+      // squares
+      const orange = tok('--p-orange');
+      for (let i = 0; i < xs.length; i++) {
+        const yh = p.w * xs[i] + p.b, r = yh - ys[i], top = Math.max(yh, ys[i]);
+        ctx.globalAlpha = 0.28; ctx.fillStyle = orange; ctx.fillRect(X(xs[i]), Y(top), Math.abs(r) * U, Math.abs(r) * U);
+        ctx.globalAlpha = 0.9; ctx.strokeStyle = orange; ctx.lineWidth = 1.2; ctx.strokeRect(X(xs[i]), Y(top), Math.abs(r) * U, Math.abs(r) * U);
+        ctx.globalAlpha = 1;
+        ctx.strokeStyle = tok(r < 0 ? '--p-rose' : '--p-teal'); ctx.lineWidth = 3;
+        ctx.beginPath(); ctx.moveTo(X(xs[i]), Y(ys[i])); ctx.lineTo(X(xs[i]), Y(yh)); ctx.stroke();
+      }
+      // line, clipped to the plot
+      ctx.save(); ctx.beginPath(); ctx.rect(padL, Y(4.2), X(6.2) - padL, Y(0) - Y(4.2)); ctx.clip();
+      ctx.strokeStyle = tok('--p-purple'); ctx.lineWidth = 3.2;
+      ctx.beginPath(); ctx.moveTo(X(0), Y(p.b)); ctx.lineTo(X(6.2), Y(p.w * 6.2 + p.b)); ctx.stroke(); ctx.restore();
+      ctx.fillStyle = tok('--p-blue');
+      for (let i = 0; i < xs.length; i++) { ctx.beginPath(); ctx.arc(X(xs[i]), Y(ys[i]), Math.max(4.5, U / 13), 0, 2 * Math.PI); ctx.fill(); }
+      const s = sse(xs, ys, p.w, p.b);
+      $('[data-m=w]').textContent = p.w.toFixed(2); $('[data-m=b]').textContent = p.b.toFixed(2); $('[data-m=s]').textContent = s.toFixed(2);
+      $('[data-m=bar]').style.width = (100 * s / s0).toFixed(1) + '%';
+      $('[data-m=msg]').textContent = t >= 1
+        ? `The least-squares line: total area ${s1.toFixed(2)}, down from ${s0.toFixed(2)}. No other line leaves less orange.`
+        : 'The line turns and slides; every square shrinks or grows with its residual.';
+    }
+    function stop() { cancelAnimationFrame(raf); raf = 0; }
+    function play() {
+      stop();
+      if (reduced()) { t = 1; draw(); return; }
+      t = 0; last = 0;
+      const secs = 3.2;
+      const step = ts => {
+        if (!cv.offsetParent) { stop(); return; }
+        if (!last) last = ts;
+        t = Math.min(1, t + (ts - last) / 1000 / secs); last = ts;
+        draw();
+        if (t < 1) raf = requestAnimationFrame(step); else raf = 0;
+      };
+      raf = requestAnimationFrame(step);
+    }
+    $('[data-a=play]').onclick = play;
+    $('[data-a=end]').onclick = () => { stop(); t = 1; draw(); };
+    t = 1; draw();
+    seen = whenSeen(el, () => { if (!reduced()) play(); });
+    return { redraw: draw, onSlide() { if (!reduced()) play(); else draw(); }, destroy() { stop(); seen && seen.disconnect(); } };
+  };
+
+  /* ====================================================================
+     c4gdsync: the loss curve and the fitted line move together (Section 4.2)
+     One parameter: the model is y = theta * x, the loss L(theta) = mean((theta x - y)^2).
+     Data from tools/figures/fig42.py (seed 11), so the numbers in the notes match.
+     ==================================================================== */
+  W.c4gdsync = function (el) {
+    const id = 'c4gs' + (++uid), STEPS = 12, TH0 = 0.2;
+    let eta = 0.8, k = STEPS, timer = 0, seen = null, P = syncPath(TH0, eta, STEPS);
+    el.innerHTML = `
+      <div class="bench-h"><b>${(el.dataset.title || 'Animation').replace(/</g, '&lt;')}</b><span class="mini">model y = θx, loss = mean squared error</span></div>
+      <div class="bench-b">
+        <div class="panel"><canvas class="c4d-cv" aria-label="Left: the loss as a function of the parameter theta, with the current point, its tangent and the steps taken so far. Right: the data and the line y = theta x for the current step."></canvas></div>
+        <div class="panel">
+          <div class="metrics"><div><b data-m="k">-</b><span>step k</span></div><div><b data-m="t">-</b><span>θ</span></div><div><b data-m="L">-</b><span>loss</span></div></div>
+          <div class="ctl"><div class="r"><label for="${id}-eta">learning rate η</label><output data-m="eta"></output></div><input type="range" id="${id}-eta" min="0.2" max="3.8" step="0.1" value="${eta}"></div>
+          <div class="btns"><button class="btn primary" data-a="play">Replay</button><button class="btn" data-a="step">Step</button><button class="btn" data-a="end">Jump to end</button></div>
+          <p class="c4d-msg" data-m="msg"></p>
+        </div>
+      </div>`;
+    const cv = el.querySelector('canvas'), $ = s => el.querySelector(s), rng = $('input[type=range]');
+    function draw() {
+      if (!cv.offsetParent) return;
+      const { ctx, w, h } = G().fit(cv, 1.75);
+      ctx.clearRect(0, 0, w, h);
+      const ink2 = tok('--ink-2'), line = tok('--line'), font = tok('--ui');
+      const fs = Math.max(10, Math.round(h / 17)), gap = w * 0.06, pw = (w - gap) / 2, padL = fs * 2.2, padB = fs * 2.7, padT = fs * 1.6;
+      ctx.font = `600 ${fs}px ${font}`; ctx.lineWidth = 1.2;
+      // left: loss curve over theta in [-0.6, 4.4]
+      const T0 = -0.3, T1 = 4.0, Lmax = 1.05 * Math.max(P.L(T0), P.L(T1));
+      const X = t => padL + (t - T0) / (T1 - T0) * (pw - padL - 6), Y = v => h - padB - v / Lmax * (h - padB - padT);
+      ctx.strokeStyle = line; ctx.beginPath(); ctx.moveTo(padL, padT - 4); ctx.lineTo(padL, h - padB); ctx.lineTo(pw - 4, h - padB); ctx.stroke();
+      ctx.fillStyle = ink2; ctx.textAlign = 'center';
+      for (let v = 0; v <= 4; v++) ctx.fillText(String(v), X(v), h - padB + fs * 1.15);
+      ctx.fillText('parameter θ', (padL + pw) / 2, h - fs * 0.25);
+      ctx.textAlign = 'left'; ctx.fillText('loss L(θ)', padL + 4, padT - fs * 0.45);
+      ctx.save(); ctx.beginPath(); ctx.rect(padL, 0, pw - padL, h - padB); ctx.clip();
+      ctx.strokeStyle = tok('--p-teal'); ctx.lineWidth = 2.6; ctx.beginPath();
+      for (let i = 0; i <= 120; i++) { const t = T0 + (T1 - T0) * i / 120; i ? ctx.lineTo(X(t), Y(P.L(t))) : ctx.moveTo(X(t), Y(P.L(t))); }
+      ctx.stroke();
+      // the steps so far
+      ctx.strokeStyle = tok('--p-orange'); ctx.lineWidth = 1.6; ctx.setLineDash([4, 3]); ctx.beginPath();
+      for (let j = 0; j <= k; j++) { const t = P.th[j]; j ? ctx.lineTo(X(t), Y(P.L(t))) : ctx.moveTo(X(t), Y(P.L(t))); }
+      ctx.stroke(); ctx.setLineDash([]);
+      for (let j = 0; j < k; j++) { ctx.fillStyle = tok('--p-orange'); ctx.globalAlpha = 0.55; ctx.beginPath(); ctx.arc(X(P.th[j]), Y(P.L(P.th[j])), 3.5, 0, 7); ctx.fill(); }
+      ctx.globalAlpha = 1;
+      const tc = P.th[k];
+      if (Math.abs(tc) < 50) {
+        const s = P.dL(tc), dt = 0.7;
+        ctx.strokeStyle = ink2; ctx.lineWidth = 1.4; ctx.setLineDash([2, 3]); ctx.beginPath();
+        ctx.moveTo(X(tc - dt), Y(P.L(tc) - s * dt)); ctx.lineTo(X(tc + dt), Y(P.L(tc) + s * dt)); ctx.stroke(); ctx.setLineDash([]);
+        ctx.fillStyle = tok('--p-rose'); ctx.beginPath(); ctx.arc(X(tc), Y(P.L(tc)), 7, 0, 7); ctx.fill();
+      }
+      ctx.restore();
+      // right: data and the current line
+      const ox = pw + gap, pl = padL * 0.9;
+      const U = v => ox + pl + v * (pw - pl - 6), V = v => h - padB - (v + 0.1) / 2.2 * (h - padB - padT);
+      ctx.strokeStyle = line; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(ox + pl, padT - 4); ctx.lineTo(ox + pl, h - padB); ctx.lineTo(ox + pw - 4, h - padB); ctx.stroke();
+      ctx.fillStyle = ink2; ctx.textAlign = 'center';
+      for (const v of [0, 0.5, 1]) ctx.fillText(String(v), U(v), h - padB + fs * 1.15);
+      ctx.fillText('input x', ox + (pl + pw) / 2, h - fs * 0.25);
+      ctx.textAlign = 'right'; for (const v of [0, 1, 2]) ctx.fillText(String(v), ox + pl - 5, V(v) + fs * 0.35);
+      ctx.save(); ctx.beginPath(); ctx.rect(ox + pl, padT - 6, pw - pl, h - padB - padT + 6); ctx.clip();
+      for (let j = Math.max(0, k - 3); j <= k; j++) {
+        ctx.strokeStyle = tok('--p-purple'); ctx.globalAlpha = j === k ? 1 : 0.18 + 0.12 * (j - k + 3); ctx.lineWidth = j === k ? 3 : 1.6;
+        ctx.beginPath(); ctx.moveTo(U(0), V(0)); ctx.lineTo(U(1), V(P.th[j])); ctx.stroke();
+      }
+      ctx.globalAlpha = 1; ctx.fillStyle = tok('--p-blue');
+      for (let i = 0; i < SX.length; i++) { ctx.beginPath(); ctx.arc(U(SX[i]), V(SY[i]), 4, 0, 7); ctx.fill(); }
+      ctx.restore();
+      const Lk = P.L(tc), diverged = !(Math.abs(tc) < 1e3) || Math.abs(tc - P.star) > Math.abs(TH0 - P.star) + 0.05;
+      $('[data-m=k]').textContent = k; $('[data-m=t]').textContent = Math.abs(tc) < 1e4 ? tc.toFixed(3) : '∞';
+      $('[data-m=L]').textContent = Lk < 1e4 ? Lk.toFixed(3) : '∞'; $('[data-m=eta]').textContent = eta.toFixed(1);
+      $('[data-m=msg]').textContent = k === 0 ? `Start at θ = ${TH0}. The tangent's slope is the gradient; the step goes against it.`
+        : diverged ? `η = ${eta.toFixed(1)} is above 2 / L″ = ${P.limit.toFixed(2)}: every step overshoots further and the loss grows.`
+        : Math.abs(tc - P.star) < 0.005 ? `Settled at θ = ${P.star.toFixed(3)}, the bottom of the bowl. The line fits the data.`
+        : `Step ${k}: θ moved by −η·L′(θ). Steep slope, big step; gentle slope, small step.`;
+    }
+    function stop() { clearInterval(timer); timer = 0; }
+    function play() {
+      stop();
+      if (reduced()) { k = STEPS; draw(); return; }
+      k = 0; draw();
+      timer = setInterval(() => { if (!cv.offsetParent) { stop(); return; } k++; draw(); if (k >= STEPS) stop(); }, 650);
+    }
+    rng.oninput = () => { eta = +rng.value; P = syncPath(TH0, eta, STEPS); stop(); k = 0; draw(); };
+    rng.onchange = () => play();
+    $('[data-a=play]').onclick = play;
+    $('[data-a=step]').onclick = () => { stop(); k = k >= STEPS ? 0 : k + 1; draw(); };
+    $('[data-a=end]').onclick = () => { stop(); k = STEPS; draw(); };
+    draw();
+    seen = whenSeen(el, () => { if (!reduced()) play(); });
+    return { redraw: draw, onSlide() { if (!reduced()) play(); else draw(); }, destroy() { stop(); seen && seen.disconnect(); } };
+  };
+})();
