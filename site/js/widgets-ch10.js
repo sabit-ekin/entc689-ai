@@ -1,6 +1,10 @@
 /* Chapter 10 simulations (Reinforcement learning, self-study).
      Widgets.c10return  return builder: draw a path in the grid world, set the discount, see every step's discounted reward
      Widgets.c10policy  policy explorer: pick a world and a policy, run episodes, watch the average return approach the expected return
+     Widgets.c10sweep   (10.2) policy evaluation, one synchronous sweep at a time
+     Widgets.c10vi      (10.2) value iteration with the reward per move and the discount as sliders
+     Widgets.c10cliff   (10.3) cliff walking: SARSA and Q-learning learning side by side, greedy routes and reward curves
+     Widgets.c10qlearn  (10.3) Q-learning on the slippery grid world: the Q-table filling in, compared with q* of 10.2
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), destroy?() }
    The grid world is Section 3.2's (Widgets.c3clib in widgets-ch03c.js: layout, rewards, the deterministic step and the
    seeded generator); this file adds the slippery rule, policies, returns and exact policy evaluation in W.c10lib, which
@@ -106,7 +110,66 @@
     return steps;
   }
   const PATHS = { short: [R, R, U, U, R], detour: [U, U, R, R, D, D, U, U, R], pit: [R, R, R, U] };
-  W.c10lib = { SLIP, MAX_STEPS, GAMMA, U, R, D, LF, key, nonTerminal, outcomes, slipStep, detPolicy, randomPolicy, MIDDLE, TOP, pick, episode, discounted, evaluate, walk, PATHS, zeros, qval, sweep, greedy, solve };
+
+  /* Section 10.3: learning from experience. Q maps a non-terminal state key to four action values. */
+  function qStar(slip = true, g = GAMMA, stepR = -1) {
+    const V = solve(slip, g, stepR).V, Q = {};
+    nonTerminal().forEach(s => { Q[key(s)] = [0, 1, 2, 3].map(a => qval(V, s, a, slip, g, stepR)); });
+    return Q;
+  }
+  const qZeros = () => { const Q = {}; nonTerminal().forEach(s => { Q[key(s)] = [0, 0, 0, 0]; }); return Q; };
+  // the index of the largest value, or -1 when the largest is tied
+  function argmaxUnique(v) { const m = Math.max(...v), b = v.map((x, i) => (x === m ? i : -1)).filter(i => i >= 0); return b.length === 1 ? b[0] : -1; }
+  function randomArgmax(v, rnd) { const m = Math.max(...v), b = v.map((x, i) => (x === m ? i : -1)).filter(i => i >= 0); return b[Math.floor(rnd() * b.length)]; }
+  /* one Q-learning episode on the grid world from the start. eps: exploration (1 = random moves); alpha: a number, or
+     '1/n' for 1/(number of updates of that value so far); N counts the updates. Returns the steps (as episode()). */
+  function qEpisode(Q, N, eps, alpha, slip, rnd, g = GAMMA) {
+    let s = L().START.slice(); const steps = [];
+    for (let k = 0; k < MAX_STEPS; k++) {
+      const ks = key(s), a = rnd() < eps ? Math.floor(rnd() * 4) : randomArgmax(Q[ks], rnd), o = slipStep(s, a, slip, rnd());
+      N[ks][a]++;
+      const al = alpha === '1/n' ? 1 / N[ks][a] : alpha, target = o.r + (o.done ? 0 : g * Math.max(...Q[key(o.s)]));
+      Q[ks][a] += al * (target - Q[ks][a]);
+      steps.push({ s, a, dir: o.dir, slipped: o.slipped, ns: o.s, r: o.r, done: o.done, blocked: o.blocked });
+      s = o.s; if (o.done) break;
+    }
+    return steps;
+  }
+  /* Cliff walking (Sutton and Barto, Example 6.6): 12 x 4 cells, start (0,3), goal (11,3), the cliff (1..10, 3).
+     Every move -1; a move into the cliff -100 and back to the start (the episode goes on); gamma = 1. */
+  const CLIFF = { W: 12, H: 4, START: [0, 3], GOAL: [11, 3] };
+  const isCliff = s => s[1] === 3 && s[0] >= 1 && s[0] <= 10;
+  function cliffStep(s, a) {
+    const d = L().ACTS[a], n = [Math.min(Math.max(s[0] + d[0], 0), CLIFF.W - 1), Math.min(Math.max(s[1] + d[1], 0), CLIFF.H - 1)];
+    if (isCliff(n)) return { s: CLIFF.START.slice(), r: -100, done: false, fell: true };
+    return { s: n, r: -1, done: n[0] === CLIFF.GOAL[0] && n[1] === CLIFF.GOAL[1], fell: false };
+  }
+  const cIdx = s => (s[1] * CLIFF.W + s[0]) * 4;
+  // one episode of SARSA ('sarsa') or Q-learning ('q'); Q is a Float64Array of 12 * 4 * 4 values. Returns {sum, falls}
+  function cliffEpisode(Q, method, eps, alpha, rnd) {
+    const act = s => { const i = cIdx(s), v = [Q[i], Q[i + 1], Q[i + 2], Q[i + 3]]; return rnd() < eps ? Math.floor(rnd() * 4) : randomArgmax(v, rnd); };
+    let s = CLIFF.START.slice(), a = act(s), sum = 0, falls = 0;
+    for (let k = 0; k < 10000; k++) {
+      const o = cliffStep(s, a), a2 = o.done ? 0 : act(o.s), j = cIdx(o.s);
+      sum += o.r; falls += o.fell ? 1 : 0;
+      const next = o.done ? 0 : method === 'q' ? Math.max(Q[j], Q[j + 1], Q[j + 2], Q[j + 3]) : Q[j + a2];
+      Q[cIdx(s) + a] += alpha * (o.r + next - Q[cIdx(s) + a]);
+      s = o.s; a = a2; if (o.done) break;
+    }
+    return { sum, falls };
+  }
+  // the greedy route from the start (first best action on ties), at most 48 moves
+  function cliffGreedy(Q) {
+    let s = CLIFF.START.slice(); const path = [s];
+    for (let k = 0; k < 48; k++) {
+      const i = cIdx(s), v = [Q[i], Q[i + 1], Q[i + 2], Q[i + 3]], o = cliffStep(s, v.indexOf(Math.max(...v)));
+      if (o.fell) return { path, ok: false };
+      s = o.s; path.push(s); if (o.done) return { path, ok: true };
+    }
+    return { path, ok: false };
+  }
+  W.c10lib = { SLIP, MAX_STEPS, GAMMA, U, R, D, LF, key, nonTerminal, outcomes, slipStep, detPolicy, randomPolicy, MIDDLE, TOP, pick, episode, discounted, evaluate, walk, PATHS, zeros, qval, sweep, greedy, solve,
+    qStar, qZeros, argmaxUnique, qEpisode, CLIFF, isCliff, cliffStep, cliffEpisode, cliffGreedy };
   if (typeof document === 'undefined') { if (typeof module !== 'undefined') module.exports = W.c10lib; return; }
 
   /* ---------------- shared drawing ---------------- */
@@ -135,7 +198,9 @@ html.slides .c10 .c10-grid { max-width: 21em; }
 .c10-arrows .btn { min-width: 2.3em; font-weight: 700; }
 .c10-chart { margin-top: .5em; }
 html.slides .c10-note { font-size: .8em; min-height: 4.35em; min-height: 3lh; }
-html.slides .c10-lab { margin: .35em 0 .15em; }`;
+html.slides .c10-lab { margin: .35em 0 .15em; }
+.c10 .c10-wide { max-width: 34em; margin: 0 auto; }
+html.slides .c10 .c10-wide { max-width: 30em; }`;
     document.head.appendChild(st);
   }
   // charts are flatter on slides, where height is scarce
@@ -526,5 +591,206 @@ html.slides .c10-lab { margin: .35em 0 .15em; }`;
     const off = G().onTheme ? G().onTheme(draw) : null;
     solve();
     return { redraw: draw, onSlide: draw, destroy() { if (typeof off === 'function') off(); } };
+  };
+
+  /* ---------------- Section 10.3: learning from experience ---------------- */
+  // a small line chart with a fixed frame: series [{pts: [[x, y]...], col}], x either linear or log10
+  function lineChart(x, w, h, css, ui, o) {
+    const lft = 34, rgt = 8, top = 8, bot = 16, { x0, x1, y0, y1, log } = o;
+    const tx = v => (log ? Math.log10(Math.max(v, x0)) : v), X = v => lft + (tx(v) - tx(x0)) / (tx(x1) - tx(x0)) * (w - lft - rgt);
+    const Y = v => top + (y1 - Math.max(y0, Math.min(y1, v))) / (y1 - y0) * (h - top - bot);
+    x.clearRect(0, 0, w, h); x.font = `600 10px ${ui}`; x.lineWidth = 1;
+    o.yt.forEach(v => {
+      x.strokeStyle = css('--line'); x.beginPath(); x.moveTo(lft, Y(v)); x.lineTo(w - rgt, Y(v)); x.stroke();
+      x.fillStyle = css('--ink-2'); x.textAlign = 'right'; x.textBaseline = 'middle'; x.fillText(fmt(v, 0), lft - 5, Y(v));
+    });
+    x.textAlign = 'center'; x.textBaseline = 'top'; x.fillStyle = css('--ink-2'); x.fillText(o.xlab, lft + (w - lft - rgt) / 2, h - bot + 3);
+    o.series.forEach(sr => {
+      if (!sr.pts.length) return;
+      x.strokeStyle = css(sr.col); x.lineWidth = 2.2; x.beginPath();
+      sr.pts.forEach(([a, b], i) => { i ? x.lineTo(X(a), Y(b)) : x.moveTo(X(a), Y(b)); }); x.stroke();
+    });
+    return { X, Y };
+  }
+
+  /* ====================================================================
+     c10cliff: SARSA and Q-learning side by side on the cliff
+     ==================================================================== */
+  W.c10cliff = function (el) {
+    const lib = W.c10lib, C = lib.CLIFF, id = 'c10c-' + (++uid), ALPHA = 0.5, RUN = 500, CAP = 2000, SM = 20;
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'Cliff walking')}</b></div>
+      <div class="bench-b c10">
+        <div><canvas class="c10-wide" role="img" aria-label="Cliff walking: a 12 by 4 grid, start bottom left, goal bottom right, the cliff between them. The greedy route of each learner is drawn: SARSA in teal, Q-learning in blue."></canvas><canvas class="c10-chart" role="img" aria-label="Chart of the sum of rewards per episode, smoothed over 20 episodes, for SARSA (teal) and Q-learning (blue)."></canvas></div>
+        <div class="panel">
+          <div class="ctl"><div class="r"><label for="${id}-e">Exploration ε</label><output for="${id}-e"></output></div><input type="range" id="${id}-e" min="0" max="0.3" step="0.05" value="0.1"></div>
+          <div class="btns" style="margin-top:.5em"><button class="btn primary" type="button" data-a="run">Run ${RUN} episodes</button><button class="btn" type="button" data-a="ten">+10</button><button class="btn" type="button" data-a="reset">Reset</button></div>
+          <div class="metrics"><div><span>Episodes</span><b class="m0">0</b></div><div><span style="color:var(--p-teal)">SARSA, last 50</span><b class="m1" style="color:var(--p-teal)">–</b></div><div><span style="color:var(--p-blue)">Q-learning, last 50</span><b class="m2" style="color:var(--p-blue)">–</b></div></div>
+          <p class="c10-note" aria-live="polite"></p>
+        </div>
+      </div>`;
+    const $ = q => el.querySelector(q), cv = $('.c10-wide'), ch = $('.c10-chart'), note = $('.c10-note'), eIn = $(`#${id}-e`), eOut = $(`output[for="${id}-e"]`);
+    let A = null, timer = null, target = 0;
+    const eps = () => +eIn.value;
+    function reset() {
+      stop();
+      A = ['sarsa', 'q'].map((m, i) => ({ m, Q: new Float64Array(C.W * C.H * 4), rnd: L().rng(293 + i * 17 + Math.round(eps() * 100)), sums: [], falls: [] }));
+      target = 0; draw();
+    }
+    function step(k) {
+      for (let i = 0; i < k && A[0].sums.length < CAP; i++) A.forEach(a => { const r = lib.cliffEpisode(a.Q, a.m, eps(), ALPHA, a.rnd); a.sums.push(r.sum); a.falls.push(r.falls); });
+    }
+    const stop = () => { if (timer) { clearInterval(timer); timer = null; } const b = $('[data-a=run]'); if (b) b.textContent = `Run ${RUN} episodes`; };
+    $('[data-a=run]').onclick = () => {
+      if (timer) { stop(); draw(); return; }
+      target = Math.min(CAP, A[0].sums.length + RUN);
+      if (G().reducedMotion()) { step(target - A[0].sums.length); draw(); return; }
+      $('[data-a=run]').textContent = 'Pause';
+      timer = setInterval(() => { if (!cv.offsetParent || A[0].sums.length >= target) { stop(); draw(); return; } step(5); draw(); }, 40);
+    };
+    $('[data-a=ten]').onclick = () => { stop(); step(10); draw(); };
+    $('[data-a=reset]').onclick = reset;
+    eIn.addEventListener('input', reset);
+    const last = (arr, n) => { const s = arr.slice(-n); return s.length ? s.reduce((a, b) => a + b, 0) / s.length : null; };
+    function draw() {
+      if (!cv.offsetParent) return;
+      const css = G().css, ui = css('--ui') || 'sans-serif';
+      eOut.textContent = eps().toFixed(2);
+      const F = G().fit(cv, 2.75), c = F.ctx, w = F.w, h = F.h; c.clearRect(0, 0, w, h);
+      const cs = Math.min((w - 8) / C.W, (h - 8) / C.H), gx = (w - cs * C.W) / 2, gy = (h - cs * C.H) / 2, at = s => [gx + (s[0] + 0.5) * cs, gy + (s[1] + 0.5) * cs];
+      c.lineWidth = 1.2;
+      for (let y = 0; y < C.H; y++) for (let x = 0; x < C.W; x++) {
+        const cl = lib.isCliff([x, y]), gl = x === C.GOAL[0] && y === C.GOAL[1];
+        c.fillStyle = css(cl ? '--p-rose-soft' : gl ? '--p-green-soft' : '--sunk'); c.strokeStyle = css(cl ? '--p-rose' : gl ? '--p-green' : '--line');
+        c.beginPath(); c.rect(gx + x * cs + 2, gy + y * cs + 2, cs - 4, cs - 4); c.fill(); c.stroke();
+      }
+      c.font = `700 ${Math.max(9, Math.min(12, cs * 0.3))}px ${ui}`; c.textAlign = 'center'; c.textBaseline = 'middle';
+      c.fillStyle = css('--p-rose'); c.fillText('the cliff: −100, back to the start', gx + 6 * cs, gy + 3.62 * cs);
+      const lab = (t, s, col) => { const [px, py] = at(s); c.fillStyle = css(col); c.fillText(t, px, py + cs * 0.3); }; lab('start', C.START, '--ink-2'); lab('goal', C.GOAL, '--p-green');
+      // the greedy routes
+      const routes = A.map(a => lib.cliffGreedy(a.Q));
+      if (A[0].sums.length) routes.forEach((g, i) => {
+        const col = css(i ? '--p-blue' : '--p-teal'), off = (i ? 1 : -1) * cs * 0.1;
+        c.strokeStyle = c.fillStyle = col; c.lineWidth = 3; c.lineCap = 'round'; c.lineJoin = 'round'; c.setLineDash(g.ok ? [] : [5, 4]);
+        c.beginPath(); g.path.forEach((s, k) => { const [px, py] = at(s); k ? c.lineTo(px + off, py + off) : c.moveTo(px + off, py + off); }); c.stroke(); c.setLineDash([]);
+        if (g.path.length > 1) {
+          const [ax, ay] = at(g.path[g.path.length - 2]), [bx, by] = at(g.path[g.path.length - 1]), Ln = Math.hypot(bx - ax, by - ay) || 1;
+          arrowHead(c, bx + off, by + off, (bx - ax) / Ln, (by - ay) / Ln, 6);
+        }
+      });
+      // chart: smoothed sums
+      const Ah = G().fit(ch, chartAspect()), n = A[0].sums.length, xm = Math.max(RUN, Math.ceil(n / 100) * 100);
+      const sm = arr => arr.map((_, i) => { const s = arr.slice(Math.max(0, i - SM + 1), i + 1); return [i + 1, s.reduce((a, b) => a + b, 0) / s.length]; });
+      const P = lineChart(Ah.ctx, Ah.w, Ah.h, css, ui, { x0: 0, x1: xm, y0: -100, y1: 0, yt: [0, -50, -100], xlab: `episodes (0 to ${xm})`, series: [{ pts: sm(A[0].sums), col: '--p-teal' }, { pts: sm(A[1].sums), col: '--p-blue' }] });
+      void P;
+      // numbers and note
+      const s50 = last(A[0].sums, 50), q50 = last(A[1].sums, 50);
+      $('.m0').textContent = n; $('.m1').textContent = s50 === null ? '–' : fmt(s50, 1); $('.m2').textContent = q50 === null ? '–' : fmt(q50, 1);
+      const len = g => g.path.length - 1, fq = last(A[1].falls, 50), fs = last(A[0].falls, 50);
+      let msg;
+      if (!n) msg = `Both learners start with every value at <b>0</b>. Press <b>Run ${RUN} episodes</b>.`;
+      else if (n < 100) msg = `Early on both fall into the cliff again and again. Their values are still far from right.`;
+      else if (eps() === 0) msg = `With <b>ε = 0</b> nothing is random, so the two targets are equal: both learners behave the same way.`;
+      else msg = `Greedy routes: SARSA <b>${routes[0].ok ? len(routes[0]) + ' steps' : 'still circling'}</b>, Q-learning <b>${routes[1].ok ? len(routes[1]) + ' steps' : 'still circling'}</b>. Falls per episode, last 50: SARSA ${fs.toFixed(2)}, Q-learning ${fq.toFixed(2)}.`;
+      note.innerHTML = msg;
+      cv.setAttribute('aria-label', `Cliff walking after ${n} episodes, epsilon ${eps()}. ` + (n ? `SARSA's greedy route: ${routes[0].ok ? len(routes[0]) + ' steps' : 'not yet reaching the goal'}; Q-learning's: ${routes[1].ok ? len(routes[1]) + ' steps' : 'not yet reaching the goal'}.` : 'No episodes yet.'));
+    }
+    const off = G().onTheme ? G().onTheme(draw) : null;
+    reset();
+    return { redraw: draw, onSlide: draw, destroy() { stop(); if (typeof off === 'function') off(); } };
+  };
+
+  /* ====================================================================
+     c10qlearn: Q-learning on the slippery grid world, compared with q* of Section 10.2
+     ==================================================================== */
+  function drawQ(c, geo, Q, css, ui) {
+    nonTerminal().forEach(s => {
+      const q4 = Q[key(s)], [cx, cy] = geo.at(s), cs = geo.cs, x = cx - cs / 2 + 3, y = cy - cs / 2 + 3, e = cs - 6, best = argmaxUnique(q4);
+      const tri = [[[x, y], [x + e, y]], [[x + e, y], [x + e, y + e]], [[x + e, y + e], [x, y + e]], [[x, y + e], [x, y]]];
+      tri.forEach((p, a) => {
+        const v = q4[a];
+        c.fillStyle = css('--sunk'); c.beginPath(); c.moveTo(p[0][0], p[0][1]); c.lineTo(p[1][0], p[1][1]); c.lineTo(cx, cy); c.closePath(); c.fill();
+        if (Math.abs(v) > 1e-9) { c.globalAlpha = Math.min(1, Math.abs(v) / 10) * 0.6 + 0.08; c.fillStyle = css(v > 0 ? '--p-green' : '--p-rose'); c.fill(); c.globalAlpha = 1; }
+        c.strokeStyle = css('--surface'); c.lineWidth = 1; c.stroke();
+      });
+      if (cs >= 58) {
+        const fs = Math.max(9, Math.min(12, cs * 0.13));
+        c.textAlign = 'center'; c.textBaseline = 'middle';
+        [[cx, y + e * 0.2], [x + e * 0.8, cy], [cx, y + e * 0.82], [x + e * 0.2, cy]].forEach(([tx, ty], a) => {
+          c.font = `${a === best ? 800 : 500} ${fs}px ${ui}`; c.fillStyle = css('--ink'); c.fillText(fmt(q4[a], 1), tx, ty);
+        });
+      } else if (best >= 0) {
+        const d = L().ACTS[best]; c.fillStyle = css('--p-purple'); arrowHead(c, cx + d[0] * cs * 0.18, cy + d[1] * cs * 0.18, d[0], d[1], 6);
+      }
+      if (best >= 0) {                                   // the best action: a purple edge on its side of the cell
+        const p = tri[best]; c.strokeStyle = css('--p-purple'); c.lineWidth = 3; c.beginPath(); c.moveTo(p[0][0], p[0][1]); c.lineTo(p[1][0], p[1][1]); c.stroke();
+      }
+    });
+    c.textAlign = 'left'; c.textBaseline = 'top';
+  }
+
+  W.c10qlearn = function (el) {
+    const lib = W.c10lib, END = 20000;
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'Q-learning')}</b></div>
+      <div class="bench-b c10">
+        <div><canvas class="c10-grid" role="img" aria-label="Grid world with four triangles in every cell, the learned value of each action, green for positive and rose for negative; a purple edge marks the best action."></canvas><canvas class="c10-chart" role="img" aria-label="Chart, episodes on a log scale, of the average distance between the learned values and q star."></canvas></div>
+        <div class="panel">
+          <div class="c10-lab">Behavior</div><div class="btns c10-beh"></div>
+          <div class="c10-lab">Step size</div><div class="btns c10-alpha"></div>
+          <div class="btns" style="margin-top:.5em"><button class="btn primary" type="button" data-a="run">Run to 20,000</button><button class="btn" type="button" data-a="one">+1 episode</button><button class="btn" type="button" data-a="reset">Reset</button><button class="btn" type="button" data-a="star" aria-pressed="false">Show q*</button></div>
+          <div class="metrics"><div><span>Episodes</span><b class="m0">0</b></div><div><span>Average |Q − q*|</span><b class="m1">–</b></div><div><span>Best action right</span><b class="m2">–</b></div></div>
+          <p class="c10-note" aria-live="polite"></p>
+        </div>
+      </div>`;
+    const $ = q => el.querySelector(q), cv = $('.c10-grid'), ch = $('.c10-chart'), note = $('.c10-note'), QS = lib.qStar();
+    let beh = 'rand', alpha = '1/n', Q, N, rnd, n = 0, hist = [], lastEp = null, timer = null, star = false;
+    const err = () => { let m = 0; Object.keys(QS).forEach(k => { for (let a = 0; a < 4; a++) m += Math.abs(Q[k][a] - QS[k][a]); }); return m / 36; };
+    const right = () => Object.keys(QS).filter(k => lib.argmaxUnique(Q[k]) === lib.argmaxUnique(QS[k])).length;
+    function reset() {
+      stop(); Q = lib.qZeros(); N = {}; Object.keys(Q).forEach(k => { N[k] = [0, 0, 0, 0]; });
+      rnd = L().rng(1003 + (beh === 'rand' ? 0 : 7) + (alpha === '1/n' ? 0 : 13)); n = 0; hist = [[1, err()]]; lastEp = null; draw();
+    }
+    function run(k) {
+      for (let i = 0; i < k && n < END; i++) { lastEp = lib.qEpisode(Q, N, beh === 'rand' ? 1 : 0.2, alpha === '1/n' ? '1/n' : 0.1, true, rnd); n++; }
+      hist.push([n, err()]);
+    }
+    const stop = () => { if (timer) { clearInterval(timer); timer = null; } const b = $('[data-a=run]'); if (b) b.textContent = 'Run to 20,000'; };
+    seg($('.c10-beh'), [['rand', 'Random moves'], ['eps', 'ε-greedy, 0.2']], 'rand', v => { beh = v; reset(); });
+    seg($('.c10-alpha'), [['n', 'α = 1/n'], ['c', 'α = 0.1']], 'n', v => { alpha = v === 'n' ? '1/n' : 0.1; reset(); });
+    $('[data-a=run]').onclick = () => {
+      if (timer) { stop(); draw(); return; }
+      if (n >= END) return;
+      if (G().reducedMotion()) { while (n < END) run(Math.max(1, Math.round(n * 0.05))); lastEp = null; draw(); return; }
+      $('[data-a=run]').textContent = 'Pause'; lastEp = null;
+      timer = setInterval(() => { if (!cv.offsetParent || n >= END) { stop(); draw(); return; } run(Math.max(1, Math.round(n * 0.04))); lastEp = null; draw(); }, 40);
+    };
+    $('[data-a=one]').onclick = () => { stop(); if (n < END) run(1); draw(); };
+    $('[data-a=reset]').onclick = reset;
+    $('[data-a=star]').onclick = e => { star = !star; e.currentTarget.setAttribute('aria-pressed', String(star)); draw(); };
+    function draw() {
+      if (!cv.offsetParent) return;
+      const css = G().css, ui = css('--ui') || 'sans-serif';
+      const F = G().fit(cv, 1.42), c = F.ctx; c.clearRect(0, 0, F.w, F.h);
+      const geo = drawGrid(c, F.w, F.h, css, ui);
+      drawQ(c, geo, star ? QS : Q, css, ui);
+      if (lastEp && !star) drawTrail(c, geo, lastEp, css, { fade: true });
+      const A = G().fit(ch, chartAspect());
+      const P = lineChart(A.ctx, A.w, A.h, css, ui, { x0: 1, x1: END, y0: 0, y1: 3.5, yt: [0, 1, 2, 3], log: true, xlab: 'episodes, log scale (1 to 20,000)', series: [{ pts: hist, col: alpha === '1/n' ? '--p-gold' : '--p-blue' }] });
+      void P;
+      const e = err(), k = right();
+      $('.m0').textContent = n.toLocaleString('en-US'); $('.m1').textContent = e.toFixed(2); $('.m2').textContent = `${k} of 9`;
+      let msg;
+      if (star) msg = 'Showing <b>q*</b>, computed from the model in Section 10.2. The learner never sees it. Press <b>Show q*</b> again to return.';
+      else if (!n) msg = 'All 36 values start at <b>0</b>. Run episodes and watch the values spread back from the goal and the pit.';
+      else if (lastEp && n < END) { const end = lastEp[lastEp.length - 1]; msg = `Episode ${n}: ${end.done ? (end.r > 0 ? 'reached the goal' : 'fell into the pit') : 'was stopped'} after <b>${lastEp.length}</b> moves. Each move updated one value.`; }
+      else if (n >= END) msg = `After <b>20,000</b> episodes the table is within <b>${e.toFixed(2)}</b> of q* on average, and the best action is right in ${k} of 9 cells.`;
+      else msg = `After ${n.toLocaleString('en-US')} episodes: the best action is right in <b>${k} of 9</b> cells. ${beh === 'rand' ? 'The agent moves at random, yet learns the optimal values.' : 'Exploring 20% of the time.'}`;
+      note.innerHTML = msg;
+      cv.setAttribute('aria-label', `Grid world with learned action values after ${n} episodes; average distance to q star ${e.toFixed(2)}; best action right in ${k} of 9 cells.`);
+    }
+    const off = G().onTheme ? G().onTheme(draw) : null;
+    reset();
+    return { redraw: draw, onSlide: draw, destroy() { stop(); if (typeof off === 'function') off(); } };
   };
 })();

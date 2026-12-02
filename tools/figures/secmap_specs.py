@@ -398,3 +398,10 @@ S('ch10/02-bellman', [
     ('p-gold', 'Best policy', 'podium', 'optimize', [('optimal', 'Optimality'), ('best', 'Beat 1.04'), ('vi', 'Value iteration'), ('vibench', 'Explore')]),
     ('p-purple', 'Solve it', 'gear', 'iterate', [('converge', 'Why it converges'), ('pi', 'Policy iteration'), ('improve', 'Why it improves'), ('limits', 'Its limits')]),
 ])
+S('ch10/03-q-learning', [
+    ('p-slate', 'No model', 'dice', 'start here', [('recap', 'Only samples')]),
+    ('p-blue', 'Prediction', 'zigzag', 'estimate', [('mc', 'Monte Carlo'), ('nudge', 'Step size'), ('td', 'One step ahead'), ('mctd', 'Which is better')]),
+    ('p-teal', 'Control', 'split', 'act', [('control', 'Learn Q'), ('sarsa', 'SARSA'), ('qlearning', 'Q-learning'), ('targets', 'Two targets')]),
+    ('p-gold', 'The cliff', 'warning', 'race', [('cliffsim', 'Race them'), ('cliffmap', 'Two routes'), ('cliffcurve', 'Reward earned')]),
+    ('p-purple', 'Back to q*', 'grid', 'converge', [('qsim', 'Watch it learn'), ('qtables', 'Learned vs q*'), ('qconv', 'How fast'), ('limits', 'Its limits')]),
+])
