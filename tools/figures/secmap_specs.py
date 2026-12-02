@@ -417,3 +417,9 @@ S('ch11/04-positional-encoding', [
     ('p-gold', 'Why it works', 'clock', 'distance', [('pred', 'Near or far on?'), ('dot', 'Only distance'), ('rotate', 'Shift = rotation'), ('clocks', 'Clocks')]),
     ('p-purple', 'Other schemes', 'bars', 'compare', [('learned', 'Learned table'), ('alibi', 'ALiBi'), ('rope', 'Rotary (RoPE)'), ('models', 'Who uses what'), ('longer', 'Longer inputs')]),
 ])
+S('ch11/05-transformer-block', [
+    ('p-slate', 'The block', 'layers', 'start here', [('two', 'Two jobs'), ('paper', 'Add & Norm'), ('blocksim', 'Step by step'), ('stream', 'Residual stream'), ('whole', 'Two lines')]),
+    ('p-teal', 'Feed-forward', 'net', 'each token', [('ffn', 'Expand, contract'), ('ffnex', 'By hand'), ('mem', 'Keys and values'), ('acts', 'GELU and Swish'), ('glu', 'SwiGLU')]),
+    ('p-gold', 'Norms', 'residual', 'keep it stable', [('ln', 'Per token'), ('lnex', 'Normalize by hand'), ('rms', 'RMSNorm'), ('prepost', 'Pre or post'), ('depthsim', 'Deep stacks')]),
+    ('p-purple', 'Size', 'bars', 'count it', [('stack', 'Real models'), ('count', '12d² per block'), ('gpt2ex', 'Count GPT-2'), ('paramsim', 'Any model'), ('viz', 'See a model')]),
+])
