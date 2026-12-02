@@ -16,6 +16,7 @@ into `site/lectures/chNN/…`. `svgkit.py` holds the shared helpers (palette cla
 - `texify.py`: turns formula labels in figures into typeset math (MathJax in a foreignObject); run it on a section after pasting a generated figure
 - `fig23b.py`: Section 2.3 Jacobian figure (fits the frame; block sizes follow the matrix shapes)
 - `fig111.py`: Section 11.1 toy word embeddings for the c11embed widget (PPMI + SVD on a synthetic corpus, a t-SNE map with each cluster spread for legibility, analogy and cosine checks); writes `fig111.json`, whose numbers are pasted into `site/js/widgets-ch11a.js`
+- `fig112.py`: Section 11.2 self-attention numbers: the hand-built attention head on "The animal didn't cross the street because it was too tired/wide" (c11attn widget and the "it" figure SVG), the worked example, the √d_k scaling data (c11scale), the T² cost table, n-gram context counts and the permutation check; writes `fig112.json`, whose numbers are in `site/js/widgets-ch11b.js` and the section file
 - `fig21m.py`: Section 2.1 matrix slides on one running example A = [[2, 1], [0, 3]], x = (1, 2): roles, rows, columns, determinant, inverse, order of products
 - `fig24b.py`: Section 2.4 extra visuals (same mean different spread, independence area diagrams, 68–95–99.7, central limit theorem histograms)
 - `fig24c.py`: the first, hand-placed 2.4 mind map (superseded by `secmaps.py`; kept for reference)

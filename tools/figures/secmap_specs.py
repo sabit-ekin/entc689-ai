@@ -399,3 +399,9 @@ S('ch11/01-tokens-embeddings', [
     ('p-gold', 'Embeddings', 'vectors', 'make vectors', [('onehot', 'IDs to vectors'), ('emb', 'Embedding matrix'), ('lookup', 'A lookup'), ('size', 'Table size'), ('learned', 'Learned, not set')]),
     ('p-purple', 'Meaning', 'cosine', 'compare them', [('cosine', 'The cosine'), ('embsim', 'A map of words'), ('analogy', 'Directions'), ('context', 'The limit')]),
 ])
+S('ch11/02-self-attention', [
+    ('p-slate', 'Why attention', 'seq', 'start here', [('ngram', 'n-gram window'), ('rnn', 'One memory vector'), ('seq', 'Steps or all at once'), ('insight', 'Look at everything')]),
+    ('p-blue', 'Q, K, V', 'vectors', 'set it up', [('avg', 'A weighted average'), ('qkv', 'Three roles'), ('proj', 'Projections'), ('scores', 'Scores QKᵀ')]),
+    ('p-gold', 'Weights', 'bars', 'compute', [('scale', 'Divide by √dₖ'), ('scalesim', 'See the scaling'), ('softmax', 'Softmax rows'), ('output', 'Mix the values'), ('example', 'By hand')]),
+    ('p-purple', 'The layer', 'grid', 'use it', [('formula', 'One line'), ('attnsim', 'Row by row'), ('perm', 'Blind to order'), ('cost', 'T² scores'), ('compare', 'Versus recurrence')]),
+])
