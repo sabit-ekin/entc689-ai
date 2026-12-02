@@ -82,7 +82,7 @@ S('ch01/11-github', [
     ('p-teal', 'Good repos', 'globe', 'find them', [('learn', 'For learning'), ('tools', 'Tools and data'), ('example', 'Page to code')]),
     ('p-rose', 'Use it well', 'lock', 'stay honest', [('license', 'Licenses'), ('safety', 'Stay safe'), ('yours', 'Your own repo')]),
 ])
-S('ch14/01-applications', [
+S('ch15/01-applications', [
     ('p-slate', 'One recipe', 'fan', 'start here', [('map', 'Many domains'), ('pattern', 'Propose, verify')]),
     ('p-rose', 'Health', 'people', 'heal', [('med', 'Medicine'), ('bio', 'Life sciences')]),
     ('p-teal', 'The world', 'globe', 'model it', [('mat', 'Materials'), ('weather', 'Weather'), ('gencast', 'A real typhoon')]),
@@ -381,4 +381,13 @@ S('ch09/03-gnn', [
     ('p-teal', 'Messages', 'arrows', 'pass them', [('mp', 'Message passing'), ('gcn', 'Graph convolution'), ('hand', 'By hand'), ('sim', 'Try it')]),
     ('p-gold', 'Depth', 'layers', 'stack', [('depth', 'Over-smoothing')]),
     ('p-purple', 'Uses', 'globe', 'apply', [('tasks', 'Node, edge, graph'), ('uses', 'Where used')]),
+])
+
+# ------------------------------------------------------------------ Chapter 10 (reinforcement learning)
+S('ch10/01-mdp', [
+    ('p-slate', 'Acting to learn', 'loop', 'start here', [('why', 'Feedback is a score')]),
+    ('p-blue', 'The MDP', 'grid', 'set it up', [('loop', 'The loop'), ('grid', 'The grid world'), ('trans', 'Transitions'), ('mdp', 'Five parts')]),
+    ('p-teal', 'Assumptions', 'eye', 'check it', [('markov', 'Markov property'), ('partial', 'Hidden state'), ('reward', 'Rewards'), ('episodes', 'Episodes')]),
+    ('p-gold', 'The return', 'bars', 'add it up', [('return', 'Discounting'), ('recur', 'Step by step'), ('example', 'Short or detour?'), ('builder', 'Build a return')]),
+    ('p-purple', 'Policies', 'arrows', 'choose', [('policy', 'Two kinds'), ('expect', 'Expected return'), ('explorer', 'Explore'), ('framing', 'Frame a problem')]),
 ])
