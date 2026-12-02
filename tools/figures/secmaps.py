@@ -234,6 +234,27 @@ def pic_qmark(x, y):
 
 PICS = {k[4:]: v for k, v in globals().items() if k.startswith('pic_')}
 
+# Course icon library (site/js/icons-data.js, instructor Dec 2026): map cards use a library icon, drawn as an outline in
+# the card's color, wherever one fits every branch that uses that picture; the other pictures keep their drawing above.
+ICON_FOR = {'checklist': 'bench', 'layers': 'dl', 'grid': 'feat', 'scatter': 'reg', 'ucurve': 'loss', 'code': 'py', 'balance': 'fair',
+            'bell': 'prob', 'clusters': 'unsup', 'split': 'split', 'tree': 'tree', 'vectors': 'emb', 'decay': 'train', 'descent': 'gd',
+            'neuron': 'neuron', 'net': 'nn', 'lock': 'priv', 'chat': 'chat', 'sigmoid': 'logit', 'seq': 'llm', 'chip': 'gpu',
+            'podium': 'board', 'pipeline': 'pipe', 'margin': 'svm', 'folds': 'cv', 'outlier': 'anom', 'contour': 'gd', 'bandit': 'rl', 'relu': 'act'}
+def _library():
+    import subprocess, pathlib
+    js = pathlib.Path(__file__).resolve().parents[2] / 'site/js/icons-data.js'
+    out = subprocess.run(['node', '-e', f"global.window={{}};require({json.dumps(str(js))});process.stdout.write(JSON.stringify(window.COURSE_ICONS.groups))"],
+                         capture_output=True, text=True, check=True).stdout
+    return {it[0]: it[2] for _, _, items in json.loads(out) for it in items}
+LIB = _library()
+assert all(v in LIB for v in ICON_FOR.values()), [v for v in ICON_FOR.values() if v not in LIB]
+def card_pic(pic, x, y, w):
+    """The picture in a map card's top right corner: a library icon if one is mapped, else the drawing."""
+    key = pic[5:] if pic.startswith('icon:') else ICON_FOR.get(pic)   # 'icon:<key>' in a spec names a library icon directly
+    if key:
+        return f'<svg class="licon" x="{f(x + w - 60)}" y="{f(y + 6)}" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true">{LIB[key]}</svg>'
+    return f'<g class="pic" transform="translate({f(x + w - 72)},{f(y + 5)}) scale(1.1)">{PICS[pic](0, 0)}</g>'
+
 # ---------------------------------------------------------------- layout
 VW, VH = 640, 400
 def box_h(k): return 80 + (k - 1) * 23
@@ -323,7 +344,7 @@ def build_svg(no, short, title, parts):
         g.append(f'<g class="{col}"><line class="ps" x1="{f(cx)}" y1="{f(cy)}" x2="{f(ex)}" y2="{f(ey)}" style="stroke-width:2.6;opacity:.8"/></g>')
         g.append(f'<g class="{col}"><foreignObject x="{f(lx - 70)}" y="{f(ly - 11)}" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">{p["branch"]}</span></div></foreignObject></g>')
         g.append(f'<g class="{col}"><rect class="pf" x="{f(x)}" y="{f(y)}" width="{f(w)}" height="{f(h)}" rx="12" style="stroke-width:2"/>{M(x + 12, y + 24, p["title"], "pt h", fs=16)}'
-                 f'<g class="pic" transform="translate({f(x + w - 72)},{f(y + 5)}) scale(1.1)">{PICS[p["pic"]](0, 0)}</g></g>')
+                 f'{card_pic(p["pic"], x, y, w)}</g>')
         for i, (uid, lab) in enumerate(p['items']):
             g.append(f'<g class="{col}">{item(x + 12, y + 62 + i * 23, uid, lab, w - 18)}</g>')
         g.append('</g>')
@@ -355,7 +376,7 @@ def process(relpath, spec, shorts):
     assert sum(1 for _, i in units if i == gid) <= 1
     parts = []
     for col, ptitle, pic, branch, items in spec['parts']:
-        assert pic in PICS, f'{relpath}: unknown picture {pic}'
+        assert pic in PICS or pic[5:] in LIB, f'{relpath}: unknown picture {pic}'
         side_max = TITLE_MAX['top'] if (len(spec['parts']) == 5 and not parts) else TITLE_MAX['side']
         assert len(ptitle) <= side_max, f'{relpath}: title too long: {ptitle!r} ({len(ptitle)} > {side_max})'
         assert len(branch) <= BRANCH_MAX, f'{relpath}: branch label too long: {branch!r}'
