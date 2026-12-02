@@ -15,7 +15,7 @@ MONO = {"jax": ("JAX", "JAX", "5E97F6"), "vscode": ("VS Code", "VS", "007ACC"), 
         "dlai": ("DeepLearning.AI", "DL", "E5004B"), "autogen": ("AutoGen", "AG", "5C2D91"),
         "artificialanalysis": ("Artificial Analysis", "AA", "2563EB"), "arena": ("Arena", "AR", "1F2937"), "epochai": ("Epoch AI", "EP", "0F766E"), "swebench": ("SWE-bench", "SWE", "475569"), "livebench": ("LiveBench", "LB", "15803D"), "scaleai": ("Scale AI", "SC", "111111"), "openrouter": ("OpenRouter", "OR", "6366F1"),
         "langflow": ("Langflow", "LF", "334155"), "dify": ("Dify", "Dify", "334155"),
-        "jules": ("Jules", "J", "7B61FF"), "grok": ("Grok (xAI)", "xAI", "111111"), "v0": ("v0", "v0", "111111")}
+        "jules": ("Jules", "J", "7B61FF"), "pgvector": ("pgvector", "pg", "336791"), "grok": ("Grok (xAI)", "xAI", "111111"), "v0": ("v0", "v0", "111111")}
 pkg = sys.argv[1]
 data = json.load(open(os.path.join(pkg, "data", "simple-icons.json")))
 data = data if isinstance(data, list) else data["icons"]
