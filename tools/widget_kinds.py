@@ -39,7 +39,7 @@ KIND = {
     'c4squares': E, 'c4lsq': P, 'c4search': P, 'c4gdsync': E, 'gdbench': P, 'c4sigmoid': P,
     'c4lrfit': E, 'logreg': P, 'c4softmax': P, 'c4metrics': P, 'c4cv': P, 'overfit': P,
     'c4valley': P, 'c4reg': P, 'c4knnwalk': E, 'c4knn': P, 'c4impurity': P, 'c4dtscan': E, 'c4tree': P,
-    'c4bagwalk': E, 'c4svmlift': E, 'c4forest': P, 'c4boost': P, 'c4svm': P, 'c4nb': E, 'c4bv': P, 'c4lc': P, 'c4gallery': P,
+    'c4bagwalk': E, 'c4svmlift': E, 'c4nbwalk': E, 'c4forest': P, 'c4boost': P, 'c4svm': P, 'c4nb': E, 'c4bv': P, 'c4lc': P, 'c4gallery': P,
     # Chapter 5
     'c5wcss': E, 'kmeans': P, 'c5elbow': P, 'c5quant': P, 'c5merge': P, 'c5cut': P, 'c5dbscan': P,
     'c5eps': P, 'c5soft': P, 'c5em': E, 'c5apriori': P, 'pca': P, 'c5scree': P, 'c5tsne': P,

@@ -6,6 +6,7 @@
    c4knnwalk  one k-NN prediction step by step: every distance, sorted, the k nearest, the vote (Section 4.7)
    c4bagwalk  one bootstrap sample drawn row by row: repeats, distinct rows, out-of-bag rows (Section 4.9)
    c4svmlift  a ring of points lifted to z = x1^2 + x2^2, cut by a plane, and the cut seen as a circle (Section 4.10)
+   c4nbwalk   naive Bayes on the ten-day tennis table, step by step: priors, two likelihoods, scores, posteriors (Section 4.11)
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), destroy?() }
    Animations play once when they first scroll into view (or when their slide opens), have a Replay
    button, and jump straight to the end state when the reader prefers reduced motion.
@@ -99,6 +100,14 @@
 .c4d-steps li.on { color: var(--ink); background: var(--p-blue-soft); font-weight: 700; }
 .c4d-steps li.done { color: var(--ink); }
 .c4d-bar > i { display: block; height: 100%; background: var(--p-orange); border-radius: .45em; }
+.c4d-seg { display: flex; flex-wrap: wrap; gap: .3em; align-items: center; margin: 0 0 .45em; font: .86em var(--ui); color: var(--ink-2); }
+.c4d-seg > span { min-width: 2.4em; }
+.c4d-seg > .c4d-sp { width: .5em; }
+.c4d-msg.c4d-nbm { min-height: 7.4em; }
+html.slides .bench[data-widget=c4nbwalk] .c4d-msg { font-size: .8em; }
+@media (max-width: 760px) { .c4d-msg.c4d-nbm { min-height: 9.8em; } }
+.c4d-seg .btn { padding: .2em .6em; }
+.c4d-seg .btn[aria-pressed=true] { box-shadow: inset 0 0 0 2px currentColor; font-weight: 700; color: var(--ink); }
 `;
     document.head.appendChild(st);
   }
@@ -958,5 +967,117 @@
     G().onTheme && G().onTheme(draw);
     seen = whenSeen(el, play);
     return { redraw: draw, onSlide: play, destroy() { stopAll(); seen && seen.disconnect(); } };
+  };
+  /* ---------- c4nbwalk: naive Bayes on the deck's ten-day table (slides 174-176). Choose a day; the steps show the priors,
+     the matching share of each class for the weather and for the wind, the two scores and the normalized posteriors.
+     Laplace smoothing adds 1 to every count (3 weather values, 2 wind values). ---------- */
+  const TEN = [['Sunny', 'Weak', 'No'], ['Sunny', 'Strong', 'No'], ['Sunny', 'Weak', 'Yes'], ['Overcast', 'Weak', 'Yes'], ['Overcast', 'Strong', 'Yes'],
+    ['Rain', 'Weak', 'Yes'], ['Rain', 'Strong', 'No'], ['Rain', 'Weak', 'Yes'], ['Sunny', 'Strong', 'No'], ['Overcast', 'Weak', 'Yes']];
+  function nbTen(wq, dq, lap) {
+    const a = lap ? 1 : 0, r = {};
+    for (const c of ['Yes', 'No']) {
+      const rows = TEN.filter(t => t[2] === c), n = rows.length, kw = rows.filter(t => t[0] === wq).length, kd = rows.filter(t => t[1] === dq).length;
+      const pw = (kw + a) / (n + 3 * a), pd = (kd + a) / (n + 2 * a);
+      r[c] = { n, kw, kd, pw, pd, pr: n / TEN.length, s: n / TEN.length * pw * pd, fw: `${kw + a}/${n + 3 * a}`, fd: `${kd + a}/${n + 2 * a}` };
+    }
+    const t = r.Yes.s + r.No.s; r.Yes.post = r.Yes.s / t; r.No.post = r.No.s / t;
+    return r;
+  }
+  W.c4dlib.nbTen = nbTen;
+  W.c4nbwalk = function (el) {
+    const NS = 6;
+    let wq = 'Sunny', dq = 'Strong', lap = false, st = NS - 1, timer = 0, seen = null;
+    const seg = (key, vals) => vals.map(v => `<button type="button" class="btn" data-${key}="${v}">${v}</button>`).join('');
+    el.innerHTML = `
+      <div class="bench-h"><b>${(el.dataset.title || 'Animation').replace(/</g, '&lt;')}</b><span class="mini">the deck's ten days: weather, wind, play?</span></div>
+      <div class="bench-b">
+        <div class="panel"><canvas class="c4d-cv" aria-label="The ten-day table on the left, with rows colored by Play Yes or No and the cells that match the chosen day outlined. On the right, for each class: the prior, the share of days that match the weather, the share that match the wind, the score, and the posterior as a bar."></canvas></div>
+        <div class="panel">
+          <div class="c4d-seg"><span>day</span>${seg('w', ['Sunny', 'Overcast', 'Rain'])}<i class="c4d-sp"></i>${seg('d', ['Weak', 'Strong'])}</div>
+          <label class="chk"><input type="checkbox"> Laplace smoothing (add 1 to every count)</label>
+          <div class="btns"><button class="btn primary" data-a="play">Replay</button><button class="btn" data-a="prev">Previous</button><button class="btn" data-a="next">Next</button></div>
+          <div class="metrics"><div><b data-m="s">-</b><span>step</span></div><div><b data-m="y">-</b><span>P(Yes | day)</span></div><div><b data-m="n">-</b><span>P(No | day)</span></div></div>
+          <p class="c4d-msg c4d-nbm" data-m="msg"></p>
+        </div>
+      </div>`;
+    const cv = el.querySelector('canvas'), $ = s => el.querySelector(s), chk = $('input[type=checkbox]');
+    const fmt = v => v === 0 ? '0' : v < 0.001 ? v.toExponential(1) : v.toFixed(4);
+    function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+    function draw() {
+      el.querySelectorAll('[data-w]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.w === wq)));
+      el.querySelectorAll('[data-d]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.d === dq)));
+      const R = nbTen(wq, dq, lap);
+      $('[data-m=s]').textContent = `${st + 1} / ${NS}`;
+      $('[data-m=y]').textContent = st >= 5 ? R.Yes.post.toFixed(3) : '-';
+      $('[data-m=n]').textContent = st >= 5 ? R.No.post.toFixed(3) : '-';
+      const zero = R.Yes.s === 0 ? 'Yes' : R.No.s === 0 ? 'No' : '';
+      const MSG = [`Ten days of weather, wind and whether tennis was played. The new day: ${wq}, ${dq} wind. Play or not?`,
+        `Priors: ${R.Yes.n} of the 10 days were Yes and ${R.No.n} were No, so P(Yes) = ${R.Yes.pr.toFixed(1)} and P(No) = ${R.No.pr.toFixed(1)}.`,
+        `Weather: ${R.Yes.kw} of the ${R.Yes.n} Yes days and ${R.No.kw} of the ${R.No.n} No days were ${wq}.` + (lap ? ' Smoothing adds 1 to each count and 3 (the number of weather values) to each class size.' : (R.Yes.kw === 0 || R.No.kw === 0 ? ` A count of 0: that class's score will be 0, whatever else the day shows.` : '')),
+        `Wind: ${R.Yes.kd} of the ${R.Yes.n} Yes days and ${R.No.kd} of the ${R.No.n} No days had ${dq} wind.` + (lap ? ' Smoothing adds 1 to each count and 2 to each class size.' : (R.Yes.kd === 0 || R.No.kd === 0 ? ' A count of 0 again.' : '')),
+        `Multiply: score = prior × weather share × wind share. Yes: ${fmt(R.Yes.s)}, No: ${fmt(R.No.s)}.` + (zero && !lap ? ` The ${zero} score is 0: tick Laplace smoothing.` : ''),
+        `Normalize: divide each score by their sum. P(${R.Yes.post >= R.No.post ? 'Yes' : 'No'} | day) = ${Math.max(R.Yes.post, R.No.post).toFixed(3)}, so predict ${R.Yes.post >= R.No.post ? 'Yes' : 'No'}.`];
+      $('[data-m=msg]').textContent = MSG[st];
+      if (!cv.offsetParent) return;
+      const narrow = cv.parentElement.clientWidth < 520, g = G(), { ctx, w, h } = g.fit(cv, narrow ? 0.92 : 1.75), font = tok('--ui') || 'sans-serif', ink = tok('--ink'), ink2 = tok('--ink-2'), line = tok('--line');
+      const CY = { Yes: [tok('--p-blue'), tok('--p-blue-soft')], No: [tok('--p-rose'), tok('--p-rose-soft')] }, GO = tok('--p-gold'), GOs = tok('--p-gold-soft');
+      ctx.clearRect(0, 0, w, h);
+      // the table
+      const TW = narrow ? w : w * 0.47, rh = narrow ? h * 0.56 / 11.6 : h / 11.6, fs = Math.max(10, Math.min(16, rh * (narrow ? 0.6 : 0.56))), cw = [0.12, 0.36, 0.28, 0.24].map(v => v * TW);
+      const cx = [0]; for (let k = 0; k < 3; k++) cx.push(cx[k] + cw[k]);
+      ctx.textBaseline = 'middle'; ctx.textAlign = 'center';
+      ['#', 'Weather', 'Wind', 'Play?'].forEach((t, k) => { ctx.fillStyle = tok('--sunk'); ctx.fillRect(cx[k], 0, cw[k], rh); ctx.strokeStyle = line; ctx.lineWidth = 1; ctx.strokeRect(cx[k] + .5, .5, cw[k], rh); ctx.fillStyle = ink; ctx.font = `700 ${fs}px ${font}`; ctx.fillText(t, cx[k] + cw[k] / 2, rh / 2); });
+      TEN.forEach((t, i) => {
+        const y = (i + 1) * rh, c = t[2], vals = [String(i + 1), t[0], t[1], t[2]];
+        for (let k = 0; k < 4; k++) {
+          ctx.fillStyle = st >= 1 && k === 3 ? CY[c][1] : tok('--surface'); ctx.fillRect(cx[k], y, cw[k], rh);
+          ctx.strokeStyle = line; ctx.lineWidth = 1; ctx.strokeRect(cx[k] + .5, y + .5, cw[k], rh);
+          ctx.fillStyle = st >= 1 && k === 3 ? CY[c][0] : ink; ctx.font = `${k === 3 && st >= 1 ? 700 : 400} ${fs}px ${font}`; ctx.fillText(vals[k], cx[k] + cw[k] / 2, y + rh / 2);
+          const hi = (k === 1 && st >= 2 && t[0] === wq) || (k === 2 && st >= 3 && t[1] === dq);
+          if (hi) { rr(ctx, cx[k] + 2.5, y + 2.5, cw[k] - 4, rh - 4, 3); ctx.strokeStyle = GO; ctx.lineWidth = 2.6; ctx.stroke(); }
+        }
+      });
+      ctx.textAlign = 'left'; ctx.fillStyle = ink; ctx.font = `700 ${fs}px ${font}`;
+      ctx.fillText(`new day: ${wq}, ${dq}`, 0, rh * 11.4);
+      // the two class columns
+      const X0 = narrow ? 0 : TW + w * 0.05, CWc = (w - X0) / 2, top = narrow ? h * 0.61 : 0, rs = narrow ? (h - top) / 9.7 : rh, lab = ['prior', 'weather', 'wind', 'score', 'posterior'], yL = k => top + rs * (1.6 + k * 1.75);
+      ctx.font = `${fs * 0.92}px ${font}`; ctx.fillStyle = ink2;
+      ['Yes', 'No'].forEach((c, j) => {
+        const r = R[c], x = X0 + j * CWc + CWc * 0.06, ww = CWc * 0.86;
+        ctx.textAlign = 'left'; ctx.fillStyle = CY[c][0]; ctx.font = `700 ${fs * 1.05}px ${font}`; ctx.fillText(`Play = ${c}`, x, top + rs * 0.5);
+        const rowsTxt = [[`${r.n}/10`, r.pr], [r.fw, r.pw], [r.fd, r.pd], [fmt(r.s), null], [r.post.toFixed(3), r.post]];
+        for (let k = 0; k < 5; k++) {
+          if (st < k + 1) continue;
+          const y = yL(k);
+          ctx.fillStyle = ink2; ctx.font = `${fs * 0.86}px ${font}`; ctx.textAlign = 'left'; ctx.fillText(lab[k], x, y);
+          ctx.fillStyle = k === 4 ? CY[c][0] : ink; ctx.font = `700 ${fs}px ${font}`; ctx.textAlign = 'right';
+          const val = rowsTxt[k][1];
+          ctx.fillText(k === 3 ? rowsTxt[k][0] : `${rowsTxt[k][0]}${k > 0 && k < 3 ? ' = ' + val.toFixed(2) : ''}`, x + ww, y);
+          // bar under the line
+          const bv = k === 3 ? r.s / Math.max(R.Yes.s, R.No.s, 1e-12) : val;
+          rr(ctx, x, y + fs * 0.75, ww, fs * 0.55, fs * 0.27); ctx.fillStyle = tok('--sunk'); ctx.fill();
+          if (bv > 0) { rr(ctx, x, y + fs * 0.75, Math.max(fs * 0.55, ww * bv), fs * 0.55, fs * 0.27); ctx.fillStyle = k === 2 || k === 1 ? GO : CY[c][0]; ctx.fill(); }
+          else { ctx.fillStyle = GO; ctx.font = `700 ${fs * 0.86}px ${font}`; ctx.textAlign = 'left'; ctx.fillText('0', x + 3, y + fs * 1.05); }
+        }
+      });
+      if (st >= 4 && !narrow) { ctx.fillStyle = ink2; ctx.font = `${fs * 0.86}px ${font}`; ctx.textAlign = 'center'; ctx.fillText('score = prior × weather × wind', X0 + CWc, h - rh * 0.3); }
+    }
+    function stop() { clearTimeout(timer); timer = 0; }
+    function play() {
+      stop(); if (reduced()) { st = NS - 1; draw(); return; }
+      st = 0; draw();
+      const tick = () => { if (!cv.offsetParent || st >= NS - 1) { stop(); return; } st++; draw(); timer = setTimeout(tick, 2300); };
+      timer = setTimeout(tick, 1600);
+    }
+    $('[data-a=play]').onclick = play;
+    $('[data-a=prev]').onclick = () => { stop(); st = Math.max(0, st - 1); draw(); };
+    $('[data-a=next]').onclick = () => { stop(); st = Math.min(NS - 1, st + 1); draw(); };
+    el.querySelectorAll('[data-w]').forEach(b => { b.onclick = () => { wq = b.dataset.w; draw(); }; });
+    el.querySelectorAll('[data-d]').forEach(b => { b.onclick = () => { dq = b.dataset.d; draw(); }; });
+    chk.onchange = () => { lap = chk.checked; draw(); };
+    draw();
+    G().onTheme && G().onTheme(draw);
+    seen = whenSeen(el, play);
+    return { redraw: draw, onSlide: play, destroy() { stop(); seen && seen.disconnect(); } };
   };
 })();

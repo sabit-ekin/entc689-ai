@@ -227,10 +227,11 @@ S('ch04/10-svm', [
     ('p-purple', 'In practice', 'checklist', 'use it', [('whichk', 'Which kernel?'), ('practice', 'Scale and tune'), ('uses', 'Where it is used'), ('vslog', 'SVM or logistic?')]),
 ])
 S('ch04/11-naive-bayes', [
-    ('p-blue', "Bayes' rule", 'two', 'start here', [('bayes', 'As a classifier'), ('naive', 'Naive assumption')]),
-    ('p-teal', 'Gaussian', 'bell', 'numbers', [('gaussian', 'Gaussian version'), ('sim1', 'Try it')]),
-    ('p-gold', 'Words', 'icon:token', 'count', [('words', 'A spam filter'), ('smoothing', 'Laplace smoothing'), ('sim2', 'Spam calculator')]),
-    ('p-purple', 'In practice', 'checklist', 'use it', [('logs', 'Log space'), ('when', 'When to use it')]),
+    ('p-slate', 'Naive Bayes', 'two', 'start here', [('what', 'Most probable class')]),
+    ('p-blue', 'Classifier', 'checklist', 'score', [('bayes', "Bayes' rule"), ('classify', 'Train and predict'), ('naive', 'Naive assumption'), ('tennis', 'A table by hand')]),
+    ('p-teal', 'Gaussian', 'bell', 'numbers', [('gaussian', 'Bell curves'), ('bound', 'Line or curve'), ('sim1', 'Try it')]),
+    ('p-gold', 'Words', 'icon:token', 'count', [('kinds', 'Three kinds'), ('words', 'A spam filter'), ('smoothing', 'Laplace smoothing'), ('logs', 'Log space')]),
+    ('p-purple', 'In practice', 'balance', 'use it', [('when', 'Strengths, limits'), ('uses', 'Where it is used'), ('compare', 'Five classifiers')]),
 ])
 S('ch04/13-model-comparison', [
     ('p-blue', 'Assumptions', 'clusters', 'start here', [('bias', 'Every model assumes'), ('gallery', 'Six models')]),
