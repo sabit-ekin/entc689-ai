@@ -220,10 +220,11 @@ S('ch04/09-ensembles', [
     ('p-purple', 'Choosing', 'balance', 'choose', [('hyper', 'Settings'), ('whenrf', 'When to use a forest'), ('xgb', 'Why XGBoost'), ('compare', 'Forest or boosting?')]),
 ])
 S('ch04/10-svm', [
-    ('p-blue', 'The margin', 'margin', 'start here', [('idea', 'Best line?'), ('problem', 'Maximum margin')]),
-    ('p-teal', 'Soft margin', 'outlier', 'allow errors', [('soft', 'Soft margin, C'), ('hinge', 'Hinge loss'), ('sim1', 'Support vectors')]),
-    ('p-gold', 'Kernels', 'rings', 'lift', [('lift', 'Circle to line'), ('kernels', 'Kernel trick'), ('sim2', 'RBF kernel')]),
-    ('p-purple', 'Practice', 'checklist', 'use it', [('practice', 'In practice')]),
+    ('p-slate', 'An SVM', 'margin', 'start here', [('what', 'Hyperplane, margin')]),
+    ('p-blue', 'Max margin', 'thresh', 'widest band', [('idea', 'Which line?'), ('geom', 'Margin geometry'), ('problem', 'Hard margin'), ('solve', 'How it is solved')]),
+    ('p-teal', 'Soft margin', 'outlier', 'allow errors', [('soft', 'Slack variables'), ('cvals', 'The role of C'), ('hinge', 'Hinge loss'), ('whyhinge', 'Why the hinge?')]),
+    ('p-gold', 'Kernels', 'rings', 'lift', [('lift', 'Lift to 3D'), ('kernels', 'Kernel trick'), ('kernelex', 'Kernels by hand'), ('rbf', 'RBF bumps')]),
+    ('p-purple', 'In practice', 'checklist', 'use it', [('whichk', 'Which kernel?'), ('practice', 'Scale and tune'), ('uses', 'Where it is used'), ('vslog', 'SVM or logistic?')]),
 ])
 S('ch04/11-naive-bayes', [
     ('p-blue', "Bayes' rule", 'two', 'start here', [('bayes', 'As a classifier'), ('naive', 'Naive assumption')]),

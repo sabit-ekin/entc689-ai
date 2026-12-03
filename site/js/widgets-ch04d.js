@@ -5,6 +5,7 @@
      c4lrfit    logistic regression fitting one feature: the curve, the path on the log-loss map and the loss per step (Section 4.3)
    c4knnwalk  one k-NN prediction step by step: every distance, sorted, the k nearest, the vote (Section 4.7)
    c4bagwalk  one bootstrap sample drawn row by row: repeats, distinct rows, out-of-bag rows (Section 4.9)
+   c4svmlift  a ring of points lifted to z = x1^2 + x2^2, cut by a plane, and the cut seen as a circle (Section 4.10)
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), destroy?() }
    Animations play once when they first scroll into view (or when their slide opens), have a Replay
    button, and jump straight to the end state when the reader prefers reduced motion.
@@ -850,5 +851,112 @@
     G().onTheme && G().onTheme(draw);
     seen = whenSeen(el, play);
     return { redraw: draw, onSlide: play, destroy() { stop(); seen && seen.disconnect(); } };
+  };
+  /* ---------- c4svmlift: points inside a ring cannot be split by a line. Lift every point to z = x1^2 + x2^2 (3D view),
+     a flat plane z = c separates the classes, and back in the plane the cut is the circle x1^2 + x2^2 = c. ---------- */
+  function ringData() {
+    const r = mulberry(4101), pts = [];
+    for (let i = 0; i < 12; i++) { const t = r() * 2 * Math.PI, d = 0.25 + 0.65 * Math.sqrt(r()); pts.push([d * Math.cos(t), d * Math.sin(t), 0]); }
+    for (let i = 0; i < 18; i++) { const t = (i + 0.4 * r()) / 18 * 2 * Math.PI, d = 1.45 + 0.5 * r(); pts.push([d * Math.cos(t), d * Math.sin(t), 1]); }
+    return pts;
+  }
+  W.c4svmlift = function (el) {
+    const PTS = ringData(), KZ = 0.5, E = 2.2;
+    const rIn = Math.max(...PTS.filter(p => !p[2]).map(p => p[0] * p[0] + p[1] * p[1])), rOut = Math.min(...PTS.filter(p => p[2]).map(p => p[0] * p[0] + p[1] * p[1]));
+    const CC = (rIn + rOut) / 2;
+    const ST = [{ L: 0, e: 90, a: 0, P: 0, C: 0 }, { L: 1, e: 24, a: 28, P: 0, C: 0 }, { L: 1, e: 24, a: 28, P: 1, C: 1 }, { L: 0, e: 90, a: 0, P: 0, C: 1 }];
+    const MSG = [`${PTS.length} points in the plane: class A in the middle, class B in a ring around it. No straight line separates them.`,
+      'Add a third feature, z = x₁² + x₂². Every point rises to its squared distance from the center: class A stays low, the ring goes high.',
+      `A flat plane, z = ${CC.toFixed(2)}, now separates the two classes. In the new feature space the boundary is linear.`,
+      `Back in the plane, the cut through the bowl is the circle x₁² + x₂² = ${CC.toFixed(2)}: a curved boundary in the original features.`];
+    let st = 0, cur = Object.assign({}, ST[0]), from = cur, to = cur, t0 = 0, raf = 0, timer = 0, seen = null;
+    el.innerHTML = `
+      <div class="bench-h"><b>${(el.dataset.title || 'Animation').replace(/</g, '&lt;')}</b><span class="mini">one extra feature turns a circle into a plane</span></div>
+      <div class="bench-b">
+        <div class="panel"><canvas class="c4d-cv" aria-label="Points of class A inside a ring of class B points. The animation lifts every point to the height x1 squared plus x2 squared, shows a flat plane that separates the low points from the high ones, then drops the points back: the plane's cut is a circle around class A."></canvas></div>
+        <div class="panel">
+          <div class="btns"><button class="btn primary" data-a="play">Replay</button><button class="btn" data-a="prev">Previous</button><button class="btn" data-a="next">Next</button></div>
+          <div class="metrics"><div><b data-m="s">-</b><span>step</span></div><div><b data-m="f">-</b><span>features</span></div><div><b data-m="b">-</b><span>boundary</span></div></div>
+          <p class="c4d-msg" data-m="msg" style="min-height:7.4em"></p>
+        </div>
+      </div>`;
+    const cv = el.querySelector('canvas'), $ = s => el.querySelector(s);
+    const lerp = (a, b, t) => a + (b - a) * t;
+    function shape(ctx, x, y, c, r, A, B) {
+      ctx.beginPath();
+      if (c) { ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.9, y + r * 0.62); ctx.lineTo(x - r * 0.9, y + r * 0.62); }
+      else for (let i = 0; i < 10; i++) { const rr = i % 2 ? r * 0.52 : r * 1.15, t = -Math.PI / 2 + i * Math.PI / 5; ctx[i ? 'lineTo' : 'moveTo'](x + rr * Math.cos(t), y + rr * Math.sin(t)); }
+      ctx.closePath(); ctx.fillStyle = c ? B : A; ctx.fill(); ctx.lineWidth = 0.9; ctx.strokeStyle = tok('--surface'); ctx.stroke();
+    }
+    function draw() {
+      if (!cv.offsetParent) return;
+      const g = G(), { ctx, w, h } = g.fit(cv, 1.55), font = tok('--ui') || 'sans-serif', ink = tok('--ink'), ink2 = tok('--ink-2'), line = tok('--line');
+      const A = tok('--p-rose'), B = tok('--p-blue'), GO = tok('--p-gold'), GOs = tok('--p-gold-soft');
+      ctx.clearRect(0, 0, w, h);
+      const { L, e, a, P, C } = cur, ce = Math.cos(e * Math.PI / 180), se = Math.sin(e * Math.PI / 180), ca = Math.cos(a * Math.PI / 180), sa = Math.sin(a * Math.PI / 180);
+      const S = Math.min(w / 6.3, h / 4.75), zTop = 4 * KZ * L, cx = w / 2, cy = h / 2 + S * zTop * ce / 2 - S * 0.05;
+      const pr = (x, y, z) => { const xr = x * ca - y * sa, yr = x * sa + y * ca; return [cx + S * xr, cy - S * (yr * se + z * ce), -yr * ce + z * se]; };
+      const poly = (pts, close) => { ctx.beginPath(); pts.forEach((p, i) => { const q = pr(...p); ctx[i ? 'lineTo' : 'moveTo'](q[0], q[1]); }); if (close) ctx.closePath(); };
+      const circ = (r, z) => Array.from({ length: 73 }, (_, i) => [r * Math.cos(i / 72 * 2 * Math.PI), r * Math.sin(i / 72 * 2 * Math.PI), z]);
+      // the base plane z = 0
+      poly([[-E, -E, 0], [E, -E, 0], [E, E, 0], [-E, E, 0]], true); ctx.fillStyle = tok('--sunk'); ctx.fill(); ctx.strokeStyle = line; ctx.lineWidth = 1.2; ctx.stroke();
+      ctx.font = `${Math.max(11, S * 0.15)}px ${font}`; ctx.fillStyle = ink2; ctx.textAlign = 'center'; ctx.textBaseline = 'middle';
+      let q = pr(E + 0.25, 0, 0); ctx.fillText('x₁', q[0], q[1]); q = pr(0, E + 0.25, 0); ctx.fillText('x₂', q[0], q[1]);
+      // the bowl z = x1^2 + x2^2, as rings
+      if (L > 0.02) {
+        ctx.strokeStyle = ink2; ctx.lineWidth = 1; ctx.globalAlpha = 0.35 * L;
+        for (const r of [0.5, 1, 1.5, 2]) { poly(circ(r, KZ * r * r * L)); ctx.stroke(); }
+        for (let k = 0; k < 8; k++) { const t = k / 8 * 2 * Math.PI; poly(Array.from({ length: 21 }, (_, i) => { const r = i / 10; return [r * Math.cos(t), r * Math.sin(t), KZ * r * r * L]; })); ctx.stroke(); }
+        ctx.globalAlpha = 1;
+        // the z axis
+        const z0 = pr(-E, -E, 0), z1 = pr(-E, -E, zTop + 0.3); ctx.strokeStyle = ink2; ctx.lineWidth = 1.2; ctx.beginPath(); ctx.moveTo(z0[0], z0[1]); ctx.lineTo(z1[0], z1[1]); ctx.stroke();
+        ctx.globalAlpha = Math.min(1, L * 1.5); ctx.textAlign = 'left'; ctx.fillStyle = ink2; ctx.fillText('z = x₁² + x₂²', z1[0] + 6, z1[1]); ctx.globalAlpha = 1;
+      }
+      const pts = PTS.map(p => { const z = KZ * (p[0] * p[0] + p[1] * p[1]) * L; return { p, z, s: pr(p[0], p[1], z) }; });
+      const below = pts.filter(o => o.z < KZ * CC * L), above = pts.filter(o => o.z >= KZ * CC * L);
+      const dots = arr => arr.sort((m, n) => m.s[2] - n.s[2]).forEach(o => {
+        if (L > 0.02) { const b = pr(o.p[0], o.p[1], 0); ctx.strokeStyle = line; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(b[0], b[1]); ctx.lineTo(o.s[0], o.s[1]); ctx.stroke(); }
+        shape(ctx, o.s[0], o.s[1], o.p[2], Math.max(4, S * 0.075), A, B);
+      });
+      dots(below);
+      if (P > 0.01) {   // the separating plane z = c
+        const zc = KZ * CC * L; ctx.globalAlpha = 0.5 * P; poly([[-E, -E, zc], [E, -E, zc], [E, E, zc], [-E, E, zc]], true); ctx.fillStyle = GOs; ctx.fill();
+        ctx.globalAlpha = P; ctx.strokeStyle = GO; ctx.lineWidth = 1.6; ctx.stroke(); ctx.globalAlpha = 1;
+      }
+      if (C > 0.01) {   // the cut: a circle of radius sqrt(c) at the plane's height
+        ctx.globalAlpha = C; poly(circ(Math.sqrt(CC), KZ * CC * L)); ctx.strokeStyle = GO; ctx.lineWidth = 3.2; ctx.stroke(); ctx.globalAlpha = 1;
+      }
+      dots(above);
+      $('[data-m=s]').textContent = `${st + 1} / 4`;
+      $('[data-m=f]').textContent = st === 1 || st === 2 ? '3' : '2';
+      $('[data-m=b]').textContent = ['none', 'none', 'plane', 'circle'][st];
+      $('[data-m=msg]').textContent = MSG[st];
+    }
+    function stopAnim() { cancelAnimationFrame(raf); raf = 0; }
+    function stopAll() { stopAnim(); clearTimeout(timer); timer = 0; }
+    function go(k, instant) {
+      st = Math.max(0, Math.min(3, k)); stopAnim();
+      if (instant || reduced() || !cv.offsetParent) { cur = Object.assign({}, ST[st]); draw(); return; }
+      from = Object.assign({}, cur); to = ST[st]; t0 = performance.now();
+      const frame = now => {
+        const t = Math.min(1, (now - t0) / 1300), k2 = t * t * (3 - 2 * t);
+        for (const key of Object.keys(to)) cur[key] = lerp(from[key], to[key], k2);
+        draw(); if (t < 1 && cv.offsetParent) raf = requestAnimationFrame(frame); else { raf = 0; cur = Object.assign({}, to); draw(); }
+      };
+      raf = requestAnimationFrame(frame);
+    }
+    function play() {
+      stopAll(); if (reduced()) { go(3, true); return; }
+      go(0, true);
+      const chain = k => { if (k > 3 || !cv.offsetParent) return; timer = setTimeout(() => { go(k); chain(k + 1); }, k === 1 ? 1500 : 2900); };
+      chain(1);
+    }
+    $('[data-a=play]').onclick = play;
+    $('[data-a=prev]').onclick = () => { clearTimeout(timer); go(st - 1); };
+    $('[data-a=next]').onclick = () => { clearTimeout(timer); go(st + 1); };
+    draw();
+    G().onTheme && G().onTheme(draw);
+    seen = whenSeen(el, play);
+    return { redraw: draw, onSlide: play, destroy() { stopAll(); seen && seen.disconnect(); } };
   };
 })();
