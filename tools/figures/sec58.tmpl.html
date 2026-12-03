@@ -1,0 +1,472 @@
+<!-- Section 5.8 · Anomaly detection (Chapter 5, Unsupervised machine learning) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "z": "z: the z-score, the distance of a value from the mean measured in standard deviations.",
+    "mu": "μ: the mean of a feature.",
+    "sigma": "σ: the standard deviation of a feature.",
+    "k": "k: the number of neighbors used by a neighbor-based score.",
+    "dk": "d_k(x): the distance from x to its k-th nearest neighbor among the other data points.",
+    "h": "h(x): the path length of x in one isolation tree, the number of random splits needed to separate x from all other points.",
+    "c": "c(n): the average path length in a random tree built on n points. It rescales path lengths so that scores are comparable.",
+    "s": "s(x): the anomaly score. For every method in this section, larger means more anomalous.",
+    "tau": "τ (tau): the threshold. Points with a score of at least τ are flagged.",
+    "xhat": "x̂: the reconstruction of x from its compressed code, for example from its first principal components."
+  },
+  "glossary": {
+    "anomaly": "An observation that differs so much from the rest of the data that it was probably produced by a different process. Also called an outlier.",
+    "point anomaly": "A single observation that is unusual on its own, such as one extreme reading.",
+    "contextual anomaly": "An observation that is normal in general but unusual in its context, such as a midday value at night.",
+    "collective anomaly": "A group of observations that is unusual together although each one looks normal alone, such as a sensor that stays flat.",
+    "anomaly score": "A number that a detector assigns to every point, larger for points that look more unusual. A threshold on the score turns it into a decision.",
+    "z-score": "How many standard deviations a value lies from the mean: z = (x − μ) / σ.",
+    "masking": "When outliers inflate the very statistics used to detect them, so that they no longer stand out.",
+    "local outlier factor": "A density-based score that compares the density around a point with the density around its neighbors. Values near 1 are normal, values well above 1 are outliers.",
+    "isolation forest": "A detector that builds many trees of random splits and scores each point by how few splits are needed to isolate it.",
+    "path length": "The number of splits from the root of an isolation tree to the leaf that holds a point.",
+    "one-class SVM": "A support vector machine trained on normal data only. It learns a boundary around the data and flags what falls outside.",
+    "reconstruction error": "The distance between a point and its reconstruction from a compressed representation such as PCA scores or an autoencoder code.",
+    "contamination": "The fraction of the data that is assumed to be anomalous. Many libraries use it to set the threshold."
+  },
+  "references": [
+    { "text": "V. Chandola, A. Banerjee, V. Kumar, Anomaly detection: a survey, ACM Computing Surveys 41(3), 2009." },
+    { "text": "S. Ramaswamy, R. Rastogi, K. Shim, Efficient algorithms for mining outliers from large data sets, Proceedings of the ACM SIGMOD International Conference on Management of Data, 2000." },
+    { "text": "M. M. Breunig, H.-P. Kriegel, R. T. Ng, J. Sander, LOF: identifying density-based local outliers, Proceedings of the ACM SIGMOD International Conference on Management of Data, 2000." },
+    { "text": "F. T. Liu, K. M. Ting, Z.-H. Zhou, Isolation forest, Proceedings of the IEEE International Conference on Data Mining (ICDM), 2008." },
+    { "text": "B. Schölkopf, J. C. Platt, J. Shawe-Taylor, A. J. Smola, R. C. Williamson, Estimating the support of a high-dimensional distribution, Neural Computation 13(7), 2001." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 16 (continuous latent variables) and Chapter 19 (autoencoders)." },
+    { "text": "scikit-learn user guide: Novelty and outlier detection.", "url": "https://scikit-learn.org/stable/modules/outlier_detection.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c05-s08-head" data-title="Anomaly detection">
+  <h2>Anomaly detection</h2>
+  <p>A fraudulent payment, a bearing about to fail, an intruder on a network: the cases that matter most are often the rare ones that look unlike the rest. Anomaly detection scores how unusual each observation is, usually without labeled examples. The section starts with distance-based methods, the simple baseline, then meets the other families and ends with the threshold that decides whether a detector is useful.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>tell point, contextual and collective anomalies apart and name where detectors are used,</li>
+      <li>compute k-nearest-neighbor and distance-to-center anomaly scores, and say when they fail,</li>
+      <li>explain local outlier factors, isolation forests, one-class support vector machines and reconstruction error,</li>
+      <li>evaluate a detector with precision and recall and choose a threshold.</li>
+    </ul>
+  </div>
+  <div class="speaker">The last section of the chapter uses much of what came before: distances (5.1 to 5.3), density (5.3), PCA (5.6). Autoencoders, previewed in 5.7, come back as detectors here in one paragraph.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+</section>
+
+<section class="unit" data-id="c05-s08-what" data-title="What is an anomaly?">
+  <h3 class="sub">What is an anomaly?</h3>
+  <figure>
+    {{FIG:kinds}}
+  </figure>
+  <ul>
+    <li class="f"><dfn>Point anomaly</dfn>: one observation is unusual on its own.</li>
+    <li class="f"><dfn>Contextual anomaly</dfn>: normal in general, unusual here and now.</li>
+    <li class="f"><dfn>Collective anomaly</dfn>: each value is fine, the group is not.</li>
+  </ul>
+  <p class="notes-only">An <dfn>anomaly</dfn> is an observation that differs so much from the others that it was probably produced by a different process. In the figure, the spike lies far above the usual range. The contextual anomaly is the value {{NUM:k_ctx}}, well inside the usual range of {{NUM:k_lo}} to {{NUM:k_hi}}, but it arrives at night, when the signal normally sits near {{NUM:k_night}}. In the collective anomaly every value is ordinary, but the signal has stopped moving for nine hours.</p>
+  <p class="notes-only">The distinction matters because a detector only finds the kind of anomaly its features can express. A score computed from single values will find the spike and nothing else. To catch the contextual anomaly the detector must know the context, for example the time of day, or the value one day earlier. To catch the flat stretch it must look at windows of several values at once, for example through the variance over the last hour. Most of the work in a real anomaly-detection project is choosing features that make the anomalies you care about into point anomalies. The methods in this section then find those.</p>
+  <p class="notes-only">A note on words. "Outlier" and "anomaly" are used interchangeably. Some authors separate <em>outlier detection</em>, where the training data itself contains the anomalies, from <em>novelty detection</em>, where a model is fitted on clean normal data and later asked whether new observations fit.</p>
+  <div class="speaker">Ask for examples from the students' own fields for each type: a spike in vibration, a furnace running at night, a sensor that reports the same value for an hour.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-uses" data-title="Where anomaly detection is used">
+  <h3 class="sub">Where anomaly detection is used</h3>
+  <div class="ccards">
+    {{CARD:p-rose|card|Fraud detection|A payment unlike the card holder's usual ones: amount, place, time.}}
+    {{CARD:p-gold|antenna|Sensor faults|A bearing that vibrates differently, a sensor that drifts or freezes.}}
+    {{CARD:p-purple|lock|Network intrusion|Traffic that no normal user or machine produces.}}
+    {{CARD:p-teal|filter|Data cleaning|Typing errors, unit mix-ups and broken records before training a model.}}
+  </div>
+  <p class="f">One question in every case: which points are unusually far from the others?</p>
+  <p class="notes-only">In the first three uses the anomalies are the goal: each one is a case to investigate. In data cleaning they are a nuisance: a few wrong records can distort a mean, a regression line or the centers of k-means. The same detectors serve both purposes; what differs is what happens to a flagged point.</p>
+  <div class="speaker">Four domains, one question. Ask which of the four the students have met in their own work.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-hard" data-title="Why it is hard">
+  <h3 class="sub">Why anomaly detection is hard</h3>
+  <figure>
+    {{FIG:baserate}}
+  </figure>
+  <p class="f">Anomalies are rare and usually unlabeled. Even a detector that catches 99% of the fraud and errs on only 1% of honest payments gives mostly false alarms.</p>
+  <p class="notes-only">The arithmetic behind the figure: out of {{NUM:b_n}} payments, 0.1% are fraud, so {{NUM:b_fraud}} are fraudulent and the detector catches {{NUM:b_tp}} of them. Of the honest payments, 1% is {{NUM:b_fp}} false alarms. In total {{NUM:b_alarms}} alarms are raised and \(\text{{{NUM:b_tp}}} / \text{{{NUM:b_alarms}}} = {{NUM:b_prec1}}\) of them are correct. When the thing you are looking for is rare, even a small false-alarm rate produces far more false alarms than true ones. This is why accuracy is useless here, and why the end of this section insists on precision and recall.</p>
+  <p class="notes-only">Two more difficulties. There are usually no labels: nobody has marked which past observations were anomalous. And "normal" depends on context and drifts over time, so the next anomaly may look like nothing seen before. Because labels are missing, most detectors are unsupervised. They rest on one assumption: normal observations are many and alike, anomalies are few and different. Each method below turns "different" into a number in its own way. If you do have reliable labels for both classes, the problem becomes a classification problem with very unbalanced classes (Section 4.4).</p>
+  <div class="speaker">Ask for a guess before showing the grid: most people guess that well over half of the alarms are real. The same arithmetic governs medical screening tests.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-zscore" data-title="The simplest score: the z-score">
+  <h3 class="sub">The simplest score: distance from the mean</h3>
+  <p class="f">Measure how far a value is from the mean, in units of the standard deviation:</p>
+  <div class="eq f">$$ \class{sym-z}{z} = \frac{x - \class{sym-mu}{\mu}}{\class{sym-sigma}{\sigma}}, \qquad \text{flag } x \text{ if } |z| \ge 3 . $$</div>
+  <p class="f">For bell-shaped data only about 0.27% of the values lie more than 3 standard deviations from the mean.</p>
+  <div class="box pit f"><b>Two weaknesses</b><p>Outliers inflate the mean and standard deviation used to find them. And there is only one center: a point between two groups looks perfectly normal.</p></div>
+  <p class="notes-only">This is the "distance to the global mean" of the distance-based methods, measured per feature. With several features, a common version computes a <dfn>z-score</dfn> per feature and uses the largest absolute value as the <dfn>anomaly score</dfn> \(\class{sym-s}{s}(x)\). The simulation later in this section does this.</p>
+  <p class="notes-only"><b>One center only.</b> If the normal data forms two groups, a point in the empty space between them sits close to the mean and gets a z-score near zero, although nothing normal ever lands there. On this section's data the point in the gap ranks last of all 120 points.</p>
+  <div class="speaker">Quick slide: the z-score is what most people already use. The next slide shows its first weakness with nine numbers.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-masking" data-title="Masking: the outlier hides itself">
+  <h3 class="sub">Masking: the outlier hides itself</h3>
+  <figure>
+    {{FIG:masking}}
+  </figure>
+  <p class="f">The reading 50 drags the mean to {{NUM:m_mu}} and the standard deviation to {{NUM:m_sd}}, so its own z-score is only {{NUM:m_z}}. The median and the median absolute deviation are not fooled.</p>
+  <p class="notes-only">The nine readings are 10, 11, 9, 10, 12, 10, 11, 9 and 50. The value 50 is plainly wrong, but \((50 - {{NUM:m_mu}})/{{NUM:m_sd}} = {{NUM:m_z}}\), below 3. This is called <dfn>masking</dfn>. In fact, with fewer than 10 values no value can reach \(|z| = 3\) at all, however extreme it is: with 9 values the largest possible \(|z|\) is \(\sqrt{8} \approx {{NUM:m_zmax}}\). A robust version replaces the mean by the median ({{NUM:m_med}}) and the standard deviation by the median absolute deviation (the median distance from the median, here {{NUM:m_mad}}), scaled by 0.6745 so that it matches the standard deviation for bell-shaped data. The robust score \(0.6745 \cdot (50 - {{NUM:m_med}}) / {{NUM:m_mad}} \approx {{NUM:m_rz}}\) leaves no doubt.</p>
+  <div class="speaker">One minute, and memorable: the outlier sets its own bar. Median and median absolute deviation are the fix.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-neighbors" data-title="Distance-based methods">
+  <h3 class="sub">Distance-based methods: normal points have neighbors</h3>
+  <figure>
+    {{FIG:neighbors}}
+  </figure>
+  <p class="f">Anomalies lie in sparse regions, far from the majority. Measure that by the distance to the nearest neighbors, or to the nearest cluster center.</p>
+  <p class="notes-only">This is the core assumption of all distance-based (also called proximity-based) methods: normal points lie in dense regions, anomalies in sparse ones. The figure measures it two ways on the data of this section, 112 normal points in two groups and eight planted outliers. On the left, the dashed circles reach the {{NUM:nb_k}}th nearest neighbor: {{NUM:nb_dN}} for a typical normal point, {{NUM:nb_dO}} for the outlier at the upper left, about {{NUM:nb_ratio}} times farther. On the right, the distances to the nearest of two k-means centers (Section 5.1) are {{NUM:nb_cN}} and {{NUM:nb_cO}}. No labels are used anywhere; the threshold that turns a distance into an alarm is chosen from statistics or domain knowledge, as discussed at the end of the section.</p>
+  <div class="speaker">The slogan of the next six slides: normal points have neighbors, anomalies don't.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-three" data-title="Three distance scores">
+  <h3 class="sub">Three distance scores</h3>
+  <figure>
+    {{FIG:three}}
+  </figure>
+  <ul>
+    <li class="f">\(k\)-th neighbor distance \(\class{sym-dk}{d_k}(x)\); or the mean of the \(k\) nearest distances.</li>
+    <li class="f">Distance to the nearest cluster center: k-means first, then measure.</li>
+  </ul>
+  <p class="notes-only">In symbols, the first score is \(\class{sym-s}{s}(x) = \class{sym-dk}{d_k}(x)\), the distance from \(x\) to its \(\class{sym-k}{k}\)-th nearest other point; the average neighbor distance uses the mean of the \(k\) nearest distances instead and is a little less sensitive to the exact choice of \(k\). This is the neighbor idea of Section 4.7 used without labels. The third score is the distance to the nearest center after clustering. On this data the first two each put all eight planted outliers among their eight highest scores (the average of the 5 nearest distances does too). The distance to the single overall mean, the z-score's way of looking, finds only {{NUM:th_glob}}: the outlier in the gap sits close to the mean and ranks {{NUM:th_gapglob}} of 120.</p>
+  <div class="speaker">Left and middle find all eight. The right panel is the z-score's view again: one center cannot see the gap.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-example" data-title="Worked example: one point far away">
+  <h3 class="sub">Worked example: one point far away</h3>
+  <div class="example f" data-title="k-nearest-neighbor scores by hand">
+    <div class="ex-prob"><p>Four points sit near the origin at \((0, 0), (1, 0), (0, 1), (1, 1)\), and one point lies at \((10, 10)\). Score every point by the distance to its 2nd nearest neighbor, and flag scores larger than three times the median score.</p></div>
+    <div class="ex-sol">
+      <ol class="ex-steps">
+        <li><span>Each of the four corner points has two neighbors at distance 1 (one step along each axis), so its 2nd-neighbor distance is 1.</span></li>
+        <li><span>From \((10, 10)\) the distances are \(\sqrt{9^2 + 9^2} \approx {{NUM:ex_d1}}\) to \((1, 1)\), \(\sqrt{9^2 + 10^2} \approx {{NUM:ex_d2}}\) to \((1, 0)\) and \((0, 1)\), and \(\sqrt{10^2 + 10^2} \approx {{NUM:ex_d4}}\) to \((0, 0)\). Its 2nd-neighbor distance is {{NUM:ex_d2}}.</span></li>
+        <li><span>The scores are 1, 1, 1, 1 and {{NUM:ex_d2}}. Their median is 1, so the threshold is 3.</span></li>
+      </ol>
+      <p class="ex-ans">Only \((10, 10)\) is flagged; its score is about {{NUM:ex_ratio}} times the threshold. No labels were needed.</p>
+    </div>
+  </div>
+  <p class="notes-only">The same answer comes from the distance to the center of the four corner points, \((0.5, 0.5)\): the corners are about {{NUM:ex_c4}} from it, the far point {{NUM:ex_far}}. The rule "three times the median score" is one way to choose a threshold from the scores themselves; others are discussed at the end of the section.</p>
+  <div class="speaker">Do this on the board. Then ask: what if a second point appeared at (10.5, 10)? That is the next slide.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-choosek" data-title="Choosing k">
+  <h3 class="sub">Choosing k: anomalies that come in pairs</h3>
+  <figure>
+    {{FIG:choosek}}
+  </figure>
+  <p class="f">With \(k = 1\), two outliers side by side vouch for each other. Choose \(k\) larger than any group of anomalies you expect.</p>
+  <p class="notes-only">The two planted outliers in the lower left are {{NUM:k_pair1}} apart. With \(k = 1\) each one's nearest neighbor is the other, so both get a small score and rank {{NUM:k_r1}} of 120; the eight highest scores then hold only {{NUM:k_hits1}} of the 8 outliers. With \(k = 5\) their fifth neighbors lie in the far group and they rank {{NUM:k_r5}}. Choose \(k\) larger than the largest group of anomalies you expect to occur together, and much smaller than the smallest normal group.</p>
+  <div class="speaker">The pair is the point of the slide. Same data, same score, only k changes.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-scaling" data-title="Standardize first">
+  <h3 class="sub">Standardize the features first</h3>
+  <figure>
+    {{FIG:scaling}}
+  </figure>
+  <p class="f">Distances mix units. In pascals, a pressure difference of a few hundred outweighs any temperature difference, and the hot machine looks normal.</p>
+  <p class="notes-only">The {{NUM:sc_n}} machines have temperatures with a standard deviation of about {{NUM:sc_sdT}} °C and pressures with a standard deviation of about {{NUM:sc_sdP}} Pa. One machine runs at {{NUM:sc_T}} °C, {{NUM:sc_zT}} standard deviations hotter than the rest, at a normal pressure. Measured in raw units, its 5th-neighbor distance ranks {{NUM:sc_rank}} of {{NUM:sc_n}}: the pressure column decides everything. After standardizing each feature (subtract the mean, divide by the standard deviation) it ranks first. The choice of distance matters in the same way: Euclidean distance suits measurements like these, cosine distance suits directions such as text embeddings, where only the pattern matters and not the length.</p>
+  <div class="speaker">Same lesson as for k-means in 5.1: distance methods see only what the units let them see.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-dims" data-title="Many features">
+  <h3 class="sub">Many features: distances lose their meaning</h3>
+  <figure>
+    {{FIG:dims}}
+  </figure>
+  <p class="f">Irrelevant features add noise to every distance. With {{NUM:d_d50}} of them, only {{NUM:d_h50}} of the 8 outliers stay in the top 8 on average.</p>
+  <p class="notes-only">The figure keeps the two real features of the section's data and adds random features that carry no information, then scores the points by the 5th-neighbor distance. With no extra features all 8 outliers are in the top 8; with {{NUM:d_d10}} extra features {{NUM:d_h10}} on average; with {{NUM:d_d20}}, {{NUM:d_h20}}. This is the curse of dimensionality seen through an anomaly detector: as features pile up, all distances become similar (Section 5.3 showed that in 1000 dimensions they are all within about {{NUM:d_53}} of each other), and "far" stops meaning "unusual". Keep the features that matter, or reduce the dimension first with principal component analysis (PCA) (Section 5.6). For large data sets, also use approximate nearest-neighbor search: comparing every pair of \(n\) points costs time proportional to \(n^2\).</p>
+  <div class="speaker">The curve is the warning label on every distance method. Feature selection is not optional here.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-distuse" data-title="Distance methods: when to use them">
+  <h3 class="sub">Distance-based methods: strengths, limits, when to use</h3>
+  <div class="ccards">
+    {{CARD:p-green|check|Strengths|Intuitive, no labels needed, easy to explain: a good baseline.}}
+    {{CARD:p-rose|cross|Limits|Sensitive to scaling and the distance chosen; weak in many dimensions; slow.}}
+    {{CARD:p-blue|target|Use when|Moderate dimension, anomalies far from normal data, explanations needed.}}
+    {{CARD:p-gold|warn|Avoid when|Data is very high-dimensional, or anomalies are subtle or contextual.}}
+  </div>
+  <p class="f">Best practice: standardize, choose the distance with care, and look at the flagged points.</p>
+  <p class="notes-only">Distance-based methods flag points that are far from others and rely on nothing but proximity. They are simple, interpretable and effective as a baseline, and the next methods extend them: the local outlier factor compares densities instead of raw distances. Combining them with a picture of the data (PCA, t-distributed stochastic neighbor embedding (t-SNE) or uniform manifold approximation and projection (UMAP), from Sections 5.6 and 5.7) or with a clustering makes the flagged points easier to check.</p>
+  <div class="speaker">Green, rose, blue, gold. This is where the deck's distance part ends; the rest of the section extends it.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-lof" data-title="Density-based: local outlier factor">
+  <h3 class="sub">Density-based: the local outlier factor</h3>
+  <figure>
+    {{FIG:lof}}
+  </figure>
+  <p class="f">A distance that is alarming next to a tight group is ordinary inside a loose one. The <dfn>local outlier factor</dfn> (LOF) compares a point's density with that of <b>its own neighbors</b>.</p>
+  <div class="eq notes-only">$$ \operatorname{LOF}(x) \approx \frac{\text{average density around the } k \text{ neighbors of } x}{\text{density around } x} $$</div>
+  <p class="notes-only">A point deep inside any group, tight or loose, has about the same density as its neighbors and gets an LOF close to 1. A point whose neighbors live in a much denser region than it does gets an LOF well above 1. In the figure P and T have their fifth neighbors at almost the same distance, {{NUM:lof_dP}} and {{NUM:lof_dT}}, and {{NUM:lof_more}} of the {{NUM:lof_n}} points of the loose group have a larger one than P, so no single distance threshold can flag P without also flagging part of that group. By LOF, P scores {{NUM:lof_P}}, T scores {{NUM:lof_T}}, and no other point scores above {{NUM:lof_max}}.</p>
+  <p class="notes-only">"Density around a point" is measured from the distances to its \(k\) nearest neighbors: short distances mean high density. This is the same notion of density that density-based spatial clustering of applications with noise (DBSCAN) uses to form clusters (Section 5.3), applied here to score single points. LOF costs about as much as the k-neighbor distance and shares its weaknesses in many dimensions. Its strength is data whose normal regions differ in density.</p>
+  <div class="speaker">Same distance to the fifth neighbor, completely different situation. LOF asks "compared with whom?"</div>
+</section>
+
+<section class="unit" data-id="c05-s08-families" data-title="Other methods">
+  <h3 class="sub">Six ways to turn "different" into a number</h3>
+  <figure>
+    {{FIG:families}}
+  </figure>
+  <p class="f">Each family makes a different assumption about what "normal" looks like. Next: isolation, boundary and reconstruction.</p>
+  <p class="notes-only">Statistical scores assume one center. Distance and density methods assume normal points have close neighbors. Isolation methods assume anomalies are few and easy to separate. Boundary methods learn the region where normal data lives. Reconstruction methods learn a compressed description of normal data and flag what it cannot describe. Since each family has its own blind spot, trying two of them on the same data is cheap insurance.</p>
+  <div class="speaker">One sentence per panel. The red point is the same in all six; only the way of looking changes.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-iforest" data-title="Isolation forest">
+  <h3 class="sub">Isolation forest: anomalies are easy to cut off</h3>
+  <figure>
+    {{FIG:iforest}}
+  </figure>
+  <p class="f">Split the data at random until a point is alone. A point far from everything is cut off after a few splits; a point in a crowd needs many.</p>
+  <p class="notes-only">Pick a feature at random and split the data at a random value between its smallest and largest value. Keep splitting the side that contains your point until it is alone. In the figure one random tree cuts off the outlier at the lower right after {{NUM:i_nO}} splits and needs {{NUM:i_nN}} for a point in the middle of the left group; averaged over 200 random trees the two need {{NUM:i_aO}} and {{NUM:i_aN}} splits. An <dfn>isolation forest</dfn> never computes a distance or a density. It only asks how easy a point is to separate, which makes it fast and lets it work with many features. Compare with decision trees (Section 4.8): there the splits are chosen to separate classes, here they are random.</p>
+  <div class="speaker">Few cuts for the outlier, many for the crowd. That is the whole idea; the next slide turns it into a score.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-iscore" data-title="The isolation-forest score">
+  <h3 class="sub">The isolation-forest score</h3>
+  <div class="eq f">$$ \class{sym-s}{s}(x) = 2^{-\operatorname{E}[\class{sym-h}{h}(x)] / \class{sym-c}{c}(n)} $$</div>
+  <figure class="f">
+    {{FIG:iscore}}
+  </figure>
+  <p class="f">Short average path: score near 1, an anomaly. A path of average length: 0.5. Longer: normal.</p>
+  <p class="notes-only">Here \(\class{sym-h}{h}(x)\) is the <dfn>path length</dfn> of \(x\), the number of splits that isolate it, and \(\operatorname{E}[h(x)]\) its average over the trees. The normalizer \(\class{sym-c}{c}(n) = 2H(n-1) - 2(n-1)/n\) is the average path length in a random tree on \(n\) points, where \(H(i) \approx \ln i + 0.5772\) is the harmonic number. For \(n = 256\) it is {{NUM:is_c}}. A point isolated after 4 splits on average then scores \(2^{-4/{{NUM:is_c}}} = {{NUM:is_s4}}\), and one that needs 12 splits scores {{NUM:is_s12}}.</p>
+  <p class="notes-only">Two details make the method cheap. Each tree is built on a small random subsample of the data (256 points by default in the original method), because a few hundred points are enough to tell crowded from empty regions. And trees are not grown to the end: once a branch is deeper than an average path, the points in it are clearly not anomalies, and the remaining depth is estimated. The trees are random, so scores vary slightly from run to run; more trees reduce that variation. The method has its own blind spot: all splits are parallel to the axes, and a point surrounded by normal data on several sides, such as a point in the gap between two groups, is not easy to cut off even though no neighbor is near. The simulation shows it.</p>
+  <div class="speaker">The formula only rescales the path length so that 0.5 means "average". What matters is the order of the scores.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-predict" data-title="Predict: three detectors">
+  <h3 class="sub">Predict: which score misses the outlier in the gap?</h3>
+  <div data-widget="predict" data-answer="0" data-why="The gap lies near the overall mean, so both of its z-scores are close to zero. A score that measures distance from one center cannot see an empty region in the middle.">
+    <p class="pq">The data has two groups of normal points and eight planted outliers. One outlier sits in the empty gap between the groups. Which score rates it as the <b>most normal</b> of all 120 points?</p>
+    <ul><li>z-score</li><li>distance to the 5th neighbor</li><li>isolation-forest score</li></ul>
+  </div>
+  <div class="speaker">Take a quick vote by show of hands, then go to the next slide to check.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-sim" data-title="Simulation: three detectors">
+  <h3 class="sub">Simulation: three detectors, one data set</h3>
+  <div class="bench reveal-target" data-widget="c5anomaly" data-title="Playground · z-score, k-NN distance and isolation forest"></div>
+  <p class="notes-only">Start with the z-score at a threshold of 2.5: {{NUM:s_ztp}} of the eight planted outliers are flagged, and the eighth, in the gap, has the lowest score of all 120 points. No threshold catches it without flagging everything. Switch to the k-nearest neighbors (k-NN) distance with \(k = 5\) and a threshold of 1: all eight are found with no false alarms. Now set \(k = 1\) and watch the two outliers in the lower left, which sit next to each other, drop out, together with the one in the gap. Finally choose the isolation forest and click points: the splits that isolate the selected point are drawn on the plot. A far-away point is cut off after {{NUM:s_far}} splits in the tree shown, while a typical point inside a group needs about {{NUM:s_norm}}. The outlier in the gap is ranked {{NUM:s_isogap}}th, so the forest misses it too.</p>
+  <div class="speaker">The strip under the plot is the most useful part: a good score puts all the maroon bars on the left, clear of the gray ones. "New data" draws another sample: the z-score always ranks the gap point near the bottom, k = 5 still finds all eight (with {{NUM:s_fp}} false alarms at threshold 1), and the forest ranks the gap point between {{NUM:s_isorange}}.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-ocsvm" data-title="Boundary: one-class SVM">
+  <h3 class="sub">Boundary methods: the one-class SVM</h3>
+  <figure>
+    {{FIG:ocsvm}}
+  </figure>
+  <p class="f">Learn a boundary around normal data; reject what falls outside. A kernel lets it bend, and its width decides how tightly.</p>
+  <p class="notes-only">A <dfn>one-class SVM</dfn> (support vector machine, Section 4.10) is trained on one class only, the normal one: the figure fits it to the 112 normal points and then tests the eight outliers. It finds a boundary that keeps most of the training points inside while enclosing as little space as possible. Its setting \(\nu\), here 0.05, is roughly the fraction of training points allowed to fall outside; the kernel width \(\gamma\) sets how closely the boundary follows the data. With \(\gamma = 0.1\) the boundary is one smooth blob that also covers the gap, so {{NUM:sv_c0}} of 8 outliers fall outside. With \(\gamma = 0.3\) it wraps both groups: all {{NUM:sv_cm}} outliers fall outside and only {{NUM:sv_om}} normal points. With \(\gamma = 2\) it hugs the training points so tightly that {{NUM:sv_o1}} of the 112 normal points fall outside, more false alarms than the eight real ones.</p>
+  <p class="notes-only">That sensitivity to its settings is the main practical problem. The method also needs clean, normal-only training data, scales poorly to large data sets, and depends on feature scaling like every distance-based method. It is a good choice for a moderate amount of mostly normal data whose shape is complicated.</p>
+  <div class="speaker">Three settings, three verdicts on the same data. Ask which one they would ship, and how they would choose it without labels.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-recon" data-title="Reconstruction error">
+  <h3 class="sub">Reconstruction methods: rebuilt badly means unusual</h3>
+  <figure>
+    {{FIG:recon}}
+  </figure>
+  <p class="f">Compress normal data, then rebuild it. Normal points come back almost unchanged; anomalies do not fit the learned pattern, so their <dfn>reconstruction error</dfn> \(\lVert x - \class{sym-xhat}{\hat x} \rVert^2\) is large.</p>
+  <p class="notes-only">The figure uses principal component analysis (PCA, Section 5.6) with one component on two sensors that move together. Point A has each value within the normal range (its largest z-score is only {{NUM:r_zA}}), but it breaks the relationship between the sensors and lies far off the line: its squared reconstruction error is {{NUM:r_eA}}, against at most {{NUM:r_emax}} for the 80 normal readings. Point B has extreme values (a z-score of {{NUM:r_zB}}) that keep the relationship, so it is rebuilt almost perfectly (error {{NUM:r_eB}}). A z-score would flag B and miss A; reconstruction error does the opposite. In Section 5.6 the centered point \((3, 1)\) is rebuilt from one component with squared error {{NUM:r_p56}}, the same calculation.</p>
+  <p class="notes-only">An autoencoder, previewed in Section 5.7, does the same with a curved surface in place of a flat line, and is the standard choice for images, audio and long sensor windows. In both cases the model must be too small to memorize: with a code that is too wide, anomalies are reconstructed well and go unnoticed. Reconstruction methods need a careful threshold, and autoencoders need more data and tuning and are harder to interpret than distance-based methods; they are covered in the chapter on generative models.</p>
+  <div class="speaker">A versus B is the slide. Each value of A is normal; the combination is not.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-choose" data-title="Which family when?">
+  <h3 class="sub">Which family when?</h3>
+  <div class="tw"><table class="tbl">
+    <thead><tr><th>Family</th><th>Good at</th><th>Weak at</th><th>Best used when</th></tr></thead>
+    <tbody>
+      <tr class="f"><td>Distance (k-NN, LOF)</td><td>intuitive, any shape</td><td>scaling, many features, cost</td><td>a first baseline</td></tr>
+      <tr class="f"><td>Isolation forest</td><td>large data, many features</td><td>some run-to-run variance</td><td>anomalies rare and different</td></tr>
+      <tr class="f"><td>One-class SVM</td><td>curved shapes</td><td>settings, large data</td><td>clean normal data, moderate size</td></tr>
+      <tr class="f"><td>Reconstruction</td><td>images, signals</td><td>thresholds, tuning</td><td>structure is complex</td></tr>
+    </tbody>
+  </table></div>
+  <p class="notes-only">The table condenses the strengths and limits of each family. Two notes. The local outlier factor sits with the distance methods because it uses the same neighbor distances; prefer it when normal regions differ in density. And none of these methods needs labels to produce scores, but every one of them needs a threshold, which is where labels, or at least judgment, come back in.</p>
+  <div class="tw notes-only"><table class="tbl">
+    <thead><tr><th>Family</th><th>A point is anomalous when it is</th><th>Good for</th><th>Watch out for</th></tr></thead>
+    <tbody>
+      <tr><td>Statistical (z-score)</td><td>far from the mean</td><td>single features, quick checks</td><td>masking, several groups</td></tr>
+      <tr><td>Distance (k-NN)</td><td>far from its neighbors</td><td>few features, any shape</td><td>cost, many features, mixed densities</td></tr>
+      <tr><td>Density (LOF)</td><td>in a sparser spot than its neighbors</td><td>regions of different density</td><td>cost, many features</td></tr>
+      <tr><td>Isolation forest</td><td>easy to cut off by random splits</td><td>large data, many features</td><td>anomalies enclosed by normal data</td></tr>
+      <tr><td>One-class SVM</td><td>outside a learned boundary</td><td>clean normal data of moderate size</td><td>tuning, scaling to large data</td></tr>
+      <tr><td>Reconstruction</td><td>hard to rebuild from a compressed code</td><td>images, signals, many correlated features</td><td>models large enough to rebuild anything</td></tr>
+    </tbody>
+  </table></div>
+  <div class="speaker">One row per click. The second table in the notes is the summary of the whole section and a good review sheet.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-eval" data-title="Evaluating a detector">
+  <h3 class="sub">Evaluating a detector: precision and recall</h3>
+  <div class="eq f">$$ \text{precision} = \frac{\text{true anomalies flagged}}{\text{all points flagged}}, \qquad \text{recall} = \frac{\text{true anomalies flagged}}{\text{all true anomalies}} $$</div>
+  <figure class="f">
+    {{FIG:eval}}
+  </figure>
+  <p class="f">Lower the threshold \(\class{sym-tau}{\tau}\): recall can only rise, precision usually falls. Never report accuracy.</p>
+  <p class="notes-only">A detector outputs scores; a threshold \(\class{sym-tau}{\tau}\) turns them into alarms: flag \(x\) when \(\class{sym-s}{s}(x) \ge \tau\). With a few labeled cases you can measure how good the alarms are (Section 4.4). For the 5th-neighbor distance on this section's data, \(\tau = 1\) flags exactly the eight outliers: precision and recall are both 1. Lower it to 0.5 and {{NUM:e_n05}} points are flagged; recall stays 1 but precision drops to {{NUM:e_p05}}. Raise it to 2 and the alarms are all real, but only {{NUM:e_r2}} of the 8 outliers are caught. Accuracy is useless here: "nothing is ever anomalous" is 99.9% accurate when 0.1% of the data is anomalous.</p>
+  <div class="speaker">Point at the dashed line: one threshold where both curves are at 1. Real data is rarely that kind.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-threshold" data-title="Choosing the threshold">
+  <h3 class="sub">Choosing the threshold</h3>
+  <div class="ccards">
+    {{CARD:p-blue|bell|An alarm budget|The team can check 20 cases a day: flag the 20 highest scores.}}
+    {{CARD:p-gold|bars|An expected fraction|About 1% is anomalous: flag the top 1%. Libraries call this the <dfn>contamination</dfn>.}}
+    {{CARD:p-teal|ruler|Normal data's scores|Score data known to be normal; put τ at a high percentile, such as the 99.5th.}}
+    {{CARD:p-purple|tag|A few labels|From past incidents: pick τ for the recall you need, and check the precision it costs.}}
+  </div>
+  <p class="f">Set the threshold from what an alarm costs and what a miss costs, not from a default.</p>
+  <p class="notes-only">The alarm budget is the most common rule in practice. The expected fraction is a guess that you supply, not something the method discovers. Whatever you choose, the scores usually tell you more than the alarms: look at the sorted scores, as in the strip under the simulation. A clear gap between a few high scores and the rest suggests where to cut. A smooth slope means the detector cannot separate the two groups and no threshold will be good.</p>
+  <div class="speaker">Tie back to the base-rate grid: at 0.1% prevalence, a detector with 9% precision can still be useful if a human checks the alarms. The threshold is a business decision.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c05-s08-q1" data-answer="1">
+    <p class="pq">You lower the threshold of an anomaly detector, so that more points are flagged. Which statement is always true?</p>
+    <ul>
+      <li>Precision goes up</li>
+      <li>Recall stays the same or goes up</li>
+      <li>Precision and recall both go up</li>
+      <li>Accuracy goes up</li>
+    </ul>
+  </div>
+  <div class="speaker">Every anomaly flagged before is still flagged, so recall cannot fall. Precision usually falls, because the extra flags are mostly normal points, but it can go either way.</div>
+</section>
+
+<section class="unit" data-id="c05-s08-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Anomalies are rare, unlabeled and defined by context. Features decide which kinds a detector can see.</li>
+    <li class="f">Distance-based methods flag points far from their neighbors: simple, explainable, a good baseline. Standardize, choose \(k\) with care, keep the features few.</li>
+    <li class="f">Other families score density, ease of isolation, a learned boundary or reconstruction error. Each has a blind spot: try more than one.</li>
+    <li class="f">Judge a detector by precision and recall, never accuracy, and set the threshold from the cost of alarms and misses.</li>
+    <li class="f"><b>End of Chapter 5.</b> Next comes Chapter 6: neural networks, the models behind autoencoders.</li>
+  </ul>
+  <div class="speaker">Close the chapter: clustering, association rules, dimension reduction and anomaly detection all look for structure without labels. From here on the course turns to neural networks.</div>
+</section>
+
+<section class="unit py" data-id="c05-s08-code" data-title="Anomaly scores in Python">
+  <h3 class="sub">Anomaly scores in NumPy</h3>
+  <p class="notes-only">The cell builds a data set like the one in the simulation, with two normal groups and the same eight planted outliers, and computes the z-score and the k-neighbor distance from scratch. Point 117 is the outlier in the gap. Compare the three lines of output, then change the thresholds.</p>
+  <div class="cell" data-cell="c05-s08-scores"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(0)
+normal = np.r_[rng.normal([-2, 0], 0.6, (60, 2)), rng.normal([2.2, 0.4], [0.7, 0.45], (52, 2))]
+planted = np.array([[-4.6, 3.1], [4.9, -2.9], [0.3, 3.7], [-0.2, -3.4],
+                    [5.1, 2.9], [0.05, 0.3], [-4.6, -2.6], [-4.35, -2.4]])
+X = np.r_[normal, planted]                               # 112 normal points, then 8 outliers
+truth = np.r_[np.zeros(112, bool), np.ones(8, bool)]
+
+def z_score(X):
+    return np.abs((X - X.mean(axis=0)) / X.std(axis=0)).max(axis=1)   # largest |z| over the features
+
+def knn_distance(X, k):
+    D = np.sqrt(((X[:, None, :] - X[None, :, :]) ** 2).sum(axis=-1))  # all pairwise distances
+    np.fill_diagonal(D, np.inf)                          # a point is not its own neighbor
+    return np.sort(D, axis=1)[:, k - 1]                  # distance to the k-th nearest neighbor
+
+def report(name, score, tau):
+    flag = score >= tau
+    hits = np.sum(flag & truth)
+    rank = np.sum(score > score[117]) + 1
+    print(f"{name:14s} tau = {tau}: {flag.sum():2d} flagged, precision {hits / max(flag.sum(), 1):.2f}, "
+          f"recall {hits / truth.sum():.2f}, gap point ranked {rank} of {len(X)}")
+    return flag
+
+report("z-score", z_score(X), 2.5)
+report("1-NN distance", knn_distance(X, 1), 1.0)
+flag = report("5-NN distance", knn_distance(X, 5), 1.0)
+
+plt.figure(figsize=(6, 3.6))
+plt.scatter(X[~flag, 0], X[~flag, 1], s=14, color="gray", label="not flagged")
+plt.scatter(X[flag, 0], X[flag, 1], s=40, color="#500000", marker="D", label="flagged by 5-NN distance")
+plt.legend(); plt.title("Distance to the 5th neighbor, threshold 1.0")
+plt.show()
+</script></div>
+  <p class="notes-only">The z-score ranks the gap point last, and the 1-neighbor distance loses the two outliers that sit side by side. An isolation forest takes more code, so use the library. The next cell needs scikit-learn, which your browser downloads once (about 75 MB). Note the sign: scikit-learn's <code>score_samples</code> returns <em>minus</em> the score \(s(x)\) defined above, so that larger means more normal. The cell flips it back.</p>
+  <div class="cell notes-only" data-cell="c05-s08-sklearn"><script type="text/x-python">
+import numpy as np
+from sklearn.ensemble import IsolationForest
+
+rng = np.random.default_rng(0)
+normal = np.r_[rng.normal([-2, 0], 0.6, (60, 2)), rng.normal([2.2, 0.4], [0.7, 0.45], (52, 2))]
+planted = np.array([[-4.6, 3.1], [4.9, -2.9], [0.3, 3.7], [-0.2, -3.4],
+                    [5.1, 2.9], [0.05, 0.3], [-4.6, -2.6], [-4.35, -2.4]])
+X = np.r_[normal, planted]
+truth = np.r_[np.zeros(112, bool), np.ones(8, bool)]
+
+forest = IsolationForest(n_estimators=100, contamination=8 / 120, random_state=0).fit(X)
+score = -forest.score_samples(X)             # flip the sign: now larger = more anomalous, as in the notes
+flag = forest.predict(X) == -1               # -1 marks the points above the contamination threshold
+
+hits = np.sum(flag & truth)
+print(f"flagged {flag.sum()}, precision {hits / flag.sum():.2f}, recall {hits / truth.sum():.2f}")
+print(f"scores range from {score.min():.3f} to {score.max():.3f}")
+print(f"gap point: score {score[117]:.3f}, ranked {np.sum(score > score[117]) + 1} of {len(X)}")
+</script></div>
+  <div class="speaker">Read the three printed lines of the first cell as a table: who finds the gap point, who loses the pair.</div>
+</section>
+
+<section class="unit py" data-id="c05-s08-ex" data-title="Exercise: k-NN anomaly scores">
+  <h3 class="sub">Exercise: k-nearest-neighbor anomaly scores</h3>
+  <div class="exercise" data-ex="c05-s08-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>knn_scores(X, k)</code>. For every row of <code>X</code> it returns the distance to its \(k\)-th nearest neighbor among the <em>other</em> points. The matrix of all pairwise distances is already computed.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def knn_scores(X, k):
+    """Distance from every point to its k-th nearest neighbor (not counting itself)."""
+    n = len(X)
+    D = np.sqrt(((X[:, None, :] - X[None, :, :]) ** 2).sum(axis=-1))   # n x n distances
+    # TODO: for each row of D, the k-th smallest distance to ANOTHER point
+    return np.zeros(n)
+
+X_line = np.array([[0.0], [1.0], [2.0], [3.0], [10.0]])
+print(knn_scores(X_line, 2))      # should print [2. 1. 1. 2. 8.]
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(X, k):
+    D = _np.sqrt(((X[:, None, :] - X[None, :, :]) ** 2).sum(axis=-1))
+    _np.fill_diagonal(D, _np.inf)
+    return _np.sort(D, axis=1)[:, k - 1]
+_L = _np.array([[0.0], [1.0], [2.0], [3.0], [10.0]])
+_s2 = _np.asarray(knn_scores(_L, 2), dtype=float)
+check("returns one score per point", _s2.shape == (5,), "return an array of length n")
+check("k = 2 on the line 0, 1, 2, 3, 10 gives 2, 1, 1, 2, 8", _s2.shape == (5,) and _np.allclose(_s2, [2, 1, 1, 2, 8]), "the distance of a point to itself is 0 and must not count: exclude the diagonal, then take the k-th smallest (index k - 1 after sorting)")
+_s1 = _np.asarray(knn_scores(_L, 1), dtype=float)
+check("k = 1 gives the nearest-neighbor distance 1, 1, 1, 1, 7", _s1.shape == (5,) and _np.allclose(_s1, [1, 1, 1, 1, 7]), "if you get zeros, each point is counting itself as its nearest neighbor")
+_rng = _np.random.default_rng(4)
+_X = _rng.normal(size=(40, 3))
+check("matches the definition on random 3-D points, k = 5", _np.allclose(_np.asarray(knn_scores(_X, 5), dtype=float), _ref(_X, 5)), "sort each ROW of D (axis=1) and pick column k - 1")
+_dup = _np.array([[0.0, 0.0], [0.0, 0.0], [3.0, 4.0]])
+check("two identical points are each other's neighbor at distance 0", _np.allclose(_np.asarray(knn_scores(_dup, 1), dtype=float), [0, 0, 5]), "exclude the point itself by its position on the diagonal, not by removing every zero distance")
+_far = _np.r_[_rng.normal(size=(30, 2)), [[9.0, 9.0]]]
+check("an isolated point gets the largest score", int(_np.argmax(knn_scores(_far, 3))) == 30, "larger distance must mean more anomalous")
+</script>
+    <script type="text/x-python" class="solution">
+def knn_scores(X, k):
+    D = np.sqrt(((X[:, None, :] - X[None, :, :]) ** 2).sum(axis=-1))
+    np.fill_diagonal(D, np.inf)
+    return np.sort(D, axis=1)[:, k - 1]
+</script>
+  </div>
+  <div class="speaker">The one trap is counting the point itself. The duplicate-points test catches the shortcut of deleting all zeros.</div>
+</section>
