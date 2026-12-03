@@ -82,7 +82,7 @@ S('ch01/11-github', [
     ('p-teal', 'Good repos', 'globe', 'find them', [('learn', 'For learning'), ('tools', 'Tools and data'), ('example', 'Page to code')]),
     ('p-rose', 'Use it well', 'lock', 'stay honest', [('license', 'Licenses'), ('safety', 'Stay safe'), ('yours', 'Your own repo')]),
 ])
-S('ch14/01-applications', [
+S('ch15/01-applications', [
     ('p-slate', 'One recipe', 'fan', 'start here', [('map', 'Many domains'), ('pattern', 'Propose, verify')]),
     ('p-rose', 'Health', 'people', 'heal', [('med', 'Medicine'), ('bio', 'Life sciences')]),
     ('p-teal', 'The world', 'globe', 'model it', [('mat', 'Materials'), ('weather', 'Weather'), ('gencast', 'A real typhoon')]),
@@ -395,4 +395,48 @@ S('ch09/03-gnn', [
     ('p-teal', 'Messages', 'arrows', 'pass them', [('mp', 'Message passing'), ('gcn', 'Graph convolution'), ('hand', 'By hand'), ('sim', 'Try it')]),
     ('p-gold', 'Depth', 'layers', 'stack', [('depth', 'Over-smoothing')]),
     ('p-purple', 'Uses', 'globe', 'apply', [('tasks', 'Node, edge, graph'), ('uses', 'Where used')]),
+])
+
+# ------------------------------------------------------------------ Chapter 10 (reinforcement learning)
+S('ch10/01-mdp', [
+    ('p-slate', 'Acting to learn', 'loop', 'start here', [('why', 'Feedback is a score')]),
+    ('p-blue', 'The MDP', 'grid', 'set it up', [('loop', 'The loop'), ('grid', 'The grid world'), ('trans', 'Transitions'), ('mdp', 'Five parts')]),
+    ('p-teal', 'Assumptions', 'eye', 'check it', [('markov', 'Markov property'), ('partial', 'Hidden state'), ('reward', 'Rewards'), ('episodes', 'Episodes')]),
+    ('p-gold', 'The return', 'bars', 'add it up', [('return', 'Discounting'), ('recur', 'Step by step'), ('example', 'Short or detour?'), ('builder', 'Build a return')]),
+    ('p-purple', 'Policies', 'arrows', 'choose', [('policy', 'Two kinds'), ('expect', 'Expected return'), ('explorer', 'Explore'), ('framing', 'Frame a problem')]),
+])
+S('ch10/02-bellman', [
+    ('p-slate', 'Values', 'grid', 'start here', [('values', 'State values')]),
+    ('p-blue', 'The equation', 'loop', 'relate', [('qvals', 'Action values'), ('bellman', 'One step ahead'), ('backup', 'Backup diagram'), ('example', 'Check by hand')]),
+    ('p-teal', 'Evaluation', 'descent', 'compute', [('linear', 'Linear system'), ('evaluation', 'Sweeps'), ('sweeper', 'Watch it'), ('ripple', 'Values spread')]),
+    ('p-gold', 'Best policy', 'podium', 'optimize', [('optimal', 'Optimality'), ('best', 'Beat 1.04'), ('vi', 'Value iteration'), ('vibench', 'Explore')]),
+    ('p-purple', 'Solve it', 'gear', 'iterate', [('converge', 'Why it converges'), ('pi', 'Policy iteration'), ('improve', 'Why it improves'), ('limits', 'Its limits')]),
+])
+S('ch10/03-q-learning', [
+    ('p-slate', 'No model', 'dice', 'start here', [('recap', 'Only samples')]),
+    ('p-blue', 'Prediction', 'zigzag', 'estimate', [('mc', 'Monte Carlo'), ('nudge', 'Step size'), ('td', 'One step ahead'), ('mctd', 'Which is better')]),
+    ('p-teal', 'Control', 'split', 'act', [('control', 'Learn Q'), ('sarsa', 'SARSA'), ('qlearning', 'Q-learning'), ('targets', 'Two targets')]),
+    ('p-gold', 'The cliff', 'warning', 'race', [('cliffsim', 'Race them'), ('cliffmap', 'Two routes'), ('cliffcurve', 'Reward earned')]),
+    ('p-purple', 'Back to q*', 'grid', 'converge', [('qsim', 'Watch it learn'), ('qtables', 'Learned vs q*'), ('qconv', 'How fast'), ('limits', 'Its limits')]),
+])
+S('ch10/04-dqn', [
+    ('p-slate', 'Too big', 'grid', 'start here', [('recap', 'Tables stop')]),
+    ('p-blue', 'A network', 'net', 'approximate', [('states', 'Count states'), ('tablenet', 'Table to net'), ('regress', 'Regression'), ('example', 'One update')]),
+    ('p-rose', 'Two fixes', 'warning', 'stabilize', [('triad', 'Why unstable'), ('replay', 'Replay'), ('replaysim', 'The memory'), ('target', 'Target copy')]),
+    ('p-teal', 'Does it work', 'loop', 'test', [('algo', 'The loop'), ('dqnsim', 'Corridor'), ('corrcurve', 'What helped')]),
+    ('p-gold', 'Atari, beyond', 'image', 'scale up', [('atari', 'Atari'), ('atarires', '49 games'), ('overest', 'Optimism'), ('improve', 'Improvements')]),
+])
+S('ch10/05-policy-gradients', [
+    ('p-slate', 'Why policies', 'bandit', 'start here', [('recap', 'Values stop')]),
+    ('p-blue', 'The gradient', 'descent', 'derive', [('policynet', 'Policy net'), ('stochastic', 'Random wins'), ('trick', 'Score trick'), ('continuous', 'Continuous')]),
+    ('p-rose', 'Less noise', 'bell', 'baseline', [('baseline', 'Baseline'), ('rfsim', 'Bandit race'), ('advantage', 'Advantage'), ('actorcritic', 'Actor–critic')]),
+    ('p-teal', 'Safe steps', 'warning', 'clip', [('bigstep', 'Too far'), ('ppo', 'The clip'), ('pposim', 'Explorer')]),
+    ('p-gold', 'PPO at work', 'chat', 'apply', [('pporeuse', 'Reuse data'), ('ppoloop', 'PPO loop'), ('uses', 'Where used'), ('rlhf', 'Chatbots')]),
+])
+S('ch10/06-rl-practice', [
+    ('p-slate', 'Where RL works', 'timeline', 'start here', [('timeline', 'Milestones since 1992')]),
+    ('p-blue', 'Successes', 'podium', 'cases', [('alphago', 'AlphaGo'), ('selfplay', 'Self-play'), ('science', 'Control and science'), ('llm', 'Language models')]),
+    ('p-rose', 'Hacking', 'warning', 'pitfall', [('rewards', 'Rewards gone wrong'), ('hacksim', 'Simulation'), ('realhacks', 'Real cases'), ('shaping', 'Safe shaping')]),
+    ('p-teal', 'Sim to real', 'gear', 'transfer', [('samples', 'Experience'), ('robots', 'Robots'), ('sim2real', 'Reality gap'), ('s2rsim', 'Simulation')]),
+    ('p-gold', 'Doing it', 'checklist', 'build', [('truncation', 'Time limits'), ('seeds', 'Seeds'), ('workflow', 'Recipe'), ('tools', 'Tools')]),
 ])

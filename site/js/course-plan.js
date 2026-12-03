@@ -11,9 +11,9 @@ window.COURSE_PLAN = {
   parts: [
     { title: 'Introduction', chapters: [1, 2] },
     { title: 'Machine learning', chapters: [3, 4, 5] },
-    { title: 'Deep learning', chapters: [6, 7, 8, 9] },
-    { title: 'Modern (Generative) AI', chapters: [10, 11, 12] },
-    { title: 'Projects', chapters: [13, 14] }
+    { title: 'Deep learning', chapters: [6, 7, 8, 9, 10] },
+    { title: 'Modern (Generative) AI', chapters: [11, 12, 13] },
+    { title: 'Projects', chapters: [14, 15] }
   ],
   chapters: [
     { n: 1, w: [1, 1], title: 'Foundations of AI, ML, generative AI and tools',
@@ -130,8 +130,20 @@ window.COURSE_PLAN = {
         { slug: 'rnn', title: 'Recurrent networks: RNNs, LSTMs and GRUs', short: 'RNNs' },
         { slug: 'gnn', title: 'Graph neural networks', short: 'GNNs' }
       ] },
+    { n: 10, selfStudy: true, week: 'Self-study', title: 'Reinforcement learning',
+      topics: 'Markov decision processes · value functions and the Bellman equation · temporal difference and Q-learning · deep Q-networks · policy gradients, actor–critic and PPO · reinforcement learning in practice',
+      desc: 'Learning to act from rewards: the agent–environment loop made precise, values and the Bellman equation, Q-learning from experience, and the deep versions, deep Q-networks and proximal policy optimization, behind game-playing agents, robots and the alignment of language models.',
+      scripts: ['js/widgets-ch10.js', 'js/widgets-ch03c.js'],  // ch03c: the grid world of 3.2 (W.c3clib), reused by every section
+      sections: [
+        { slug: 'mdp', title: 'Markov decision processes: states, actions, rewards and returns', short: 'MDPs' },
+        { slug: 'bellman', title: 'Value functions and the Bellman equation', short: 'Bellman equation' },
+        { slug: 'q-learning', title: 'Learning from experience: temporal difference and Q-learning', short: 'Q-learning' },
+        { slug: 'dqn', title: 'Deep Q-networks', short: 'DQN' },
+        { slug: 'policy-gradients', title: 'Policy gradients, actor–critic and PPO', short: 'Policy gradients' },
+        { slug: 'rl-practice', title: 'Reinforcement learning in practice', short: 'RL in practice' }
+      ] },
     { exam: true, week: 'After W11', title: 'Exam 2 · Deep learning' },
-    { n: 10, w: [12, 13], title: 'Transformers and large language models',
+    { n: 11, w: [12, 13], title: 'Transformers and large language models',
       topics: 'Tokens and embeddings · self-attention (Q, K, V) and multi-head attention · positional encoding · the transformer block · encoder/decoder models · pretraining · fine-tuning and alignment · decoding',
       desc: 'How a transformer reads text and how a chatbot is built from it: tokens become vectors, attention lets every token look at every other, blocks stack into deep models trained on next-token prediction and tuned to follow instructions.',
       sections: [
@@ -145,7 +157,7 @@ window.COURSE_PLAN = {
         { slug: 'fine-tuning', title: 'Fine-tuning, instruction tuning and alignment', short: 'Fine-tuning' },
         { slug: 'decoding', title: 'Decoding: temperature, top-k and top-p', short: 'Decoding' }
       ] },
-    { n: 11, w: [14, 14], title: 'Generative models: VAEs, GANs and diffusion',
+    { n: 12, w: [14, 14], title: 'Generative models: VAEs, GANs and diffusion',
       topics: 'Autoencoders and VAEs · GANs · diffusion models · evaluating generated content',
       desc: 'Models that create images, audio and more: learn a compact space, play a forger against a critic, or learn to remove noise step by step.',
       sections: [
@@ -154,7 +166,7 @@ window.COURSE_PLAN = {
         { slug: 'diffusion', title: 'Diffusion models', short: 'Diffusion' },
         { slug: 'evaluating-generative', title: 'Evaluating generative models', short: 'Evaluating generation' }
       ] },
-    { n: 12, w: [14, 14], title: 'Multimodal and agentic AI',
+    { n: 13, w: [14, 14], title: 'Multimodal and agentic AI',
       topics: 'Vision–language models · speech and audio · retrieval-augmented generation · AI agents: tools, planning and memory',
       desc: 'Models that see, hear, look things up and act: shared spaces for text and images, retrieval of your own documents, and agents that use tools to finish multi-step tasks.',
       sections: [
@@ -163,19 +175,19 @@ window.COURSE_PLAN = {
         { slug: 'agents', title: 'AI agents: tools, planning and memory', short: 'AI agents' }
       ] },
     { exam: true, week: 'After W14', title: 'Exam 3 · Advanced techniques' },
-    { n: 13, w: [15, 15], title: 'Project development', topics: 'Data, baselines and evaluation · building a demo · reporting results',
+    { n: 14, w: [15, 15], title: 'Project development', topics: 'Data, baselines and evaluation · building a demo · reporting results',
       desc: 'A practical guide for the final project: pick a baseline, evaluate honestly, and wrap the model in a small app others can try.',
       sections: [
         { slug: 'baselines-evaluation', title: 'Data, baselines and honest evaluation', short: 'Baselines' },
         { slug: 'demo-app', title: 'Building a demo app', short: 'Demo app' },
         { slug: 'reporting', title: 'Reporting results and limitations', short: 'Reporting' }
       ] },
-    { n: 14, w: [16, 16], title: 'Final presentations and wrap-up', topics: 'Project showcase · generative AI across domains · future learning and careers in AI',
+    { n: 15, w: [16, 16], title: 'Final presentations and wrap-up', topics: 'Project showcase · generative AI across domains · future learning and careers in AI',
       scripts: ['js/widgets-ch01c.js'],
       sections: [
         { slug: 'applications', title: 'Generative AI at work: applications across domains', short: 'Applications' }
       ] }
   ],
   // Section files that exist. Generated by tools/update_ready.py; a section not listed here shows as "coming soon".
-  ready: ['1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '1.9', '1.10', '1.11', '2.1', '2.2', '2.3', '2.4', '2.5', '3.1', '3.2', '3.3', '3.4', '3.5', '3.6', '4.1', '4.2', '4.3', '4.4', '4.5', '4.6', '4.7', '4.8', '4.9', '4.10', '4.11', '4.12', '4.13', '5.1', '5.2', '5.5', '5.6', '5.7', '5.8', '6.1', '6.2', '6.3', '6.4', '7.1', '7.2', '7.3', '7.4', '7.5', '7.6', '7.7', '8.1', '8.2', '9.1', '9.2', '9.3', '14.1']
+  ready: ['1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '1.9', '1.10', '1.11', '2.1', '2.2', '2.3', '2.4', '2.5', '3.1', '3.2', '3.3', '3.4', '3.5', '3.6', '4.1', '4.2', '4.3', '4.4', '4.5', '4.6', '4.7', '4.8', '4.9', '4.10', '4.11', '4.12', '4.13', '5.1', '5.2', '5.5', '5.6', '5.7', '5.8', '6.1', '6.2', '6.3', '6.4', '7.1', '7.2', '7.3', '7.4', '7.5', '7.6', '7.7', '8.1', '8.2', '9.1', '9.2', '9.3', '10.1', '10.2', '10.3', '10.4', '10.5', '10.6', '15.1']
 };
