@@ -596,3 +596,9 @@ S('ch11/11-reasoning-models', [
     ('p-blue', 'Test time', 'clock', 'spend', [('ttc', 'Two ways'), ('passk', 'pass@k'), ('snell', 'Compute-optimal'), ('force', 'Budget forcing'), ('cost', 'What it costs')]),
     ('p-teal', 'In practice', 'chat', 'use', [('r1', 'The R1 recipe'), ('distill', 'Distillation'), ('api', 'Using them'), ('faithful', 'Faithful?'), ('open', 'Open models')]),
 ])
+S('ch11/12-tiny-gpt', [
+    ('p-blue', 'The model', 'layers', 'build', [('arch', 'What we build'), ('text', 'The text'), ('shift', 'Inputs, targets'), ('count', 'Parameters'), ('shapes', 'Shape by shape')]),
+    ('p-purple', 'Training', 'descent', 'train', [('start', 'First loss'), ('backprop', 'Backprop, Adam'), ('pred', 'Predict: no mask'), ('sim', 'Train it')]),
+    ('p-orange', 'Experiments', 'magnifier', 'probe', [('samples', 'What it writes'), ('nomask', 'No mask'), ('story', 'Too little text'), ('look', 'Inside'), ('distill', 'Distill it')]),
+    ('p-teal', 'Scale up', 'seq', 'grow', [('scale', 'GPT-2, GPT-3'), ('build', 'Build it yourself')]),
+])
