@@ -1,0 +1,368 @@
+<!-- Section 5.7 · t-SNE and UMAP (Chapter 5, Unsupervised machine learning) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "x": "x_i: the i-th data point in the original, high-dimensional space.",
+    "y": "y_i: the position that t-SNE gives to point i in the 2-D picture.",
+    "p": "p: neighbor probabilities in the original space. p_{j|i} is large when x_j is a close neighbor of x_i.",
+    "q": "q_ij: neighbor probabilities in the 2-D picture, large when y_i and y_j are close.",
+    "sig": "σ_i: the width of the Gaussian around point i. t-SNE sets it separately for every point so that the perplexity matches.",
+    "KL": "KL(P ‖ Q): the Kullback-Leibler divergence, a measure of how badly Q matches P (Section 2.5). Zero when they agree.",
+    "perp": "Perp: the perplexity, roughly the number of neighbors each point pays attention to.",
+    "n": "n: the number of data points."
+  },
+  "glossary": {
+    "manifold": "A curved low-dimensional surface inside a higher-dimensional space, such as a sheet rolled up in 3-D. Many data sets lie near one.",
+    "embedding": "A set of low-dimensional positions, one per data point, chosen to preserve some structure of the original data.",
+    "t-SNE": "t-distributed stochastic neighbor embedding: a nonlinear method that places points in 2-D so that each point keeps its close neighbors.",
+    "perplexity": "The main setting of t-SNE: the effective number of neighbors each point considers. Typical values are 5 to 50.",
+    "UMAP": "Uniform manifold approximation and projection: a nonlinear method that builds a nearest-neighbor graph and lays it out in low dimensions. Faster than t-SNE and able to place new points.",
+    "autoencoder": "A neural network trained to rebuild its input after squeezing it through a short code; the code is a learned, nonlinear low-dimensional representation."
+  },
+  "references": [
+    { "text": "L. van der Maaten, G. Hinton, Visualizing data using t-SNE, Journal of Machine Learning Research 9, 2008." },
+    { "text": "M. Wattenberg, F. Viégas, I. Johnson, How to use t-SNE effectively, Distill, 2016.", "url": "https://distill.pub/2016/misread-tsne/" },
+    { "text": "L. McInnes, J. Healy, J. Melville, UMAP: Uniform manifold approximation and projection for dimension reduction, 2018.", "url": "https://arxiv.org/abs/1802.03426" },
+    { "text": "A. Coenen, A. Pearce, Understanding UMAP, Google PAIR.", "url": "https://pair-code.github.io/understanding-umap/" },
+    { "text": "P. Baldi, K. Hornik, Neural networks and principal component analysis: learning from examples without local minima, Neural Networks 2(1), 1989." },
+    { "text": "G. E. Hinton, R. R. Salakhutdinov, Reducing the dimensionality of data with neural networks, Science 313, 2006." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 16 (continuous latent variables) and Chapter 19 (autoencoders)." },
+    { "text": "scikit-learn user guide: Manifold learning.", "url": "https://scikit-learn.org/stable/modules/manifold.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c05-s07-head" data-title="t-SNE and UMAP">
+  <h2>t-SNE and UMAP</h2>
+  <p>Principal component analysis (PCA) can only rotate the data and flatten it. When the structure is curved, a flat shadow hides it. This section introduces two nonlinear ways to draw a low-dimensional picture that keeps neighbors together: t-distributed stochastic neighbor embedding (t-SNE) and uniform manifold approximation and projection (UMAP). The aim is to know what each one does, how its settings change the picture, and how far to trust what it shows.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>explain why a linear projection can miss curved structure,</li>
+      <li>describe the steps of t-SNE and what perplexity controls,</li>
+      <li>describe the two stages of UMAP and choose between t-SNE, UMAP and PCA,</li>
+      <li>say which features of a t-SNE or UMAP picture carry meaning and which do not.</li>
+    </ul>
+  </div>
+  <div class="speaker">This is a high-level section: intuition, computed pictures and responsible use, with the t-SNE formulas for those who want them. Autoencoders get one preview slide; they are covered properly in the chapter on generative models.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+</section>
+
+<section class="unit" data-id="c05-s07-curved" data-title="When a flat shadow is not enough">
+  <h3 class="sub">When a flat shadow is not enough</h3>
+  <figure>
+    {{FIG:curved}}
+  </figure>
+  <p class="f">A curved low-dimensional surface inside a bigger space is a <dfn>manifold</dfn>. PCA can turn the roll and flatten it, but it cannot unroll it.</p>
+  <p class="notes-only">Take a sheet of paper, draw on it and roll it up. The drawing is two-dimensional, but the paper now sits in 3-D. In the side view on the left, A and B sit on neighboring layers: {{NUM:straight}} apart in a straight line, but {{NUM:arc}} apart along the sheet, about {{NUM:ratio}} times farther. The straight-line distance says they are neighbors; the distance that matters says they are not.</p>
+  <p class="notes-only">The middle and right panels use {{NUM:c_n}} points spread over such a roll in 3-D, colored by how far along the sheet each one lies. The PCA picture keeps {{NUM:c_evr}} of the variance, yet the colors overlap: points from different layers land on top of each other, and only {{NUM:c_kp}} of each point's 10 nearest neighbors are still among its 10 nearest in the picture. UMAP, one of the two methods of this section, unrolls the sheet: the colors run in order along a strip (its long axis follows the position along the sheet with a correlation of {{NUM:c_ord}}) and {{NUM:c_ku}} of the neighbors are kept.</p>
+  <p class="notes-only">This is not an exotic case. Images of a face under changing pose and lighting, the states of a machine through its operating cycle, or the meaning of words all vary smoothly along a few underlying factors, and the data lies near a curved surface of low dimension inside a space with thousands of coordinates. Methods that try to recover that surface go by the name manifold learning.</p>
+  <div class="speaker">A sheet of paper is the best prop: draw two dots far apart, roll it so they nearly touch. Which distance should the picture respect? Then the two computed panels: PCA mixes the colors, UMAP keeps them in order.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-idea" data-title="Keep neighbors, not distances">
+  <h3 class="sub">Keep neighbors, not distances</h3>
+  <p class="f">Which data points are neighbors in the high-dimensional space? Keep them neighbors in the picture.</p>
+  <div class="ccards">
+    {{CARD:p-blue|ruler|PCA keeps the overall spread|A linear shadow that keeps as much variance as possible. Its axes mean something.}}
+    {{CARD:p-teal|cluster|t-SNE and UMAP keep neighbors|Nearby points stay nearby; far points may move around. Its axes mean nothing.}}
+  </div>
+  <p class="f">Think: "show me the groups, not the axes."</p>
+  <p class="notes-only">Keeping every distance is impossible when the data is curved: a rolled sheet cannot be flattened without stretching or tearing. The methods of this section give up on that. They try to keep each point's near neighbors near and allow the large distances to change. That one decision explains both their strength, the clear groups they reveal, and the mistakes people make when reading their pictures.</p>
+  <div class="speaker">The two cards are the whole philosophy. Everything that follows is how t-SNE and UMAP implement "keep the neighbors".</div>
+</section>
+
+<section class="unit" data-id="c05-s07-steps" data-title="t-SNE in four steps">
+  <h3 class="sub">t-SNE in four steps</h3>
+  <figure>
+    {{FIG:steps}}
+  </figure>
+  <p class="f">t-SNE turns distances into neighbor probabilities and moves the points in 2-D until the two sets of probabilities agree.</p>
+  <aside class="aside"><b>The name.</b> <dfn>t-SNE</dfn> stands for t-distributed stochastic neighbor embedding. The "t" is the Student-t curve used in the picture.</aside>
+  <p class="notes-only">The figure runs the four steps on {{NUM:st_n}} points in three groups in 5 dimensions. <b>Step 1</b> gives every pair of points a probability of being neighbors, high for close pairs and nearly zero for distant ones. Ordered by group, the matrix of these probabilities is three dark blocks: {{NUM:st_within}} of the probability stays inside the groups. <b>Step 2</b> scatters the points at random, all close to the middle of the 2-D picture. <b>Step 3</b> moves them by gradient descent (Section 4.2) to lower the mismatch between the two sets of probabilities, from {{NUM:st_kl0}} to {{NUM:st_kl1}}. <b>Step 4</b> is the map: three groups, kept apart.</p>
+  <p class="notes-only">The computation compares every pair of points, so the exact algorithm is slow beyond a few thousand points; libraries use approximations. A common recipe for large, wide data is to reduce it to about 50 dimensions with PCA first and run t-SNE on that.</p>
+  <div class="speaker">Walk left to right. The only setting the student has to choose is the perplexity, next slides.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-math" data-title="The t-SNE formulas">
+  <h3 class="sub">The t-SNE formulas</h3>
+  <div class="eq f">$$ p_{j|i} = \frac{\exp\!\bigl(-\lVert \class{sym-x}{x_i} - x_j \rVert^2 / 2\class{sym-sig}{\sigma_i}^2\bigr)}{\sum_{k \ne i} \exp\!\bigl(-\lVert x_i - x_k \rVert^2 / 2\sigma_i^2\bigr)}, \qquad \class{sym-p}{p_{ij}} = \frac{p_{j|i} + p_{i|j}}{2\class{sym-n}{n}} $$</div>
+  <div class="eq f">$$ \class{sym-q}{q_{ij}} = \frac{\bigl(1 + \lVert \class{sym-y}{y_i} - y_j \rVert^2\bigr)^{-1}}{\sum_{k \ne l} \bigl(1 + \lVert y_k - y_l \rVert^2\bigr)^{-1}} $$</div>
+  <p class="f">Move the points \(y_i\) to minimize the Kullback–Leibler (KL) divergence, the mismatch between \(P\) and \(Q\):</p>
+  <div class="eq f">$$ \class{sym-KL}{\operatorname{KL}}(P \,\Vert\, Q) = \sum_{i \ne j} p_{ij} \ln \frac{p_{ij}}{q_{ij}} \;\longrightarrow\; \min_{y_1, \dots, y_n} $$</div>
+  <p class="notes-only"><b>Neighbors in the data.</b> The first line centers a Gaussian bell on point \(x_i\) and reads off its height at every other point, normalized so that the row sums to 1: "if \(x_i\) had to pick a neighbor, how likely would it pick \(x_j\)?" For three points on a line at 0, 1 and 3 with \(\sigma = 1\), the point at 0 gives probability 0.982 to the point at 1 and 0.018 to the point at 3. Averaging \(p_{j|i}\) and \(p_{i|j}\) and dividing by \(n\) makes the probabilities symmetric and makes them sum to 1 over all pairs.</p>
+  <p class="notes-only"><b>Neighbors in the picture.</b> The second line does the same in 2-D with a different curve, \(1 / (1 + d^2)\), the Student-t curve with one degree of freedom, normalized over all pairs. The next slide shows why.</p>
+  <p class="notes-only"><b>The mismatch.</b> The KL divergence is large when a pair with high \(p_{ij}\) is given low \(q_{ij}\): close neighbors drawn far apart are punished heavily. Pairs with tiny \(p_{ij}\) contribute almost nothing wherever they are drawn. So t-SNE works hard to keep neighbors together and cares little about where non-neighbors end up. The positions \(y_i\) are found by gradient descent on this sum.</p>
+  <div class="speaker">Three lines: neighbors in the data, neighbors in the picture, and the mismatch to minimize. The asymmetry of KL is the key idea.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-tail" data-title="Why a heavy tail in the picture?">
+  <h3 class="sub">Why a heavy tail in the picture?</h3>
+  <figure>
+    {{FIG:tail}}
+  </figure>
+  <p class="f">At distance 3 the Student-t curve is still about {{NUM:tail_ratio}} times higher than the bell, so moderately far points may sit far apart in the map.</p>
+  <p class="notes-only">There is far less room in 2-D than in the original space. Ten points can all be at the same distance from each other in 9 dimensions, but not in a plane, so points that are moderately far apart in the data cannot all be placed at the right moderate distance in the picture: this is the crowding problem. With a Gaussian in the picture too, they would pile up in the middle. The heavy tail of the Student-t curve gives a moderate similarity ({{NUM:tail_s3}} at distance 3, against {{NUM:tail_g3}} for the bell) to pairs placed far apart, so t-SNE can push groups apart without paying for it. That is why t-SNE pictures show well-separated groups, and also why the gaps between them are not to scale.</p>
+  <div class="speaker">Blue is how similarity falls off in the data, rose in the picture. The heavy tail is what makes room for clear gaps between groups.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-perp" data-title="Perplexity: how many neighbors?">
+  <h3 class="sub">Perplexity: how many neighbors?</h3>
+  <figure>
+    {{FIG:perp}}
+  </figure>
+  <p class="f">The <dfn>perplexity</dfn> is the effective number of neighbors each point attends to. Typical values are 5 to 50; very small values break groups into clumps.</p>
+  <p class="notes-only">The width \(\class{sym-sig}{\sigma_i}\) in the first formula is different for every point. You choose one number, the perplexity, and t-SNE searches for the \(\sigma_i\) that gives every row that perplexity:</p>
+  <div class="eq notes-only">$$ \class{sym-perp}{\operatorname{Perp}}(i) = \exp\!\Bigl(-\sum_{j \ne i} p_{j|i} \ln p_{j|i}\Bigr) . $$</div>
+  <p class="notes-only">The sum is the entropy of the row in nats (Section 2.5). A row that spreads its probability evenly over 4 neighbors has entropy \(\ln 4\) and perplexity exactly 4, so perplexity reads as "effective number of neighbors". The three-point row above has perplexity 1.09: it has essentially one neighbor. Because the width adapts, a point in a dense region gets a narrow bell and a point in a sparse region a wide one.</p>
+  <p class="notes-only">The figure runs t-SNE on the same {{NUM:p_n}} images of handwritten digits at four perplexities, colored by the true digit, which t-SNE never sees. At perplexity 2 every digit breaks into many small clumps, and only {{NUM:pk2}} of each image's 10 nearest neighbors stay near it. At 5 and 30 the digits form clear groups ({{NUM:pk5}} and {{NUM:pk30}}). At 100 the groups become rounder and the share drops back to {{NUM:pk100}}. The best value depends on the data; try several.</p>
+  <div class="speaker">Same data, four pictures. The clumps at perplexity 2 are an artifact, not structure. Most work is done with 5 to 50.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-sim-tsne" data-title="Simulation: t-SNE next to PCA">
+  <h3 class="sub">Simulation: t-SNE next to PCA</h3>
+  <p class="notes-only">Six groups of points in 10 dimensions, shown twice: as a PCA projection and as a t-SNE embedding. The PCA picture keeps only {{NUM:s_evr}} of the variance and lays groups on top of each other; it keeps {{NUM:s_pk}} of each point's 10 nearest neighbors, t-SNE at perplexity 20 keeps {{NUM:s_tk}}. Press <b>Play</b> to watch t-SNE pull the groups apart. Then set the perplexity to 2 (the groups break into small pieces and the share falls to {{NUM:s_k2}}), set it to 60, and press <b>New seed</b> a few times: the groups land in different places, but each stays a group. The third data set is a rolled-up sheet like the one at the start of the section: PCA keeps {{NUM:r_pk}} of the neighbors, t-SNE {{NUM:r_tk}}.</p>
+  <div class="bench" data-widget="c5tsne" data-title="Simulation · t-SNE and PCA on the same data"></div>
+  <div class="speaker">Play once at perplexity 20: six clean groups where PCA shows a blur. Then perplexity 2 and New seed. Finish with the rolled-up sheet: in the PCA shadow the colors mix, in t-SNE the color runs along the strip.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-misread" data-title="What the picture does not tell you">
+  <h3 class="sub">What the picture does not tell you</h3>
+  <div data-widget="predict" data-answer="1" data-why="t-SNE gives every point its own neighborhood width, narrow in dense groups and wide in sparse ones. That evens out the density, so tight and loose groups are drawn at about the same size.">
+    <p class="pq">Three groups in 10-D. Their true spreads are 0.4, 2 and 1: the widest is five times wider than the tightest. How will their sizes compare in the t-SNE picture?</p>
+    <ul><li>In the same proportions, 1 : 5 : 2.5</li><li>All three about the same size</li><li>The widest group will look smallest</li></ul>
+  </div>
+  <div class="bench reveal-target" data-widget="c5tsne" data-kind="unequal" data-title="Simulation · What t-SNE does to sizes and distances"></div>
+  <p class="notes-only">Compare the two pictures. PCA, which keeps {{NUM:u_evr}} of the variance of this data set, shows the truth: one tight group, one wide group next to it, and a third group far away. Measured in the picture, the three groups have radii {{NUM:u_prad}} in PCA, close to the true proportions. In the t-SNE run they come out at {{NUM:u_trad}}: nearly the same size. The centers of the groups are {{NUM:u_pd}} apart in PCA (first to second, first to third, second to third), but {{NUM:u_td}} in t-SNE: the far group is no longer far.</p>
+  <div class="speaker">Let them vote, then reveal. The t-SNE picture is not wrong about what it promises (who is whose neighbor). It simply makes no promise about size or distance.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-rules" data-title="Reading a t-SNE plot responsibly">
+  <h3 class="sub">Reading a t-SNE plot responsibly</h3>
+  <ul>
+    <li class="f"><b>Cluster sizes mean nothing.</b> Dense and sparse groups are drawn at similar sizes.</li>
+    <li class="f"><b>Distances between clusters mean little.</b> Two far-apart blobs are not "more different" than two close ones.</li>
+    <li class="f"><b>The picture depends on perplexity and on the random seed.</b> Run several of each before you believe a feature.</li>
+    <li class="f"><b>The axes have no meaning,</b> and the plot may be rotated or mirrored from run to run.</li>
+    <li class="f"><b>What you can read:</b> which points are near neighbors of which.</li>
+  </ul>
+  <div class="box pit notes-only"><b>Common pitfall</b><p>At low perplexity t-SNE breaks even structureless data into small clumps, because each point attends to only a couple of neighbors. Seeing blobs in a t-SNE plot does not prove that the data has clusters. Confirm with a clustering method on the original features (Sections 5.1 to 5.4) before you report them.</p></div>
+  <div class="speaker">These five lines are what students should take away from the whole t-SNE part. Recommend the Distill article in the references: it is interactive and short.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-tsneuse" data-title="t-SNE: strengths, limits, uses">
+  <h3 class="sub">t-SNE: strengths, limits, uses</h3>
+  <div class="ccards">
+    {{CARD:p-green|check|Strengths|Reveals groups; handles curved structure; excellent for a first look at data.}}
+    {{CARD:p-rose|cross|Limits|Sizes and gaps are not to scale; depends on perplexity and seed; no way to place new points.}}
+    {{CARD:p-blue|eye|Use it for|Pictures of embeddings (words, images, features), exploring groups, building intuition.}}
+  </div>
+  <p class="f">A tool for looking, not a preprocessing step for a model.</p>
+  <p class="notes-only">t-SNE gives positions only for the points it was run on. There is no formula that places a new point in an existing picture, so its output cannot be the input of a model that must later handle new data. Use it to look, then confirm what you see with methods that work on the original features.</p>
+  <div class="speaker">Green, rose, blue: what it does well, where it misleads, what to use it for.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-umap" data-title="UMAP in four steps">
+  <h3 class="sub">UMAP in four steps</h3>
+  <figure>
+    {{FIG:umap_steps}}
+  </figure>
+  <p class="f"><dfn>UMAP</dfn> works in two stages: build a graph of nearest neighbors (steps 1 and 2), then find a 2-D layout that keeps it (step 3). Think: "keep neighbors close, but don't destroy the big picture."</p>
+  <p class="notes-only">The figure uses {{NUM:us_n}} points on a rolled sheet in 3-D. Step 1 finds each point's {{NUM:us_k}} nearest neighbors; the setting <code>n_neighbors = {{NUM:us_nn}}</code> counts the point itself. The panel highlights three points on different layers of the roll: all their neighbors lie on their own layer. Step 2 joins the neighbor lists into one graph. Each link gets a weight between 0 and 1 that falls off with distance, measured relative to the point's own nearest neighbor; the result is a weighted graph with {{NUM:us_edges}} links, which the UMAP paper calls a fuzzy topological representation. Because the neighbors are near, the links follow the sheet: only {{NUM:us_cross}} of them jump between layers of the roll. Those few wrong links cannot all be satisfied in the layout, and they show up there as the long lines. Step 3 starts from an initial layout and moves the points, in {{NUM:us_epochs}} rounds of stochastic gradient descent, so that linked points are pulled together and unlinked points pushed apart; the third panel shows the layout after {{NUM:us_mid}} rounds. In the final picture the colors follow the sheet in order, from one end to the other, with the strip torn in a few places where it was pulled by those links.</p>
+  <p class="notes-only">The idea is close to t-SNE: both turn the data into neighbor weights and lay them out in 2-D. UMAP keeps only the nearest neighbors instead of all pairs and uses a cheaper layout step, which is why it scales to millions of points.</p>
+  <div class="speaker">Steps 1 and 2 build the graph, step 3 lays it out. Almost no link jumps between layers, which is why the layout keeps the colors in order along the sheet.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-umapparams" data-title="UMAP settings">
+  <h3 class="sub">UMAP settings: n_neighbors and min_dist</h3>
+  <figure>
+    {{FIG:umap_params}}
+  </figure>
+  <p class="f"><code>n_neighbors</code> plays the role of perplexity: small values focus on local detail, large values on the overall arrangement. <code>min_dist</code> sets how tightly points may pack.</p>
+  <p class="notes-only">The figure runs UMAP on the same {{NUM:p_n}} digit images as the perplexity figure. On this small data set the three neighbor settings give similar pictures: tight groups, placed differently. On larger data the difference grows: small values show more local detail, large values more of the overall arrangement. Raising <code>min_dist</code> from 0.1 to 0.8 spreads every group out: it changes the look more than the content. The share of each image's 10 nearest neighbors kept is about the same in all four pictures ({{NUM:up_k}}), so none of them is "the right one": each shows the same neighborhoods at a different zoom.</p>
+  <div class="speaker">Same data, four settings. Students usually leave min_dist alone and try a few n_neighbors values.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-vs" data-title="UMAP next to t-SNE">
+  <h3 class="sub">UMAP next to t-SNE: new points</h3>
+  <figure>
+    {{FIG:vs}}
+  </figure>
+  <p class="f">A fitted UMAP can place new points: {{NUM:vs_acc}} of the new images land among their own digit.</p>
+  <p class="notes-only">Both pictures use the handwritten digits 0 to 7, {{NUM:vs_n}} images in all. t-SNE has to be run on all of them at once. UMAP was fitted on {{NUM:vs_tr}} images, and the remaining {{NUM:vs_te}} were then placed into the finished picture with its <code>transform</code> method, drawn as rings: {{NUM:vs_acc}} of them land next to an image of the same digit. That is what makes UMAP usable as a preprocessing step: fit it on training data, then transform new data the same way. Both pictures keep a similar share of each image's 10 nearest neighbors (t-SNE {{NUM:vs_kt}}, UMAP {{NUM:vs_ku}}); the difference is in what you can do with them afterwards.</p>
+  <div class="speaker">The rings are images UMAP never saw while fitting. They fall in the right group. t-SNE has no equivalent.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-umapuse" data-title="UMAP: strengths, limits, uses">
+  <h3 class="sub">UMAP: strengths, limits, uses</h3>
+  <div class="ccards">
+    {{CARD:p-green|check|Strengths|Keeps local and some global structure; faster and more scalable; can place new points, so it can feed a model.}}
+    {{CARD:p-rose|cross|Limits|Still nonlinear and sensitive to its settings; gaps are not measurements; changes with the seed.}}
+    {{CARD:p-blue|clock|Use it for|Large data sets, repeated pictures, and when t-SNE is too slow.}}
+  </div>
+  <p class="f">The reading rules for t-SNE apply to UMAP too.</p>
+  <p class="notes-only">UMAP is often called more stable from run to run than t-SNE. That depends on the implementation, so it is worth measuring. On the same {{NUM:p_n}} digit images, {{NUM:st_runs}} UMAP runs with different seeds agree on {{NUM:st_u}} of each image's 10 nearest neighbors. {{NUM:st_runs_cap}} t-SNE runs in scikit-learn, which starts from the PCA picture, agree on {{NUM:st_t}}, and even t-SNE from a random start agrees on {{NUM:st_tr}}. So fix the seed whenever a picture must be repeated: with a fixed seed UMAP is reproducible, but slower, because it then runs on one thread. It is also often described as keeping the global structure better than t-SNE; take that as a tendency, not a guarantee, and read gaps and sizes with the same caution. The table compares the methods of Sections 5.6 and 5.7 with the autoencoder of the next slide.</p>
+  <div class="tw notes-only"><table class="tbl">
+    <thead><tr><th>Method</th><th>Kind</th><th>Tries to keep</th><th>New points?</th><th>Typical use</th></tr></thead>
+    <tbody>
+      <tr><td>PCA</td><td>linear</td><td>overall variance</td><td>yes</td><td>compression, preprocessing, a first look</td></tr>
+      <tr><td>t-SNE</td><td>nonlinear</td><td>near neighbors</td><td>no</td><td>2-D pictures of a few thousand points</td></tr>
+      <tr><td>UMAP</td><td>nonlinear</td><td>near neighbors, some overall layout</td><td>yes</td><td>pictures of large data, features for a model</td></tr>
+      <tr><td>Autoencoder</td><td>nonlinear, learned</td><td>whatever is needed to rebuild the input</td><td>yes</td><td>compression and features for images, signals</td></tr>
+    </tbody>
+  </table></div>
+  <div class="speaker">Same family as t-SNE, three practical differences: speed, new points, a little more of the big picture.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-ae" data-title="Preview: autoencoders">
+  <h3 class="sub">Preview: autoencoders</h3>
+  <figure>
+    {{FIG:ae}}
+  </figure>
+  <p class="f">An <dfn>autoencoder</dfn> is a neural network that squeezes the input into a short code and rebuilds it: a learned, nonlinear dimensionality reduction.</p>
+  <p class="notes-only">The encoder maps the input to a code with few numbers; the decoder maps the code back. Training adjusts both to make the rebuilt output as close as possible to the input. If the code is short, the network cannot copy the input and has to learn the structure that matters. With linear layers and squared error, the best code spans the same subspace as PCA; nonlinear layers let it follow curved structure. Autoencoders are used for dimensionality reduction, denoising, anomaly detection (Section 5.8 uses the same reconstruction-error idea) and as feature extractors. Common variants are denoising, sparse and variational autoencoders. They need neural networks, more data and more tuning than PCA, and they are covered in the section on autoencoders and variational autoencoders in the chapter on generative models.</p>
+  <div class="speaker">One slide only: the picture and the idea. The full treatment comes after neural networks, in the generative models chapter.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-apps" data-title="Where these pictures are used">
+  <h3 class="sub">Where these pictures are used</h3>
+  <div class="ccards">
+    {{CARD:p-teal|cluster|Clustering|See whether there are groups, and roughly how many, before choosing a clustering method.}}
+    {{CARD:p-gold|image|Image analysis|Spot groups, duplicates and mislabeled images; see what an image model treats as similar.}}
+    {{CARD:p-green|flask|Genomics|Thousands of genes per cell; UMAP pictures show cell types as groups.}}
+    {{CARD:p-rose|warn|Anomaly detection|Points far from every group are candidates to check.}}
+  </div>
+  <p class="f">In every case: look first, then confirm what you see on the original features.</p>
+  <p class="f"><b>Try it online:</b> <a href="https://distill.pub/2016/misread-tsne/">How to use t-SNE effectively</a> · <a href="https://jefworks.github.io/tsne-online/">Interactive t-SNE online</a> · <a href="https://wedadanbtawi95.github.io/tsne/">A 3D playground for t-SNE</a> · <a href="https://pair-code.github.io/understanding-umap/">Understanding UMAP</a> · <a href="https://johnguerra.co/viz/umapPlayground/">UMAP playground</a></p>
+  <p class="notes-only">The same pictures are a standard way to look at embeddings: the word, sentence and image vectors that later chapters build. Placing the vectors in 2-D shows which items a model treats as similar.</p>
+  <p class="notes-only">The five pages under "Try it online" run t-SNE and UMAP in the browser and let you change the settings and watch the picture change. The Distill article and Google PAIR's "Understanding UMAP" explain what to look for; "Interactive t-SNE online" runs t-SNE on a small single-cell data set; the 3D playground shows t-SNE in three dimensions; the UMAP playground runs UMAP on a sample data set or on a CSV file of your own. Groups seen in these pictures are a lead, not a result: a clustering method (Sections 5.1 to 5.4) or an anomaly detector (Section 5.8) on the original features is what confirms them.</p>
+  <div class="speaker">Ask who has seen a UMAP picture in a paper: single-cell biology is full of them.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c05-s07-q1" data-answer="2">
+    <p class="pq">In a t-SNE plot of customer data, blobs A and B lie close together and blob C lies far from both. Blob A is much larger than B. What can you conclude?</p>
+    <ul>
+      <li>C is the most unusual group of customers</li>
+      <li>Group A is more varied than group B</li>
+      <li>The points inside each blob are near neighbors in the original data. Size and distance are not reliable</li>
+      <li>There are exactly three customer segments</li>
+    </ul>
+  </div>
+  <div class="speaker">Answer C. D is tempting: but blobs can be an artifact of low perplexity, and should be confirmed on the original features.</div>
+</section>
+
+<section class="unit" data-id="c05-s07-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Curved structure cannot be flattened by a linear projection. Nonlinear methods keep neighbors together instead of keeping all distances.</li>
+    <li class="f">t-SNE matches neighbor probabilities between the data and a 2-D picture. Perplexity sets the neighborhood size.</li>
+    <li class="f">UMAP builds a nearest-neighbor graph and lays it out; it is faster and can place new points.</li>
+    <li class="f">In both pictures, trust who is next to whom. Do not read sizes, gaps or axes, and rerun with other settings.</li>
+    <li class="f"><b>Next section:</b> anomaly detection, where distances and reconstruction error become alarm signals.</li>
+  </ul>
+  <div class="speaker">One sentence each.</div>
+</section>
+
+<section class="unit py" data-id="c05-s07-morepy" data-title="More Python for this section">
+  <h3 class="sub">More Python for this section</h3>
+  <p>The notes hold more code for these parts of the section:</p>
+  <ul><li>UMAP in two stages</li></ul>
+  <p class="notes-only"><b>UMAP in two stages.</b></p>
+  <p class="notes-only">The <code>umap-learn</code> package is not available in the in-browser Python, so this listing is read-only. Note the last line: unlike t-SNE, a fitted UMAP model has a <code>transform</code> method.</p>
+  <div class="cell notes-only" data-cell="c05-s07-umap" data-static data-note="umap-learn does not run in the browser. Copy this into Colab or your own Python after pip install umap-learn."><script type="text/x-python">
+import umap                                    # pip install umap-learn
+from sklearn.datasets import load_digits
+
+X, y = load_digits(return_X_y=True)            # 1797 images, 64 pixels each
+reducer = umap.UMAP(n_neighbors=15, min_dist=0.1, n_components=2, random_state=0)
+Z = reducer.fit_transform(X[:1500])            # learn the 2-D layout from 1500 images
+Z_new = reducer.transform(X[1500:])            # place the remaining images in the same picture
+</script></div>
+  <div class="speaker">These cells are in the notes only. Open the notes to run them.</div>
+</section>
+
+<section class="unit py" data-id="c05-s07-code" data-title="In Python">
+  <h3 class="sub">In Python: t-SNE next to PCA</h3>
+  <p class="notes-only">For t-SNE itself, use a library. The cell runs scikit-learn's <code>TSNE</code> on 300 handwritten digits and shows the result next to PCA, colored by the true digit (which neither method sees). It needs scikit-learn, which your browser downloads once (about 75 MB), and the t-SNE step takes a few seconds. Change <code>perplexity</code> and <code>random_state</code> and run it again.</p>
+  <div class="cell notes-only" data-cell="c05-s07-sklearn"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.datasets import load_digits
+from sklearn.decomposition import PCA
+from sklearn.manifold import TSNE
+
+digits = load_digits()
+pick = np.random.default_rng(0).choice(len(digits.data), 300, replace=False)
+X, y = digits.data[pick], digits.target[pick]          # 300 images, 64 pixels each
+
+Z_pca = PCA(n_components=2).fit_transform(X)
+Z_tsne = TSNE(n_components=2, perplexity=30, random_state=0).fit_transform(X)
+
+fig, ax = plt.subplots(1, 2, figsize=(8, 3.8))
+for a, Z, title in [(ax[0], Z_pca, "PCA"), (ax[1], Z_tsne, "t-SNE, perplexity 30")]:
+    a.scatter(Z[:, 0], Z[:, 1], c=y, cmap="tab10", s=10)
+    a.set_title(title); a.set_xticks([]); a.set_yticks([])
+plt.show()
+</script></div>
+  <div class="speaker">The cell needs scikit-learn, so it is in the notes. Compare the two pictures: PCA keeps the overall spread, t-SNE separates the digits into tight groups.</div>
+</section>
+
+<section class="unit py" data-id="c05-s07-ex" data-title="Exercise: neighbor probabilities">
+  <h3 class="sub">Exercise: the neighbor probabilities of t-SNE</h3>
+  <div class="exercise" data-ex="c05-s07-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>affinities(X, sigma)</code>. It returns the \(n \times n\) matrix \(P\) whose entry in row \(i\), column \(j\) is \(p_{j|i}\), using the same width <code>sigma</code> for every point. Every row must sum to 1 and a point is never its own neighbor, so the diagonal is zero. The squared distances are already computed.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def affinities(X, sigma):
+    """Row i holds p(j | i): how likely point i picks point j as its neighbor."""
+    n = len(X)
+    D2 = ((X[:, None, :] - X[None, :, :]) ** 2).sum(axis=-1)    # squared distances, n x n
+    # TODO: Gaussian of D2 with width sigma, zero on the diagonal, each row divided by its sum
+    P = np.ones((n, n)) / n
+    return P
+
+def perplexity(row):
+    row = row[row > 0]
+    return float(np.exp(-np.sum(row * np.log(row))))
+
+X_line = np.array([[0.0], [1.0], [3.0]])
+P = affinities(X_line, sigma=1.0)
+print(np.round(P, 3))
+print("perplexity of row 0:", round(perplexity(P[0]), 3))
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(X, sigma):
+    D2 = ((X[:, None, :] - X[None, :, :]) ** 2).sum(axis=-1)
+    W = _np.exp(-D2 / (2 * sigma ** 2))
+    _np.fill_diagonal(W, 0.0)
+    return W / W.sum(axis=1, keepdims=True)
+_L = _np.array([[0.0], [1.0], [3.0]])
+_P = _np.asarray(affinities(_L, 1.0), dtype=float)
+check("returns an n x n matrix", _P.shape == (3, 3), "one row and one column per point")
+check("every row sums to 1", _P.shape == (3, 3) and _np.allclose(_P.sum(axis=1), 1.0), "divide each ROW by its own sum: W / W.sum(axis=1, keepdims=True)")
+check("the diagonal is zero", _P.shape == (3, 3) and _np.allclose(_np.diag(_P), 0.0), "a point is not its own neighbor: set the diagonal to 0 BEFORE normalizing")
+check("p(1 | 0) is 0.982 for the points 0, 1, 3", _P.shape == (3, 3) and abs(_P[0, 1] - 0.98201379) < 1e-6, "use exp(-D2 / (2 * sigma**2)); D2 is already squared, do not square it again")
+_rng = _np.random.default_rng(3)
+_X = _rng.normal(size=(12, 4))
+check("matches the definition on random 4-D points", _np.allclose(_np.asarray(affinities(_X, 0.8), dtype=float), _ref(_X, 0.8), atol=1e-9), "check the factor 2 * sigma**2 in the exponent")
+_Q = _np.asarray(affinities(_np.array([[0.0], [1.0], [3.0], [7.0]]), 0.3), dtype=float)
+check("a small sigma leaves one neighbor", _Q.shape == (4, 4) and _Q[3, 2] > 0.999 and _Q[0, 1] > 0.99, "with a narrow Gaussian almost all probability goes to the nearest point")
+check("the matrix is not symmetric in general", _P.shape == (3, 3) and abs(_P[1, 2] - _P[2, 1]) > 0.1, "rows are normalized separately, so p(j|i) and p(i|j) differ")
+</script>
+    <script type="text/x-python" class="solution">
+def affinities(X, sigma):
+    D2 = ((X[:, None, :] - X[None, :, :]) ** 2).sum(axis=-1)
+    W = np.exp(-D2 / (2 * sigma ** 2))
+    np.fill_diagonal(W, 0.0)
+    return W / W.sum(axis=1, keepdims=True)
+</script>
+  </div>
+  <p class="notes-only">When your function passes, look at what the starter prints: row 0 should read 0, 0.982, 0.018, with perplexity 1.094. Try <code>sigma=3.0</code>: the probabilities even out and the perplexity moves toward 2, the largest value possible with two other points.</p>
+  <div class="speaker">The usual slip is to normalize by the total instead of row by row, or to leave the diagonal in.</div>
+</section>

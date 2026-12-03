@@ -276,10 +276,11 @@ S('ch05/06-pca', [
     ('p-purple', 'Choose k', 'bars', 'and limits', [('evr', 'Scree plot'), ('sim2', 'Digit images'), ('limits', 'Where it fails')]),
 ])
 S('ch05/07-manifold', [
-    ('p-blue', 'Curved data', 'wave', 'start here', [('curved', 'Beyond flat')]),
-    ('p-teal', 't-SNE', 'clusters', 'keep neighbors', [('tsne', 'Neighbors as odds'), ('sim-tsne', 'Next to PCA')]),
-    ('p-purple', 'Reading it', 'checklist', 'trust wisely', [('misread', 'What it hides'), ('rules', 'Read it well')]),
-    ('p-gold', 'UMAP', 'graph', 'faster', [('umap', 'UMAP')]),
+    ('p-slate', 'Why nonlinear', 'wave', 'start here', [('curved', 'A rolled sheet'), ('idea', 'Keep neighbors')]),
+    ('p-blue', 't-SNE', 'clusters', 'how it works', [('steps', 'Four steps'), ('math', 'The formulas'), ('tail', 'Heavy tail')]),
+    ('p-teal', 'Reading it', 'checklist', 'trust wisely', [('perp', 'Perplexity'), ('misread', 'What it hides'), ('rules', 'Read it well')]),
+    ('p-gold', 'UMAP', 'graph', 'faster', [('umap', 'Its steps'), ('umapparams', 'Settings'), ('vs', 'New points')]),
+    ('p-purple', 'In practice', 'icon:emb', 'choose', [('umapuse', 'UMAP or t-SNE'), ('ae', 'Autoencoders'), ('apps', 'Where used')]),
 ])
 S('ch05/08-anomaly-detection', [
     ('p-blue', 'The problem', 'outlier', 'start here', [('what', 'What is one?'), ('hard', 'Why it is hard')]),
