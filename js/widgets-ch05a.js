@@ -6,6 +6,8 @@
              c5cut     cut a dendrogram: drag the cut or choose k, see the clusters and the gap at the cut
              c5dbscan  DBSCAN one point at a time: core, border and noise points, clusters flooding through core points
              c5eps     choose eps on the k-distance plot (drag the line) and see the DBSCAN result
+             c5soft    two Gaussians on a line: weighted curves, the responsibility of component 1 and the borders
+             c5em      EM for a Gaussian mixture in 2-D, one round at a time, with ellipses and the log-likelihood
    The algorithms at the top touch no DOM, so they can be tested in node:
        const L = require('./site/js/widgets-ch05a.js');
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), play?(), destroy?() } */
@@ -336,7 +338,107 @@
     return { X, eps: 0.15, m: 5, lo: 0.05, hi: 1, step: 0.01 };
   }
 
-  const LIB = { mulberry32, gaussFrom, d2, assign, update, wcss, randomInit, kppInit, lloydTrace, kmeans, silhouette, blobData, WCSS_SPECS, elbowData, elbowTable, picture, quantize, agglo, treeInfo, labelsAfter, cutK, bridgeData, cutData, distMatrix, neighborhoods, dbscanTrace, traceState, kdist, knee, dbData, DB_EX };
+  // ---------- Gaussian mixtures (5.4). Points are 2-D; a covariance is [sxx, sxy, syy].
+  const LOG2PI = Math.log(2 * Math.PI);
+  function logN2(p, mu, S) {
+    const det = S[0] * S[2] - S[1] * S[1], dx = p[0] - mu[0], dy = p[1] - mu[1];
+    return -0.5 * (S[2] * dx * dx - 2 * S[1] * dx * dy + S[0] * dy * dy) / det - 0.5 * Math.log(det) - LOG2PI;
+  }
+  // E-step with log-sum-exp: responsibilities R[i][k] and the total log-likelihood
+  function gmmE(X, P) {
+    const K = P.w.length, R = [], lw = P.w.map(Math.log);
+    let ll = 0;
+    for (const p of X) {
+      const lp = []; let top = -Infinity;
+      for (let k = 0; k < K; k++) { lp.push(lw[k] + logN2(p, P.M[k], P.S[k])); if (lp[k] > top) top = lp[k]; }
+      let s = 0; for (let k = 0; k < K; k++) s += Math.exp(lp[k] - top);
+      const l = top + Math.log(s); ll += l;
+      R.push(lp.map(v => Math.exp(v - l)));
+    }
+    return { R, ll };
+  }
+  // M-step: weights, means and covariances from the responsibilities; cov 'full' | 'diag' | 'spherical'; reg on the diagonal
+  function gmmM(X, R, cov, reg) {
+    const n = X.length, K = R[0].length, w = [], M = [], S = [];
+    for (let k = 0; k < K; k++) {
+      let N = 1e-12, mx = 0, my = 0;
+      for (let i = 0; i < n; i++) { N += R[i][k]; mx += R[i][k] * X[i][0]; my += R[i][k] * X[i][1]; }
+      mx /= N; my /= N;
+      let a = 0, b = 0, c = 0;
+      for (let i = 0; i < n; i++) { const dx = X[i][0] - mx, dy = X[i][1] - my, r = R[i][k]; a += r * dx * dx; b += r * dx * dy; c += r * dy * dy; }
+      a /= N; b /= N; c /= N;
+      if (cov === 'diag') b = 0;
+      if (cov === 'spherical') { a = c = (a + c) / 2; b = 0; }
+      w.push(N / n); M.push([mx, my]); S.push([a + reg, b, c + reg]);
+    }
+    const sw = w.reduce((x, y) => x + y, 0);
+    return { w: w.map(v => v / sw), M, S };
+  }
+  // a random start: K data points as means, round covariances with the data's overall variance, equal weights
+  function gmmStart(X, K, seed) {
+    const r = mulberry32(seed * 7919 + 13), n = X.length, idx = [];
+    while (idx.length < K) { const i = Math.floor(r() * n); if (!idx.includes(i)) idx.push(i); }
+    let mx = 0, my = 0; X.forEach(p => { mx += p[0]; my += p[1]; }); mx /= n; my /= n;
+    let v = 0; X.forEach(p => { v += (p[0] - mx) ** 2 + (p[1] - my) ** 2; }); v /= 2 * n;
+    return { w: Array(K).fill(1 / K), M: idx.map(i => X[i].slice()), S: Array.from({ length: K }, () => [v, 0, v]) };
+  }
+  const gmmParams = (K, cov) => (K - 1) + 2 * K + K * ({ full: 3, diag: 2, spherical: 1 }[cov]);
+  // run EM from P0: returns the parameters after every round and the log-likelihood (total) of each
+  function gmmRun(X, P0, cov, reg, maxIt, tol) {
+    const hist = [P0]; let e = gmmE(X, P0); const lls = [e.ll];
+    for (let t = 0; t < maxIt; t++) {
+      const P = gmmM(X, e.R, cov, reg); e = gmmE(X, P);
+      hist.push(P); lls.push(e.ll);
+      if (lls[t + 1] - lls[t] < tol * X.length) break;
+    }
+    return { hist, lls, R: e.R };
+  }
+  // axes of the ellipse of a 2-D covariance: semi-axis lengths at Mahalanobis distance 1 and the angle of the long axis
+  function ellipse2(S) {
+    const m = (S[0] + S[2]) / 2, d = Math.sqrt(((S[0] - S[2]) / 2) ** 2 + S[1] * S[1]);
+    return { a: Math.sqrt(m + d), b: Math.sqrt(Math.max(m - d, 1e-12)), th: 0.5 * Math.atan2(2 * S[1], S[0] - S[2]) };
+  }
+  function gmmData(kind) {
+    const X = [];
+    const draw = (r, g, mu, S, k) => {           // k points from N(mu, S) via the Cholesky factor
+      const l11 = Math.sqrt(S[0]), l21 = S[1] / l11, l22 = Math.sqrt(S[2] - l21 * l21);
+      for (let i = 0; i < k; i++) { const u = g(), v = g(); X.push([mu[0] + l11 * u, mu[1] + l21 * u + l22 * v]); }
+    };
+    if (kind === 'stretch') {                    // round blobs stretched and tilted by one matrix, then standardized
+      const r = mulberry32(170), g = gaussFrom(r);
+      [[-2.2, 1.2], [1.6, 2.4], [0.4, -2.0]].forEach(c => { for (let i = 0; i < 100; i++) { const x = c[0] + 0.55 * g(), y = c[1] + 0.55 * g(); X.push([0.6 * x - 0.4 * y, -0.6 * x + 0.8 * y]); } });
+      const n = X.length, mean = [0, 0], sd = [0, 0];
+      X.forEach(p => { mean[0] += p[0] / n; mean[1] += p[1] / n; });
+      X.forEach(p => { sd[0] += (p[0] - mean[0]) ** 2 / n; sd[1] += (p[1] - mean[1]) ** 2 / n; });
+      X.forEach(p => { p[0] = (p[0] - mean[0]) / Math.sqrt(sd[0]); p[1] = (p[1] - mean[1]) / Math.sqrt(sd[1]); });
+      return { X, K: 3, seed: 2 };
+    }
+    if (kind === 'four') {
+      const r = mulberry32(12), g = gaussFrom(r);
+      draw(r, g, [0, 0], [0.5, 0.2, 0.3], 90); draw(r, g, [3, 0.5], [0.3, 0, 0.8], 80);
+      draw(r, g, [1.2, 3], [0.8, -0.3, 0.4], 80); draw(r, g, [4.2, 3.4], [0.25, 0.1, 0.25], 70);
+      return { X, K: 4, seed: 1 };
+    }
+    const r = mulberry32(8), g = gaussFrom(r);    // 'overlap': two clouds that overlap
+    draw(r, g, [0, 0], [1, 0.3, 0.6], 130); draw(r, g, [2, 0.8], [0.6, -0.2, 1], 110);
+    return { X, K: 2, seed: 1 };
+  }
+  // two Gaussians on a line: component 1 is N(0, 1) with weight pi1; component 2 is N(mu2, sd2^2) with weight 1 - pi1
+  const npdf = (x, m, s) => Math.exp(-0.5 * ((x - m) / s) ** 2) / (s * Math.sqrt(2 * Math.PI));
+  function soft1d(x, pi1, mu2, sd2) { const a = pi1 * npdf(x, 0, 1), b = (1 - pi1) * npdf(x, mu2, sd2); return a / (a + b); }
+  // the x where both weighted densities are equal (responsibility one half): roots of a quadratic
+  function softBorders(pi1, mu2, sd2) {
+    const s1 = 1, m1 = 0;
+    const a = 1 / (2 * sd2 * sd2) - 1 / (2 * s1 * s1), b = m1 / (s1 * s1) - mu2 / (sd2 * sd2);
+    const c = mu2 * mu2 / (2 * sd2 * sd2) - m1 * m1 / (2 * s1 * s1) + Math.log(pi1 / (1 - pi1)) + Math.log(sd2 / s1);
+    if (Math.abs(a) < 1e-12) return Math.abs(b) < 1e-12 ? [] : [-c / b];
+    const D = b * b - 4 * a * c;
+    if (D < 0) return [];
+    const q = Math.sqrt(D);
+    return [(-b - q) / (2 * a), (-b + q) / (2 * a)].sort((u, v) => u - v);
+  }
+
+  const LIB = { mulberry32, gaussFrom, d2, assign, update, wcss, randomInit, kppInit, lloydTrace, kmeans, silhouette, blobData, WCSS_SPECS, elbowData, elbowTable, picture, quantize, agglo, treeInfo, labelsAfter, cutK, bridgeData, cutData, distMatrix, neighborhoods, dbscanTrace, traceState, kdist, knee, dbData, DB_EX, logN2, gmmE, gmmM, gmmStart, gmmParams, gmmRun, ellipse2, gmmData, soft1d, softBorders };
   if (typeof window === 'undefined') { if (typeof module !== 'undefined') module.exports = LIB; return; }
 
   /* =====================================================================
@@ -1098,5 +1200,176 @@
     const ro = onWidth(el, draw);
     draw();
     return { redraw: draw, onSlide: draw, destroy() { dead = true; ro.disconnect(); } };
+  };
+
+  /* =====================================================================
+     c5soft: two Gaussians on a line, the responsibility of component 1 and its borders
+     ===================================================================== */
+  W.c5soft = function (el) {
+    const id = 'c5a' + (++uid), EX = { pi: 0.6, mu: 3, sd: 1 }, XR = [-4, 8];
+    let pi1 = EX.pi, mu2 = EX.mu, sd2 = EX.sd, dead = false;
+    el.classList.add('c5a');
+    el.innerHTML = `
+      <div class="bench-h"><b>${el.dataset.title || 'Responsibilities on a line'}</b><span class="c5a-hint">Component 1 is fixed at mean 0, width 1. Move the weight, and the mean and width of component 2.</span></div>
+      <div class="bench-b">
+        <div class="c5a-stack">
+          <canvas class="c5a-pts" aria-label="Top: the two weighted bell curves and their sum. Bottom: the responsibility of component 1 at every x, with dashed lines where it equals one half"></canvas>
+          <div class="c5a-key"><span><i style="background:var(--p-blue)"></i>component 1</span><span><i style="background:var(--p-orange)"></i>component 2</span><span><i style="background:var(--ink)"></i>mixture</span></div>
+        </div>
+        <div class="panel">
+          ${slider(id + 'p', 'Weight π₁ of component 1', 0.05, 0.95, 0.05, pi1)}
+          ${slider(id + 'm', 'Mean μ₂ of component 2', 0.5, 6, 0.1, mu2)}
+          ${slider(id + 's', 'Width σ₂ of component 2', 0.3, 3, 0.1, sd2)}
+          <div class="btns"><button type="button" class="btn c5a-ex">Back to the worked example</button></div>
+          <div class="c5a-note" aria-live="polite"></div>
+          <div class="metrics"><div><span>γ₁ at x = 1.5</span><b>–</b></div><div><span>Borders</span><b>–</b></div><div><span>Border at</span><b>–</b></div></div>
+        </div>
+      </div>`;
+    const $ = q => el.querySelector(q);
+    const cv = $('.c5a-pts'), ins = [$('#' + id + 'p'), $('#' + id + 'm'), $('#' + id + 's')], outs = el.querySelectorAll('.ctl output'), Mt = el.querySelectorAll('.metrics b'), note = $('.c5a-note');
+    function draw() {
+      if (dead) return;
+      outs[0].textContent = pi1.toFixed(2); outs[1].textContent = mu2.toFixed(1); outs[2].textContent = sd2.toFixed(1);
+      const B = softBorders(pi1, mu2, sd2).filter(x => x > XR[0] && x < XR[1]), g15 = soft1d(1.5, pi1, mu2, sd2);
+      Mt[0].textContent = (g15 * 100).toFixed(0) + '%';
+      Mt[1].textContent = String(B.length);
+      Mt[2].textContent = B.length ? B.map(x => x.toFixed(2)).join(', ') : 'none';
+      Mt[2].style.cssText = B.length > 1 ? 'font-size:.72em;white-space:nowrap;line-height:1.75' : 'white-space:nowrap';   // two values on one line: the widget keeps its height
+      note.innerHTML = B.length === 2 ? 'Component 2 is wider, so it wins again <b>far out on both sides</b>: two borders.'
+        : (Math.abs(sd2 - 1) < 1e-9 ? 'Equal widths: one straight border. A larger weight pushes it toward the <b>other</b> component.' : 'Different widths: the border is no longer halfway; with a large enough gap a second border appears.');
+      const A = fit(cv, 1.5, 15);
+      if (!A) return;
+      const t = theme(), c = A.ctx, pl = A.fs * 0.8, pr = A.fs * 0.8, pt = A.fs * 0.6, gap = A.fs * 1.9, sh = A.h * 0.24;
+      const pw = A.w - pl - pr, ph = A.h - pt - gap - sh - A.fs * 1.4;
+      const X_ = x => pl + (x - XR[0]) / (XR[1] - XR[0]) * pw;
+      const xs = []; for (let i = 0; i <= 300; i++) xs.push(XR[0] + (XR[1] - XR[0]) * i / 300);
+      const c1 = xs.map(x => pi1 * npdf(x, 0, 1)), c2 = xs.map(x => (1 - pi1) * npdf(x, mu2, sd2)), top = Math.max(...xs.map((x, i) => c1[i] + c2[i])) * 1.08;
+      const Y_ = v => pt + ph - v / top * ph;
+      const curve = (vals, stroke, fill, lw) => {
+        c.beginPath(); xs.forEach((x, i) => i ? c.lineTo(X_(x), Y_(vals[i])) : c.moveTo(X_(x), Y_(vals[i])));
+        if (fill) { c.lineTo(X_(XR[1]), Y_(0)); c.lineTo(X_(XR[0]), Y_(0)); c.closePath(); c.fillStyle = fill; c.fill();
+          c.beginPath(); xs.forEach((x, i) => i ? c.lineTo(X_(x), Y_(vals[i])) : c.moveTo(X_(x), Y_(vals[i]))); }
+        c.strokeStyle = stroke; c.lineWidth = lw; c.stroke();
+      };
+      curve(c1, t.pal[0], t.soft[0], 2); curve(c2, t.pal[1], t.soft[1], 2); curve(xs.map((x, i) => c1[i] + c2[i]), t.ink, null, 2.6);
+      c.strokeStyle = t.ink2; c.lineWidth = 1; c.beginPath(); c.moveTo(pl, Y_(0)); c.lineTo(pl + pw, Y_(0)); c.stroke();
+      for (let x = XR[0]; x <= XR[1]; x += 2) text(c, t, String(x), X_(x), Y_(0) + A.fs * 0.7, t.ink2, A.fs * 0.66, 'center', 600);
+      // responsibility strip: blue below the curve (component 1), orange above
+      const s0 = pt + ph + gap, S_ = g => s0 + (1 - g) * sh;
+      const gs = xs.map(x => soft1d(x, pi1, mu2, sd2));
+      c.fillStyle = t.soft[1]; c.fillRect(pl, s0, pw, sh);
+      c.beginPath(); c.moveTo(X_(XR[0]), s0 + sh); xs.forEach((x, i) => c.lineTo(X_(x), S_(gs[i]))); c.lineTo(X_(XR[1]), s0 + sh); c.closePath(); c.fillStyle = t.soft[0]; c.fill();
+      c.beginPath(); xs.forEach((x, i) => i ? c.lineTo(X_(x), S_(gs[i])) : c.moveTo(X_(x), S_(gs[i]))); c.strokeStyle = t.pal[0]; c.lineWidth = 2; c.stroke();
+      c.strokeStyle = t.line; c.lineWidth = 1; c.strokeRect(pl, s0, pw, sh);
+      text(c, t, 'γ₁(x): 1 at the top, 0 at the bottom', pl + 4, s0 - A.fs * 0.55, t.ink2, A.fs * 0.66, 'left', 600);
+      c.save(); c.setLineDash([5, 4]); c.strokeStyle = t.ink; c.lineWidth = 1.4;
+      B.forEach(b => { c.beginPath(); c.moveTo(X_(b), pt); c.lineTo(X_(b), s0 + sh); c.stroke(); });
+      c.restore();
+      B.forEach(b => text(c, t, b.toFixed(2), X_(b), s0 + sh + A.fs * 0.7, t.ink, A.fs * 0.68, 'center', 700));
+      dot(c, X_(1.5), S_(g15), A.fs * 0.3, t.pal[4], t.surface, 1.5);
+      text(c, t, 'x = 1.5: ' + (g15 * 100).toFixed(0) + '%', X_(1.5) + A.fs * 0.5, S_(g15) + (g15 > 0.5 ? A.fs * 0.6 : -A.fs * 0.6), t.ink, A.fs * 0.68, 'left', 700);
+    }
+    ins[0].addEventListener('input', () => { pi1 = +ins[0].value; draw(); });
+    ins[1].addEventListener('input', () => { mu2 = +ins[1].value; draw(); });
+    ins[2].addEventListener('input', () => { sd2 = +ins[2].value; draw(); });
+    $('.c5a-ex').onclick = () => { pi1 = EX.pi; mu2 = EX.mu; sd2 = EX.sd; ins[0].value = pi1; ins[1].value = mu2; ins[2].value = sd2; draw(); };
+    const ro = onWidth(el, draw);
+    draw();
+    return { redraw: draw, onSlide: draw, destroy() { dead = true; ro.disconnect(); } };
+  };
+
+  /* =====================================================================
+     c5em: EM for a Gaussian mixture, one round at a time
+     ===================================================================== */
+  const GMM_SETS = {};
+  const gmmGet = kind => GMM_SETS[kind] || (GMM_SETS[kind] = gmmData(kind));
+  const EM_REG = 1e-3, EM_TOL = 1e-7, EM_MAX = 300;
+  W.c5em = function (el) {
+    const id = 'c5a' + (++uid);
+    let kind = 'four', d = gmmGet(kind), K = d.K, cov = 'full', seed = d.seed, hist, lls, R, timer = null, dead = false, done = false;
+    el.classList.add('c5a');
+    el.innerHTML = `
+      <div class="bench-h"><b>${el.dataset.title || 'EM for a Gaussian mixture'}</b><span class="c5a-hint">Step through EM or play. New start picks other random points as the first means.</span></div>
+      <div class="bench-b">
+        <div class="c5a-stack">
+          <canvas class="c5a-pts" aria-label="The data colored by the most responsible component, faded where unsure, with the ellipse of each component"></canvas>
+          <div class="c5a-key"><span>color: most responsible component</span><span>faded: unsure</span><span>ellipse: about 86% of a component</span></div>
+        </div>
+        <div class="panel">
+          ${seg('Data set', [['stretch', 'Stretched'], ['four', 'Four groups'], ['overlap', 'Overlap']], kind, false)}
+          ${seg('Covariance', [['full', 'Full'], ['diag', 'Diagonal'], ['spherical', 'Round']], cov, false)}
+          ${slider(id + 'k', 'Components K', 1, 6, 1, K)}
+          <div class="btns"><button type="button" class="btn primary c5a-step">Step</button><button type="button" class="btn c5a-play">Play</button><button type="button" class="btn c5a-new">New start</button></div>
+          <canvas class="c5a-ll" aria-label="Log-likelihood per point after every round of EM"></canvas>
+          <div class="metrics"><div><span>Round</span><b>–</b></div><div><span>Log-lik. per point</span><b>–</b></div><div><span>BIC</span><b>–</b></div></div>
+        </div>
+      </div>`;
+    const $ = q => el.querySelector(q);
+    const cv = $('.c5a-pts'), cl = $('.c5a-ll'), kIn = $('#' + id + 'k'), kOut = el.querySelector('.ctl output'), Mt = el.querySelectorAll('.metrics b'), playB = $('.c5a-play');
+    const segs = el.querySelectorAll('.c5a-seg');
+    function reset() {
+      const P0 = gmmStart(d.X, K, seed), e = gmmE(d.X, P0);
+      hist = [P0]; lls = [e.ll]; R = e.R; done = false;
+    }
+    function round() {
+      if (done) return;
+      const P = gmmM(d.X, R, cov, EM_REG), e = gmmE(d.X, P);
+      hist.push(P); lls.push(e.ll); R = e.R;
+      if (lls[lls.length - 1] - lls[lls.length - 2] < EM_TOL * d.X.length || hist.length > EM_MAX) done = true;
+    }
+    function stop() { if (timer) { clearInterval(timer); timer = null; } playB.textContent = 'Play'; }
+    function draw() {
+      if (dead) return;
+      kOut.textContent = String(K);
+      const n = d.X.length, T = hist.length - 1, ll = lls[T] / n, P = hist[T];
+      Mt[0].textContent = done ? T + ' (done)' : String(T);
+      Mt[1].textContent = ll.toFixed(3);
+      Mt[2].textContent = (-2 * lls[T] + gmmParams(K, cov) * Math.log(n)).toFixed(0);
+      const t = theme(), A = fit(cv, 1.3, 15);
+      if (A) {
+        const c = A.ctx, m = isoMap(A.w, A.h, d.box || (d.box = boundsOf(d.X, 0.06)), A.fs * 0.4), r = Math.max(2.2, A.fs * 0.18);
+        for (let i = 0; i < n; i++) {
+          let kb = 0; for (let k = 1; k < K; k++) if (R[i][k] > R[i][kb]) kb = k;
+          const conf = K === 1 ? 1 : (R[i][kb] - 1 / K) / (1 - 1 / K);
+          c.globalAlpha = 0.18 + 0.82 * conf;
+          dot(c, m.X(d.X[i][0]), m.Y(d.X[i][1]), r, t.pal[kb % t.pal.length]);
+        }
+        c.globalAlpha = 1;
+        P.M.forEach((mu, k) => {
+          const e = ellipse2(P.S[k]), col = t.pal[k % t.pal.length];
+          c.beginPath(); c.ellipse(m.X(mu[0]), m.Y(mu[1]), 2 * e.a * m.s, 2 * e.b * m.s, -e.th, 0, 2 * Math.PI);
+          c.strokeStyle = t.surface; c.lineWidth = 4.5; c.stroke(); c.strokeStyle = col; c.lineWidth = 2.2; c.stroke();
+          dot(c, m.X(mu[0]), m.Y(mu[1]), A.fs * 0.3, col, t.surface, 1.6);
+        });
+      }
+      const B = fit(cl, 3.4, 5);
+      if (!B) return;
+      const c = B.ctx, pl = B.fs * 2.6, pr = B.fs * 0.5, pt = B.fs * 0.5, pb = B.fs * 1.2, pw = B.w - pl - pr, ph = B.h - pt - pb;
+      const v = lls.map(x => x / n), lo = Math.min(...v), hi = Math.max(...v), span = Math.max(hi - lo, 0.05), Tm = Math.max(10, T);
+      const X_ = i => pl + i / Tm * pw, Y_ = y => pt + ph - (y - lo) / span * ph;
+      c.strokeStyle = t.ink2; c.lineWidth = 1; c.beginPath(); c.moveTo(pl, pt); c.lineTo(pl, pt + ph); c.lineTo(pl + pw, pt + ph); c.stroke();
+      text(c, t, hi.toFixed(2), pl - 4, Y_(hi), t.ink2, B.fs * 0.62, 'right', 600);
+      text(c, t, lo.toFixed(2), pl - 4, Y_(lo), t.ink2, B.fs * 0.62, 'right', 600);
+      text(c, t, 'log-likelihood per point, by round', pl + pw / 2, B.h - B.fs * 0.5, t.ink2, B.fs * 0.62, 'center', 600);
+      c.strokeStyle = t.pal[5]; c.lineWidth = 2; c.beginPath(); v.forEach((y, i) => i ? c.lineTo(X_(i), Y_(y)) : c.moveTo(X_(i), Y_(y))); c.stroke();
+      dot(c, X_(T), Y_(v[T]), B.fs * 0.22, t.pal[5]);
+    }
+    function adv() { round(); draw(); if (done) stop(); }
+    $('.c5a-step').onclick = () => { stop(); adv(); };
+    $('.c5a-new').onclick = () => { stop(); seed++; reset(); draw(); };
+    playB.onclick = () => {
+      if (timer) { stop(); return; }
+      if (done) { reset(); }
+      if (reduced()) { while (!done) round(); draw(); return; }
+      playB.textContent = 'Pause';
+      timer = setInterval(() => { if (!cv.offsetParent) { stop(); return; } adv(); }, 260);
+    };
+    kIn.addEventListener('input', () => { stop(); K = +kIn.value; reset(); draw(); });
+    wireSeg(segs[0], v => { stop(); kind = v; d = gmmGet(kind); K = d.K; seed = d.seed; kIn.value = K; reset(); draw(); });
+    wireSeg(segs[1], v => { stop(); cov = v; reset(); draw(); });
+    reset();
+    const ro = onWidth(el, draw);
+    draw();
+    return { redraw: draw, onSlide: draw, destroy() { dead = true; stop(); ro.disconnect(); } };
   };
 })();
