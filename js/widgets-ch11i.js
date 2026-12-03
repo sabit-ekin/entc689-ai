@@ -5,6 +5,7 @@
               lm      a word-bigram model counted from a short text written for this section, with add-lambda
                       smoothing so that every word has a small probability after every other word;
               filters top-k, top-p (nucleus) and min-p; a frequency penalty; one decoding step and a generator.
+   c11loop    an animation of the decoding loop: four rounds after "I like red", each through the model, softmax, pick and end check.
    c11beam    an animation of greedy and beam search (B = 1, 2, 3) on the toy tree.
    c11temp    softmax with a temperature: edit the logits, change T, draw samples.
    c11filter  top-k, top-p and min-p on the bigram model's next-word distribution after "the" and after "on".
@@ -162,6 +163,10 @@
 .c11-i select { font: inherit; font-size: .9em; padding: .2em .4em; border-radius: 6px; border: 1px solid var(--line); background: var(--surface); color: var(--ink); }
 .c11-i .row { display: flex; gap: .5em; align-items: center; flex-wrap: wrap; }
 .c11-i [data-a=go] { min-width: 6.6em; }
+.c11-lp.bench-b { grid-template-columns: minmax(0, 1fr); }
+.c11-lp .panel { grid-template-columns: auto minmax(0, 1fr); align-items: center; }
+.c11-lp .say { height: 3.2em; }
+@media (max-width: 640px) { .c11-lp .panel { grid-template-columns: minmax(0, 1fr); } .c11-lp .say { height: 5.9em; } }
 .c11-wr .txt { font: 500 .95em/1.7 var(--mono, monospace); background: var(--sunk); border-radius: 8px; padding: .5em .75em; height: 7.2em; overflow: hidden; color: var(--ink); }
 .c11-wr .txt span { border-radius: 3px; padding: 0 .1em; }
 .c11-wr .txt .rep { background: var(--p-gold-soft); box-shadow: inset 0 -2px 0 var(--p-gold); }
@@ -176,6 +181,119 @@
   }
   const L9 = W.c11lib9;
   const ctlT = (n, id, label, max, val) => `<div class="ctl"><div class="r"><label for="${id}${n}">${label}</label><output id="${id}o${n}"></output></div><input type="range" id="${id}${n}" min="0" max="${max}" step="1" value="${val}"></div>`;
+
+  /* ====================================================================
+     c11loop: the decoding loop, one round per token (animation)
+     ==================================================================== */
+  // four rounds after "I like red": five candidate words with their logits each; greedy takes the first (the largest)
+  const LOOP = [
+    { words: ['apples', 'roses', 'wine', 'shoes', 'cars'], z: [2.2, 1.6, 1.0, 0.4, -0.6] },
+    { words: ['and', '.', 'too', 'pie', '⟨end⟩'], z: [1.9, 1.5, 0.8, 0.2, 0.5] },
+    { words: ['roses', 'wine', 'pears', 'cars', '⟨end⟩'], z: [2.0, 1.4, 1.1, 0.1, -1.0] },
+    { words: ['⟨end⟩', '.', 'too', 'and', 'wine'], z: [2.4, 1.6, 0.6, 0.3, -0.5] }
+  ];
+  W.c11loop = function (el) {
+    const n = ++uid, R = LOOP.length, DT = 3.4, END = '⟨end⟩';
+    LOOP.forEach(r => { r.p = softmaxT(r.z, 1); });
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'The decoding loop')}</b><span class="mini">a decoder-only transformer writes after "I like red", one token per round; the pick here is greedy (the likeliest word)</span></div>
+      <div class="bench-b c11-i c11-lp">
+        <div><svg viewBox="0 0 720 248" role="img" aria-labelledby="c11lp-d${n}"><desc id="c11lp-d${n}">The text so far goes through the embedding lookup, the decoder layers and a linear layer, which gives one logit per word; the softmax turns the logits into probabilities; the likeliest word is picked and checked: if it is not the end token, it is appended to the text and the loop runs again. Four rounds write apples, and, roses, then the end token stops the loop.</desc></svg></div>
+        <div class="panel">
+          <div class="btns"><button class="btn primary" type="button" data-a="replay">Replay</button><button class="btn" type="button" data-a="step">Next round</button></div>
+          <div class="say" aria-live="polite"></div>
+        </div>
+      </div>`;
+    const $ = s => el.querySelector(s), svg = $('svg'), say = $('.say');
+    let t = R * DT, raf = 0, t0 = 0, seen = null;
+    const BOX = [[8, 'slate', 'Embedding', 'lookup', 104], [128, 'blue', 'Decoder', 'layers × N', 110], [254, 'purple', 'Linear', 'layer', 82]];
+    const ease = x => (x <= 0 ? 0 : x >= 1 ? 1 : x * x * (3 - 2 * x));
+    const seg = (f, a, b) => ease((f - a) / (b - a));
+    function chipW(w) { return 7.4 * w.length + 14; }
+    function paint() {
+      const tt = Math.max(0, t), done = tt >= R * DT, r = Math.min(R - 1, Math.floor(tt / DT)), f = done ? 1 : tt / DT - r;
+      const cur = LOOP[r], pick = cur.words[0], isEnd = pick === END;
+      const P = [];
+      // the text so far: prompt chips, then the words appended in earlier rounds (and this round's, once it has looped back)
+      const words = ['I', 'like', 'red'];
+      for (let k = 0; k < r; k++) words.push(LOOP[k].words[0]);
+      if (f >= 0.985 && !isEnd) words.push(pick);
+      let x = 44;
+      words.forEach((w, i) => {
+        const cw = chipW(w), c = i < 3 ? 'slate' : 'gold';
+        P.push(`<g style="${pal(c)}"><rect class="pf" x="${x}" y="12" width="${cw}" height="24" rx="6"/><text class="ink" x="${x + cw / 2}" y="28.5" text-anchor="middle">${esc(w)}</text></g>`);
+        x += cw + 6;
+      });
+      if (done) P.push(`<g style="${pal('rose')}"><rect class="ps" x="${x}" y="12" width="${chipW(END) + 10}" height="24" rx="6" style="stroke-width:1.6;stroke-dasharray:4 3"/><text class="pt" x="${x + (chipW(END) + 10) / 2}" y="28.5" text-anchor="middle">${END} stop</text></g>`);
+      // pipeline boxes; the active one is drawn thicker while the pulse passes through it
+      const pulse = f >= 0.08 && f < 0.42 ? 8 + (340 - 8) * seg(f, 0.08, 0.42) : -1;
+      P.push(`<g style="${pal('slate')}"><path class="ps" d="M60,37 L60,70" style="stroke-width:1.8"/><path class="pd" d="M60,72 L56.5,64 L63.5,64 Z"/></g>`);
+      BOX.forEach(([bx, c, a, b, bw]) => {
+        const on = pulse >= bx && pulse <= bx + bw;
+        P.push(`<g style="${pal(c)}"><rect class="pf" x="${bx}" y="74" width="${bw}" height="48" rx="8" style="stroke-width:${on ? 3 : 1.4}"/><text class="pt" x="${bx + bw / 2}" y="95" text-anchor="middle" style="font-weight:700;font-size:13px">${a}</text><text class="sm" x="${bx + bw / 2}" y="111" text-anchor="middle">${b}</text></g>`);
+      });
+      [[112, 126], [238, 252], [336, 352], [488, 502], [634, 648]].forEach(([a, b]) => P.push(`<g style="${pal('slate')}"><line class="ps" x1="${a}" y1="98" x2="${b - 2}" y2="98" style="stroke-width:1.8"/><path class="pd" d="M${b},98 L${b - 7},94.5 L${b - 7},101.5 Z"/></g>`));
+      if (pulse >= 0) P.push(`<g style="${pal('gold')}"><circle class="pd" cx="${pulse}" cy="98" r="6"/></g>`);
+      // logits (purple, from a zero line) and probabilities (teal, from a base line)
+      const gl = seg(f, 0.42, 0.58), gp = seg(f, 0.58, 0.74), picked = f >= 0.76;
+      P.push(`<text class="sm" x="421" y="66" text-anchor="middle">logits z</text><text class="sm" x="567" y="66" text-anchor="middle">softmax: probabilities</text><text class="sm" x="681" y="66" text-anchor="middle">greedy pick</text>`);
+      P.push(`<line x1="354" y1="104" x2="488" y2="104" style="stroke:var(--line);stroke-width:1"/><line x1="502" y1="124" x2="634" y2="124" style="stroke:var(--line);stroke-width:1"/>`);
+      cur.z.forEach((z, j) => {
+        const bx = 358 + j * 26, hgt = 13 * z * gl;
+        P.push(`<g style="${pal('purple')}"><rect class="pd" x="${bx}" y="${(hgt >= 0 ? 104 - hgt : 104).toFixed(1)}" width="20" height="${Math.abs(hgt).toFixed(1)}" rx="1.5"/></g>`);
+        const px = 506 + j * 26, ph = 62 * cur.p[j] * gp, best = picked && j === 0;
+        P.push(`<g style="${pal(best ? 'gold' : 'teal')}"><rect class="pd" x="${px}" y="${(124 - ph).toFixed(1)}" width="20" height="${ph.toFixed(1)}" rx="1.5"/>` +
+          (gp > 0.98 ? `<text class="pt" x="${px + 10}" y="${(120 - ph).toFixed(1)}" text-anchor="middle" style="font-size:9.5px;font-weight:700">${f3(cur.p[j])}</text>` : '') + '</g>');
+        if (gl > 0) P.push(`<text class="${best ? 'ink' : 'sm'}" x="${px + 14}" y="135" text-anchor="end" transform="rotate(-40 ${px + 14} 135)" style="font-size:10px">${esc(cur.words[j])}</text>`);
+      });
+      // the pick, the end check and the way back
+      P.push(`<g style="${pal('gold')}"><rect class="pf" x="648" y="80" width="66" height="36" rx="7" style="stroke-width:${picked ? 2.6 : 1.2};opacity:${picked ? 1 : 0.45}"/>` +
+        (picked ? `<text class="ink" x="681" y="102.5" text-anchor="middle" style="font-weight:700">${esc(pick)}</text>` : '') + '</g>');
+      const chk = f >= 0.84;
+      P.push(`<g style="${pal(chk ? (isEnd ? 'rose' : 'green') : 'slate')}"><line class="ps" x1="681" y1="117" x2="681" y2="144" style="stroke-width:1.8"/><path class="pf" d="M681,148 L705,167 L681,186 L657,167 Z" style="stroke-width:${chk ? 2.4 : 1.2}"/><text class="pt" x="681" y="171" text-anchor="middle" style="font-size:10px">end?</text></g>`);
+      P.push(`<g style="${pal(chk && isEnd ? 'rose' : 'slate')};opacity:${chk && isEnd ? 1 : 0.5}"><text class="pt" x="651" y="207" text-anchor="end" style="font-weight:700">yes: stop</text></g>`);
+      const back = chk && !isEnd;
+      P.push(`<g style="${pal(back ? 'green' : 'slate')};opacity:${back ? 1 : 0.5}"><path class="ps" d="M681,187 L681,228 L24,228 L24,24 L36,24" style="stroke-width:${back ? 2.2 : 1.4}"/><path class="pd" d="M42,24 L34,20.5 L34,27.5 Z"/>` +
+        `<text class="pt" x="360" y="244" text-anchor="middle" style="font-weight:700">no: append the word to the text and run the model again</text></g>`);
+      if (back && f < 0.985) {
+        // the picked word rides back along the path to the text
+        const pts = [[681, 187], [681, 228], [24, 228], [24, 24]], len = [41, 657, 204], tot = 902;
+        let d = tot * seg(f, 0.86, 0.985), k = 0;
+        while (k < 2 && d > len[k]) { d -= len[k]; k++; }
+        const a = pts[k], b = pts[k + 1], u = Math.min(1, d / len[k]);
+        P.push(`<g style="${pal('gold')}"><circle class="pd" cx="${(a[0] + (b[0] - a[0]) * u).toFixed(1)}" cy="${(a[1] + (b[1] - a[1]) * u).toFixed(1)}" r="6"/></g>`);
+      }
+      svg.innerHTML = `<desc id="c11lp-d${n}">${esc(svg.querySelector('desc') ? svg.querySelector('desc').textContent : '')}</desc>` + P.join('');
+      const text = words.slice(0, words.length).join(' ');
+      say.innerHTML = done ? `<b>Done.</b> Four forward passes wrote "apples and roses" and then the end token. Every round runs the whole model once and adds one token; Replay to watch again.`
+        : f < 0.42 ? `<b>Round ${r + 1}:</b> the text "${esc(text)}" goes through the embedding lookup, every decoder layer and the linear layer.`
+        : f < 0.58 ? `<b>Round ${r + 1}:</b> the linear layer gives one logit per vocabulary word (five shown); larger means more likely.`
+        : f < 0.76 ? `<b>Round ${r + 1}:</b> the softmax turns the logits into probabilities that sum to 1.`
+        : f < 0.84 ? `<b>Round ${r + 1}:</b> greedy decoding picks the likeliest word, "${esc(pick)}" with ${f3(cur.p[0])}. Sampling would draw one at random instead.`
+        : isEnd ? `<b>Round ${r + 1}:</b> the pick is the end token, so the loop stops.`
+          : `<b>Round ${r + 1}:</b> "${esc(pick)}" is not the end token: it is appended, and the model runs again on the longer text.`;
+    }
+    function stop() { if (raf) { cancelAnimationFrame(raf); raf = 0; } }
+    function frame(now) {
+      if (!visible(svg)) { stop(); t = R * DT; paint(); rearm(); return; }   // left mid-way: show the end, play again when seen
+      t = Math.max(0, (now - t0) / 1000); if (t >= R * DT) { stop(); t = R * DT; }
+      paint(); if (raf) raf = requestAnimationFrame(frame);
+    }
+    function rearm() { seen && seen.disconnect(); seen = whenSeen(el, () => { if (!reduced()) play(0); }); }
+    function play(from) { stop(); if (reduced()) { t = R * DT; paint(); return; } t = from || 0; t0 = performance.now() - t * 1000; paint(); raf = requestAnimationFrame(frame); }
+    $('[data-a=replay]').addEventListener('click', () => play(0));
+    $('[data-a=step]').addEventListener('click', () => {
+      // jump to the end of the current round (or start the next one)
+      stop();
+      const r = Math.floor(t / DT + 0.002);
+      t = t >= R * DT ? DT * 0.999 : Math.min(R * DT, (r + 1) * DT - 0.001 * DT);
+      if (t >= R * DT - 0.01 * DT) t = R * DT;
+      paint();
+    });
+    paint();
+    seen = whenSeen(el, () => { if (!reduced()) play(0); });
+    return { redraw() { if (!raf) paint(); }, onSlide() { if (!raf) paint(); }, destroy() { stop(); seen && seen.disconnect(); } };
+  };
 
   /* ====================================================================
      c11beam: greedy and beam search on a toy tree (animation)
@@ -255,7 +373,7 @@
     }
     function stop() { if (raf) { cancelAnimationFrame(raf); raf = 0; } }
     function frame(now) {
-      if (!visible(svg)) { stop(); t = STEPS * DT + 1; paint(); return; }
+      if (!visible(svg)) { stop(); t = STEPS * DT + 1; paint(); seen && seen.disconnect(); seen = whenSeen(el, () => { if (!reduced()) play(); }); return; }
       t = (now - t0) / 1000; if (t >= STEPS * DT + 0.2) { stop(); t = STEPS * DT + 1; }
       paint(); if (raf) raf = requestAnimationFrame(frame);
     }
