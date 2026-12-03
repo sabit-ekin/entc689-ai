@@ -419,3 +419,10 @@ S('ch10/05-policy-gradients', [
     ('p-teal', 'Safe steps', 'warning', 'clip', [('bigstep', 'Too far'), ('ppo', 'The clip'), ('pposim', 'Explorer')]),
     ('p-gold', 'PPO at work', 'chat', 'apply', [('pporeuse', 'Reuse data'), ('ppoloop', 'PPO loop'), ('uses', 'Where used'), ('rlhf', 'Chatbots')]),
 ])
+S('ch10/06-rl-practice', [
+    ('p-slate', 'Where RL works', 'timeline', 'start here', [('timeline', 'Milestones since 1992')]),
+    ('p-blue', 'Successes', 'podium', 'cases', [('alphago', 'AlphaGo'), ('selfplay', 'Self-play'), ('science', 'Control and science'), ('llm', 'Language models')]),
+    ('p-rose', 'Hacking', 'warning', 'pitfall', [('rewards', 'Rewards gone wrong'), ('hacksim', 'Simulation'), ('realhacks', 'Real cases'), ('shaping', 'Safe shaping')]),
+    ('p-teal', 'Sim to real', 'gear', 'transfer', [('samples', 'Experience'), ('robots', 'Robots'), ('sim2real', 'Reality gap'), ('s2rsim', 'Simulation')]),
+    ('p-gold', 'Doing it', 'checklist', 'build', [('truncation', 'Time limits'), ('seeds', 'Seeds'), ('workflow', 'Recipe'), ('tools', 'Tools')]),
+])
