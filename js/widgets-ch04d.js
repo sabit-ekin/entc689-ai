@@ -88,6 +88,7 @@
     st.textContent = `
 .c4d-cv { width: 100%; display: block; }
 .c4d-msg { font: .86em/1.4 var(--ui); color: var(--ink-2); min-height: 4.2em; }
+@media (max-width: 760px) { .c4d-msg.c4ds-m { min-height: 5.6em; } }
 .c4d-bar { height: .9em; border-radius: .45em; background: var(--sunk); overflow: hidden; margin: .2em 0 .5em; }
 .c4d-steps { margin: .1em 0 .5em; padding-left: 1.5em; font: .86em/1.35 var(--ui); color: var(--ink-2); }
 .c4d-steps li { padding: .12em .3em; border-radius: .3em; }
@@ -597,6 +598,167 @@
       if (x < XR[0] || x > XR[1] || y < YR[0] || y > YR[1]) return;
       q = [x, y]; compute(); end();
     });
+    draw();
+    G().onTheme && G().onTheme(draw);
+    seen = whenSeen(el, play);
+    return { redraw: draw, onSlide: play, destroy() { stop(); seen && seen.disconnect(); } };
+  };
+  /* ---------- c4dtscan: grow a tree greedily. At each node try every threshold of x1, then of x2,
+     keep the split with the largest Gini gain, cut the box in two, and repeat in each impure child (depth 2). ---------- */
+  W.c4dtscan = function (el) {
+    const id = 'c4ds' + (++uid);
+    let data = { x: [], y: [], c: [] };
+    try { data = JSON.parse(el.dataset.pts); } catch (_) { /* keep the empty set */ }
+    const n = data.x.length, X = [data.x, data.y], Y = data.c;           // Y[i] = 1: yes
+    const gini = (a, b) => { const m = a + b; return m ? 1 - (a / m) ** 2 - (b / m) ** 2 : 0; };
+    function cnt(idx) { let a = 0; idx.forEach(i => { a += Y[i]; }); return [a, idx.length - a]; }
+    function cands(idx) {   // every midpoint of x1, then of x2, with its gain
+      const out = [], [a, b] = cnt(idx), g0 = gini(a, b), m = idx.length;
+      for (let j = 0; j < 2; j++) {
+        const v = [...new Set(idx.map(i => X[j][i]))].sort((p, q) => p - q);
+        for (let k = 0; k + 1 < v.length; k++) {
+          const t = (v[k] + v[k + 1]) / 2, L = idx.filter(i => X[j][i] < t), R = idx.filter(i => X[j][i] >= t);
+          const cl = cnt(L), cr = cnt(R);
+          out.push({ j, t, gain: g0 - (L.length / m) * gini(cl[0], cl[1]) - (R.length / m) * gini(cr[0], cr[1]) });
+        }
+      }
+      return out;
+    }
+    // the tree, built in the same order the animation shows it
+    const nodes = [{ idx: [...Array(n).keys()], box: [0, 1, 0, 1], depth: 0 }], frames = [];
+    for (let q = 0; q < nodes.length; q++) {
+      const nd = nodes[q], [a, b] = cnt(nd.idx);
+      if (nd.depth >= 2 || !a || !b) { nd.leaf = true; continue; }
+      nd.c = cands(nd.idx);
+      let bi = 0; nd.c.forEach((c, i) => { if (c.gain > nd.c[bi].gain + 1e-12) bi = i; });
+      nd.best = bi; nd.j = nd.c[bi].j; nd.t = nd.c[bi].t;
+      nd.c.forEach((c, i) => frames.push({ q, i, ph: 'scan' }));
+      frames.push({ q, ph: 'best' }, { q, ph: 'split' });
+      const [x0, x1, y0, y1] = nd.box, t = nd.t;
+      const Lb = nd.j ? [x0, x1, y0, t] : [x0, t, y0, y1], Rb = nd.j ? [x0, x1, t, y1] : [t, x1, y0, y1];
+      nd.kids = [nodes.length, nodes.length + 1];
+      nodes.push({ idx: nd.idx.filter(i => X[nd.j][i] < t), box: Lb, depth: nd.depth + 1, side: nd.j ? 'below the cut' : 'left of the cut', sh: nd.j ? 'lower' : 'left' },
+                 { idx: nd.idx.filter(i => X[nd.j][i] >= t), box: Rb, depth: nd.depth + 1, side: nd.j ? 'above the cut' : 'right of the cut', sh: nd.j ? 'upper' : 'right' });
+    }
+    const NF = frames.length, gmax = Math.max(1e-9, ...nodes.filter(d => d.c).flatMap(d => d.c.map(c => c.gain)));
+    let f = NF, timer = 0, seen = null;
+    el.innerHTML = `
+      <div class="bench-h"><b>${(el.dataset.title || 'Animation').replace(/</g, '&lt;')}</b></div>
+      <div class="bench-b">
+        <div class="panel"><canvas class="c4d-cv" aria-label="Sixteen points of two classes in a square. The animation tries every vertical and every horizontal cut, draws the Gini gain of each as a bar below the square, keeps the cut with the tallest bar, and then repeats inside each mixed box."></canvas></div>
+        <div class="panel">
+          <ol class="c4d-steps"><li>Try every threshold of <i>x</i>₁</li><li>Try every threshold of <i>x</i>₂</li><li>Keep the split with the largest gain</li><li>Repeat inside each mixed box</li></ol>
+          <div class="btns"><button class="btn primary" data-a="play">Replay</button><button class="btn" data-a="step">Step</button><button class="btn" data-a="end">Jump to end</button></div>
+          <div class="metrics"><div><b data-m="t">-</b><span>splits tried</span></div><div><b data-m="g">-</b><span>best gain here</span></div><div><b data-m="l">-</b><span>leaves</span></div></div>
+          <p class="c4d-msg c4ds-m" data-m="msg"></p>
+        </div>
+      </div>`;
+    const cv = el.querySelector('canvas'), $ = s => el.querySelector(s), lis = el.querySelectorAll('.c4d-steps li');
+    const fmt = v => v.toFixed(2), ft = v => String(+v.toFixed(3)), sub = j => j ? '₂' : '₁';
+    function state() {   // which splits are done, which node is being scanned, how far
+      const done = new Set(); let cur = null;
+      for (let k = 0; k < f; k++) { const F = frames[k]; if (F.ph === 'split') done.add(F.q); cur = F; }
+      return { done, cur };
+    }
+    function star(ctx, x, y, r) { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; ctx.lineTo(x + rr * Math.cos(a), y + rr * Math.sin(a)); } ctx.closePath(); }
+    function draw() {
+      if (!cv.offsetParent || !n) return;
+      const g = G(), { ctx, w, h } = g.fit(cv, 1.4), ink = tok('--ink'), ink2 = tok('--ink-2'), line = tok('--line'), sf = tok('--surface'), font = tok('--ui') || 'sans-serif';
+      const fs = Math.max(11, Math.min(16, w / 30)), CY = tok('--p-blue'), CN = tok('--p-rose'), GOLD = tok('--p-gold'), FC = [tok('--p-teal'), tok('--p-purple')];
+      const soft = { 1: tok('--p-blue-soft'), 0: tok('--p-rose-soft') };
+      ctx.clearRect(0, 0, w, h); ctx.font = `${fs}px ${font}`; ctx.textBaseline = 'middle';
+      const stripH = fs * 6.2, side = Math.min(w - fs * 3, h - stripH - fs * 1.2), ox = (w - side) / 2, oy = fs * 0.4;
+      const PX = v => ox + v * side, PY = v => oy + (1 - v) * side;
+      const { done, cur } = state(), q = cur ? cur.q : -1, nd = q >= 0 ? nodes[q] : null;
+      // finished leaves: tint each box by its majority, once its parent's split is done
+      nodes.forEach((d, k) => {
+        if (k === 0 || !done.has(nodes.findIndex(p => p.kids && p.kids.includes(k)))) return;
+        if (!d.leaf && done.has(k)) return;
+        const [a, b] = cnt(d.idx), [x0, x1, y0, y1] = d.box;
+        ctx.fillStyle = soft[a >= b ? 1 : 0]; ctx.globalAlpha = d.leaf ? 0.9 : 0.45;
+        ctx.fillRect(PX(x0), PY(y1), PX(x1) - PX(x0), PY(y0) - PY(y1)); ctx.globalAlpha = 1;
+      });
+      // the box being scanned
+      if (nd && !done.has(q)) { const [x0, x1, y0, y1] = nd.box; ctx.strokeStyle = GOLD; ctx.lineWidth = 3; ctx.strokeRect(PX(x0) + 1.5, PY(y1) + 1.5, PX(x1) - PX(x0) - 3, PY(y0) - PY(y1) - 3); }
+      ctx.strokeStyle = ink2; ctx.lineWidth = 1.2; ctx.strokeRect(PX(0), PY(1), side, side);
+      // finished cuts
+      ctx.lineWidth = 2.4; ctx.strokeStyle = ink;
+      done.forEach(k => { const d = nodes[k], [x0, x1, y0, y1] = d.box; ctx.beginPath(); if (d.j) { ctx.moveTo(PX(x0), PY(d.t)); ctx.lineTo(PX(x1), PY(d.t)); } else { ctx.moveTo(PX(d.t), PY(y0)); ctx.lineTo(PX(d.t), PY(y1)); } ctx.stroke(); });
+      // the candidate cut
+      const ci = cur && cur.ph === 'scan' ? cur.i : cur && !done.has(q) ? nd.best : -1;
+      if (ci >= 0) {
+        const c = nd.c[ci], [x0, x1, y0, y1] = nd.box;
+        ctx.strokeStyle = cur.ph === 'scan' ? FC[c.j] : GOLD; ctx.lineWidth = 2.6; ctx.setLineDash(cur.ph === 'scan' ? [6, 4] : []);
+        ctx.beginPath(); if (c.j) { ctx.moveTo(PX(x0), PY(c.t)); ctx.lineTo(PX(x1), PY(c.t)); } else { ctx.moveTo(PX(c.t), PY(y0)); ctx.lineTo(PX(c.t), PY(y1)); } ctx.stroke(); ctx.setLineDash([]);
+      }
+      const r = Math.max(5.5, fs * 0.55);
+      for (let i = 0; i < n; i++) {
+        const x = PX(X[0][i]), y = PY(X[1][i]); ctx.strokeStyle = sf; ctx.lineWidth = 1.2;
+        if (Y[i]) { ctx.fillStyle = CY; ctx.beginPath(); ctx.arc(x, y, r * 0.8, 0, 7); ctx.fill(); ctx.stroke(); }
+        else { ctx.fillStyle = CN; star(ctx, x, y, r * 1.15); ctx.fill(); ctx.stroke(); }
+      }
+      ctx.fillStyle = ink2; ctx.textAlign = 'center'; ctx.fillText('x₁', ox + side / 2, oy + side + fs * 0.75);
+      ctx.textAlign = 'right'; ctx.fillText('x₂', ox - fs * 0.4, oy + side / 2);
+      // the gain strip for the node being scanned
+      const S = { x0: fs * 0.6, x1: w - fs * 0.6, y: h - fs * 1.5, hh: fs * 3.6 };
+      ctx.strokeStyle = line; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(S.x0, S.y); ctx.lineTo(S.x1, S.y); ctx.stroke();
+      if (nd && nd.c) {
+        const m = nd.c.length, bw = (S.x1 - S.x0) / m, upto = cur.ph === 'scan' ? cur.i : m - 1;
+        let bi = -1;
+        for (let i = 0; i <= upto; i++) {
+          const c = nd.c[i], bh = Math.max(1, c.gain / gmax * S.hh);
+          if (bi < 0 || c.gain > nd.c[bi].gain + 1e-12) bi = i;
+          ctx.fillStyle = FC[c.j]; ctx.globalAlpha = i === upto && cur.ph === 'scan' ? 1 : 0.6;
+          ctx.fillRect(S.x0 + i * bw + bw * 0.15, S.y - bh, bw * 0.7, bh); ctx.globalAlpha = 1;
+        }
+        if (bi >= 0) { const c = nd.c[bi], bh = Math.max(1, c.gain / gmax * S.hh); ctx.strokeStyle = GOLD; ctx.lineWidth = 2.4; ctx.strokeRect(S.x0 + bi * bw + bw * 0.05, S.y - bh - 2, bw * 0.9, bh + 2); }
+        const m1 = nd.c.filter(c => !c.j).length;
+        ctx.fillStyle = FC[0]; ctx.textAlign = 'left'; ctx.fillText('cuts on x₁', S.x0, S.y + fs * 0.85);
+        ctx.fillStyle = FC[1]; ctx.fillText('cuts on x₂', S.x0 + m1 * bw, S.y + fs * 0.85);
+        ctx.fillStyle = ink2; ctx.textAlign = 'right'; ctx.fillText('Gini gain', S.x1, S.y - S.hh - fs * 0.5);
+      } else { ctx.fillStyle = ink2; ctx.textAlign = 'left'; ctx.fillText('Gini gain of each candidate cut', S.x0, S.y + fs * 0.85); }
+      // panel
+      const tried = frames.slice(0, f).filter(F => F.ph === 'scan').length;
+      const nleaves = 1 + done.size;
+      const stg = !cur ? -1 : q > 0 ? 3 : cur.ph === 'scan' ? nd.c[cur.i].j : 2;
+      lis.forEach((li, j) => { li.className = stg < 0 ? '' : j === stg ? 'on' : j < stg ? 'done' : ''; });
+      $('[data-m=t]').textContent = tried;
+      let bestHere = '-';
+      if (nd && nd.c) { const upto = cur.ph === 'scan' ? cur.i : nd.c.length - 1; bestHere = fmt(Math.max(...nd.c.slice(0, upto + 1).map(c => c.gain))); }
+      $('[data-m=g]').textContent = bestHere;
+      $('[data-m=l]').textContent = nleaves;
+      const [a, b] = nd ? cnt(nd.idx) : cnt(nodes[0].idx);
+      let msg;
+      if (!cur) msg = `${n} points, ${a} yes and ${b} no, all in one box. Which single cut separates them best?`;
+      else if (cur.ph === 'scan') { const c = nd.c[cur.i]; msg = `${q ? 'Inside the box ' + nd.side + ': ' : ''}x${sub(c.j)} < ${ft(c.t)} gives a gain of ${fmt(c.gain)}.`; }
+      else if (cur.ph === 'best') { const c = nd.c[nd.best]; msg = `Best of ${nd.c.length} cuts: x${sub(c.j)} < ${ft(c.t)}, gain ${fmt(c.gain)}.`; }
+      else {
+        const k0 = nodes[nd.kids[0]], k1 = nodes[nd.kids[1]], c0 = cnt(k0.idx), c1 = cnt(k1.idx);
+        msg = `Split: ${k0.side}, ${c0[0]} yes and ${c0[1]} no; ${k1.side.replace(' the cut', ' it')}, ${c1[0]} yes and ${c1[1]} no.`;
+        if (f === NF) { const pure = nodes.filter(d => d.leaf && Math.min(...cnt(d.idx)) === 0).length; msg += ` Done: ${nleaves} leaves${pure === nleaves ? ', all pure' : ''}.`; }
+        else { const nx = frames[f]; if (nx && nx.q !== q) { const pk = nd.kids.filter(k => nodes[k].leaf); if (pk.length) msg += ` The ${nodes[pk[0]].sh} box is pure: a leaf.`; } }
+      }
+      $('[data-m=msg]').textContent = msg;
+    }
+    function stop() { clearTimeout(timer); timer = 0; }
+    function tick() {
+      if (!cv.offsetParent) { stop(); return; }
+      if (f >= NF) { stop(); return; }
+      f++; draw();
+      const F = frames[f - 1];
+      timer = setTimeout(tick, F.ph === 'scan' ? 150 : 1300);
+    }
+    function play() { stop(); if (reduced()) { f = NF; draw(); return; } f = 0; draw(); timer = setTimeout(tick, 900); }
+    function end() { stop(); f = NF; draw(); }
+    $('[data-a=play]').onclick = play;
+    $('[data-a=end]').onclick = end;
+    $('[data-a=step]').onclick = () => {   // to the end of the next phase: x1 scan, x2 scan, best, split
+      stop();
+      if (f >= NF) { f = 0; draw(); return; }
+      let k = f; const key = F => F.q + ':' + (F.ph === 'scan' ? 's' + nodes[F.q].c[F.i].j : F.ph), k0 = key(frames[k]);
+      while (k + 1 < NF && key(frames[k + 1]) === k0) k++;
+      f = k + 1; draw();
+    };
     draw();
     G().onTheme && G().onTheme(draw);
     seen = whenSeen(el, play);
