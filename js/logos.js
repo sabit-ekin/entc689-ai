@@ -27,7 +27,7 @@
     git: 'git.svg', githubcopilot: 'githubcopilot.svg', google: 'google.png', googlecloud: 'googlecloud.png', googlecolab: 'googlecolab.png',
     googlegemini: 'googlegemini.png', grok: 'grok.svg', gymnasium: 'gymnasium.svg', huggingface: 'huggingface.svg', jax: 'jax.png',
     jules: 'jules.svg', jupyter: 'jupyter.svg', langchain: 'langchain.png', langflow: 'langflow.png', langgraph: 'langgraph.png',
-    livebench: 'livebench.png', llamaindex: 'llamaindex.svg', llava: 'llava.png', matplotlib: 'matplotlib.png',
+    livebench: 'livebench.png', llamaindex: 'llamaindex.svg', llava: 'llava.png', lmstudio: 'lmstudio.png', matplotlib: 'matplotlib.png',
     meta: 'meta.png', metagpt: 'metagpt.png', milvus: 'milvus.svg', mistralai: 'mistralai.png',
     modelcontextprotocol: 'modelcontextprotocol.svg', msagentframework: 'msagentframework.svg', mujoco: 'mujoco.png',
     numpy: 'numpy.svg', ollama: 'ollama.png', openai: 'openai.svg', opencv: 'opencv.svg', openrouter: 'openrouter.png',
@@ -35,7 +35,7 @@
     python: 'python.png', pytorch: 'pytorch.webp', qdrant: 'qdrant.png', ragas: 'ragas.png', replit: 'replit.png',
     scaleai: 'scaleai.svg', scikitlearn: 'scikitlearn.png', scipy: 'scipy.svg', stablebaselines3: 'stablebaselines3.png',
     swebench: 'swebench.png', tensorboard: 'tensorflow.png', tensorflow: 'tensorflow.png', trulens: 'trulens.png',
-    v0: 'v0.svg', vscode: 'vscode.png', weaviate: 'weaviate.png',
+    v0: 'v0.svg', vllm: 'vllm.svg', vscode: 'vscode.png', weaviate: 'weaviate.png',
     windsurf: 'windsurf.svg', xgboost: 'xgboost.png', 'yt-3blue1brown': 'yt-3blue1brown.jpg', 'yt-karpathy': 'yt-karpathy.jpg',
     'yt-serrano': 'yt-serrano.jpg', 'yt-statquest': 'yt-statquest.jpg', zapier: 'zapier.png'
   };
