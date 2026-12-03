@@ -262,16 +262,18 @@ S('ch05/04-gmm', [
     ('p-purple', 'In practice', 'warning', 'beware', [('density', 'Density'), ('compare', 'Compare'), ('proscons', 'When to use')]),
 ])
 S('ch05/05-association-rules', [
-    ('p-blue', 'Baskets', 'basket', 'start here', [('baskets', 'Itemsets')]),
-    ('p-teal', 'Measures', 'bars', 'score rules', [('support', 'Support'), ('conf', 'Confidence, lift'), ('critical', 'Worthless rules')]),
-    ('p-gold', 'Explosion', 'warning', 'prune', [('explosion', 'Why not count all?')]),
-    ('p-purple', 'Apriori', 'tree', 'search', [('principle', 'The principle'), ('algo', 'Level by level'), ('sim', 'Apriori')]),
+    ('p-slate', 'The data', 'basket', 'start here', [('uses', 'Uses'), ('baskets', 'Itemsets'), ('support', 'Support')]),
+    ('p-blue', 'Rule quality', 'bars', 'score', [('conf', 'Confidence'), ('lift', 'Lift'), ('critical', 'Worthless rules')]),
+    ('p-teal', 'By hand', 'checklist', 'examples', [('deck', 'Lift above 1'), ('exneg', 'Lift below 1'), ('deckrun', 'Apriori by hand')]),
+    ('p-gold', 'Apriori', 'tree', 'search', [('principle', 'The principle'), ('algo', 'Level by level'), ('run', 'Worked run')]),
+    ('p-purple', 'In practice', 'warning', 'use it', [('rules', 'To rules'), ('sim', 'Simulation'), ('beyond', 'FP-growth, Eclat')]),
 ])
 S('ch05/06-pca', [
-    ('p-blue', 'Motivation', 'layers', 'start here', [('why', 'Fewer dimensions'), ('variance', 'Variance')]),
-    ('p-teal', 'Axes', 'vectors', 'find axes', [('sim1', 'Principal axes'), ('center', 'Center, scale'), ('cov', 'Covariance')]),
-    ('p-gold', 'Projection', 'scatter', 'compress', [('project', 'Project, rebuild')]),
-    ('p-purple', 'Components', 'bars', 'choose', [('evr', 'Explained variance'), ('sim2', 'Scree plot'), ('uses', 'Uses, limits')]),
+    ('p-slate', 'Why PCA', 'icon:feat', 'start here', [('why', 'Fewer dimensions'), ('uses', 'Uses'), ('variance', 'Variance')]),
+    ('p-blue', 'The recipe', 'icon:flow', 'five steps', [('recipe', 'Five steps'), ('center', 'Center, scale'), ('cov', 'Covariance')]),
+    ('p-teal', 'The math', 'icon:sigma', 'eigenvectors', [('opt', 'Max variance'), ('kth', 'More components'), ('toy', 'Four points')]),
+    ('p-gold', 'Compress', 'icon:pca', 'project', [('project', 'Project, rebuild'), ('recon', 'Lost variance'), ('svd', 'Via the SVD')]),
+    ('p-purple', 'Choose k', 'bars', 'and limits', [('evr', 'Scree plot'), ('sim2', 'Digit images'), ('limits', 'Where it fails')]),
 ])
 S('ch05/07-manifold', [
     ('p-blue', 'Curved data', 'wave', 'start here', [('curved', 'Beyond flat')]),

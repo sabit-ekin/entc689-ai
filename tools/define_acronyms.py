@@ -43,6 +43,8 @@ SPECIAL = {   # whole tokens: how to write them out
     'SWE-bench': ('SWE-bench (a software-engineering benchmark)', 'software-engineering benchmark'),
     'RT-2': ('RT-2 (Robotics Transformer 2)', 'robotics transformer'),
     'Gemini CLI': ('Gemini CLI (a command-line interface)', 'command-line interface'),
+    'FP-growth': ('frequent pattern growth (FP-growth)', 'frequent pattern growth'),
+    'FP-tree': ('frequent pattern tree (FP-tree)', 'frequent pattern tree'),
     "ECMWF's ENS": ('ENS, from the European Centre for Medium-Range Weather Forecasts (ECMWF)', 'european centre'),
 }
 SKIP_TAGS = {'script', 'style', 'svg', 'code', 'pre', 'h1', 'h2', 'h3', 'button', 'output', 'label', 'select', 'textarea', 'td', 'th', 'kbd'}
