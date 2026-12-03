@@ -552,6 +552,7 @@
 .c4c-key.c4c-dot::before { width: .6em; height: .6em; border: 0; border-radius: 50%; background: var(--k); }
 .c4c-note { font: 400 .8em/1.45 var(--ui); color: var(--ink-2); min-height: 4.2em; }
 .c4c-note b { color: var(--ink); }
+html.slides .bench[data-widget=c4bv] .c4c-note, html.slides .bench[data-widget=c4lc] .c4c-note { display: none; }
 .c4c-seg .btn { flex: 1; }
 .c4c-seg .btn[aria-pressed="true"] { background: var(--maroon); border-color: var(--maroon); color: var(--on-maroon); }
 .c4c-check { display: flex; gap: .5em; align-items: center; font: 600 .82em var(--ui); cursor: pointer; }
@@ -694,6 +695,8 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
   }
   // Size a canvas (height = width / ratio, capped so it fits a slide) and clear it.
   // Returns null when the canvas is not laid out, so callers skip drawing.
+  // slides are 16:9: the bias-variance and learning-curve canvases get a lower height cap there
+  const onSlides = () => document.documentElement.classList.contains('slides');
   function fit(cv, ratio, capEm) {
     if (!cv.offsetParent) return null;
     const w = cv.clientWidth;
@@ -846,7 +849,7 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
           (st.bias2 > 2 * st.variance ? '<b>Bias dominates:</b> the fits agree with each other and are wrong together.' : st.variance > 2 * st.bias2 && st.variance > 0.5 * st.noise ? '<b>Variance dominates:</b> the average is right, but any single fit is far from it.' : 'Bias and variance are both small next to the noise.');
       const t = theme();
       drawBars(t);
-      const A = fit(cv, 2.1, 9.5);
+      const A = fit(cv, 2.1, onSlides() ? 7 : 9.5);
       if (A) {
         const F = frame(A, t, { x: 0, y: 0, w: A.w, h: A.h }, { x: [0, 1], y: [-2, 2], yt: [-1, 0, 1], xt: [0, 0.5, 1], left: 1.8 });
         const c = A.c, from = Math.max(0, K - 150), alpha = clamp(7 / Math.max(1, K - from), 0.07, 0.55);
@@ -860,7 +863,7 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
         }
         text(A, t, K + (K === 1 ? ' training set' : ' training sets') + (K > 1 ? ' · bold: average fit' : ''), F.x1 - A.fs * 0.3, F.y0 + A.fs * 0.6, t.ink2, 'right', 0.6, 600);
       }
-      const B = fit(cv2, 2.9, 6.8);
+      const B = fit(cv2, 2.9, onSlides() ? 5.4 : 6.8);
       if (B && S.ref.length) {
         const F = frame(B, t, { x: 0, y: 0, w: B.w, h: B.h }, { x: [0, MAXD], y: [0, 0.6], yt: [0, 0.2, 0.4, 0.6], xt: [0, 2, 4, 6, 8, 10], left: 1.8 });
         const c = B.c, ds = S.ref.map((_, d) => d);
@@ -923,7 +926,7 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
         `<b>Degree ${S.deg}:</b> training ${sci(R[1].train[S.i])}, validation ${sci(R[1].val[S.i])}. ` +
         (gap[1] > s2 ? 'A wide gap: high variance. Watch it close as n grows.' : gap[1] > 0.25 * s2 ? 'The gap is closing: more data is curing the variance.' : 'The two curves have met near the noise floor.');
       const t = theme();
-      const A = fit(cv, 2.2, 10.5);
+      const A = fit(cv, 2.2, onSlides() ? 8.6 : 10.5);
       if (A) {
         const c = A.c, w2 = A.w / 2;
         [['Straight line (2 parameters)', R[0]], ['Degree ' + S.deg + ' (' + (S.deg + 1) + ' parameters)', R[1]]].forEach(([title, r], k) => {
@@ -937,7 +940,7 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
         });
         vline(c, w2, A.fs * 0.3, A.h - A.fs * 0.3, t.line, 1);
       }
-      const B = fit(cvF, 3.6, 6);
+      const B = fit(cvF, 3.6, onSlides() ? 4.8 : 6);
       if (B) {
         const F = frame(B, t, { x: 0, y: 0, w: B.w, h: B.h }, { x: [0, 1], y: [-2, 2], yt: [-1, 0, 1], left: 1.8 });
         drawData(B, t, F, { curves: [{ y: S.fits[0], color: t.b }, { y: S.fits[1], color: t.a }], points: [{ x: S.d.x, y: S.d.y, fill: rgba(t.ink, 0.7), r: Math.max(1.6, B.fs * (n > 100 ? 0.09 : 0.16)) }] });

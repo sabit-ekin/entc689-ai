@@ -234,10 +234,10 @@ S('ch04/11-naive-bayes', [
     ('p-purple', 'In practice', 'balance', 'use it', [('when', 'Strengths, limits'), ('uses', 'Where it is used'), ('compare', 'Five classifiers')]),
 ])
 S('ch04/13-model-comparison', [
-    ('p-blue', 'Assumptions', 'clusters', 'start here', [('bias', 'Every model assumes'), ('gallery', 'Six models')]),
-    ('p-teal', 'Tables', 'grid', 'compare', [('table1', 'What each assumes'), ('table2', 'Cost, tuning')]),
-    ('p-gold', 'First choice', 'checklist', 'pick', [('recipe', 'A first model'), ('nfl', 'No free lunch')]),
-    ('p-purple', 'Fair tests', 'balance', 'test fairly', [('fair', 'Fair comparison'), ('beyond', 'Beyond')]),
+    ('p-blue', 'Assumptions', 'clusters', 'start here', [('bias', 'Every model assumes'), ('galpred', 'Who fails on XOR?'), ('gallery', 'Six models'), ('scores', 'Scoreboard')]),
+    ('p-teal', 'Compare', 'grid', 'side by side', [('nfl', 'No free lunch'), ('table1', 'What each assumes'), ('table2', 'Cost, tuning')]),
+    ('p-gold', 'First choice', 'checklist', 'pick', [('recipe', 'A first model'), ('beyond', 'Six ideas'), ('families', 'Who uses what')]),
+    ('p-purple', 'Fair tests', 'balance', 'test fairly', [('fair', 'Fair comparison'), ('noise', '91% or 90%?'), ('winner', 'Test-set choice')]),
 ])
 
 # ------------------------------------------------------------------ Chapter 5
@@ -373,8 +373,8 @@ S('ch07/07-lr-schedules', [
 # ------------------------------------------------------------------ Chapter 9
 S('ch04/12-bias-variance', [
     ('p-blue', 'Many draws', 'scatter', 'start here', [('draws', 'One draw'), ('sim', 'Many fits')]),
-    ('p-teal', 'Decomposition', 'bars', 'split error', [('decomp', 'The decomposition'), ('meaning', 'Each term'), ('moves', 'What moves them')]),
-    ('p-gold', 'Tradeoff', 'ucurve', 'balance', [('ucurve', 'The U-curve'), ('capacity', 'Capacity'), ('curse', 'The curse')]),
+    ('p-teal', 'Decomposition', 'bars', 'split error', [('decomp', 'The decomposition'), ('meaning', 'Each term'), ('underfit', 'High bias'), ('overfit', 'High variance')]),
+    ('p-gold', 'Tradeoff', 'ucurve', 'balance', [('moves', 'More data'), ('ucurve', 'The U-curve'), ('capacity', 'Capacity'), ('curse', 'The curse')]),
     ('p-purple', 'One run', 'twocurves', 'diagnose', [('two', 'Two numbers'), ('fix', 'What to do'), ('lc', 'Learning curves'), ('lcsim', 'Try it')]),
 ])
 S('ch08/02-double-descent', [
