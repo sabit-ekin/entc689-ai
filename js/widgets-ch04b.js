@@ -398,6 +398,7 @@
 .c4b-bars span.tr{background:var(--sunk);border-radius:3px}
 .c4b-bars b{font-family:var(--mono);text-align:right}
 .c4b-tbl{grid-column:1/-1;overflow-x:auto;margin:.3em 0 1em}
+html.slides .bench[data-widget=c4svm] .c4b-note{display:none}
 .ccards.c4-apps.c4-apps:has(> :nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr));margin-top:.2em}
 .c4-apps .ccard{padding:.5em .7em}.c4-apps .ccard .ic{width:1.8em;height:1.8em}
 @media (max-width:560px){.ccards.c4-apps.c4-apps:has(> :nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}}
@@ -944,7 +945,7 @@ html.slides .c4b-tbl.wide th,html.slides .c4b-tbl.wide td{padding:.28em .5em}
       $('.err').textContent = errs;
       $('.stable').textContent = S.kernel === 'linear' ? `f(x) = ${w[0].toFixed(2)}·x₁ + ${w[1].toFixed(2)}·x₂ ${model.b < 0 ? '−' : '+'} ${Math.abs(model.b).toFixed(2)}` : `RBF kernel, γ = ${gam.toFixed(2)}`;
       if (!cv.offsetParent) return;
-      const t = theme(), A = fit(cv, 4 / 3, 19, 17), m = mapper(C.VIEW, A.w, A.h);
+      const t = theme(), A = fit(cv, 4 / 3, 19, 15.4), m = mapper(C.VIEW, A.w, A.h);
       const g01 = Float32Array.from(grid, v => (v > 0 ? 1 : 0));
       shade(A, t, g01);
       segments(A, C.contour(grid, NX, NY, -1), t.c0, 1.5, [6, 4]); segments(A, C.contour(grid, NX, NY, 1), t.c1, 1.5, [6, 4]);
