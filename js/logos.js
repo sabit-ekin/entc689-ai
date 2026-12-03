@@ -14,7 +14,7 @@
   const NS = 'http://www.w3.org/2000/svg';
   // official logos (key: data-logo value; value: file in img/logos/)
   const IMG = {
-    aistudio: 'aistudio.png', anaconda: 'anaconda.png', anthropic: 'anthropic.png', antigravity: 'antigravity.svg',
+    aistudio: 'aistudio.png', anaconda: 'anaconda.png', anythingllm: 'anythingllm.png', anthropic: 'anthropic.png', antigravity: 'antigravity.svg',
     arena: 'arena.svg', artificialanalysis: 'artificialanalysis.svg', arxiv: 'arxiv.png', autogen: 'autogen.png',
     aws: 'aws.png', azure: 'azure.svg', chatgpt: 'chatgpt.svg', claude: 'claude.svg',
     claudecode: 'claude.svg', codex: 'codex.svg', copilotms: 'copilotms.png', cursor: 'cursor.svg',
@@ -22,13 +22,14 @@
     git: 'git.svg', githubcopilot: 'githubcopilot.svg', google: 'google.png', googlecloud: 'googlecloud.png', googlecolab: 'googlecolab.png',
     googlegemini: 'googlegemini.png', grok: 'grok.svg', huggingface: 'huggingface.svg', jax: 'jax.png',
     jules: 'jules.svg', jupyter: 'jupyter.svg', langchain: 'langchain.png', langflow: 'langflow.png', langgraph: 'langgraph.png',
-    livebench: 'livebench.png', llamaindex: 'llamaindex.svg', matplotlib: 'matplotlib.png', meta: 'meta.png',
+    livebench: 'livebench.png', llamaindex: 'llamaindex.svg', lmstudio: 'lmstudio.png', matplotlib: 'matplotlib.png', meta: 'meta.png',
     mistralai: 'mistralai.png', numpy: 'numpy.svg', ollama: 'ollama.png', openai: 'openai.svg',
-    opencv: 'opencv.svg', openrouter: 'openrouter.png', pandas: 'pandas.svg', perplexity: 'perplexity.svg',
+    opencv: 'opencv.svg', openrouter: 'openrouter.png', openwebui: 'openwebui.png', pandas: 'pandas.svg', perplexity: 'perplexity.svg',
     python: 'python.png', pytorch: 'pytorch.webp', replit: 'replit.png', scaleai: 'scaleai.svg',
     scikitlearn: 'scikitlearn.png', scipy: 'scipy.svg', swebench: 'swebench.png', tensorboard: 'tensorflow.png',
     tensorflow: 'tensorflow.png', v0: 'v0.svg', vscode: 'vscode.png',
-    windsurf: 'windsurf.svg', xgboost: 'xgboost.png', 'yt-3blue1brown': 'yt-3blue1brown.jpg', 'yt-karpathy': 'yt-karpathy.jpg',
+    windsurf: 'windsurf.svg', xgboost: 'xgboost.png', 'yt-3blue1brown': 'yt-3blue1brown.jpg', 'yt-alammar': 'yt-alammar.jpg', 'yt-karpathy': 'yt-karpathy.jpg', 'yt-promptengineering': 'yt-promptengineering.jpg',
+    'yt-sentdex': 'yt-sentdex.jpg', 'yt-stanford': 'yt-stanford.jpg', 'yt-welchlabs': 'yt-welchlabs.jpg',
     'yt-serrano': 'yt-serrano.jpg', 'yt-statquest': 'yt-statquest.jpg', zapier: 'zapier.png'
   };
   function lum(hex) {
