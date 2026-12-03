@@ -57,7 +57,7 @@ FLOW = r'''<section class="unit" data-id="c04-s07-flow" data-title="The algorith
 ALGO = r'''<section class="unit" data-id="c04-s07-algo" data-title="One prediction, step by step">
   <h3 class="sub">One prediction, step by step</h3>
   <div class="bench" data-widget="c4knnwalk" data-title="Animation · one k-NN prediction" data-pts='@@walk_json@@'></div>
-  <p class="notes-only"><b>Training</b> stores the \(\class{sym-n}{n}\) labeled examples. <b>Prediction</b> for a query \(\class{sym-q}{\mathbf{q}}\) has the four steps of the flowchart, the four lines next to the animation: compute the distance from \(\mathbf{q}\) to every stored example, sort the distances, keep the \(k\) closest (the set \(\class{sym-Nk}{N_k}(\mathbf{q})\)), and return the most common label among them:</p>
+  <p class="notes-only"><b>Training</b> stores the \(\class{sym-n}{n}\) labeled examples. <b>Prediction</b> for a query \(\class{sym-q}{\mathbf{q}}\) has the four steps of the flowchart, the four steps listed next to the animation: compute the distance from \(\mathbf{q}\) to every stored example, sort the distances, keep the \(k\) closest (the set \(\class{sym-Nk}{N_k}(\mathbf{q})\)), and return the most common label among them:</p>
   <div class="eq notes-only">$$ \hat y = \arg\max_{c}\ \sum_{i \in N_k(\mathbf{q})} [\,y_i = c\,] $$</div>
   <p class="notes-only">The bracket \([\,y_i = c\,]\) is 1 when neighbor \(i\) has label \(c\) and 0 otherwise, so the sum counts the votes for class \(c\). In the animation 26 points are stored. The nearest is 0.58 away from the query, the fifth nearest 1.53 and the sixth 1.94. With \(k = 5\) the vote is 3 stars to 2 triangles, so the query is class A. Move the slider to \(k = 7\) and the vote becomes 3 to 4: class B. The vote shares double as rough probabilities: 3 of 5 neighbors in class A means \(P(A) \approx 0.6\).</p>
   <aside class="aside"><b>Ties.</b> With two classes, use an odd \(k\) so the vote cannot tie. With more classes ties are still possible; a common rule is to pick the class of the nearest neighbor among those tied.</aside>
@@ -206,8 +206,23 @@ SUM = r'''<section class="unit" data-id="c04-s07-sum" data-title="Take-aways">
   <div class="speaker">k-NN is the baseline to beat. If a complicated model cannot beat it, the complicated model is not earning its keep.</div>
 </section>'''
 
+KNNPRED = r'''<section class="unit" data-id="c04-s07-knnpred" data-title="Predict: k = 1">
+  <h3 class="sub">Predict: k = 1 on the training points</h3>
+  <div data-widget="predict" data-answer="2" data-why="With k = 1 every training point is its own nearest neighbor, so it is always right. That says nothing about new points.">
+    <p class="pq">Set \(k = 1\) and classify the training points themselves. What accuracy do you get?</p>
+    <ul><li>About 50%</li><li>About 90%</li><li>Exactly 100%</li></ul>
+  </div>
+  <div class="speaker">Take a quick vote by show of hands, then go to the next slide and check with the simulation.</div>
+</section>'''
+KNNPREDSIM = r'''<section class="unit" data-id="c04-s07-sim" data-title="Simulation: k-NN regions">
+  <h3 class="sub">Simulation: neighbors, votes and regions</h3>
+  <div class="bench reveal-target" data-widget="c4knn" data-title="Simulation · k-nearest neighbors"></div>
+  <p class="notes-only">Move over the plot to place the query and see its neighbors and their vote. Slide \(k\) from 1 to 25 and watch the regions: at \(k = 1\) every stray point owns a small island, and at large \(k\) the boundary smooths out and starts to ignore the shape of the data. The "leave-one-out" tile classifies each point using all the others, which is an honest estimate of accuracy on new data (Section 4.5). With the starting points it reads 83.8% at \(k = 1\), 92.5% at \(k = 5\) and 85.0% at \(k = 25\), while the training accuracy at \(k = 1\) is a meaningless 100%.</p>
+  <p class="notes-only">Switch to Manhattan distance and the neighborhood becomes a diamond. Add a few points of the wrong class inside a region to see how much damage one mislabeled example does at \(k = 1\) and how little at \(k = 9\).</p>
+  <div class="speaker">Sweep k slowly from 1 to 25 with the query parked between the two moons. Then add three class-A points inside the B region at k = 1 and at k = 9.</div>
+</section>'''
 g = lambda k: U.get(P + k)
-teaching = [HEAD, g('glance'), IDEA, FLOW, ALGO, TRAIN, LAZY, DIST, SCALE, g('sim'), K, CVK, WEIGHTED, REGRESS, COST, WHEN, g('check'), SUM]
+teaching = [HEAD, g('glance'), IDEA, FLOW, ALGO, TRAIN, LAZY, DIST, SCALE, KNNPRED, KNNPREDSIM, K, CVK, WEIGHTED, REGRESS, COST, WHEN, g('check'), SUM]
 a = U.span(P + 'head')[0]; b = U.span(P + 'sum')[1]
 U.s = U.s[:a] + '\n'.join(fill(t) if '@@' in t else t for t in teaching) + U.s[b:]
 

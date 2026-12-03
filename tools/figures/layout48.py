@@ -238,8 +238,23 @@ SUM = r'''<section class="unit" data-id="c04-s08-sum" data-title="Take-aways">
   <div class="speaker">Close by asking: if one tree is unstable, what could we do with a hundred different trees?</div>
 </section>'''
 
+TREEPRED = r'''<section class="unit" data-id="c04-s08-treepred" data-title="Predict: a deeper tree">
+  <h3 class="sub">Predict: what does a deeper tree do?</h3>
+  <div data-widget="predict" data-answer="1" data-why="On the starting data the held-out accuracy peaks at depth 2 (79.8%) and falls to 72.8% at depth 8, while the training accuracy climbs to 96.7%. The extra leaves are fitting noise.">
+    <p class="pq">Each split raises the training accuracy. As the tree gets deeper, the accuracy on held-out points…</p>
+    <ul><li>keeps rising too</li><li>rises, then falls</li><li>falls from the first split</li></ul>
+  </div>
+  <div class="speaker">Take a quick vote by show of hands, then go to the next slide and grow the tree to check.</div>
+</section>'''
+TREEPREDSIM = r'''<section class="unit" data-id="c04-s08-overfit" data-title="Simulation: grow a tree">
+  <h3 class="sub">Simulation: grow a tree and watch it overfit</h3>
+  <div class="bench reveal-target" data-widget="c4tree" data-title="Simulation · Growing a decision tree"></div>
+  <p class="notes-only">The plane shows 120 training points. In this simulation 15% of the labels were flipped at random, so no model can score much above 85% on new points. Press <b>Grow one split</b> and watch a box being cut in two (the newest cut is highlighted) while the diagram on the right gains a node. Deep trees draw small boxes around single mislabeled points: the training accuracy keeps rising and the held-out accuracy drops. This is overfitting, and Section 4.12 studies it in general.</p>
+  <p class="notes-only">Try the XOR data. The first split gains almost nothing, because no single cut separates the classes; the tree needs two levels before its boxes line up with the pattern.</p>
+  <div class="speaker">Start at depth 0 and grow split by split to depth 2. Then drag the depth slider to 8 and read the two accuracies. Tick "show held-out points" to see why the tiny boxes are wrong.</div>
+</section>'''
 g = lambda k: U.get(P + k)
-teaching = [HEAD, g('glance'), QUESTIONS, PARTS, BOXES, IMPURITY, GINI, g('curves'), SPLIT, SPLIT2, MOVESPLIT, GROW, STOP, g('overfit'), REGRESS, UNSTABLE, WHEN, g('check'), SUM]
+teaching = [HEAD, g('glance'), QUESTIONS, PARTS, BOXES, IMPURITY, GINI, g('curves'), SPLIT, SPLIT2, MOVESPLIT, GROW, STOP, TREEPRED, TREEPREDSIM, REGRESS, UNSTABLE, WHEN, g('check'), SUM]
 a = U.span(P + 'head')[0]; b = U.span(P + 'sum')[1]
 U.s = U.s[:a] + '\n'.join(fill(t) if '@@' in t else t for t in teaching) + U.s[b:]
 U.s = U.s.replace('Option A is the weighted value from the loan split,', 'Option A is the weighted Gini of the balance split of the ten applicants (move-the-split page),')

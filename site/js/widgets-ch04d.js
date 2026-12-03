@@ -92,6 +92,8 @@
 .c4d-bar { height: .9em; border-radius: .45em; background: var(--sunk); overflow: hidden; margin: .2em 0 .5em; }
 .c4d-steps { margin: .1em 0 .5em; padding-left: 1.5em; font: .86em/1.35 var(--ui); color: var(--ink-2); }
 .c4d-steps li { padding: .12em .3em; border-radius: .3em; }
+.c4d-steps.c4d-g2 { display: grid; grid-template-columns: 1fr 1fr; column-gap: 1.6em; }
+@media (max-width: 760px) { .c4d-steps.c4d-g2 { grid-template-columns: 1fr; } }
 .c4d-steps li.on { color: var(--ink); background: var(--p-blue-soft); font-weight: 700; }
 .c4d-steps li.done { color: var(--ink); }
 .c4d-bar > i { display: block; height: 100%; background: var(--p-orange); border-radius: .45em; }
@@ -492,7 +494,7 @@
       <div class="bench-b">
         <div class="panel"><canvas class="c4d-cv" style="cursor:crosshair" aria-label="Stored points of two classes, stars for class A and triangles for class B, and a query point. The animation draws the distance to every point, sorts the distances on a strip below the plot, circles the k nearest and shows their vote."></canvas></div>
         <div class="panel">
-          <ol class="c4d-steps"><li>Compute the distance to every stored point</li><li>Sort the distances</li><li>Keep the <i>k</i> nearest</li><li>Vote: the most common label wins</li></ol>
+          <ol class="c4d-steps c4d-g2"><li>Measure distances</li><li>Sort the distances</li><li>Keep the <i>k</i> nearest</li><li>Majority vote</li></ol>
           <div class="ctl"><div class="r"><label for="${id}-k">neighbors <i>k</i></label><output data-m="kv"></output></div><input type="range" id="${id}-k" min="1" max="9" step="2" value="${k}"></div>
           <div class="btns"><button class="btn primary" data-a="play">Replay</button><button class="btn" data-a="step">Step</button><button class="btn" data-a="end">Jump to end</button></div>
           <div class="metrics"><div><b data-m="d">-</b><span>distances</span></div><div><b data-m="v">-</b><span>vote A : B</span></div><div><b data-m="p">-</b><span>prediction</span></div></div>
@@ -513,7 +515,7 @@
     function tri(ctx, x, y, r) { ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.9, y + r * 0.6); ctx.lineTo(x - r * 0.9, y + r * 0.6); ctx.closePath(); }
     function draw() {
       if (!cv.offsetParent || !n) return;
-      const g = G(), { ctx, w, h } = g.fit(cv, 1.42), ink = tok('--ink'), ink2 = tok('--ink-2'), line = tok('--line'), sf = tok('--surface'), font = tok('--ui') || 'sans-serif';
+      const g = G(), { ctx, w, h } = g.fit(cv, 1.6), ink = tok('--ink'), ink2 = tok('--ink-2'), line = tok('--line'), sf = tok('--surface'), font = tok('--ui') || 'sans-serif';
       const fs = Math.max(10, Math.min(13, w / 42)), F = FS(), st = stage(), CA = tok('--p-rose'), CB = tok('--p-blue'), GOLD = tok('--p-gold');
       ctx.clearRect(0, 0, w, h); ctx.font = `${fs}px ${font}`; ctx.textBaseline = 'middle';
       const stripH = fs * 4.2, A = { x0: 4, x1: w - 4, y0: 4, y1: h - stripH - fs * 0.6 };
@@ -568,10 +570,10 @@
       $('[data-m=v]').textContent = take ? `${v[0]} : ${v[1]}` : '-';
       $('[data-m=p]').textContent = win < 0 ? '?' : win ? 'class B' : 'class A';
       const dk = dist[ord[Math.max(take, 1) - 1]];
-      $('[data-m=msg]').textContent = st === 0 ? `Distance ${shown} of ${n}. k-NN measures the query against every stored point, every time it predicts.`
-        : st === 1 ? `Sorted: the nearest point is ${dist[ord[0]].toFixed(2)} away, the farthest ${dmax.toFixed(2)}.`
-        : st === 2 ? `Neighbor ${take} of ${k}, at distance ${dk.toFixed(2)}. Votes so far A ${v[0]} : B ${v[1]}.`
-        : `${v[0]} of the ${k} nearest are class A and ${v[1]} are class B, so the query is class ${win ? 'B' : 'A'}.`;
+      $('[data-m=msg]').textContent = st === 0 ? `Distance ${shown} of ${n}. Every prediction measures every stored point.`
+        : st === 1 ? `Sorted: nearest ${dist[ord[0]].toFixed(2)} away, farthest ${dmax.toFixed(2)}.`
+        : st === 2 ? `Neighbor ${take} of ${k}, at distance ${dk.toFixed(2)}. Votes A ${v[0]} : B ${v[1]}.`
+        : `${v[0]} of the ${k} nearest are A and ${v[1]} are B, so the query is class ${win ? 'B' : 'A'}.`;
     }
     function stop() { clearTimeout(timer); timer = 0; }
     function tick() {
