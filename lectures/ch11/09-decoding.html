@@ -98,7 +98,7 @@
 <section class="unit" data-id="c11-s09-beamex" data-title="Worked example: greedy against beam">
   <h3 class="sub">Worked example: greedy against beam search</h3>
   <div class="example" data-title="I'd like a …">
-    <div class="ex-prob"><p>After "I'd like a" a toy model gives "cup" 0.5, "slice" 0.4, "car" 0.1. After "cup" it gives "of" 0.45; after "slice", "of" 0.9. After "cup of" it gives "tea" 0.6; after "slice of", "cake" 0.55 and "pizza" 0.45. Which three words do greedy decoding and beam search with \(B = 2\) produce, and with what probability?</p></div>
+    <div class="ex-prob"><p>After "I'd like a" a toy model gives "cup" 0.5, "slice" 0.4, "car" 0.1. After "cup" its likeliest word is "of" (0.45); after "slice", "of" 0.9. After "cup of" it gives "tea" 0.6; after "slice of", "cake" 0.55 and "pizza" 0.45. Which three words do greedy decoding and beam search with \(B = 2\) produce, and with what probability?</p></div>
     <div class="ex-sol">
       <ol class="ex-steps">
         <li><span>Greedy: "cup" (0.5), then "of" (0.45), then "tea" (0.6): \(0.5 \cdot 0.45 \cdot 0.6 = 0.135\), log-probability \(-2.00\).</span></li>
@@ -106,7 +106,7 @@
         <li><span>Step 2: "slice of" scores \(0.4 \cdot 0.9 = 0.36\), better than "cup of" with \(0.225\); keep these two.</span></li>
         <li><span>Step 3: "slice of cake" \(0.36 \cdot 0.55 = 0.198\) beats "slice of pizza" (0.162) and "cup of tea" (0.135).</span></li>
       </ol>
-      <p class="ex-ans">Greedy gives "cup of tea" with probability 0.135; beam search gives "slice of cake" with 0.198 (log-probability \(-1.62\)), the most probable of all nine three-word sequences here.</p>
+      <p class="ex-ans">Greedy gives "cup of tea" with probability 0.135; beam search gives "slice of cake" with 0.198 (log-probability \(-1.62\)), the most probable sequence in this tree (the code at the end of this section lists all of it).</p>
     </div>
   </div>
 </section>
@@ -669,7 +669,7 @@ def _ref(p, thr):
     q = np.zeros_like(p); q[o[:n]] = p[o[:n]]; return q / q.sum()
 _r = top_p_filter([0.370, 0.186, 0.186, 0.186, 0.072], 0.9)
 check("the result sums to 1", np.isclose(np.sum(_r), 1.0), "divide the kept probabilities by their sum")
-check("the word that crosses the threshold is kept", np.count_nonzero(_r) == 4, "keep the words before the threshold AND the first word where the cumulative sum reaches it: 0.370, 0.556, 0.742, 0.928")
+check("the word that crosses the threshold is kept", np.count_nonzero(_r) == 4, "keep the words before the threshold AND the first word where the cumulative sum reaches it: 0.370, 0.556, 0.742, 0.928 (from these rounded inputs)")
 check("the cat example", np.allclose(_r, _ref([0.370, 0.186, 0.186, 0.186, 0.072], 0.9)), "sort, cut where the sum first reaches thr, renormalize")
 check("a peaked distribution keeps one word", np.count_nonzero(top_p_filter([0.03, 0.92, 0.05], 0.9)) == 1, "0.92 already reaches 0.9, so the nucleus is that one word")
 check("thr = 1 keeps every word", np.allclose(top_p_filter([0.5, 0.25, 0.25], 1.0), [0.5, 0.25, 0.25]), "with thr = 1 nothing is cut; take care with rounding (compare with thr - 1e-12)")

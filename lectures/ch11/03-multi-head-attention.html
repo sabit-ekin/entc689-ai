@@ -228,7 +228,7 @@
 <section class="unit" data-id="c11-s03-real" data-title="What trained heads do">
   <h3 class="sub">What trained heads do</h3>
   <div class="ccards">
-    <div class="ccard p-teal f"><b>Position heads</b>Many heads in BERT (Bidirectional Encoder Representations from Transformers) look mostly at the previous or the next token (Clark et al., 2019).</div>
+    <div class="ccard p-teal f"><b>Position heads</b>Several heads in BERT (Bidirectional Encoder Representations from Transformers) look mostly at the previous or the next token (Clark et al., 2019).</div>
     <div class="ccard p-gold f"><b>Syntax and coreference</b>Single heads link verbs to their objects, nouns to their determiners, pronouns to what they mean.</div>
     <div class="ccard p-slate f"><b>Many are spare</b>Most heads can be removed after training with little loss (Voita et al.; Michel et al., 2019).</div>
     <div class="ccard p-purple f"><b>Copying heads</b>Induction heads repeat a pattern seen earlier in the text (Olsson et al., 2022).</div>
@@ -280,12 +280,12 @@
 <section class="unit" data-id="c11-s03-models" data-title="Heads in real models">
   <h3 class="sub">Heads in real models</h3>
   <div class="tw"><table class="tbl">
-    <tr><th>Model</th><th>\(d\)</th><th>heads \(h\)</th><th>\(d_k\)</th><th>layers</th><th>attention weights, all layers</th></tr>
+    <tr><th>Model</th><th>\(d\)</th><th>heads \(h\)</th><th>\(d_k\)</th><th>layers</th><th>parameters in \(W_Q, W_K, W_V, W_O\), all layers</th></tr>
     <tr class="f"><td>BERT-base</td><td>768</td><td>12</td><td>64</td><td>12</td><td>28.3 million (26 % of 110 million)</td></tr>
     <tr class="f"><td>GPT-2 small</td><td>768</td><td>12</td><td>64</td><td>12</td><td>28.3 million</td></tr>
     <tr class="f"><td>GPT-3</td><td>12,288</td><td>96</td><td>128</td><td>96</td><td>58.0 billion (33 % of 175 billion)</td></tr>
   </table></div>
-  <p class="f">Attention holds about a quarter to a third of the weights; the rest is mostly the feed-forward layers of 11.5.</p>
+  <p class="f">Attention holds about a quarter to a third of the parameters; the rest is mostly the feed-forward layers of 11.5.</p>
   <p class="notes-only">Each count is \(4d^2\) per layer times the number of layers, without biases: \(4 \times 768^2 \times 12 = 28{,}311{,}552\) for BERT-base and GPT-2 small, and \(4 \times 12{,}288^2 \times 96 = 57{,}982{,}058{,}496\) for GPT-3. The model sizes come from the BERT paper (Devlin et al.: 12 layers, \(d = 768\), 12 heads, 110 million parameters), the GPT-3 paper (Brown et al., Table 2.1: 96 layers, \(d = 12{,}288\), 96 heads of 128) and the released GPT-2 configuration (12 layers, \(d = 768\), 12 heads). In all three \(d_k = d/h\).</p>
 </section>
 
@@ -309,7 +309,7 @@
     <text class="sm" x="120" y="186" text-anchor="middle">Vaswani et al., 2017</text><text class="sm" x="360" y="186" text-anchor="middle">Ainslie et al., 2023</text><text class="sm" x="600" y="186" text-anchor="middle">Shazeer, 2019</text>
   </svg>
   <p class="f">Every head keeps its own queries; groups of heads share one key and one value matrix.</p>
-  <p class="notes-only">When a model writes text, it produces one token at a time. To avoid recomputing the keys and values of all earlier tokens at every step, it stores them: the <dfn>key-value cache</dfn> (11.9). With ordinary multi-head attention the cache holds one key vector and one value vector per head, per layer, per token, and for long texts it fills the memory of the accelerator. In <dfn>multi-query attention</dfn> all the query heads are kept, but they share a single key head and a single value head. In between sits <dfn>grouped-query attention</dfn>: the query heads are split into groups, and each group shares one key and one value head. Each head still has its own attention pattern, because its queries are its own.</p>
+  <p class="notes-only">When a model writes text, it produces one token at a time. To avoid recomputing the keys and values of all earlier tokens at every step, it stores them: the <dfn>key-value cache</dfn> (11.10). With ordinary multi-head attention the cache holds one key vector and one value vector per head, per layer, per token, and for long texts it fills the memory of the accelerator. In <dfn>multi-query attention</dfn> all the query heads are kept, but they share a single key head and a single value head. In between sits <dfn>grouped-query attention</dfn>: the query heads are split into groups, and each group shares one key and one value head. Each head still has its own attention pattern, because its queries are its own.</p>
 </section>
 
 <section class="unit" data-id="c11-s03-kvcost" data-title="What sharing saves">
@@ -331,7 +331,7 @@
     <p class="pq">A multi-head layer has \(d = 512\) and \(h = 8\) heads with \(d_k = d/h\). What is \(d_k\), and how many weights do \(W_Q\), \(W_K\), \(W_V\) and \(W_O\) hold together (no biases)?</p>
     <ul><li>64 and 1,048,576</li><li>64 and 8,388,608</li><li>512 and 8,388,608</li><li>64 and 131,072</li></ul>
   </div>
-  <p class="notes-only">\(d_k = 512/8 = 64\). The weights are \(4d^2 = 4 \times 512^2 = 1{,}048{,}576\), the same as for a single head of size 512. The answer 8,388,608 counts \(4d^2\) once per head, which would be right only if every head had full-size matrices; 131,072 counts one head's \(d \times d_k\) matrices and forgets the other heads.</p>
+  <p class="notes-only">\(d_k = 512/8 = 64\). The weights are \(4d^2 = 4 \times 512^2 = 1{,}048{,}576\), the same as for a single head of size 512. The answer 8,388,608 counts \(4d^2\) once per head, which would be right only if every head had full-size matrices; 131,072 is one head's share of the four matrices, \(4 d\, d_k\), and forgets the other heads.</p>
 </section>
 
 <section class="unit" data-id="c11-s03-sum" data-title="Take-aways">
