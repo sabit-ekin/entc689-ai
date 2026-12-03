@@ -443,3 +443,9 @@ S('ch11/08-fine-tuning', [
     ('p-purple', 'Preferences', 'balance', 'align it', [('align', 'What to align'), ('rm', 'Reward model'), ('rlhf', 'RLHF with PPO'), ('beta', 'The KL penalty'), ('hack', 'Reward hacking')]),
     ('p-gold', 'Newer ways', 'spark', 'and when', [('dpo', 'DPO'), ('rlaif', 'AI feedback'), ('distill', 'Distillation'), ('kinds', 'Three kinds of data'), ('when', 'Which tool when')]),
 ])
+S('ch11/09-decoding', [
+    ('p-slate', 'Search', 'tree', 'likely text', [('loop', 'The decoding loop'), ('greedy', 'Greedy decoding'), ('beam', 'Beam search'), ('beamsim', 'Watch the beam'), ('dull', 'Likely is dull')]),
+    ('p-teal', 'Sampling', 'dice', 'add chance', [('sample', 'Sampling'), ('temp', 'Temperature'), ('tempsim', 'Softmax with T'), ('topk', 'Top-k'), ('topp', 'Top-p (nucleus)')]),
+    ('p-purple', 'Control', 'funnel', 'shape it', [('minp', 'Min-p'), ('filtersim', 'Cut the tail'), ('penalty', 'Penalties'), ('write', 'Write with a model'), ('mask', 'Constrained output')]),
+    ('p-gold', 'In practice', 'gear', 'use it', [('stop', 'When to stop'), ('repro', 'Same answer?'), ('spec', 'Faster decoding'), ('practice', 'Settings by task'), ('params', 'Parameter names')]),
+])
