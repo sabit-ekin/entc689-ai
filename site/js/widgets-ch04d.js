@@ -3,6 +3,7 @@
    c4gdsync   the loss curve and the fitted line move together as gradient descent steps (Section 4.2)
    c4search   trial and error: local random search on the loss map, compared with gradient descent (Section 4.2)
      c4lrfit    logistic regression fitting one feature: the curve, the path on the log-loss map and the loss per step (Section 4.3)
+   c4knnwalk  one k-NN prediction step by step: every distance, sorted, the k nearest, the vote (Section 4.7)
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), destroy?() }
    Animations play once when they first scroll into view (or when their slide opens), have a Replay
    button, and jump straight to the end state when the reader prefers reduced motion.
@@ -88,6 +89,10 @@
 .c4d-cv { width: 100%; display: block; }
 .c4d-msg { font: .86em/1.4 var(--ui); color: var(--ink-2); min-height: 4.2em; }
 .c4d-bar { height: .9em; border-radius: .45em; background: var(--sunk); overflow: hidden; margin: .2em 0 .5em; }
+.c4d-steps { margin: .1em 0 .5em; padding-left: 1.5em; font: .86em/1.35 var(--ui); color: var(--ink-2); }
+.c4d-steps li { padding: .12em .3em; border-radius: .3em; }
+.c4d-steps li.on { color: var(--ink); background: var(--p-blue-soft); font-weight: 700; }
+.c4d-steps li.done { color: var(--ink); }
 .c4d-bar > i { display: block; height: 100%; background: var(--p-orange); border-radius: .45em; }
 `;
     document.head.appendChild(st);
@@ -469,6 +474,132 @@
     draw();
     G().onTheme && G().onTheme(() => { heatKey = ''; draw(); });
     seen = whenSeen(el, play);   // play() jumps to the last step under reduced motion
+    return { redraw: draw, onSlide: play, destroy() { stop(); seen && seen.disconnect(); } };
+  };
+  /* ====================================================================
+     c4knnwalk: one k-NN prediction, step by step (deck slides 89, 93, 99)
+     data-pts = {"q":[x,y],"pts":[[x,y,class],...]} from tools/figures/fig47.py; box 0..10 x 0..6
+     ==================================================================== */
+  W.c4knnwalk = function (el) {
+    const id = 'c4kw' + (++uid), XR = [0, 10], YR = [0, 6];
+    let data = { q: [4.7, 3.4], pts: [] };
+    try { data = JSON.parse(el.dataset.pts); } catch (_) { /* keep the empty set */ }
+    const P = data.pts.map(p => ({ x: p[0], y: p[1], c: p[2] })), n = P.length;
+    let q = data.q.slice(), k = 5, f = 0, timer = 0, seen = null, ord = [], dist = [], dmax = 1;
+    el.innerHTML = `
+      <div class="bench-h"><b>${(el.dataset.title || 'Animation').replace(/</g, '&lt;')}</b><span class="mini">click the plot to move the query</span></div>
+      <div class="bench-b">
+        <div class="panel"><canvas class="c4d-cv" style="cursor:crosshair" aria-label="Stored points of two classes, stars for class A and triangles for class B, and a query point. The animation draws the distance to every point, sorts the distances on a strip below the plot, circles the k nearest and shows their vote."></canvas></div>
+        <div class="panel">
+          <ol class="c4d-steps"><li>Compute the distance to every stored point</li><li>Sort the distances</li><li>Keep the <i>k</i> nearest</li><li>Vote: the most common label wins</li></ol>
+          <div class="ctl"><div class="r"><label for="${id}-k">neighbors <i>k</i></label><output data-m="kv"></output></div><input type="range" id="${id}-k" min="1" max="9" step="2" value="${k}"></div>
+          <div class="btns"><button class="btn primary" data-a="play">Replay</button><button class="btn" data-a="step">Step</button><button class="btn" data-a="end">Jump to end</button></div>
+          <div class="metrics"><div><b data-m="d">-</b><span>distances</span></div><div><b data-m="v">-</b><span>vote A : B</span></div><div><b data-m="p">-</b><span>prediction</span></div></div>
+          <p class="c4d-msg" data-m="msg"></p>
+        </div>
+      </div>`;
+    const cv = el.querySelector('canvas'), $ = s => el.querySelector(s), rng = $('input[type=range]'), lis = el.querySelectorAll('.c4d-steps li');
+    // frames: 1..n one distance each, n+1 sorted, n+2..n+1+k one neighbor each, n+2+k the vote
+    const FS = () => ({ dist: n, sort: n + 1, take: n + 1 + k, vote: n + 2 + k });
+    function compute() {
+      dist = P.map(p => Math.hypot(p.x - q[0], p.y - q[1]));
+      ord = dist.map((d, i) => i).sort((a, b) => dist[a] - dist[b] || a - b);
+      dmax = Math.max(...dist);
+    }
+    function stage() { const F = FS(); return f <= F.dist ? 0 : f <= F.sort ? 1 : f <= F.take ? 2 : 3; }
+    function votes(m) { const v = [0, 0]; for (let j = 0; j < m; j++) v[P[ord[j]].c]++; return v; }
+    function star(ctx, x, y, r) { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; ctx.lineTo(x + rr * Math.cos(a), y + rr * Math.sin(a)); } ctx.closePath(); }
+    function tri(ctx, x, y, r) { ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.9, y + r * 0.6); ctx.lineTo(x - r * 0.9, y + r * 0.6); ctx.closePath(); }
+    function draw() {
+      if (!cv.offsetParent || !n) return;
+      const g = G(), { ctx, w, h } = g.fit(cv, 1.42), ink = tok('--ink'), ink2 = tok('--ink-2'), line = tok('--line'), sf = tok('--surface'), font = tok('--ui') || 'sans-serif';
+      const fs = Math.max(10, Math.min(13, w / 42)), F = FS(), st = stage(), CA = tok('--p-rose'), CB = tok('--p-blue'), GOLD = tok('--p-gold');
+      ctx.clearRect(0, 0, w, h); ctx.font = `${fs}px ${font}`; ctx.textBaseline = 'middle';
+      const stripH = fs * 4.2, A = { x0: 4, x1: w - 4, y0: 4, y1: h - stripH - fs * 0.6 };
+      const s = Math.min((A.x1 - A.x0) / (XR[1] - XR[0]), (A.y1 - A.y0) / (YR[1] - YR[0]));
+      const ox = A.x0 + ((A.x1 - A.x0) - s * (XR[1] - XR[0])) / 2, oy = A.y0 + ((A.y1 - A.y0) - s * (YR[1] - YR[0])) / 2;
+      const X = v => ox + (v - XR[0]) * s, Y = v => oy + (YR[1] - v) * s;
+      A.X = X; A.Y = Y; A.s = s; draw.A = A;
+      ctx.strokeStyle = line; ctx.lineWidth = 1; ctx.strokeRect(X(XR[0]), Y(YR[1]), s * (XR[1] - XR[0]), s * (YR[1] - YR[0]));
+      const qx = X(q[0]), qy = Y(q[1]), shown = Math.min(f, n), take = st >= 2 ? Math.min(f - F.sort, k) : 0;
+      // distance lines (stage 1), faint once sorted
+      if (st === 0 || st === 1) {
+        ctx.lineWidth = 1.1;
+        for (let i = 0; i < shown; i++) { ctx.strokeStyle = i === shown - 1 && st === 0 ? ink : line; ctx.globalAlpha = st === 1 ? 0.6 : 1; ctx.beginPath(); ctx.moveTo(qx, qy); ctx.lineTo(X(P[i].x), Y(P[i].y)); ctx.stroke(); }
+        ctx.globalAlpha = 1;
+        if (st === 0 && shown > 0) { const i = shown - 1; ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.fillText(dist[i].toFixed(2), (qx + X(P[i].x)) / 2, (qy + Y(P[i].y)) / 2 - fs * 0.6); }
+      }
+      // the neighborhood: a circle through the newest neighbor
+      if (take > 0) {
+        const R = dist[ord[take - 1]] * s;
+        ctx.fillStyle = tok('--p-gold-soft'); ctx.globalAlpha = 0.6; ctx.beginPath(); ctx.arc(qx, qy, R, 0, 7); ctx.fill(); ctx.globalAlpha = 1;
+        ctx.strokeStyle = GOLD; ctx.lineWidth = 2; ctx.setLineDash([6, 4]); ctx.beginPath(); ctx.arc(qx, qy, R, 0, 7); ctx.stroke(); ctx.setLineDash([]);
+        ctx.lineWidth = 1.8;
+        for (let j = 0; j < take; j++) { const p = P[ord[j]]; ctx.strokeStyle = p.c ? CB : CA; ctx.beginPath(); ctx.moveTo(qx, qy); ctx.lineTo(X(p.x), Y(p.y)); ctx.stroke(); }
+      }
+      const r = Math.max(6, fs * 0.62), rank = new Map(); for (let j = 0; j < take; j++) rank.set(ord[j], j + 1);
+      P.forEach((p, i) => {
+        const nb = rank.has(i), rr = nb ? r * 1.3 : r;
+        ctx.fillStyle = p.c ? CB : CA; ctx.strokeStyle = nb ? ink : sf; ctx.lineWidth = nb ? 1.8 : 1.2;
+        (p.c ? tri : star)(ctx, X(p.x), Y(p.y), rr); ctx.fill(); ctx.stroke();
+        if (nb) { ctx.font = `700 ${fs * 0.9}px ${font}`; ctx.fillStyle = ink; ctx.textAlign = 'left'; ctx.strokeStyle = sf; ctx.lineWidth = 3; ctx.strokeText(String(rank.get(i)), X(p.x) + rr * 0.9, Y(p.y) - rr * 0.9); ctx.fillText(String(rank.get(i)), X(p.x) + rr * 0.9, Y(p.y) - rr * 0.9); ctx.font = `${fs}px ${font}`; }
+      });
+      // the query: gold "?" until the vote, then the winning class
+      const v = votes(take), win = st === 3 ? (v[1] > v[0] ? 1 : 0) : -1, qs = fs * 0.75;
+      ctx.fillStyle = win < 0 ? GOLD : win ? CB : CA; ctx.strokeStyle = ink; ctx.lineWidth = 1.6;
+      ctx.beginPath(); ctx.rect(qx - qs, qy - qs, 2 * qs, 2 * qs); ctx.fill(); ctx.stroke();
+      ctx.fillStyle = win < 0 ? '#1a1a1a' : '#fff'; ctx.font = `700 ${fs * 1.05}px ${font}`; ctx.textAlign = 'center';
+      ctx.fillText(win < 0 ? '?' : win ? 'B' : 'A', qx, qy + 1); ctx.font = `${fs}px ${font}`;
+      // the sorted strip
+      const S0 = { x0: fs * 0.8, x1: w - fs * 0.8, y: h - fs * 2.2 }, SX = d => S0.x0 + d / (dmax * 1.02) * (S0.x1 - S0.x0);
+      ctx.strokeStyle = line; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(S0.x0, S0.y); ctx.lineTo(S0.x1, S0.y); ctx.stroke();
+      ctx.fillStyle = ink2; ctx.textAlign = 'left'; ctx.fillText(st >= 1 ? 'distances, sorted from the query' : 'distances', S0.x0, h - fs * 0.6);
+      ctx.textAlign = 'right'; ctx.fillText(dmax.toFixed(1), S0.x1, h - fs * 0.6);
+      if (st >= 1) {
+        for (let j = 0; j < n; j++) { const i = ord[j], p = P[i], nb = j < take, rr = nb ? r * 1.0 : r * 0.7; ctx.fillStyle = p.c ? CB : CA; ctx.strokeStyle = nb ? ink : sf; ctx.lineWidth = nb ? 1.4 : 1; (p.c ? tri : star)(ctx, SX(dist[i]), S0.y - (j % 2 ? rr * 1.1 : 0), rr); ctx.fill(); ctx.stroke(); }
+        if (take > 0) { const cx = (SX(dist[ord[take - 1]]) + SX(take < n ? dist[ord[take]] : dist[ord[take - 1]])) / 2; ctx.strokeStyle = GOLD; ctx.lineWidth = 2.2; ctx.setLineDash([4, 3]); ctx.beginPath(); ctx.moveTo(cx, S0.y - fs * 1.9); ctx.lineTo(cx, S0.y + fs * 0.7); ctx.stroke(); ctx.setLineDash([]); ctx.fillStyle = ink; ctx.textAlign = 'left'; ctx.font = `700 ${fs}px ${font}`; ctx.fillText(`k = ${take}`, cx + 4, S0.y - fs * 1.5); ctx.font = `${fs}px ${font}`; }
+      } else {
+        for (let i = 0; i < shown; i++) { const p = P[i]; ctx.fillStyle = p.c ? CB : CA; ctx.strokeStyle = sf; ctx.lineWidth = 1; (p.c ? tri : star)(ctx, SX(dist[i]), S0.y, r * 0.7); ctx.fill(); ctx.stroke(); }
+      }
+      lis.forEach((li, j) => { li.className = f === 0 ? '' : j === st ? 'on' : j < st ? 'done' : ''; });
+      $('[data-m=kv]').textContent = k;
+      $('[data-m=d]').textContent = `${shown} / ${n}`;
+      $('[data-m=v]').textContent = take ? `${v[0]} : ${v[1]}` : '-';
+      $('[data-m=p]').textContent = win < 0 ? '?' : win ? 'class B' : 'class A';
+      const dk = dist[ord[Math.max(take, 1) - 1]];
+      $('[data-m=msg]').textContent = st === 0 ? `Distance ${shown} of ${n}. k-NN measures the query against every stored point, every time it predicts.`
+        : st === 1 ? `Sorted: the nearest point is ${dist[ord[0]].toFixed(2)} away, the farthest ${dmax.toFixed(2)}.`
+        : st === 2 ? `Neighbor ${take} of ${k}, at distance ${dk.toFixed(2)}. Votes so far A ${v[0]} : B ${v[1]}.`
+        : `${v[0]} of the ${k} nearest are class A and ${v[1]} are class B, so the query is class ${win ? 'B' : 'A'}.`;
+    }
+    function stop() { clearTimeout(timer); timer = 0; }
+    function tick() {
+      if (!cv.offsetParent) { stop(); return; }
+      const F = FS(); if (f >= F.vote) { stop(); return; }
+      f++; draw();
+      timer = setTimeout(tick, f < F.dist ? 110 : f === F.dist ? 700 : f <= F.sort ? 900 : 650);
+    }
+    function play() { stop(); compute(); if (reduced()) { f = FS().vote; draw(); return; } f = 0; draw(); timer = setTimeout(tick, 400); }
+    function end() { stop(); f = FS().vote; draw(); }
+    compute(); f = FS().vote;
+    rng.oninput = () => { k = +rng.value; compute(); end(); };
+    $('[data-a=play]').onclick = play;
+    $('[data-a=end]').onclick = end;
+    $('[data-a=step]').onclick = () => {   // to the end of the next stage
+      stop(); const F = FS();
+      f = f >= F.vote ? 0 : [F.dist, F.sort, F.take, F.vote].find(e => e > f);
+      draw();
+    };
+    cv.addEventListener('pointerdown', e => {
+      const A = draw.A; if (!A || e.button > 0) return;
+      const b = cv.getBoundingClientRect(), px = e.clientX - b.left, py = e.clientY - b.top;
+      const x = XR[0] + (px - A.X(XR[0])) / A.s, y = YR[1] - (py - A.Y(YR[1])) / A.s;
+      if (x < XR[0] || x > XR[1] || y < YR[0] || y > YR[1]) return;
+      q = [x, y]; compute(); end();
+    });
+    draw();
+    G().onTheme && G().onTheme(draw);
+    seen = whenSeen(el, play);
     return { redraw: draw, onSlide: play, destroy() { stop(); seen && seen.disconnect(); } };
   };
 })();

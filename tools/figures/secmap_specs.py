@@ -199,10 +199,11 @@ S('ch04/04-classification-metrics', [
     ('p-orange', 'In practice', 'checklist', 'choose', [('prc', 'PR curve'), ('rocpr', 'ROC or PR?'), ('multi', 'More classes')]),
 ])
 S('ch04/07-knn', [
-    ('p-blue', 'The idea', 'clusters', 'start here', [('idea', 'Ask the neighbors'), ('algo', 'The algorithm')]),
+    ('p-blue', 'The idea', 'clusters', 'start here', [('idea', 'Ask the neighbors'), ('algo', 'Step by step')]),
+    ('p-green', 'Lazy learning', 'clock', 'store', [('train', 'No training loop'), ('lazy', 'Eager vs lazy'), ('when', 'When to use')]),
     ('p-teal', 'Distance', 'icon:knn', 'measure', [('dist', 'Measuring distance'), ('scale', 'Scale features')]),
-    ('p-gold', 'Choosing k', 'ucurve', 'tune', [('sim', 'k-NN regions'), ('k', 'Choosing k')]),
-    ('p-purple', 'Extensions', 'chip', 'go further', [('weighted', 'Weights, regression'), ('cost', 'Cost, dimensions')]),
+    ('p-gold', 'Choosing k', 'ucurve', 'tune', [('sim', 'k-NN regions'), ('k', 'Small k, large k'), ('cvk', 'Cross-validation')]),
+    ('p-purple', 'Beyond', 'chip', 'go further', [('weighted', 'Weighted votes'), ('regress', 'Regression'), ('cost', 'Many features')]),
 ])
 S('ch04/08-decision-trees', [
     ('p-blue', 'Questions', 'tree', 'start here', [('questions', 'A tree of questions')]),
