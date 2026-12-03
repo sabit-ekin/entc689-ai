@@ -1325,6 +1325,112 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
   };
 
   /* =====================================================================
+     5b. The valley that L2 turns into a bowl, as a 3D surface (4.6)
+         Two copies of one feature: J(w) = ½(Sxx s² − 2 Sxy s + Syy) + ½λ(w₁² + w₂²), s = w₁ + w₂.
+         Sxx, Sxy, Syy come from fig46.py through data attributes.
+     ===================================================================== */
+  W.c4valley = function (el) {
+    const ui = shell(el, 'valley', 'A valley becomes a bowl', 'Two copies of the same feature, so the fit depends only on w₁ + w₂. Drag the surface to turn it.');
+    const cv = canvas('The loss over two weights drawn as a 3D surface. Without a penalty it is a long flat-bottomed valley along the line w1 + w2 = constant; with an L2 penalty it becomes a bowl with one lowest point.', 'c4c-drag');
+    const cap = mk('div', 'mini', 'Loss J(w₁, w₂)' + key('lowest points', '--p-rose') + key('single minimum', '--ink-blue', 'dot'));
+    ui.vis.append(cap, cv);
+    const Sxx = +el.dataset.sxx || 0.689, Sxy = +el.dataset.sxy || 1.343, Syy = +el.dataset.syy || 2.690, LMAX = 0.6, TARGET = 0.4;
+    const LO = -1, HI = 3, N = 30;
+    const J = (a, b, lam) => { const s = a + b; return 0.5 * (Sxx * s * s - 2 * Sxy * s + Syy) + 0.5 * lam * (a * a + b * b); };
+    const ZMAX = J(HI, HI, LMAX);
+    const S = { lam: 0, az: 0.55, el: 0.62, drag: null };
+    const sL = slider(ui, 'l', 'Penalty strength λ', { min: 0, max: LMAX, step: 0.05, value: 0, fmt: v => num(v, 2) }, v => { T.stop(); S.lam = v; draw(); });
+    const [bPlay] = buttons(ui, [['Add the penalty', true, () => play()], ['Reset', false, () => { T.stop(); S.lam = 0; S.az = 0.55; S.el = 0.62; sL.set(0); draw(); }]]);
+    const Mx = metrics(ui, ['Minimum', 'Lowest loss', 'XᵀX + λI']);
+    const note = noteBox(ui);
+    function draw() {
+      const t = theme(), lo = css('--p-blue'), hi = css('--p-rose'), lam = S.lam;
+      const shat = Sxy / Sxx, m = Sxy / (2 * Sxx + lam), jmin = lam > 0 ? J(m, m, lam) : 0.5 * (Syy - Sxy * Sxy / Sxx);
+      Mx[0].b.textContent = lam > 0 ? num(m, 2) + ' each' : 'a line';
+      Mx[1].b.textContent = num(jmin, 3);
+      Mx[2].b.textContent = lam > 0 ? 'invertible' : 'singular';
+      note.innerHTML = lam > 0
+        ? `<b>One lowest point.</b> Among pairs with the same sum, the penalty prefers equal weights, so the bowl bottoms out at w₁ = w₂ = ${num(m, 2)}.`
+        : `<b>A flat valley.</b> Every pair with w₁ + w₂ = ${num(shat, 2)} fits equally well: (${num(shat, 2)}, 0), (${num(shat / 2, 2)}, ${num(shat / 2, 2)}), (−1, ${num(shat + 1, 2)})… Raise λ.`;
+      const A = fit(cv, 1.55, 17);
+      if (!A) return;
+      const c = A.c, ca = Math.cos(S.az), sa = Math.sin(S.az), ce = Math.cos(S.el), se = Math.sin(S.el);
+      // weights to the unit cube, then rotate about the vertical axis and tilt toward the viewer
+      const R = (a, b, z) => {
+        const u = (a - 1) / 2, v = (b - 1) / 2, h = Math.min(z, ZMAX) / ZMAX * 0.85;
+        const x = ca * u - sa * v, y = sa * u + ca * v;
+        return [x, -(h * ce + y * se), y * ce - h * se];
+      };
+      // fit the tallest surface (λ at its maximum) for this view, so the scale does not jump while λ changes
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (let i = 0; i <= 10; i++) for (let j = 0; j <= 10; j++) {
+        const a = LO + (HI - LO) * i / 10, b = LO + (HI - LO) * j / 10;
+        [R(a, b, J(a, b, LMAX)), R(a, b, 0)].forEach(q => { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
+      }
+      const pad = A.fs * 1.2, sc = Math.min((A.w - 2 * pad) / (x1 - x0), (A.h - 2.4 * pad) / (y1 - y0));
+      const cx = A.w / 2 - sc * (x0 + x1) / 2, cy = A.h / 2 + pad * 0.4 - sc * (y0 + y1) / 2;
+      const P = (a, b, z) => { const q = R(a, b, z); return [cx + sc * q[0], cy + sc * q[1], q[2]]; };
+      const g = (i) => LO + (HI - LO) * i / N;
+      const quads = [];
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+        const cs = [[g(i), g(j)], [g(i + 1), g(j)], [g(i + 1), g(j + 1)], [g(i), g(j + 1)]];
+        const zs = cs.map(([a, b]) => J(a, b, lam)), pts = cs.map(([a, b], k) => P(a, b, zs[k]));
+        quads.push({ pts, d: pts.reduce((s, p) => s + p[2], 0) / 4, z: zs.reduce((s, v) => s + v, 0) / 4 });
+      }
+      quads.sort((p, q) => q.d - p.d);
+      // floor frame behind the surface
+      const fl = [[LO, LO], [HI, LO], [HI, HI], [LO, HI]].map(([a, b]) => P(a, b, 0));
+      c.strokeStyle = rgba(t.ink2, 0.5); c.lineWidth = 1; c.beginPath();
+      fl.forEach((p, k) => (k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.stroke();
+      c.lineWidth = 0.6; c.strokeStyle = rgba(t.surface, 0.55);
+      quads.forEach(q => {
+        const f = Math.pow(Math.min(1, q.z / (ZMAX * 0.7)), 0.6);
+        c.fillStyle = mix(lo, hi, f, 0.92);
+        c.beginPath(); q.pts.forEach((p, k) => (k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); c.stroke();
+      });
+      // the minimum: a line without a penalty, a point with one (drawn on top so it is never hidden)
+      if (lam > 0) {
+        c.save(); c.setLineDash([4, 4]); c.strokeStyle = rgba(t.ink, 0.45); c.lineWidth = 1.2;
+        const p0 = P(m, m, 0), p1 = P(m, m, jmin); c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(p1[0], p1[1]); c.stroke(); c.restore();
+        dot(c, p1[0], p1[1], Math.max(5, A.fs * 0.4), t.b, t.surface);
+      } else {
+        c.strokeStyle = hi; c.lineWidth = 3.4; c.lineCap = 'round'; c.beginPath();
+        let first = true;
+        for (let k = 0; k <= 60; k++) {
+          const a = LO + (HI - LO) * k / 60, b = shat - a;
+          if (b < LO || b > HI) continue;
+          const p = P(a, b, jmin); first ? c.moveTo(p[0], p[1]) : c.lineTo(p[0], p[1]); first = false;
+        }
+        c.stroke(); c.lineCap = 'butt';
+      }
+      const lab = (a, b, s) => { const p = P(a, b, 0); text(A, t, s, p[0], p[1] + A.fs * 0.55, t.ink2, 'center', 0.62, 700); };
+      lab(HI + 0.35, LO, 'w₁'); lab(LO, HI + 0.35, 'w₂');
+      text(A, t, lam > 0 ? `λ = ${num(lam, 2)}: a bowl` : 'λ = 0: a valley', A.fs * 0.5, A.fs * 0.8, t.ink, 'left', 0.72, 700);
+    }
+    cv.addEventListener('pointerdown', ev => { if (root.Ink && root.Ink.tool) return; S.drag = [ev.clientX, ev.clientY, S.az, S.el]; try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* not supported */ } });
+    cv.addEventListener('pointermove', ev => {
+      if (!S.drag) return;
+      S.az = S.drag[2] + (ev.clientX - S.drag[0]) * 0.01;
+      S.el = clamp(S.drag[3] + (ev.clientY - S.drag[1]) * 0.006, 0.15, 1.2);
+      draw();
+    });
+    ['pointerup', 'pointercancel'].forEach(n => cv.addEventListener(n, () => { S.drag = null; }));
+    const T = ticker(el, 50, () => {
+      S.lam = Math.min(TARGET, +(S.lam + 0.02).toFixed(2)); sL.set(S.lam); draw();
+      return S.lam < TARGET;
+    });
+    T.onStop = () => { bPlay.textContent = 'Add the penalty'; };
+    function play() {
+      if (T.on) return T.stop();
+      if (reduced()) { S.lam = TARGET; sL.set(S.lam); return draw(); }
+      S.lam = 0; sL.set(0); draw(); bPlay.textContent = 'Pause'; T.start();
+    }
+    const ro = onWidth(el, draw);
+    draw();
+    return { redraw: draw, onSlide: draw, play, destroy() { T.stop(); ro.disconnect(); } };
+  };
+
+  /* =====================================================================
      6. Dropout, weight decay and early stopping on a small network
      ===================================================================== */
   W.c8dropout = function (el) {

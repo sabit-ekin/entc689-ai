@@ -111,11 +111,12 @@ g.append('</svg>'); out['fits'] = ''.join(g)
 # ---- B. error against lambda, and its bias-variance split (slides 140, 149) ----
 R = np.random.default_rng(11); NS = 500
 xg = np.linspace(0, 1, 200); Fg = features(xg); BL = np.logspace(-8, 2, 41)
-preds = np.zeros((len(BL), NS, len(xg)))
+preds = np.zeros((len(BL), NS, len(xg))); TRN = np.zeros((len(BL), NS))
 for s_ in range(NS):
     xx = (np.arange(n) + R.uniform(size=n)) / n; yy = ftrue(xx) + 0.3 * R.normal(size=n); XX = features(xx)
     for i, lam in enumerate(BL):
-        wv, bv = ridge(XX, yy, lam); preds[i, s_] = Fg @ wv + bv
+        wv, bv = ridge(XX, yy, lam); preds[i, s_] = Fg @ wv + bv; TRN[i, s_] = np.mean((XX @ wv + bv - yy) ** 2)
+TRN = TRN.mean(1)
 BIAS2 = ((preds.mean(1) - ftrue(xg)) ** 2).mean(1); VAR = preds.var(1).mean(1); TOT = BIAS2 + VAR + 0.09
 ibv = int(np.argmin(TOT))
 nums['biasvar'] = dict(best_lam=float(BL[ibv]), bias2=round(float(BIAS2[ibv]), 4), var=round(float(VAR[ibv]), 4), total=round(float(TOT[ibv]), 4),
@@ -166,6 +167,40 @@ s.append('</g>'); g.append(''.join(s))
 g.append('<g class="f">' + text(320, 286, 'Raising λ trades variance for bias. The best λ balances the two.', 'sm', 'middle', ' style="font-weight:700"') + '</g>')
 g.append('</svg>'); out['tradeoff'] = ''.join(g)
 
+# ---- B2. the same trade-off as the familiar U (slides 140, 149): model complexity grows as lambda falls ----
+# averages over the 500 training sets above; expected test error = bias^2 + variance + sigma^2
+assert TRN[0] < TRN[-1] and TOT[0] > TOT[ibv] < TOT[-1]
+nums['ucurve'] = dict(train_flex=round(float(TRN[0]), 3), train_stiff=round(float(TRN[-1]), 3), test_flex=round(float(TOT[0]), 3),
+                      test_stiff=round(float(TOT[-1]), 3), best_lam=float(BL[ibv]), best=round(float(TOT[ibv]), 3))
+UX0, UX1, UY0, UY1, UTOP = 70, 560, 44, 214, 0.9
+ux = lambda lam: UX0 + (2 - math.log10(lam)) / 10 * (UX1 - UX0); uy = lambda v: UY1 - v / UTOP * (UY1 - UY0)
+g = ['<svg class="fig big" viewBox="0 0 640 290" role="img" aria-label="Average training and test error of the degree-9 fit over 500 training sets, against model complexity: lambda falls from 100 on the left to 10 to the minus 8 on the right. Training error falls steadily, from ' + f'{TRN[-1]:.2f} to {TRN[0]:.2f}' + '. Test error falls to its lowest value, ' + f'{TOT[ibv]:.2f}' + ', and rises again to ' + f'{TOT[0]:.2f}' + ': underfitting on the left, overfitting on the right. The second view splits the test error into squared bias, which falls with complexity, variance, which rises, and the noise 0.09.">']
+g.append(f'<line class="axis" x1="{UX0}" y1="{UY1}" x2="{UX1 + 14}" y2="{UY1}"/><line class="axis" x1="{UX0}" y1="{UY0 - 14}" x2="{UX0}" y2="{UY1}"/>')
+g.append(f'<path d="M{UX1 + 14},{UY1 - 5} L{UX1 + 22},{UY1} L{UX1 + 14},{UY1 + 5}z" style="fill:var(--gray)"/><path d="M{UX0 - 5},{UY0 - 14} L{UX0},{UY0 - 22} L{UX0 + 5},{UY0 - 14}z" style="fill:var(--gray)"/>')
+for v in [0, 0.3, 0.6, 0.9]:
+    g.append(text(UX0 - 8, uy(v) + 4, f'{v:g}', 'sm', 'end'))
+g.append(text(UX0 - 10, UY0 - 26, 'error (MSE)', 'sm', 'start', ' style="font-weight:700"'))
+g.append(text((UX0 + UX1) / 2, UY1 + 22, 'model complexity →', 'h', 'middle', ' style="font-size:14px"'))
+g.append(text(UX0, UY1 + 40, 'λ = 100 (stiff)', 'sm', 'start') + text(UX1, UY1 + 40, 'λ = 10⁻⁸ (flexible)', 'sm', 'end'))
+bxu = ux(BL[ibv])
+g.append(f'<line x1="{f(bxu)}" y1="{UY0 - 10}" x2="{f(bxu)}" y2="{UY1}" style="stroke:var(--maroon-ink);stroke-width:1.4;stroke-dasharray:4 4"/>')
+g.append(text(bxu - 10, UY0 - 4, '← underfitting', 'sm', 'end', ' style="font-weight:700"') + text(bxu + 10, UY0 - 4, 'overfitting →', 'sm', 'start', ' style="font-weight:700"'))
+g.append(curve([(ux(l), uy(v)) for l, v in zip(BL, TRN)], TR, 3))
+g.append(curve([(ux(l), uy(v)) for l, v in zip(BL, TOT)], TE, 3.2))
+g.append(dot(bxu, uy(TOT[ibv]), TE, 5.5))
+g.append(f'<g class="{TE}">' + text(bxu + 8, uy(0.27), f'best fit: {TOT[ibv]:.2f}', 'pt sm', 'start', ' style="font-weight:700;' + HALO + '"') + '</g>')
+g.append(f'<g class="{TE}">' + text(UX1 + 4, uy(TOT[0]) + 4, 'test', 'pt h', 'start', ' style="font-size:14px"') + '</g>')
+g.append(f'<g class="{TR}">' + text(UX1 + 4, uy(TRN[0]) - 8, 'training', 'pt h', 'start', ' style="font-size:14px"') + '</g>')
+s = ['<g class="f">']
+s.append(curve([(ux(l), uy(v)) for l, v in zip(BL, BIAS2)], 'p-purple', 1.8, '6 4'))
+s.append(curve([(ux(l), uy(v)) for l, v in zip(BL, VAR)], 'p-orange', 1.8, '6 4'))
+s.append(f'<g class="p-slate"><line class="ps" x1="{UX0}" y1="{f(uy(0.09))}" x2="{f(ux(1e-6))}" y2="{f(uy(0.09))}" style="stroke-width:1.4;stroke-dasharray:2 4"/></g>')
+s.append(f'<text x="320" y="284" text-anchor="middle" style="font:700 15px var(--ui)"><tspan class="p-rose" style="fill:var(--pc)">test error</tspan><tspan style="fill:var(--ink)"> = </tspan>'
+         f'<tspan class="p-purple" style="fill:var(--pc)">bias²</tspan><tspan style="fill:var(--ink)"> + </tspan><tspan class="p-orange" style="fill:var(--pc)">variance</tspan>'
+         f'<tspan style="fill:var(--ink)"> + </tspan><tspan class="p-slate" style="fill:var(--pc)">σ²</tspan></text>')
+s.append('</g>'); g.append(''.join(s))
+g.append('</svg>'); out['ucurve'] = ''.join(g)
+
 # ---- C. the valley that L2 turns into a bowl (slide 144) ----
 R = np.random.default_rng(1); nv = 30
 x1 = R.normal(size=nv); yv = 2 * x1 + 0.3 * R.normal(size=nv)
@@ -173,7 +208,9 @@ Sxx, Sxy = float(np.mean(x1 ** 2)), float(np.mean(x1 * yv)); shat = Sxy / Sxx   
 LAMV = 0.4
 Av = Sxx * np.ones((2, 2)) + LAMV * np.eye(2); wv = np.linalg.solve(Av, Sxy * np.ones(2))
 assert abs(np.linalg.det(Sxx * np.ones((2, 2)))) < 1e-12 and abs(wv[0] - wv[1]) < 1e-12
-nums['valley'] = dict(shat=round(shat, 3), lam=LAMV, w=round(float(wv[0]), 3))
+Syy = float(np.mean(yv ** 2))
+nums['valley'] = dict(shat=round(shat, 3), lam=LAMV, w=round(float(wv[0]), 3), sxx=Sxx, sxy=Sxy, syy=Syy)
+out['v_sxx'], out['v_sxy'], out['v_syy'] = f'{Sxx:.6f}', f'{Sxy:.6f}', f'{Syy:.6f}'
 VW = (-1, 3)
 g = ['<svg class="fig big" viewBox="0 0 640 290" role="img" aria-label="Two copies of the same feature, so only the sum of the two weights matters. Left, without a penalty: the loss contours are parallel lines and every point on the line w1 + w2 = ' + f'{shat:.2f}' + ' is a minimum, a flat valley. Right, with an L2 penalty: the contours become ellipses with a single minimum at w1 = w2 = ' + f'{wv[0]:.2f}' + '.">']
 for k in range(2):
@@ -349,31 +386,58 @@ for k, (kind, title, col, formula) in enumerate(PR):
 g.append('</svg>'); out['regions'] = ''.join(g)
 
 # ---- G. choosing lambda by cross-validation (slide 149) ----
-CX0, CX1, CY0, CY1 = 72, 600, 36, 222
+CX0, CX1, CY0, CY1 = 72, 560, 26, 206
 clo, chi = math.log10(0.03), math.log10(300)
 cxp = lambda i: CX0 + 16 + i / (len(LAMS) - 1) * (CX1 - CX0 - 32); cyp = lambda v: ly(v, clo, chi, CY0, CY1)
-g = ['<svg class="fig big" viewBox="0 0 640 300" role="img" aria-label="Five-fold cross-validation of the degree-9 ridge fit for ten values of lambda from 10 to the minus 8 to 10, on log scales. Gold dots: the five validation errors at each lambda, which range from about 0.05 to 170. Blue: their mean, the cross-validated error, lowest at lambda 1. Dashed rose: the test error, lowest at lambda 0.1.">']
+FMIN, FMAX = FOLD.min(1), FOLD.max(1)
+nums['cv']['band_left'] = [round(float(FMIN[0]), 3), round(float(FMAX[0]), 1)]; nums['cv']['band_pick'] = [round(float(FMIN[pick]), 3), round(float(FMAX[pick]), 3)]
+g = ['<svg class="fig big" viewBox="0 0 640 262" role="img" aria-label="Five-fold cross-validation of the degree-9 ridge fit for ten values of lambda from 10 to the minus 8 to 10, on log scales. Blue: the mean validation error, lowest at lambda 1 (' + f'{CV[pick]:.2f}' + '). Gold band: the range of the five fold errors, very wide for small lambda and narrow near the choice. Faint dashed rose: the test error, lowest at lambda 0.1.">']
 g.append(f'<line class="axis" x1="{CX0}" y1="{CY1}" x2="{CX1}" y2="{CY1}"/><line class="axis" x1="{CX0}" y1="{CY0}" x2="{CX0}" y2="{CY1}"/>')
-for v in [0.03, 0.1, 0.3, 1, 3, 10, 30, 100, 300]:
+for v in [0.1, 1, 10, 100]:
     yv_ = cyp(v); g.append(text(CX0 - 6, yv_ + 4, f'{v:g}', 'sm', 'end'))
     g.append(f'<line x1="{CX0}" y1="{f(yv_)}" x2="{CX1}" y2="{f(yv_)}" style="stroke:var(--line);opacity:.6"/>')
 for i, lam in enumerate(LAMS):
     g.append(text(cxp(i), CY1 + 16, p10(int(round(math.log10(lam)))), 'sm', 'middle', ' style="font-family:var(--mono)"'))
-g.append(text((CX0 + CX1) / 2, CY1 + 34, 'penalty strength λ', 'sm', 'middle') + text(CX0 - 54, CY0 - 14, 'MSE', 'sm', 'start', ' style="font-weight:700"'))
-for i in range(len(LAMS)):
-    for j in range(5):
-        g.append(dot(cxp(i) + (j - 2) * 3.2, cyp(FOLD[i, j]), VA, 3.4, op=0.9))
-s = ['<g class="f">', curve([(cxp(i), cyp(v)) for i, v in enumerate(CV)], FIT, 2.6)]
-s.extend(dot(cxp(i), cyp(v), FIT, 4.5) for i, v in enumerate(CV))
-s.append(dot(cxp(pick), cyp(CV[pick]), FIT, 11, ring=True))
-s.append(f'<g class="{FIT}"><line class="ps" x1="{f(cxp(pick))}" y1="{f(cyp(CV[pick]) - 11)}" x2="{f(cxp(pick))}" y2="{f(cyp(4) + 4)}" style="stroke-width:1.2"/>' + text(cxp(pick) + 4, cyp(4), f'cross-validation picks λ = 1 ({CV[pick]:.3f})', 'pt sm', 'end', ' style="font-weight:700;' + HALO + '"') + '</g>')
+g.append(text((CX0 + CX1) / 2, CY1 + 34, 'penalty strength λ', 'sm', 'middle') + text(CX0 - 54, CY0 - 10, 'MSE', 'sm', 'start', ' style="font-weight:700"'))
+band = [(cxp(i), cyp(v)) for i, v in enumerate(FMAX)] + [(cxp(i), cyp(v)) for i, v in reversed(list(enumerate(FMIN)))]
+g.append(f'<g class="{VA}"><path class="pf" d="{path(band)}z" style="stroke-width:1;fill-opacity:.85;stroke-opacity:.6"/></g>')
+g.append(f'<g class="{VA}">' + text(cxp(1) + 10, cyp(FMAX[1]) + 2, 'range of the 5 folds', 'pt sm', 'start', ' style="font-weight:700;' + HALO + '"') + '</g>')
+g.append(curve([(cxp(i), cyp(v)) for i, v in enumerate(CV)], FIT, 3))
+g.extend(dot(cxp(i), cyp(v), FIT, 4.5) for i, v in enumerate(CV))
+g.append(f'<g class="{FIT}">' + text(cxp(0) + 10, cyp(CV[0]) - 4, 'mean = cross-validation error', 'pt sm', 'start', ' style="font-weight:700;' + HALO + '"') + '</g>')
+s = ['<g class="f">', curve([(cxp(i), cyp(v)) for i, v in enumerate(TESTG)], TE, 1.6, '5 4', op=0.75)]
+s.append(f'<g class="{TE}" style="opacity:.85">' + text(cxp(tbest), cyp(TESTG[tbest]) + 18, f'test: best at λ = 0.1', 'pt sm', 'middle', ' style="' + HALO + '"') + '</g>')
+s.append(dot(cxp(pick), cyp(CV[pick]), FIT, 12, ring=True))
+s.append(f'<g class="{FIT}"><line class="ps" x1="{f(cxp(pick))}" y1="{f(cyp(CV[pick]) - 12)}" x2="{f(cxp(pick))}" y2="{f(cyp(6) + 4)}" style="stroke-width:1.2"/>' + text(cxp(pick) + 4, cyp(6), f'cross-validation picks λ = 1', 'pt h', 'end', ' style="font-size:14px;' + HALO + '"') + '</g>')
 s.append('</g>'); g.append(''.join(s))
-s = ['<g class="f">', curve([(cxp(i), cyp(v)) for i, v in enumerate(TESTG)], TE, 2, '6 4')]
-s.extend(dot(cxp(i), cyp(v), TE, 3.2) for i, v in enumerate(TESTG))
-s.append(f'<g class="{TE}">' + text(cxp(tbest), cyp(0.055), f'lowest test: λ = 0.1 ({TESTG[tbest]:.3f})', 'pt sm', 'middle', ' style="font-weight:700;' + HALO + '"') + '</g>')
-s.append('</g>'); g.append(''.join(s))
-g.append(key(90, 292, VA, 'the 5 fold errors', 'dot') + key(250, 292, FIT, 'their mean') + key(430, 292, TE, 'test error (for comparison)', 'dash'))
 g.append('</svg>'); out['cvlam'] = ''.join(g)
+
+# ---- H. dropout, as a picture only (slide 150; the method is taught in 8.1) ----
+Rd = np.random.default_rng(5); LAY = [4, 5, 5, 3]
+def drop2():
+    m = np.zeros(5, bool); m[Rd.choice(5, 2, replace=False)] = True; return m
+OFF = [np.zeros(4, bool), drop2(), drop2(), np.zeros(3, bool)]          # 2 of 5 units off in each hidden layer
+assert OFF[1].sum() == 2 and OFF[2].sum() == 2
+def net(x0, off, title):
+    xs = [x0 + 48 * k for k in range(4)]; ys = [[84 + (j - (m - 1) / 2) * 25 for j in range(m)] for m in LAY]
+    s = [text(x0 + 72, 18, title, 'sm', 'middle', ' style="font-weight:700;font-size:12px"')]
+    for k in range(3):
+        for i in range(LAY[k]):
+            for j in range(LAY[k + 1]):
+                if off is None or not (off[k][i] or off[k + 1][j]):
+                    s.append(f'<line x1="{xs[k]}" y1="{f(ys[k][i])}" x2="{xs[k + 1]}" y2="{f(ys[k + 1][j])}" style="stroke:var(--ink-2);stroke-width:.8;opacity:.55"/>')
+    for k in range(4):
+        for i in range(LAY[k]):
+            if off is not None and off[k][i]:
+                s.append(f'<circle cx="{xs[k]}" cy="{f(ys[k][i])}" r="7" style="fill:var(--surface);stroke:var(--ink-2);stroke-dasharray:2 2"/>' + cross(xs[k], ys[k][i], 4).replace('var(--ink)', 'var(--p-rose)'))
+            else:
+                s.append(dot(xs[k], ys[k][i], 'p-teal' if 0 < k < 3 else 'p-slate', 7))
+    return ''.join(s)
+g = ['<svg class="fig" viewBox="0 0 400 150" style="max-height:9.5em" role="img" aria-label="Dropout: a small network with all its units, and the same network during one training step with ' + str(int(OFF[1].sum() + OFF[2].sum())) + ' of its 10 hidden units switched off and their connections removed.">']
+g.append(net(22, None, 'all units'))
+g.append('<g class="p-slate">' + arrow(184, 84, 214, 84) + '</g>')
+g.append(net(234, OFF, 'one training step'))
+g.append('</svg>'); out['dropout'] = ''.join(g)
 
 json.dump(out, open('fig46.json', 'w'))
 print(json.dumps(nums, indent=1))
