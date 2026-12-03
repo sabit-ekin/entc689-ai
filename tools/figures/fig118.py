@@ -5,9 +5,9 @@
      lora     LoRA parameter counts: one 4,096 x 4,096 matrix, a 7B model (32 layers, W_q and W_v), GPT-3 175B with r = 4
      bt       Bradley-Terry worked example
      dpo      DPO worked example (beta = 0.1, as in Llama 3)
-     distill  the knowledge-distillation example of the instructor's poster, recomputed
+     distill  a knowledge-distillation example (teacher and student logits for three classes)
      widgets  W.c11lib8 in site/js/widgets-ch11h.js, run with node: forgetting, LoRA (checked against numpy's SVD), the beta toy
-     svg      the figures (pipe, spectrum, mask, mem, lora, rlhf, bt, hack, dpo, distill)
+     svg      the figures (pipe, spectrum, mask, mem, lora, rlhf, bt, hack, dpo, distill, kinds, qlora: the LoRA family, rlaif)
        cd tools/figures && uv run --with numpy python fig118.py"""
 import json
 import math
@@ -61,14 +61,13 @@ margin = beta * (uw - ul)
 out["dpo"] = {"uw": uw, "ul": ul, "margin": margin, "sig": sig(margin), "loss": -math.log(sig(margin)), "start": math.log(2),
               "weight": sig(-margin), "rw_impl": beta * uw, "rl_impl": beta * ul}
 
-# ---------------------------------------------------------------- distillation (poster example, recomputed)
+# ---------------------------------------------------------------- distillation
 zT, zS, T, LCE, alpha = np.array([3.2, 2.1, -1.4]), np.array([1.5, 0.8, -2.0]), 2.0, 0.6, 0.5
 soft = lambda z, t: np.exp(z / t) / np.exp(z / t).sum()
 pT, pS, pT1, pS1 = soft(zT, T), soft(zS, T), soft(zT, 1), soft(zS, 1)
 KL = float(np.sum(pT * np.log(pT / pS)))
 out["distill"] = {"pT": pT.round(3).tolist(), "pS": pS.round(3).tolist(), "pT1": pT1.round(3).tolist(), "pS1": pS1.round(3).tolist(),
-                  "KL": KL, "term": alpha * T ** 2 * KL, "L": (1 - alpha) * LCE + alpha * T ** 2 * KL,
-                  "deck_KL": 0.0282, "deck_L": 0.3564}
+                  "KL": KL, "term": alpha * T ** 2 * KL, "L": (1 - alpha) * LCE + alpha * T ** 2 * KL}
 
 # ---------------------------------------------------------------- the widget library, run with node
 js = subprocess.run(["node", "-e", """
@@ -77,7 +76,7 @@ const f = (lr, mix) => { const h = L.forgetRun(lr, mix, 300); return [h[0], h[30
 const lo = []; for (let r = 1; r <= 8; r++) { const m = L.Lora(r, 1187); for (let s = 0; s < L.LORA_STEPS; s++) m.step(L.LORA_LR); lo.push([m.errRel(), L.floorRel(r)]); }
 const bs = {}; [0.05, 0.7, 20].forEach(b => bs[b] = L.betaStats(b));
 const grid = []; for (let k = 0; k <= 400; k++) { const b = 10 ** (-2 + 4 * k / 400), s = L.betaStats(b); grid.push([b, s.rm, s.q, s.kl]); }
-console.log(JSON.stringify({f1: f(1, 0), f1m: f(1, 0.2), f01: f(0.1, 0), DW: L.DW, SV: L.SV, lo, bs, grid, ANS: L.ANS}));"""],
+console.log(JSON.stringify({f1: f(1, 0), f1m: f(1, 0.2), f01: f(0.1, 0), DW: L.DW, SV: L.SV, lo, bs, grid, ANS: L.ANS, FLOW: L.FLOW}));"""],
                     capture_output=True, text=True, check=True)
 J = json.loads(js.stdout)
 sv = np.linalg.svd(np.array(J["DW"]), compute_uv=False)
@@ -87,6 +86,11 @@ floors = [float(np.sqrt((sv[k:] ** 2).sum()) / nrm) for k in range(1, 9)]
 assert np.allclose(floors, [x[1] for x in J["lo"]], atol=1e-9)
 assert all(e >= f - 1e-9 for e, f in J["lo"])
 G = np.array(J["grid"])
+# the animation c11flow: a 7B model, LoRA r = 8 on W_q and W_v of 32 layers (the counts above)
+FL = J["FLOW"]
+assert FL["nA"] == out["lora"]["model7"] and FL["full"]["mem"] == 7e9 * 16 and FL["full"]["file"] == 7e9 * 2
+assert FL["lora"]["mem"] == 7e9 * 2 + out["lora"]["model7"] * 16 and FL["lora"]["file"] == out["lora"]["model7"] * 2
+out["flow"] = {"lora_mem_GB": FL["lora"]["mem"] / 1e9, "lora_file_MB": FL["lora"]["file"] / 1e6, "state_MB": out["lora"]["model7_state_MB"]}
 ib = int(G[:, 2].argmax())
 out["widgets"] = {"forget_lr1": J["f1"], "forget_lr1_mix20": J["f1m"], "forget_lr01": J["f01"], "sv": sv.round(3).tolist(),
                   "lora": J["lo"], "beta": J["bs"], "best_q": G[ib, 2], "best_beta": G[ib, 0], "best_kl": G[ib, 3]}
@@ -335,6 +339,72 @@ for j, (lab, vals, c) in enumerate(series):
 svg["distill"] = "".join(p)
 SIZES["distill"] = (720, 222)
 
+# ---------------------------------------------------------------- three kinds of training data
+p = []
+assert 17 * 23 == 391
+kinds = [(8, "p-teal", "Supervised fine-tuning", "data: a prompt and a good answer", "Explain gravity to a child.",
+          "learns a mapping", "the SFT loss on the answer"),
+         (244, "p-purple", "Preference pairs", "data: a prompt, chosen, rejected", "Explain gravity to a child.",
+          "learns a difference", "DPO, or a reward model for RLHF"),
+         (480, "p-orange", "RL with a grader", "data: prompts and a scorer", "What is 17 × 23?",
+          "learns from a score", "RLVR: PPO or GRPO")]
+for x, c, t, sub, prompt, learns, how in kinds:
+    p.append(f'<g class="{c}">{txt(x + 112, 18, t, "pt", "middle", 14, 700)}</g>')
+    p.append(txt(x + 112, 35, sub, "sm", "middle"))
+    p.append(box(x, 46, 224, 36, "p-slate", f"prompt: {prompt}", txt="", fs=12.5))
+    p.append(arrow(x + 112, 83, x + 112, 102))
+    p.append(f'<g class="{c}">{txt(x + 112, 188, learns, "pt", "middle", 14, 700)}</g>')
+    p.append(txt(x + 112, 206, how, "sm", "middle"))
+p.append(box(8, 104, 224, 62, "p-teal", "a good answer", "“Everything pulls on everything;", sub2="Earth pulls on you hardest.”", fs=13))
+p.append(box(244, 104, 108, 62, "p-green", "chosen", "“Things pull on", sub2="each other …”", fs=13))
+p.append(box(360, 104, 108, 62, "p-rose", "rejected", "“F = G m₁m₂ / r²”", sub2="(too technical)", fs=13))
+p.append(box(480, 104, 92, 62, "p-slate", "answer", "“391”", fs=13))
+p.append(arrow(573, 135, 592, 135))
+p.append(box(594, 104, 110, 62, "p-orange", "grader", "17 × 23 = 391?", sub2="correct: reward 1", fs=13))
+svg["kinds"] = "".join(p)
+SIZES["kinds"] = (720, 216)
+
+# ---------------------------------------------------------------- the LoRA family, a timeline (arXiv years)
+p = []
+fam = [("LoRA", "2021", "Hu et al.", ["trains B A beside", "a frozen W"], "p-teal"),
+       ("AdaLoRA", "2023", "Zhang et al.", ["its own rank for", "each matrix, set", "by importance"], "p-blue"),
+       ("QLoRA", "2023", "Dettmers et al.", ["LoRA on frozen", "weights stored in", "4 bits (NF4)"], "p-gold"),
+       ("VeRA", "2023", "Kopiczko et al.", ["frozen random A, B", "shared by layers;", "trains scalings"], "p-purple"),
+       ("LoRA+", "2024", "Hayou et al.", ["a larger learning", "rate for B", "than for A"], "p-green"),
+       ("DoRA", "2024", "Liu et al.", ["splits W into", "magnitude and", "direction"], "p-rose")]
+p.append(line(20, 118, 700, 118, "stroke:var(--ink-2);stroke-width:2"))
+for k, (name, yr, who, ls, c) in enumerate(fam):
+    cx = 66 + 117.6 * k
+    p.append(f'<g class="{c}"><rect class="pf" x="{cx - 55:.1f}" y="8" width="110" height="88" rx="8"/>'
+             f'{txt(f"{cx:.1f}", 30, name, "pt h", "middle", 15, 700)}'
+             + "".join(txt(f"{cx:.1f}", 50 + 15 * j, l, "sm", "middle") for j, l in enumerate(ls))
+             + f'<line class="ps" x1="{cx:.1f}" y1="96" x2="{cx:.1f}" y2="112" style="stroke-width:1.6"/>'
+             f'<circle class="pd" cx="{cx:.1f}" cy="118" r="6"/></g>')
+    p.append(txt(f"{cx:.1f}", 142, yr, "ink", "middle", 13, 700))
+    p.append(txt(f"{cx:.1f}", 158, who, "sm", "middle"))
+svg["qlora"] = "".join(p)
+SIZES["qlora"] = (720, 166)
+
+# ---------------------------------------------------------------- RLAIF against RLHF (after Lee et al., 2024, Figure 2)
+p = []
+p.append(box(8, 66, 112, 64, "p-teal", "SFT model", "samples two", sub2="answers", fs=13.5))
+rows = [(14, "p-purple", "AI rater", "a model + principles", "from the AI", "RLAIF"),
+        (132, "p-blue", "Human rater", "people", "from people", "RLHF")]
+for y, c, rater, rs, ps, pol in rows:
+    p.append(arrow(121, 98, 146, y + 25))
+    p.append(box(148, y, 126, 50, c, rater, rs, fs=13.5))
+    p.append(arrow(275, y + 25, 294, y + 25))
+    p.append(box(296, y, 106, 50, c, "preferences", ps, fs=13.5))
+    p.append(arrow(403, y + 25, 422, y + 25))
+    p.append(box(424, y, 104, 50, "p-slate", "reward model", txt="", fs=13))
+    p.append(arrow(529, y + 25, 548, y + 25))
+    p.append(box(550, y, 64, 50, "p-orange", "RL", "PPO", fs=13.5))
+    p.append(arrow(615, y + 25, 634, y + 25))
+    p.append(box(636, y, 78, 50, c, pol, "policy", fs=13.5))
+p.append(txt(431, 108, "same pipeline: only the labeler changes", "sm", "middle"))
+svg["rlaif"] = "".join(p)
+SIZES["rlaif"] = (720, 190)
+
 # ---------------------------------------------------------------- the text must hold these numbers; paste
 if not os.path.exists(HTML):
     print("no HTML yet"); raise SystemExit
@@ -354,6 +424,7 @@ need = [
     f"{100 * Wg['forget_lr1'][0][0]:.0f} %", f"{100 * Wg['forget_lr1'][1][0]:.0f} %", f"{100 * Wg['forget_lr1'][1][1]:.0f} %",
     f"{100 * Wg['forget_lr1_mix20'][1][0]:.0f} %", f"{100 * Wg['forget_lr1_mix20'][1][1]:.0f} %",
     f"{100 * fl[0]:.0f} %", f"{100 * fl[1]:.0f} %", f"{100 * fl[2]:.0f} %",
+    f"{out['flow']['state_MB']:.1f} MB", f"{out['flow']['lora_mem_GB']:.1f} GB", f"{out['flow']['lora_file_MB']:.1f} MB", "17 \\times 23 = 391",
     f"{Wg['beta']['0.05']['q']:.2f}", f"{Wg['beta']['20']['q']:.2f}", f"{Wg['best_q']:.2f}", f"{Wg['beta']['0.05']['p'][4] * 100:.0f} %",
 ]
 missing = [n for n in need if n not in html]
