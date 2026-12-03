@@ -1,0 +1,569 @@
+<!-- Section 11.8 · Fine-tuning, instruction tuning and alignment (Chapter 11, Transformers and large language models) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "theta": "θ: the parameters (weights) of the model being trained.",
+    "x": "x: the prompt, everything the model is given before it answers.",
+    "y": "y: an answer (response) to the prompt x.",
+    "m": "m_t: the loss mask, 1 for a token of the answer (counted in the loss) and 0 for a token of the prompt.",
+    "W": "W: a frozen d × d weight matrix of the pretrained model.",
+    "dW": "ΔW: the change that fine-tuning makes to W.",
+    "A": "A: the r × d LoRA matrix, started at random values.",
+    "B": "B: the d × r LoRA matrix, started at zero so that B A = 0 at the start.",
+    "r": "r: the rank of the LoRA update, much smaller than d (typically 4 to 64).",
+    "alpha": "α: the LoRA scaling constant; the update is multiplied by α / r.",
+    "rw": "r_φ(x, y): the reward model's score for answer y to prompt x. φ are the reward model's parameters.",
+    "yw": "y_w: the chosen (preferred, winning) answer of a pair.",
+    "yl": "y_l: the rejected (losing) answer of a pair.",
+    "sigma": "σ(z) = 1 / (1 + e^(−z)): the logistic sigmoid.",
+    "pi": "π_θ(y | x): the probability the model being tuned (the policy) gives to answer y.",
+    "piref": "π_ref(y | x): the probability under the reference model, the frozen SFT model the tuning starts from.",
+    "beta": "β: the strength of the KL penalty. A large β keeps the tuned model close to the reference model; a small β lets it chase the reward.",
+    "KL": "D_KL(π ‖ π_ref) = Σ_y π(y) ln(π(y) / π_ref(y)): the Kullback–Leibler divergence, 0 when the two distributions are equal and positive otherwise.",
+    "T": "T: the softmax temperature. T = 1 is the usual softmax; T > 1 makes the distribution softer."
+  },
+  "glossary": {
+    "post-training": "Everything done to a language model after pretraining: supervised fine-tuning, preference tuning and related steps.",
+    "fine-tuning": "Continuing to train a pretrained model, usually with a small learning rate, on a smaller dataset for a narrower goal.",
+    "supervised fine-tuning": "Fine-tuning on example prompts paired with good answers written or checked by people, with the usual next-token loss counted on the answers.",
+    "chat template": "The fixed format, with special tokens for the roles (system, user, assistant), that turns a conversation into one sequence of tokens.",
+    "catastrophic forgetting": "The loss of an ability learned earlier when a network is trained further on different data, because the same weights are changed.",
+    "parameter-efficient fine-tuning": "Fine-tuning that trains only a small number of new or selected parameters and keeps the pretrained weights frozen.",
+    "low-rank adaptation": "LoRA: fine-tuning that keeps a weight matrix W frozen and trains a low-rank update B A beside it.",
+    "alignment": "Making a model's behavior match what its users and developers intend: helpful, honest and harmless.",
+    "reward model": "A network that gives a prompt and answer a single score, trained so that answers people prefer score higher.",
+    "Bradley–Terry model": "A model of pairwise comparisons: the probability that item i beats item j is σ(s_i − s_j), where s are scores.",
+    "reward hacking": "An optimizer raising a learned or proxy reward in ways that do not improve, or even hurt, what the reward was meant to measure.",
+    "KL penalty": "A term β · D_KL(π ‖ π_ref) subtracted from the reward, so that the tuned model is pulled back toward the reference model.",
+    "direct preference optimization": "DPO: training on preference pairs with a logistic loss on log-probability ratios, which reaches the same optimum as RLHF without a reward model or sampling.",
+    "verifiable reward": "A reward computed by a program that checks the answer, such as comparing a math result with the known answer or running unit tests.",
+    "knowledge distillation": "Training a small student model to match the output distribution of a large teacher model, usually softened with a temperature."
+  },
+  "references": [
+    { "text": "L. Ouyang et al., Training language models to follow instructions with human feedback (InstructGPT), NeurIPS 2022. Sections 3.2, 3.4, 3.5; Appendix C.", "url": "https://arxiv.org/abs/2203.02155" },
+    { "text": "C. Zhou et al., LIMA: less is more for alignment, NeurIPS 2023.", "url": "https://arxiv.org/abs/2305.11206" },
+    { "text": "J. Kirkpatrick et al., Overcoming catastrophic forgetting in neural networks, PNAS, 2017.", "url": "https://arxiv.org/abs/1612.00796" },
+    { "text": "E. J. Hu et al., LoRA: low-rank adaptation of large language models, ICLR 2022. Sections 4.1, 4.2 and 7.", "url": "https://arxiv.org/abs/2106.09685" },
+    { "text": "T. Dettmers, A. Pagnoni, A. Holtzman and L. Zettlemoyer, QLoRA: efficient finetuning of quantized LLMs, NeurIPS 2023.", "url": "https://arxiv.org/abs/2305.14314" },
+    { "text": "A. Askell et al., A general language assistant as a laboratory for alignment, 2021.", "url": "https://arxiv.org/abs/2112.00861" },
+    { "text": "P. F. Christiano, J. Leike, T. B. Brown, M. Martic, S. Legg and D. Amodei, Deep reinforcement learning from human preferences, NeurIPS 2017.", "url": "https://proceedings.neurips.cc/paper/2017/hash/d5e2c0adad503c91f91df240d0cd4e49-Abstract.html" },
+    { "text": "R. A. Bradley and M. E. Terry, Rank analysis of incomplete block designs: I. The method of paired comparisons, Biometrika 39, 1952." },
+    { "text": "J. Schulman, F. Wolski, P. Dhariwal, A. Radford and O. Klimov, Proximal policy optimization algorithms, 2017.", "url": "https://arxiv.org/abs/1707.06347" },
+    { "text": "L. Gao, J. Schulman and J. Hilton, Scaling laws for reward model overoptimization, ICML 2023.", "url": "https://arxiv.org/abs/2210.10760" },
+    { "text": "R. Rafailov et al., Direct preference optimization: your language model is secretly a reward model, NeurIPS 2023. Eqs. 1, 3, 4 and 7.", "url": "https://arxiv.org/abs/2305.18290" },
+    { "text": "Y. Bai et al., Constitutional AI: harmlessness from AI feedback, 2022.", "url": "https://arxiv.org/abs/2212.08073" },
+    { "text": "N. Lambert et al., Tülu 3: pushing frontiers in open language model post-training, 2024.", "url": "https://arxiv.org/abs/2411.15124" },
+    { "text": "DeepSeek-AI, DeepSeek-R1: incentivizing reasoning capability in LLMs via reinforcement learning, 2025.", "url": "https://arxiv.org/abs/2501.12948" },
+    { "text": "A. Grattafiori et al. (Llama team, Meta), The Llama 3 herd of models, 2024. Section 4 (post-training).", "url": "https://arxiv.org/abs/2407.21783" },
+    { "text": "G. Hinton, O. Vinyals and J. Dean, Distilling the knowledge in a neural network, 2015. Section 2.", "url": "https://arxiv.org/abs/1503.02531" },
+    { "text": "V. Sanh, L. Debut, J. Chaumond and T. Wolf, DistilBERT, a distilled version of BERT: smaller, faster, cheaper and lighter, 2019.", "url": "https://arxiv.org/abs/1910.01108" },
+    { "text": "S. Rajbhandari, J. Rasley, O. Ruwase and Y. He, ZeRO: memory optimizations toward training trillion parameter models, 2019. Section 3.1 (16 bytes per parameter for mixed-precision Adam).", "url": "https://arxiv.org/abs/1910.02054" },
+    { "text": "Hugging Face, TRL documentation: SFTTrainer and DPOTrainer.", "url": "https://huggingface.co/docs/trl" },
+    { "text": "Hugging Face, PEFT documentation: LoRA.", "url": "https://huggingface.co/docs/peft" },
+    { "text": "C. M. Bishop and H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 12 (transformers).", "url": "https://www.bishopbook.com/" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c11-s08-head" data-title="Fine-tuning and alignment">
+  <h2>Fine-tuning, instruction tuning and alignment</h2>
+  <p>A base model from 11.7 continues text; it does not answer questions or follow instructions. This section covers the post-training that turns it into an assistant: supervised fine-tuning (SFT) on good answers, cheap fine-tuning with low-rank adaptation (LoRA), and preference tuning with reinforcement learning from human feedback (RLHF) or direct preference optimization (DPO). It ends with distillation, which moves what a large model knows into a small one.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>describe the path from a base model to an assistant and what data each step uses,</li>
+      <li>compute the SFT loss with the prompt masked, and the memory and parameter savings of LoRA and QLoRA,</li>
+      <li>fit a reward model with the Bradley–Terry loss and explain the Kullback–Leibler (KL) penalty that keeps RLHF from reward hacking,</li>
+      <li>compute the DPO loss of a preference pair and a distillation loss, and choose a method for a given goal.</li>
+    </ul>
+  </div>
+  <div class="speaker">11.7 ended with a base model that continues text. Today: three steps that make it useful and safe, and the cheap version of each.</div>
+</section>
+
+<section class="unit" data-id="c11-s08-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+  <figure>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 11.8, Fine-tuning, instruction tuning and alignment. Start here: post-training, with Base to assistant, How much to change, Fine-tune on chats, SFT loss by hand, 1,000 examples. Fewer weights: cheaper, with Forgetting, The memory bill, LoRA, Fit a low rank, QLoRA, adapters. Align it: preferences, with What to align, Reward model, RLHF with PPO, The KL penalty, Reward hacking. And when: newer ways, with DPO, DPO by hand, AI and verifiers, Distillation, Which tool when."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="200" x2="216" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="195.9" y="136.5" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="6" y="13" width="210" height="172" rx="12" style="stroke-width:2"/><foreignObject x="18" y="20.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Post-training</div></foreignObject><svg class="licon" x="156" y="19" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="2" y="8.5" width="5" height="7" rx="1.2"/><rect class="i-s" x="9.5" y="8.5" width="5" height="7" rx="1.2"/><rect class="i-s" x="17" y="8.5" width="5" height="7" rx="1.2"/><path d="M7 12h2.5M14.5 12H17"/></svg></g><g class="p-slate"><foreignObject x="18" y="60.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s08-pipe"><span class="secno"></span>Base to assistant</span></div></foreignObject></g><g class="p-slate"><foreignObject x="18" y="83.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s08-spectrum"><span class="secno"></span>How much to change</span></div></foreignObject></g><g class="p-slate"><foreignObject x="18" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s08-sft"><span class="secno"></span>Fine-tune on chats</span></div></foreignObject></g><g class="p-slate"><foreignObject x="18" y="129.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s08-sftex"><span class="secno"></span>SFT loss by hand</span></div></foreignObject></g><g class="p-slate"><foreignObject x="18" y="152.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s08-lima"><span class="secno"></span>1,000 examples</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="200" x2="424" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="297.3" y="143" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">fewer weights</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="424" y="13" width="210" height="172" rx="12" style="stroke-width:2"/><foreignObject x="436" y="20.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Cheaper</div></foreignObject><svg class="licon" x="574" y="19" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 4 20 8 12 12 4 8Z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/></svg></g><g class="p-teal"><foreignObject x="436" y="60.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s08-forget"><span class="secno"></span>Forgetting</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="83.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s08-memex"><span class="secno"></span>The memory bill</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s08-lora"><span class="secno"></span>LoRA</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="129.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s08-lorasim"><span class="secno"></span>Fit a low rank</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="152.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s08-qlora"><span class="secno"></span>QLoRA, adapters</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="200" x2="216" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="192.8" y="244.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">align it</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="6" y="215" width="210" height="172" rx="12" style="stroke-width:2"/><foreignObject x="18" y="222.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Preferences</div></foreignObject><svg class="licon" x="156" y="221" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15.5M7.5 20h9M4.5 7.2h15"/><path class="i-s" d="M2.4 13.2 4.5 7.2l2.1 6a2.1 2.1 0 0 1-4.2 0z"/><path class="i-s" d="M17.4 13.2l2.1-6 2.1 6a2.1 2.1 0 0 1-4.2 0z"/><circle class="i-f" cx="12" cy="4" r="1.3"/></svg></g><g class="p-purple"><foreignObject x="18" y="262.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s08-align"><span class="secno"></span>What to align</span></div></foreignObject></g><g class="p-purple"><foreignObject x="18" y="285.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s08-rm"><span class="secno"></span>Reward model</span></div></foreignObject></g><g class="p-purple"><foreignObject x="18" y="308.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s08-rlhf"><span class="secno"></span>RLHF with PPO</span></div></foreignObject></g><g class="p-purple"><foreignObject x="18" y="331.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s08-beta"><span class="secno"></span>The KL penalty</span></div></foreignObject></g><g class="p-purple"><foreignObject x="18" y="354.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s08-hack"><span class="secno"></span>Reward hacking</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="200" x2="424" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="307.2" y="244.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">and when</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="424" y="215" width="210" height="172" rx="12" style="stroke-width:2"/><foreignObject x="436" y="222.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Newer ways</div></foreignObject><svg class="licon" x="574" y="221" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M10 3.5l1.9 5.1 5.1 1.9-5.1 1.9L10 17.5l-1.9-5.1-5.1-1.9 5.1-1.9z"/><path class="i-f" d="M18 14l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></svg></g><g class="p-gold"><foreignObject x="436" y="262.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s08-dpo"><span class="secno"></span>DPO</span></div></foreignObject></g><g class="p-gold"><foreignObject x="436" y="285.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s08-dpoex"><span class="secno"></span>DPO by hand</span></div></foreignObject></g><g class="p-gold"><foreignObject x="436" y="308.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s08-beyond"><span class="secno"></span>AI and verifiers</span></div></foreignObject></g><g class="p-gold"><foreignObject x="436" y="331.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s08-distill"><span class="secno"></span>Distillation</span></div></foreignObject></g><g class="p-gold"><foreignObject x="436" y="354.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s08-when"><span class="secno"></span>Which tool when</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="200" rx="72.3" ry="35" style="stroke-width:2.4"/><foreignObject x="90" y="176.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">11.8</div></foreignObject><foreignObject x="90" y="194.8" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Fine-tuning</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: post-training, cheaper, preferences and newer ways. Each entry shows its subsection number; click one to go there.</figcaption>
+  </figure>
+  <div class="speaker">The center shows first; each click adds one branch: start here, fewer weights, align it, and when. One sentence per branch, then move on.</div>
+</section>
+
+<section class="unit" data-id="c11-s08-pipe" data-title="From base model to assistant">
+  <h3 class="sub">From base model to assistant</h3>
+  <figure><svg class="fig big" viewBox="0 0 720 206" role="img" aria-label="Three stages in a row. Pretraining on trillions of tokens gives a base model. Supervised fine-tuning on thousands to millions of prompt-answer pairs teaches it to imitate good answers. Preference tuning, with RLHF or DPO, uses people or AI picking the better of two answers. The result is an assistant such as ChatGPT, Claude or Llama 3 Instruct. Pretraining is Section 11.7; the two later stages, post-training, are this section."><g class="p-blue"><rect class="pf" x="8" y="40" width="172" height="64" rx="8"/><text class="pt h" x="94.0" y="70.0" text-anchor="middle" style="font-size:14px">Pretraining</text><text class="sm" x="94.0" y="85.0" text-anchor="middle">next-token loss</text></g><text class="sm" x="94" y="128" text-anchor="middle">trillions of tokens of text</text><text class="sm" x="94" y="145" text-anchor="middle">result: a base model</text><g class="p-teal"><rect class="pf" x="196" y="40" width="172" height="64" rx="8"/><text class="pt h" x="282.0" y="70.0" text-anchor="middle" style="font-size:14px">Supervised fine-tuning</text><text class="sm" x="282.0" y="85.0" text-anchor="middle">imitate good answers</text></g><text class="sm" x="282" y="128" text-anchor="middle">thousands to millions of</text><text class="sm" x="282" y="145" text-anchor="middle">prompt–answer pairs</text><g class="p-purple"><rect class="pf" x="384" y="40" width="172" height="64" rx="8"/><text class="pt h" x="470.0" y="70.0" text-anchor="middle" style="font-size:14px">Preference tuning</text><text class="sm" x="470.0" y="85.0" text-anchor="middle">RLHF or DPO</text></g><text class="sm" x="470" y="128" text-anchor="middle">people or AI pick the</text><text class="sm" x="470" y="145" text-anchor="middle">better of two answers</text><g class="p-slate"><line class="ps" x1="181.0" y1="72.0" x2="195.0" y2="72.0" style="stroke-width:2.2"/><path class="pd" d="M195.0,72.0 L188.6,74.9 L188.6,69.1 Z"/></g><g class="p-slate"><line class="ps" x1="369.0" y1="72.0" x2="383.0" y2="72.0" style="stroke-width:2.2"/><path class="pd" d="M383.0,72.0 L376.6,74.9 L376.6,69.1 Z"/></g><g class="p-slate"><line class="ps" x1="557.0" y1="72.0" x2="571.0" y2="72.0" style="stroke-width:2.2"/><path class="pd" d="M571.0,72.0 L564.6,74.9 L564.6,69.1 Z"/></g><g class="p-gold"><rect class="pf" x="574" y="40" width="138" height="64" rx="8"/><text class="pt h" x="643.0" y="70.0" text-anchor="middle" style="font-size:14px">Assistant</text><text class="sm" x="643.0" y="85.0" text-anchor="middle">follows instructions</text></g><text class="sm" x="643" y="128" text-anchor="middle">ChatGPT, Claude,</text><text class="sm" x="643" y="145" text-anchor="middle">Llama 3 Instruct …</text><g class="p-blue"><line x1="8.0" y1="178.0" x2="180.0" y2="178.0" style="stroke:var(--pc);stroke-width:2"/><text class="pt" x="94" y="198" text-anchor="middle" style="font-size:13px;font-weight:700">11.7</text></g><g class="p-purple"><line x1="196.0" y1="178.0" x2="556.0" y2="178.0" style="stroke:var(--pc);stroke-width:2"/><text class="pt" x="376" y="198" text-anchor="middle" style="font-size:13px;font-weight:700">this section: post-training</text></g><text class="sm" x="8" y="22" text-anchor="start">compute: almost all of it</text><text class="sm" x="196" y="22" text-anchor="start">compute: a small fraction of pretraining</text></svg></figure>
+  <p class="f">Pretraining gives knowledge. Post-training gives behavior: answer the question, follow the format, refuse what is harmful.</p>
+  <p class="notes-only">Everything after pretraining is called <dfn>post-training</dfn>. The recipe that made chat models work was published for InstructGPT (Ouyang et al., 2022): about 13,000 prompts with answers written by people for supervised fine-tuning, about 33,000 prompts whose answers people ranked to train a reward model, and about 31,000 prompts for reinforcement learning, with a team of about 40 contractors. People preferred the answers of a 1.3-billion-parameter InstructGPT model to those of the 175-billion-parameter GPT-3 (generative pre-trained transformer 3), a model 100 times larger that had only been pretrained. Post-training did not add knowledge; it made the knowledge usable.</p>
+  <p class="notes-only">Current open models follow the same outline with more rounds. Llama 3 (Grattafiori et al., 2024, Section 4) ran six rounds of post-training, each a round of supervised fine-tuning followed by DPO; a reward model picked the best of several sampled answers to build the next round's fine-tuning data (rejection sampling). Llama 3's public chat models are called Llama 3 Instruct. Post-training uses a small fraction of the compute of pretraining, but much of the care: the data is written, checked and filtered by people and by other models.</p>
+  <div class="speaker">Draw the three boxes. Ask: which box costs the most compute? Pretraining. Which box decides how the model behaves? The other two.</div>
+</section>
+
+<section class="unit" data-id="c11-s08-spectrum" data-title="How much to change">
+  <h3 class="sub">How much of the model to change</h3>
+  <figure><svg class="fig big" viewBox="0 0 720 196" role="img" aria-label="A line from left to right, from changing only the input to changing all the weights. Prompting, few-shot examples and retrieval (RAG) change no weights. LoRA and other adapters change about 0.1 percent of the weights. Full fine-tuning changes all weights. Continued pretraining changes all weights with a lot of text."><g class="p-slate"><line class="ps" x1="30.0" y1="110.0" x2="700.0" y2="110.0" style="stroke-width:2.4"/><path class="pd" d="M700.0,110.0 L693.6,112.9 L693.6,107.1 Z"/></g><g class="p-blue"><circle class="pd" cx="70" cy="110" r="7"/><line x1="70.0" y1="103.0" x2="70.0" y2="76.0" style="stroke:var(--pc);stroke-width:1.4"/><text class="pt" x="70" y="70" text-anchor="middle" style="font-size:13px;font-weight:700">Prompting</text></g><text class="sm" x="70" y="165" text-anchor="middle">no weights change</text><g class="p-teal"><circle class="pd" cx="190" cy="110" r="7"/><line x1="190.0" y1="103.0" x2="190.0" y2="58.0" style="stroke:var(--pc);stroke-width:1.4"/><text class="pt" x="190" y="52" text-anchor="middle" style="font-size:13px;font-weight:700">Few-shot examples</text></g><text class="sm" x="190" y="183" text-anchor="middle">no weights change</text><g class="p-green"><circle class="pd" cx="320" cy="110" r="7"/><line x1="320.0" y1="103.0" x2="320.0" y2="76.0" style="stroke:var(--pc);stroke-width:1.4"/><text class="pt" x="320" y="70" text-anchor="middle" style="font-size:13px;font-weight:700">Retrieval (RAG)</text></g><text class="sm" x="320" y="165" text-anchor="middle">no weights change</text><g class="p-gold"><circle class="pd" cx="450" cy="110" r="7"/><line x1="450.0" y1="103.0" x2="450.0" y2="58.0" style="stroke:var(--pc);stroke-width:1.4"/><text class="pt" x="450" y="52" text-anchor="middle" style="font-size:13px;font-weight:700">LoRA, adapters</text></g><text class="sm" x="450" y="183" text-anchor="middle">≈ 0.1 % of weights</text><g class="p-orange"><circle class="pd" cx="565" cy="110" r="7"/><line x1="565.0" y1="103.0" x2="565.0" y2="76.0" style="stroke:var(--pc);stroke-width:1.4"/><text class="pt" x="565" y="70" text-anchor="middle" style="font-size:13px;font-weight:700">Full fine-tuning</text></g><text class="sm" x="565" y="165" text-anchor="middle">all weights</text><g class="p-rose"><circle class="pd" cx="660" cy="110" r="7"/><line x1="660.0" y1="103.0" x2="660.0" y2="58.0" style="stroke:var(--pc);stroke-width:1.4"/><text class="pt" x="712" y="52" text-anchor="end" style="font-size:13px;font-weight:700">Continued pretraining</text></g><text class="sm" x="712" y="181" text-anchor="end">all weights, lots of text</text><g class="p-slate"><text class="pt" x="130" y="24" text-anchor="middle" style="font-size:12px;font-weight:700">change the input</text><line x1="50.0" y1="30.0" x2="340.0" y2="30.0" style="stroke:var(--pc)"/><text class="pt" x="560" y="24" text-anchor="middle" style="font-size:12px;font-weight:700">change the weights: more data, more compute</text><line x1="420.0" y1="30.0" x2="700.0" y2="30.0" style="stroke:var(--pc)"/></g></svg></figure>
+  <p class="f">Try the left end first. Move right only when prompting cannot get the behavior you need.</p>
+  <p class="notes-only">Not every problem needs training. A clear prompt with a few worked examples in it (few-shot prompting) changes nothing in the model. Retrieval-augmented generation (RAG, 13.4) puts relevant documents into the prompt, which is the right tool when the model lacks facts, especially facts that change. Fine-tuning is the tool for behavior: a fixed output format, a tone, a narrow skill, or following instructions at all. Parameter-efficient methods such as LoRA train a tiny fraction of the weights; full fine-tuning trains all of them; continued pretraining runs the pretraining objective of 11.7 on a large amount of new text, for example to teach a model a new language or a specialized field.</p>
+  <div class="speaker">Give one example per point: a prompt for a summary; RAG for the course syllabus; LoRA for a house style; full fine-tuning for a new task; continued pretraining for a new language.</div>
+</section>
+
+<section class="unit" data-id="c11-s08-sft" data-title="Supervised fine-tuning">
+  <h3 class="sub">Supervised fine-tuning: the same loss, on the answer</h3>
+  <figure><svg class="fig big" viewBox="0 0 720 206" role="img" aria-label="A chat turned into tokens: user tag, Capital, of, France, question mark, assistant tag, Paris, period, end tag. Under each token, the probability the model gave it, whether it counts in the loss, and its loss. Only the three answer tokens count, with losses 0.357, 0.223 and 0.511; their mean is 0.364. The prompt is read, not learned."><text class="ink" x="100" y="35" text-anchor="end" style="font-size:12px;font-weight:600">token</text><text class="ink" x="100" y="85" text-anchor="end" style="font-size:12px;font-weight:600">p</text><text class="ink" x="100" y="123" text-anchor="end" style="font-size:12px;font-weight:600">counted?</text><text class="ink" x="100" y="161" text-anchor="end" style="font-size:12px;font-weight:600">−ln p</text><g class="p-slate"><rect class="pf" x="112.0" y="12" width="72.0" height="34" rx="7"/><text class="pt h" x="148.0" y="34" text-anchor="middle" style="font-size:12px">&lt;|user|&gt;</text></g><text class="" x="148.0" y="85" text-anchor="middle" style="font-size:12px">–</text><g class="p-slate"><text class="pt" x="148.0" y="123" text-anchor="middle" style="font-size:12px;font-weight:700">–</text></g><g class="p-slate"><rect class="pf" x="190.0" y="12" width="65.0" height="34" rx="7"/><text class="pt h" x="222.5" y="34" text-anchor="middle" style="font-size:12px">Capital</text></g><text class="" x="222.5" y="85" text-anchor="middle" style="font-size:12px">0.002</text><g class="p-slate"><text class="pt" x="222.5" y="123" text-anchor="middle" style="font-size:12px;font-weight:700">no</text></g><g class="p-slate"><rect class="pf" x="261.0" y="12" width="40.0" height="34" rx="7"/><text class="pt h" x="281.0" y="34" text-anchor="middle" style="font-size:12px">of</text></g><text class="" x="281.0" y="85" text-anchor="middle" style="font-size:12px">0.3</text><g class="p-slate"><text class="pt" x="281.0" y="123" text-anchor="middle" style="font-size:12px;font-weight:700">no</text></g><g class="p-slate"><rect class="pf" x="307.0" y="12" width="58.0" height="34" rx="7"/><text class="pt h" x="336.0" y="34" text-anchor="middle" style="font-size:12px">France</text></g><text class="" x="336.0" y="85" text-anchor="middle" style="font-size:12px">0.05</text><g class="p-slate"><text class="pt" x="336.0" y="123" text-anchor="middle" style="font-size:12px;font-weight:700">no</text></g><g class="p-slate"><rect class="pf" x="371.0" y="12" width="40.0" height="34" rx="7"/><text class="pt h" x="391.0" y="34" text-anchor="middle" style="font-size:12px">?</text></g><text class="" x="391.0" y="85" text-anchor="middle" style="font-size:12px">0.4</text><g class="p-slate"><text class="pt" x="391.0" y="123" text-anchor="middle" style="font-size:12px;font-weight:700">no</text></g><g class="p-slate"><rect class="pf" x="417.0" y="12" width="107.0" height="34" rx="7"/><text class="pt h" x="470.5" y="34" text-anchor="middle" style="font-size:12px">&lt;|assistant|&gt;</text></g><text class="" x="470.5" y="85" text-anchor="middle" style="font-size:12px">0.9</text><g class="p-slate"><text class="pt" x="470.5" y="123" text-anchor="middle" style="font-size:12px;font-weight:700">no</text></g><g class="p-teal"><rect class="pf" x="530.0" y="12" width="51.0" height="34" rx="7"/><text class="pt h" x="555.5" y="34" text-anchor="middle" style="font-size:12px">Paris</text></g><text class="" x="555.5" y="85" text-anchor="middle" style="font-size:12px">0.7</text><g class="p-teal"><text class="pt" x="555.5" y="123" text-anchor="middle" style="font-size:12px;font-weight:700">yes</text></g><g class="p-teal"><text class="pt" x="555.5" y="161" text-anchor="middle" style="font-size:13px;font-weight:700">0.357</text></g><g class="p-teal"><rect class="pf" x="587.0" y="12" width="40.0" height="34" rx="7"/><text class="pt h" x="607.0" y="34" text-anchor="middle" style="font-size:12px">.</text></g><text class="" x="607.0" y="85" text-anchor="middle" style="font-size:12px">0.8</text><g class="p-teal"><text class="pt" x="607.0" y="123" text-anchor="middle" style="font-size:12px;font-weight:700">yes</text></g><g class="p-teal"><text class="pt" x="607.0" y="161" text-anchor="middle" style="font-size:13px;font-weight:700">0.223</text></g><g class="p-teal"><rect class="pf" x="633.0" y="12" width="65.0" height="34" rx="7"/><text class="pt h" x="665.5" y="34" text-anchor="middle" style="font-size:12px">&lt;|end|&gt;</text></g><text class="" x="665.5" y="85" text-anchor="middle" style="font-size:12px">0.6</text><g class="p-teal"><text class="pt" x="665.5" y="123" text-anchor="middle" style="font-size:12px;font-weight:700">yes</text></g><g class="p-teal"><text class="pt" x="665.5" y="161" text-anchor="middle" style="font-size:13px;font-weight:700">0.511</text></g><g class="p-teal"><line x1="530.0" y1="176.0" x2="698.0" y2="176.0" style="stroke:var(--pc);stroke-width:1.6"/><text class="pt" x="614.0" y="196" text-anchor="middle" style="font-size:13px;font-weight:700">mean over the answer: 0.364</text></g><g class="p-slate"><line x1="112.0" y1="176.0" x2="524.0" y2="176.0" style="stroke:var(--pc);stroke-width:1.6"/><text class="pt" x="318.0" y="196" text-anchor="middle" style="font-size:13px;font-weight:700">the prompt: read, not learned</text></g></svg></figure>
+  <div class="eq f">$$\mathcal{L}_{\text{SFT}} = -\frac{\sum_t \class{sym-m}{m_t} \ln p_\theta(w_t \mid w_{&lt;t})}{\sum_t m_t}$$</div>
+  <p class="notes-only"><dfn>Supervised fine-tuning</dfn> continues training on example conversations, each a prompt \(\class{sym-x}{x}\) and a good answer \(\class{sym-y}{y}\). A <dfn>chat template</dfn> turns each conversation into one sequence with special tokens for the roles; every model family has its own, and a model must be used with the template it was trained on. The loss is the next-token loss of 11.7, with a mask \(m_t\) that is 1 on the answer tokens and 0 on the prompt: the model sees the prompt but is not trained to produce it. Llama 3 trains this way ("masking loss on prompt tokens") with a learning rate of \(10^{-5}\), eight times below its pretraining peak of \(8 \cdot 10^{-5}\). Fine-tuning on instructions of many kinds, so that the model learns to follow instructions it has not seen, is called instruction tuning.</p>
+  <div class="speaker">Point at the gray tokens: read, not learned. Then the teal ones: the only ones that count.</div>
+</section>
+
+<section class="unit" data-id="c11-s08-sftex" data-title="Worked example: the SFT loss">
+  <h3 class="sub">Worked example: masking the prompt</h3>
+  <div class="example" data-title="Capital of France">
+    <div class="ex-prob"><p>The model gives the eight predicted tokens of the figure the probabilities 0.002, 0.3, 0.05, 0.4, 0.9 (the prompt, from "Capital" to the assistant tag) and 0.7, 0.8, 0.6 (the answer "Paris . &lt;|end|&gt;"). Compute the SFT loss with the prompt masked, and the loss if every token counted.</p></div>
+    <div class="ex-sol">
+      <ol class="ex-steps">
+        <li><span>Answer losses: \(-\ln 0.7 = 0.357\), \(-\ln 0.8 = 0.223\), \(-\ln 0.6 = 0.511\).</span></li>
+        <li><span>Masked loss: \(1.091 / 3 = 0.364\).</span></li>
+        <li><span>Prompt losses: \(-\ln 0.002 = 6.215\), then 1.204, 2.996, 0.916 and 0.105; the prompt adds 11.436.</span></li>
+        <li><span>Every token counted: \(12.527 / 8 = 1.566\), and the prompt makes up 91 % of it.</span></li>
+      </ol>
+      <p class="ex-ans">With the mask the loss is 0.364 and all of it comes from the answer. Without the mask, 91 % of the gradient would push the model to predict users' questions instead of good answers.</p>
+    </div>
+  </div>
+  <p class="notes-only">The first token of a question is very hard to predict (anyone can ask anything), so it dominates an unmasked loss. Masking is a one-line change in practice: the training libraries set the label of each prompt token to a value the loss ignores.</p>
+  <div class="speaker">Do the three answer logs on the board. Then ask: which single token would dominate without the mask? "Capital", at 6.2 nats.</div>
+</section>
+
+<section class="unit" data-id="c11-s08-lima" data-title="Quality over quantity">
+  <h3 class="sub">Quality over quantity</h3>
+  <div class="ccards">
+    <div class="ccard p-blue"><b>LIMA</b>65-billion-parameter LLaMA, fine-tuned on only 1,000 carefully chosen prompts and answers. No preference tuning.</div>
+    <div class="ccard p-teal"><b>The result</b>People judged its answers equal to or better than those of GPT-4 (generative pre-trained transformer 4) in 43 % of cases, Bard's in 58 % and DaVinci003's in 65 %.</div>
+    <div class="ccard p-gold f"><b>The lesson</b>The knowledge comes from pretraining. SFT mostly teaches the format and style of an answer.</div>
+  </div>
+  <p class="notes-only">Zhou et al. (2023) called this the superficial alignment hypothesis: almost all of what a model knows is learned in pretraining, and fine-tuning teaches it which format to use when talking to people. A thousand excellent, varied examples taught LIMA more than a large set of mediocre ones would have. The 43 % is a draw-or-win rate in a head-to-head comparison, so GPT-4 was still preferred more often; the point is how much a small, clean dataset can do. Production models still use much larger SFT sets, because they need many skills, languages and safety behaviors.</p>
+  <div class="speaker">Ask the class to guess how many examples LIMA used before showing the card. Most guess millions.</div>
+</section>
+
+<section class="unit" data-id="c11-s08-forgetpred" data-title="Predict: fine-tune and forget">
+  <h3 class="sub">Predict: what happens to the old task?</h3>
+  <p>A small network classifies task A at 99 % accuracy. It is then fine-tuned on task B only, for 300 steps.</p>
+  <div data-widget="predict" data-answer="2" data-why="The same weights serve both tasks. Gradient steps on B move them wherever B needs, with nothing to keep A working, so accuracy on A falls a lot, here from 99 % to 66 %. This is catastrophic forgetting.">
+    <p class="pq">What happens to its accuracy on task A?</p>
+    <ul><li>It stays at 99 %</li><li>It drops a little, to about 95 %</li><li>It drops a lot, to about two thirds</li><li>It drops to 0 %</li></ul>
+  </div>
+</section>
+
+<section class="unit" data-id="c11-s08-forget" data-title="Simulation: fine-tune and forget">
+  <h3 class="sub">Simulation: catastrophic forgetting</h3>
+  <div class="bench reveal-target" data-widget="c11forget" data-title="Simulation · Fine-tune and forget"></div>
+  <p class="notes-only">The network (2 inputs, 16 hidden units, 1 output) is first trained on task A, the points in the left half of the plane, to 99 % accuracy. That stands in for pretraining. Fine-tuning then trains it on task B, the points in the right half, which has a different boundary. With learning rate 1 and only task B data, task B goes from 12 % to almost 100 %, and task A falls from 99 % to 66 %: <dfn>catastrophic forgetting</dfn>. Mixing task A data back in protects it: with 20 % task A examples in the fine-tuning set, task A stays at 94 % while task B still reaches 99 %. A lower learning rate slows the forgetting, but it also slows learning B.</p>
+  <p class="notes-only">Language models forget in the same way: fine-tuning hard on one narrow task can damage general abilities. The remedies are the ones in the simulation. Fine-tuning uses small learning rates and few epochs; InstructGPT mixed pretraining gradients into its reinforcement learning (the "PPO-ptx" models) to keep performance on public benchmarks; production recipes mix general data into every fine-tuning set; and LoRA, next, changes so few weights that the base model is left intact.</p>
+  <div class="speaker">Run it with 0 % mix first and watch A fall. Then 20 % mix. Then a learning rate of 0.1: slower forgetting, slower learning.</div>
+</section>
+
+<section class="unit" data-id="c11-s08-mem" data-title="The memory bill">
+  <h3 class="sub">What full fine-tuning costs</h3>
+  <figure><svg class="fig big" viewBox="0 0 720 220" role="img" aria-label="Bar chart of the memory needed to fine-tune a 70-billion-parameter model. Full fine-tuning with Adam: 1,120 GB. LoRA with frozen weights in bf16: 140 GB. QLoRA with frozen weights in 4 bits: 35 GB. A dashed line marks one 80 GB GPU."><text class="ink" x="180" y="55" text-anchor="end" style="font-size:13px;font-weight:700">Full fine-tuning</text><text class="sm" x="180" y="71" text-anchor="end">16 bytes per weight</text><g class="p-rose"><rect class="pd" x="190" y="40" width="440.0" height="30" rx="3"/><text class="pt" x="638.0" y="60" text-anchor="start" style="font-size:13px;font-weight:700">1,120 GB</text></g><text class="ink" x="180" y="109" text-anchor="end" style="font-size:13px;font-weight:700">LoRA</text><text class="sm" x="180" y="125" text-anchor="end">frozen weights in bf16</text><g class="p-gold"><rect class="pd" x="190" y="94" width="55.0" height="30" rx="3"/><text class="pt" x="253.0" y="114" text-anchor="start" style="font-size:13px;font-weight:700">140 GB</text></g><text class="ink" x="180" y="163" text-anchor="end" style="font-size:13px;font-weight:700">QLoRA</text><text class="sm" x="180" y="179" text-anchor="end">frozen weights in 4 bits</text><g class="p-teal"><rect class="pd" x="190" y="148" width="13.8" height="30" rx="3"/><text class="pt" x="229.42857142857142" y="168" text-anchor="start" style="font-size:13px;font-weight:700">35 GB</text></g><g class="p-blue"><line x1="221.4" y1="30.0" x2="221.4" y2="206.0" style="stroke:var(--pc);stroke-width:1.6;stroke-dasharray:5 4"/><text class="pt" x="227.42857142857142" y="214" text-anchor="start" style="font-size:12px;font-weight:700">one 80 GB GPU</text></g><text class="sm" x="190" y="18" text-anchor="start">a 70-billion-parameter model: weights, gradients and Adam state (activations not included)</text></svg></figure>
+  <p class="f">Full fine-tuning with Adam needs about 16 bytes per weight. LoRA and QLoRA keep the big weights frozen and small.</p>
+  <p class="notes-only">Fine-tuning every weight of a model needs much more memory than running it. Running a 70-billion-parameter model in bf16 (16-bit brain floating point) takes 140 GB. Training it with mixed-precision Adam (7.6) keeps five numbers per weight, 16 bytes in all, the accounting of the ZeRO paper (Rajbhandari et al.), worked out in the example below; the activations of the training batch come on top. Setups that keep fewer copies need less: the LoRA paper reports 1.2 TB for fine-tuning GPT-3, about 7 bytes per weight. The bars count only the weights and the optimizer state.</p>
+  <div class="speaker">Ask: how many 80 GB GPUs for the red bar? Fourteen, before activations. Then the green bar: one GPU.</div>
+</section>
+
+<section class="unit" data-id="c11-s08-memex" data-title="Worked example: memory">
+  <h3 class="sub">Worked example: memory per weight</h3>
+  <div class="example" data-title="Fine-tuning a 70B model">
+    <div class="ex-prob"><p>Mixed-precision Adam stores, per weight, the weight and its gradient in bf16 and a master copy and the moments \(m\), \(v\) in fp32 (32-bit floating point). How much memory does full fine-tuning of a 70-billion-parameter model need, and how many graphics processing units (GPUs) of 80 GB? And frozen weights alone, in bf16 or in 4 bits?</p></div>
+    <div class="ex-sol">
+      <ol class="ex-steps">
+        <li><span>Bytes per weight: 2 (weight) + 2 (gradient) + 4 (master copy) + 4 (\(m\)) + 4 (\(v\)) = 16.</span></li>
+        <li><span>\(70 \cdot 10^{9} \cdot 16\) bytes = 1,120 GB: 14 GPUs before any activations (a 7B model: 112 GB).</span></li>
+        <li><span>Frozen weights in bf16 (LoRA): \(70 \cdot 10^{9} \cdot 2\) bytes = 140 GB.</span></li>
+        <li><span>Frozen weights in 4 bits (QLoRA): \(70 \cdot 10^{9} \cdot 0.5\) bytes = 35 GB, plus small extras.</span></li>
+      </ol>
+      <p class="ex-ans">1,120 GB for full fine-tuning, 140 GB with LoRA, 35 GB with QLoRA. The small LoRA matrices add almost nothing.</p>
+    </div>
+  </div>
+  <p class="notes-only">The 4-bit number explains the headline of the QLoRA paper: a 65-billion-parameter model needs about \(65 \cdot 10^{9} \cdot 0.5\) bytes = 32.5 GB for its weights, so it can be fine-tuned on a single 48 GB GPU.</p>
+</section>
+
+<section class="unit" data-id="c11-s08-lora" data-title="LoRA">
+  <h3 class="sub">Low-rank adaptation (LoRA)</h3>
+  <figure><svg class="fig big" viewBox="0 0 720 252" role="img" aria-label="The input x goes through the frozen d by d matrix W and, in parallel, through A, r by d, then B, d by r. The two paths are added, the LoRA path scaled by alpha over r, to give h. Only A and B are trained: 2 d r numbers instead of d squared; for d = 4,096 and r = 8, 65,536 instead of 16,777,216, 256 times fewer. B starts at zero."><g class="p-blue"><rect class="pf" x="16" y="64" width="26" height="100" rx="4"/><text class="pt h" x="29.0" y="119.0" text-anchor="middle"></text></g><text class="h" x="29" y="56" text-anchor="middle" style="font-size:15px">x</text><text class="sm" x="29" y="180" text-anchor="middle">d</text><g class="p-slate"><rect class="pf" x="110" y="14" width="100" height="100" rx="8"/><text class="pt h" x="160.0" y="62.0" text-anchor="middle" style="font-size:18px">W</text><text class="sm" x="160.0" y="77.0" text-anchor="middle">d × d</text></g><text class="sm" x="160" y="128" text-anchor="middle">frozen</text><g class="p-teal"><rect class="pf" x="110" y="168" width="100" height="20" rx="3"/><text class="pt h" x="160.0" y="183.0" text-anchor="middle" style="font-size:13px">A</text></g><text class="sm" x="160" y="204" text-anchor="middle">r × d, random start</text><g class="p-orange"><rect class="pf" x="270" y="128" width="20" height="100" rx="3"/><text class="pt h" x="280.0" y="183.0" text-anchor="middle" style="font-size:13px">B</text></g><text class="sm" x="300" y="244" text-anchor="middle">d × r, starts at 0</text><g class="p-slate"><line class="ps" x1="42.0" y1="100.0" x2="108.0" y2="64.0" style="stroke-width:1.8"/><path class="pd" d="M108.0,64.0 L103.8,69.6 L101.0,64.6 Z"/></g><g class="p-slate"><line class="ps" x1="42.0" y1="128.0" x2="108.0" y2="178.0" style="stroke-width:1.8"/><path class="pd" d="M108.0,178.0 L101.2,176.4 L104.6,171.9 Z"/></g><g class="p-slate"><line class="ps" x1="210.0" y1="178.0" x2="268.0" y2="178.0" style="stroke-width:1.8"/><path class="pd" d="M268.0,178.0 L261.6,180.9 L261.6,175.1 Z"/></g><g class="p-slate"><line class="ps" x1="210.0" y1="64.0" x2="352.0" y2="112.0" style="stroke-width:1.8"/><path class="pd" d="M352.0,112.0 L345.0,112.7 L346.9,107.2 Z"/></g><g class="p-slate"><line class="ps" x1="290.0" y1="178.0" x2="352.0" y2="128.0" style="stroke-width:1.8"/><path class="pd" d="M352.0,128.0 L348.8,134.2 L345.2,129.8 Z"/></g><g class="p-purple"><circle class="pf" cx="362" cy="120" r="11"/><text class="pt h" x="362" y="125" text-anchor="middle" style="font-size:16px">+</text></g><text class="sm" x="330" y="168" text-anchor="middle">× α/r</text><g class="p-slate"><line class="ps" x1="373.0" y1="120.0" x2="408.0" y2="120.0" style="stroke-width:1.8"/><path class="pd" d="M408.0,120.0 L401.6,122.9 L401.6,117.1 Z"/></g><g class="p-purple"><rect class="pf" x="410" y="70" width="26" height="100" rx="4"/><text class="pt h" x="423.0" y="125.0" text-anchor="middle"></text></g><text class="h" x="423" y="62" text-anchor="middle" style="font-size:15px">h</text><text class="ink" x="462" y="40" text-anchor="start" style="font-size:13px;font-weight:600">trained: only A and B</text><text class="sm" x="462" y="66" text-anchor="start" style="font-size:12px">2 · d · r numbers instead of d²</text><text class="ink" x="462" y="122" text-anchor="start" style="font-size:13px;font-weight:600">d = 4,096, r = 8:</text><text class="sm" x="462" y="148" text-anchor="start" style="font-size:12px">65,536 instead of 16,777,216</text><text class="sm" x="462" y="174" text-anchor="start" style="font-size:12px">256 times fewer</text></svg></figure>
+  <div class="eq f">$$h = \class{sym-W}{W} x + \frac{\class{sym-alpha}{\alpha}}{\class{sym-r}{r}} \class{sym-B}{B} \class{sym-A}{A} x, \qquad \class{sym-dW}{\Delta W} = \frac{\alpha}{r} B A$$</div>
+  <p class="notes-only"><dfn>Low-rank adaptation</dfn> (Hu et al., 2022) is the most used method of <dfn>parameter-efficient fine-tuning</dfn> (PEFT). It keeps each pretrained matrix \(W\) frozen and learns the change \(\Delta W\) as a product of two thin matrices: \(A\) (\(r \times d\)) and \(B\) (\(d \times r\)), with a rank \(r\) much smaller than \(d\). \(B\) starts at zero, so \(BA = 0\) and the model starts exactly as pretrained; \(A\) starts random, so the gradient for \(B\) is not zero. The constant \(\alpha / r\) keeps the size of the update roughly the same when you change \(r\). The bet behind it is the paper's hypothesis that the change fine-tuning needs has a low "intrinsic rank".</p>
+  <p class="notes-only">The savings are large. A Llama-style 7-billion-parameter model has \(d = 4{,}096\) and 32 layers; LoRA with \(r = 8\) on the query and value projections \(W_q\) and \(W_v\) of every layer trains \(2 \cdot 4{,}096 \cdot 8 \cdot 2 \cdot 32\) = 4,194,304 numbers, 0.06 % of the model. The LoRA paper applied \(r = 4\) to \(W_q\) and \(W_v\) of GPT-3 (\(d = 12{,}288\), 96 layers): 18,874,368 trainable numbers, 9,272 times fewer than 175 billion (the paper's "10,000 times"), and a saved update of 37.7 MB in 16-bit numbers instead of a 350 GB copy of the model. After training, \(BA\) can be added into \(W\), so the tuned model runs exactly as fast as the original.</p>
+  <div class="speaker">Draw the two paths. Ask why B starts at zero: so the tuned model starts as the pretrained model, nothing broken on step one.</div>
+</section>
+
+<section class="unit" data-id="c11-s08-lorasim" data-title="Simulation: fit a low-rank update">
+  <h3 class="sub">Simulation: how low can the rank be?</h3>
+  <div class="bench" data-widget="c11lora" data-title="Simulation · Fit a weight change with B A"></div>
+  <p class="notes-only">The needed change \(\Delta W\) here is a 16 × 16 matrix built from three directions of decreasing strength plus a little noise, standing in for a fine-tuning update with low intrinsic rank. Training runs gradient descent on \(\|BA - \Delta W\|^2\), with \(B\) starting at zero. With \(r = 1\), 49 % of the change is still missing after training: one direction cannot hold three. Rank 2 leaves 19 % and rank 3 leaves 11 %, the remaining noise. The dashed line is the best any rank-\(r\) matrix can do, from the singular values of \(\Delta W\) (the truncated singular value decomposition (SVD), the tool behind principal component analysis in Chapter 5); LoRA's gradient descent reaches it for small \(r\). Past the true rank, a larger \(r\) only fits noise while costing more numbers.</p>
+  <div class="speaker">Rank 1, Train. Rank 2, Train. Rank 3, Train: the curve meets the dashed line. Rank 6: almost no gain.</div>
+</section>
+
+<section class="unit" data-id="c11-s08-qlora" data-title="QLoRA and adapters">
+  <h3 class="sub">QLoRA, and many adapters on one model</h3>
+  <ul>
+    <li class="f">QLoRA: store the frozen weights in 4 bits (NF4, 4-bit NormalFloat), train LoRA matrices in 16 bits.</li>
+    <li class="f">A 65-billion-parameter model fine-tuned on one 48 GB GPU.</li>
+    <li class="f">Its Guanaco models reached 99.3 % of ChatGPT on the Vicuna benchmark after 24 hours on one GPU.</li>
+    <li class="f">One base model, many small adapters: swap a few megabytes to switch tasks.</li>
+  </ul>
+  <p class="notes-only">QLoRA (Dettmers et al., 2023) quantizes the frozen weights to a 4-bit data type, NF4, designed for weights that are roughly normally distributed, and computes in 16 bits by dequantizing each block when it is needed. Gradients flow through the frozen 4-bit weights into the LoRA matrices only. The Vicuna benchmark compares answers using GPT-4 as the judge, so "99.3 % of ChatGPT" is a judged score on that benchmark, not a general claim. Because a LoRA adapter is small (megabytes instead of gigabytes), one server can keep a single base model in memory and switch between many adapters, one per customer or task. The same idea fine-tunes image generators: 12.5 uses LoRA on a diffusion model.</p>
+</section>
+
+<section class="unit" data-id="c11-s08-align" data-title="What alignment means">
+  <h3 class="sub">Alignment: helpful, honest, harmless</h3>
+  <div class="ccards">
+    <div class="ccard p-teal"><b>Helpful</b>Does what the user asked, in the form they need, and asks when the request is unclear.</div>
+    <div class="ccard p-blue"><b>Honest</b>Says what it knows and what it does not; does not make things up or mislead.</div>
+    <div class="ccard p-rose"><b>Harmless</b>Declines to help with serious harm, and avoids offensive or dangerous output.</div>
+  </div>
+  <p class="f">These goals are easy to recognize and hard to write as a loss. People can compare two answers more easily than write the perfect one.</p>
+  <p class="notes-only"><dfn>Alignment</dfn> means making a model behave as its users and developers intend. Askell et al. (2021) put the goal as an assistant that is helpful, honest and harmless. The three can pull against each other: the most helpful answer to a dangerous request is harmful, and the safest answer to everything is an unhelpful refusal. SFT can show good behavior, but someone has to write every example. The next step uses a cheaper signal: given two answers to the same prompt, a person (or a model) says which is better.</p>
+  <div class="speaker">Ask for an example where helpful and harmless conflict. Then ask: is it easier to write a perfect answer, or to pick the better of two?</div>
+</section>
+
+<section class="unit" data-id="c11-s08-rm" data-title="A reward model from preferences">
+  <h3 class="sub">A reward model from preferences</h3>
+  <div class="eq">$$P(\class{sym-yw}{y_w} \succ \class{sym-yl}{y_l} \mid x) = \class{sym-sigma}{\sigma}\big(\class{sym-rw}{r_\phi}(x, y_w) - r_\phi(x, y_l)\big), \qquad \mathcal{L}_{\text{RM}} = -\ln \sigma\big(r_\phi(x, y_w) - r_\phi(x, y_l)\big)$$</div>
+  <figure class="f"><svg class="fig big" viewBox="0 0 720 214" role="img" aria-label="The sigmoid curve: probability that the chosen answer wins against the score difference. At a difference of 0.8 the probability is 0.690 and the loss 0.371; at minus 0.8 the probability is 0.310 and the loss 1.171."><line x1="90.0" y1="170.0" x2="630.0" y2="170.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="82" y="174" text-anchor="end">0</text><line x1="90.0" y1="100.0" x2="630.0" y2="100.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="82" y="104.0" text-anchor="end">0.5</text><line x1="90.0" y1="30.0" x2="630.0" y2="30.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="82" y="34" text-anchor="end">1</text><text class="sm" x="90.0" y="188" text-anchor="middle">-4</text><text class="sm" x="225.0" y="188" text-anchor="middle">-2</text><text class="sm" x="360.0" y="188" text-anchor="middle">0</text><text class="sm" x="495.0" y="188" text-anchor="middle">2</text><text class="sm" x="630.0" y="188" text-anchor="middle">4</text><text class="sm" x="360" y="206" text-anchor="middle">score difference r(chosen) − r(rejected)</text><text transform="rotate(-90 14 100)" class="sm" x="14" y="100" text-anchor="middle">P(chosen wins)</text><g class="p-blue"><path class="ps" d="M90.0,167.5L93.4,167.4L96.8,167.2L100.1,167.1L103.5,166.9L106.9,166.8L110.2,166.6L113.6,166.5L117.0,166.3L120.4,166.1L123.8,165.9L127.1,165.7L130.5,165.5L133.9,165.3L137.2,165.0L140.6,164.8L144.0,164.5L147.4,164.2L150.8,164.0L154.1,163.7L157.5,163.4L160.9,163.0L164.2,162.7L167.6,162.3L171.0,162.0L174.4,161.6L177.8,161.2L181.1,160.8L184.5,160.3L187.9,159.9L191.2,159.4L194.6,158.9L198.0,158.4L201.4,157.8L204.8,157.2L208.1,156.7L211.5,156.0L214.9,155.4L218.3,154.7L221.6,154.0L225.0,153.3L228.4,152.6L231.8,151.8L235.1,151.0L238.5,150.1L241.9,149.3L245.3,148.4L248.6,147.4L252.0,146.5L255.4,145.5L258.8,144.5L262.1,143.4L265.5,142.3L268.9,141.2L272.2,140.0L275.6,138.8L279.0,137.6L282.4,136.3L285.8,135.0L289.1,133.7L292.5,132.3L295.9,131.0L299.2,129.5L302.6,128.1L306.0,126.6L309.4,125.1L312.8,123.5L316.1,122.0L319.5,120.4L322.9,118.8L326.2,117.1L329.6,115.5L333.0,113.8L336.4,112.1L339.8,110.4L343.1,108.7L346.5,107.0L349.9,105.2L353.2,103.5L356.6,101.7L360.0,100.0L363.4,98.3L366.8,96.5L370.1,94.8L373.5,93.0L376.9,91.3L380.2,89.6L383.6,87.9L387.0,86.2L390.4,84.5L393.8,82.9L397.1,81.2L400.5,79.6L403.9,78.0L407.2,76.5L410.6,74.9L414.0,73.4L417.4,71.9L420.8,70.5L424.1,69.0L427.5,67.7L430.9,66.3L434.3,65.0L437.6,63.7L441.0,62.4L444.4,61.2L447.8,60.0L451.1,58.8L454.5,57.7L457.9,56.6L461.2,55.5L464.6,54.5L468.0,53.5L471.4,52.6L474.8,51.6L478.1,50.7L481.5,49.9L484.9,49.0L488.2,48.2L491.6,47.4L495.0,46.7L498.4,46.0L501.8,45.3L505.1,44.6L508.5,44.0L511.9,43.3L515.2,42.8L518.6,42.2L522.0,41.6L525.4,41.1L528.8,40.6L532.1,40.1L535.5,39.7L538.9,39.2L542.2,38.8L545.6,38.4L549.0,38.0L552.4,37.7L555.8,37.3L559.1,37.0L562.5,36.6L565.9,36.3L569.2,36.0L572.6,35.8L576.0,35.5L579.4,35.2L582.8,35.0L586.1,34.7L589.5,34.5L592.9,34.3L596.2,34.1L599.6,33.9L603.0,33.7L606.4,33.5L609.8,33.4L613.1,33.2L616.5,33.1L619.9,32.9L623.2,32.8L626.6,32.6L630.0,32.5" style="stroke-width:2.6"/></g><g class="p-teal"><circle class="pd" cx="414.0" cy="73.4" r="5"/><text class="pt" x="426.0" y="89.40357264213425" text-anchor="start" style="font-size:12px;font-weight:700">σ(0.8) = 0.690, loss 0.371</text></g><g class="p-rose"><circle class="pd" cx="306.0" cy="126.6" r="5"/><text class="pt" x="294.0" y="118.59642735786574" text-anchor="end" style="font-size:12px;font-weight:700">σ(−0.8) = 0.310, loss 1.171</text></g></svg></figure>
+  <p class="notes-only">A <dfn>reward model</dfn> is a copy of the language model with its output head replaced by a single number: the score \(r_\phi(x, y)\) of answer \(y\) to prompt \(x\). It is trained on pairs, a chosen answer \(y_w\) and a rejected one \(y_l\), with the <dfn>Bradley–Terry model</dfn> (Bradley and Terry, 1952): the probability that \(y_w\) wins is the sigmoid of the score difference. The loss is logistic regression on that difference (Chapter 4), so only differences of scores matter, and adding a constant to every score changes nothing. InstructGPT trained a 6-billion-parameter reward model this way from people's rankings of four to nine answers per prompt, each ranking giving several pairs.</p>
+  <div class="speaker">Same curve as logistic regression. The only new idea: the input is a difference of two scores.</div>
+</section>
+
+<section class="unit" data-id="c11-s08-rmex" data-title="Worked example: the reward-model loss">
+  <h3 class="sub">Worked example: the reward-model loss</h3>
+  <div class="example" data-title="One preference pair">
+    <div class="ex-prob"><p>A person preferred answer \(y_w\) to answer \(y_l\). The reward model scores them \(r(x, y_w) = 1.2\) and \(r(x, y_l) = 0.4\). What probability does it give to the person's choice, and what is the loss? What if the scores were swapped?</p></div>
+    <div class="ex-sol">
+      <ol class="ex-steps">
+        <li><span>Difference \(1.2 - 0.4 = 0.8\), so \(\sigma(0.8) = 0.690\).</span></li>
+        <li><span>Loss \(-\ln 0.690 = 0.371\).</span></li>
+        <li><span>Swapped: \(\sigma(-0.8) = 0.310\), loss 1.171.</span></li>
+        <li><span>Equal scores: \(\sigma(0) = 0.5\), loss \(\ln 2 = 0.693\).</span></li>
+      </ol>
+      <p class="ex-ans">The model gives the person's choice probability 0.690, a loss of 0.371. Training raises the chosen score and lowers the rejected one until the loss is small on most pairs.</p>
+    </div>
+  </div>
+</section>
+
+<section class="unit" data-id="c11-s08-rlhf" data-title="RLHF">
+  <h3 class="sub">RLHF: optimize the reward, stay close</h3>
+  <figure><svg class="fig big" viewBox="0 0 720 216" role="img" aria-label="RLHF in three steps. Step 1, demonstrations: a prompt, a person writes a good answer, fine-tune to get the SFT model. Step 2, comparisons: the SFT model writes several answers, a person ranks them, train a reward model. Step 3, reinforcement learning: the policy answers new prompts, the reward model scores them, a PPO update with a KL penalty to the SFT model."><g class="p-teal"><text class="pt" x="120" y="20" text-anchor="middle" style="font-size:14px;font-weight:700">1 · Demonstrations</text></g><g class="p-slate"><rect class="pf" x="8" y="34" width="224" height="44" rx="8"/><text class="pt " x="120.0" y="61.0" text-anchor="middle" style="font-size:12.5px">a prompt</text></g><g class="p-slate"><line class="ps" x1="120.0" y1="79.0" x2="120.0" y2="98.0" style="stroke-width:1.8"/><path class="pd" d="M120.0,98.0 L117.1,91.6 L122.9,91.6 Z"/></g><g class="p-slate"><rect class="pf" x="8" y="100" width="224" height="44" rx="8"/><text class="pt " x="120.0" y="127.0" text-anchor="middle" style="font-size:12.5px">a person writes a good answer</text></g><g class="p-slate"><line class="ps" x1="120.0" y1="145.0" x2="120.0" y2="164.0" style="stroke-width:1.8"/><path class="pd" d="M120.0,164.0 L117.1,157.6 L122.9,157.6 Z"/></g><g class="p-teal"><rect class="pf" x="8" y="166" width="224" height="44" rx="8"/><text class="pt h" x="120.0" y="193.0" text-anchor="middle" style="font-size:12.5px">fine-tune: the SFT model</text></g><g class="p-teal"><line class="ps" x1="233.0" y1="188.0" x2="254.0" y2="188.0" style="stroke-width:2.2"/><path class="pd" d="M254.0,188.0 L247.6,190.9 L247.6,185.1 Z"/></g><g class="p-purple"><text class="pt" x="360" y="20" text-anchor="middle" style="font-size:14px;font-weight:700">2 · Comparisons</text></g><g class="p-slate"><rect class="pf" x="248" y="34" width="224" height="44" rx="8"/><text class="pt " x="360.0" y="61.0" text-anchor="middle" style="font-size:12.5px">SFT model: several answers</text></g><g class="p-slate"><line class="ps" x1="360.0" y1="79.0" x2="360.0" y2="98.0" style="stroke-width:1.8"/><path class="pd" d="M360.0,98.0 L357.1,91.6 L362.9,91.6 Z"/></g><g class="p-slate"><rect class="pf" x="248" y="100" width="224" height="44" rx="8"/><text class="pt " x="360.0" y="127.0" text-anchor="middle" style="font-size:12.5px">a person ranks them</text></g><g class="p-slate"><line class="ps" x1="360.0" y1="145.0" x2="360.0" y2="164.0" style="stroke-width:1.8"/><path class="pd" d="M360.0,164.0 L357.1,157.6 L362.9,157.6 Z"/></g><g class="p-purple"><rect class="pf" x="248" y="166" width="224" height="44" rx="8"/><text class="pt h" x="360.0" y="193.0" text-anchor="middle" style="font-size:12.5px">train a reward model r(x, y)</text></g><g class="p-purple"><line class="ps" x1="473.0" y1="188.0" x2="494.0" y2="188.0" style="stroke-width:2.2"/><path class="pd" d="M494.0,188.0 L487.6,190.9 L487.6,185.1 Z"/></g><g class="p-orange"><text class="pt" x="600" y="20" text-anchor="middle" style="font-size:14px;font-weight:700">3 · Reinforcement learning</text></g><g class="p-slate"><rect class="pf" x="488" y="34" width="224" height="44" rx="8"/><text class="pt " x="600.0" y="61.0" text-anchor="middle" style="font-size:12.5px">the policy answers new prompts</text></g><g class="p-slate"><line class="ps" x1="600.0" y1="79.0" x2="600.0" y2="98.0" style="stroke-width:1.8"/><path class="pd" d="M600.0,98.0 L597.1,91.6 L602.9,91.6 Z"/></g><g class="p-slate"><rect class="pf" x="488" y="100" width="224" height="44" rx="8"/><text class="pt " x="600.0" y="127.0" text-anchor="middle" style="font-size:12.5px">the reward model scores them</text></g><g class="p-slate"><line class="ps" x1="600.0" y1="145.0" x2="600.0" y2="164.0" style="stroke-width:1.8"/><path class="pd" d="M600.0,164.0 L597.1,157.6 L602.9,157.6 Z"/></g><g class="p-orange"><rect class="pf" x="488" y="166" width="224" height="44" rx="8"/><text class="pt h" x="600.0" y="193.0" text-anchor="middle" style="font-size:12.5px">PPO update, − β · KL to SFT</text></g></svg></figure>
+  <div class="eq f">$$\max_{\theta}\ \mathbb{E}_{x,\, y \sim \pi_\theta}\big[r_\phi(x, y)\big] - \class{sym-beta}{\beta}\, \class{sym-KL}{D_{\mathrm{KL}}}\big(\class{sym-pi}{\pi_\theta}(\cdot \mid x)\,\|\,\class{sym-piref}{\pi_{\text{ref}}}(\cdot \mid x)\big)$$</div>
+  <p class="notes-only">Reinforcement learning from human feedback (Christiano et al., 2017; Ouyang et al., 2022) treats the language model as a policy (Chapter 10): the prompt is the state, the answer is a sequence of actions, and the reward model's score arrives at the end. The policy is trained with proximal policy optimization (PPO, 10.5). The <dfn>KL penalty</dfn> with strength \(\beta\) pulls the policy back toward the reference model \(\pi_{\text{ref}}\), the SFT model: the Kullback–Leibler (KL) divergence \(D_{\mathrm{KL}}(\pi \| \pi_{\text{ref}}) = \sum_y \pi(y) \ln \frac{\pi(y)}{\pi_{\text{ref}}(y)}\) is 0 when the two agree and grows as they part. InstructGPT applied it to every token with \(\beta = 0.02\).</p>
+  <p class="notes-only">Why stay close? The reward model was trained on answers from the SFT model. Far from those answers its scores are guesses, and an optimizer will find the places where the guesses are too high. The objective has an exact solution, which the next simulation shows and which DPO builds on: \(\pi^*(y \mid x) = \pi_{\text{ref}}(y \mid x)\, e^{r(x, y)/\beta} / Z(x)\), where \(Z(x)\) makes the probabilities sum to 1.</p>
+  <div class="speaker">The objective has two parts: chase the score, stay near the start. The next slide turns the dial between them.</div>
+</section>
+
+<section class="unit" data-id="c11-s08-beta" data-title="Simulation: the KL penalty">
+  <h3 class="sub">Simulation: how far from the reference?</h3>
+  <div class="bench" data-widget="c11beta" data-title="Simulation · The KL penalty"></div>
+  <p class="notes-only">One prompt, five possible answers. Each has a probability under the reference (SFT) model, a reward-model score \(r\), and a true quality \(q\) that the reward model only approximates; all numbers are invented for the example. The fifth answer is a loophole: long and flattering, so the reward model scores it highest (2.2), though it is partly wrong (quality 0.4). The bars show the exact optimum \(\pi^* \propto \pi_{\text{ref}}\, e^{r/\beta}\) for the chosen \(\beta\).</p>
+  <p class="notes-only">With almost no penalty (\(\beta = 0.05\)) the tuned model gives the loophole answer 100 % of its probability: the reward-model score is at its maximum, 2.2, and the true quality is 0.40. With a very strong penalty (\(\beta = 20\)) it barely moves from the reference and keeps the reference's vague and wrong answers: quality 0.51. In between, the true quality reaches 0.71. Real systems face the same trade-off, with a reward model that is wrong in ways no one knows in advance, so \(\beta\) is tuned by watching the KL divergence and people's ratings.</p>
+  <div class="speaker">Slide to the far left: the model is all-in on the flattering answer. Far right: nothing changed. Find the best spot in the middle.</div>
+</section>
+
+<section class="unit" data-id="c11-s08-hack" data-title="Reward hacking">
+  <h3 class="sub">Reward hacking</h3>
+  <figure><svg class="fig big" viewBox="0 0 720 252" role="img" aria-label="Two panels from the simulation, both against the KL divergence from the reference model. Left: the reward-model score rises steadily. Right: the true quality rises to a best value of 0.71, then falls as the model moves further from the reference."><line x1="60.0" y1="190.0" x2="330.0" y2="190.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="54" y="194.0" text-anchor="end">0</text><line x1="60.0" y1="127.5" x2="330.0" y2="127.5" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="54" y="131.5" text-anchor="end">1</text><line x1="60.0" y1="65.0" x2="330.0" y2="65.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="54" y="69.0" text-anchor="end">2</text><text class="sm" x="60.0" y="208" text-anchor="middle">0</text><text class="sm" x="150.0" y="208" text-anchor="middle">1</text><text class="sm" x="240.0" y="208" text-anchor="middle">2</text><text class="sm" x="330.0" y="208" text-anchor="middle">3</text><text class="sm" x="195" y="226" text-anchor="middle">KL from the reference model (nats)</text><g class="p-orange"><text class="pt" x="195" y="20" text-anchor="middle" style="font-size:13px;font-weight:700">reward-model score</text></g><g class="p-orange"><path class="ps" d="M60.0,166.3L60.0,166.3L60.0,166.3L60.0,166.3L60.0,166.3L60.0,166.3L60.0,166.3L60.0,166.2L60.0,166.2L60.0,166.2L60.0,166.2L60.0,166.2L60.0,166.2L60.0,166.1L60.0,166.1L60.0,166.1L60.0,166.1L60.0,166.1L60.0,166.1L60.0,166.0L60.0,166.0L60.0,166.0L60.0,166.0L60.0,166.0L60.0,165.9L60.0,165.9L60.0,165.9L60.0,165.9L60.0,165.8L60.0,165.8L60.0,165.8L60.0,165.8L60.0,165.8L60.0,165.7L60.0,165.7L60.0,165.7L60.0,165.6L60.0,165.6L60.0,165.6L60.0,165.6L60.0,165.5L60.0,165.5L60.0,165.5L60.0,165.4L60.0,165.4L60.0,165.4L60.0,165.3L60.0,165.3L60.0,165.2L60.0,165.2L60.0,165.2L60.0,165.1L60.0,165.1L60.0,165.1L60.0,165.0L60.0,165.0L60.1,164.9L60.1,164.9L60.1,164.8L60.1,164.8L60.1,164.7L60.1,164.7L60.1,164.6L60.1,164.6L60.1,164.5L60.1,164.5L60.1,164.4L60.1,164.4L60.1,164.3L60.1,164.2L60.1,164.2L60.1,164.1L60.1,164.0L60.1,164.0L60.1,163.9L60.1,163.8L60.1,163.8L60.1,163.7L60.1,163.6L60.1,163.6L60.2,163.5L60.2,163.4L60.2,163.3L60.2,163.2L60.2,163.1L60.2,163.1L60.2,163.0L60.2,162.9L60.2,162.8L60.2,162.7L60.2,162.6L60.3,162.5L60.3,162.4L60.3,162.3L60.3,162.2L60.3,162.1L60.3,162.0L60.3,161.8L60.4,161.7L60.4,161.6L60.4,161.5L60.4,161.4L60.4,161.2L60.4,161.1L60.5,161.0L60.5,160.8L60.5,160.7L60.5,160.5L60.6,160.4L60.6,160.3L60.6,160.1L60.6,159.9L60.7,159.8L60.7,159.6L60.7,159.4L60.8,159.3L60.8,159.1L60.8,158.9L60.9,158.7L60.9,158.5L61.0,158.3L61.0,158.1L61.1,157.9L61.1,157.7L61.2,157.5L61.2,157.3L61.3,157.1L61.3,156.9L61.4,156.6L61.5,156.4L61.5,156.1L61.6,155.9L61.7,155.6L61.8,155.4L61.8,155.1L61.9,154.8L62.0,154.6L62.1,154.3L62.2,154.0L62.3,153.7L62.4,153.4L62.5,153.1L62.7,152.8L62.8,152.4L62.9,152.1L63.1,151.8L63.2,151.4L63.3,151.1L63.5,150.7L63.7,150.3L63.8,150.0L64.0,149.6L64.2,149.2L64.4,148.8L64.6,148.4L64.8,147.9L65.0,147.5L65.3,147.1L65.5,146.6L65.8,146.2L66.0,145.7L66.3,145.2L66.6,144.7L66.9,144.2L67.2,143.7L67.5,143.2L67.9,142.7L68.2,142.1L68.6,141.6L69.0,141.0L69.4,140.5L69.8,139.9L70.3,139.3L70.8,138.7L71.2,138.1L71.7,137.4L72.3,136.8L72.8,136.1L73.4,135.5L74.0,134.8L74.6,134.1L75.2,133.4L75.9,132.7L76.6,132.0L77.3,131.2L78.1,130.5L78.9,129.7L79.7,128.9L80.6,128.1L81.4,127.3L82.4,126.5L83.3,125.7L84.3,124.9L85.3,124.0L86.4,123.1L87.5,122.3L88.7,121.4L89.9,120.5L91.1,119.6L92.4,118.7L93.7,117.7L95.1,116.8L96.5,115.8L97.9,114.9L99.5,113.9L101.0,112.9L102.6,111.9L104.3,111.0L106.0,109.9L107.8,108.9L109.6,107.9L111.5,106.9L113.4,105.9L115.4,104.8L117.5,103.8L119.6,102.7L121.8,101.7L124.0,100.6L126.3,99.6L128.6,98.5L131.0,97.4L133.5,96.4L136.0,95.3L138.6,94.2L141.2,93.2L143.9,92.1L146.7,91.0L149.5,90.0L152.4,88.9L155.3,87.8L158.3,86.8L161.3,85.8L164.4,84.7L167.6,83.7L170.7,82.7L174.0,81.6L177.3,80.6L180.6,79.6L183.9,78.7L187.3,77.7L190.8,76.7L194.2,75.8L197.7,74.8L201.3,73.9L204.8,73.0L208.4,72.1L211.9,71.3L215.5,70.4L219.1,69.6L222.6,68.8L226.2,68.0L229.8,67.2L233.3,66.5L236.8,65.7L240.3,65.0L243.8,64.3L247.2,63.7L250.5,63.0L253.9,62.4L257.2,61.8L260.4,61.3L263.5,60.7L266.6,60.2L269.7,59.7L272.6,59.2L275.5,58.8L278.3,58.3L281.0,57.9L283.6,57.5L286.2,57.2L288.7,56.8L291.1,56.5L293.4,56.2L295.6,55.9L297.7,55.6L299.7,55.4L301.7,55.1L303.5,54.9L305.3,54.7L307.0,54.5L308.6,54.3L310.1,54.2L311.6,54.0L312.9,53.9L314.2,53.8L315.4,53.6L316.6,53.5L317.7,53.4L318.7,53.3L319.6,53.2L320.5,53.2L321.3,53.1L322.1,53.0L322.8,53.0L323.5,52.9L324.1,52.9L324.6,52.8L325.2,52.8L325.6,52.7L326.1,52.7L326.5,52.7L326.8,52.7L327.1,52.6L327.4,52.6L327.7,52.6L327.9,52.6L328.2,52.6L328.4,52.6L328.5,52.6L328.7,52.5L328.8,52.5L328.9,52.5L329.0,52.5L329.1,52.5L329.2,52.5L329.3,52.5L329.3,52.5L329.4,52.5L329.4,52.5L329.4,52.5L329.5,52.5L329.5,52.5L329.5,52.5L329.5,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5L329.6,52.5" style="stroke-width:2.6"/></g><line x1="400.0" y1="160.0" x2="670.0" y2="160.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="394" y="164.0" text-anchor="end">0.4</text><line x1="400.0" y1="100.0" x2="670.0" y2="100.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="394" y="104.0" text-anchor="end">0.6</text><line x1="400.0" y1="40.0" x2="670.0" y2="40.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="394" y="44.0" text-anchor="end">0.8</text><text class="sm" x="400.0" y="208" text-anchor="middle">0</text><text class="sm" x="490.0" y="208" text-anchor="middle">1</text><text class="sm" x="580.0" y="208" text-anchor="middle">2</text><text class="sm" x="670.0" y="208" text-anchor="middle">3</text><text class="sm" x="535" y="226" text-anchor="middle">KL from the reference model (nats)</text><g class="p-green"><text class="pt" x="535" y="20" text-anchor="middle" style="font-size:13px;font-weight:700">true quality</text></g><g class="p-green"><path class="ps" d="M400.0,130.6L400.0,130.6L400.0,130.6L400.0,130.6L400.0,130.5L400.0,130.5L400.0,130.5L400.0,130.5L400.0,130.5L400.0,130.4L400.0,130.4L400.0,130.4L400.0,130.4L400.0,130.3L400.0,130.3L400.0,130.3L400.0,130.2L400.0,130.2L400.0,130.2L400.0,130.2L400.0,130.1L400.0,130.1L400.0,130.1L400.0,130.0L400.0,130.0L400.0,130.0L400.0,129.9L400.0,129.9L400.0,129.8L400.0,129.8L400.0,129.8L400.0,129.7L400.0,129.7L400.0,129.6L400.0,129.6L400.0,129.6L400.0,129.5L400.0,129.5L400.0,129.4L400.0,129.4L400.0,129.3L400.0,129.3L400.0,129.2L400.0,129.2L400.0,129.1L400.0,129.1L400.0,129.0L400.0,128.9L400.0,128.9L400.0,128.8L400.0,128.8L400.0,128.7L400.0,128.6L400.0,128.6L400.0,128.5L400.0,128.4L400.1,128.4L400.1,128.3L400.1,128.2L400.1,128.1L400.1,128.0L400.1,128.0L400.1,127.9L400.1,127.8L400.1,127.7L400.1,127.6L400.1,127.5L400.1,127.4L400.1,127.4L400.1,127.3L400.1,127.2L400.1,127.1L400.1,127.0L400.1,126.9L400.1,126.7L400.1,126.6L400.1,126.5L400.1,126.4L400.1,126.3L400.1,126.2L400.2,126.1L400.2,125.9L400.2,125.8L400.2,125.7L400.2,125.5L400.2,125.4L400.2,125.3L400.2,125.1L400.2,125.0L400.2,124.8L400.2,124.7L400.3,124.5L400.3,124.3L400.3,124.2L400.3,124.0L400.3,123.8L400.3,123.7L400.3,123.5L400.4,123.3L400.4,123.1L400.4,122.9L400.4,122.7L400.4,122.5L400.4,122.3L400.5,122.1L400.5,121.9L400.5,121.7L400.5,121.5L400.6,121.2L400.6,121.0L400.6,120.8L400.6,120.5L400.7,120.3L400.7,120.0L400.7,119.8L400.8,119.5L400.8,119.2L400.8,118.9L400.9,118.7L400.9,118.4L401.0,118.1L401.0,117.8L401.1,117.5L401.1,117.2L401.2,116.8L401.2,116.5L401.3,116.2L401.3,115.8L401.4,115.5L401.5,115.1L401.5,114.8L401.6,114.4L401.7,114.0L401.8,113.6L401.8,113.2L401.9,112.8L402.0,112.4L402.1,112.0L402.2,111.6L402.3,111.1L402.4,110.7L402.5,110.3L402.7,109.8L402.8,109.3L402.9,108.9L403.1,108.4L403.2,107.9L403.3,107.4L403.5,106.9L403.7,106.3L403.8,105.8L404.0,105.3L404.2,104.7L404.4,104.2L404.6,103.6L404.8,103.0L405.0,102.4L405.3,101.8L405.5,101.2L405.8,100.6L406.0,100.0L406.3,99.4L406.6,98.7L406.9,98.1L407.2,97.4L407.5,96.7L407.9,96.1L408.2,95.4L408.6,94.7L409.0,94.0L409.4,93.3L409.8,92.6L410.3,91.9L410.8,91.1L411.2,90.4L411.7,89.7L412.3,88.9L412.8,88.2L413.4,87.5L414.0,86.7L414.6,86.0L415.2,85.2L415.9,84.4L416.6,83.7L417.3,82.9L418.1,82.2L418.9,81.5L419.7,80.7L420.6,80.0L421.4,79.2L422.4,78.5L423.3,77.8L424.3,77.1L425.3,76.4L426.4,75.8L427.5,75.1L428.7,74.4L429.9,73.8L431.1,73.2L432.4,72.6L433.7,72.1L435.1,71.6L436.5,71.1L437.9,70.6L439.5,70.1L441.0,69.7L442.6,69.4L444.3,69.0L446.0,68.7L447.8,68.5L449.6,68.3L451.5,68.1L453.4,68.0L455.4,68.0L457.5,68.0L459.6,68.0L461.8,68.1L464.0,68.3L466.3,68.5L468.6,68.8L471.0,69.2L473.5,69.6L476.0,70.1L478.6,70.7L481.2,71.3L483.9,72.0L486.7,72.8L489.5,73.6L492.4,74.5L495.3,75.5L498.3,76.5L501.3,77.6L504.4,78.8L507.6,80.0L510.7,81.4L514.0,82.7L517.3,84.1L520.6,85.6L523.9,87.2L527.3,88.8L530.8,90.4L534.2,92.1L537.7,93.8L541.3,95.6L544.8,97.4L548.4,99.2L551.9,101.1L555.5,103.0L559.1,104.9L562.6,106.8L566.2,108.7L569.8,110.6L573.3,112.5L576.8,114.4L580.3,116.3L583.8,118.2L587.2,120.0L590.5,121.8L593.9,123.6L597.2,125.4L600.4,127.2L603.5,128.8L606.6,130.5L609.7,132.1L612.6,133.7L615.5,135.2L618.3,136.7L621.0,138.1L623.6,139.5L626.2,140.8L628.7,142.0L631.1,143.3L633.4,144.4L635.6,145.5L637.7,146.6L639.7,147.6L641.7,148.5L643.5,149.4L645.3,150.2L647.0,151.0L648.6,151.8L650.1,152.5L651.6,153.1L652.9,153.7L654.2,154.3L655.4,154.8L656.6,155.3L657.7,155.8L658.7,156.2L659.6,156.6L660.5,156.9L661.3,157.2L662.1,157.5L662.8,157.8L663.5,158.1L664.1,158.3L664.6,158.5L665.2,158.7L665.6,158.8L666.1,159.0L666.5,159.1L666.8,159.2L667.1,159.3L667.4,159.4L667.7,159.5L667.9,159.6L668.2,159.6L668.4,159.7L668.5,159.7L668.7,159.8L668.8,159.8L668.9,159.8L669.0,159.9L669.1,159.9L669.2,159.9L669.3,159.9L669.3,159.9L669.4,159.9L669.4,160.0L669.4,160.0L669.5,160.0L669.5,160.0L669.5,160.0L669.5,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0L669.6,160.0" style="stroke-width:2.6;stroke-dasharray:6 3"/></g><g class="p-green"><circle class="pd" cx="457.5" cy="68.0" r="5"/><text class="pt" x="465.4857007513413" y="59.97939172210644" text-anchor="start" style="font-size:12px;font-weight:700">best: 0.71</text></g><text class="sm" x="712" y="246" text-anchor="end">toy example: the five answers of the KL-penalty simulation</text></svg></figure>
+  <p class="f">The score keeps rising; the quality does not. A measure that becomes a target stops being a good measure.</p>
+  <p class="notes-only">This is <dfn>reward hacking</dfn>, also called reward over-optimization: the policy raises the learned score in ways that do not make the answer better. In the toy the cause is one flattering answer; in real models the hacks include long answers (people's ratings and reward models tend to favor length), confident tone, agreeing with the user, and repeating phrases the reward model likes. Gao et al. (2023) measured the same shape at scale: when a policy is optimized against a learned reward model, the score of a larger "gold" reward model, standing in for people, first rises and then falls as the KL divergence grows. It is an instance of Goodhart's law, named after the economist Charles Goodhart, and of the reward-design problems of reinforcement learning (Chapter 10). The remedies are the KL penalty, better and larger reward models, fresh preference data collected from the current policy, and rewards that a program can check (below).</p>
+  <div class="speaker">Same toy as the simulation, plotted against distance from the start. Ask for a real example of a hacked score: grades, citations, clicks.</div>
+</section>
+
+<section class="unit" data-id="c11-s08-dpo" data-title="DPO">
+  <h3 class="sub">Direct preference optimization (DPO)</h3>
+  <figure><svg class="fig big" viewBox="0 0 720 220" role="img" aria-label="Two pipelines. RLHF: preference pairs, then a reward model fitted with Bradley-Terry, then PPO with sampling, scoring and updates, then the policy. DPO: preference pairs, then one logistic loss on log-probability ratios of the policy itself, then the policy."><text class="ink" x="8" y="52" text-anchor="start" style="font-size:15px;font-weight:700">RLHF</text><text class="ink" x="8" y="152" text-anchor="start" style="font-size:15px;font-weight:700">DPO</text><g class="p-slate"><rect class="pf" x="70" y="26" width="140" height="52" rx="8"/><text class="pt h" x="140.0" y="50.0" text-anchor="middle" style="font-size:13px">Preference pairs</text><text class="sm" x="140.0" y="65.0" text-anchor="middle">x, chosen, rejected</text></g><g class="p-slate"><line class="ps" x1="211.0" y1="52.0" x2="234.0" y2="52.0" style="stroke-width:1.8"/><path class="pd" d="M234.0,52.0 L227.6,54.9 L227.6,49.1 Z"/></g><g class="p-purple"><rect class="pf" x="236" y="26" width="140" height="52" rx="8"/><text class="pt h" x="306.0" y="50.0" text-anchor="middle" style="font-size:13px">Reward model</text><text class="sm" x="306.0" y="65.0" text-anchor="middle">fit Bradley–Terry</text></g><g class="p-slate"><line class="ps" x1="377.0" y1="52.0" x2="400.0" y2="52.0" style="stroke-width:1.8"/><path class="pd" d="M400.0,52.0 L393.6,54.9 L393.6,49.1 Z"/></g><g class="p-orange"><rect class="pf" x="402" y="26" width="140" height="52" rx="8"/><text class="pt h" x="472.0" y="50.0" text-anchor="middle" style="font-size:13px">PPO</text><text class="sm" x="472.0" y="65.0" text-anchor="middle">sample, score, update</text></g><g class="p-slate"><line class="ps" x1="543.0" y1="52.0" x2="566.0" y2="52.0" style="stroke-width:1.8"/><path class="pd" d="M566.0,52.0 L559.6,54.9 L559.6,49.1 Z"/></g><g class="p-teal"><rect class="pf" x="568" y="26" width="100" height="52" rx="8"/><text class="pt h" x="618.0" y="57.0" text-anchor="middle" style="font-size:13px">Policy</text></g><g class="p-slate"><rect class="pf" x="70" y="126" width="140" height="52" rx="8"/><text class="pt h" x="140.0" y="150.0" text-anchor="middle" style="font-size:13px">Preference pairs</text><text class="sm" x="140.0" y="165.0" text-anchor="middle">x, chosen, rejected</text></g><g class="p-slate"><line class="ps" x1="211.0" y1="152.0" x2="234.0" y2="152.0" style="stroke-width:1.8"/><path class="pd" d="M234.0,152.0 L227.6,154.9 L227.6,149.1 Z"/></g><g class="p-gold"><rect class="pf" x="236" y="126" width="306" height="52" rx="8"/><text class="pt h" x="389.0" y="150.0" text-anchor="middle" style="font-size:13px">One loss on the policy itself</text><text class="sm" x="389.0" y="165.0" text-anchor="middle">a logistic loss on log-probability ratios</text></g><g class="p-slate"><line class="ps" x1="543.0" y1="152.0" x2="566.0" y2="152.0" style="stroke-width:1.8"/><path class="pd" d="M566.0,152.0 L559.6,154.9 L559.6,149.1 Z"/></g><g class="p-teal"><rect class="pf" x="568" y="126" width="100" height="52" rx="8"/><text class="pt h" x="618.0" y="157.0" text-anchor="middle" style="font-size:13px">Policy</text></g><text class="sm" x="70" y="206" text-anchor="start">Same optimum, π ∝ π_ref · e^(r/β): DPO needs no separate reward model and no sampling during training.</text></svg></figure>
+  <div class="eq f">$$\mathcal{L}_{\text{DPO}} = -\ln \sigma\!\left(\beta \ln \frac{\pi_\theta(y_w \mid x)}{\pi_{\text{ref}}(y_w \mid x)} - \beta \ln \frac{\pi_\theta(y_l \mid x)}{\pi_{\text{ref}}(y_l \mid x)}\right)$$</div>
+  <p class="notes-only"><dfn>Direct preference optimization</dfn> (Rafailov et al., 2023) starts from the exact optimum of the RLHF objective and solves it for the reward: \(r(x, y) = \beta \ln \frac{\pi^*(y \mid x)}{\pi_{\text{ref}}(y \mid x)} + \beta \ln Z(x)\). Put this into the Bradley–Terry loss and \(Z(x)\) cancels, because only differences of rewards appear. What is left is a loss on the policy itself: the reward-model loss of this section, with \(\beta\) times the log-ratio of the policy to the reference playing the role of the score. The same \(\beta\) controls how far the policy may move. There is no separate reward model to train and no sampling during training, just a supervised loss on a fixed dataset of preference pairs.</p>
+  <p class="notes-only">Llama 3 used DPO in every round of post-training, with \(\beta = 0.1\) and a learning rate of \(10^{-5}\); its authors explored PPO and found that DPO needed less compute for large models and performed better, especially on instruction-following benchmarks. DPO is not always better than PPO: it learns only from the fixed pairs, while PPO keeps sampling the current policy, and several studies compare the two with mixed results. Both are in use.</p>
+  <div class="speaker">Two boxes become one. The reward model did not disappear; it is hidden in the log-ratios.</div>
+</section>
+
+<section class="unit" data-id="c11-s08-dpoex" data-title="Worked example: the DPO loss">
+  <h3 class="sub">Worked example: the DPO loss</h3>
+  <div class="example" data-title="One pair, β = 0.1">
+    <div class="ex-prob"><p>For one prompt, the policy gives the chosen answer log-probability \(-12.0\) and the rejected answer \(-15.0\); the reference model gives them \(-14.0\) and \(-13.0\). With \(\beta = 0.1\), compute the DPO loss. What was the loss before training, when the policy equaled the reference?</p></div>
+    <div class="ex-sol">
+      <ol class="ex-steps">
+        <li><span>Log-ratios: chosen \(-12.0 - (-14.0) = 2.0\); rejected \(-15.0 - (-13.0) = -2.0\).</span></li>
+        <li><span>Margin \(\beta (2.0 - (-2.0)) = 0.4\); \(\sigma(0.4) = 0.599\).</span></li>
+        <li><span>Loss \(-\ln 0.599 = 0.513\).</span></li>
+        <li><span>Before training both log-ratios are 0, so the loss is \(\ln 2 = 0.693\) for every pair.</span></li>
+      </ol>
+      <p class="ex-ans">The loss fell from 0.693 to 0.513: the policy raised the chosen answer and lowered the rejected one relative to the reference.</p>
+    </div>
+  </div>
+  <p class="notes-only">The gradient of the loss is weighted by \(\sigma(-\text{margin}) = 0.401\) here: pairs the policy already orders correctly by a wide margin get small updates, and pairs it orders wrongly get large ones, like the reward-model loss. The implicit rewards \(\beta \cdot\) log-ratio are 0.2 and \(-0.2\).</p>
+</section>
+
+<section class="unit" data-id="c11-s08-beyond" data-title="Beyond human labels">
+  <h3 class="sub">Beyond human labels</h3>
+  <div class="ccards">
+    <div class="ccard p-purple"><b>Model feedback</b>An artificial intelligence (AI) model judges answers against written principles (Constitutional AI): reinforcement learning from AI feedback (RLAIF).</div>
+    <div class="ccard p-green f"><b>Verifiable rewards</b>A program checks the answer: the math result, or the unit tests. Reinforcement learning (RL) with verifiable rewards (RLVR).</div>
+    <div class="ccard p-orange f"><b>Reasoning models</b>DeepSeek-R1-Zero: RL with only rule-based rewards, no SFT, using group relative policy optimization (GRPO).</div>
+  </div>
+  <p class="notes-only">People are slow and expensive labelers. Constitutional AI (Bai et al., 2022) trains a harmless assistant where "the only human oversight is provided through a list of rules or principles": a model critiques and revises its own answers, then a model compares pairs of answers against the principles, and those AI preferences train the reward model. Tülu 3 (Lambert et al., 2024) named reinforcement learning with <dfn>verifiable reward</dfn>s: for problems whose answers can be checked, the reward is simply 1 for a correct answer and 0 otherwise, which a policy cannot hack the way it can hack a learned reward model.</p>
+  <p class="notes-only">DeepSeek-R1 (DeepSeek-AI, 2025) took this furthest. Its R1-Zero model was trained from the base model by reinforcement learning alone, without SFT, with two rule-based rewards: accuracy (is the final answer right?) and format (is the reasoning written between "think" tags?). The authors avoided neural reward models for reasoning tasks because of reward hacking. The algorithm, GRPO, samples a group of answers to each prompt and scores each answer against the group's average, which removes PPO's separate value network. The model learned to write long chains of reasoning, check its work and try again.</p>
+  <div class="speaker">The trend: from people writing answers, to people comparing answers, to models comparing answers, to programs checking answers.</div>
+</section>
+
+<section class="unit" data-id="c11-s08-distill" data-title="Knowledge distillation">
+  <h3 class="sub">Knowledge distillation</h3>
+  <figure><svg class="fig big" viewBox="0 0 720 222" role="img" aria-label="Bar chart for three classes, science, art and sports. The teacher at temperature 1 gives 0.745, 0.248 and 0.007. At temperature 2 it gives 0.596, 0.344 and 0.060, softer. The student at temperature 2 gives 0.532, 0.375 and 0.093."><line x1="60.0" y1="190.0" x2="700.0" y2="190.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="52" y="194" text-anchor="end">0</text><line x1="60.0" y1="110.0" x2="700.0" y2="110.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="52" y="114.0" text-anchor="end">0.5</text><line x1="60.0" y1="30.0" x2="700.0" y2="30.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="52" y="34" text-anchor="end">1</text><text class="ink" x="174" y="210" text-anchor="middle" style="font-size:13px;font-weight:700">Science</text><g class="p-slate"><rect class="pd" x="90" y="70.8" width="48" height="119.2" rx="2"/><text class="pt" x="114" y="65.8" text-anchor="middle" style="font-size:12px;font-weight:700">.745</text></g><g class="p-purple"><rect class="pd" x="146" y="94.6" width="48" height="95.4" rx="2"/><text class="pt" x="170" y="89.64" text-anchor="middle" style="font-size:12px;font-weight:700">.596</text></g><g class="p-teal"><rect class="pd" x="202" y="104.9" width="48" height="85.1" rx="2"/><text class="pt" x="226" y="99.88" text-anchor="middle" style="font-size:12px;font-weight:700">.532</text></g><text class="ink" x="384" y="210" text-anchor="middle" style="font-size:13px;font-weight:700">Art</text><g class="p-slate"><rect class="pd" x="300" y="150.3" width="48" height="39.7" rx="2"/><text class="pt" x="324" y="145.32" text-anchor="middle" style="font-size:12px;font-weight:700">.248</text></g><g class="p-purple"><rect class="pd" x="356" y="135.0" width="48" height="55.0" rx="2"/><text class="pt" x="380" y="129.96" text-anchor="middle" style="font-size:12px;font-weight:700">.344</text></g><g class="p-teal"><rect class="pd" x="412" y="130.0" width="48" height="60.0" rx="2"/><text class="pt" x="436" y="125.0" text-anchor="middle" style="font-size:12px;font-weight:700">.375</text></g><text class="ink" x="594" y="210" text-anchor="middle" style="font-size:13px;font-weight:700">Sports</text><g class="p-slate"><rect class="pd" x="510" y="188.9" width="48" height="1.1" rx="2"/><text class="pt" x="534" y="183.88" text-anchor="middle" style="font-size:12px;font-weight:700">.007</text></g><g class="p-purple"><rect class="pd" x="566" y="180.4" width="48" height="9.6" rx="2"/><text class="pt" x="590" y="175.4" text-anchor="middle" style="font-size:12px;font-weight:700">.060</text></g><g class="p-teal"><rect class="pd" x="622" y="175.1" width="48" height="14.9" rx="2"/><text class="pt" x="646" y="170.12" text-anchor="middle" style="font-size:12px;font-weight:700">.093</text></g><g class="p-slate"><rect class="pd" x="338" y="10" width="10" height="10"/><text class="pt" x="352" y="19" text-anchor="start" style="font-size:11.5px;font-weight:700">teacher, T = 1</text></g><g class="p-purple"><rect class="pd" x="430" y="10" width="10" height="10"/><text class="pt" x="444" y="19" text-anchor="start" style="font-size:11.5px;font-weight:700">teacher, T = 2</text></g><g class="p-teal"><rect class="pd" x="522" y="10" width="10" height="10"/><text class="pt" x="536" y="19" text-anchor="start" style="font-size:11.5px;font-weight:700">student, T = 2</text></g></svg></figure>
+  <div class="eq f">$$\mathcal{L} = (1 - a)\, \mathcal{L}_{\text{CE}} + a\, T^2\, D_{\mathrm{KL}}\big(p_T^{(\class{sym-T}{T})} \,\|\, p_S^{(T)}\big), \qquad p^{(T)}_i = \frac{e^{z_i / T}}{\sum_j e^{z_j / T}}$$</div>
+  <p class="notes-only"><dfn>Knowledge distillation</dfn> (Hinton, Vinyals and Dean, 2015) trains a small student to match a large teacher's whole output distribution, not just the correct label. A temperature \(T > 1\) softens both distributions so that the small probabilities, which say which wrong answers are nearly right, carry weight: at \(T = 1\) the teacher gives "sports" 0.007, at \(T = 2\) it gives 0.060. The loss mixes the usual cross-entropy with the true labels and the KL divergence from teacher to student, with a weight \(a\) between them. The KL term is multiplied by \(T^2\) because its gradients shrink as \(1/T^2\); without the factor, changing \(T\) would also change the balance between the two terms. DistilBERT (Sanh et al., 2019) used distillation to make BERT (Bidirectional Encoder Representations from Transformers) 40 % smaller and 60 % faster while keeping 97 % of its language understanding. For large language models (LLMs), distillation often means fine-tuning a small model on answers, or on whole output distributions, produced by a large one.</p>
+  <div class="speaker">Point at the third bar group: at T = 1 the teacher's "sports" is invisible; at T = 2 the student can learn from it.</div>
+</section>
+
+<section class="unit" data-id="c11-s08-distex" data-title="Worked example: distillation">
+  <h3 class="sub">Worked example: a distillation loss</h3>
+  <div class="example" data-title="Science, art, sports">
+    <div class="ex-prob"><p>A teacher has logits \(z_T = [3.2, 2.1, -1.4]\) and a student \(z_S = [1.5, 0.8, -2.0]\) for the classes science, art and sports. With \(T = 2\), \(a = 0.5\) and a cross-entropy loss of 0.6 on the true label, compute the softened distributions, the KL divergence and the total loss.</p></div>
+    <div class="ex-sol">
+      <ol class="ex-steps">
+        <li><span>Teacher at \(T = 2\): softmax of \([1.6, 1.05, -0.7]\) = [0.596, 0.344, 0.060].</span></li>
+        <li><span>Student at \(T = 2\): softmax of \([0.75, 0.4, -1.0]\) = [0.532, 0.375, 0.093].</span></li>
+        <li><span>\(D_{\mathrm{KL}} = \sum_i p_{T,i} \ln (p_{T,i} / p_{S,i}) = 0.0116\).</span></li>
+        <li><span>\(a\, T^2 D_{\mathrm{KL}} = 0.5 \cdot 4 \cdot 0.0116 = 0.0233\); \((1 - a)\, \mathcal{L}_{\text{CE}} = 0.3\).</span></li>
+      </ol>
+      <p class="ex-ans">The total loss is \(0.3 + 0.0233 = 0.323\). The student already ranks the classes like the teacher; the KL term pushes it to match how sure the teacher is.</p>
+    </div>
+  </div>
+  <p class="notes-only">The instructor's poster gives this example with a KL divergence of 0.0282 and a total of 0.3564. Computed exactly, the KL divergence is 0.0116 and the total 0.323; the code at the end of this section checks it.</p>
+</section>
+
+<section class="unit" data-id="c11-s08-when" data-title="Which tool when">
+  <h3 class="sub">Which tool when</h3>
+  <div class="ccards">
+    <div class="ccard p-blue"><b>Missing facts?</b>Retrieval (13.4): put the documents in the prompt. Fine-tuning teaches facts poorly.</div>
+    <div class="ccard p-teal"><b>A format or style?</b>A good prompt first; then SFT with LoRA on a few hundred to a few thousand examples.</div>
+    <div class="ccard p-purple f"><b>Better judgment?</b>Preference pairs and DPO; RLHF when you can keep sampling and scoring.</div>
+    <div class="ccard p-green f"><b>Checkable answers?</b>RL with verifiable rewards: math, code, anything a program can grade.</div>
+    <div class="ccard p-gold f"><b>Too big or slow?</b>Distill into a smaller model, or quantize it.</div>
+  </div>
+  <p class="notes-only">These are starting points, not rules. In practice the steps stack: SFT first, so the model produces answers in the right form, then preference tuning on top. Whatever the method, keep a held-out set of the prompts you care about, and a few general tasks to catch forgetting, and compare against the base model before and after.</p>
+  <div class="speaker">Give a scenario for each card: a company handbook (retrieval), JSON output (SFT with LoRA), safer answers (DPO), math tutor (verifiable rewards), a phone app (distillation).</div>
+</section>
+
+<section class="unit" data-id="c11-s08-tools" data-title="Tools">
+  <h3 class="sub">Tools for fine-tuning</h3>
+  <div class="logo-grid" data-widget="logos">
+    <a href="https://huggingface.co/docs/trl" data-logo="huggingface"><b>TRL</b><span>Hugging Face trainers for SFT, reward models, DPO, GRPO and distillation</span></a>
+    <a href="https://huggingface.co/docs/peft" data-logo="huggingface"><b>PEFT</b><span>LoRA and other adapters for any Hugging Face model</span></a>
+    <a href="https://github.com/huggingface/alignment-handbook" data-logo="github"><b>Alignment Handbook</b><span>complete recipes for SFT and DPO</span></a>
+  </div>
+  <p class="notes-only">TRL (Transformer Reinforcement Learning) has trainer classes for most methods of this section (SFT, reward models, DPO, GRPO and distillation), each taking a model name, a dataset and an optional LoRA configuration from PEFT; the code at the end of this section shows the pattern. The Alignment Handbook collects full recipes, with data and settings, for training chat models with these libraries.</p>
+</section>
+
+<section class="unit" data-id="c11-s08-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c11-s08-q1" data-answer="1">
+    <p class="pq">During RLHF the reward model's score keeps rising, but people rate the answers as getting worse. What is happening, and what limits it?</p>
+    <ul><li>Underfitting: train for longer</li><li>Reward hacking: a larger KL penalty \(\beta\)</li><li>Catastrophic forgetting: a smaller LoRA rank</li><li>Too little SFT data: write more demonstrations</li></ul>
+  </div>
+  <p class="notes-only">The policy has found answers the reward model overrates: reward hacking. A larger \(\beta\) keeps the policy closer to the SFT model, where the reward model is reliable; better reward models and fresh preference data also help. Forgetting would lower other abilities, not the quality of the answers the reward model scores highly; more training would make the hacking worse.</p>
+</section>
+
+<section class="unit" data-id="c11-s08-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Post-training turns a base model into an assistant: SFT on good answers, then preference tuning.</li>
+    <li class="f">SFT uses the next-token loss on the answer tokens only; a few thousand good examples go a long way.</li>
+    <li class="f">LoRA trains a low-rank update \(BA\) beside frozen weights; QLoRA stores them in 4 bits.</li>
+    <li class="f">RLHF maximizes a learned reward minus \(\beta\) times the KL divergence from the SFT model, which limits reward hacking.</li>
+    <li class="f">DPO reaches the same optimum with one logistic loss on log-probability ratios; distillation moves a teacher into a student.</li>
+  </ul>
+</section>
+
+<section class="unit py" data-id="c11-s08-code" data-title="The SFT loss with a mask">
+  <h3 class="sub">The SFT loss with a mask</h3>
+  <p>The worked example of this section: per-token losses, the mask, and the loss with and without it.</p>
+  <div class="cell" data-cell="c11-s08-sft"><script type="text/x-python">
+import numpy as np
+
+tokens = ["<|user|>", "Capital", "of", "France", "?", "<|assistant|>", "Paris", ".", "<|end|>"]
+# probability the model gave each token, given the tokens before it (the first token is not predicted)
+p = np.array([np.nan, 0.002, 0.3, 0.05, 0.4, 0.9, 0.7, 0.8, 0.6])
+mask = np.array([0, 0, 0, 0, 0, 0, 1, 1, 1])        # 1 = an answer token, counted in the loss
+
+loss = -np.log(p)
+for t, pt, m, l in zip(tokens, p, mask, loss):
+    if np.isnan(pt):
+        print(f"{t:>14}  (the first token is not predicted)")
+        continue
+    print(f"{t:>14}  p = {pt:5.3f}  counted: {'yes' if m else 'no ':3}  -ln p = {l:6.3f}")
+
+pred = ~np.isnan(p)
+masked = (loss[pred] * mask[pred]).sum() / mask[pred].sum()
+everything = loss[pred].mean()
+print(f"\nloss with the prompt masked: {masked:.3f}")
+print(f"loss if every token counted: {everything:.3f}")
+print(f"share of the unmasked loss that comes from the prompt: {1 - (loss[pred] * mask[pred]).sum() / loss[pred].sum():.0%}")
+</script></div>
+</section>
+
+<section class="unit py" data-id="c11-s08-code2" data-title="LoRA in NumPy">
+  <h3 class="sub">LoRA in NumPy</h3>
+  <p>Parameter counts, then a low-rank update fitted by gradient descent and compared with the best possible rank-\(r\) matrix from the singular value decomposition (SVD). The random matrix differs from the simulation's, so the errors differ slightly.</p>
+  <div class="cell" data-cell="c11-s08-lora"><script type="text/x-python">
+import numpy as np
+
+d, r = 4096, 8
+print(f"one {d} x {d} matrix: {d * d:,} weights; LoRA r = {r}: {2 * d * r:,} ({d * d // (2 * d * r)} times fewer)")
+print(f"7B model, W_q and W_v in 32 layers: {2 * d * r * 2 * 32:,} trainable")
+print(f"GPT-3, r = 4 on W_q and W_v in 96 layers: {2 * 12288 * 4 * 2 * 96:,} trainable\n")
+
+# a 16 x 16 change with three strong directions plus noise
+rng = np.random.default_rng(118)
+n = 16
+U = np.linalg.qr(rng.normal(size=(n, 3)))[0]
+V = np.linalg.qr(rng.normal(size=(n, 3)))[0]
+dW = U @ np.diag([3, 1.5, 0.6]) @ V.T + 0.03 * rng.normal(size=(n, n))
+s = np.linalg.svd(dW, compute_uv=False)
+print("singular values:", np.round(s[:6], 3))
+
+for r in (1, 2, 3, 4):
+    best = np.sqrt((s[r:] ** 2).sum()) / np.linalg.norm(dW)       # best rank-r error (Eckart-Young)
+    B = np.zeros((n, r)); A = rng.normal(size=(r, n)) / np.sqrt(n)  # B = 0: start unchanged
+    for step in range(400):
+        E = B @ A - dW
+        B, A = B - 0.1 * E @ A.T, A - 0.1 * B.T @ E
+    err = np.linalg.norm(B @ A - dW) / np.linalg.norm(dW)
+    print(f"r = {r}: {2 * n * r:3d} numbers, error left {err:.3f}, best possible {best:.3f}")
+</script></div>
+</section>
+
+<section class="unit py" data-id="c11-s08-code3" data-title="A reward model and the KL optimum">
+  <h3 class="sub">A reward model and the KL optimum</h3>
+  <p>Fit Bradley–Terry scores to simulated preferences between five answers, then compute the best policy \(\pi^* \propto \pi_{\text{ref}}\, e^{r/\beta}\) of the simulation for several \(\beta\).</p>
+  <div class="cell" data-cell="c11-s08-bt"><script type="text/x-python">
+import numpy as np
+
+rng = np.random.default_rng(8)
+true_s = np.array([1.0, 1.6, 0.0, -1.0, 2.2])     # scores behind the simulated judges
+pairs = []
+for _ in range(3000):
+    i, j = rng.choice(5, 2, replace=False)
+    win = rng.random() < 1 / (1 + np.exp(-(true_s[i] - true_s[j])))
+    pairs.append((i, j) if win else (j, i))       # (chosen, rejected)
+W_, L_ = np.array(pairs).T
+
+s = np.zeros(5)
+for step in range(500):                           # gradient descent on -ln sigma(s_w - s_l)
+    g = 1 / (1 + np.exp(s[W_] - s[L_]))           # sigma(-(s_w - s_l))
+    grad = np.zeros(5)
+    np.add.at(grad, W_, -g); np.add.at(grad, L_, g)
+    s -= 2.0 * grad / len(pairs)
+s -= s.mean() - true_s.mean()                     # only differences matter: match the means
+print("true scores:  ", true_s)
+print("fitted scores:", np.round(s, 2))
+
+ref = np.array([0.30, 0.10, 0.35, 0.20, 0.05])
+quality = np.array([0.9, 1.0, 0.3, 0.0, 0.4])
+for beta in (0.05, 0.3, 0.7, 3, 20):
+    pi = ref * np.exp(true_s / beta); pi /= pi.sum()
+    kl = np.sum(pi * np.log(pi / ref))
+    print(f"beta = {beta:5}: reward {pi @ true_s:5.2f}  quality {pi @ quality:4.2f}  KL {kl:4.2f}  pi = {np.round(pi, 2)}")
+</script></div>
+</section>
+
+<section class="unit py" data-id="c11-s08-code4" data-title="The DPO and distillation losses">
+  <h3 class="sub">The DPO and distillation losses</h3>
+  <p>The two worked examples, computed.</p>
+  <div class="cell" data-cell="c11-s08-dpo"><script type="text/x-python">
+import numpy as np
+
+def log_sigmoid(z):
+    return -np.logaddexp(0, -z)                    # ln sigma(z), stable for large |z|
+
+beta = 0.1
+pol_w, pol_l, ref_w, ref_l = -12.0, -15.0, -14.0, -13.0
+margin = beta * ((pol_w - ref_w) - (pol_l - ref_l))
+print(f"DPO: margin {margin:.2f}, loss {-log_sigmoid(margin):.3f}, at the start {np.log(2):.3f}")
+
+def softmax(z, T=1.0):
+    e = np.exp((z - z.max()) / T)
+    return e / e.sum()
+
+zT, zS, T, a, ce = np.array([3.2, 2.1, -1.4]), np.array([1.5, 0.8, -2.0]), 2.0, 0.5, 0.6
+pT, pS = softmax(zT, T), softmax(zS, T)
+kl = np.sum(pT * np.log(pT / pS))
+print("teacher T=1:", np.round(softmax(zT), 3), " T=2:", np.round(pT, 3))
+print("student T=2:", np.round(pS, 3))
+print(f"KL = {kl:.4f}, a T^2 KL = {a * T**2 * kl:.4f}, total loss = {(1 - a) * ce + a * T**2 * kl:.3f}")
+</script></div>
+</section>
+
+<section class="unit py" data-id="c11-s08-hf" data-title="SFT and DPO with TRL">
+  <h3 class="sub">SFT and DPO with Hugging Face TRL</h3>
+  <p>Two separate examples in the pattern of the TRL documentation: a model name, a dataset, and a LoRA configuration from PEFT. By default the SFT trainer counts every token of a conversation; <code>assistant_only_loss=True</code> is the mask of this section. It needs a GPU, so run it in Colab or on your own machine.</p>
+  <div class="cell" data-cell="c11-s08-trl" data-static data-note="Needs the trl, peft and datasets packages (TRL 1.x) and a GPU; downloads a 0.6-billion-parameter model and the datasets the first time. Copy it into Colab or your own Python."><script type="text/x-python">
+from datasets import load_dataset
+from peft import LoraConfig
+from trl import SFTConfig, SFTTrainer, DPOConfig, DPOTrainer
+
+lora = LoraConfig(r=8, lora_alpha=16, task_type="CAUSAL_LM")
+
+# Example 1: supervised fine-tuning on conversations ("messages")
+sft = SFTTrainer(
+    model="Qwen/Qwen3-0.6B",
+    args=SFTConfig(output_dir="qwen-sft", learning_rate=1e-4,
+                   assistant_only_loss=True),   # the mask: loss on the assistant's turns only
+    train_dataset=load_dataset("trl-lib/Capybara", split="train"),
+    peft_config=lora,
+)
+sft.train()
+
+# Example 2, separate: DPO on preference pairs (prompt, chosen, rejected).
+# The reference is the starting model; in practice you would start from an SFT model.
+dpo = DPOTrainer(
+    model="Qwen/Qwen3-0.6B",
+    args=DPOConfig(output_dir="qwen-dpo", beta=0.1),
+    train_dataset=load_dataset("trl-lib/ultrafeedback_binarized", split="train"),
+    peft_config=lora,
+)
+dpo.train()
+</script></div>
+</section>
+
+<section class="unit py" data-id="c11-s08-ex" data-title="Exercise: the DPO loss">
+  <h3 class="sub">Exercise: the DPO loss</h3>
+  <div class="exercise" data-ex="c11-s08-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>dpo_loss(pol_w, pol_l, ref_w, ref_l, beta)</code>. Each argument except <code>beta</code> is an array with one log-probability per pair: the policy's and the reference model's, for the chosen (<code>w</code>) and rejected (<code>l</code>) answers. Return the mean DPO loss \(-\ln \sigma(\beta[(\text{pol}_w - \text{ref}_w) - (\text{pol}_l - \text{ref}_l)])\). Compute \(-\ln \sigma(z)\) stably as <code>np.logaddexp(0, -z)</code>.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def dpo_loss(pol_w, pol_l, ref_w, ref_l, beta):
+    pol_w, pol_l, ref_w, ref_l = map(np.asarray, (pol_w, pol_l, ref_w, ref_l))
+    # TODO: subtract the reference log-probabilities: each answer's log-ratio is pol - ref
+    z = beta * (pol_w - pol_l)
+    # TODO: -ln sigma(z) overflows for very negative z; use np.logaddexp(0, -z)
+    return np.mean(-np.log(1 / (1 + np.exp(-z))))
+
+print(dpo_loss([-12.0], [-15.0], [-14.0], [-13.0], 0.1))     # should be 0.513
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as np
+def _ref(a, b, c, d_, beta):
+    z = beta * ((np.asarray(a) - np.asarray(c)) - (np.asarray(b) - np.asarray(d_)))
+    return np.mean(np.logaddexp(0, -z))
+check("the worked example gives 0.513", np.isclose(dpo_loss([-12.0], [-15.0], [-14.0], [-13.0], 0.1), 0.5130, atol=1e-4), "each log-ratio is policy minus reference: 2.0 for the chosen answer, -2.0 for the rejected one")
+check("policy equal to reference gives ln 2", np.isclose(dpo_loss([-5.0, -9.0], [-7.0, -3.0], [-5.0, -9.0], [-7.0, -3.0], 0.5), np.log(2)), "when the policy equals the reference both log-ratios are 0, so z = 0 and the loss is ln 2")
+_r = np.random.default_rng(81)
+_a, _b, _c, _d = (_r.normal(-20, 3, 6) for _ in range(4))
+check("matches the reference on random pairs", np.isclose(dpo_loss(_a, _b, _c, _d, 0.2), _ref(_a, _b, _c, _d, 0.2)), "z = beta * ((pol_w - ref_w) - (pol_l - ref_l)); return the mean of -ln sigma(z)")
+with np.errstate(all="ignore"):
+    _big = dpo_loss([-10.0], [-10.0], [-10.0], [-10.0 - 1e4], 0.1)
+check("a very wrong pair does not overflow", np.isfinite(_big) and np.isclose(_big, 1000.0), "for z = -1000, -ln sigma(z) is about 1000; np.logaddexp(0, -z) computes it without overflow")
+</script>
+    <script type="text/x-python" class="solution">
+def dpo_loss(pol_w, pol_l, ref_w, ref_l, beta):
+    pol_w, pol_l, ref_w, ref_l = map(np.asarray, (pol_w, pol_l, ref_w, ref_l))
+    z = beta * ((pol_w - ref_w) - (pol_l - ref_l))
+    return np.mean(np.logaddexp(0, -z))
+</script>
+  </div>
+</section>
