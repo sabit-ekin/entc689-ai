@@ -7,7 +7,7 @@
               of greedy text and of a sentence from the training text
      spec     speculative decoding on three words: the accept rule and the resampling distribution, checked exactly
      widgets  W.c11lib9 in site/js/widgets-ch11i.js, run with node, must agree with the numbers above
-     svg      the figures (loop, dull, topk, mask, spec)
+     svg      the figures (dull, topk, mask, spec, seven); the loop is the animation c11loop
        cd tools/figures && uv run --with numpy python fig119.py"""
 import json
 import math
@@ -27,7 +27,9 @@ const g = L.generate({greedy: true}, 1, 24), g1 = L.generate({greedy: true, alph
 const keep = {}; ['the', 'on', 'cat', 'a'].forEach(w => { keep[w] = L.topP(L.lmProbs(w), 0.9); });
 console.log(JSON.stringify({TEXT: L.TEXT, V: L.V, LAM: L.LAM, RED: L.RED, TREE: L.TREE, b1: L.beamSearch(1, 3).beams, b2: L.beamSearch(2, 3).beams,
   b3: L.beamSearch(3, 3).beams, greedy: g.words, g1: g1.words, g5: g5.words, st: [L.textStats(g.words), L.textStats(g1.words), L.textStats(g5.words)],
-  keep, pThe: L.lmProbs('the'), pOn: L.lmProbs('on'), pCat: L.lmProbs('cat')}));"""], capture_output=True, text=True, check=True)
+  keep, pThe: L.lmProbs('the'), pOn: L.lmProbs('on'), pCat: L.lmProbs('cat'),
+  dials: Object.fromEntries([['T0.3', {T: 0.3}], ['T2', {T: 2}], ['k1', {T: 1, k: 1}], ['k3', {T: 1, k: 3}], ['p0.5', {T: 1, P: 0.5}], ['p0.95', {T: 1, P: 0.95}]]
+    .map(([k, o]) => [k, L.generate(o, 1, 5, 'the').words.slice(1).join(' ')]))}));"""], capture_output=True, text=True, check=True)
 J = json.loads(js.stdout)
 
 # ---------------------------------------------------------------- temperature
@@ -157,28 +159,6 @@ def bars(x0, y0, vals, w=8, gap=3, hmax=34, cls="p-blue"):
     m = max(vals)
     return "".join(f'<g class="{cls}"><rect class="pd" x="{x0 + k * (w + gap):.1f}" y="{y0 - hmax * v / m:.1f}" width="{w}" height="{hmax * v / m:.1f}" rx="1"/></g>' for k, v in enumerate(vals))
 
-# ---------------------------------------------------------------- loop: one decoding step, repeated
-p = []
-st = [(8, "p-slate", "Tokens so far", "prompt + output"), (150, "p-blue", "Transformer", "one forward pass"),
-      (292, "p-purple", "Logits z", "one per vocabulary word"), (434, "p-teal", "Probabilities", "softmax(z / T), filters"),
-      (576, "p-gold", "Choose", "argmax or sample")]
-for x, c, t, sub in st:
-    p.append(box(x, 30, 124, 58, c, t, sub, fs=14))
-for x in (133, 275, 417, 559):
-    p.append(arrow(x, 59, x + 15, 59, "p-slate", 2.2))
-zz = [2.2, 1.6, 1.0, 0.4, -0.6, 0.1, -1.2]
-p.append(bars(316, 140, [v + 1.6 for v in zz], cls="p-purple"))
-p.append(bars(458, 140, softmax(np.array(zz), 0.7).tolist(), cls="p-teal"))
-p.append(txt(354, 156, "raw scores", "sm", "middle")); p.append(txt(496, 156, "sum to 1", "sm", "middle"))
-p.append(f'<g class="p-gold"><rect class="pf" x="594" y="110" width="88" height="30" rx="6"/>{txt(638, 130, "“apples”", "pt h", "middle", 13)}</g>')
-p.append(arrow(638, 89, 638, 108, "p-gold", 2))
-p.append(f'<g class="p-slate"><path class="ps" d="M638,141 L638,170 L70,170 L70,90" style="stroke-width:2"/><path class="pd" d="M70,90 L66.5,98 L73.5,98 Z"/></g>')
-p.append(txt(354, 188, "append the new token and repeat, until an end token, a stop sequence or the token limit", "sm", "middle"))
-p.append(txt(112, 112, "I like red", "ink", "middle", 13))
-p.append(f'<g class="p-gold">{txt(112, 128, "+ apples", "pt", "middle", 13, 700)}</g>')
-svg["loop"] = "".join(p)
-SIZES["loop"] = (720, 196)
-
 # ---------------------------------------------------------------- dull: per-token probability, greedy vs human-written
 p = []
 D = out["dull"]
@@ -264,6 +244,117 @@ p.append(txt(8, 200, "p: the big model, q: the draft. The output has exactly the
 svg["spec"] = "".join(p)
 SIZES["spec"] = (720, 208)
 
+# ---------------------------------------------------------------- dials: temperature, top-k and top-p on one sentence
+p = []
+def topk_m(pr, k):
+    m = np.zeros(len(pr)); m[order(pr)[:k]] = 1; return m
+p1 = P("the"); o12 = order(p1)[:12]
+rows = {"temp": [("T = 0.3", P("the", 0.3), np.ones(len(V)), "T0.3"), ("T = 2", P("the", 2.0), np.ones(len(V)), "T2")],
+        "k": [("k = 1", p1, topk_m(p1, 1), "k1"), ("k = 3", p1, topk_m(p1, 3), "k3")],
+        "p": [("p = 0.5", p1, topp(p1, 0.5), "p0.5"), ("p = 0.95", p1, topp(p1, 0.95), "p0.95")]}
+cols = [("temp", "p-orange", "Temperature", "sharpens or flattens"), ("k", "p-blue", "Top-k", "keeps the k likeliest words"),
+        ("p", "p-purple", "Top-p", "smallest set holding p")]
+dials = {}
+p.append(txt(360, 15, "The next words after “the cat sat on the”, from the section’s bigram model (the 12 likeliest of 40)", "sm", "middle"))
+for c_, (key, cls, title, sub) in enumerate(cols):
+    x0 = 8 + 240 * c_
+    p.append(f'<g class="{cls}"><rect class="pf" x="{x0}" y="24" width="224" height="232" rx="10" style="stroke-width:1.4"/></g>')
+    ix, iy = x0 + 12, 32
+    if key == "temp":     # a gauge
+        p.append(f'<g class="{cls}"><path class="ps" d="M{ix},{iy + 24} A14,14 0 0 1 {ix + 28},{iy + 24}" style="stroke-width:3"/><line class="ps" x1="{ix + 14}" y1="{iy + 24}" x2="{ix + 23}" y2="{iy + 13}" style="stroke-width:2.4"/><circle class="pd" cx="{ix + 14}" cy="{iy + 24}" r="2.6"/></g>')
+    elif key == "k":      # three bars kept, two dropped
+        for j, hh in enumerate((22, 18, 14, 10, 7)):
+            p.append(f'<g class="{cls if j < 3 else "p-slate"}" style="opacity:{1 if j < 3 else 0.45}"><rect class="pd" x="{ix + j * 6}" y="{iy + 26 - hh}" width="4.5" height="{hh}"/></g>')
+    else:                 # a stacked bar cut at p
+        for j, ww in enumerate((10, 7, 5, 3, 2, 1.5)):
+            xx = ix + sum((10, 7, 5, 3, 2, 1.5)[:j])
+            p.append(f'<g class="{cls if j < 4 else "p-slate"}" style="opacity:{1 if j < 4 else 0.45}"><rect class="pd" x="{xx}" y="{iy + 10}" width="{ww - 0.6}" height="12"/></g>')
+        p.append(f'<line x1="{ix + 25}" x2="{ix + 25}" y1="{iy + 4}" y2="{iy + 28}" style="stroke:var(--ink);stroke-width:1.4;stroke-dasharray:3 2"/>')
+    p.append(f'<g class="{cls}">{txt(x0 + 50, 47, title, "pt", "start", 15, 700)}</g>')
+    p.append(txt(x0 + 50, 62, sub, "sm"))
+    for r_, (lab, pr, m, sk) in enumerate(rows[key]):
+        y0 = 76 + 90 * r_
+        n_kept = int(m.sum())
+        p.append(txt(x0 + 12, y0 + 12, lab, "ink", "start", 12.5, 700))
+        p.append(txt(x0 + 212, y0 + 12, "all 40 words" if key == "temp" else f"keeps {n_kept} word{'s' if n_kept > 1 else ''}", "sm", "end"))
+        for j, i in enumerate(o12):
+            on = m[i] > 0
+            hgt = 40 * pr[i] / 0.45
+            p.append(f'<g class="{cls if on else "p-slate"}" style="opacity:{1 if on else 0.4}"><rect class="pd" x="{x0 + 14 + 16.5 * j:.1f}" y="{y0 + 58 - hgt:.1f}" width="12" height="{hgt:.1f}" rx="1"/></g>')
+        p.append(line(x0 + 12, y0 + 58, x0 + 212, y0 + 58, "stroke:var(--line);stroke-width:1"))
+        p.append(txt(x0 + 12, y0 + 76, f"… {J['dials'][sk]}", "ink", "start", 11.5))
+        dials[sk] = {"kept": n_kept, "top": float(max(pr * m) / (pr * m).sum()), "sample": J["dials"][sk]}
+p.append(txt(360, 272, "bars: probability of each next word; grey: cut; text: one sampled continuation (seed 1)", "sm", "middle"))
+svg["dials"] = "".join(p)
+SIZES["dials"] = (720, 278)
+out["dials"] = dials
+out["dials_T"] = {"T0.3": float(P("the", 0.3)[IX["cat"]]), "T2": float(P("the", 2.0)[IX["cat"]])}
+
+# ---------------------------------------------------------------- seven: the settings at a glance
+p = []
+cards = [("max_tokens", "p-slate", "caps the output length", "1 to the model’s limit"),
+         ("temperature", "p-orange", "sharpens or flattens", "0 to 2 (OpenAI)"),
+         ("top_p", "p-purple", "keeps the top mass p", "0 to 1"),
+         ("top_k", "p-blue", "keeps the k likeliest", "a whole number ≥ 1"),
+         ("frequency_penalty", "p-rose", "lowers a word per use", "−2 to 2 (OpenAI)"),
+         ("presence_penalty", "p-teal", "lowers a used word once", "−2 to 2 (OpenAI)"),
+         ("stop", "p-gold", "ends at a given string", "up to 4 strings (OpenAI)")]
+pos7 = [(8 + 178 * k, 8) for k in range(4)] + [(97 + 178 * k, 150) for k in range(3)]
+for (name, cls, what, rng_), (x0, y0) in zip(cards, pos7):
+    p.append(f'<g class="{cls}"><rect class="pf" x="{x0}" y="{y0}" width="170" height="134" rx="10" style="stroke-width:1.4"/></g>')
+    p.append(f'<g class="{cls}"><text class="pt" x="{x0 + 85}" y="{y0 + 21}" text-anchor="middle" style="font-family:var(--mono);font-size:13px;font-weight:700">{name}</text></g>')
+    dx, dy = x0 + 14, y0 + 32           # drawing area 142 x 52
+    d = []
+    if name == "max_tokens":
+        for k in range(6):
+            on = k < 4
+            d.append(f'<g class="{cls if on else "p-slate"}" style="opacity:{1 if on else 0.35}"><rect class="pf" x="{dx + k * 24}" y="{dy + 14}" width="20" height="20" rx="4"/></g>')
+        d.append(f'<line x1="{dx + 94}" x2="{dx + 94}" y1="{dy + 4}" y2="{dy + 44}" style="stroke:var(--ink);stroke-width:1.6;stroke-dasharray:3 2"/>')
+        d.append(txt(dx + 98, dy + 10, "limit", "sm"))
+    elif name == "temperature":
+        for side, vals in ((0, softmax(RZ, 0.4)), (1, softmax(RZ, 3.0))):
+            for j, v in enumerate(vals):
+                hh = 40 * v / 0.95
+                d.append(f'<g class="{cls}"><rect class="pd" x="{dx + side * 78 + j * 12}" y="{dy + 46 - hh:.1f}" width="9" height="{hh:.1f}"/></g>')
+        d.append(txt(dx + 28, dy + 8, "low T", "sm", "middle")); d.append(txt(dx + 106, dy + 8, "high T", "sm", "middle"))
+    elif name in ("top_p", "top_k"):
+        vals = [0.30, 0.22, 0.15, 0.11, 0.08, 0.06, 0.04, 0.025, 0.015]
+        if name == "top_p":
+            c_ = np.cumsum(vals); kept = int(np.searchsorted(c_, 0.8 - 1e-12)) + 1
+        else:
+            kept = 3
+        for j, v in enumerate(vals):
+            on = j < kept
+            hh = 44 * v / 0.30
+            d.append(f'<g class="{cls if on else "p-slate"}" style="opacity:{1 if on else 0.4}"><rect class="pd" x="{dx + j * 15}" y="{dy + 48 - hh:.1f}" width="11" height="{hh:.1f}"/></g>')
+        if name == "top_p":
+            cum = np.cumsum(vals)
+            d.append(path([(dx + 5.5 + j * 15, dy + 48 - 44 * c_) for j, c_ in enumerate(cum)], cls, 1.6))
+            d.append(txt(dx + kept * 15 + 2, dy + 34, "sum ≥ 0.8", "sm"))
+        else:
+            d.append(txt(dx + 46, dy + 8, "k = 3", "sm"))
+    elif name == "frequency_penalty":
+        for k, (w, c_) in enumerate((("cat", 3), ("sat", 1), ("dog", 0))):
+            d.append(f'<g class="{cls}"><rect class="pf" x="{dx + k * 48}" y="{dy + 6}" width="42" height="20" rx="4"/></g>')
+            d.append(txt(dx + 21 + k * 48, dy + 20, w, "ink", "middle", 11.5))
+    elif name == "presence_penalty":
+        for k, (w, used) in enumerate((("cat", 1), ("sat", 1), ("dog", 0))):
+            d.append(f'<g class="{cls if used else "p-green"}"><rect class="pf" x="{dx + k * 48}" y="{dy + 6}" width="42" height="20" rx="4"/></g>')
+            d.append(txt(dx + 21 + k * 48, dy + 20, w, "ink", "middle", 11.5))
+            d.append(txt(dx + 21 + k * 48, dy + 42, "−α" if used else "new", "sm", "middle", 11.5))
+    else:  # stop
+        d.append(txt(dx, dy + 16, "Answer: 42", "ink", "start", 12))
+        d.append(f'<g class="{cls}"><rect class="pf" x="{dx + 72}" y="{dy + 4}" width="62" height="17" rx="3"/></g>')
+        d.append(txt(dx + 103, dy + 16, "\\n\\nUser:", "ink", "middle", 10.5))
+        d.append(txt(dx, dy + 40, "output ends before it", "sm"))
+    p.append("".join(d))
+    if name == "frequency_penalty":
+        p.append(f'<g class="{cls}">' + "".join(txt(dx + 21 + k * 48, dy + 42, lab, "pt", "middle", 11.5, 700) for k, lab in enumerate(("−3α", "−1α", "0"))) + "</g>")
+    p.append(txt(x0 + 85, y0 + 102, what, "sm", "middle"))
+    p.append(f'<g class="{cls}">{txt(x0 + 85, y0 + 122, rng_, "pt", "middle", 12, 700)}</g>')
+svg["seven"] = "".join(p)
+SIZES["seven"] = (720, 292)
+
 json.dump(out, open("fig119.json", "w"), indent=1)
 print(json.dumps({k: out[k] for k in ("temp", "beam", "spec", "mask")}))
 print("dull means", out["dull"]["mg"], out["dull"]["mh"])
@@ -283,6 +374,7 @@ need = [
     *[f"{v:.3f}" for v in Lm["cat"]["cum"]],
     f"{Lm['z_cat']:.2f}", f"{Lm['z_cat'] - 1:.2f}", f"{Lm['z_bird']:.2f}",
     f"{Lm['stats'][0]['rep']}", f"{Sp['rej']:.1f}",
+    f"{out['dials_T']['T0.3']:.3f}", f"{out['dials_T']['T2']:.3f}", f"keeps {out['dials']['p0.5']['kept']} words", f"{out['dials']['p0.95']['kept']} words",
 ]
 missing = [n_ for n_ in need if n_ not in html]
 if missing:

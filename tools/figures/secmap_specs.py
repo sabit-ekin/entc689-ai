@@ -447,5 +447,5 @@ S('ch11/09-decoding', [
     ('p-slate', 'Search', 'tree', 'likely text', [('loop', 'The decoding loop'), ('greedy', 'Greedy decoding'), ('beam', 'Beam search'), ('beamsim', 'Watch the beam'), ('dull', 'Likely is dull')]),
     ('p-teal', 'Sampling', 'dice', 'add chance', [('sample', 'Sampling'), ('temp', 'Temperature'), ('tempsim', 'Softmax with T'), ('topk', 'Top-k'), ('topp', 'Top-p (nucleus)')]),
     ('p-purple', 'Control', 'funnel', 'shape it', [('minp', 'Min-p'), ('filtersim', 'Cut the tail'), ('penalty', 'Penalties'), ('write', 'Write with a model'), ('mask', 'Constrained output')]),
-    ('p-gold', 'In practice', 'gear', 'use it', [('stop', 'When to stop'), ('repro', 'Same answer?'), ('spec', 'Faster decoding'), ('practice', 'Settings by task'), ('params', 'Parameter names')]),
+    ('p-gold', 'In practice', 'gear', 'use it', [('stop', 'When to stop'), ('spec', 'Faster decoding'), ('dials', 'Three dials'), ('practice', 'Settings by task'), ('seven', 'Seven settings')]),
 ])
