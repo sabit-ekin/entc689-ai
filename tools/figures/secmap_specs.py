@@ -247,6 +247,13 @@ S('ch05/02-hierarchical', [
     ('p-gold', 'Cut the tree', 'thresh', 'choose', [('wardmath', "Ward's method"), ('cut', 'Largest gap'), ('cutsim', 'Cut it')]),
     ('p-purple', 'In practice', 'warning', 'beware', [('distance', 'Distances'), ('cost', 'Cost n²'), ('vskmeans', 'vs k-means')]),
 ])
+S('ch05/03-dbscan', [
+    ('p-slate', 'The idea', 'scatter', 'start here', [('idea', 'Dense regions'), ('uses', 'Uses'), ('params', 'ε and MinPts')]),
+    ('p-blue', 'Three kinds', 'graph', 'define', [('kinds', 'Core, border, noise'), ('reach', 'Reachable'), ('algo', 'Algorithm')]),
+    ('p-teal', 'Run it', 'loop', 'by hand', [('example', 'By hand'), ('sim', 'Step by step'), ('shapes', 'vs k-means')]),
+    ('p-gold', 'Choose ε', 'thresh', 'tune', [('choose', 'k-distance plot'), ('epssim', 'Choose ε'), ('density', 'Densities')]),
+    ('p-purple', 'In practice', 'warning', 'beware', [('distance', 'Dimensions'), ('compare', 'Compare'), ('proscons', 'When to use')]),
+])
 S('ch05/05-association-rules', [
     ('p-blue', 'Baskets', 'basket', 'start here', [('baskets', 'Itemsets')]),
     ('p-teal', 'Measures', 'bars', 'score rules', [('support', 'Support'), ('conf', 'Confidence, lift'), ('critical', 'Worthless rules')]),
