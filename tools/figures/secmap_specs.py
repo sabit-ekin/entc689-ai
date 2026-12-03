@@ -208,7 +208,7 @@ S('ch04/07-knn', [
 S('ch04/08-decision-trees', [
     ('p-blue', 'The model', 'tree', 'start here', [('questions', 'A flowchart'), ('parts', 'Its parts')]),
     ('p-teal', 'Impurity', 'bars', 'measure', [('impurity', 'Entropy'), ('gini', 'Gini'), ('curves', 'Three curves')]),
-    ('p-gold', 'Splits', 'split', 'choose', [('boxes', 'Leaves are boxes'), ('split', 'Best split'), ('movesplit', 'Move the split')]),
+    ('p-gold', 'Splits', 'split', 'choose', [('boxes', 'Leaves are boxes'), ('split', 'Worked example'), ('movesplit', 'Move the split')]),
     ('p-purple', 'Growing', 'twocurves', 'stop in time', [('grow', 'Greedy search'), ('stop', 'When to stop'), ('overfit', 'Overfitting')]),
     ('p-green', 'In practice', 'chip', 'use it', [('regression', 'Regression'), ('unstable', 'Instability'), ('proscons', 'When to use')]),
 ])

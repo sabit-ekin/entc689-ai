@@ -137,9 +137,20 @@ def region(k):
 def cut(x1, y1, x2, y2, lab, lx, ly, anchor='middle'):
     return (f'<line x1="{f(x1)}" y1="{f(y1)}" x2="{f(x2)}" y2="{f(y2)}" style="stroke:var(--ink);stroke-width:2.2"/>' + text(lx, ly, lab, 'sm', anchor))
 lf = lambda x, y, k: box(x, y, 44, 24, REG[k][1], k, 13)
-g = ['<svg class="fig big xl" viewBox="0 0 640 262" role="img" aria-label="Left: a tree with four questions and five leaves R1 to R5. Right: the same tree as five rectangles in the plane of x1 and x2. Each question adds one cut; each leaf owns one rectangle.">']
+g = ['<svg class="fig big c4-h14" viewBox="0 0 640 262" role="img" aria-label="Left: a tree with four questions and five leaves R1 to R5. Right: the same tree as five rectangles in the plane of x1 and x2, with the training points inside them. Each question adds one cut; each leaf owns one rectangle, and every point in a rectangle gets the same prediction.">']
 g.append(f'<rect x="{PX0}" y="{PY0}" width="{PW}" height="{PH}" style="fill:var(--surface);stroke:var(--ink-2);stroke-width:1.4"/>')
 g.append(text(PX0 + PW / 2, PY0 + PH + 18, 'x₁', 'h', 'middle') + text(PX0 - 22, PY0 + PH / 2 + 4, 'x₂', 'h', 'middle'))
+R = np.random.default_rng(5); BP = []
+while len(BP) < 34:
+    u_, v_ = R.uniform(0.04, 0.96, 2)
+    if abs(u_ - T1) < 0.04 or abs(v_ - T2) < 0.04 and u_ < T1 or abs(v_ - T3) < 0.04 and u_ > T1 or abs(u_ - T4) < 0.04 and v_ > T3: continue
+    if all((u_ - a) ** 2 + (v_ - b) ** 2 > 0.085 ** 2 for a, b in BP): BP.append((u_, v_))
+def regof(u_, v_):
+    if u_ < T1: return 'R1' if v_ < T2 else 'R2'
+    if v_ < T3: return 'R3'
+    return 'R4' if u_ < T4 else 'R5'
+BYES = {'R2', 'R4'}
+nums['boxes'] = {k: sum(regof(*q) == k for q in BP) for k in REG}
 g.append(box(150, 24, 76, 26, 'p-slate', 'x₁ &lt; t₁', 13))
 # split 1
 g.append('<g class="f">' + edge(150, 37, 76, 82, 'yes', -14) + edge(150, 37, 226, 82, 'no', 14)
@@ -155,34 +166,34 @@ g.append('<g class="f">' + region('R3') + edge(226, 105, 192, 148, 'yes', -14) +
 # split 4: top-right box
 g.append('<g class="f">' + region('R4') + region('R5') + edge(264, 173, 232, 216, 'yes', -14) + edge(264, 173, 298, 216, 'no', 14)
          + lf(232, 228, 'R4') + lf(298, 228, 'R5') + cut(px(T4), py(T3), px(T4), py(1), 't₄', px(T4), PY0 - 2) + '</g>')
+g.append('<g style="pointer-events:none">' + ''.join(mark(px(u_), py(v_), regof(u_, v_) in BYES, 6.2) for u_, v_ in BP) + '</g>')
+g.append(legend(PX0 + PW - 84, PY0 + PH + 18, 'yes', 'no'))
 g.append('</svg>'); out['boxes'] = ''.join(g)
 
-# =============== D. entropy against the class mix, with groups of eight (slides 114, 115) ===============
-EX0, EY0, EW, EH = 70, 150, 380, 124
+# =============== D. entropy against the class mix, groups of eight sitting on the arch (slides 114, 115) ===============
+EX0, EY0, EW, EH = 64, 222, 520, 176
 ex = lambda p: EX0 + p * EW; ey = lambda h: EY0 - h * EH
 Hp = lambda p: 0.0 if p in (0, 1) else -(p * math.log2(p) + (1 - p) * math.log2(1 - p))
-g = ['<svg class="fig big" viewBox="0 0 640 262" role="img" aria-label="Entropy in bits against the fraction of yes in a group. The curve is an arch: zero for a group that is all no or all yes, one bit for a half-and-half group. Groups of eight points with 0, 2, 4, 6 and 8 yes are drawn under the axis, each linked to its point on the curve.">']
-g.append(f'<line class="axis" x1="{EX0}" y1="{EY0}" x2="{EX0 + EW + 8}" y2="{EY0}"/><line class="axis" x1="{EX0}" y1="{EY0}" x2="{EX0}" y2="{EY0 - EH - 12}"/>')
-for h_ in (0, 0.5, 1): g.append(text(EX0 - 6, ey(h_) + 4, f'{h_:g}', 'sm', 'end'))
-g.append(text(EX0 - 44, ey(0.5), 'entropy (bits)', 'sm', 'middle', f' transform="rotate(-90 {EX0 - 44} {f(ey(0.5))})"'))
-g.append(f'<g class="p-orange"><path class="ps" d="{path([(ex(p), ey(Hp(p))) for p in np.linspace(0, 1, 121)])}" style="fill:none;stroke-width:2.6"/></g>')
+g = ['<svg class="fig big c4-h15" viewBox="0 0 640 262" role="img" aria-label="Entropy in bits against the fraction p of yes in a group. The curve is an arch: zero for a group that is all no or all yes, one bit for a half-and-half group. Groups of eight points with 0, 1, 2, 4, 6, 7 and 8 yes sit on the curve at their entropy.">']
+g.append(f'<line class="axis" x1="{EX0}" y1="{EY0}" x2="{EX0 + EW + 10}" y2="{EY0}"/><line class="axis" x1="{EX0}" y1="{EY0}" x2="{EX0}" y2="{EY0 - EH - 14}"/>')
+for h_ in (0, 0.5, 1):
+    g.append(text(EX0 - 6, ey(h_) + 4, f'{h_:g}', 'sm', 'end') + (f'<line x1="{EX0}" y1="{f(ey(h_))}" x2="{EX0 + EW}" y2="{f(ey(h_))}" style="stroke:var(--line);opacity:.5"/>' if h_ else ''))
+for p_ in (0, 0.25, 0.5, 0.75, 1): g.append(text(ex(p_), EY0 + 16, f'{p_:g}', 'sm', 'middle'))
+g.append(text(EX0 + EW + 14, EY0 + 4, 'p', 'h', 'start', ' style="font-style:italic"') + text(EX0 + EW, EY0 + 34, 'p = fraction of yes in the group', 'sm', 'end'))
+g.append(text(EX0 - 40, ey(0.5), 'entropy H (bits)', 'sm', 'middle', f' transform="rotate(-90 {EX0 - 40} {f(ey(0.5))})"'))
+g.append(f'<g class="p-orange"><path class="ps" d="{path([(ex(p), ey(Hp(p))) for p in np.linspace(0, 1, 161)])}" style="fill:none;stroke-width:2.8"/></g>')
 offs = [(-0.42, -0.5), (0.1, -0.62), (0.55, -0.25), (-0.6, 0.08), (-0.1, 0.0), (0.42, 0.3), (-0.3, 0.55), (0.18, 0.6)]
-ent = {}
-BY = EY0 + 56
-for k in (0, 2, 4, 6, 8):
-    p = k / 8; h_ = Hp(p); ent[k] = round(h_, 3); cx = ex(p)
-    g.append(f'<line x1="{f(cx)}" y1="{f(ey(h_))}" x2="{f(cx)}" y2="{f(BY - 25)}" style="stroke:var(--ink-2);stroke-width:1;stroke-dasharray:3 3"/>')
-    g.append(f'<circle cx="{f(cx)}" cy="{f(ey(h_))}" r="4" style="fill:var(--p-orange);stroke:var(--surface);stroke-width:1.2"/>')
-    g.append(f'<g class="p-orange">' + text(cx + (0 if 0 < k < 8 else 8 if k == 0 else -8), ey(h_) - 9 if 0 < k < 8 else EY0 - 8, f'{h_:.2f}', 'pt h', 'middle' if 0 < k < 8 else 'start' if k == 0 else 'end', f' style="font-size:13px;{HALO}"') + '</g>')
-    g.append(f'<circle cx="{f(cx)}" cy="{f(BY)}" r="24" style="fill:var(--surface);stroke:var(--ink-2);stroke-width:1.3"/>')
-    for i, (a_, b_) in enumerate(offs): g.append(mark(cx + a_ * 30, BY + b_ * 30, i < k, 5))
-    g.append(text(cx, BY + 40, f'p = {p:g}', 'sm', 'middle'))
-g.append(text(EX0 + EW + 14, EY0 + 4, 'p', 'sm', 'start'))
-g.append(legend(EX0 + EW + 44, 30, 'yes', 'no'))
-g.append(f'<g class="p-orange">' + text(EX0 + EW + 44, 76, 'pure group:', 'pt h', 'start', ' style="font-size:13px"') + text(EX0 + EW + 44, 92, 'H = 0', 'pt', 'start', ' style="font-size:13px"')
-         + text(EX0 + EW + 44, 124, 'half and half:', 'pt h', 'start', ' style="font-size:13px"') + text(EX0 + EW + 44, 140, 'H = 1 bit, as mixed', 'pt', 'start', ' style="font-size:13px"')
-         + text(EX0 + EW + 44, 156, 'as two classes can be', 'pt', 'start', ' style="font-size:13px"') + '</g>')
-g.append(text(EX0 + EW + 44, 200, 'p = fraction of yes', 'sm', 'start'))
+ent = {}; BR = 25
+for k in (0, 1, 2, 4, 6, 7, 8):
+    p = k / 8; h_ = Hp(p); ent[k] = round(h_, 3); cx = ex(p); cy = ey(h_)
+    if k in (0, 8): cy -= BR + 2
+    g.append(f'<g{" class=" + chr(34) + "f" + chr(34) if k not in (0, 8) else ""}>')
+    g.append(f'<circle cx="{f(cx)}" cy="{f(cy)}" r="{BR}" style="fill:var(--surface);stroke:var(--p-orange);stroke-width:1.6"/>')
+    for i, (a_, b_) in enumerate(offs): g.append(mark(cx + a_ * BR * 1.22, cy + b_ * BR * 1.22, i < k, 5))
+    lx_ = cx + (BR + 6) * (1 if k < 4 else -1) if k != 4 else cx
+    ly_ = cy - BR - 8 if k == 4 else cy - BR + 2 if k in (0, 8) else cy - 4
+    g.append(f'<g class="p-orange">' + text(lx_, ly_, f'{h_:.2f}', 'pt h', 'middle' if k == 4 else 'start' if k < 4 else 'end', f' style="font-size:14px;{HALO}"') + '</g></g>')
+g.append(legend(EX0 + 16, 16, 'yes', 'no'))
 nums['entropy'] = ent
 g.append('</svg>'); out['entropy'] = ''.join(g)
 
@@ -209,6 +220,22 @@ g.append('<g class="p-gold f">' + text(470, 92, 'labels differ:', 'pt h', 'start
          + text(470, 140, f'= 1 − 0.6² − 0.4²', 'pt', 'start', ' style="font-size:14px"') + text(470, 162, '= Gini impurity G', 'pt', 'start', ' style="font-size:14px"') + '</g>')
 nums['gini'] = dict(G=round(gini64, 4), H=r3(h64), G82=round(Gc([8, 2]), 4))
 g.append('</svg>'); out['gini'] = ''.join(g)
+
+CX0, CY0, CW, CH = 120, 134, 360, 110
+cxp = lambda p: CX0 + p * CW; cyp = lambda v: CY0 - v * CH
+g = ['<svg class="fig big c4-h9" viewBox="0 0 640 160" role="img" aria-label="Entropy and Gini impurity of a two-class node against the fraction p of one class. Both are 0 for a pure node and largest at p = 0.5: entropy reaches 1 bit, Gini reaches 0.5.">']
+g.append(f'<line class="axis" x1="{CX0}" y1="{CY0}" x2="{CX0 + CW + 10}" y2="{CY0}"/><line class="axis" x1="{CX0}" y1="{CY0}" x2="{CX0}" y2="{CY0 - CH - 12}"/>')
+for v_ in (0, 0.5, 1): g.append(text(CX0 - 8, cyp(v_) + 5, f'{v_:g}', 'sm', 'end', ' style="font-size:15px"') + (f'<line x1="{CX0}" y1="{f(cyp(v_))}" x2="{CX0 + CW}" y2="{f(cyp(v_))}" style="stroke:var(--line);opacity:.5"/>' if v_ else ''))
+for p_ in (0, 0.5, 1): g.append(text(cxp(p_), CY0 + 20, f'{p_:g}', 'sm', 'middle', ' style="font-size:15px"'))
+g.append(text(CX0 + CW + 16, CY0 + 6, 'p', 'h', 'start', ' style="font-style:italic;font-size:18px"'))
+ps_ = np.linspace(0, 1, 161)
+g.append(f'<g class="p-orange"><path class="ps" d="{path([(cxp(p), cyp(Hp(p))) for p in ps_])}" style="fill:none;stroke-width:3"/></g>')
+g.append(f'<g class="p-teal"><path class="ps" d="{path([(cxp(p), cyp(2 * p * (1 - p))) for p in ps_])}" style="fill:none;stroke-width:3"/></g>')
+g.append(f'<g class="p-orange">' + text(CX0 + CW + 34, cyp(0.92), 'entropy', 'pt h', 'start', ' style="font-size:18px"') + text(CX0 + CW + 34, cyp(0.92) + 20, 'max 1 bit', 'pt', 'start', ' style="font-size:16px"') + '</g>')
+g.append(f'<g class="p-teal">' + text(CX0 + CW + 34, cyp(0.42), 'Gini', 'pt h', 'start', ' style="font-size:18px"') + text(CX0 + CW + 34, cyp(0.42) + 20, 'max 0.5', 'pt', 'start', ' style="font-size:16px"') + '</g>')
+g.append(f'<line x1="{f(cxp(0.5))}" y1="{CY0}" x2="{f(cxp(0.5))}" y2="{f(cyp(1))}" style="stroke:var(--ink-2);stroke-dasharray:3 4;opacity:.7"/>')
+g.append(text(cxp(0.5), cyp(1) - 9, 'most mixed: p = 0.5', 'sm', 'middle', ' style="font-size:15px"'))
+g.append('</svg>'); out['gcurves'] = ''.join(g)
 
 # =============== F. the ten applicants split two ways (slides 120-122, the section's own data) ===============
 BAL = [12, 18, 25, 31, 38, 45, 52, 60, 71, 85]
@@ -252,6 +279,38 @@ g.append(f'<line x1="320" y1="10" x2="320" y2="252" style="stroke:var(--line)"/>
 g.append('<g class="f">' + half(340, 'Split on residence', [ro, rr], ['own', 'rent'], SB['resG'], SB['resGain'], 'p-purple') + '</g>')
 g.append(legend(250, 268, 'repaid', 'default'))
 g.append('</svg>'); out['split'] = ''.join(g)
+
+# =============== F2. thirty loans, balance vs residence, entropy (slides 120-122) ===============
+L30 = dict(par=[16, 14], bal=[[12, 1], [4, 13]], res=[[7, 1], [4, 6], [5, 7]])
+assert sum(map(sum, L30['bal'])) == 30 and sum(map(sum, L30['res'])) == 30 and [sum(c[0] for c in L30[k]) for k in ('bal', 'res')] == [16, 16]
+E30 = dict(par=Hc(L30['par']), bal=[Hc(c) for c in L30['bal']], res=[Hc(c) for c in L30['res']])
+E30['balw'] = wavg(Hc, L30['bal']); E30['resw'] = wavg(Hc, L30['res'])
+E30['balIG'] = E30['par'] - E30['balw']; E30['resIG'] = E30['par'] - E30['resw']
+nums['loans30'] = {k: (r3(v) if not isinstance(v, list) else [r3(x) for x in v]) for k, v in E30.items()} | dict(ratio=round(E30['balIG'] / E30['resIG'], 2))
+def sun(cx, cy, c, r, seed):
+    n = sum(c); lab = np.r_[np.ones(c[0], int), np.zeros(c[1], int)]; np.random.default_rng(seed).shuffle(lab)
+    s_ = f'<circle cx="{f(cx)}" cy="{f(cy)}" r="{r}" style="fill:var(--surface);stroke:var(--ink-2);stroke-width:1.3"/>'
+    for i in range(n):
+        rr = r * 0.8 * math.sqrt((i + 0.5) / n); th = i * 2.39996
+        s_ += mark(cx + rr * math.cos(th), cy + rr * math.sin(th), lab[i] == 1, 4.6)
+    return s_
+def tally(c): return f'{c[0]} ● · {c[1]} ★'
+def loanfig(kids, labs, xs, rs, title):
+    s_ = [f'<svg class="fig" viewBox="0 0 300 268" role="img" aria-label="{title}">']
+    s_.append(sun(150, 56, L30['par'], 50, 1) + text(214, 30, '30 loans', 'sm', 'start') + text(214, 46, tally(L30['par']), 'sm', 'start'))
+    for k, (c, lab, x, r) in enumerate(zip(kids, labs, xs, rs)):
+        s_.append(edge(150, 106, x, 196 - r, lab, -22 if x < 150 else 22 if x > 150 else 0))
+        s_.append(sun(x, 196, c, r, 10 + k) + text(x, 196 + r + 18, tally(c), 'sm', 'middle', ' style="font-weight:700"')
+                  + f'<g class="p-orange">' + text(x, 196 + r + 34, f'H = {Hc(c):.3f}', 'pt sm', 'middle', ' style="font-weight:700"') + '</g>')
+    s_.append('</svg>')
+    return ''.join(s_)
+out['bal30'] = loanfig(L30['bal'], ['&lt; 50K', '≥ 50K'], [72, 228], [36, 40],
+                       f'Thirty loans, 16 written off (dots) and 14 not (stars), split by balance. Below 50 thousand: 12 dots and 1 star, entropy {E30["bal"][0]:.3f}. At or above 50 thousand: 4 dots and 13 stars, entropy {E30["bal"][1]:.3f}.')
+out['res30'] = loanfig(L30['res'], ['own', 'rent', 'other'], [50, 150, 250], [30, 33, 35],
+                       f'The same thirty loans split by residence. Own: 7 dots and 1 star, entropy {E30["res"][0]:.3f}. Rent: 4 dots and 6 stars, entropy {E30["res"][1]:.3f}. Other: 5 dots and 7 stars, entropy {E30["res"][2]:.3f}.')
+out.update(l_par=r3(E30['par']), l_b1=r3(E30['bal'][0]), l_b2=r3(E30['bal'][1]), l_bw=r3(E30['balw']), l_big=r3(E30['balIG']),
+           l_o=r3(E30['res'][0]), l_r=r3(E30['res'][1]), l_t=r3(E30['res'][2]), l_rw=r3(E30['resw']), l_rig=r3(E30['resIG']),
+           l_big2=r2(E30['balIG']), l_rig2=r2(E30['resIG']), l_ratio=f"{E30['balIG'] / E30['resIG']:.1f}")
 
 # =============== CART (Gini or squared error), used by the animation data, regression and instability ===============
 def thresholds(v): u = np.unique(v); return (u[:-1] + u[1:]) / 2
@@ -308,10 +367,10 @@ out['scan_json'] = json.dumps(dict(x=Xs[:, 0].tolist(), y=Xs[:, 1].tolist(), c=y
 R = np.random.default_rng(3)
 xr = np.sort(R.uniform(0, 10, 40)); yr = 2 * np.sin(xr / 1.5) + 0.25 * xr + R.normal(0, 0.35, 40)
 Xr = xr[:, None]
-RX0, RX1, RY0, RY1 = 0, 196, 30, 196          # one panel; three panels side by side
+RX0, RX1, RY0, RY1 = 0, 196, 28, 150          # one panel; three panels side by side
 ylo, yhi = yr.min() - 0.6, yr.max() + 0.6
 reg, rawmse = {}, {}
-g = ['<svg class="fig big" viewBox="0 0 640 236" role="img" aria-label="Forty points with a wavy trend, fitted by regression trees of depth 1, 2 and 5. Each fit is a staircase: one flat step per leaf. Depth 1 has two steps, depth 2 four, depth 5 follows the noise.">']
+g = ['<svg class="fig big c4-h13" viewBox="0 0 640 176" role="img" aria-label="Forty points with a wavy trend, fitted by regression trees of depth 1, 2 and 5. Each fit is a staircase: one flat step per leaf. Depth 1 has two steps, depth 2 four, depth 5 follows the noise.">']
 for k, (dep, col) in enumerate(((1, 'p-teal'), (2, 'p-blue'), (5, 'p-purple'))):
     Tr = fit(Xr, yr, dep, 'mse'); pr = np.array([predict(Tr, [v]) for v in xr])
     mse = float(((yr - pr) ** 2).mean()); nl = len(leaves(Tr, (0, 10, 0, 1)))
@@ -340,14 +399,16 @@ for seed in range(3000):
     Ts = [fit(Xu[b], 1 - yu[b], 2) for b in bs]
     if Ts[0].get('j') == 0 and Ts[1].get('j') == 1 and all(len(leaves(t)) == 4 for t in Ts): break
 else: raise SystemExit('no seed for the instability figure')
-UX = (24, 344); US = 220; UY0 = 20
-g = ['<svg class="fig big" viewBox="0 0 640 262" role="img" aria-label="Two bootstrap samples of the same sixty points. The tree fitted to the first sample asks about x1 first; the tree fitted to the second asks about x2 first. Their boxes differ.">']
+US = 168; UY0 = 28; COLC = (160, 480)
+g = ['<svg class="fig big xl c4-h20" viewBox="0 0 640 336" role="img" aria-label="Two bootstrap samples of the same sixty points, each with the tree of depth 2 fitted to it. The tree for the first sample asks about x1 first; the tree for the second asks about x2 first. Their boxes and their questions differ.">']
 info = []
+def qlab(nd): return f'x{"₁" if nd["j"] == 0 else "₂"} &lt; {nd["t"]:.2f} ?'
+def isyes(nd): return nd['val'][0] >= nd['val'][1]
 for k, (Tk, b) in enumerate(zip(Ts, bs)):
-    x0 = UX[k]; sx = lambda v: x0 + v * US; sy = lambda v: UY0 + US - v * US
+    cc = COLC[k]; x0 = cc - US / 2; sx = lambda v: x0 + v * US; sy = lambda v: UY0 + US - v * US
+    s_ = []
     for (a0, a1, c0_, c1_), nd in leaves(Tk):
-        yes = nd['val'][0] >= nd['val'][1]
-        g.append(f'<g class="{CY if yes else CN}"><rect class="pf" x="{f(sx(a0))}" y="{f(sy(c1_))}" width="{f(sx(a1) - sx(a0))}" height="{f(sy(c0_) - sy(c1_))}" style="stroke:none;opacity:.55"/></g>')
+        s_.append(f'<g class="{CY if isyes(nd) else CN}"><rect class="pf" x="{f(sx(a0))}" y="{f(sy(c1_))}" width="{f(sx(a1) - sx(a0))}" height="{f(sy(c0_) - sy(c1_))}" style="stroke:none;opacity:.55"/></g>')
     def cuts(nd, bx):
         if 'j' not in nd: return ''
         x0_, x1_, y0_, y1_ = bx; t_ = nd['t']
@@ -355,20 +416,30 @@ for k, (Tk, b) in enumerate(zip(Ts, bs)):
         else: ln_, bl_, br_ = (sx(x0_), sy(t_), sx(x1_), sy(t_)), (x0_, x1_, y0_, t_), (x0_, x1_, t_, y1_)
         return (f'<line x1="{f(ln_[0])}" y1="{f(ln_[1])}" x2="{f(ln_[2])}" y2="{f(ln_[3])}" style="stroke:var(--ink-2);stroke-width:1.4"/>'
                 + cuts(nd['L'], bl_) + cuts(nd['R'], br_))
-    g.append(cuts(Tk, (0, 1, 0, 1)))
-    for i in np.unique(b): g.append(mark(sx(Xu[i, 0]), sy(Xu[i, 1]), yu[i] == 1, 4.6))
+    s_.append(cuts(Tk, (0, 1, 0, 1)))
+    for i in np.unique(b): s_.append(mark(sx(Xu[i, 0]), sy(Xu[i, 1]), yu[i] == 1, 4))
     j, t = Tk['j'], Tk['t']
     ln = (sx(t), sy(0), sx(t), sy(1)) if j == 0 else (sx(0), sy(t), sx(1), sy(t))
-    g.append(f'<g class="p-gold"><line class="ps" x1="{f(ln[0])}" y1="{f(ln[1])}" x2="{f(ln[2])}" y2="{f(ln[3])}" style="stroke-width:3.4"/></g>')
-    g.append(f'<rect x="{x0}" y="{UY0}" width="{US}" height="{US}" style="fill:none;stroke:var(--ink-2);stroke-width:1.2"/>')
-    g.append(text(x0 + US + 8, UY0 + 20, f'sample {k + 1}', 'h', 'start') + f'<g class="p-gold">' + text(x0 + US + 8, UY0 + 42, 'first question:', 'pt', 'start', ' style="font-size:13px"')
-             + text(x0 + US + 8, UY0 + 60, f'x{"₁" if j == 0 else "₂"} &lt; {t:.2f} ?', 'pt h', 'start', ' style="font-size:14px"') + '</g>')
+    s_.append(f'<g class="p-gold"><line class="ps" x1="{f(ln[0])}" y1="{f(ln[1])}" x2="{f(ln[2])}" y2="{f(ln[3])}" style="stroke-width:3.4"/></g>')
+    s_.append(f'<rect x="{f(x0)}" y="{UY0}" width="{US}" height="{US}" style="fill:none;stroke:var(--ink-2);stroke-width:1.2"/>')
+    s_.append(text(cc, 18, f'sample {k + 1}', 'h', 'middle', ' style="font-size:15px"') + text(cc, UY0 + US + 14, 'x₁', 'sm', 'middle') + text(x0 - 8, UY0 + US / 2 + 4, 'x₂', 'sm', 'end'))
+    # its tree
+    RY, CYk, LY = 228, 270, 312
+    s_.append(edge(cc, RY + 12, cc - 74, CYk - 12, 'yes', -16) + edge(cc, RY + 12, cc + 74, CYk - 12, 'no', 16))
+    for side, kid in ((-1, Tk['L']), (1, Tk['R'])):
+        xk = cc + side * 74
+        if 'j' in kid:
+            s_.append(edge(xk, CYk + 12, xk - 36, LY - 11) + edge(xk, CYk + 12, xk + 36, LY - 11))
+            s_.append(box(xk, CYk, 96, 26, 'p-slate', qlab(kid), 13))
+            for sd2, lf_ in ((-1, kid['L']), (1, kid['R'])): s_.append(box(xk + sd2 * 36, LY, 50, 22, CY if isyes(lf_) else CN, 'yes' if isyes(lf_) else 'no', 13))
+        else:
+            s_.append(box(xk, CYk, 50, 22, CY if isyes(kid) else CN, 'yes' if isyes(kid) else 'no', 13))
+    s_.append(box(cc, RY, 104, 28, 'p-gold', qlab(Tk), 14))
+    g.append((f'<g class="f">' if k else '<g>') + ''.join(s_) + '</g>')
     info.append(dict(root=f'x{j + 1} < {t:.2f}', unique=int(len(np.unique(b))), acc=r3(np.mean([np.argmax(predict(Tk, x)) == 1 - yy for x, yy in zip(Xu, yu)]))))
-    if k == 1: g.append(text(x0 + 120, UY0 + US + 18, 'x₁', 'sm', 'middle'))
-    else: g.append(text(x0 + 120, UY0 + US + 18, 'x₁', 'sm', 'middle') + text(x0 - 10, UY0 + US / 2, 'x₂', 'sm', 'end'))
-g.insert(1, '<g class="f" style="display:none"></g>')
-g.append(legend(UX[1] + US + 8, UY0 + 110, 'yes', 'no'))
-g.append('</svg>'); out['unstable'] = ''.join(g).replace('<g class="f" style="display:none"></g>', '')
+g.append(f'<line x1="320" y1="8" x2="320" y2="326" style="stroke:var(--line)"/>')
+g.append(legend(546, 18, 'yes', 'no'))
+g.append('</svg>'); out['unstable'] = ''.join(g)
 nums['unstable'] = dict(seed=seed, trees=info)
 
 # numbers quoted in the prose (layout48 fills @@key@@ with them)
