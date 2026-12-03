@@ -170,35 +170,40 @@ S('ch03/05-generalization', [
 
 # ------------------------------------------------------------------ Chapter 4
 S('ch04/01-linear-regression', [
-    ('p-blue', 'The model', 'scatter', 'start here', [('model', 'A line'), ('resid', 'Residuals')]),
-    ('p-teal', 'The loss', 'ucurve', 'score it', [('mse', 'Mean squared error'), ('sim', 'Beat the formula')]),
-    ('p-gold', 'One feature', 'hand', 'set slope to 0', [('closed', 'Zero gradient'), ('worked', 'Worked example')]),
-    ('p-purple', 'Many features', 'grid', 'use matrices', [('matrix', 'Matrix form'), ('normal', 'Normal equations'), ('limits', 'Limits')]),
+    ('p-blue', 'The model', 'scatter', 'start here', [('roster', 'Chapter models'), ('model', 'A line'), ('resid', 'Residuals')]),
+    ('p-teal', 'The loss', 'ucurve', 'score it', [('mse', 'Squared error'), ('shrink', 'Squares shrink'), ('gauss', 'Gaussian noise')]),
+    ('p-gold', 'One feature', 'hand', 'solve it', [('closed', 'Cov over var'), ('derive', 'Derivation'), ('worked', 'Worked example')]),
+    ('p-purple', 'Many features', 'grid', 'use matrices', [('matrix', 'Design matrix'), ('plane', 'A plane'), ('normal', 'Normal equations')]),
+    ('p-green', 'In practice', 'checklist', 'judge it', [('r2', 'R squared'), ('why', 'Everywhere'), ('limits', 'Limits')]),
 ])
 S('ch04/02-gradient-descent', [
-    ('p-blue', 'The goal', 'descent', 'start here', [('loss', 'Minimize a loss')]),
-    ('p-teal', 'The rule', 'arrows', 'one step', [('rule', 'The update rule'), ('story', 'Step by step')]),
-    ('p-orange', 'Step size', 'zigzag', 'tune it', [('eta', r'Choosing \(\eta\)'), ('thm', 'When it converges')]),
-    ('p-purple', 'Workbench', 'gear', 'play', [('lab', 'Workbench')]),
+    ('p-blue', 'The idea', 'descent', 'start here', [('why', 'Why iterate'), ('search', 'Trial and error'), ('picture', 'In one picture')]),
+    ('p-teal', 'The rule', 'arrows', 'one step', [('loss', 'Minimize a loss'), ('rule', 'The update rule'), ('grads', 'The gradient')]),
+    ('p-gold', 'The algorithm', 'loop', 'repeat it', [('algo', 'Flow chart'), ('story', 'Step by step'), ('worked', 'Worked example')]),
+    ('p-orange', 'Step size', 'zigzag', 'tune it', [('lcurve', 'Learning curve'), ('eta', r'Choosing \(\eta\)'), ('thm', 'When it converges')]),
+    ('p-purple', 'In practice', 'gear', 'use it', [('versus', 'Formula or steps'), ('variants', 'Three variants'), ('lab', 'Workbench')]),
 ])
 
 S('ch04/03-logistic-regression', [
-    ('p-blue', 'The sigmoid', 'sigmoid', 'start here', [('why', 'Numbers to classes'), ('sigmoid', 'The sigmoid')]),
-    ('p-teal', 'The model', 'margin', 'draw a line', [('model', 'Model, boundary'), ('sim1', 'w, b and the curve')]),
-    ('p-gold', 'Training', 'descent', 'fit it', [('loss', 'Log loss'), ('grad', 'Gradient'), ('train', 'Train in 2-D')]),
-    ('p-purple', 'Softmax', 'bars', 'many classes', [('softmax', 'More classes'), ('softsim', 'Softmax')]),
+    ('p-blue', 'The sigmoid', 'sigmoid', 'start here', [('why', 'Numbers to classes'), ('picture', 'In one picture'), ('sigmoid', 'The sigmoid')]),
+    ('p-teal', 'The model', 'margin', 'a line', [('model', 'Model, boundary'), ('neuron', 'As a neuron'), ('bound2d', 'Two features')]),
+    ('p-gold', 'The loss', 'ucurve', 'score it', [('likeli', 'Likelihood'), ('loss', 'Log loss'), ('grad', 'Gradient')]),
+    ('p-orange', 'Training', 'loop', 'fit it', [('worked', 'One step by hand'), ('fit', 'Watch it fit'), ('train', 'Train in 2-D')]),
+    ('p-purple', 'Softmax', 'bars', 'many classes', [('softmax', 'More classes'), ('onehot', 'One-hot labels'), ('regions', 'Class regions')]),
 ])
 S('ch04/04-classification-metrics', [
-    ('p-blue', 'Counts', 'grid', 'start here', [('conf', 'Confusion matrix'), ('acc', 'Accuracy')]),
-    ('p-teal', 'Two rates', 'balance', 'trade off', [('pr', 'Precision, recall'), ('f1', 'F1 score')]),
-    ('p-gold', 'Threshold', 'thresh', 'move it', [('thr', 'A choice'), ('sim', 'Move it')]),
-    ('p-purple', 'Curves', 'roc', 'sweep it', [('roc', 'ROC and AUC'), ('prc', 'PR curve'), ('multi', 'More classes')]),
+    ('p-blue', 'Counts', 'grid', 'start here', [('setup', 'Scores to decisions'), ('conf', 'Confusion matrix'), ('acc', 'Accuracy')]),
+    ('p-teal', 'Two rates', 'balance', 'weigh it', [('pr', 'Precision, recall'), ('f1', 'F1 score'), ('f1map', 'F1 in a picture')]),
+    ('p-gold', 'Threshold', 'thresh', 'move it', [('thr', 'A choice'), ('sim', 'Move it'), ('rates', 'TPR and FPR')]),
+    ('p-purple', 'ROC and AUC', 'roc', 'sweep it', [('roc3', 'Reading ROC'), ('aucp', 'Area under it'), ('pairs', 'AUC as ranking')]),
+    ('p-orange', 'In practice', 'checklist', 'choose', [('prc', 'PR curve'), ('rocpr', 'ROC or PR?'), ('multi', 'More classes')]),
 ])
 S('ch04/07-knn', [
-    ('p-blue', 'The idea', 'clusters', 'start here', [('idea', 'Ask the neighbors'), ('algo', 'The algorithm')]),
+    ('p-blue', 'The idea', 'clusters', 'start here', [('idea', 'Ask the neighbors'), ('algo', 'Step by step')]),
+    ('p-green', 'Lazy learning', 'clock', 'store', [('train', 'No training loop'), ('lazy', 'Eager vs lazy'), ('when', 'When to use')]),
     ('p-teal', 'Distance', 'icon:knn', 'measure', [('dist', 'Measuring distance'), ('scale', 'Scale features')]),
-    ('p-gold', 'Choosing k', 'ucurve', 'tune', [('sim', 'k-NN regions'), ('k', 'Choosing k')]),
-    ('p-purple', 'Extensions', 'chip', 'go further', [('weighted', 'Weights, regression'), ('cost', 'Cost, dimensions')]),
+    ('p-gold', 'Choosing k', 'ucurve', 'tune', [('sim', 'k-NN regions'), ('k', 'Small k, large k'), ('cvk', 'Cross-validation')]),
+    ('p-purple', 'Beyond', 'chip', 'go further', [('weighted', 'Weighted votes'), ('regress', 'Regression'), ('cost', 'Many features')]),
 ])
 S('ch04/08-decision-trees', [
     ('p-blue', 'Questions', 'tree', 'start here', [('questions', 'A tree of questions')]),
@@ -344,16 +349,18 @@ S('ch08/02-double-descent', [
     ('p-purple', 'In practice', 'checklist', 'apply', [('honest', 'What is known'), ('advice', 'What changes')]),
 ])
 S('ch04/05-cross-validation', [
-    ('p-blue', 'One split', 'dice', 'start here', [('noisy', 'Noisy measure')]),
-    ('p-teal', 'k-fold', 'folds', 'rotate', [('kfold', 'k-fold'), ('sim', 'Folds take turns'), ('variants', 'Variants, k')]),
-    ('p-gold', 'Model choice', 'ucurve', 'tune', [('select', 'Hyperparameters'), ('selsim', 'Pick a degree'), ('nested', 'Nested')]),
-    ('p-purple', 'Pitfalls', 'clock', 'report', [('time', 'Time order'), ('report', 'Mean and spread')]),
+    ('p-blue', 'One split', 'dice', 'start here', [('holdout', 'Three sets'), ('noisy', 'Noisy measure')]),
+    ('p-teal', 'k-fold', 'folds', 'rotate', [('kfold', 'k-fold'), ('sim', 'Folds take turns'), ('choosek', 'Choosing k')]),
+    ('p-orange', 'Fit the data', 'clock', 'adapt', [('variants', 'Four variants'), ('time', 'Time order')]),
+    ('p-gold', 'Model choice', 'ucurve', 'tune', [('select', 'The workflow'), ('gridtab', 'Grid search'), ('selsim', 'Pick a degree')]),
+    ('p-purple', 'Honest score', 'avg', 'report', [('nested', 'Nested'), ('report', 'Mean and spread')]),
 ])
 S('ch04/06-regularization', [
-    ('p-blue', 'The idea', 'balance', 'start here', [('idea', 'Prefer simple'), ('overfit', r'Calmed by \(\lambda\)')]),
-    ('p-teal', 'L2: ridge', 'rings', 'shrink', [('l2', 'Ridge, weight decay')]),
-    ('p-purple', 'L1: lasso', 'grid', 'select', [('l1', 'Exact zeros')]),
+    ('p-blue', 'The idea', 'balance', 'start here', [('idea', 'Prefer simple'), ('overfit', r'Calmed by \(\lambda\)'), ('tradeoff', 'Bias for variance')]),
+    ('p-green', 'L2: ridge', 'rings', 'shrink', [('l2', 'Ridge'), ('valley', 'One answer'), ('decay', 'Weight decay')]),
+    ('p-purple', 'L1: lasso', 'grid', 'select', [('l1', 'Exact zeros'), ('shapes', 'Three shapes')]),
     ('p-gold', 'Seeing it', 'scatter', 'explore', [('geo', 'Diamond, circle'), ('paths', r'What \(\lambda\) does')]),
+    ('p-orange', 'Tuning', 'ucurve', 'tune', [('choose', 'Cross-validation'), ('beyond', 'Beyond penalties')]),
 ])
 S('ch08/01-regularizing-networks', [
     ('p-blue', 'Penalties', 'rings', 'start here', [('wd', 'Weight decay')]),

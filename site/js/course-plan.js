@@ -59,7 +59,7 @@ window.COURSE_PLAN = {
     { n: 4, w: [3, 4], title: 'Supervised machine learning',
       topics: 'Linear and logistic regression · loss functions and gradient descent · evaluation and cross-validation · ridge and lasso · k-NN, decision trees, random forests · XGBoost, SVM, naive Bayes · bias–variance and model comparison',
       desc: 'Learning a mapping from inputs to labeled outputs: regression, classification, how to measure and regularize a model, the classic models every practitioner should know, and why models fail.',
-      scripts: ['js/widgets-ch04a.js', 'js/widgets-ch04b.js', 'js/widgets-ch04c.js'],
+      scripts: ['js/widgets-ch04a.js', 'js/widgets-ch04b.js', 'js/widgets-ch04c.js', 'js/widgets-ch04d.js'],
       sections: [
         { slug: 'linear-regression', title: 'Linear regression and least squares', short: 'Linear regression' },
         { slug: 'gradient-descent', title: 'Gradient descent', short: 'Gradient descent' },

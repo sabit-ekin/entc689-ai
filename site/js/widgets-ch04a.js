@@ -741,6 +741,7 @@
       const A = fit(cv, 1.45, 19, 16);
       if (!A) return;
       const t = theme(), c = A.ctx, k = Math.min(S.k, pts.length);
+      t.a = css('--p-rose'); t.b = css('--p-blue'); t.A = rgb(t.a); t.B = rgb(t.b);   // class colors of Sections 4.3-4.7
       m = iso(A.w, A.h, BOX);
       regions(A);
       if (off.width !== NX || off.height !== grid.ny) { off.width = NX; off.height = grid.ny; }
@@ -770,7 +771,7 @@
       const v = r.votes, fmtV = x => (S.weighted ? x.toFixed(1) : String(x));
       M[0].textContent = fmtV(v[0]) + ' : ' + fmtV(v[1]); M[1].textContent = pct(grid.acc); M[2].textContent = pct(grid.loo);
       ui.status.textContent = `${pts.length} points · query is classified ${NAMES[r.label]}`;
-      note.innerHTML = `Class <b>A</b> = maroon, <b>B</b> = blue. The dashed ${S.metric === 'manhattan' ? 'diamond' : 'circle'} reaches the ${k === 1 ? 'nearest' : k + 'th nearest'} point. Paler shading means a closer vote.`;
+      note.innerHTML = `Class <b>A</b> = rose, <b>B</b> = blue. The dashed ${S.metric === 'manhattan' ? 'diamond' : 'circle'} reaches the ${k === 1 ? 'nearest' : k + 'th nearest'} point. Paler shading means a closer vote.`;
     }
     const act = e => {
       if (!m) return;
