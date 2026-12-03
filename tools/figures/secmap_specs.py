@@ -82,7 +82,7 @@ S('ch01/11-github', [
     ('p-teal', 'Good repos', 'globe', 'find them', [('learn', 'For learning'), ('tools', 'Tools and data'), ('example', 'Page to code')]),
     ('p-rose', 'Use it well', 'lock', 'stay honest', [('license', 'Licenses'), ('safety', 'Stay safe'), ('yours', 'Your own repo'), ('practice', 'Practice')]),
 ])
-S('ch15/01-applications', [
+S('ch01/12-applications', [
     ('p-slate', 'One recipe', 'fan', 'start here', [('map', 'Many domains'), ('pattern', 'Propose, verify')]),
     ('p-rose', 'Health', 'people', 'heal', [('med', 'Medicine'), ('bio', 'Life sciences')]),
     ('p-teal', 'The world', 'globe', 'model it', [('mat', 'Materials'), ('weather', 'Weather'), ('gencast', 'A real typhoon')]),
@@ -202,39 +202,42 @@ S('ch04/07-knn', [
     ('p-blue', 'The idea', 'clusters', 'start here', [('idea', 'Ask the neighbors'), ('algo', 'Step by step')]),
     ('p-green', 'Lazy learning', 'clock', 'store', [('train', 'No training loop'), ('lazy', 'Eager vs lazy'), ('when', 'When to use')]),
     ('p-teal', 'Distance', 'icon:knn', 'measure', [('dist', 'Measuring distance'), ('scale', 'Scale features')]),
-    ('p-gold', 'Choosing k', 'ucurve', 'tune', [('sim', 'k-NN regions'), ('k', 'Small k, large k'), ('cvk', 'Cross-validation')]),
+    ('p-gold', 'Choosing k', 'ucurve', 'tune', [('knnpred', 'k-NN regions'), ('k', 'Small k, large k'), ('cvk', 'Cross-validation')]),
     ('p-purple', 'Beyond', 'chip', 'go further', [('weighted', 'Weighted votes'), ('regress', 'Regression'), ('cost', 'Many features')]),
 ])
 S('ch04/08-decision-trees', [
-    ('p-blue', 'Questions', 'tree', 'start here', [('questions', 'A tree of questions')]),
-    ('p-teal', 'Impurity', 'bars', 'measure', [('impurity', 'Measuring it'), ('curves', 'Three curves')]),
-    ('p-gold', 'Splits', 'split', 'choose', [('split', 'By hand'), ('movesplit', 'Move the split')]),
-    ('p-purple', 'Growing', 'twocurves', 'stop in time', [('grow', 'Grow and stop'), ('overfit', 'Grow a tree'), ('regression', 'Regression trees'), ('proscons', 'Pros and cons')]),
+    ('p-blue', 'The model', 'tree', 'start here', [('questions', 'A flowchart'), ('parts', 'Its parts')]),
+    ('p-teal', 'Impurity', 'bars', 'measure', [('impurity', 'Entropy'), ('gini', 'Gini'), ('curves', 'Three curves')]),
+    ('p-gold', 'Splits', 'split', 'choose', [('boxes', 'Leaves are boxes'), ('split', 'Worked example'), ('movesplit', 'Move the split')]),
+    ('p-purple', 'Growing', 'twocurves', 'stop in time', [('grow', 'Greedy search'), ('stop', 'When to stop'), ('treepred', 'Overfitting')]),
+    ('p-green', 'In practice', 'chip', 'use it', [('regression', 'Regression'), ('unstable', 'Instability'), ('proscons', 'When to use')]),
 ])
 S('ch04/09-ensembles', [
-    ('p-slate', 'Wisdom of crowds', 'people', 'start here', [('crowd', 'Why averaging helps')]),
-    ('p-blue', 'Bagging', 'folds', 'resample', [('bagging', 'Bagging')]),
-    ('p-green', 'Forests', 'icon:forest', 'add randomness', [('forest', 'Random forests'), ('forestsim', 'Tree vs. forest'), ('importance', 'Importance')]),
-    ('p-orange', 'Boosting', 'arrows', 'fix errors', [('boosting', 'Fit what is left'), ('boostsim', 'Stage by stage'), ('gb', 'Gradient boosting')]),
-    ('p-purple', 'Comparison', 'balance', 'choose', [('compare', 'Bagging vs. boosting')]),
+    ('p-slate', 'Many trees', 'people', 'start here', [('whynot', 'Why not one tree?')]),
+    ('p-blue', 'Forests', 'folds', 'average', [('crowd', 'Why averaging helps'), ('vote', 'A forest votes'), ('bagging', 'Bootstrap samples'), ('random', 'Rows and columns')]),
+    ('p-green', 'At work', 'icon:forest', 'measure', [('forest', 'The algorithm'), ('forestpred', 'Tree vs. forest'), ('biasvar', 'Why it works'), ('importance', 'Importance')]),
+    ('p-orange', 'Boosting', 'arrows', 'fix errors', [('seq', 'Parallel or in turn'), ('boosting', 'Fit what is left'), ('boostpred', 'Stage by stage'), ('gb', 'Gradient boosting')]),
+    ('p-purple', 'Choosing', 'balance', 'choose', [('hyper', 'Settings'), ('whenrf', 'When to use a forest'), ('xgb', 'Why XGBoost'), ('compare', 'Forest or boosting?')]),
 ])
 S('ch04/10-svm', [
-    ('p-blue', 'The margin', 'margin', 'start here', [('idea', 'Best line?'), ('problem', 'Maximum margin')]),
-    ('p-teal', 'Soft margin', 'outlier', 'allow errors', [('soft', 'Soft margin, C'), ('hinge', 'Hinge loss'), ('sim1', 'Support vectors')]),
-    ('p-gold', 'Kernels', 'rings', 'lift', [('lift', 'Circle to line'), ('kernels', 'Kernel trick'), ('sim2', 'RBF kernel')]),
-    ('p-purple', 'Practice', 'checklist', 'use it', [('practice', 'In practice')]),
+    ('p-slate', 'An SVM', 'margin', 'start here', [('what', 'Hyperplane, margin')]),
+    ('p-blue', 'Max margin', 'thresh', 'widest band', [('idea', 'Which line?'), ('geom', 'Margin geometry'), ('problem', 'Hard margin'), ('solve', 'How it is solved')]),
+    ('p-teal', 'Soft margin', 'outlier', 'allow errors', [('soft', 'Slack variables'), ('cvals', 'The role of C'), ('hinge', 'Hinge loss'), ('whyhinge', 'Why the hinge?')]),
+    ('p-gold', 'Kernels', 'rings', 'lift', [('lift', 'Lift to 3D'), ('kernels', 'Kernel trick'), ('kernelex', 'Kernels by hand'), ('rbf', 'RBF bumps')]),
+    ('p-purple', 'In practice', 'checklist', 'use it', [('whichk', 'Which kernel?'), ('practice', 'Scale and tune'), ('uses', 'Where it is used'), ('vslog', 'SVM or logistic?')]),
 ])
 S('ch04/11-naive-bayes', [
-    ('p-blue', "Bayes' rule", 'two', 'start here', [('bayes', 'As a classifier'), ('naive', 'Naive assumption')]),
-    ('p-teal', 'Gaussian', 'bell', 'numbers', [('gaussian', 'Gaussian version'), ('sim1', 'Try it')]),
-    ('p-gold', 'Words', 'icon:token', 'count', [('words', 'A spam filter'), ('smoothing', 'Laplace smoothing'), ('sim2', 'Spam calculator')]),
-    ('p-purple', 'In practice', 'checklist', 'use it', [('logs', 'Log space'), ('when', 'When to use it')]),
+    ('p-slate', 'Naive Bayes', 'two', 'start here', [('what', 'Most probable class')]),
+    ('p-blue', 'Classifier', 'checklist', 'score', [('bayes', "Bayes' rule"), ('classify', 'Train and predict'), ('naive', 'Naive assumption'), ('tennis', 'A table by hand')]),
+    ('p-teal', 'Gaussian', 'bell', 'numbers', [('gaussian', 'Bell curves'), ('bound', 'Line or curve'), ('sim1', 'Try it')]),
+    ('p-gold', 'Words', 'icon:token', 'count', [('kinds', 'Three kinds'), ('words', 'A spam filter'), ('smoothing', 'Laplace smoothing'), ('logs', 'Log space')]),
+    ('p-purple', 'In practice', 'balance', 'use it', [('when', 'Strengths, limits'), ('uses', 'Where it is used'), ('compare', 'Five classifiers')]),
 ])
 S('ch04/13-model-comparison', [
-    ('p-blue', 'Assumptions', 'clusters', 'start here', [('bias', 'Every model assumes'), ('gallery', 'Six models')]),
-    ('p-teal', 'Tables', 'grid', 'compare', [('table1', 'What each assumes'), ('table2', 'Cost, tuning')]),
-    ('p-gold', 'First choice', 'checklist', 'pick', [('recipe', 'A first model'), ('nfl', 'No free lunch')]),
-    ('p-purple', 'Fair tests', 'balance', 'test fairly', [('fair', 'Fair comparison'), ('beyond', 'Beyond')]),
+    ('p-blue', 'Assumptions', 'clusters', 'start here', [('bias', 'Every model assumes'), ('galpred', 'Who fails on XOR?'), ('gallery', 'Six models'), ('scores', 'Scoreboard')]),
+    ('p-teal', 'Compare', 'grid', 'side by side', [('nfl', 'No free lunch'), ('table1', 'What each assumes'), ('table2', 'Cost, tuning')]),
+    ('p-gold', 'First choice', 'checklist', 'pick', [('recipe', 'A first model'), ('beyond', 'Six ideas'), ('families', 'Who uses what')]),
+    ('p-purple', 'Fair tests', 'balance', 'test fairly', [('fair', 'Fair comparison'), ('noise', '91% or 90%?'), ('winner', 'Test-set choice')]),
 ])
 
 # ------------------------------------------------------------------ Chapter 5
@@ -370,8 +373,8 @@ S('ch07/07-lr-schedules', [
 # ------------------------------------------------------------------ Chapter 9
 S('ch04/12-bias-variance', [
     ('p-blue', 'Many draws', 'scatter', 'start here', [('draws', 'One draw'), ('sim', 'Many fits')]),
-    ('p-teal', 'Decomposition', 'bars', 'split error', [('decomp', 'The decomposition'), ('meaning', 'Each term'), ('moves', 'What moves them')]),
-    ('p-gold', 'Tradeoff', 'ucurve', 'balance', [('ucurve', 'The U-curve'), ('capacity', 'Capacity'), ('curse', 'The curse')]),
+    ('p-teal', 'Decomposition', 'bars', 'split error', [('decomp', 'The decomposition'), ('meaning', 'Each term'), ('underfit', 'High bias'), ('overfit', 'High variance')]),
+    ('p-gold', 'Tradeoff', 'ucurve', 'balance', [('moves', 'More data'), ('ucurve', 'The U-curve'), ('capacity', 'Capacity'), ('curse', 'The curse')]),
     ('p-purple', 'One run', 'twocurves', 'diagnose', [('two', 'Two numbers'), ('fix', 'What to do'), ('lc', 'Learning curves'), ('lcsim', 'Try it')]),
 ])
 S('ch08/02-double-descent', [
@@ -589,7 +592,8 @@ S('ch11/08-fine-tuning', [
     ('p-slate', 'Post-training', 'pipeline', 'start here', [('pipe', 'Base to assistant'), ('spectrum', 'How much to change'), ('sft', 'Fine-tune on chats'), ('lima', '1,000 examples'), ('forget', 'Forgetting')]),
     ('p-teal', 'Cheaper', 'layers', 'fewer weights', [('memex', 'The memory bill'), ('lora', 'LoRA'), ('flow', 'Where updates go'), ('lorasim', 'Fit a low rank'), ('qlora', 'The LoRA family')]),
     ('p-purple', 'Preferences', 'balance', 'align it', [('align', 'What to align'), ('rm', 'Reward model'), ('rlhf', 'RLHF with PPO'), ('beta', 'The KL penalty'), ('hack', 'Reward hacking')]),
-    ('p-gold', 'Newer ways', 'spark', 'and when', [('dpo', 'DPO'), ('rlaif', 'AI feedback'), ('distill', 'Distillation'), ('kinds', 'Three kinds of data'), ('when', 'Which tool when'), ('practice', 'Practice')]),])
+    ('p-gold', 'Newer ways', 'spark', 'and when', [('dpo', 'DPO'), ('rlaif', 'AI feedback'), ('ts', 'Distillation'), ('kinds', 'Three kinds of data'), ('when', 'Which tool when'), ('practice', 'Practice')]),
+])
 S('ch11/09-decoding', [
     ('p-slate', 'Search', 'tree', 'likely text', [('loop', 'The decoding loop'), ('greedy', 'Greedy decoding'), ('beam', 'Beam search'), ('beamsim', 'Watch the beam'), ('dull', 'Likely is dull')]),
     ('p-teal', 'Sampling', 'dice', 'add chance', [('sample', 'Sampling'), ('temp', 'Temperature'), ('tempsim', 'Softmax with T'), ('topk', 'Top-k'), ('topp', 'Top-p (nucleus)')]),
