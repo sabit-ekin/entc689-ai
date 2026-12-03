@@ -205,7 +205,7 @@
 
 <section class="unit" data-id="c13-s03-mapsim" data-title="Simulation: cosine or distance?">
   <h3 class="sub">Simulation: cosine or distance?</h3>
-  <div class="bench" data-widget="c13cmap" data-title="Simulation · Top-k by dot product, cosine and distance"></div>
+  <div class="bench" data-widget="c13cmap" data-title="Playground · Top-k by dot product, cosine and distance"></div>
   <p class="notes-only">Sixteen short phrases from four topics sit on a toy two-dimensional map, each drawn as an arrow from the origin. Direction stands for topic; lengths differ from phrase to phrase, as they do in real embeddings. Drag the black query and switch the measure. With cosine, the results are the arrows closest in angle, whatever their length. With distance, a short query collects short arrows from other topics. With the dot product, long arrows win even when their angle is wider. Then tick "normalize": every arrow is scaled to length 1 and all three measures return the same list. The positions are made up to show the geometry; a real model places phrases in hundreds of dimensions.</p>
   <div class="speaker">Start with the short query near "sunny, warm" and switch to distance: "apple pie" appears in the weather results. Then normalize.</div>
 </section>
@@ -600,14 +600,14 @@
 
 <section class="unit" data-id="c13-s03-ivfsim" data-title="Simulation: an IVF index">
   <h3 class="sub">Simulation: an IVF index</h3>
-  <div class="bench reveal-target" data-widget="c13civf" data-title="Simulation · IVF: cells, nprobe and recall"></div>
+  <div class="bench reveal-target" data-widget="c13civf" data-title="Playground · IVF: cells, nprobe and recall"></div>
   <p class="notes-only">Nine hundred points sit in clusters; k-means has split them into cells, and the query (the black star) is placed on a border. Only the tinted cells are searched. The rings mark the true 10 nearest neighbors: green when the index found them, red when they sit in a cell that was not searched. Raise nprobe to 2 and the missed neighbors come back, here for about 60 more distance computations. Then raise the number of cells: each cell gets smaller, a search touches fewer points, and the average recall over 300 queries falls unless nprobe rises with it. That is the IVF trade-off in one picture: more cells and fewer probes are faster; fewer cells or more probes find more neighbors. Library defaults are a starting point; tune nprobe on your own queries until recall is high enough.</p>
   <div class="speaker">With 16 cells, going from nprobe 1 to 2 moves the average recall from about 0.90 to about 0.99 for under twice the work. Ask the class to find a setting with recall above 0.95 and fewer than 150 distances.</div>
 </section>
 
 <section class="unit" data-id="c13-s03-hnsw" data-title="HNSW: a layered graph">
   <h3 class="sub">HNSW: a layered graph you descend</h3>
-  <div class="bench" data-widget="c13chnsw" data-title="Animation · Greedy search down the layers of an HNSW graph"></div>
+  <div class="bench" data-widget="c13chnsw" data-title="Explainer · Greedy search down the layers of an HNSW graph"></div>
   <p class="notes-only">A <dfn>hierarchical navigable small world graph</dfn> (HNSW, Malkov and Yashunin) links every stored vector to a few of its near neighbors. On one such graph you can search greedily: start somewhere, look at the current point's neighbors, move to the one closest to the query, and repeat until no neighbor is closer. On a single layer of short links this takes many hops to cross the space. HNSW adds layers like a road network: every point is on the bottom layer, roughly a quarter also on the layer above (14 of 70 in the animation), and fewer still higher up, because each point's top layer is drawn at random with exponentially decreasing chances. The top layer has a few points with long links, like highways; lower layers have more points and shorter links, like local streets.</p>
   <p class="notes-only">A search enters at a fixed point on the top layer, runs greedy search there, drops to the same point one layer down, and continues until it stops on the bottom layer. In the animation a search computes about 17 distances on average instead of 70. The paper reports that the number of steps grows only with the logarithm of the collection size. Greedy search can stop at a point that is near but not nearest; real HNSW therefore keeps a short list of candidates on the bottom layer, set by the parameter efSearch, and trades a little speed for recall. The other main setting, M, is the number of links per point: more links mean better recall and more memory. Most vector databases use HNSW inside. Its costs: the links take memory on top of the vectors, building the graph takes time, and some implementations cannot delete points.</p>
   <div class="speaker">Press New query a few times and read the hop counts aloud. Then point out the layer counts on the left: only a fraction of the points survive each step up.</div>

@@ -259,7 +259,7 @@ put('c03-s03-shift', 'c03-s03-deploy', r'''<section class="unit" data-id="c03-s0
 
 put('c03-s03-drift', 'c03-s03-shift', r'''<section class="unit" data-id="c03-s03-drift" data-title="A deployed model ages">
   <h3 class="sub">A deployed model ages</h3>
-  <div class="bench" data-widget="c3drift" data-title="Animation · A year in the life of a deployed model"></div>
+  <div class="bench" data-widget="c3drift" data-title="Explainer · A year in the life of a deployed model"></div>
   <p class="notes-only">The animation follows a simplified pump model through its first year. The model is a single threshold on one sensor reading, learned from 1,000 labeled pumps before deployment ("fail if the reading is above @d_t0@ °C"). After deployment the sensor reads 0.75 °C higher every month. The pumps do not change, and neither does the model, but its accuracy on 2,000 live pumps does: @d_start@ at the start, then @d_seq@ by month @d_r1m@.</p>
   <p class="notes-only">Monitoring compares the accuracy with an alert level of 80%. In month @d_r1m@ it drops to @d_r1a@, the model is retrained on 1,000 freshly labeled pumps from that month, and accuracy is back at @d_r1b@. The drift goes on, so in month @d_r2m@ the alarm comes again (@d_r2a@) and a second retrain restores @d_r2b@. The dashed line is the same model never retrained: by month 12 it is right on only @d_never@ of the pumps, worse than the @d_base@ of the rule "no pump ever fails".</p>
   <p class="notes-only">Two simplifications hide real difficulties. The labels needed to measure accuracy arrive only when the 30-day window has passed, so a real monitor reacts late and watches the inputs in the meantime. And retraining needs freshly labeled data, which is the slow and expensive part.</p>

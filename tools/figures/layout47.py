@@ -43,7 +43,7 @@ IDEA = r'''<section class="unit" data-id="c04-s07-idea" data-title="Ask the neig
 
 ALGO = r'''<section class="unit" data-id="c04-s07-algo" data-title="One prediction, step by step">
   <h3 class="sub">One prediction, step by step</h3>
-  <div class="bench" data-widget="c4knnwalk" data-title="Animation · one k-NN prediction" data-pts='@@walk_json@@'></div>
+  <div class="bench" data-widget="c4knnwalk" data-title="Explainer · one k-NN prediction" data-pts='@@walk_json@@'></div>
   <p class="notes-only"><b>Training</b> stores the \(\class{sym-n}{n}\) labeled examples. <b>Prediction</b> for a query \(\class{sym-q}{\mathbf{q}}\) has four steps, the four lines next to the animation: compute the distance from \(\mathbf{q}\) to every stored example, sort the distances, keep the \(k\) closest (the set \(\class{sym-Nk}{N_k}(\mathbf{q})\)), and return the most common label among them:</p>
   <div class="eq notes-only">$$ \hat y = \arg\max_{c}\ \sum_{i \in N_k(\mathbf{q})} [\,y_i = c\,] $$</div>
   <p class="notes-only">The bracket \([\,y_i = c\,]\) is 1 when neighbor \(i\) has label \(c\) and 0 otherwise, so the sum counts the votes for class \(c\). In the animation 26 points are stored. The nearest is 0.58 away from the query, the fifth nearest 1.53 and the sixth 1.94. With \(k = 5\) the vote is 3 stars to 2 triangles, so the query is class A. Move the slider to \(k = 7\) and the vote becomes 3 to 4: class B. The vote shares double as rough probabilities: 3 of 5 neighbors in class A means \(P(A) \approx 0.6\).</p>

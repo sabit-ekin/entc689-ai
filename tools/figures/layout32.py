@@ -186,7 +186,7 @@ put('c03-s02-unsup', 'c03-s02-cluster', f'''<section class="unit" data-id="c03-s
 
 put('c03-s02-cluster', 'c03-s02-dimred3', f'''<section class="unit" data-id="c03-s02-dimred3" data-title="Three numbers to two to one">
   <h3 class="sub">Fewer dimensions: three numbers, two, one</h3>
-  <div class="bench" data-widget="c3project" data-title="Interactive · Three numbers to two to one"></div>
+  <div class="bench" data-widget="c3project" data-title="Explainer · Three numbers to two to one"></div>
   <figure class="notes-only">
     @@dimred3d@@
     <figcaption><b>Figure.</b> {N['dimred3d_n']:.0f} readings of three sensors, drawn in an oblique view. They lie close to a tilted plane. Describing each point by its two coordinates in that plane keeps {N['dimred3d_keep']*100:.0f}% of the spread. The colors mark the four quarters of the plane in both views.</figcaption>
@@ -275,7 +275,7 @@ put('c03-s02-rlinside', 'c03-s02-rlparts', f'''<section class="unit" data-id="c0
 
 put('c03-s02-rlparts', 'c03-s02-rlloop', '''<section class="unit" data-id="c03-s02-rlloop" data-title="The loop, step by step">
   <h3 class="sub">The loop, step by step</h3>
-  <div class="bench" data-widget="c3rlloop" data-title="Animation · An agent in a grid world"></div>
+  <div class="bench" data-widget="c3rlloop" data-title="Explainer · An agent in a grid world"></div>
   <p class="notes-only">The grid world is about the smallest environment worth the name. The state is the agent's cell and the actions are the four moves. Every move costs 1, also a move into the wall or the edge, which leaves the agent where it was. The goal pays +10 and the pit −10, and either one ends the try. The animation runs the loop one phase at a time: the agent observes its state, chooses an action, the environment moves it (or not), and a reward comes back and is added to the running total.</p>
   <p class="notes-only">"First try" is the agent before it knows anything. It moves at random, bumps into the edge and the wall, and after 9 steps walks into the pit, for a total of −18. It then plays 30 tries in all, each time nudging its estimate of how good every move is in every cell (the rule is called Q-learning, and one move in five is chosen at random to keep exploring; Sutton and Barto explain it). "After 30 tries" shows it following those estimates: 5 steps straight to the goal, a total of +6, the best possible. The small faint arrows in the cell corners are its policy, the move it now picks in each cell. On the trail, a move into the wall or the edge shows as a short stub that ends in a bar, and the step's reward appears in the panel. Of the 30 tries, 26 reached the goal, including all of the last 10. Nobody told the agent the way; the rewards did.</p>
   <div class="speaker">Play the first try and narrate the four phases aloud for two steps, then let it run. Ask what the agent should conclude from the pit. Then show "After 30 tries".</div>
@@ -306,7 +306,7 @@ expl_unused = ''.join([
     card('p-rose', 'warn', 'Never explore', 'Lock onto a safe choice and miss a better one.')])
 put(None, 'c03-s02-explore', f'''<section class="unit" data-id="c03-s02-explore" data-title="Exploration vs. exploitation">
   <h3 class="sub">Exploration vs. exploitation</h3>
-  <div class="bench" data-widget="c3explore" data-title="Interactive · Explore or exploit?"></div>
+  <div class="bench" data-widget="c3explore" data-title="Playground · Explore or exploit?"></div>
   <p class="f slides-only">Exploit: pull the best-looking machine. Explore: pull one at random. ε is the share of random pulls.</p>
   <p class="notes-only">In the interactive view every pull is labeled. A purple <b>EXPLORE</b> pull is a machine chosen at random, which happens with probability ε; a gold <b>EXPLOIT</b> pull is the machine whose estimate is highest so far. The bars are the estimates, the running averages of each machine's payouts, and "Show the true payout rates" draws the hidden rates across them. The strip keeps the last 40 pulls; a filled square paid a coin. Reset replays the same sequence. Try ε = 0, where every pull exploits and the player can lock onto a machine that is not the best, and ε = 1, where every pull explores and the estimates become accurate but the reward stays near the average of the four rates.</p>
   <figure class="notes-only">
@@ -398,7 +398,7 @@ put('c03-s02-flow', 'c03-s02-hybrid', r'''<section class="unit" data-id="c03-s02
 
 put(None, 'c03-s02-sort', '''<section class="unit" data-id="c03-s02-sort" data-title="Game: sort the tasks">
   <h3 class="sub">Game: sort the tasks</h3>
-  <div class="bench" data-widget="c3sort" data-title="Simulation · Which kind of learning?"></div>
+  <div class="bench" data-widget="c3sort" data-title="Practice · Which kind of learning?"></div>
   <p class="notes-only">Fourteen short tasks. For each, decide which kind of learning fits. The feedback after each card gives the reason in one line. If you miss one, the usual cause is looking at the application area ("it is about robots, so it must be reinforcement learning") instead of at the feedback the learner gets.</p>
   <div class="speaker">Play as a class: read the card aloud, take a show of hands, then click the majority answer.</div>
 </section>''')

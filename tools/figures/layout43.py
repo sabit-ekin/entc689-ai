@@ -84,7 +84,7 @@ WORKED = r'''<section class="unit" data-id="c04-s03-worked" data-title="Worked e
 
 FIT = r'''<section class="unit" data-id="c04-s03-fit" data-title="Watch it fit">
   <h3 class="sub">Watch it fit</h3>
-  <div class="bench" data-widget="c4lrfit" data-title="Animation · Gradient descent fits the curve"></div>
+  <div class="bench" data-widget="c4lrfit" data-title="Explainer · Gradient descent fits the curve"></div>
   <p class="notes-only">The 24 points of this section, from a deliberately bad start: \(w = -1,\ b = 1.5\), a curve that slopes the wrong way, with loss 1.969 and accuracy 25%. Every step runs the loop once. The left view shows the curve after each step, with a faint trace of earlier curves. The right view is the log loss over \((w, b)\), one shade per band of loss, with the path of the parameters heading for the cross at the minimum \(w = 1.64,\ b = -0.40\). The bottom view is the learning curve.</p>
   <p class="notes-only">With \(\eta = 1\) the loss is 0.362 after 5 steps, 0.329 after 10, 0.313 after 20 and 0.3102 after 40, against the minimum 0.3099; accuracy jumps from 25% to 83% in the first two steps, as the curve turns around, and settles at 87.5% from step 10. Move the learning rate: \(\eta = 0.2\) is still at 0.339 after 40 steps, \(\eta = 3\) reaches the minimum within 20 steps, and \(\eta = 4\) overshoots on the first steps (0.349 after 5 steps, against 0.325 for \(\eta = 3\)) before it settles.</p>
   <div class="speaker">Let it play once. Point at the moment the curve flips from falling to rising: the accuracy jumps there while the loss keeps falling smoothly.</div>

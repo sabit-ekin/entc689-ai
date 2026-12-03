@@ -101,7 +101,7 @@ if not U.has('c03-s05-grow'):
     U.after('c03-s05-overfit', '<section class="unit" data-id="c03-s05-grow"></section>')
 U.replace('c03-s05-grow', '''<section class="unit" data-id="c03-s05-grow" data-title="Model complexity, step by step">
   <h3 class="sub">Animation: model complexity, step by step</h3>
-  <div class="bench" data-widget="c3complexity" data-title="Animation · Polynomial degree from 0 to 14"></div>
+  <div class="bench" data-widget="c3complexity" data-title="Explainer · Polynomial degree from 0 to 14"></div>
   <p class="notes-only">The animation fits polynomials of degree 0, 1, 2, up to 14 to the same 15 training points, one degree at a time. On the left you see the fitted curve; on the right its training error (blue) and its test error on the 500 test points (orange) are added as each degree is fitted. The training error falls at every step and reaches zero at degree 14. The test error falls to its lowest value, 0.073 at degree 4, stays within 15% of that from degree 3 to degree 6, and then climbs: 0.122 at degree 7, 0.158 at degree 12, 2.61 at degree 13 and 24.6 at degree 14, far off the chart. The end state shades the three regions and shows the degree-4 curve again.</p>
   <p class="notes-only">Watch the left panel between degrees 6 and 8. The curve starts to bend toward individual points, and the test error jumps at the same moment. From there on the extra parameters buy a lower training error and nothing else.</p>
   <div class="speaker">Let it run once in silence. On the replay, stop talking at degree 7 and ask what the curve on the left is doing.</div>
