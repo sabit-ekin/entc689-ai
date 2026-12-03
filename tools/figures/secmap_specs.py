@@ -611,7 +611,7 @@ S('ch11/08-fine-tuning', [
     ('p-slate', 'Post-training', 'pipeline', 'start here', [('pipe', 'Base to assistant'), ('spectrum', 'How much to change'), ('sft', 'Fine-tune on chats'), ('lima', '1,000 examples'), ('forget', 'Forgetting')]),
     ('p-teal', 'Cheaper', 'layers', 'fewer weights', [('memex', 'The memory bill'), ('lora', 'LoRA'), ('flow', 'Where updates go'), ('lorasim', 'Fit a low rank'), ('qlora', 'The LoRA family')]),
     ('p-purple', 'Preferences', 'balance', 'align it', [('align', 'What to align'), ('rm', 'Reward model'), ('rlhf', 'RLHF with PPO'), ('beta', 'The KL penalty'), ('hack', 'Reward hacking')]),
-    ('p-gold', 'Newer ways', 'spark', 'and when', [('dpo', 'DPO'), ('rlaif', 'AI feedback'), ('distill', 'Distillation'), ('kinds', 'Three kinds of data'), ('when', 'Which tool when')]),
+    ('p-gold', 'Newer ways', 'spark', 'and when', [('dpo', 'DPO'), ('rlaif', 'AI feedback'), ('ts', 'Distillation'), ('kinds', 'Three kinds of data'), ('when', 'Which tool when')]),
 ])
 S('ch11/09-decoding', [
     ('p-slate', 'Search', 'tree', 'likely text', [('loop', 'The decoding loop'), ('greedy', 'Greedy decoding'), ('beam', 'Beam search'), ('beamsim', 'Watch the beam'), ('dull', 'Likely is dull')]),

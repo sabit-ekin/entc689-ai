@@ -62,11 +62,13 @@ out["dpo"] = {"uw": uw, "ul": ul, "margin": margin, "sig": sig(margin), "loss": 
               "weight": sig(-margin), "rw_impl": beta * uw, "rl_impl": beta * ul}
 
 # ---------------------------------------------------------------- distillation
-zT, zS, T, LCE, alpha = np.array([3.2, 2.1, -1.4]), np.array([1.5, 0.8, -2.0]), 2.0, 0.6, 0.5
+zT, zS, T, alpha = np.array([3.2, 2.1, -1.4]), np.array([1.5, 0.8, -2.0]), 2.0, 0.5
 soft = lambda z, t: np.exp(z / t) / np.exp(z / t).sum()
 pT, pS, pT1, pS1 = soft(zT, T), soft(zS, T), soft(zT, 1), soft(zS, 1)
+LCE = float(-np.log(pS1[0]))                       # the true class is science; cross-entropy of the student at T = 1
 KL = float(np.sum(pT * np.log(pT / pS)))
 out["distill"] = {"pT": pT.round(3).tolist(), "pS": pS.round(3).tolist(), "pT1": pT1.round(3).tolist(), "pS1": pS1.round(3).tolist(),
+                  "CE": LCE, "ceterm": (1 - alpha) * LCE,
                   "KL": KL, "term": alpha * T ** 2 * KL, "L": (1 - alpha) * LCE + alpha * T ** 2 * KL}
 
 # ---------------------------------------------------------------- the widget library, run with node
@@ -335,9 +337,40 @@ for i, cname in enumerate(CL):
         p.append(f'<g class="{c}"><rect class="pd" x="{x}" y="{Yd(v):.1f}" width="48" height="{190 - Yd(v):.1f}" rx="2"/>'
                  f'{txt(x + 24, Yd(v) - 5, f"{v:.3f}".lstrip("0"), "pt", "middle", 12, 700)}</g>')
 for j, (lab, vals, c) in enumerate(series):
-    p.append(f'<g class="{c}"><rect class="pd" x="{430 + 92 * j - 92}" y="10" width="10" height="10"/>{txt(430 + 92 * j - 78, 19, lab, "pt", "start", 11.5, 700)}</g>')
+    p.append(f'<g class="{c}"><rect class="pd" x="{318 + 118 * j}" y="10" width="10" height="10"/>{txt(332 + 118 * j, 19, lab, "pt", "start", 11.5, 700)}</g>')
 svg["distill"] = "".join(p)
 SIZES["distill"] = (720, 222)
+
+# ---------------------------------------------------------------- teacher and student: where each part of the loss comes from
+p = []
+def bars(x0, base, vals, cls, title, scale=44):
+    s = [txt(x0 + 42, base - scale - 10, title, "sm", "middle"),
+         line(x0 - 4, base, x0 + 88, base, "stroke:var(--line);stroke-width:1")]
+    for k, v in enumerate(vals):
+        bx, lab = x0 + 30 * k, f"{v:.2f}".lstrip("0")
+        s.append(f'<g class="{cls}"><rect class="pd" x="{bx}" y="{base - scale * v:.1f}" width="24" height="{scale * v:.1f}" rx="2"/>'
+                 f'{txt(bx + 12, round(base - scale * v - 3, 1), lab, "pt sm", "middle")}</g>')
+    return "".join(s)
+p.append(box(8, 100, 100, 60, "p-slate", "input x", "an article", fs=13.5))
+p.append(box(140, 18, 124, 56, "p-purple", "Teacher", "large, frozen", fs=14))
+p.append(box(140, 186, 124, 56, "p-teal", "Student", "small, trained", fs=14))
+p.append(arrow(108, 118, 139, 52)); p.append(arrow(108, 142, 139, 208))
+p.append(bars(300, 80, pT, "p-purple", "teacher at T = 2"))       # unrounded, so two decimals are rounded once
+p.append(bars(300, 160, pS, "p-teal", "student at T = 2"))
+p.append(bars(300, 254, pS1, "p-teal", "student at T = 1"))
+p.append(arrow(264, 46, 292, 58, "p-purple")); p.append(arrow(264, 196, 292, 146, "p-teal")); p.append(arrow(264, 230, 292, 238, "p-teal"))
+p.append(box(470, 62, 130, 66, "p-orange", "KL divergence", "teacher ‖ student", fs=13.5, sub2="weight a T²"))
+p.append(arrow(394, 60, 469, 84, "p-orange")); p.append(arrow(394, 140, 469, 108, "p-orange"))
+p.append(box(480, 150, 110, 26, "p-slate", "label: science", rx=13, txt="", fs=12))
+p.append(box(470, 196, 130, 66, "p-blue", "cross-entropy", "with the label", fs=13.5, sub2="weight 1 − a"))
+p.append(arrow(535, 177, 535, 195)); p.append(arrow(394, 236, 469, 232, "p-blue"))
+p.append(box(630, 112, 82, 70, "p-gold", "loss 𝓛", "the sum", fs=14))
+p.append(arrow(600, 100, 629, 128, "p-gold")); p.append(arrow(600, 222, 629, 168, "p-gold"))
+p.append(path([(671, 183), (671, 276), (202, 276), (202, 250)], "p-teal", 1.8, "5 4"))
+p.append('<g class="p-teal"><path class="pd" d="M202.0,243.0 L198.5,251.0 L205.5,251.0 Z"/></g>')
+p.append(f'<g class="p-teal">{txt(330, 270, "the gradient changes only the student", "pt sm", "middle", weight=600)}</g>')
+svg["ts"] = "".join(p)
+SIZES["ts"] = (720, 284)
 
 # ---------------------------------------------------------------- three kinds of training data
 p = []
@@ -420,7 +453,8 @@ need = [
     f"{Dp['uw']:.1f}", f"\\beta (2.0 - (-2.0)) = {Dp['margin']:.1f}", f"\\sigma(0.4) = {Dp['sig']:.3f}", f"{Dp['loss']:.3f}",
     f"\\ln 2 = {Dp['start']:.3f}", f"{Dp['weight']:.3f}",
     f"[{', '.join(f'{v:.3f}' for v in Ds['pT'])}]", f"[{', '.join(f'{v:.3f}' for v in Ds['pS'])}]", f"{Ds['KL']:.4f}",
-    f"{Ds['term']:.4f}", f"{Ds['L']:.3f}",
+    f"{Ds['term']:.4f}", f"{Ds['L']:.3f}", f"{Ds['CE']:.3f}", f"{Ds['ceterm']:.3f}",
+    f"[{', '.join(f'{v:.3f}' for v in Ds['pS1'])}]",
     f"{100 * Wg['forget_lr1'][0][0]:.0f} %", f"{100 * Wg['forget_lr1'][1][0]:.0f} %", f"{100 * Wg['forget_lr1'][1][1]:.0f} %",
     f"{100 * Wg['forget_lr1_mix20'][1][0]:.0f} %", f"{100 * Wg['forget_lr1_mix20'][1][1]:.0f} %",
     f"{100 * fl[0]:.0f} %", f"{100 * fl[1]:.0f} %", f"{100 * fl[2]:.0f} %",
