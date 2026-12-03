@@ -590,3 +590,9 @@ S('ch11/10-efficient-inference', [
     ('p-blue', 'Quantization', 'bars', 'fewer bits', [('quant', 'Quantization'), ('quantex', 'Eight weights'), ('quantsim', 'Outliers, groups'), ('formats', 'In practice'), ('quality', 'Enough bits?')]),
     ('p-teal', 'Scale up', 'chip', 'go big', [('flash', 'FlashAttention'), ('long', 'Long context'), ('moe', 'Experts'), ('batch', 'Batching'), ('chart', 'Which lever?')]),
 ])
+S('ch11/11-reasoning-models', [
+    ('p-slate', 'Why think', 'spark', 'more passes', [('think', 'Think first'), ('passes', 'One more pass'), ('timeline', 'Prompt to training'), ('star', 'STaR'), ('prm', 'Grade each step')]),
+    ('p-orange', 'Train with RL', 'loop', 'reward', [('rlvr', 'Checkable rewards'), ('grpo', 'GRPO'), ('grpoex', 'Eight answers'), ('grposim', 'Toy simulation'), ('r1zero', 'R1-Zero')]),
+    ('p-blue', 'Test time', 'clock', 'spend', [('ttc', 'Two ways'), ('passk', 'pass@k'), ('snell', 'Compute-optimal'), ('force', 'Budget forcing'), ('cost', 'What it costs')]),
+    ('p-teal', 'In practice', 'chat', 'use', [('r1', 'The R1 recipe'), ('distill', 'Distillation'), ('api', 'Using them'), ('faithful', 'Faithful?'), ('open', 'Open models')]),
+])
