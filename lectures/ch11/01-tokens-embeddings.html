@@ -72,16 +72,16 @@
 
 <section class="unit" data-id="c11-s01-next" data-title="A next-token machine">
   <h3 class="sub">A language model is a next-token machine</h3>
-  <div class="bench" data-widget="c11next" data-title="Animation · Predict, append, repeat"></div>
+  <div class="bench" data-widget="c11next" data-title="Explainer · Predict, append, repeat"></div>
   <p class="notes-only">A <dfn>language model</dfn> reads a piece of text and outputs a probability for every <dfn>token</dfn> that could come next. A chatbot's answer is produced by a loop around that one operation: predict the next token, append it to the text, and predict again with the longer text. The loop stops when the model produces a special end token or a length limit is reached. The animation shows four turns of the loop. The scores are made up for the picture; a real model scores every token in a vocabulary of tens of thousands, and the five shown here would share most, not all, of the probability.</p>
   <p class="notes-only">Each step turns scores into probabilities with the softmax of 4.3 and 6.3: \(p_k = e^{z_k} / \sum_j e^{z_j}\). With the scores 3.2, 2.0, 1.6, 1.2 and 0.2 of the first step, the softmax gives 0.59, 0.18, 0.12, 0.08 and 0.03. The animation always takes the most likely token. Section 11.9 shows the other ways to choose (sampling with a temperature, top-k, top-p) and why they matter.</p>
-  <p class="notes-only">Everything in this chapter serves this loop. How does text become numbers (this section)? How does each token gather information from the others (11.2 to 11.5)? How is the model trained to make good predictions (11.7)? How is it then shaped into a helpful assistant (11.8)? How is each token chosen (11.9), how is the loop made fast and cheap (11.10), and how does a model learn to think before it answers (11.11)?</p>
+  <p class="notes-only">Everything in this chapter serves this loop. How does text become numbers (this section)? How does each token gather information from the others (11.2 to 11.5)? How is the model trained to make good predictions (11.7)? How is it then shaped into a helpful assistant (11.8)? How is each token chosen (11.9), how is the loop made fast and cheap (11.10), and how does a model learn to think before it answers (11.11)? The chapter ends by building a small generative pre-trained transformer (GPT) from all these pieces and training it in your browser (11.12).</p>
   <div class="speaker">Let it play once. Then ask: where does the knowledge live? In the scores. The rest of the chapter explains how a transformer computes them.</div>
 </section>
 
 <section class="unit" data-id="c11-s01-pipe" data-title="From text to the next token">
   <h3 class="sub">From text to the next token: the road map</h3>
-  <div class="bench" data-widget="c11pipe" data-title="Animation · The six stages, and where each is taught"></div>
+  <div class="bench" data-widget="c11pipe" data-title="Explainer · The six stages, and where each is taught"></div>
   <p class="notes-only">Every transformer language model has the same outline. Text is split into <b>tokens</b>, each token is replaced by an integer <b>ID</b>, each ID selects a <b>vector</b>, and a stack of transformer blocks transforms the vectors so that each one takes in information from the others. The last vector is turned into a score for every vocabulary token, and a softmax gives the probabilities of the next token. This section covers the first three arrows. The position signal added to the vectors is the subject of 11.4.</p>
   <p class="notes-only">The token IDs in the animation are made up: each model family has its own tokenizer and its own numbering, so the same text gets different IDs in different models. What all of them share is the shape of the data. A text of \(\class{sym-T}{T}\) tokens becomes a list of \(T\) integers, and then a matrix \(\class{sym-X}{X}\) with \(T\) rows and \(\class{sym-d}{d}\) columns, one row per token. From this point on, a transformer works only on such matrices.</p>
   <div class="speaker">Click through the six stages slowly. This slide comes back at the start of every section of the chapter as "you are here".</div>
@@ -137,7 +137,7 @@
 
 <section class="unit" data-id="c11-s01-bpesim" data-title="Simulation: byte-pair encoding">
   <h3 class="sub">Byte-pair encoding, one merge at a time</h3>
-  <div class="bench" data-widget="c11bpe" data-title="Simulation · Train a tiny BPE tokenizer"></div>
+  <div class="bench" data-widget="c11bpe" data-title="Explainer · Train a tiny BPE tokenizer"></div>
   <p class="notes-only">The corpus is the one Sennrich et al. use to explain the method: the words low (5 times), lower (2), newest (6) and widest (3). The table lists the most frequent adjacent pairs; the top one is merged when you press the button. The line under the words lists the merges learned so far, the vocabulary size and the length of the whole corpus in tokens. Type any lowercase word into the box to see how the current merges split it.</p>
   <p class="notes-only">Things to try. Before the first merge, "lowest" is seven tokens, one per letter plus the end marker. After three merges the tokenizer has learned the suffix "est_" from newest and widest, and after five it has learned "low". "lowest" never occurs in the corpus, yet it is now split into two meaningful pieces, low and est_. Try "slower" and "newer" as well, and a word with letters the corpus lacks, such as "quiz": it stays as single characters, which is still a valid encoding.</p>
   <div class="speaker">Ask for the first merge before pressing: e+s, 9 times (6 from newest, 3 from widest). Then press until "lowest" becomes two tokens.</div>
@@ -270,7 +270,7 @@
 
 <section class="unit" data-id="c11-s01-lookup" data-title="Simulation: an embedding lookup">
   <h3 class="sub">An embedding lookup, token by token</h3>
-  <div class="bench" data-widget="c11lookup" data-title="Simulation · One-hot times E picks one row"></div>
+  <div class="bench" data-widget="c11lookup" data-title="Explainer · One-hot times E picks one row"></div>
   <p class="notes-only">The vocabulary has 10 tokens and \(d = 6\), so \(E\) is a 10 × 6 table, drawn as colored cells (gold positive, blue negative, darker for larger magnitude). The numbers are placeholders standing in for learned values. Press <b>Next token</b>: the current token's one-hot vector lights its single 1, the matching row of \(E\) is outlined, and that row is copied into the next row of \(X\). After four tokens \(X\) is a 4 × 6 matrix. Notice that if a token appeared twice in the sentence, both of its rows in \(X\) would be identical: the lookup does not know where in the sentence the token is, or what is around it.</p>
 </section>
 
@@ -330,7 +330,7 @@
 
 <section class="unit" data-id="c11-s01-embsim" data-title="Simulation: a map of embeddings">
   <h3 class="sub">A map of word embeddings</h3>
-  <div class="bench" data-widget="c11embed" data-title="Simulation · Neighbors and analogies in a toy embedding"></div>
+  <div class="bench" data-widget="c11embed" data-title="Playground · Neighbors and analogies in a toy embedding"></div>
   <p class="notes-only">These embeddings were computed, not drawn by hand. A small corpus of 383 template sentences (1,602 tokens, 97 different words) was written about kings and queens, people, animals, colors, numbers and food. For each pair of words, the script <code>tools/figures/fig111.py</code> counted how often they occur within two positions of each other, turned the counts into positive pointwise mutual information (PPMI: how much more often than chance the two words occur together), and kept the top 24 directions of the singular value decomposition. Each of the 24 words shown has a 24-dimensional unit vector; the 2-D map places them with t-SNE (t-distributed stochastic neighbor embedding, 5.7), which keeps near neighbors near; each cluster is then spread about its center so the labels can be read. Read similarities from the cosine panel, not from distances on the map.</p>
   <p class="notes-only">Things to try. Click "cat": its nearest neighbors are the other animals (horse at cosine 0.93), and the farthest words are from other groups, with cosines near 0 or below. Click "red" and "one". Then switch to <b>Analogy</b>. The default, king − man + woman, gives queen at 0.990, just ahead of prince at 0.989: the arithmetic works, but only barely. Try prince − boy + girl: the top answer is queen, and princess is second. The groups are clear in this tiny model; the finer relations (male–female, young–old) are only partly captured. The same is true, to a lesser degree, of real embeddings.</p>
   <div class="speaker">Click cat, then king. Then do the analogy and point at the near tie. It is a good moment to say: analogies are a striking demo, not a reliable tool.</div>

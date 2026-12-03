@@ -69,7 +69,7 @@
 
 <section class="unit" data-id="c11-s09-loop" data-title="The decoding loop">
   <h3 class="sub">The decoding loop</h3>
-  <div class="bench" data-widget="c11loop" data-title="Animation · The decoding loop"></div>
+  <div class="bench" data-widget="c11loop" data-title="Explainer · The decoding loop"></div>
   <p class="notes-only">Every token of the output costs one forward pass of the transformer (11.5), which ends in a vector of logits \(\class{sym-z}{z_i}\), one per word of the vocabulary. The softmax turns them into probabilities \(\class{sym-P}{P(w)}\). The <dfn>decoding</dfn> rule then picks one token, which is appended to the input, and the loop starts again; 11.1 animated this loop and 11.6 used it, always taking the likeliest token, to translate a sentence. The rules in this section differ only in how they choose, so you can switch between them on the same trained model without retraining anything. That is why chat interfaces and APIs expose them as settings.</p>
   <p class="notes-only">Only the pick differs between the decoding methods of this section; the model and its probabilities stay the same. The animation runs four rounds after "I like red". Each round passes the whole text through the embedding lookup, the decoder layers and a final linear layer, which gives one logit per word of the vocabulary (five are shown); the softmax turns them into probabilities, the likeliest word is picked, and a check asks whether it is the end token. If not, the word is appended and the model runs again on the longer text. The logits of this toy are made up for the picture; the probabilities are their softmax.</p>
   <div class="speaker">Let it run once. Then point at the gold pick box: this whole section is about that one box. Next round steps through slowly.</div>
@@ -113,7 +113,7 @@
 
 <section class="unit" data-id="c11-s09-beamsim" data-title="Animation: beam search">
   <h3 class="sub">Animation: greedy and beam search</h3>
-  <div class="bench" data-widget="c11beam" data-title="Animation · Greedy and beam search on a toy tree"></div>
+  <div class="bench" data-widget="c11beam" data-title="Explainer · Greedy and beam search on a toy tree"></div>
   <p class="notes-only">The animation runs the worked example. Each step shows the candidates, each with the probability of its whole sequence, then prunes all but the best \(B\) (struck out). Faint dashed branches are never scored: with \(B = 1\) greedy decoding drops "slice" at the first step and never finds out that it leads to "of" with probability 0.9. With \(B = 2\) the search keeps "slice" alive for one more step, and it wins.</p>
   <div class="speaker">Greedy first: watch "slice" go grey at step 1. Then B = 2: "slice" survives and wins. B = 3 finds the same answer with more work.</div>
 </section>
@@ -164,7 +164,7 @@
 
 <section class="unit" data-id="c11-s09-tempsim" data-title="Simulation: softmax with a temperature">
   <h3 class="sub">Simulation: softmax with a temperature</h3>
-  <div class="bench" data-widget="c11temp" data-title="Simulation · Softmax with a temperature"></div>
+  <div class="bench" data-widget="c11temp" data-title="Playground · Softmax with a temperature"></div>
   <p class="notes-only">Start with the worked example: the solid bars match its numbers at \(T = 0.5\), \(1\) and \(2\). Draw 200 samples to see that sampling follows the probabilities, with some random scatter. Then edit a logit: raising "cars" to the top makes it the likeliest word at every temperature, and adding the same amount to all five logits changes nothing, because only the differences matter. The temperature never reorders the words.</p>
   <div class="speaker">Slide T down to 0.1: one bar. Up to 10: five almost equal bars. Then Sample 200 at T = 1 and compare dashed with solid.</div>
 </section>
@@ -223,7 +223,7 @@
 
 <section class="unit" data-id="c11-s09-filtersim" data-title="Simulation: top-k, top-p and min-p">
   <h3 class="sub">Simulation: top-k, top-p and min-p</h3>
-  <div class="bench reveal-target" data-widget="c11filter" data-title="Simulation · Cut the tail three ways"></div>
+  <div class="bench reveal-target" data-widget="c11filter" data-title="Playground · Cut the tail three ways"></div>
   <p class="notes-only">The simulation applies the temperature first and then the filters, in that order; with several filters on, a word must pass all of them. Try top-k = 3 in both contexts, then top-p = 0.9, then min-p = 0.1 with the others off. Then raise the temperature to 2 with top-p = 0.9: the flatter distribution needs many more words to reach 0.9, and the nucleus after "on" grows from 1 word to many. Min-p at the same temperature stays small after "on", which is the argument of its authors.</p>
   <div class="speaker">Click between "the" and "on" with top-p 0.9: 11 words, then 1. With top-k 3: always 3.</div>
 </section>
@@ -240,7 +240,7 @@
 
 <section class="unit" data-id="c11-s09-write" data-title="Simulation: write with a tiny model">
   <h3 class="sub">Simulation: write with a tiny language model</h3>
-  <div class="bench" data-widget="c11write" data-title="Simulation · Decoding settings, side by side"></div>
+  <div class="bench" data-widget="c11write" data-title="Playground · Decoding settings, side by side"></div>
   <p class="notes-only">The model is the bigram model of this section, so its text is not meant to make sense, only to show what each setting does. Greedy decoding loops at once: 20 of its 24 word pairs repeat an earlier pair. A frequency penalty of 1 breaks the loop. Sampling at \(T = 1\) gives varied text with an occasional word pair the training text never contains (rose), from the smoothed tail; top-p 0.9 removes about half of them (over 200 seeds, 3.2 such pairs per text on average without it, 1.5 with it). At \(T = 2\) such pairs take over, and top-p 0.9 barely helps: the flattened distribution needs most of the 40 words to reach 0.9, so the cure is a lower temperature. Top-p does not stop repetition either; that is the penalty's job. Seeds make each draw repeatable: the same settings and the same seed give the same text.</p>
   <div class="speaker">Let greedy run: the loop. Penalty 1: broken. Then Sample at T = 1 with top-p off, then 0.9: fewer rose pairs. T = 2: rose everywhere, and top-p cannot save it. New seed a few times.</div>
 </section>
