@@ -1041,9 +1041,9 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
     const cvR = canvas('The dataset as a row of blocks, repeated once per fold, with the validation fold of each round highlighted');
     const cvD = canvas('Dot plot: the score of one validation split against the k-fold average, each over 60 different shuffles');
     const cvS = canvas('Cross-validated error, training error and true test error for each polynomial degree');
-    const capR = mk('div', 'mini', 'Rounds' + key('training', '--ink-2', 'dot') + key('validation', '--maroon-ink', 'dot'));
+    const capR = mk('div', 'mini', 'Rounds' + key('training', '--p-teal', 'dot') + key('validation', '--p-gold', 'dot'));
     const capD = mk('div', 'mini', '60 different shuffles of the same data');
-    const capS = mk('div', 'mini', 'Error against degree' + key('cross-validation ± 1 SE', '--ink-blue') + key('training', '--maroon-ink') + key('true test error', '--ink-2', 'dash'));
+    const capS = mk('div', 'mini', 'Error against degree' + key('cross-validation ± 1 SE', '--ink-blue') + key('training', '--p-teal') + key('true test error', '--p-rose', 'dash'));
     ui.vis.append(capR, cvR, capD, cvD, capS, cvS);
     const S = { mode: el.dataset.mode === 'select' ? 'select' : 'folds', ki: 3, deg: 3, seedD: 2, seedS: 1, f: 0, shown: 0, d: null, folds: null, sc: null, rep: null, sel: null, cur: null };
     segmented(ui, 'What to show', [['folds', 'The folds'], ['select', 'Choose a degree']], S.mode, v => { T.stop(); S.mode = v; layout(); compute(); draw(); });
@@ -1065,7 +1065,7 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
       sD.box.hidden = sel; bPlay.hidden = sel; bNext.hidden = sel;
       ui.hint.textContent = sel ? 'Run k-fold cross-validation once for every degree and keep the degree with the lowest average validation error. The test set is never touched.'
         : 'Every point is used for validation exactly once. Each round trains on the other folds and scores on the held-out fold.';
-      capF.innerHTML = sel ? 'Chosen degree, refitted on all the data' + key('fit', '--ink-blue') : 'This round' + key('fit on training folds', '--ink-blue') + key('validation', '--maroon-ink', 'dot');
+      capF.innerHTML = sel ? 'Chosen degree, refitted on all the data' + key('fit', '--ink-blue') : 'This round' + key('fit on training folds', '--ink-blue') + key('validation', '--p-gold', 'dot');
     }
     function current() {
       const deg = S.mode === 'select' ? S.sel.best : S.deg, val = S.mode === 'select' ? [] : S.folds[S.f];
@@ -1088,7 +1088,7 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
       S.cur.val.forEach(i => { isVal[i] = 1; });
       const tr = { x: [], y: [] }, va = { x: [], y: [] };
       for (let i = 0; i < N; i++) { (isVal[i] ? va : tr).x.push(S.d.x[i]); (isVal[i] ? va : tr).y.push(S.d.y[i]); }
-      drawData(A, t, F, { curves: [{ y: S.cur.pred, color: t.b }], points: [{ x: tr.x, y: tr.y, fill: rgba(t.ink2, 0.75) }, { x: va.x, y: va.y, fill: t.a, stroke: t.surface, r: Math.max(3, A.fs * 0.26) }] });
+      drawData(A, t, F, { curves: [{ y: S.cur.pred, color: t.b }], points: [{ x: tr.x, y: tr.y, fill: rgba(t.tr, 0.75) }, { x: va.x, y: va.y, fill: t.val, stroke: t.surface, r: Math.max(3, A.fs * 0.26) }] });
     }
     function drawFolds(t) {
       const k = KS[S.ki], sc = S.sc;
@@ -1106,7 +1106,7 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
           const y = r * rh, on = r === S.f, done = r < S.shown, pad = wide ? Math.min(3, rh * 0.14) : 0.5, h = Math.max(1, rh - 2 * pad);
           for (let i = 0; i < N; i++) {
             const val = i >= starts[r] && i < starts[r] + S.folds[r].length;
-            c.fillStyle = val ? rgba(t.a, on ? 1 : done ? 0.7 : 0.25) : rgba(t.ink2, on ? 0.45 : done ? 0.22 : 0.1);
+            c.fillStyle = val ? rgba(t.val, on ? 1 : done ? 0.7 : 0.25) : rgba(t.tr, on ? 0.5 : done ? 0.28 : 0.12);
             c.fillRect(x0 + i * bw + (wide ? 0.6 : 0), y + pad, Math.max(1, bw - (wide ? 1.2 : 0)), h);
           }
           if (wide) {
@@ -1123,7 +1123,7 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
         hline(c, x0, x1, y1, rgba(t.ink2, 0.8), 1);
         [0, hi / 2, hi].forEach(v => text(B, t, num(v, 2), X(v), y1 + fs * 0.62, t.ink2, 'center', 0.56, 500));
         text(B, t, 'validation MSE', x1, fs * 0.5, t.ink2, 'right', 0.54, 500);
-        [['one split', S.rep.single, t.a, sc.scores[0]], [k + '-fold mean', S.rep.cv, t.b, sc.mean]].forEach(([lab, arr, col, now], r) => {
+        [['one split', S.rep.single, t.val, sc.scores[0]], [k + '-fold mean', S.rep.cv, t.b, sc.mean]].forEach(([lab, arr, col, now], r) => {
           const y = (y1 - fs * 0.2) * (r + 0.5) / 2 + fs * 0.1, m = mean(arr), sd = sdev(arr);
           text(B, t, lab, x0 - fs * 0.5, y, t.ink, 'right', 0.62, 600);
           arr.forEach((v, i) => dot(c, X(v), y + ((i * 7) % 5 - 2) * fs * 0.11, Math.max(2, fs * 0.17), rgba(col, 0.4)));
@@ -1144,19 +1144,20 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
       const c = A.c, F = frame(A, t, { x: 0, y: 0, w: A.w, h: A.h }, { x: [-0.4, 10.4], y: [0, 0.7], yt: [0, 0.1, 0.2, 0.3, 0.4, 0.5, 0.6, 0.7], xt: DEGS, left: 2.2, right: 'polynomial degree →' });
       c.fillStyle = rgba(t.b, 0.12); c.fillRect(F.X(sel.best - 0.4), F.y0, F.X(sel.best + 0.4) - F.X(sel.best - 0.4), F.y1 - F.y0);
       text(A, t, 'picked', F.X(sel.best), F.y0 + A.fs * 1.5, t.b, 'center', 0.6, 700);
-      line(c, F, DEGS, rows.map(r => r.test), t.ink2, 1.6, [5, 4]);
-      line(c, F, DEGS, rows.map(r => r.train), t.a, 2.2);
+      line(c, F, DEGS, rows.map(r => r.test), t.te, 1.8, [5, 4]);
+      line(c, F, DEGS, rows.map(r => r.train), t.tr, 2.2);
       line(c, F, DEGS, rows.map(r => r.mean), t.b, 2.6);
       rows.forEach(r => {
         c.save(); c.beginPath(); c.rect(F.x0, F.y0, F.x1 - F.x0, F.y1 - F.y0); c.clip();
         vline(c, F.X(r.deg), F.Y(r.mean + r.se), F.Y(r.mean - r.se), t.b, 1.6);
         c.restore();
-        dot(c, F.X(r.deg), F.Y(r.mean), Math.max(2.6, A.fs * 0.22), t.b); dot(c, F.X(r.deg), F.Y(r.train), Math.max(2, A.fs * 0.17), t.a);
+        dot(c, F.X(r.deg), F.Y(r.mean), Math.max(2.6, A.fs * 0.22), t.b); dot(c, F.X(r.deg), F.Y(r.train), Math.max(2, A.fs * 0.17), t.tr);
         if (r.mean > 0.7) text(A, t, sci(r.mean) + ' ↑', F.X(r.deg), F.y0 + A.fs * 0.5, t.b, 'center', 0.54, 700);
       });
     }
     function draw() {
-      const t = theme();
+      const t = theme();                       // validation gold, training teal, test rose: the colors of the 4.5 figures
+      t.val = css('--p-gold'); t.tr = css('--p-teal'); t.te = css('--p-rose');
       if (S.mode === 'select') drawSelect(t); else drawFolds(t);
       drawFit(t);
     }
@@ -1188,8 +1189,8 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
     const ui = shell(el, 'reg', 'L1 against L2', '');
     const cvG = canvas('Two maps of the weight plane: loss contours with a diamond-shaped L1 region on the left and a circular L2 region on the right', 'c4c-drag');
     const cvP = canvas('Coefficient paths: each weight of a six-feature regression against the penalty strength, for lasso and for ridge');
-    const capG = mk('div', 'mini', 'Two weights' + key('loss contours', '--ink-2') + key('penalty region', '--maroon-ink') + key('solution', '--ink-blue', 'dot'));
-    const capP = mk('div', 'mini', 'Six weights against λ (log scale)' + key('features that matter', '--maroon-ink') + key('features that do not', '--ink-2', 'dash'));
+    const capG = mk('div', 'mini', 'Two weights' + key('loss contours', '--ink-2') + key('L1 region', '--p-purple') + key('L2 region', '--p-green') + key('solution', '--ink-blue', 'dot'));
+    const capP = mk('div', 'mini', 'Six weights against λ (log scale)' + key('matter, lasso', '--p-purple') + key('matter, ridge', '--p-green') + key('features that do not', '--ink-2', 'dash'));
     ui.vis.append(capG, cvG, capP, cvP);
     const VIEW = [-1.3, 2.7], LMAX = 3;
     const D = C9.regData(3), LAMS = Array.from({ length: 61 }, (_, i) => Math.pow(10, -3 + i * (Math.log10(2) + 3) / 60)), P = C9.paths(D, LAMS);
@@ -1229,7 +1230,7 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
       let e = Math.abs(h.b) > 1e-9 ? [l1 - h.d, h.b] : (h.a >= h.d ? [1, 0] : [0, 1]);
       const en = Math.hypot(e[0], e[1]); e = [e[0] / en, e[1] / en];
       S.map = [];
-      [[w1, 'L1: |w₁| + |w₂|', true], [w2, 'L2: w₁² + w₂²', false]].forEach(([w, title, diamond], k) => {
+      [[w1, 'L1: |w₁| + |w₂|', true, t.l1], [w2, 'L2: w₁² + w₂²', false, t.l2]].forEach(([w, title, diamond, pc], k) => {
         const ox = k * half + (half - size) / 2, oy = (A.h - size) / 2, sc = size / (VIEW[1] - VIEW[0]);
         const X = v => ox + (v - VIEW[0]) * sc, Y = v => oy + size - (v - VIEW[0]) * sc;
         S.map.push({ ox, oy, size, sc });
@@ -1246,7 +1247,7 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
         };
         [0.05, 0.2, 0.45, 0.8, 1.25, 1.8, 2.45, 3.2].forEach(v => ell(v, rgba(t.ink2, 0.4), 1));
         const r = diamond ? Math.abs(w[0]) + Math.abs(w[1]) : Math.hypot(w[0], w[1]);
-        c.fillStyle = rgba(t.a, 0.16); c.strokeStyle = t.a; c.lineWidth = 2;
+        c.fillStyle = rgba(pc, 0.18); c.strokeStyle = pc; c.lineWidth = 2;
         c.beginPath();
         if (diamond) { c.moveTo(X(r), Y(0)); c.lineTo(X(0), Y(r)); c.lineTo(X(-r), Y(0)); c.lineTo(X(0), Y(-r)); c.closePath(); }
         else c.arc(X(0), Y(0), Math.max(0.5, r * sc), 0, 7);
@@ -1277,20 +1278,22 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
           : `Lasso has removed ${6 - nz(wl)} of the 6 features. Ridge keeps all six and only shrinks them.` + (wl[3] === 0 && wl[4] === 0 && wl[5] === 0 && nz(wl) === 3 ? ' At this λ lasso has found exactly the three features that matter.' : '');
       const A = fit(cvP, 1.45, 17);
       if (!A) return;
-      const c = A.c, cols = [t.a, t.a, t.a, t.ink2, t.ink2, t.ink2];
-      [['Lasso (L1)', P.l1], ['Ridge (L2)', P.l2]].forEach(([title, path], k) => {
+      const c = A.c;
+      [['Lasso (L1)', P.l1, t.l1], ['Ridge (L2)', P.l2, t.l2]].forEach(([title, path, pc], k) => {
+        const cols = [pc, pc, pc, t.ink2, t.ink2, t.ink2];
         const F = frame(A, t, { x: 0, y: k * A.h / 2, w: A.w, h: A.h / 2 }, { title, x: [LAMS[0], LAMS[LAMS.length - 1]], y: [-1.2, 2], logx: true, yt: [-1, 0, 1, 2], xt: [0.001, 0.01, 0.1, 1], left: 2 });
         hline(c, F.x0, F.x1, F.Y(0), rgba(t.ink2, 0.7), 1);
         vline(c, F.X(lam), F.y0, F.y1, t.ink, 1, [3, 3]);
         for (let j = 5; j >= 0; j--) {
           line(c, F, LAMS, path.map(w => w[j]), cols[j], j < 3 ? 2.2 : 1.4, j < 3 ? null : [4, 3]);
           dot(c, F.X(lam), F.Y(path[S.li][j]), Math.max(2.4, A.fs * 0.2), cols[j]);
-          if (j < 3) text(A, t, 'w' + '₁₂₃'[j], F.x0 + A.fs * 0.3, F.Y(path[0][j]) - A.fs * 0.5, t.a, 'left', 0.58, 700);
+          if (j < 3) text(A, t, 'w' + '₁₂₃'[j], F.x0 + A.fs * 0.3, F.Y(path[0][j]) - A.fs * 0.5, pc, 'left', 0.58, 700);
         }
       });
     }
     function draw() {
-      const t = theme();
+      const t = theme();                       // L1 purple, L2 green: the colors of the 4.6 figures
+      t.l1 = css('--p-purple'); t.l2 = css('--p-green');
       if (S.view === 'paths') drawPaths(t); else drawGeo(t);
     }
     function point(ev) {
@@ -1316,6 +1319,112 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
       draw(); bPlay.textContent = 'Pause'; T.start();
     }
     layout();
+    const ro = onWidth(el, draw);
+    draw();
+    return { redraw: draw, onSlide: draw, play, destroy() { T.stop(); ro.disconnect(); } };
+  };
+
+  /* =====================================================================
+     5b. The valley that L2 turns into a bowl, as a 3D surface (4.6)
+         Two copies of one feature: J(w) = ½(Sxx s² − 2 Sxy s + Syy) + ½λ(w₁² + w₂²), s = w₁ + w₂.
+         Sxx, Sxy, Syy come from fig46.py through data attributes.
+     ===================================================================== */
+  W.c4valley = function (el) {
+    const ui = shell(el, 'valley', 'A valley becomes a bowl', 'Two copies of the same feature, so the fit depends only on w₁ + w₂. Drag the surface to turn it.');
+    const cv = canvas('The loss over two weights drawn as a 3D surface. Without a penalty it is a long flat-bottomed valley along the line w1 + w2 = constant; with an L2 penalty it becomes a bowl with one lowest point.', 'c4c-drag');
+    const cap = mk('div', 'mini', 'Loss J(w₁, w₂)' + key('lowest points', '--p-rose') + key('single minimum', '--ink-blue', 'dot'));
+    ui.vis.append(cap, cv);
+    const Sxx = +el.dataset.sxx || 0.689, Sxy = +el.dataset.sxy || 1.343, Syy = +el.dataset.syy || 2.690, LMAX = 0.6, TARGET = 0.4;
+    const LO = -1, HI = 3, N = 30;
+    const J = (a, b, lam) => { const s = a + b; return 0.5 * (Sxx * s * s - 2 * Sxy * s + Syy) + 0.5 * lam * (a * a + b * b); };
+    const ZMAX = J(HI, HI, LMAX);
+    const S = { lam: 0, az: 0.55, el: 0.62, drag: null };
+    const sL = slider(ui, 'l', 'Penalty strength λ', { min: 0, max: LMAX, step: 0.05, value: 0, fmt: v => num(v, 2) }, v => { T.stop(); S.lam = v; draw(); });
+    const [bPlay] = buttons(ui, [['Add the penalty', true, () => play()], ['Reset', false, () => { T.stop(); S.lam = 0; S.az = 0.55; S.el = 0.62; sL.set(0); draw(); }]]);
+    const Mx = metrics(ui, ['Minimum', 'Lowest loss', 'XᵀX + λI']);
+    const note = noteBox(ui);
+    function draw() {
+      const t = theme(), lo = css('--p-blue'), hi = css('--p-rose'), lam = S.lam;
+      const shat = Sxy / Sxx, m = Sxy / (2 * Sxx + lam), jmin = lam > 0 ? J(m, m, lam) : 0.5 * (Syy - Sxy * Sxy / Sxx);
+      Mx[0].b.textContent = lam > 0 ? num(m, 2) + ' each' : 'a line';
+      Mx[1].b.textContent = num(jmin, 3);
+      Mx[2].b.textContent = lam > 0 ? 'invertible' : 'singular';
+      note.innerHTML = lam > 0
+        ? `<b>One lowest point.</b> Among pairs with the same sum, the penalty prefers equal weights, so the bowl bottoms out at w₁ = w₂ = ${num(m, 2)}.`
+        : `<b>A flat valley.</b> Every pair with w₁ + w₂ = ${num(shat, 2)} fits equally well: (${num(shat, 2)}, 0), (${num(shat / 2, 2)}, ${num(shat / 2, 2)}), (−1, ${num(shat + 1, 2)})… Raise λ.`;
+      const A = fit(cv, 1.55, 17);
+      if (!A) return;
+      const c = A.c, ca = Math.cos(S.az), sa = Math.sin(S.az), ce = Math.cos(S.el), se = Math.sin(S.el);
+      // weights to the unit cube, then rotate about the vertical axis and tilt toward the viewer
+      const R = (a, b, z) => {
+        const u = (a - 1) / 2, v = (b - 1) / 2, h = Math.min(z, ZMAX) / ZMAX * 0.85;
+        const x = ca * u - sa * v, y = sa * u + ca * v;
+        return [x, -(h * ce + y * se), y * ce - h * se];
+      };
+      // fit the tallest surface (λ at its maximum) for this view, so the scale does not jump while λ changes
+      let x0 = 1e9, x1 = -1e9, y0 = 1e9, y1 = -1e9;
+      for (let i = 0; i <= 10; i++) for (let j = 0; j <= 10; j++) {
+        const a = LO + (HI - LO) * i / 10, b = LO + (HI - LO) * j / 10;
+        [R(a, b, J(a, b, LMAX)), R(a, b, 0)].forEach(q => { x0 = Math.min(x0, q[0]); x1 = Math.max(x1, q[0]); y0 = Math.min(y0, q[1]); y1 = Math.max(y1, q[1]); });
+      }
+      const pad = A.fs * 1.2, sc = Math.min((A.w - 2 * pad) / (x1 - x0), (A.h - 2.4 * pad) / (y1 - y0));
+      const cx = A.w / 2 - sc * (x0 + x1) / 2, cy = A.h / 2 + pad * 0.4 - sc * (y0 + y1) / 2;
+      const P = (a, b, z) => { const q = R(a, b, z); return [cx + sc * q[0], cy + sc * q[1], q[2]]; };
+      const g = (i) => LO + (HI - LO) * i / N;
+      const quads = [];
+      for (let i = 0; i < N; i++) for (let j = 0; j < N; j++) {
+        const cs = [[g(i), g(j)], [g(i + 1), g(j)], [g(i + 1), g(j + 1)], [g(i), g(j + 1)]];
+        const zs = cs.map(([a, b]) => J(a, b, lam)), pts = cs.map(([a, b], k) => P(a, b, zs[k]));
+        quads.push({ pts, d: pts.reduce((s, p) => s + p[2], 0) / 4, z: zs.reduce((s, v) => s + v, 0) / 4 });
+      }
+      quads.sort((p, q) => q.d - p.d);
+      // floor frame behind the surface
+      const fl = [[LO, LO], [HI, LO], [HI, HI], [LO, HI]].map(([a, b]) => P(a, b, 0));
+      c.strokeStyle = rgba(t.ink2, 0.5); c.lineWidth = 1; c.beginPath();
+      fl.forEach((p, k) => (k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.stroke();
+      c.lineWidth = 0.6; c.strokeStyle = rgba(t.surface, 0.55);
+      quads.forEach(q => {
+        const f = Math.pow(Math.min(1, q.z / (ZMAX * 0.7)), 0.6);
+        c.fillStyle = mix(lo, hi, f, 0.92);
+        c.beginPath(); q.pts.forEach((p, k) => (k ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]))); c.closePath(); c.fill(); c.stroke();
+      });
+      // the minimum: a line without a penalty, a point with one (drawn on top so it is never hidden)
+      if (lam > 0) {
+        c.save(); c.setLineDash([4, 4]); c.strokeStyle = rgba(t.ink, 0.45); c.lineWidth = 1.2;
+        const p0 = P(m, m, 0), p1 = P(m, m, jmin); c.beginPath(); c.moveTo(p0[0], p0[1]); c.lineTo(p1[0], p1[1]); c.stroke(); c.restore();
+        dot(c, p1[0], p1[1], Math.max(5, A.fs * 0.4), t.b, t.surface);
+      } else {
+        c.strokeStyle = hi; c.lineWidth = 3.4; c.lineCap = 'round'; c.beginPath();
+        let first = true;
+        for (let k = 0; k <= 60; k++) {
+          const a = LO + (HI - LO) * k / 60, b = shat - a;
+          if (b < LO || b > HI) continue;
+          const p = P(a, b, jmin); first ? c.moveTo(p[0], p[1]) : c.lineTo(p[0], p[1]); first = false;
+        }
+        c.stroke(); c.lineCap = 'butt';
+      }
+      const lab = (a, b, s) => { const p = P(a, b, 0); text(A, t, s, p[0], p[1] + A.fs * 0.55, t.ink2, 'center', 0.62, 700); };
+      lab(HI + 0.35, LO, 'w₁'); lab(LO, HI + 0.35, 'w₂');
+      text(A, t, lam > 0 ? `λ = ${num(lam, 2)}: a bowl` : 'λ = 0: a valley', A.fs * 0.5, A.fs * 0.8, t.ink, 'left', 0.72, 700);
+    }
+    cv.addEventListener('pointerdown', ev => { if (root.Ink && root.Ink.tool) return; S.drag = [ev.clientX, ev.clientY, S.az, S.el]; try { cv.setPointerCapture(ev.pointerId); } catch (e) { /* not supported */ } });
+    cv.addEventListener('pointermove', ev => {
+      if (!S.drag) return;
+      S.az = S.drag[2] + (ev.clientX - S.drag[0]) * 0.01;
+      S.el = clamp(S.drag[3] + (ev.clientY - S.drag[1]) * 0.006, 0.15, 1.2);
+      draw();
+    });
+    ['pointerup', 'pointercancel'].forEach(n => cv.addEventListener(n, () => { S.drag = null; }));
+    const T = ticker(el, 50, () => {
+      S.lam = Math.min(TARGET, +(S.lam + 0.02).toFixed(2)); sL.set(S.lam); draw();
+      return S.lam < TARGET;
+    });
+    T.onStop = () => { bPlay.textContent = 'Add the penalty'; };
+    function play() {
+      if (T.on) return T.stop();
+      if (reduced()) { S.lam = TARGET; sL.set(S.lam); return draw(); }
+      S.lam = 0; sL.set(0); draw(); bPlay.textContent = 'Pause'; T.start();
+    }
     const ro = onWidth(el, draw);
     draw();
     return { redraw: draw, onSlide: draw, play, destroy() { T.stop(); ro.disconnect(); } };
