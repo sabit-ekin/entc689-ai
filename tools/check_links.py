@@ -1,4 +1,5 @@
-"""Check every reference URL in the section files (and URLs inside read-only listings).
+"""Check every reference URL in the section files (and URLs inside read-only listings),
+and every link on the Resources page (site/js/resources-data.js).
     python3 tools/check_links.py
 Prints each URL that does not answer 200, with the files that cite it."""
 import glob, json, os, re, subprocess, sys
@@ -20,6 +21,11 @@ for f in sorted(glob.glob(os.path.join(ROOT, "site", "lectures", "ch*", "*.html"
     body = re.sub(r'<script type="application/json".*?</script>', "", src, flags=re.S)
     for u in re.findall(r'href="(https?://[^"]+)"', body):
         urls.setdefault(u, set()).add(os.path.relpath(f, ROOT))
+# The Resources page: every URL in js/resources-data.js
+rf = os.path.join(ROOT, "site", "js", "resources-data.js")
+if os.path.exists(rf):
+    for u in re.findall(r"'(https?://[^']+)'", open(rf, encoding="utf-8").read()):
+        urls.setdefault(u, set()).add("site/js/resources-data.js")
 def status(u):
     try:
         out = subprocess.run(["curl", "-s", "-o", "/dev/null", "-w", "%{http_code}", "-L", "--max-time", "25", "-A", "Mozilla/5.0 (link check)", u], capture_output=True, text=True, timeout=40).stdout.strip()
