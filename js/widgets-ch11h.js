@@ -8,6 +8,8 @@
    c11forget  catastrophic forgetting: learning rate and data mixing.
    c11lora    low-rank adaptation: the rank r against the error left and the number of trainable values.
    c11beta    the KL penalty: beta against the reward-model score, the true quality and the KL divergence.
+   c11flow    an animation of training steps: where the gradients and the updates go in full fine-tuning and in LoRA,
+              with the memory bill of a 7-billion-parameter model filling up.
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), destroy?() }. Fixed height in every state. */
 (function () {
   'use strict';
@@ -146,7 +148,19 @@
     return { p, rm: p.reduce((s, v, i) => s + v * ANS[i].rm, 0), q: p.reduce((s, v, i) => s + v * ANS[i].q, 0), kl: p.reduce((s, v, i) => s + (v > 0 ? v * Math.log(v / ANS[i].ref) : 0), 0) };
   }
 
-  W.c11lib8 = { rng, ruleA, ruleB, taskData, FG, pretrained, accuracy, forgetRun, fineTuneData, DW, SV, floorRel, Lora, LORA_LR, LORA_STEPS, LD, ANS, piStar, betaStats };
+  /* ---------------- where the updates go (a 7-billion-parameter model) ---------------- */
+  // Full fine-tuning with mixed-precision Adam: 16 bytes per weight (2 weight, 2 gradient, 4 fp32 master copy, 4 m, 4 v).
+  // LoRA with r = 8 on W_q and W_v of 32 layers, d = 4,096: frozen weights in bf16 plus the adapters at 16 bytes each.
+  const FLOW = (function () {
+    const P = 7e9, NL = 32, d = 4096, r = 8, nA = 2 * d * r * 2 * NL;
+    return {
+      P, nA, share: nA / P,
+      full: { mem: P * 16, file: P * 2, seg: [['weights', 2], ['gradients', 2], ['fp32 master copy', 4], ['Adam m', 4], ['Adam v', 4]].map(([t, b]) => [t, P * b]) },
+      lora: { mem: P * 2 + nA * 16, file: nA * 2, seg: [['weights', P * 2], ['adapters', nA * 16]] }
+    };
+  })();
+
+  W.c11lib8 = { FLOW, rng, ruleA, ruleB, taskData, FG, pretrained, accuracy, forgetRun, fineTuneData, DW, SV, floorRel, Lora, LORA_LR, LORA_STEPS, LD, ANS, piStar, betaStats };
   if (typeof document === 'undefined') return;
 
   const G = () => root.GD;
@@ -158,22 +172,23 @@
   if (!document.getElementById('c11h-style')) {
     const st = document.createElement('style'); st.id = 'c11h-style';
     st.textContent = `
-.c11-fg.bench-b, .c11-lr.bench-b, .c11-bt.bench-b { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); align-items: start; }
-.c11-fg svg, .c11-lr svg, .c11-bt svg { width: 100%; height: auto; display: block; max-height: 19em; }
-.c11-fg .panel, .c11-lr .panel, .c11-bt .panel { display: grid; gap: .6em; }
-.c11-fg .metrics, .c11-lr .metrics, .c11-bt .metrics { margin: 0; }
+.c11-fg.bench-b, .c11-lr.bench-b, .c11-bt.bench-b, .c11-fl.bench-b { grid-template-columns: minmax(0, 1.9fr) minmax(0, 1fr); align-items: start; }
+.c11-fg svg, .c11-lr svg, .c11-bt svg, .c11-fl svg { width: 100%; height: auto; display: block; max-height: 19em; }
+.c11-fg .panel, .c11-lr .panel, .c11-bt .panel, .c11-fl .panel { display: grid; gap: .6em; }
+.c11-fg .metrics, .c11-lr .metrics, .c11-bt .metrics, .c11-fl .metrics { margin: 0; }
 .c11-fg [data-a=go], .c11-lr [data-a=go] { min-width: 7.2em; }
-.c11-fg .say, .c11-lr .say, .c11-bt .say { font: 400 .82em/1.45 var(--ui); background: var(--sunk); border-radius: 8px; padding: .45em .7em; overflow: hidden; height: 4.6em; }
-.c11-fg .say b, .c11-lr .say b, .c11-bt .say b { color: var(--ink); }
-.c11-fg text, .c11-lr text, .c11-bt text { font: 600 12px var(--ui); fill: var(--ink-2); }
-.c11-fg text.ink, .c11-lr text.ink, .c11-bt text.ink { fill: var(--ink); }
-.c11-fg text.sm, .c11-lr text.sm, .c11-bt text.sm { font-size: 11px; font-weight: 500; }
-.c11-fg .pf, .c11-lr .pf, .c11-bt .pf { fill: var(--ps); stroke: var(--pc); stroke-width: 1.4; }
-.c11-fg .ps, .c11-lr .ps, .c11-bt .ps { stroke: var(--pc); fill: none; }
-.c11-fg .pd, .c11-lr .pd, .c11-bt .pd { fill: var(--pc); }
-.c11-fg .pt, .c11-lr .pt, .c11-bt .pt { fill: var(--pc); }
-@container (max-width: 860px) { .c11-fg.bench-b, .c11-lr.bench-b, .c11-bt.bench-b { grid-template-columns: minmax(0, 1fr); } }
-@media (max-width: 640px) { .c11-fg .say, .c11-lr .say, .c11-bt .say { height: 7.2em; } }
+.c11-fl .m-s { height: 2.9em; overflow: hidden; } .c11-fl .m-s sub { line-height: 0; }
+.c11-fg .say, .c11-lr .say, .c11-bt .say, .c11-fl .say { font: 400 .82em/1.45 var(--ui); background: var(--sunk); border-radius: 8px; padding: .45em .7em; overflow: hidden; height: 4.6em; }
+.c11-fg .say b, .c11-lr .say b, .c11-bt .say b, .c11-fl .say b { color: var(--ink); }
+.c11-fg text, .c11-lr text, .c11-bt text, .c11-fl text { font: 600 12px var(--ui); fill: var(--ink-2); }
+.c11-fg text.ink, .c11-lr text.ink, .c11-bt text.ink, .c11-fl text.ink { fill: var(--ink); }
+.c11-fg text.sm, .c11-lr text.sm, .c11-bt text.sm, .c11-fl text.sm { font-size: 11px; font-weight: 500; }
+.c11-fg .pf, .c11-lr .pf, .c11-bt .pf, .c11-fl .pf { fill: var(--ps); stroke: var(--pc); stroke-width: 1.4; }
+.c11-fg .ps, .c11-lr .ps, .c11-bt .ps, .c11-fl .ps { stroke: var(--pc); fill: none; }
+.c11-fg .pd, .c11-lr .pd, .c11-bt .pd, .c11-fl .pd { fill: var(--pc); }
+.c11-fg .pt, .c11-lr .pt, .c11-bt .pt, .c11-fl .pt { fill: var(--pc); }
+@container (max-width: 860px) { .c11-fg.bench-b, .c11-lr.bench-b, .c11-bt.bench-b, .c11-fl.bench-b { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 640px) { .c11-fg .say, .c11-lr .say, .c11-bt .say, .c11-fl .say { height: 7.2em; } }
 `;
     document.head.appendChild(st);
   }
@@ -376,5 +391,190 @@
     el.querySelectorAll('[data-b]').forEach(b => b.addEventListener('click', () => { bS.value = Math.log10(+b.dataset.b); draw(); }));
     draw();
     return { redraw: draw, onSlide() { draw(); } };
+  };
+
+  /* ====================================================================
+     c11flow: where the training updates go (animation)
+     ==================================================================== */
+  function whenSeen(el, cb) {
+    if (!('IntersectionObserver' in root)) { cb(); return { disconnect() {} }; }
+    const io = new IntersectionObserver(es => { if (es.some(e => e.isIntersecting)) { io.disconnect(); cb(); } }, { threshold: 0.35 });
+    io.observe(el); return io;
+  }
+  const GB = b => b >= 1e9 ? (b / 1e9 >= 100 ? (b / 1e9).toFixed(0) : (b / 1e9).toFixed(1).replace(/\.0$/, '')) + ' GB' : (b / 1e6).toFixed(1) + ' MB';
+  W.c11flow = function (el) {
+    const n = ++uid, NL = 4, D = 8, R = 2, CS = 10, STEPS = 3, TS = 2.8, TEND = STEPS * TS;
+    const OX = [44, 184, 324, 464], OY = 34, LY = OY + 24 + D * CS / 2, XIN = 20, XL = 584;
+    const T_F = 0.9, T_B0 = 1.1, T_B1 = 2.1, T_U = 2.15, T_UD = 0.45;      // phase times inside one step
+    const BX0 = 40, BX1 = 620, GBMAX = 120, gx = gb => BX0 + (BX1 - BX0) * gb / GBMAX, BY = 186, BH = 20;
+    const F = W.c11lib8.FLOW;
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'Where the updates go')}</b><span class="mini">three training steps on a schematic four-layer network; the memory bar is for a 7-billion-parameter model</span></div>
+      <div class="bench-b c11-fl">
+        <div><svg viewBox="0 0 660 232" role="img" aria-labelledby="c11fl-d${n}"><desc id="c11fl-d${n}">Four layers in a row between the input x and the loss. A forward pulse runs to the loss and a gradient pulse runs back. In full fine-tuning every weight matrix W lights up and changes. In LoRA the matrices W are frozen and only the thin matrices A and B beside them change. Below, a bar shows the memory needed to fine-tune a 7-billion-parameter model.</desc></svg></div>
+        <div class="panel">
+          <div class="btns" role="group" aria-label="Fine-tuning method"><button class="btn primary" type="button" data-m="full" aria-pressed="true">Full fine-tuning</button><button class="btn" type="button" data-m="lora" aria-pressed="false">LoRA</button></div>
+          <div class="btns"><button class="btn" type="button" data-a="replay">Replay</button></div>
+          <div class="metrics"><div><span>numbers trained</span><b class="m-n">–</b></div><div><span>memory to train</span><b class="m-m">–</b></div><div><span>file to save</span><b class="m-f">–</b></div></div>
+          <div class="mini m-s"></div>
+        </div>
+      </div>
+      <div class="c11-fl" style="margin-top:.5em"><div class="say" aria-live="polite"></div></div>`;
+    const $ = s => el.querySelector(s), svg = $('svg'), say = el.querySelector('.say');
+    const NS = 'http://www.w3.org/2000/svg';
+    let mode = 'full', raf = 0, t0 = 0, cur = TEND, seen = null, lastSay = '';
+    let vals, dels, cells, glow, dot, lossR, segR, stepT, adLbl;
+    function seedVals() {
+      const r = rng(818 + (mode === 'lora' ? 1 : 0)), g = () => { let u = 0, v = 0; while (!u) u = r(); v = r(); return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v); };
+      vals = []; dels = [];
+      for (let L = 0; L < NL; L++) {
+        vals.push({ W: Array.from({ length: D * D }, () => Math.max(-1, Math.min(1, 0.45 * g()))), A: Array.from({ length: R * D }, () => 0.5 * g()), B: new Array(D * R).fill(0) });
+        const st = [];
+        for (let k = 0; k < STEPS; k++) st.push({ W: Array.from({ length: D * D }, () => 0.28 * g()), A: Array.from({ length: R * D }, () => 0.22 * g()), B: Array.from({ length: D * R }, () => 0.3 * g()) });
+        dels.push(st);
+      }
+    }
+    const mk = (tag, at, parent) => { const e = document.createElementNS(NS, tag); for (const k in at) e.setAttribute(k, at[k]); (parent || svg).appendChild(e); return e; };
+    const txt = (x, y, s, cls, anchor, parent) => { const e = mk('text', { x, y, class: cls || '', 'text-anchor': anchor || 'start' }, parent); e.textContent = s; return e; };
+    function build() {
+      svg.querySelectorAll(':scope > :not(desc)').forEach(e => e.remove());
+      seedVals();
+      const lora = mode === 'lora';
+      mk('line', { x1: XIN, x2: XL, y1: LY, y2: LY, style: 'stroke:var(--line);stroke-width:2' });
+      mk('circle', { cx: XIN, cy: LY, r: 11, style: 'fill:var(--surface);stroke:var(--ink-2);stroke-width:1.4' });
+      txt(XIN, LY + 4, 'x', 'ink', 'middle');
+      lossR = mk('rect', { x: XL, y: LY - 15, width: 62, height: 30, rx: 7, style: `${pal('rose')};fill:var(--ps);stroke:var(--pc);stroke-width:1.4` });
+      txt(XL + 31, LY + 4, 'loss', 'ink', 'middle');
+      cells = []; glow = [];
+      for (let L = 0; L < NL; L++) {
+        const ox = OX[L], wx = ox + 24, wy = OY + 24, c = { W: [], A: [], B: [] }, g = [];
+        txt(ox + 64, 22, 'layer ' + (L + 1), 'sm', 'middle');
+        mk('rect', { x: wx - 1, y: wy - 1, width: D * CS + 2, height: D * CS + 2, style: 'fill:var(--surface);stroke:var(--line)' });
+        for (let i = 0; i < D; i++) for (let j = 0; j < D; j++) c.W.push(mk('rect', { x: wx + j * CS + 0.5, y: wy + i * CS + 0.5, width: CS - 1, height: CS - 1 }));
+        if (lora) {
+          mk('rect', { x: wx - 1, y: OY - 1, width: D * CS + 2, height: R * CS + 2, style: 'fill:var(--surface);stroke:var(--line)' });
+          mk('rect', { x: ox - 1, y: wy - 1, width: R * CS + 2, height: D * CS + 2, style: 'fill:var(--surface);stroke:var(--line)' });
+          for (let i = 0; i < R; i++) for (let j = 0; j < D; j++) c.A.push(mk('rect', { x: wx + j * CS + 0.5, y: OY + i * CS + 0.5, width: CS - 1, height: CS - 1 }));
+          for (let i = 0; i < D; i++) for (let j = 0; j < R; j++) c.B.push(mk('rect', { x: ox + j * CS + 0.5, y: wy + i * CS + 0.5, width: CS - 1, height: CS - 1 }));
+          txt(wx + D * CS + 6, OY + 15, 'A', 'ink');
+          txt(ox + 10, wy + D * CS + 16, 'B', 'ink', 'middle');
+          g.push(mk('rect', { x: wx - 3, y: OY - 3, width: D * CS + 6, height: R * CS + 6, rx: 3, style: 'fill:none;stroke-width:3' }));
+          g.push(mk('rect', { x: ox - 3, y: wy - 3, width: R * CS + 6, height: D * CS + 6, rx: 3, style: 'fill:none;stroke-width:3' }));
+          const lk = mk('g', { transform: `translate(${wx + D * CS / 2},${wy + D * CS / 2})`, style: pal('slate') });
+          mk('circle', { r: 12, style: 'fill:var(--surface);stroke:var(--pc);stroke-width:1.2' }, lk);
+          mk('path', { d: 'M-3.6,-1 v-3 a3.6,3.6 0 0 1 7.2,0 v3', style: 'fill:none;stroke:var(--pc);stroke-width:1.7' }, lk);
+          mk('rect', { x: -5.2, y: -1.2, width: 10.4, height: 7.6, rx: 1.4, style: 'fill:var(--pc)' }, lk);
+          const t = txt(wx + D * CS / 2, wy + D * CS + 16, 'W frozen', 'pt', 'middle'); t.setAttribute('style', pal('slate'));
+        } else {
+          g.push(mk('rect', { x: wx - 3, y: wy - 3, width: D * CS + 6, height: D * CS + 6, rx: 3, style: 'fill:none;stroke-width:3' }));
+          const t = txt(wx + D * CS / 2, wy + D * CS + 16, 'W trained', 'pt', 'middle'); t.setAttribute('style', pal('rose'));
+        }
+        cells.push(c); glow.push(g);
+      }
+      dot = mk('circle', { r: 7, cx: XIN, cy: LY, style: 'opacity:0' });
+      stepT = txt(656, 22, '', 'sm', 'end');
+      // the memory bar
+      txt(BX0, BY - 8, 'memory to fine-tune a 7B model (weights and optimizer state)', 'sm');
+      mk('rect', { x: BX0, y: BY, width: BX1 - BX0, height: BH, rx: 3, style: 'fill:var(--sunk);stroke:var(--line)' });
+      const cols = lora ? ['slate', 'teal'] : ['slate', 'rose', 'gold', 'purple', 'blue'];
+      segR = F[mode].seg.map(([name, b], i) => {
+        const gr = mk('g', { style: pal(cols[i]) });
+        const r = mk('rect', { x: BX0, y: BY, height: BH, width: 0, class: 'pf' }, gr);
+        const lbl = txt(0, BY + 14, name, 'sm', 'middle', gr); lbl.style.fill = 'var(--ink)';
+        return { r, lbl, gb: b / 1e9 };
+      });
+      for (let v = 0; v <= GBMAX; v += 20) txt(gx(v), BY + BH + 13, v + (v === GBMAX ? ' GB' : ''), 'sm', 'middle');
+      mk('line', { x1: gx(80), x2: gx(80), y1: BY - 4, y2: BY + BH + 3, style: 'stroke:var(--ink);stroke-width:1.4;stroke-dasharray:4 3' });
+      txt(gx(80) + 4, BY - 8, 'one 80 GB GPU', 'sm');
+      adLbl = lora ? txt(gx(14) + 8, BY + 14, 'adapters, their gradients and Adam state: ' + GB(F.lora.seg[1][1]), 'sm') : null;
+      if (adLbl) adLbl.style.fill = 'var(--ink)';
+      const P = lora ? F.lora : F.full;
+      $('.m-n').textContent = lora ? (F.nA / 1e6).toFixed(1) + ' M' : (F.P / 1e9).toFixed(0) + ' B';
+      $('.m-m').textContent = GB(P.mem); $('.m-f').textContent = GB(P.file);
+      $('.m-s').innerHTML = lora ? `${(F.nA / 1e6).toFixed(1)} million numbers, ${(100 * F.share).toFixed(2)} % of the weights (<i>r</i> = 8 on <i>W</i><sub>q</sub> and <i>W</i><sub>v</sub>).` : `All ${(F.P / 1e9).toFixed(0)} billion weights, trained with Adam at 16 bytes per weight.`;
+    }
+    const clamp = v => Math.max(0, Math.min(1, v));
+    const color = (v, k) => `fill:var(--p-${v >= 0 ? 'blue' : 'orange'});fill-opacity:${(k * Math.min(0.95, 0.1 + 0.8 * Math.abs(v))).toFixed(3)}`;
+    function paint(t) {
+      cur = t;
+      const lora = mode === 'lora', k = Math.min(STEPS - 1, Math.floor(t / TS)), tau = t - k * TS, done = t >= TEND;
+      // the values: each step's update fades in during its optimizer phase
+      for (let L = 0; L < NL; L++) {
+        const parts = lora ? ['A', 'B'] : ['W'];
+        const fr = dels[L].map((_, s) => clamp((t - (s * TS + T_U)) / T_UD));
+        const val = (p, i) => vals[L][p][i] + dels[L].reduce((a, d, s) => a + fr[s] * d[p][i], 0);
+        cells[L].W.forEach((e, i) => e.setAttribute('style', color(lora ? vals[L].W[i] : val('W', i), lora ? 0.42 : 1)));
+        if (lora) parts.forEach(p => cells[L][p].forEach((e, i) => e.setAttribute('style', color(val(p, i), 1) + ';stroke:var(--line);stroke-width:.6')));
+        // glow: rose while the gradient passes, gold while the update lands
+        const xc = OX[L] + 64;
+        let gr = 0, gu = 0;
+        for (let s = 0; s < STEPS; s++) {
+          const tb = s * TS + T_B0 + (T_B1 - T_B0) * (XL - xc) / (XL - XIN), ds = t - tb;
+          if (ds >= 0 && ds < 0.7) gr = Math.max(gr, 1 - ds / 0.7);
+          const du = t - (s * TS + T_U);
+          if (du >= 0 && du < 0.7) gu = Math.max(gu, 1 - du / 0.7);
+        }
+        const gc = gu > gr ? 'gold' : 'rose', go = done ? 0 : Math.max(gr, gu);
+        glow[L].forEach(e => { e.style.stroke = `var(--p-${gc})`; e.style.opacity = go.toFixed(3); });
+      }
+      // the pulse
+      let dx = null, dc = 'blue', ph = 'end';
+      if (!done) {
+        if (tau < T_F) { dx = XIN + (XL - XIN) * tau / T_F; ph = 'fwd'; }
+        else if (tau < T_B0) ph = 'loss';
+        else if (tau < T_B1) { dx = XL - (XL - XIN) * (tau - T_B0) / (T_B1 - T_B0); dc = 'rose'; ph = 'bwd'; }
+        else ph = 'upd';
+      }
+      if (dx === null) dot.style.opacity = 0;
+      else { dot.setAttribute('cx', dx.toFixed(1)); dot.setAttribute('style', `fill:var(--p-${dc});stroke:var(--surface);stroke-width:2`); }
+      lossR.style.fill = ph === 'loss' ? 'var(--pc)' : 'var(--ps)';
+      stepT.textContent = done ? `${STEPS} training steps` : `training step ${k + 1} of ${STEPS}`;
+      // the memory bar fills during the first step
+      const gradFr = k > 0 || done ? 1 : clamp((tau - T_B0) / (T_B1 - T_B0)), updFr = k > 0 || done ? 1 : clamp((tau - T_U) / T_UD);
+      let x = BX0;
+      segR.forEach((s, i) => {
+        const f = i === 0 ? 1 : (lora ? gradFr : (i === 1 ? gradFr : updFr));
+        const w = (gx(s.gb) - BX0) * f, wd = lora && i === 1 && f > 0 ? Math.max(3, w) : w;
+        s.r.setAttribute('x', x.toFixed(1)); s.r.setAttribute('width', wd.toFixed(1));
+        s.lbl.setAttribute('x', (x + w / 2).toFixed(1));
+        s.lbl.style.opacity = (lora && i === 1) || w < 50 ? 0 : 1;
+        x += wd;
+      });
+      if (adLbl) { adLbl.setAttribute('x', (x + 6).toFixed(1)); adLbl.style.opacity = gradFr > 0 ? 1 : 0; }
+      // the caption
+      const m = {
+        fwd: '<b>Forward pass:</b> the input flows through every layer to the loss.',
+        loss: '<b>Loss:</b> how wrong the output was on this training example.',
+        bwd: lora ? '<b>Backward pass:</b> the gradient flows back through the frozen W, but only A and B receive gradients to keep.'
+          : '<b>Backward pass:</b> every weight of every layer gets a gradient, another 2 bytes per weight.',
+        upd: lora ? '<b>Adam step:</b> only A and B change. B started at zero, so the model started exactly as pretrained.'
+          : '<b>Adam step:</b> every weight changes. Adam keeps a 32-bit copy and two moments per weight: 16 bytes in all.',
+        end: lora ? `<b>LoRA:</b> ${(100 * F.share).toFixed(2)} % of the numbers are trained. ${GB(F.lora.mem)} to train, fits one GPU; the saved adapter is ${GB(F.lora.file)}.`
+          : `<b>Full fine-tuning:</b> all 7 billion weights change. ${GB(F.full.mem)} to train, 8 times the ${GB(F.full.file)} needed to run it.`
+      }[ph];
+      if (m !== lastSay) { say.innerHTML = m; lastSay = m; }
+    }
+    function stop() { if (raf) { cancelAnimationFrame(raf); raf = 0; } }
+    function frame(now) {
+      if (!visible(svg)) { stop(); paint(TEND); return; }
+      const t = (now - t0) / 1000;
+      if (t >= TEND) { stop(); paint(TEND); return; }
+      paint(t); raf = requestAnimationFrame(frame);
+    }
+    function play() {
+      stop();
+      if (reduced()) { paint(TEND); return; }
+      paint(0); t0 = performance.now(); raf = requestAnimationFrame(frame);
+    }
+    function setMode(m) {
+      mode = m;
+      el.querySelectorAll('[data-m]').forEach(b => { const on = b.dataset.m === m; b.classList.toggle('primary', on); b.setAttribute('aria-pressed', String(on)); });
+      stop(); build(); play();
+    }
+    el.querySelectorAll('[data-m]').forEach(b => b.addEventListener('click', () => setMode(b.dataset.m)));
+    $('[data-a=replay]').addEventListener('click', play);
+    build(); paint(TEND);
+    seen = whenSeen(el, () => { if (!reduced()) play(); });
+    return { redraw() { if (!raf) paint(cur); }, onSlide() { if (!raf) paint(cur); }, destroy() { stop(); seen && seen.disconnect(); } };
   };
 })();
