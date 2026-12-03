@@ -114,7 +114,7 @@
 
 <section class="unit" data-id="c11-s10-kvanim" data-title="What the KV cache saves">
   <h3 class="sub">What the KV cache saves</h3>
-  <div class="bench" data-widget="c11kv" data-title="Animation · Decoding with and without a KV cache"></div>
+  <div class="bench" data-widget="c11kv" data-title="Explainer · Decoding with and without a KV cache"></div>
   <p class="notes-only">In a decoder, each token's key and value in a layer depend only on that token and the tokens before it, never on tokens that come later (the causal mask of 11.6). So once computed, they never change, and recomputing them at every step is waste. The animation counts token positions whose keys and values are computed. After a 4-token prompt and 4 decoding steps that is 30 positions without a cache against 8 with one. For a prompt of \(p\) tokens and \(s\) decoding steps the counts are \(p(s+1) + s(s+1)/2\) and \(p + s\): with a 1,000-token prompt and 1,000 steps, 1,501,500 against 2,000. The cache turns a cost that grows with the square of the length into one that grows linearly, and pays for it with memory.</p>
   <div class="speaker">Run it once, then Next step slowly. The orange columns are the work; the teal ones are memory.</div>
 </section>
@@ -148,7 +148,7 @@
 
 <section class="unit" data-id="c11-s10-fit" data-title="Will it fit?">
   <h3 class="sub">Will it fit?</h3>
-  <div class="bench" data-widget="c11fit" data-title="Simulation · Weights, KV cache and the speed limit"></div>
+  <div class="bench" data-widget="c11fit" data-title="Playground · Weights, KV cache and the speed limit"></div>
   <p class="notes-only">The simulation adds the two memory costs and compares them with a chip. Try the 8B model on the 24 GB card: in 16 bits it fits with a short context, and a 128k-token context makes the KV cache larger than the weights. Switch to 4 bits and watch the speed limit rise as well, because fewer bytes are read per token. Then raise the batch: the memory fills with cache, and while each sequence gets slower, all of them together produce far more tokens per second. The speed shown is the memory-bandwidth bound of the bound subsection; it ignores computation and the overheads of a real runtime, so measured speeds are lower.</p>
   <div class="speaker">Challenge: find a setting where the 70B model fits on one H100. (4 bits, short context.)</div>
 </section>
@@ -191,7 +191,7 @@
 
 <section class="unit" data-id="c11-s10-quantsim" data-title="Outliers and group-wise scales">
   <h3 class="sub">Outliers and group-wise scales</h3>
-  <div class="bench reveal-target" data-widget="c11quant" data-title="Simulation · Quantizing 96 weights"></div>
+  <div class="bench reveal-target" data-widget="c11quant" data-title="Playground · Quantizing 96 weights"></div>
   <p class="notes-only">Without the outlier, 4 bits and one scale round 8 of 96 weights to 0, the ones closest to 0 anyway. Switch the outlier on: the scale grows to \(8/7 \approx 1.14\), and 33 of the 95 ordinary weights become 0, so the matrix loses a third of its information because of one number. Now use groups of 8: only the outlier's own group gets the coarse step, and the count falls to 10. Real LLMs have such outliers, in a few weights and especially in a few channels of the activations (Dettmers et al., 2022), which is why every practical scheme uses small groups or treats outliers separately. The metric "bits per weight" adds the cost of the scales: one 16-bit scale per 8 weights adds 2 bits.</p>
   <div class="speaker">Do it live: outlier on, group size all, then 32, then 8. Watch the grey dots disappear.</div>
 </section>

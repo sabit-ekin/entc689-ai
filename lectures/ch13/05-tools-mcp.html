@@ -121,7 +121,7 @@
 
 <section class="unit" data-id="c13-s05-round" data-title="The round trip">
   <h3 class="sub">The round trip, message by message</h3>
-  <div class="bench" data-widget="c13eround" data-title="Simulation · One tool call, from question to answer"></div>
+  <div class="bench" data-widget="c13eround" data-title="Explainer · One tool call, from question to answer"></div>
   <p class="notes-only">Step through both scenarios. In the first, the model answers the request not with text but with a <code>tool_use</code> block (a name, an id and arguments) and the reason it stopped, <code>stop_reason: "tool_use"</code>. Your program runs the function, then sends a new request with the whole history plus a <code>tool_result</code> block that carries the same id. The model then writes the final answer and stops with <code>"end_turn"</code>. One question took two calls to the model. The weather here is made up.</p>
   <p class="notes-only">The second scenario shows the most important design habit: when a tool fails, the program does not crash. It sends the error back as a result with <code>"is_error": true</code> and a message that says how to fix the call, and the model, which can read, tries again. In OpenAI's API the same steps use items of type <code>function_call</code> (with a <code>call_id</code> and the arguments as a JSON string) and <code>function_call_output</code>; MCP uses <code>isError</code>. The shapes differ, the round trip is the same. The code at the end of this section runs this loop in Python.</p>
   <div class="speaker">Step through "One call" slowly and ask at step 3: has anything happened in the world yet? No: the model has only written a request. Then run "A call that fails" and stop at step 5: this is the message that lets the model fix itself.</div>
@@ -200,7 +200,7 @@
 
 <section class="unit" data-id="c13-s05-nxm" data-title="The integration problem">
   <h3 class="sub">The integration problem: \(N \times M\) or \(N + M\)</h3>
-  <div class="bench" data-widget="c13econnect" data-title="Simulation · How many connectors does it take?"></div>
+  <div class="bench" data-widget="c13econnect" data-title="Playground · How many connectors does it take?"></div>
   <p class="notes-only">Before a shared standard, every AI application that wanted to reach a service had its own connector for it: the chat app had a calendar connector, the code editor had another, the agent framework a third, each written against that application's own tool format. With \(\class{sym-N}{N}\) applications and \(\class{sym-M}{M}\) services that is up to \(N \times M\) pieces of integration code, each maintained separately. A shared protocol changes the count: each application implements the client side once, each service is wrapped in one server, and any client can talk to any server. That is \(N + M\). The same idea made the Language Server Protocol successful for programming languages in code editors, and MCP's specification names it as an inspiration.</p>
   <div class="example notes-only" data-title="Counting connectors">
     <div class="ex-prob">Four AI applications (a chat app, a code editor, an agent and a voice app) each need six services (files, calendar, email, a database, a code repository and web search). How many pieces of integration code are needed without a standard and with MCP? What does a seventh service add?</div>
@@ -412,7 +412,7 @@
 
 <section class="unit" data-id="c13-s05-skillsim" data-title="Skills and the context window">
   <h3 class="sub">How many skills can an agent carry?</h3>
-  <div class="bench" data-widget="c13eskills" data-title="Simulation · Load every skill, or only what the task needs"></div>
+  <div class="bench" data-widget="c13eskills" data-title="Playground · Load every skill, or only what the task needs"></div>
   <p class="notes-only">The sliders start at the worked example: 50 skills, 4,000-token bodies, 2 used. Move "Skills installed" to 100 and the full load passes 400,000 tokens, while progressive disclosure grows by only 5,000. Move "Skills this task uses" instead and watch the progressive bar grow by one body at a time. The context window line is a fixed 200,000 tokens for the example. Long contexts also cost money (input tokens are billed on every call, Section 1.8) and can make a model less precise, so even a skill set that fits is better loaded on demand.</p>
   <div class="speaker">Ask: what dominates the progressive bar with 100 skills and 0 used? The metadata, 10,000 tokens. That is why descriptions should be short and specific.</div>
 </section>

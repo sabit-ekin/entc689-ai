@@ -107,7 +107,7 @@
 
 <section class="unit" data-id="c11-s05-blocksim" data-title="Animation: one block, step by step">
   <h3 class="sub">Animation: one block, step by step</h3>
-  <div class="bench" data-widget="c11block" data-title="Animation · One block on four tokens"></div>
+  <div class="bench" data-widget="c11block" data-title="Explainer · One block on four tokens"></div>
   <p class="notes-only">The animation runs one block on four tokens with eight numbers each, with random weights, as at the start of training. The matrix on the right shows the real values after each step, with the mean and standard deviation of every row. Watch three things. After a layer norm, every row has mean 0 and standard deviation 1. Attention changes every row using the others, while the feed-forward step changes each row by itself. And after every add the shape is still \(4 \times 8\).</p>
   <p class="notes-only">Switch between the two buttons. Post-norm (2017) normalizes the sum after each add, so the block's output has rows of mean 0 and standard deviation 1. Pre-norm, which the following units explain, normalizes only the copy that goes into each sublayer; the output keeps whatever means and spreads the adds produce.</p>
   <div class="speaker">Run it in post-norm first, since that matches the formula on the previous slide. Then switch to pre-norm and step through it again; leave the "why" for later.</div>
@@ -208,7 +208,7 @@
 
 <section class="unit" data-id="c11-s05-lnsim" data-title="Simulation: normalize one token">
   <h3 class="sub">Simulation: what normalization keeps and what it removes</h3>
-  <div class="bench" data-widget="c11ln" data-title="Simulation · Normalize one token"></div>
+  <div class="bench" data-widget="c11ln" data-title="Playground · Normalize one token"></div>
   <p class="notes-only">The token has eight features. The first slider multiplies all of them by the same factor, the second adds the same number to all of them. With layer norm, the input bars grow, shrink and move, but the output bars stay exactly where they are: what survives normalization is the pattern of the features relative to each other, not their overall size or offset. Switch to RMSNorm and move the second slider: now the output changes, because RMSNorm divides by the root mean square but does not subtract the mean.</p>
   <div class="speaker">Let a student drive. The punchline: the output column does not move.</div>
 </section>
@@ -242,7 +242,7 @@
 
 <section class="unit" data-id="c11-s05-depthsim" data-title="Simulation: deep stacks">
   <h3 class="sub">Simulation: residuals, post-norm and pre-norm in a deep stack</h3>
-  <div class="bench reveal-target" data-widget="c11depth" data-title="Simulation · Where the norm goes"></div>
+  <div class="bench reveal-target" data-widget="c11depth" data-title="Playground · Where the norm goes"></div>
   <p class="notes-only">Each block of this stack is one feed-forward sublayer (width 32, hidden width 128, ReLU) acting on 16 random token vectors, with weights drawn as at the start of training. The top chart shows the size of the residual stream after each block (its root mean square, on a log scale); the bottom chart shows the size of each block's weight gradient, relative to the largest. Three designs: residual connections with no normalization at all, post-norm, and pre-norm with a final layer norm.</p>
   <p class="notes-only">With residuals only, each block adds a correction about as large as the stream, so the stream grows by a roughly constant factor per block and reaches thousands of times its starting size after 24 blocks: in the code at the end of this section, 3,825 times. Post-norm holds the stream at size 1, but the gradients pile up at the output end: there the last block's gradient is 3.8 times the first block's, and in the simulation (other random weights) even more. Pre-norm lets the stream grow slowly, to about 5 times its starting size after 24 blocks, and spreads the gradient much more evenly; the first blocks get somewhat more than the last (in the code the last block's gradient is 0.63 times the first's). This is a picture at initialization only, with no attention and no training, but it is the start of training where post-norm causes trouble.</p>
   <div class="speaker">Reveal after the prediction. Switch the three designs at L = 24, then drag L up to 48 in residual-only mode.</div>
@@ -302,7 +302,7 @@
 
 <section class="unit" data-id="c11-s05-paramsim" data-title="Simulation: count the parameters">
   <h3 class="sub">Simulation: count the parameters</h3>
-  <div class="bench" data-widget="c11params" data-title="Simulation · Count the parameters"></div>
+  <div class="bench" data-widget="c11params" data-title="Playground · Count the parameters"></div>
   <p class="notes-only">Pick a model to see its exact count and where the parameters sit, then change the number of blocks and the width. Three things to notice. Doubling \(d\) roughly quadruples the blocks, since every matrix is \(d \times d\) or \(d \times 4d\), while the embeddings only double. The feed-forward share is about two thirds of the blocks in every model, also in LLaMA, whose SwiGLU network has three narrower matrices (66.8 % of its block). And LLaMA 7B comes out at 6,738,415,616 parameters, the "6.7B" of its paper; its output layer is a separate \(32{,}000 \times 4{,}096\) matrix.</p>
   <div class="speaker">Start at GPT-2, click GPT-3: the embeddings disappear from the bar. Then LLaMA: the output layer appears.</div>
 </section>

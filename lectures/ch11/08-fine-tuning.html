@@ -156,7 +156,7 @@
 
 <section class="unit" data-id="c11-s08-forget" data-title="Simulation: fine-tune and forget">
   <h3 class="sub">Simulation: catastrophic forgetting</h3>
-  <div class="bench reveal-target" data-widget="c11forget" data-title="Simulation · Fine-tune and forget"></div>
+  <div class="bench reveal-target" data-widget="c11forget" data-title="Playground · Fine-tune and forget"></div>
   <p class="notes-only">The network (2 inputs, 16 hidden units, 1 output) is first trained on task A, the points in the left half of the plane, to 99 % accuracy. That stands in for pretraining. Fine-tuning then trains it on task B, the points in the right half, which has a different boundary. With learning rate 1 and only task B data, task B goes from 12 % to almost 100 %, and task A falls from 99 % to 66 %: <dfn>catastrophic forgetting</dfn>. Mixing task A data back in protects it: with 20 % task A examples in the fine-tuning set, task A stays at 94 % while task B still reaches 99 %. A lower learning rate slows the forgetting, but it also slows learning B.</p>
   <p class="notes-only">Language models forget in the same way: fine-tuning hard on one narrow task can damage general abilities. The remedies are the ones in the simulation. Fine-tuning uses small learning rates and few epochs; InstructGPT mixed pretraining gradients into its reinforcement learning (the "PPO-ptx" models) to keep performance on public benchmarks; production recipes mix general data into every fine-tuning set; and LoRA, next, changes so few weights that the base model is left intact.</p>
   <div class="speaker">Run it with 0 % mix first and watch A fall. Then 20 % mix. Then a learning rate of 0.1: slower forgetting, slower learning.</div>
@@ -198,7 +198,7 @@
 
 <section class="unit" data-id="c11-s08-flow" data-title="Animation: where the updates go">
   <h3 class="sub">Animation: where the updates go</h3>
-  <div class="bench" data-widget="c11flow" data-title="Animation · Full fine-tuning against LoRA"></div>
+  <div class="bench" data-widget="c11flow" data-title="Explainer · Full fine-tuning against LoRA"></div>
   <p class="notes-only">The animation runs three training steps on a schematic network of four layers. In each step the input flows forward to the loss, the gradient flows back, and the optimizer changes the trainable numbers (rose: a gradient arrives; gold: the update lands). In full fine-tuning every weight matrix \(W\) changes. In LoRA the gradient still has to flow back through every frozen \(W\), because the adapters of the earlier layers need it, but nothing is stored or changed for \(W\) itself: only the thin matrices \(A\) and \(B\) change, and \(B\) starts at zero (blank cells).</p>
   <p class="notes-only">The memory bar is for a 7-billion-parameter model, from the example above: 14 GB of bf16 weights to run it, then 14 GB of gradients, 28 GB for the 32-bit master copy and 28 GB for each of Adam's two moments, 112 GB in all. LoRA with \(r = 8\) on \(W_q\) and \(W_v\) trains 4,194,304 numbers; their weights, gradients and Adam state take 16 bytes each, 67.1 MB, so training needs about 14.1 GB and fits on one GPU. The saved result is 8.4 MB of adapter in 16-bit numbers, against 14 GB for a fully fine-tuned copy. The activations of the training batch come on top in both cases.</p>
   <div class="speaker">Play Full: watch every W light up and the bar run past the 80 GB line. Switch to LoRA: the gradient still runs through every layer, but only A and B change, and the bar stops at 14 GB.</div>
@@ -206,7 +206,7 @@
 
 <section class="unit" data-id="c11-s08-lorasim" data-title="Simulation: fit a low-rank update">
   <h3 class="sub">Simulation: how low can the rank be?</h3>
-  <div class="bench" data-widget="c11lora" data-title="Simulation · Fit a weight change with B A"></div>
+  <div class="bench" data-widget="c11lora" data-title="Playground · Fit a weight change with B A"></div>
   <p class="notes-only">The needed change \(\Delta W\) here is a 16 × 16 matrix built from three directions of decreasing strength plus a little noise, standing in for a fine-tuning update with low intrinsic rank. Training runs gradient descent on \(\|BA - \Delta W\|^2\), with \(B\) starting at zero. With \(r = 1\), 49 % of the change is still missing after training: one direction cannot hold three. Rank 2 leaves 19 % and rank 3 leaves 11 %, the remaining noise. The dashed line is the best any rank-\(r\) matrix can do, from the singular values of \(\Delta W\) (the truncated singular value decomposition (SVD), the tool behind principal component analysis in Chapter 5); LoRA's gradient descent reaches it for small \(r\). Past the true rank, a larger \(r\) only fits noise while costing more numbers.</p>
   <div class="speaker">Rank 1, Train. Rank 2, Train. Rank 3, Train: the curve meets the dashed line. Rank 6: almost no gain.</div>
 </section>
@@ -269,7 +269,7 @@
 
 <section class="unit" data-id="c11-s08-beta" data-title="Simulation: the KL penalty">
   <h3 class="sub">Simulation: how far from the reference?</h3>
-  <div class="bench" data-widget="c11beta" data-title="Simulation · The KL penalty"></div>
+  <div class="bench" data-widget="c11beta" data-title="Playground · The KL penalty"></div>
   <p class="notes-only">One prompt, five possible answers. Each has a probability under the reference (SFT) model, a reward-model score \(r\), and a true quality \(q\) that the reward model only approximates; all numbers are invented for the example. The fifth answer is a loophole: long and flattering, so the reward model scores it highest (2.2), though it is partly wrong (quality 0.4). The bars show the exact optimum \(\pi^* \propto \pi_{\text{ref}}\, e^{r/\beta}\) for the chosen \(\beta\).</p>
   <p class="notes-only">With almost no penalty (\(\beta = 0.05\)) the tuned model gives the loophole answer 100 % of its probability: the reward-model score is at its maximum, 2.2, and the true quality is 0.40. With a very strong penalty (\(\beta = 20\)) it barely moves from the reference and keeps the reference's vague and wrong answers: quality 0.51. In between, the true quality reaches 0.71. Real systems face the same trade-off, with a reward model that is wrong in ways no one knows in advance, so \(\beta\) is tuned by watching the KL divergence and people's ratings.</p>
   <div class="speaker">Slide to the far left: the model is all-in on the flattering answer. Far right: nothing changed. Find the best spot in the middle.</div>
