@@ -4,6 +4,7 @@
    c4search   trial and error: local random search on the loss map, compared with gradient descent (Section 4.2)
      c4lrfit    logistic regression fitting one feature: the curve, the path on the log-loss map and the loss per step (Section 4.3)
    c4knnwalk  one k-NN prediction step by step: every distance, sorted, the k nearest, the vote (Section 4.7)
+   c4bagwalk  one bootstrap sample drawn row by row: repeats, distinct rows, out-of-bag rows (Section 4.9)
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), destroy?() }
    Animations play once when they first scroll into view (or when their slide opens), have a Replay
    button, and jump straight to the end state when the reader prefers reduced motion.
@@ -761,6 +762,90 @@
       while (k + 1 < NF && key(frames[k + 1]) === k0) k++;
       f = k + 1; draw();
     };
+    draw();
+    G().onTheme && G().onTheme(draw);
+    seen = whenSeen(el, play);
+    return { redraw: draw, onSlide: play, destroy() { stop(); seen && seen.disconnect(); } };
+  };
+  /* ---------- c4bagwalk: draw a bootstrap sample of N = 10 rows one draw at a time. Repeats are counted, the rows never
+     drawn become out-of-bag. "New sample" draws again and keeps a running average of the share of distinct rows. ---------- */
+  function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
+  function bootDraws(n, s) { const r = mulberry(1009 + 7919 * s); return Array.from({ length: n }, () => Math.floor(r() * n)); }
+  W.c4bagwalk = function (el) {
+    const N = 10, EXP = 1 - Math.pow(1 - 1 / N, N);
+    let sample = 0, draws = bootDraws(N, 0), f = N, timer = 0, seen = null;
+    const hist = [new Set(draws).size];
+    el.innerHTML = `
+      <div class="bench-h"><b>${(el.dataset.title || 'Animation').replace(/</g, '&lt;')}</b><span class="mini">every draw can pick any of the ${N} rows</span></div>
+      <div class="bench-b">
+        <div class="panel"><canvas class="c4d-cv" aria-label="Ten numbered training rows on top and the ten slots of a bootstrap sample below. Each draw picks one row at random, with replacement, and copies it into the next slot. Rows drawn more than once get a count; rows never drawn are marked out-of-bag."></canvas></div>
+        <div class="panel">
+          <div class="btns"><button class="btn primary" data-a="play">Replay</button><button class="btn" data-a="step">Step</button><button class="btn" data-a="new">New sample</button></div>
+          <div class="metrics"><div><b data-m="d">-</b><span>draws</span></div><div><b data-m="u">-</b><span>distinct rows</span></div><div><b data-m="a">-</b><span data-m="al">average</span></div></div>
+          <p class="c4d-msg" data-m="msg" style="min-height:7em"></p>
+        </div>
+      </div>`;
+    const cv = el.querySelector('canvas'), $ = s => el.querySelector(s);
+    function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+    function draw() {
+      if (!cv.offsetParent) return;
+      const g = G(), { ctx, w, h } = g.fit(cv, 1.42), ink = tok('--ink'), ink2 = tok('--ink-2'), line = tok('--line'), font = tok('--ui') || 'sans-serif';
+      const BL = tok('--p-blue'), BLs = tok('--p-blue-soft'), GO = tok('--p-gold'), SL = tok('--p-slate');
+      ctx.clearRect(0, 0, w, h);
+      const cell = w / (N + 0.4), sz = Math.min(cell * 0.84, h * 0.2), x0 = (w - N * cell) / 2, fs = Math.max(11, Math.min(17, sz * 0.4));
+      const yT = h * 0.1, yB = h * 0.56, cx = i => x0 + (i + 0.5) * cell;
+      const cnt = new Array(N).fill(0); for (let j = 0; j < f; j++) cnt[draws[j]]++;
+      const cur = f > 0 && f < N + 1 ? f - 1 : -1, done = f >= N;
+      // the line from the current row to its slot
+      if (cur >= 0 && !done) {
+        ctx.strokeStyle = GO; ctx.lineWidth = 2.2; ctx.setLineDash([5, 4]);
+        ctx.beginPath(); ctx.moveTo(cx(draws[cur]), yT + sz * 1.08); ctx.lineTo(cx(cur), yB + sz * 0.38); ctx.stroke(); ctx.setLineDash([]);
+      }
+      ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.font = `${fs}px ${font}`;
+      for (const [t, y] of [['training set: 10 rows', yT - sz * 0.15 - fs * 0.2], ['bootstrap sample: 10 draws with replacement', yB - sz * 0.15 - fs * 0.2]]) {
+        const tw = ctx.measureText(t).width; ctx.fillStyle = tok('--surface'); ctx.fillRect(x0 + cell * 0.1 - 3, y - fs * 0.7, tw + 6, fs * 1.4);
+        ctx.fillStyle = ink2; ctx.fillText(t, x0 + cell * 0.1, y);
+      }
+      for (let i = 0; i < N; i++) {   // the training rows
+        const x = cx(i) - sz / 2, y = yT + sz * 0.3, oob = done && !cnt[i];
+        rr(ctx, x, y, sz, sz * 0.72, sz * 0.14);
+        ctx.fillStyle = cnt[i] ? BLs : tok('--surface'); ctx.fill();
+        ctx.lineWidth = cur >= 0 && !done && draws[cur] === i ? 3 : 1.4; ctx.strokeStyle = cur >= 0 && !done && draws[cur] === i ? GO : cnt[i] ? BL : SL;
+        if (oob) ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]);
+        ctx.globalAlpha = oob ? 0.55 : 1; ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.font = `700 ${fs}px ${font}`;
+        ctx.fillText(String(i + 1), cx(i), y + sz * 0.36); ctx.globalAlpha = 1;
+        if (cnt[i] > 1) { ctx.fillStyle = BL; ctx.font = `700 ${fs * 0.86}px ${font}`; ctx.fillText('×' + cnt[i], cx(i), y + sz * 0.72 + fs * 0.75); }
+        if (oob) { ctx.fillStyle = SL; ctx.font = `${fs * 0.78}px ${font}`; ctx.fillText('out', cx(i), y + sz * 0.72 + fs * 0.7); ctx.fillText('of bag', cx(i), y + sz * 0.72 + fs * 1.6); }
+      }
+      for (let j = 0; j < N; j++) {   // the slots of the sample
+        const x = cx(j) - sz / 2, y = yB + sz * 0.3; rr(ctx, x, y, sz, sz * 0.72, sz * 0.14);
+        const filled = j < f;
+        ctx.fillStyle = filled ? BLs : tok('--sunk'); ctx.fill();
+        ctx.lineWidth = j === cur && !done ? 3 : 1.2; ctx.strokeStyle = j === cur && !done ? GO : filled ? BL : line; ctx.stroke();
+        if (filled) { ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.font = `700 ${fs}px ${font}`; ctx.fillText(String(draws[j] + 1), cx(j), y + sz * 0.36); }
+      }
+      // summary strip
+      const u = cnt.filter(c => c > 0).length;
+      if (done) {
+        ctx.textAlign = 'center'; ctx.font = `700 ${fs}px ${font}`; ctx.fillStyle = BL;
+        ctx.fillText(`${u} distinct rows in the sample, ${N - u} out-of-bag`, w / 2, h * 0.93);
+      }
+      $('[data-m=d]').textContent = `${Math.min(f, N)} / ${N}`;
+      $('[data-m=u]').textContent = f ? String(u) : '-';
+      const avg = hist.reduce((a, b) => a + b, 0) / hist.length / N;
+      $('[data-m=a]').textContent = Math.round(avg * 100) + '%';
+      $('[data-m=al]').textContent = hist.length === 1 ? 'distinct, 1 sample' : `distinct, ${hist.length} samples`;
+      const dj = cur >= 0 && !done ? draws[cur] : -1, before = dj >= 0 ? draws.slice(0, cur).filter(v => v === dj).length : 0;
+      $('[data-m=msg]').textContent = f === 0 ? `Ten rows in the training set. The bootstrap draws ${N} times, and every draw can pick any row again.`
+        : !done ? `Draw ${f}: row ${dj + 1}${before ? `, drawn ${before === 1 ? 'once' : before + ' times'} before. Repeats are allowed.` : ', new to this sample.'}`
+        : `${u} of ${N} rows made it into the sample; ${N - u} never did. Those are this tree's out-of-bag rows. On average ${Math.round(EXP * 1000) / 10}% of ${N} rows are drawn, and 63.2% when n is large.`;
+    }
+    function stop() { clearTimeout(timer); timer = 0; }
+    function tick() { if (!cv.offsetParent) { stop(); return; } if (f >= N) { stop(); return; } f++; draw(); timer = setTimeout(tick, f >= N ? 0 : 750); }
+    function play() { stop(); if (reduced()) { f = N; draw(); return; } f = 0; draw(); timer = setTimeout(tick, 600); }
+    $('[data-a=play]').onclick = play;
+    $('[data-a=step]').onclick = () => { stop(); f = f >= N ? 0 : f + 1; draw(); };
+    $('[data-a=new]').onclick = () => { stop(); sample++; draws = bootDraws(N, sample); hist.push(new Set(draws).size); play(); };
     draw();
     G().onTheme && G().onTheme(draw);
     seen = whenSeen(el, play);

@@ -213,11 +213,11 @@ S('ch04/08-decision-trees', [
     ('p-green', 'In practice', 'chip', 'use it', [('regression', 'Regression'), ('unstable', 'Instability'), ('proscons', 'When to use')]),
 ])
 S('ch04/09-ensembles', [
-    ('p-slate', 'Wisdom of crowds', 'people', 'start here', [('crowd', 'Why averaging helps')]),
-    ('p-blue', 'Bagging', 'folds', 'resample', [('bagging', 'Bagging')]),
-    ('p-green', 'Forests', 'icon:forest', 'add randomness', [('forest', 'Random forests'), ('forestsim', 'Tree vs. forest'), ('importance', 'Importance')]),
-    ('p-orange', 'Boosting', 'arrows', 'fix errors', [('boosting', 'Fit what is left'), ('boostsim', 'Stage by stage'), ('gb', 'Gradient boosting')]),
-    ('p-purple', 'Comparison', 'balance', 'choose', [('compare', 'Bagging vs. boosting')]),
+    ('p-slate', 'Many trees', 'people', 'start here', [('whynot', 'Why not one tree?')]),
+    ('p-blue', 'Forests', 'folds', 'average', [('crowd', 'Why averaging helps'), ('vote', 'A forest votes'), ('bagging', 'Bootstrap samples'), ('random', 'Rows and columns')]),
+    ('p-green', 'At work', 'icon:forest', 'measure', [('forest', 'The algorithm'), ('forestpred', 'Tree vs. forest'), ('biasvar', 'Why it works'), ('importance', 'Importance')]),
+    ('p-orange', 'Boosting', 'arrows', 'fix errors', [('seq', 'Parallel or in turn'), ('boosting', 'Fit what is left'), ('boostpred', 'Stage by stage'), ('gb', 'Gradient boosting')]),
+    ('p-purple', 'Choosing', 'balance', 'choose', [('hyper', 'Settings'), ('whenrf', 'When to use a forest'), ('xgb', 'Why XGBoost'), ('compare', 'Forest or boosting?')]),
 ])
 S('ch04/10-svm', [
     ('p-blue', 'The margin', 'margin', 'start here', [('idea', 'Best line?'), ('problem', 'Maximum margin')]),

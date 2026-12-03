@@ -144,7 +144,7 @@ SPLIT2 = r'''<section class="unit" data-id="c04-s08-split2" data-title="Example:
 
 MOVESPLIT = r'''<section class="unit" data-id="c04-s08-movesplit" data-title="Simulation: move the split">
   <h3 class="sub">Simulation: move the split</h3>
-  <div class="bench" data-widget="c4impurity" data-view="split" data-title="Simulation · Where should the split go?"></div>
+  <div class="bench" data-widget="c4impurity" data-view="split" data-title="Playground · Where should the split go?"></div>
   <p class="notes-only">The simulation uses a smaller example: ten past applicants, 6 repaid (Y) and 4 defaulted (N), placed by their balance in thousands. Gini impurity scores each split here.</p>
   <div class="c4b-tbl notes-only"><table>
     <tr><th>Balance (thousands)</th><td class="num">12</td><td class="num">18</td><td class="num">25</td><td class="num">31</td><td class="num">38</td><td class="num">45</td><td class="num">52</td><td class="num">60</td><td class="num">71</td><td class="num">85</td></tr>
@@ -164,7 +164,7 @@ MOVESPLIT = r'''<section class="unit" data-id="c04-s08-movesplit" data-title="Si
 
 GROW = r'''<section class="unit" data-id="c04-s08-grow" data-title="Growing a tree greedily">
   <h3 class="sub">Growing a tree: try every split, keep the best</h3>
-  <div class="bench" data-widget="c4dtscan" data-title="Animation · growing a tree greedily" data-pts='@@scan_json@@'></div>
+  <div class="bench" data-widget="c4dtscan" data-title="Explainer · growing a tree greedily" data-pts='@@scan_json@@'></div>
   <div class="box thm notes-only"><b>Algorithm · Recursive splitting</b>
     <p>1. Start with all training points in the root. 2. Try every feature and every threshold; keep the split with the largest gain. 3. Send the points to the two children. 4. Repeat inside each child. 5. Stop when a stopping rule says so; the node becomes a leaf that predicts its majority class.</p>
   </div>
@@ -248,7 +248,7 @@ TREEPRED = r'''<section class="unit" data-id="c04-s08-treepred" data-title="Pred
 </section>'''
 TREEPREDSIM = r'''<section class="unit" data-id="c04-s08-overfit" data-title="Simulation: grow a tree">
   <h3 class="sub">Simulation: grow a tree and watch it overfit</h3>
-  <div class="bench reveal-target" data-widget="c4tree" data-title="Simulation · Growing a decision tree"></div>
+  <div class="bench reveal-target" data-widget="c4tree" data-title="Playground · Growing a decision tree"></div>
   <p class="notes-only">The plane shows 120 training points. In this simulation 15% of the labels were flipped at random, so no model can score much above 85% on new points. Press <b>Grow one split</b> and watch a box being cut in two (the newest cut is highlighted) while the diagram on the right gains a node. Deep trees draw small boxes around single mislabeled points: the training accuracy keeps rising and the held-out accuracy drops. This is overfitting, and Section 4.12 studies it in general.</p>
   <p class="notes-only">Try the XOR data. The first split gains almost nothing, because no single cut separates the classes; the tree needs two levels before its boxes line up with the pattern.</p>
   <div class="speaker">Start at depth 0 and grow split by split to depth 2. Then drag the depth slider to 8 and read the two accuracies. Tick "show held-out points" to see why the tiny boxes are wrong.</div>
