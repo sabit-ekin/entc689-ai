@@ -17,7 +17,7 @@
     adobefirefly: 'adobefirefly.png', blackforestlabs: 'blackforestlabs.svg', comfyui: 'comfyui.svg', midjourney: 'midjourney.png',
     runway: 'runway.png', stabilityai: 'stabilityai.png',
     a2a: 'a2a.svg', agentskills: 'agentskills.svg',
-    aistudio: 'aistudio.png', anaconda: 'anaconda.png', anthropic: 'anthropic.png', antigravity: 'antigravity.svg',
+    aistudio: 'aistudio.png', anaconda: 'anaconda.png', anythingllm: 'anythingllm.png', anthropic: 'anthropic.png', antigravity: 'antigravity.svg',
     arena: 'arena.svg', artificialanalysis: 'artificialanalysis.svg', arxiv: 'arxiv.png', autogen: 'autogen.png',
     bbycroft: 'bbycroft.png', 'transformer-explainer': 'transformer-explainer.png',
     aws: 'aws.png', azure: 'azure.svg', chatgpt: 'chatgpt.svg', chroma: 'chroma.png', claude: 'claude.svg',
@@ -30,13 +30,14 @@
     livebench: 'livebench.png', llamaindex: 'llamaindex.svg', llava: 'llava.png', lmstudio: 'lmstudio.png', matplotlib: 'matplotlib.png',
     meta: 'meta.png', metagpt: 'metagpt.png', milvus: 'milvus.svg', mistralai: 'mistralai.png',
     modelcontextprotocol: 'modelcontextprotocol.svg', msagentframework: 'msagentframework.svg', mujoco: 'mujoco.png',
-    numpy: 'numpy.svg', ollama: 'ollama.png', openai: 'openai.svg', opencv: 'opencv.svg', openrouter: 'openrouter.png',
+    numpy: 'numpy.svg', ollama: 'ollama.png', openai: 'openai.svg', opencv: 'opencv.svg', openrouter: 'openrouter.png', openwebui: 'openwebui.png',
     pandas: 'pandas.svg', perplexity: 'perplexity.svg', pettingzoo: 'pettingzoo.svg', pinecone: 'pinecone.svg',
     python: 'python.png', pytorch: 'pytorch.webp', qdrant: 'qdrant.png', ragas: 'ragas.png', replit: 'replit.png',
     scaleai: 'scaleai.svg', scikitlearn: 'scikitlearn.png', scipy: 'scipy.svg', stablebaselines3: 'stablebaselines3.png',
     swebench: 'swebench.png', tensorboard: 'tensorflow.png', tensorflow: 'tensorflow.png', trulens: 'trulens.png',
     v0: 'v0.svg', vllm: 'vllm.svg', vscode: 'vscode.png', weaviate: 'weaviate.png',
-    windsurf: 'windsurf.svg', xgboost: 'xgboost.png', 'yt-3blue1brown': 'yt-3blue1brown.jpg', 'yt-karpathy': 'yt-karpathy.jpg',
+    windsurf: 'windsurf.svg', xgboost: 'xgboost.png', 'yt-3blue1brown': 'yt-3blue1brown.jpg', 'yt-alammar': 'yt-alammar.jpg', 'yt-karpathy': 'yt-karpathy.jpg', 'yt-promptengineering': 'yt-promptengineering.jpg',
+    'yt-sentdex': 'yt-sentdex.jpg', 'yt-stanford': 'yt-stanford.jpg', 'yt-welchlabs': 'yt-welchlabs.jpg',
     'yt-serrano': 'yt-serrano.jpg', 'yt-statquest': 'yt-statquest.jpg', zapier: 'zapier.png'
   };
   function lum(hex) {

@@ -31,6 +31,7 @@ site/                      the website (deployed as-is)
   js/sims.js               logreg, overfit, kmeans, nnplay, pca
   js/widgets-chNN[a|b].js  each chapter's own simulations (loaded only when that chapter opens)
   js/code.js               Python editor/runner, exercises, read-only listings
+  js/resources-data.js     the Resources page (#resources): links by topic, rendered by app.js; checked by tools/check_links.py
   js/ink.js, js/feedback.js
   py/course.py             datasets + plotting helpers shared by browser, checks and students
   lectures/chNN/MM-slug.html   section files;  lectures/_template.html = starting point

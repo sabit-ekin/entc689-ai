@@ -115,7 +115,7 @@
   const redrawIn = scope => instances.forEach((inst, el) => { if (scope.contains(el)) { try { inst.redraw(); } catch (e) { /* ignore */ } } });
 
   /* ===== router ===== */
-  const VIEWS = ['home', 'lecture', 'lab', 'glossary', 'references', 'icons', 'license', 'guide', 'presenter', 'vote', 'feedback'];
+  const VIEWS = ['home', 'lecture', 'lab', 'glossary', 'references', 'resources', 'icons', 'license', 'guide', 'presenter', 'vote', 'feedback'];
   async function route() {
     const h = location.hash || '#home';
     let m;
@@ -137,6 +137,7 @@
     if (v === 'lab') renderLab();
     if (v === 'glossary') renderGlossary();
     if (v === 'references') renderReferences();
+    if (v === 'resources') renderResources();
     if (v === 'icons') renderIcons();
     if (v === 'license') renderCredits();
     if (v === 'feedback') Feedback.renderPage($('v-feedback'), feedbackChapters());
@@ -1050,6 +1051,73 @@
       return '<ol class="refs">' + mine.filter(r => !seen.has(r.text) && seen.add(r.text)).map(r => `<li>${esc(r.text)}${r.url && /^https:\/\//.test(r.url) ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener">link</a>` : ''} <a class="where" href="${secHash(r.sec)}">${esc(r.sec.pid)}</a></li>`).join('') + '</ol>';
     }) || '<p class="sub">No references yet.</p>';
   }
+  // Resources page: links for learning more, from js/resources-data.js (loaded on first visit), grouped by topic,
+  // with a word filter and type chips. A group's "sec" (a section slug) becomes a "Chapter N" link at run time.
+  async function renderResources() {
+    const box = $('resBody');
+    if (box.dataset.built) return;
+    if (!window.COURSE_RESOURCES) await loadScript('js/resources-data.js');
+    const R = window.COURSE_RESOURCES;
+    if (!R) { box.innerHTML = '<p class="sub">The resources could not be loaded.</p>'; return; }
+    const T = R.types, pal = c => `--pc:var(--p-${c});--ps:var(--p-${c}-soft)`;
+    const secBySlug = slug => { for (const c of CHAPTERS) for (const s of c.sections || []) if (s.slug === slug) return s; return null; };
+    const counts = {};
+    R.groups.forEach(g => g.items.forEach(it => { if (Array.isArray(it)) counts[it[0]] = (counts[it[0]] || 0) + 1; }));
+    const total = Object.values(counts).reduce((a, b) => a + b, 0);
+    const words = t => t.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^a-z0-9]+/g, ' ');   // filter words match word starts
+    const hay = it => ' ' + words([T[it[0]] ? T[it[0]][0] : '', it[1], it[2], it[4]].join(' '));
+    const item = (it, logos) => {
+      const [type, title, by, url, note, logo] = it, t = T[type] || [type, 'slate'];
+      const attrs = `href="${esc(url)}" target="_blank" rel="noopener" data-type="${esc(type)}" data-hay="${esc(hay(it))}"`;
+      if (logos) return `<a ${attrs} data-logo="${esc(logo)}"><b>${esc(title)}</b><span>${esc(note)}</span></a>`;
+      return `<a class="rs-item" ${attrs}><span class="rs-type" style="${pal(t[1])}">${esc(t[0])}</span><b>${esc(title)}</b>${by ? `<span class="rs-by">${esc(by)}</span>` : ''}<span class="rs-note">${esc(note)}</span></a>`;
+    };
+    const blocks = g => {   // a subheading starts a new block; each block is one list or logo grid
+      const out = []; let cur = { h: '', items: [] };
+      g.items.forEach(it => { if (typeof it === 'string') { if (cur.items.length) out.push(cur); cur = { h: it, items: [] }; } else cur.items.push(it); });
+      if (cur.items.length) out.push(cur);
+      return out.map(b => `<div class="rs-blk">${b.h ? `<h3 class="rs-sub">${esc(b.h)}</h3>` : ''}<div class="${g.logos ? 'logo-grid' : 'rs-list'}">${b.items.map(it => item(it, g.logos)).join('')}</div></div>`).join('');
+    };
+    const chLink = g => {
+      const s = g.sec && secBySlug(g.sec); if (!s) return '';
+      return `<a class="rs-ch" href="${s.ready ? secHash(s) : '#lecture-' + s.ch.n}">Chapter ${s.ch.n} · ${esc(s.ch.title)}</a>`;
+    };
+    box.innerHTML = `<div class="rs-bar">
+        <input type="search" id="resFind" placeholder="Filter by word, e.g. attention or LoRA" aria-label="Filter resources by word" autocomplete="off">
+        <div class="rs-chips" role="group" aria-label="Show only one type"><button type="button" class="rs-chip" aria-pressed="true" data-t="">All <small>${total}</small></button>${Object.keys(T).filter(k => counts[k]).map(k => `<button type="button" class="rs-chip" aria-pressed="false" data-t="${k}" style="${pal(T[k][1])}">${esc(T[k][0])} <small>${counts[k]}</small></button>`).join('')}</div>
+        <span class="rs-count" id="resCount" aria-live="polite"></span>
+      </div>
+      <nav class="rs-toc" aria-label="Topics">${R.groups.map(g => `<button type="button" data-go="rs-${g.id}" style="${pal(g.color)}">${esc(g.title)}</button>`).join('')}</nav>
+      ${R.groups.map(g => `<section class="rs-grp" id="rs-${g.id}" style="${pal(g.color)}"><div class="rs-head"><h2>${esc(g.title)}</h2>${chLink(g)}</div><p class="rs-blurb">${esc(g.blurb)}</p>${blocks(g)}</section>`).join('')}
+      <p class="rs-none" id="resNone" hidden>Nothing matches that filter.</p>`;
+    box.querySelectorAll('.logo-grid').forEach(el => window.Widgets && window.Widgets.logos && window.Widgets.logos(el));
+    let type = '';
+    const apply = () => {
+      const q = words($('resFind').value).split(' ').filter(Boolean);
+      let n = 0;
+      box.querySelectorAll('.rs-grp').forEach(g => {
+        let gn = 0;
+        g.querySelectorAll('.rs-blk').forEach(b => {
+          let bn = 0;
+          b.querySelectorAll('a[data-type]').forEach(a => { const ok = (!type || a.dataset.type === type) && q.every(w => a.dataset.hay.includes(' ' + w)); a.hidden = !ok; if (ok) bn++; });
+          b.hidden = !bn; gn += bn;
+        });
+        g.hidden = !gn; n += gn;
+        const tb = box.querySelector(`.rs-toc [data-go="${g.id}"]`); if (tb) tb.hidden = !gn;
+      });
+      $('resCount').textContent = n === total ? '' : `${n} of ${total} shown`;
+      $('resNone').hidden = n > 0;
+    };
+    $('resFind').oninput = apply;
+    box.querySelectorAll('.rs-chip').forEach(b => b.onclick = () => {
+      type = b.dataset.t;
+      box.querySelectorAll('.rs-chip').forEach(x => x.setAttribute('aria-pressed', String(x === b)));
+      apply();
+    });
+    box.querySelectorAll('.rs-toc [data-go]').forEach(b => b.onclick = () => { const t = $(b.dataset.go); if (t) t.scrollIntoView({ behavior: GD.reducedMotion() ? 'auto' : 'smooth', block: 'start' }); });
+    box.dataset.built = '1';
+    apply();
+  }
   // License page: image credits come from img/CREDITS.md (one source), a markdown table rendered here.
   async function renderCredits() {
     const btn = $('citeCopy');
@@ -1379,7 +1447,7 @@
     syncTheme();
   }
   $('themeBtn').addEventListener('click', toggleTheme);
-  // phone menu: below 760 px the course links fold into a Menu button
+  // menu button: below 1200 px (where the eight course links no longer fit in one row) they fold into a Menu button
   const appbar = document.querySelector('.appbar'), navBtn = $('navBtn');
   const setNav = open => { appbar.classList.toggle('nav-open', open); navBtn.setAttribute('aria-expanded', String(open)); };
   navBtn.addEventListener('click', e => { e.stopPropagation(); setNav(!appbar.classList.contains('nav-open')); });
