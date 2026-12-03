@@ -144,7 +144,7 @@ window.COURSE_PLAN = {
       ] },
     { exam: true, week: 'After W11', title: 'Exam 2 · Deep learning' },
     { n: 11, w: [12, 13], title: 'Transformers and large language models',
-      scripts: ['js/widgets-ch11a.js', 'js/widgets-ch11b.js', 'js/widgets-ch11c.js', 'js/widgets-ch11d.js', 'js/widgets-ch11e.js', 'js/widgets-ch11f.js', 'js/widgets-ch11g.js'],
+      scripts: ['js/widgets-ch11a.js', 'js/widgets-ch11b.js', 'js/widgets-ch11c.js', 'js/widgets-ch11d.js', 'js/widgets-ch11e.js', 'js/widgets-ch11f.js', 'js/widgets-ch11g.js', 'js/widgets-ch11h.js', 'js/widgets-ch11i.js'],
       topics: 'Tokens and embeddings · self-attention (Q, K, V) and multi-head attention · positional encoding · the transformer block · encoder/decoder models · pretraining · fine-tuning and alignment · decoding',
       desc: 'How a transformer reads text and how a chatbot is built from it: tokens become vectors, attention lets every token look at every other, blocks stack into deep models trained on next-token prediction and tuned to follow instructions.',
       sections: [
