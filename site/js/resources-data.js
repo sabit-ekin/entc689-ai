@@ -4,12 +4,15 @@
    the page shows "Goes with Chapter N" resolved at run time, so renumbering is safe), blurb, logos
    (true: items are logo tiles; the 6th item field is the data-logo key, see js/logos.js), items.
    Item: [type, title, by, url, note, logo]; a plain string is a small subheading inside the group.
-   Types are the keys of TYPES. Every URL is checked by tools/check_links.py.
+   Types are the keys of types. Playground: a sandbox you set up and run yourself (your own points, network,
+   settings); Explainer: an interactive page that leads you through one idea in order. Use the same split across the site.
+   Every URL is checked by tools/check_links.py.
    Write every note in your own words (this page is public). */
 window.COURSE_RESOURCES = {
   types: {
     video: ['Video', 'rose'],
-    interactive: ['Interactive', 'teal'],
+    playground: ['Playground', 'teal'],
+    explainer: ['Explainer', 'purple'],
     course: ['Course', 'gold'],
     notes: ['Lecture notes', 'orange'],
     paper: ['Paper', 'blue'],
@@ -25,9 +28,9 @@ window.COURSE_RESOURCES = {
       items: [
         ['video', 'Neural networks (series)', '3Blue1Brown', 'https://www.youtube.com/playlist?list=PLZHQObOWTQDNU6R1_67000Dx_ZCJB-3pi', 'Animated videos that go from one neuron to gradient descent, backpropagation, transformers and how LLMs store facts.'],
         ['video', 'Neural Networks / Deep Learning (playlist)', 'StatQuest with Josh Starmer', 'https://www.youtube.com/playlist?list=PLblh5JKOoLUIxGDQs4LFFD--41Vzf-ME1', 'Slow, clear explanations with small worked numbers, from the first neuron to transformers.'],
-        ['interactive', 'TensorFlow Playground', 'Google', 'https://playground.tensorflow.org/', 'Train a small neural network in your browser and watch the decision boundary form as you change layers and features.'],
+        ['playground', 'TensorFlow Playground', 'Google', 'https://playground.tensorflow.org/', 'Train a small neural network in your browser and watch the decision boundary form as you change layers and features.'],
         ['article', 'The Illustrated Transformer', 'Jay Alammar', 'https://jalammar.github.io/illustrated-transformer/', 'The classic picture-by-picture tour of attention and the transformer.'],
-        ['interactive', 'Transformer Explainer', 'Polo Club, Georgia Tech', 'https://poloclub.github.io/transformer-explainer/', 'A small GPT-2 running in your browser: type a prompt and follow it from tokens to next-token probabilities.'],
+        ['explainer', 'Transformer Explainer', 'Polo Club, Georgia Tech', 'https://poloclub.github.io/transformer-explainer/', 'A small GPT-2 running in your browser: type a prompt and follow it from tokens to next-token probabilities.'],
         ['video', 'Neural Networks: Zero to Hero', 'Andrej Karpathy', 'https://karpathy.ai/zero-to-hero.html', 'Build backpropagation, a character-level language model and finally GPT from scratch in Python.'],
         ['course', 'Hugging Face LLM Course', 'Hugging Face', 'https://huggingface.co/learn/llm-course', 'Free course on using, fine-tuning and sharing transformer models with the Hugging Face libraries.']
       ]
@@ -42,13 +45,33 @@ window.COURSE_RESOURCES = {
         ['notes', 'Introduction to Machine Learning (10-401), lectures', 'Maria-Florina Balcan, Carnegie Mellon', 'https://www.cs.cmu.edu/~ninamf/courses/401sp18/lectures.shtml', 'Lecture slides from an undergraduate course, with more of the theory of learning.'],
         ['course', 'Machine Learning Crash Course', 'Google', 'https://developers.google.com/machine-learning/crash-course', 'Short, practical lessons with interactive exercises on regression, classification and data.'],
         'Try it in the browser',
-        ['interactive', 'Linear regression in Desmos', 'Desmos', 'https://www.desmos.com/calculator/pkxnkzztei', 'Type your own data into the table and Desmos fits the least-squares line y = mx + b.'],
-        ['interactive', 'Least-Squares Regression', 'PhET, University of Colorado Boulder', 'https://phet.colorado.edu/sims/html/least-squares-regression/latest/least-squares-regression_all.html', 'Guess a best-fit line, then compare it with the least-squares line and its residuals.'],
-        ['interactive', 'Machine Learning Playground', 'ml-playground.com', 'https://ml-playground.com/', 'Click points of two classes, then train k-nearest neighbors, a perceptron, an SVM, a small neural network or a decision tree on them.'],
-        ['interactive', 'Classifier Playground', 'Chris Deotte', 'https://www.ccom.ucsd.edu/~cdeotte/programs/classify.html', 'Click points and compare k-nearest neighbors, a decision tree, naive Bayes, logistic regression and a linear SVM.'],
-        ['interactive', 'MNIST digit recognizer', 'Chris Deotte', 'https://www.ccom.ucsd.edu/~cdeotte/programs/MNIST.html', 'Draw a digit and watch a trained network classify it.'],
-        ['interactive', 'Teachable Machine', 'Google', 'https://teachablemachine.withgoogle.com/', 'Train an image, sound or pose classifier with your webcam, no code needed.'],
-        ['interactive', 'Seeing Theory', 'Brown University', 'https://seeing-theory.brown.edu/', 'A visual introduction to probability and statistics, a good companion to the probability review.']
+        ['playground', 'Linear Regression Simulator', 'MLaddict', 'https://www.mladdict.com/linear-regression-simulator', 'Watch linear regression fit a line to points in your browser.'],
+        ['playground', 'Linear regression in Desmos', 'Desmos', 'https://www.desmos.com/calculator/pkxnkzztei', 'Type your own data into the table and Desmos fits the least-squares line y = mx + b.'],
+        ['playground', 'Least-Squares Regression', 'PhET, University of Colorado Boulder', 'https://phet.colorado.edu/sims/html/least-squares-regression/latest/least-squares-regression_all.html', 'Guess a best-fit line, then compare it with the least-squares line and its residuals.'],
+        ['playground', 'Machine Learning Playground', 'ml-playground.com', 'https://ml-playground.com/', 'Click points of two classes, then train k-nearest neighbors, a perceptron, an SVM, a small neural network or a decision tree on them.'],
+        ['playground', 'Classifier Playground', 'Chris Deotte', 'https://www.ccom.ucsd.edu/~cdeotte/programs/classify.html', 'Click points and compare k-nearest neighbors, a decision tree, naive Bayes, logistic regression and a linear SVM.'],
+        ['playground', 'MNIST digit recognizer', 'Chris Deotte', 'https://www.ccom.ucsd.edu/~cdeotte/programs/MNIST.html', 'Draw a digit and watch a trained network classify it.'],
+        ['playground', 'Teachable Machine', 'Google', 'https://teachablemachine.withgoogle.com/', 'Train an image, sound or pose classifier with your webcam, no code needed.'],
+        ['explainer', 'Seeing Theory', 'Brown University', 'https://seeing-theory.brown.edu/', 'A visual introduction to probability and statistics, a good companion to the probability review.']
+      ]
+    },
+    {
+      id: 'unsup', title: 'Unsupervised learning: clustering and dimensionality reduction', color: 'orange', sec: 'kmeans',
+      blurb: 'Finding groups and low-dimensional views in data without labels. Most of these run in the browser: add points and watch the algorithm work.',
+      items: [
+        'Clustering',
+        ['playground', 'Visualizing k-means clustering', 'Naftali Harris', 'https://www.naftaliharris.com/blog/visualizing-k-means-clustering/', 'Pick a dataset and a way to place the first centroids, then step through k-means one update at a time.'],
+        ['playground', 'Visualizing DBSCAN clustering', 'Naftali Harris', 'https://www.naftaliharris.com/blog/visualizing-dbscan-clustering/', 'Set epsilon and the minimum number of points, then watch DBSCAN grow clusters and leave noise points out.'],
+        ['playground', 'k-means clustering demo', 'Akif Akkus, Middle East Technical University', 'https://user.ceng.metu.edu.tr/~akifakkus/courses/ceng574/k-means/', 'Draw your own 2D points, choose the number of clusters and iterate k-means step by step.'],
+        ['playground', 'Clustering Visualizer', 'clustering-visualizer.web.app', 'https://clustering-visualizer.web.app/kmeans', 'Place points on a canvas and animate k-means, DBSCAN, hierarchical and mean-shift clustering on them.'],
+        ['playground', 'Clustering comparison: k-means and DBSCAN', 'Cartography Playground', 'https://cartography-playground.gitlab.io/playgrounds/clustering-comparison/', 'Run k-means and DBSCAN on the same points and see where centroid-based and density-based clustering disagree.'],
+        'Dimensionality reduction',
+        ['explainer', 'Principal component analysis explained visually', 'Victor Powell and Lewis Lehe, Setosa', 'https://setosa.io/ev/principal-component-analysis/', 'Drag points in 2D and 3D and watch the principal components turn to follow the spread of the data.'],
+        ['playground', 'Interactive t-SNE online', 'JEFworks Lab', 'https://jefworks.github.io/tsne-online/', 'Run t-SNE on example or pasted data and see how perplexity and other settings change the picture.'],
+        ['playground', 'A 3D playground for t-SNE', 'wedadanbtawi95.github.io', 'https://wedadanbtawi95.github.io/tsne/', 'Run t-SNE on 3D shapes such as a sphere, a torus or linked rings, and change perplexity and step size.'],
+        ['explainer', 'Understanding UMAP', 'Andy Coenen and Adam Pearce, Google PAIR', 'https://pair-code.github.io/understanding-umap/', 'An interactive article on how UMAP works, how its settings matter and how it compares with t-SNE.'],
+        ['playground', 'UMAP Playground', 'John Alexis Guerra Gómez', 'https://johnguerra.co/viz/umapPlayground/', 'Load your own table of data and run UMAP on it live in the browser.'],
+        ['explainer', 'An interactive introduction to autoencoders', 'Donald Bertucci, Oregon State University', 'https://introduction-to-autoencoders.vercel.app/', 'Train a small autoencoder in your browser and see how it squeezes data down and rebuilds it.']
       ]
     },
     {
@@ -66,12 +89,14 @@ window.COURSE_RESOURCES = {
         ['video', 'The moment we stopped understanding AI [AlexNet]', 'Welch Labs', 'https://www.youtube.com/watch?v=UZDiGooFs54', 'What AlexNet learned in 2012 and why deep networks became hard to interpret.'],
         ['video', 'Neural Networks (playlist)', 'Serrano Academy', 'https://www.youtube.com/playlist?list=PLs8w1Cdi-zvavXlPXEAsWIh4Cgh83pZPO', 'Friendly, picture-first explanations of neural networks and how they train.'],
         'Try it in the browser',
-        ['interactive', 'A Machine Learning Playground', 'Scienxlab', 'https://playground.scienxlab.org/', 'An extended TensorFlow Playground with regression and a choice of loss functions.'],
-        ['interactive', 'Neural Network Playground', 'Chris Deotte', 'https://www.ccom.ucsd.edu/~cdeotte/programs/neuralnetwork.html', 'Click points and watch a one-hidden-layer network combine straight boundaries into curved ones.'],
-        ['interactive', 'Neural Network Simulator', 'MLaddict', 'https://www.mladdict.com/neural-network-simulator', 'A small feed-forward network trained by backpropagation in your browser.'],
-        ['interactive', 'Neural network animations', 'Neural Networks from Scratch (sentdex)', 'https://nnfs.io/neural_network_animations', 'Short animations of the forward pass, backpropagation and optimizers.'],
-        ['interactive', 'CNN Explainer', 'Polo Club, Georgia Tech', 'https://poloclub.github.io/cnn-explainer/', 'Click through every layer of a small convolutional network classifying an image.'],
-        ['interactive', 'Loss Landscape', 'losslandscape.com', 'https://losslandscape.com/', 'Videos and images of the loss surfaces that training moves across, between research and art.'],
+        ['playground', 'A Machine Learning Playground', 'Scienxlab', 'https://playground.scienxlab.org/', 'An extended TensorFlow Playground with regression and a choice of loss functions.'],
+        ['playground', 'Neural Network Playground', 'Chris Deotte', 'https://www.ccom.ucsd.edu/~cdeotte/programs/neuralnetwork.html', 'Click points and watch a one-hidden-layer network combine straight boundaries into curved ones.'],
+        ['playground', 'Neural Network Simulator', 'MLaddict', 'https://www.mladdict.com/neural-network-simulator', 'A small feed-forward network trained by backpropagation in your browser.'],
+        ['playground', 'Neural Network Playground (Hugging Face Space)', 'ameerazam08', 'https://huggingface.co/spaces/ameerazam08/neural-network-playground', 'Build a network by dragging in layers, change the settings and watch data flow forward and gradients flow back.'],
+        ['explainer', 'Neural network animations', 'Neural Networks from Scratch (sentdex)', 'https://nnfs.io/neural_network_animations', 'Short animations of the forward pass, backpropagation and optimizers.'],
+        ['explainer', 'CNN Explainer', 'Polo Club, Georgia Tech', 'https://poloclub.github.io/cnn-explainer/', 'Click through every layer of a small convolutional network classifying an image.'],
+        ['playground', '3D visualization of a convolutional network', 'Adam Harley', 'https://adamharley.com/nn_vis/cnn/3d.html', 'Draw a digit and fly around a 3D view of every activation in a small convolutional network that reads it.'],
+        ['explainer', 'Loss Landscape', 'losslandscape.com', 'https://losslandscape.com/', 'Videos and images of the loss surfaces that training moves across, between research and art.'],
         'Reading and code',
         ['article', 'The Neural Network Zoo', 'Fjodor van Veen, Asimov Institute', 'https://www.asimovinstitute.org/neural-network-zoo/', 'One chart of dozens of network types, each with a short description.'],
         ['article', 'Six types of neural networks to know about', 'SabrePC', 'https://www.sabrepc.com/blog/Deep-Learning-and-AI/6-types-of-neural-networks-to-know-about', 'A short vendor-blog overview of six common network types.'],
@@ -79,6 +104,15 @@ window.COURSE_RESOURCES = {
         ['code', 'Tools to design or visualize the architecture of a neural network', 'Ashish Patel (GitHub)', 'https://github.com/ashishpatel26/Tools-to-Design-or-Visualize-Architecture-of-Neural-Network', 'A list of tools for drawing network diagrams for reports and slides.'],
         ['notes', 'Introduction to neural networks (slides)', 'Philipp Koehn, Johns Hopkins', 'http://mt-class.org/jhu/slides/lecture-nn-intro.pdf', 'Lecture slides on neurons, layers and training.'],
         ['notes', 'Machine Translation (course)', 'Philipp Koehn, Johns Hopkins', 'http://mt-class.org/jhu/syllabus.html', 'A full course that goes from neural networks to attention and neural machine translation.']
+      ]
+    },
+    {
+      id: 'rl', title: 'Reinforcement learning', color: 'green', sec: 'mdp',
+      blurb: 'An agent learns to act by trial and error from rewards: Markov decision processes, Q-learning and policy methods.',
+      items: [
+        ['playground', 'The Beginner\'s RL Playground', 'Arthur Juliani', 'https://awjuliani.github.io/web-rl-playground/', 'Build a small grid world with goals and hazards, then watch Q-learning, SARSA, Monte Carlo or actor-critic learn it, changing the learning rate, discount and exploration as you go.'],
+        ['course', 'Deep Reinforcement Learning Course', 'Hugging Face', 'https://huggingface.co/learn/deep-rl-course', 'Free course from Q-learning to PPO, with hands-on agents.'],
+        ['book', 'Reinforcement Learning: An Introduction (2nd ed.)', 'Sutton & Barto, MIT Press, 2018', 'http://incompleteideas.net/book/the-book-2nd.html', 'The standard reinforcement-learning text; free PDF.']
       ]
     },
     {
@@ -94,9 +128,9 @@ window.COURSE_RESOURCES = {
         ['video', "Let's build GPT: from scratch, in code, spelled out", 'Andrej Karpathy', 'https://www.youtube.com/watch?v=kCc8FmEb1nY', 'Two hours of writing a small GPT in PyTorch, line by line.'],
         ['video', 'Large Language Models (playlist)', 'Serrano Academy', 'https://www.youtube.com/playlist?list=PLs8w1Cdi-zva4fwKkl9EK13siFvL9Wewf', 'Attention, transformers and LLMs explained with simple pictures.'],
         'Try it in the browser',
-        ['interactive', 'Tokenizer', 'OpenAI', 'https://platform.openai.com/tokenizer', 'Paste text and see how it splits into tokens and how many there are.'],
-        ['interactive', 'LLM Visualization', 'Brendan Bycroft', 'https://bbycroft.net/llm', 'A 3D walk through every step of a small GPT, matrix by matrix.'],
-        ['interactive', 'Transformer Explainer', 'Polo Club, Georgia Tech', 'https://poloclub.github.io/transformer-explainer/', 'A live GPT-2 with temperature and sampling controls you can change.'],
+        ['playground', 'Tokenizer', 'OpenAI', 'https://platform.openai.com/tokenizer', 'Paste text and see how it splits into tokens and how many there are.'],
+        ['explainer', 'LLM Visualization', 'Brendan Bycroft', 'https://bbycroft.net/llm', 'A 3D walk through every step of a small GPT, matrix by matrix.'],
+        ['explainer', 'Transformer Explainer', 'Polo Club, Georgia Tech', 'https://poloclub.github.io/transformer-explainer/', 'A live GPT-2 with temperature and sampling controls you can change.'],
         'Reading and code',
         ['paper', 'Attention is all you need', 'Vaswani et al., 2017', 'https://arxiv.org/abs/1706.03762', 'The paper that introduced the transformer.'],
         ['paper', 'Transformer Explainer: learning LLM transformers with interactive visual explanation and experimentation', 'Cho et al., 2024', 'https://arxiv.org/abs/2408.04619', 'The paper behind the Transformer Explainer tool.'],
@@ -159,8 +193,8 @@ window.COURSE_RESOURCES = {
         ['paper', 'Generative adversarial networks', 'Goodfellow et al., 2014', 'https://arxiv.org/abs/1406.2661', 'A generator and a discriminator trained against each other.'],
         ['paper', 'Deep unsupervised learning using nonequilibrium thermodynamics', 'Sohl-Dickstein et al., 2015', 'https://arxiv.org/abs/1503.03585', 'The first diffusion model: slowly add noise, then learn to remove it.'],
         ['paper', 'Denoising diffusion probabilistic models (DDPM)', 'Ho et al., 2020', 'https://arxiv.org/abs/2006.11239', 'The simpler training recipe that made diffusion models practical.'],
-        ['interactive', 'Diffusion Explainer', 'Polo Club, Georgia Tech', 'https://poloclub.github.io/diffusion-explainer/', 'Watch Stable Diffusion turn noise into an image, step by step, from a prompt.'],
-        ['interactive', 'GAN Lab', 'Polo Club, Georgia Tech, with Google', 'https://poloclub.github.io/ganlab/', 'Train a small GAN in the browser and watch the generator and discriminator compete.'],
+        ['explainer', 'Diffusion Explainer', 'Polo Club, Georgia Tech', 'https://poloclub.github.io/diffusion-explainer/', 'Watch Stable Diffusion turn noise into an image, step by step, from a prompt.'],
+        ['playground', 'GAN Lab', 'Polo Club, Georgia Tech, with Google', 'https://poloclub.github.io/ganlab/', 'Train a small GAN in the browser and watch the generator and discriminator compete.'],
         ['video', 'Stanford CS236: Deep Generative Models (2023)', 'Stefano Ermon, Stanford Online', 'https://www.youtube.com/playlist?list=PLoROMvodv4rPOWA-omMM6STXaWW4FvJT8', 'A full graduate course on autoregressive models, VAEs, flows, GANs and diffusion.'],
         ['course', 'How Diffusion Models Work', 'DeepLearning.AI', 'https://www.deeplearning.ai/courses/diffusion-models', 'Short course that builds and trains a small diffusion model.'],
         ['course', 'Generative AI with Diffusion Models', 'NVIDIA Deep Learning Institute', 'https://learn.nvidia.com/courses/course-detail?course_id=course-v1:DLI+S-FX-14+V1', 'Self-paced course on building a diffusion model with a U-Net.'],
@@ -294,6 +328,15 @@ window.COURSE_RESOURCES = {
       ]
     },
     {
+      id: 'cheat', title: 'Cheatsheets', color: 'slate',
+      blurb: 'Dense, illustrated summaries of whole courses, for review before an exam or a quick lookup. Each has a web version and a PDF.',
+      items: [
+        ['notes', 'CS 229 Machine Learning cheatsheets', 'Afshine and Shervine Amidi, Stanford', 'https://stanford.edu/~shervine/teaching/cs-229/', 'Supervised and unsupervised learning, deep learning, and tips on metrics and model selection, plus refreshers on probability and statistics and on linear algebra and calculus.'],
+        ['notes', 'CS 230 Deep Learning cheatsheets', 'Afshine and Shervine Amidi, Stanford', 'https://stanford.edu/~shervine/teaching/cs-230/', 'Convolutional and recurrent networks, and practical tips such as data augmentation, batch normalization and initialization.'],
+        ['notes', 'CS 221 Artificial Intelligence cheatsheets', 'Afshine and Shervine Amidi, Stanford', 'https://stanford.edu/~shervine/teaching/cs-221/', 'Reflex models, search and Markov decision processes, constraint satisfaction and Bayesian networks, and logic.']
+      ]
+    },
+    {
       id: 'channels', title: 'YouTube channels', color: 'rose', logos: true,
       blurb: 'Channels that explain machine learning and AI well. Many have playlists on the topics of this course.',
       items: [
@@ -345,6 +388,7 @@ window.COURSE_RESOURCES = {
         ['article', 'Simon Willison\'s weblog', 'Simon Willison', 'https://simonwillison.net/', 'Daily, hands-on notes on new models and tools.'],
         ['article', 'The Batch', 'DeepLearning.AI', 'https://www.deeplearning.ai/the-batch/', 'Weekly AI news with short explanations.'],
         ['article', 'Distill', 'distill.pub', 'https://distill.pub/', 'Interactive research articles on how neural networks work (archive).'],
+        ['article', 'Polo Club of Data Science', 'Georgia Tech', 'https://poloclub.github.io/', 'The lab behind CNN Explainer, Transformer Explainer, Diffusion Explainer and GAN Lab; its page lists more interactive explainers.'],
         ['article', 'Epoch AI', 'epoch.ai', 'https://epoch.ai/', 'Data and charts on compute, model size and AI progress.'],
         ['article', 'AI Index Report', 'Stanford HAI', 'https://hai.stanford.edu/ai-index', 'A yearly report on AI research, industry, policy and public opinion.'],
         ['article', 'Mustafa Suleyman on the future of AI', 'TED Radio Hour, NPR', 'https://www.npr.org/2024/12/20/g-s1177-38654/ai-pioneer-mustafa-suleyman-shares-his-vision-for-the-future-of-ai', 'A radio episode with his talk and an interview on where AI is heading.']
