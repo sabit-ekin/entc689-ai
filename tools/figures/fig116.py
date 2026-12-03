@@ -364,8 +364,8 @@ svg["t5"] = "".join(p).replace('<tspan class="pt" style="font-weight:700" >', '<
 p = []
 X = lambda y, m: 100 + (y + (m - 0.5) / 12 - 2017.3) * 80
 LANES = [(70, "p-teal", "encoder-only", [("BERT", 2018, 10), ("RoBERTa", 2019, 7), ("ALBERT", 2019, 9), ("ELECTRA", 2020, 3, "start"), ("DeBERTa", 2020, 6)]),
-         (150, "p-blue", "decoder-only", [("GPT", 2018, 6), ("GPT-2", 2019, 2), ("GPT-3", 2020, 5), ("ChatGPT", 2022, 11), ("LLaMA", 2023, 2), ("Llama 2", 2023, 7), ("Llama 3", 2024, 7)]),
-         (230, "p-purple", "encoder–decoder", [("T5", 2019, 10), ("BART", 2019, 10), ("mT5", 2020, 10), ("Flan-T5", 2022, 10), ("Whisper", 2022, 12)])]
+         (150, "p-blue", "decoder-only", [("GPT", 2018, 6), ("GPT-2", 2019, 2), ("GPT-3", 2020, 5), ("ChatGPT", 2022, 11), ("LLaMA", 2023, 2), ("Llama 2", 2023, 7), ("Llama 3", 2024, 4)]),
+         (230, "p-purple", "encoder–decoder", [("T5", 2019, 10), ("BART", 2019, 10), ("mT5", 2020, 10), ("Flan-T5", 2022, 10), ("Whisper", 2022, 9)])]
 ox = X(2017, 6)
 for yl, cl, name, items in LANES:
     p.append(f'<g class="{cl}"><path class="ps" d="M{ox:.1f},150 C{ox + 20:.1f},150 {ox + 4:.1f},{yl} {ox + 26:.1f},{yl} L712,{yl}" style="stroke-width:2.2;opacity:.75"/></g>')
