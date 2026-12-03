@@ -17,6 +17,8 @@ import subprocess
 from itertools import product
 import numpy as np
 
+SIZES = {}   # figure sizes that differ from the viewBox in the HTML
+
 HTML = "../../site/lectures/ch11/07-pretraining.html"
 out = {}
 
@@ -74,6 +76,9 @@ def optimum(C):
 Cc = 6 * 70e9 * 1.4e12
 oN, oD, oL = optimum(Cc)
 lN, lD, lL = optimum(3.8e25)
+KAPLAN = [("N", 0.076, 8.8e13), ("D", 0.095, 5.4e13), ("C", 0.050, 3.1e8)]   # Kaplan et al. (2020), eqs. 1.1-1.3
+out["kaplan"] = {k: {"alpha": a, "c": c, "step10": 10 ** -a} for k, a, c in KAPLAN}
+out["kaplan"]["pfday_flops"] = 1e15 * 86400
 out["scaling"] = {"kaplan_10x": 10 ** -0.076, "C_gopher": 6 * 280e9 * 300e9, "C_chin": Cc, "L_gopher": L(280e9, 300e9), "L_chin": L(70e9, 1.4e12),
                   "opt_N": oN, "opt_D": oD, "opt_ratio": oD / oN, "opt_L": oL, "llama_N": lN, "llama_D": lD,
                   "llama8b_ratio": 15e12 / 8e9, "growth_gpt3_llama3": 15.6e12 / 300e9}
@@ -100,7 +105,7 @@ need = [
     f"{f3(T['H'])} nats per token", f"just above {f3(T['Hbig'])}", f"never reaches {f3(T['H'])}",
     f"38{{,}}597{{,}}376", f"ln 50,257 = {out['head']['lnV']:.2f}", f"\\ln 2 = {out['surp'][0.5]:.3f}", f"1/\\ln 2 = {out['bits_per_nat']:.3f}",
     f"{e3(Cp['gpt3'])}", f"{e3(Cp['llama'])}", f"= {Cp['gpu_hours_M']:.1f}\\) million GPU-hours", f"about {round(Cp['years'], -2):,.0f} years",
-    f"about {round(Cp['ratio'], -1):.0f} times", f"10^{{-0.076}} = {S['kaplan_10x']:.3f}",
+    f"about {round(Cp['ratio'], -1):.0f} times", f"10^{{-0.076}} = {S['kaplan_10x']:.3f}", f"10^{{-0.095}} = {out['kaplan']['D']['step10']:.3f}", f"10^{{-0.050}} = {out['kaplan']['C']['step10']:.3f}", "8.64 \\cdot 10^{19}",
     f"\\({e3(S['C_gopher'])}\\)", f"\\({e3(S['C_chin'])}\\)", f"<td>{S['L_gopher']:.3f}</td>", f"<td>{S['L_chin']:.3f}</td>",
     f"{S['opt_N'] / 1e9:.0f} billion parameters on {S['opt_D'] / 1e12:.2f} trillion tokens, {S['opt_ratio']:.1f} tokens per parameter",
     f"{S['llama8b_ratio']:,.0f} per parameter", f"1{{,}}875", f"grew {S['growth_gpt3_llama3']:.0f} times",
@@ -279,28 +284,39 @@ for k, (nm, yr, v, cl, words) in enumerate(TOK):
     p.append(txt(XL(v) + 8, y + 18, lab + (" words" if words else ""), "ink", "start", 12, 700))
 svg["tokens"] = "".join(p)
 
-# ---------------------------------------------------------------- Kaplan power law
+# ---------------------------------------------------------------- Kaplan power laws: three panels (N, D, C)
 p = []
-ox, oy, W_, H_ = 90, 206, 580, 180
-XN = lambda n: ox + W_ * (math.log10(n) - 6) / 5
-LY0, LY1 = math.log10(1.5), math.log10(4.5)
+def supx(e):
+    return "".join("⁰¹²³⁴⁵⁶⁷⁸⁹"[int(ch)] if ch.isdigit() else "⁻" for ch in str(e))
+oy, H_, PW = 214, 150, 178
+LY0, LY1 = math.log10(2), math.log10(7)
 YL = lambda l: oy - H_ * (math.log10(l) - LY0) / (LY1 - LY0)
-for l in (1.5, 2, 3, 4):
-    p.append(line(ox, YL(l), ox + W_, YL(l), "stroke:var(--line);stroke-width:1")); p.append(txt(ox - 8, YL(l) + 4, f"{l:g}", "sm", "end"))
-for e in range(6, 12):
-    p.append(txt(XN(10 ** e), oy + 18, f"10{sup(e)}", "sm", "middle"))
-p.append(txt(ox + W_ / 2, oy + 34, "parameters N (log scale)", "sm", "middle"))
-p.append(txt(22, oy - H_ / 2, "loss (log scale)", "sm", "middle").replace("<text", f'<text transform="rotate(-90 22 {oy - H_ / 2})"'))
-Lk = lambda n: (8.8e13 / n) ** 0.076
-d = "".join(f"{'M' if i == 0 else 'L'}{XN(n):.1f},{YL(Lk(n)):.1f}" for i, n in enumerate(np.logspace(6, 11, 60)))
-p.append(f'<g class="p-blue"><path class="ps" d="{d}" style="stroke-width:2.8"/></g>')
-n1, n2 = 1e8, 1e9
-p.append(f'<g class="p-orange"><circle class="pd" cx="{XN(n1):.1f}" cy="{YL(Lk(n1)):.1f}" r="5"/><circle class="pd" cx="{XN(n2):.1f}" cy="{YL(Lk(n2)):.1f}" r="5"/></g>')
-p.append(f'<g class="p-orange">{txt(XN(n2) + 10, YL(Lk(n1)) + 4, f"10 × the parameters: loss × {S["kaplan_10x"]:.3f}", "pt", "start", 12.5, 700)}</g>')
-p.append(line(XN(n1), YL(Lk(n1)), XN(n2), YL(Lk(n1)), "stroke:var(--p-orange);stroke-width:1.2;stroke-dasharray:4 3"))
-p.append(line(XN(n2), YL(Lk(n1)), XN(n2), YL(Lk(n2)), "stroke:var(--p-orange);stroke-width:1.2;stroke-dasharray:4 3"))
-p.append(f'<g class="p-blue">{txt(ox + W_ - 4, 34, "L(N) = (N<tspan dy=\"4\" style=\"font-size:.75em\">c</tspan><tspan dy=\"-4\"> / N)</tspan><tspan dy=\"-7\" style=\"font-size:.75em\">0.076</tspan>", "pt h", "end", 14)}</g>')
-p.append(txt(ox + W_ - 4, 52, "Kaplan et al. (2020), N<tspan dy=\"3\" style=\"font-size:.8em\">c</tspan><tspan dy=\"-3\"> = 8.8·10¹³</tspan>", "sm", "end"))
+PANELS = [("N", "parameters N", 5, 9, [5, 6, 7, 8, 9], "p-blue", "8.8·10¹³"),
+          ("D", "data D (tokens)", 7, 10, [7, 8, 9, 10], "p-teal", "5.4·10¹³"),
+          ("C", "compute C (PF-days)", -8, 1, [-8, -5, -2, 1], "p-purple", "3.1·10⁸")]
+for k, (key, lab, e0, e1, ticks, cl, cst) in enumerate(PANELS):
+    ox = 64 + k * (PW + 50)
+    al, cc = out["kaplan"][key]["alpha"], out["kaplan"][key]["c"]
+    X = lambda v, ox=ox, e0=e0, e1=e1: ox + PW * (math.log10(v) - e0) / (e1 - e0)
+    Lf = lambda v, al=al, cc=cc: (cc / v) ** al
+    for l in (2, 3, 4, 5, 7):
+        p.append(line(ox, YL(l), ox + PW, YL(l), "stroke:var(--line);stroke-width:1"))
+        if k == 0: p.append(txt(ox - 7, YL(l) + 4, f"{l:g}", "sm", "end"))
+    for e in ticks:
+        p.append(txt(X(10.0 ** e), oy + 17, f"10{supx(e)}", "sm", "middle"))
+    p.append(txt(ox + PW / 2, oy + 33, lab, "sm", "middle"))
+    d = "".join(f"{'M' if i == 0 else 'L'}{X(v):.1f},{YL(Lf(v)):.1f}" for i, v in enumerate(np.logspace(e0, e1, 50)))
+    p.append(f'<g class="{cl}"><path class="ps" d="{d}" style="stroke-width:2.8"/></g>')
+    # the 10x step in the middle of the range
+    v1 = 10.0 ** ((e0 + e1) / 2 - 0.5); v2 = 10 * v1
+    p.append(f'<g class="{cl}"><circle class="pd" cx="{X(v1):.1f}" cy="{YL(Lf(v1)):.1f}" r="4.5"/><circle class="pd" cx="{X(v2):.1f}" cy="{YL(Lf(v2)):.1f}" r="4.5"/>'
+             f'<line class="ps" x1="{X(v1):.1f}" y1="{YL(Lf(v1)):.1f}" x2="{X(v2):.1f}" y2="{YL(Lf(v1)):.1f}" style="stroke-width:1.2;stroke-dasharray:4 3"/>'
+             f'<line class="ps" x1="{X(v2):.1f}" y1="{YL(Lf(v1)):.1f}" x2="{X(v2):.1f}" y2="{YL(Lf(v2)):.1f}" style="stroke-width:1.2;stroke-dasharray:4 3"/></g>')
+    p.append(f'<g class="{cl}">{txt(ox + PW - 2, YL(7) + 16, f"10 × {key}: loss × {out["kaplan"][key]["step10"]:.3f}", "pt", "end", 12, 700)}</g>')
+    p.append(f'<g class="{cl}">{txt(ox + PW / 2, 40, f"L = ({cst} / {key})<tspan dy=\"-6\" style=\"font-size:.72em\">{al:.3f}</tspan>", "pt h", "middle", 13.5)}</g>')
+p.append(txt(18, oy - H_ / 2, "test loss (log scale)", "sm", "middle").replace("<text", f'<text transform="rotate(-90 18 {oy - H_ / 2})"'))
+p.append(txt(360, 268, "Kaplan et al. (2020), equations 1.1 to 1.3; compute in PF-days (10¹⁵ FLOP/s for a day)", "sm", "middle"))
+SIZES["laws"] = (720, 276)
 svg["laws"] = "".join(p)
 
 # ---------------------------------------------------------------- mixture of experts
@@ -350,7 +366,7 @@ p.append(txt(ox + W_, 16, "AdamW · batch 4M → 8M → 16M tokens · up to 16,3
 svg["recipe"] = "".join(p)
 
 # ---------------------------------------------------------------- paste
-SIZES = {"loss": (720, 242)}
+SIZES.update({"loss": (720, 242)})
 for key, body in svg.items():
     uid = f'data-id="c11-s07-{key}"'
     i = html.find(uid)
