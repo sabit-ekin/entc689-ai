@@ -19,6 +19,7 @@
     a2a: 'a2a.svg', agentskills: 'agentskills.svg',
     aistudio: 'aistudio.png', anaconda: 'anaconda.png', anthropic: 'anthropic.png', antigravity: 'antigravity.svg',
     arena: 'arena.svg', artificialanalysis: 'artificialanalysis.svg', arxiv: 'arxiv.png', autogen: 'autogen.png',
+    bbycroft: 'bbycroft.png', 'transformer-explainer': 'transformer-explainer.png',
     aws: 'aws.png', azure: 'azure.svg', chatgpt: 'chatgpt.svg', chroma: 'chroma.png', claude: 'claude.svg',
     claudecode: 'claude.svg', codex: 'codex.svg', copilotms: 'copilotms.png', cursor: 'cursor.svg', deepeval: 'deepeval.svg',
     dify: 'dify.svg', dlai: 'dlai.png', dspy: 'dspy.png', elasticsearch: 'elasticsearch.png', elevenlabs: 'elevenlabs.svg',
