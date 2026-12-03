@@ -430,3 +430,10 @@ S('ch11/06-encoder-decoder', [
     ('p-purple', 'Both stacks', 'arrows', 'translate', [('cross', 'Cross-attention'), ('crossmath', 'Shapes'), ('decblock', 'Three sublayers'), ('gen', 'Translate a phrase'), ('countex', 'Count the 2017 model')]),
     ('p-gold', 'Which won', 'timeline', 'since 2018', [('bleu', '2017 results'), ('t5', 'Everything as text'), ('timeline', 'Family tree'), ('why', 'Why decoders won'), ('thennow', '2017 and 2024')]),
 ])
+
+S('ch11/07-pretraining', [
+    ('p-slate', 'Objective', 'text', 'one task', [('free', 'Labels for free'), ('chain', 'The chain rule'), ('lmhead', 'To probabilities'), ('loss', 'Loss is surprise')]),
+    ('p-blue', 'The loss', 'ucurve', 'read it', [('surp', 'Token by token'), ('lossex', 'Loss by hand'), ('ppl', 'Perplexity'), ('train', 'Train a tiny model')]),
+    ('p-teal', 'Data, compute', 'book', 'trillions', [('data', 'What the text is'), ('clean', 'Cleaning the web'), ('tokens', 'How much text'), ('compute', 'C = 6ND'), ('moe', 'Mixture of experts')]),
+    ('p-gold', 'Scale', 'decay', 'how big', [('laws', 'Scaling laws'), ('scalesim', 'Spend a budget'), ('chin', 'Chinchilla'), ('over', 'Past the optimum'), ('base', 'A base model')]),
+])
