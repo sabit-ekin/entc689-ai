@@ -2,6 +2,8 @@
    Widgets:  c5wcss    k-means step by step next to its objective: WCSS after every assign and every update step
              c5elbow   choose k: clusters for k = 1..8, the elbow curve and the mean silhouette
              c5quant   k-means on the colors of a picture (color quantization)
+             c5merge   agglomerative clustering one merge at a time, for four linkages, with the dendrogram growing
+             c5cut     cut a dendrogram: drag the cut or choose k, see the clusters and the gap at the cut
    The algorithms at the top touch no DOM, so they can be tested in node:
        const L = require('./site/js/widgets-ch05a.js');
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), play?(), destroy?() } */
@@ -176,7 +178,77 @@
     return { C, lab: all, rmse: Math.sqrt(err / (3 * px.length)) };
   }
 
-  const LIB = { mulberry32, gaussFrom, d2, assign, update, wcss, randomInit, kppInit, lloydTrace, kmeans, silhouette, blobData, WCSS_SPECS, elbowData, elbowTable, picture, quantize };
+
+  /* ---------- hierarchical clustering (section 5.2) ---------- */
+  // Agglomerative clustering on Euclidean distances with the Lance-Williams update.
+  // Returns Z like SciPy: Z[t] = [a, b, height, size]; node n + t is the cluster made at step t.
+  // Ward heights follow SciPy: sqrt(2 * Delta), Delta = the increase in the within-cluster sum of squares.
+  function agglo(X, method) {
+    const n = X.length, D = [], size = [], alive = [], id = [];
+    for (let i = 0; i < n; i++) { D.push(new Float64Array(n)); size.push(1); alive.push(true); id.push(i); }
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) D[i][j] = D[j][i] = Math.sqrt(d2(X[i], X[j]));
+    const Z = [];
+    for (let t = 0; t < n - 1; t++) {
+      let bi = -1, bj = -1, bd = Infinity;
+      for (let i = 0; i < n; i++) if (alive[i]) for (let j = i + 1; j < n; j++) if (alive[j] && D[i][j] < bd) { bd = D[i][j]; bi = i; bj = j; }
+      const a = id[bi], b = id[bj], ni = size[bi], nj = size[bj];
+      Z.push([Math.min(a, b), Math.max(a, b), bd, ni + nj]);
+      for (let k = 0; k < n; k++) {
+        if (!alive[k] || k === bi || k === bj) continue;
+        const dik = D[bi][k], djk = D[bj][k], nk = size[k];
+        let v;
+        if (method === 'single') v = Math.min(dik, djk);
+        else if (method === 'complete') v = Math.max(dik, djk);
+        else if (method === 'average') v = (ni * dik + nj * djk) / (ni + nj);
+        else { const T = ni + nj + nk; v = Math.sqrt(((ni + nk) * dik * dik + (nj + nk) * djk * djk - nk * bd * bd) / T); }
+        D[bi][k] = D[k][bi] = v;
+      }
+      alive[bj] = false; size[bi] = ni + nj; id[bi] = n + t;
+    }
+    return Z;
+  }
+  // members of every node, and the leaf order for drawing
+  function treeInfo(Z) {
+    const n = Z.length + 1, mem = [];
+    for (let i = 0; i < n; i++) mem.push([i]);
+    Z.forEach(z => mem.push(mem[z[0]].concat(mem[z[1]])));
+    return { n, mem, order: mem[2 * n - 2] };
+  }
+  // labels after the first `steps` merges, numbered by first appearance in the leaf order (stable colors)
+  function labelsAfter(Z, steps, order) {
+    const n = Z.length + 1, par = [];
+    for (let i = 0; i < 2 * n - 1; i++) par.push(i);
+    const find = i => { while (par[i] !== i) i = par[i] = par[par[i]]; return i; };
+    for (let t = 0; t < steps; t++) { par[find(Z[t][0])] = n + t; par[find(Z[t][1])] = n + t; }
+    const root = [], lab = new Array(n), map = new Map();
+    for (let i = 0; i < n; i++) root.push(find(i));
+    for (const i of order) { if (!map.has(root[i])) map.set(root[i], map.size); }
+    for (let i = 0; i < n; i++) lab[i] = map.get(root[i]);
+    return lab;
+  }
+  const cutK = (Z, k, order) => labelsAfter(Z, Z.length + 1 - k, order);
+  // the bridge data: two tight groups, a thin chain between them, one point far away
+  function bridgeData() {
+    const r = mulberry32(52), g = gaussFrom(r), X = [];
+    for (let i = 0; i < 7; i++) X.push([-3 + 0.42 * g(), 0.42 * g()]);
+    for (let i = 0; i < 7; i++) X.push([3 + 0.42 * g(), 0.42 * g()]);
+    [-1.8, -0.6, 0.6, 1.8].forEach((x, i) => X.push([x, 0.25 + 0.1 * (i % 2)]));
+    X.push([0.2, 3.6]);
+    return X;
+  }
+  // data for the cut simulation
+  function cutData(kind) {
+    const r = mulberry32(kind === 'moons' ? 77 : 31), g = gaussFrom(r), X = [];
+    if (kind === 'moons') {
+      for (let i = 0; i < 36; i++) { const a = Math.PI * i / 35; X.push([Math.cos(a) + 0.07 * g(), Math.sin(a) + 0.07 * g()]); }
+      for (let i = 0; i < 36; i++) { const a = Math.PI * i / 35; X.push([1 - Math.cos(a) + 0.07 * g(), 0.45 - Math.sin(a) + 0.07 * g()]); }
+    } else {
+      [[0, 0, 0.55, 24], [4.2, 0.9, 0.7, 18], [1.6, 4.3, 0.45, 12]].forEach(([cx, cy, s, m]) => { for (let i = 0; i < m; i++) X.push([cx + s * g(), cy + s * g()]); });
+    }
+    return X;
+  }
+
+  const LIB = { mulberry32, gaussFrom, d2, assign, update, wcss, randomInit, kppInit, lloydTrace, kmeans, silhouette, blobData, WCSS_SPECS, elbowData, elbowTable, picture, quantize, agglo, treeInfo, labelsAfter, cutK, bridgeData, cutData };
   if (typeof window === 'undefined') { if (typeof module !== 'undefined') module.exports = LIB; return; }
 
   /* =====================================================================
@@ -203,6 +275,9 @@
 .c5a-pal { display: flex; flex-wrap: wrap; gap: 2px; height: 2.6em; overflow: hidden; align-content: flex-start; }
 .c5a-pal span { width: 1.15em; height: 1.15em; border-radius: 3px; outline: 1px solid var(--line); }
 .c5a-pal.dense span { width: 0.6em; height: 0.6em; border-radius: 2px; }
+.c5a-seg.four { gap: .25em; }
+.c5a-seg.four .btn { padding-left: .2em; padding-right: .2em; font-size: .78em; }
+.c5a-tree.drag { touch-action: none; cursor: ns-resize; }
 `;
   if (!document.getElementById('c5a-css')) {
     const st = document.createElement('style');
@@ -216,6 +291,7 @@
       blue: G.css('--p-blue'), orange: G.css('--p-orange'), font: G.css('--ui') || 'sans-serif'
     };
     t.pal = ['--p-blue', '--p-orange', '--p-teal', '--p-purple', '--p-gold', '--p-green', '--p-rose', '--p-slate'].map(v => G.css(v));
+    t.soft = ['--p-blue', '--p-orange', '--p-teal', '--p-purple', '--p-gold', '--p-green', '--p-rose', '--p-slate'].map(v => G.css(v + '-soft'));
     return t;
   }
   function fit(cv, ratio, capEm) {
@@ -483,6 +559,227 @@
       M[0].textContent = bits.toFixed(0); M[1].textContent = Math.round(100 * bits / 24) + '%'; M[2].textContent = Q.rmse.toFixed(1);
     }
     kIn.addEventListener('input', () => { ki = +kIn.value; draw(); });
+    const ro = onWidth(el, draw);
+    draw();
+    return { redraw: draw, onSlide: draw, destroy() { dead = true; ro.disconnect(); } };
+  };
+  /* =====================================================================
+     Shared drawing for section 5.2: dendrograms and soft cluster shapes
+     ===================================================================== */
+  const LINKS = [['single', 'Single'], ['complete', 'Complete'], ['average', 'Average'], ['ward', 'Ward']];
+  function seg(name, items, cur, four) {
+    return `<div class="c5a-seg${four ? ' four' : ''}" role="group" aria-label="${name}">` +
+      items.map(([v, l]) => `<button type="button" class="btn" data-v="${v}" aria-pressed="${v === cur}">${l}</button>`).join('') + '</div>';
+  }
+  function wireSeg(box, cb) {
+    box.querySelectorAll('[data-v]').forEach(b => b.onclick = () => {
+      box.querySelectorAll('[data-v]').forEach(q => q.setAttribute('aria-pressed', String(q === b)));
+      cb(b.dataset.v);
+    });
+  }
+  function hull2(P) {
+    const Q = P.slice().sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+    if (Q.length < 3) return Q;
+    const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+    const lo = [], up = [];
+    for (const p of Q) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], p) <= 0) lo.pop(); lo.push(p); }
+    for (let i = Q.length - 1; i >= 0; i--) { const p = Q[i]; while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], p) <= 0) up.pop(); up.push(p); }
+    return lo.slice(0, -1).concat(up.slice(0, -1));
+  }
+  // a soft rounded shape around pixel points: their hull with a thick round stroke, in an opaque soft color
+  function softShape(c, P, color, pad) {
+    const H = hull2(P);
+    c.save(); c.fillStyle = c.strokeStyle = color; c.lineWidth = 2 * pad; c.lineJoin = c.lineCap = 'round';
+    c.beginPath(); H.forEach((p, i) => i ? c.lineTo(p[0], p[1]) : c.moveTo(p[0], p[1]));
+    if (H.length > 2) c.closePath();
+    c.stroke(); if (H.length > 2) c.fill();
+    c.restore();
+  }
+  // dendrogram: merges 0..upto-1 drawn; colorOf(node) gives a color or null (neutral); band = [lo, hi] shaded
+  function drawTree(cv, t, Z, info, o) {
+    const A = fit(cv, o.ratio || 1.7, o.cap || 9.5);
+    if (!A) return null;
+    const c = A.ctx, n = info.n, pl = A.fs * 2.1, pr = A.fs * 0.4, pt = A.fs * 0.6, pb = A.fs * 0.7;
+    const pw = A.w - pl - pr, ph = A.h - pt - pb, hmax = o.hmax, Y = v => pt + ph - v / hmax * ph;
+    const xs = new Array(2 * n - 1), hs = new Array(2 * n - 1).fill(0);
+    info.order.forEach((leaf, i) => { xs[leaf] = pl + (i + 0.5) * pw / n; });
+    if (o.band) { c.save(); c.globalAlpha = 0.25; c.fillStyle = G.css('--p-gold'); c.fillRect(pl, Y(o.band[1]), pw, Y(o.band[0]) - Y(o.band[1])); c.restore(); }
+    c.strokeStyle = t.ink2; c.lineWidth = 1;
+    c.beginPath(); c.moveTo(pl - 3, pt); c.lineTo(pl - 3, pt + ph); c.stroke();
+    text(c, t, hmax >= 10 ? hmax.toFixed(0) : hmax.toFixed(1), pl - 6, pt + 2, t.ink2, A.fs * 0.58, 'right');
+    text(c, t, '0', pl - 6, pt + ph, t.ink2, A.fs * 0.58, 'right');
+    c.save(); c.translate(A.fs * 0.55, pt + ph / 2); c.rotate(-Math.PI / 2); text(c, t, 'height', 0, 0, t.ink2, A.fs * 0.58, 'center'); c.restore();
+    for (let s = 0; s < Z.length; s++) {
+      const [a, b, h] = Z[s], node = n + s;
+      xs[node] = (xs[a] + xs[b]) / 2; hs[node] = h;
+      if (s >= o.upto) continue;
+      const col = o.colorOf ? o.colorOf(node) : null;
+      c.strokeStyle = s === o.upto - 1 && o.mark ? t.ink : (col || t.ink2);
+      c.lineWidth = s === o.upto - 1 && o.mark ? 2.6 : 1.6; c.lineJoin = 'round';
+      c.beginPath(); c.moveTo(xs[a], Y(hs[a])); c.lineTo(xs[a], Y(h)); c.lineTo(xs[b], Y(h)); c.lineTo(xs[b], Y(hs[b])); c.stroke();
+    }
+    if (o.leafColor) for (let i = 0; i < n; i++) dot(c, xs[i], pt + ph, Math.max(1.6, A.fs * 0.13), o.leafColor(i));
+    if (o.cutH != null) {
+      c.strokeStyle = t.ink; c.lineWidth = 1.6; c.setLineDash([6, 4]);
+      c.beginPath(); c.moveTo(pl - 3, Y(o.cutH)); c.lineTo(pl + pw, Y(o.cutH)); c.stroke(); c.setLineDash([]);
+    }
+    return { A, Y, pt, ph, hmax };
+  }
+  const uniformColor = (mem, lab, t) => { const l = lab[mem[0]]; for (const i of mem) if (lab[i] !== l) return null; return t.pal[l % t.pal.length]; };
+
+  /* =====================================================================
+     c5merge: agglomerative clustering one merge at a time
+     ===================================================================== */
+  W.c5merge = function (el) {
+    const X = bridgeData(), n = X.length, box = boundsOf(X, 0.12), cache = {};
+    let method = 'single', at = 0, timer = 0, dead = false;
+    const get = () => {
+      if (!cache[method]) {
+        const Z = agglo(X, method), info = treeInfo(Z);
+        cache[method] = { Z, info, final: cutK(Z, 4, info.order), two: cutK(Z, 2, info.order) };
+      }
+      return cache[method];
+    };
+    el.classList.add('c5a');
+    el.innerHTML = `
+      <div class="bench-h"><b>${el.dataset.title || 'Agglomerative clustering, one merge at a time'}</b><span class="c5a-hint">${n} points. Each step merges the two closest clusters; the tree on the right records the height of every merge.</span></div>
+      <div class="bench-b">
+        <div class="c5a-stack"><canvas class="c5a-pts" aria-label="The points; every cluster with more than one point is a soft colored shape; the latest merge is marked with a dashed line"></canvas></div>
+        <div class="panel">
+          ${seg('Linkage', LINKS, method, true)}
+          <div><div class="mini">The dendrogram so far</div><canvas class="c5a-tree" aria-label="The dendrogram of the merges made so far"></canvas></div>
+          <div class="metrics"><div><span>Clusters</span><b>–</b></div><div><span>Last height</span><b>–</b></div><div><span>Split at 2</span><b>–</b></div></div>
+          <div class="c5a-note" aria-live="polite"></div>
+          <div class="btns"><button type="button" class="btn primary" data-a="step">Step</button><button type="button" class="btn" data-a="play">Play</button><button type="button" class="btn" data-a="reset">Reset</button></div>
+        </div>
+      </div>`;
+    const $ = s => el.querySelector(s);
+    const cvP = $('.c5a-pts'), cvT = $('.c5a-tree'), M = el.querySelectorAll('.metrics b'), note = $('.c5a-note');
+    const how = { single: 'closest pair of points', complete: 'farthest pair of points', average: 'mean distance over all pairs', ward: 'smallest increase in squared spread' };
+    function draw() {
+      if (dead) return;
+      const t = theme(), D = get(), Z = D.Z, info = D.info;
+      const lab = labelsAfter(Z, at, info.order);
+      // scatter: soft shapes for clusters with two or more points, colored by the final four-cluster cut
+      const A = fit(cvP, 1.25, 15);
+      if (A) {
+        const c = A.ctx, m = isoMap(A.w, A.h, box, A.fs * 0.6), r = Math.max(2.6, A.fs * 0.2), groups = new Map();
+        lab.forEach((l, i) => { if (!groups.has(l)) groups.set(l, []); groups.get(l).push(i); });
+        const colOf = mem => uniformColor(mem, D.final, t) || t.ink2;
+        const softOf = mem => { const l = D.final[mem[0]]; return mem.every(i => D.final[i] === l) ? t.soft[l % t.soft.length] : t.soft[7]; };
+        // larger clusters first, so a small cluster's shape is never hidden under a big one
+        [...groups.values()].filter(mem => mem.length > 1).sort((u, v) => v.length - u.length)
+          .forEach(mem => softShape(c, mem.map(i => [m.X(X[i][0]), m.Y(X[i][1])]), softOf(mem), A.fs * 0.75));
+        if (at > 0) {
+          const [a, b] = Z[at - 1], ma = info.mem[a], mb = info.mem[b];
+          let p = null, q = null;
+          if (method === 'single' || method === 'complete') {
+            let best = method === 'single' ? Infinity : -1;
+            for (const i of ma) for (const j of mb) { const d = d2(X[i], X[j]); if (method === 'single' ? d < best : d > best) { best = d; p = X[i]; q = X[j]; } }
+          } else {
+            const mean = mm => [mm.reduce((s, i) => s + X[i][0], 0) / mm.length, mm.reduce((s, i) => s + X[i][1], 0) / mm.length];
+            p = mean(ma); q = mean(mb);
+          }
+          c.strokeStyle = t.ink; c.lineWidth = 2; c.setLineDash([5, 4]);
+          c.beginPath(); c.moveTo(m.X(p[0]), m.Y(p[1])); c.lineTo(m.X(q[0]), m.Y(q[1])); c.stroke(); c.setLineDash([]);
+        }
+        groups.forEach(mem => mem.forEach(i => dot(c, m.X(X[i][0]), m.Y(X[i][1]), r, mem.length > 1 ? colOf(mem) : t.ink2, t.surface, 1)));
+      }
+      drawTree(cvT, t, Z, info, { upto: at, hmax: Z[n - 2][2] * 1.05, mark: true, colorOf: node => uniformColor(info.mem[node], D.final, t), ratio: 1.75, cap: 8 });
+      M[0].textContent = String(n - at);
+      M[1].textContent = at ? Z[at - 1][2].toFixed(2) : '–';
+      if (at >= n - 2) { const sz = [0, 0]; D.two.forEach(l => sz[l]++); sz.sort((u, v) => v - u); M[2].textContent = sz[0] + ' + ' + sz[1]; } else M[2].textContent = '–';
+      if (!at) note.innerHTML = 'Every point is its own cluster. Linkage: <b>' + method + '</b>, distance between clusters = ' + how[method] + '. Press Step or Play.';
+      else {
+        const [a, b, h] = Z[at - 1], sa = info.mem[a].length, sb = info.mem[b].length;
+        note.innerHTML = (at === n - 1 ? '<b>Done.</b> The last merge joins everything' : 'Merge ' + at + ' of ' + (n - 1) + ': a cluster of ' + sa + ' and a cluster of ' + sb) + ' at height <b>' + h.toFixed(2) + '</b> (' + how[method] + ', dashed).';
+      }
+    }
+    const stop = () => { if (timer) clearInterval(timer); timer = 0; $('[data-a=play]').textContent = 'Play'; };
+    function play() {
+      if (timer) return stop();
+      if (at >= n - 1) at = 0;
+      if (reduced()) { at = n - 1; draw(); return; }
+      $('[data-a=play]').textContent = 'Pause';
+      timer = setInterval(() => {
+        if (dead || !el.offsetParent) return stop();
+        if (at >= n - 1) return stop();
+        at++; draw();
+      }, 520);
+    }
+    $('[data-a=step]').onclick = () => { stop(); if (at < n - 1) at++; draw(); };
+    $('[data-a=play]').onclick = play;
+    $('[data-a=reset]').onclick = () => { stop(); at = 0; draw(); };
+    wireSeg($('.c5a-seg'), v => { stop(); method = v; at = 0; draw(); });
+    const ro = onWidth(el, draw);
+    draw();
+    return { redraw: draw, onSlide: draw, play, destroy() { dead = true; stop(); ro.disconnect(); } };
+  };
+
+  /* =====================================================================
+     c5cut: cut a dendrogram
+     ===================================================================== */
+  W.c5cut = function (el) {
+    const id = 'c5a' + (++uid), KMAX = 8, cache = {};
+    let kind = 'groups', method = 'ward', k = 3, dead = false;
+    const get = () => {
+      const key = kind + '|' + method;
+      if (!cache[key]) {
+        const X = cache[kind] || (cache[kind] = cutData(kind)), Z = agglo(X, method), info = treeInfo(Z);
+        const h = Z.map(z => z[2]), n = X.length;
+        const gapAt = kk => h[n - kk] - h[n - kk - 1];
+        let bestK = 2; for (let kk = 2; kk <= KMAX; kk++) if (gapAt(kk) > gapAt(bestK)) bestK = kk;
+        cache[key] = { X, Z, info, h, n, gapAt, bestK, box: boundsOf(X, 0.06) };
+      }
+      return cache[key];
+    };
+    el.classList.add('c5a');
+    el.innerHTML = `
+      <div class="bench-h"><b>${el.dataset.title || 'Cut the tree'}</b><span class="c5a-hint">Drag the dashed cut up and down the tree, or move k. The shaded band is the gap around the cut: the wider, the clearer the clusters.</span></div>
+      <div class="bench-b">
+        <div class="c5a-stack"><canvas class="c5a-pts" aria-label="The data colored by the clusters of the current cut"></canvas></div>
+        <div class="panel">
+          ${seg('Data set', [['groups', 'Three groups'], ['moons', 'Two moons']], kind, false)}
+          ${seg('Linkage', LINKS, method, true)}
+          <canvas class="c5a-tree drag" aria-label="The dendrogram with a dashed cut line; drag it to change the number of clusters"></canvas>
+          <div class="ctl"><div class="r"><label for="${id}k">Number of clusters k</label><output></output></div><input id="${id}k" type="range" min="1" max="${KMAX}" step="1" value="${k}"></div>
+          <div class="metrics"><div><span>Gap at cut</span><b>–</b></div><div><span>Largest gap</span><b>–</b></div><div><span>Sizes</span><b>–</b></div></div>
+        </div>
+      </div>`;
+    const $ = s => el.querySelector(s);
+    const cvP = $('.c5a-pts'), cvT = $('.c5a-tree'), kIn = $('#' + id + 'k'), out = $('.ctl output'), M = el.querySelectorAll('.metrics b');
+    let geo = null;
+    function draw() {
+      if (dead) return;
+      const t = theme(), D = get(), lab = cutK(D.Z, k, D.info.order), n = D.n;
+      out.textContent = String(k); kIn.value = String(k);
+      scatter(cvP, t, D.X, lab, null, { box: D.box, ratio: 1.2, r: 0.19, cap: 15 });
+      const lo = k < n ? D.h[n - k - 1] : 0, hi = k > 1 ? D.h[n - k] : D.h[n - 2] * 1.05;
+      geo = drawTree(cvT, t, D.Z, D.info, { upto: n - 1, hmax: D.h[n - 2] * 1.05, band: k > 1 ? [lo, hi] : null, cutH: (lo + hi) / 2,
+        colorOf: node => uniformColor(D.info.mem[node], lab, t), leafColor: i => t.pal[lab[i] % t.pal.length], ratio: 1.9, cap: 8.5 });
+      M[0].textContent = k > 1 ? D.gapAt(k).toFixed(2) : '–';
+      M[1].textContent = 'at k = ' + D.bestK;
+      const sz = new Array(k).fill(0); lab.forEach(l => sz[l]++); sz.sort((u, v) => v - u);
+      M[2].textContent = k <= 4 ? sz.join('+') : sz.slice(0, 3).join('+') + '+…';
+    }
+    // dragging the cut: the height under the pointer decides k (merges above the cut + 1)
+    function fromPointer(e) {
+      if (!geo) return;
+      const r = cvT.getBoundingClientRect(), y = e.clientY - r.top, D = get();
+      const hgt = (geo.pt + geo.ph - y) / geo.ph * geo.hmax;
+      let kk = 1; for (const h of D.h) if (h > hgt) kk++;
+      kk = Math.max(1, Math.min(KMAX, kk));
+      if (kk !== k) { k = kk; draw(); }
+    }
+    let dragging = false;
+    cvT.addEventListener('pointerdown', e => { dragging = true; cvT.setPointerCapture(e.pointerId); fromPointer(e); });
+    cvT.addEventListener('pointermove', e => { if (dragging) fromPointer(e); });
+    const end = () => { dragging = false; };
+    cvT.addEventListener('pointerup', end); cvT.addEventListener('pointercancel', end);
+    kIn.addEventListener('input', () => { k = +kIn.value; draw(); });
+    const segs = el.querySelectorAll('.c5a-seg');
+    wireSeg(segs[0], v => { kind = v; draw(); });
+    wireSeg(segs[1], v => { method = v; draw(); });
     const ro = onWidth(el, draw);
     draw();
     return { redraw: draw, onSlide: draw, destroy() { dead = true; ro.disconnect(); } };

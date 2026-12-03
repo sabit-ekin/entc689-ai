@@ -240,6 +240,13 @@ S('ch05/01-kmeans', [
     ('p-gold', 'Start and k', 'checklist', 'choose', [('init', 'Local minima'), ('kpp', 'k-means++'), ('choosek', 'Elbow, silhouette')]),
     ('p-purple', 'Use it well', 'warning', 'beware', [('scaling', 'Scaling'), ('limits', 'Failures'), ('practice', 'Checklist')]),
 ])
+S('ch05/02-hierarchical', [
+    ('p-slate', 'The idea', 'tree', 'start here', [('idea', 'One tree'), ('uses', 'Uses'), ('twoways', 'Two ways')]),
+    ('p-blue', 'The algorithm', 'loop', 'build it', [('steps', 'Merge the closest'), ('anatomy', 'Dendrogram'), ('example', 'By hand')]),
+    ('p-teal', 'Linkage', 'graph', 'compare', [('linkage', 'Five rules'), ('merge', 'Chaining'), ('linkgrid', 'Four data sets')]),
+    ('p-gold', 'Cut the tree', 'thresh', 'choose', [('wardmath', "Ward's method"), ('cut', 'Largest gap'), ('cutsim', 'Cut it')]),
+    ('p-purple', 'In practice', 'warning', 'beware', [('distance', 'Distances'), ('cost', 'Cost n²'), ('vskmeans', 'vs k-means')]),
+])
 S('ch05/05-association-rules', [
     ('p-blue', 'Baskets', 'basket', 'start here', [('baskets', 'Itemsets')]),
     ('p-teal', 'Measures', 'bars', 'score rules', [('support', 'Support'), ('conf', 'Confidence, lift'), ('critical', 'Worthless rules')]),

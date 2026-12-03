@@ -434,8 +434,9 @@ def voronoi():
     r += '<g class="f">' + text(356, 194, 'So k-means can only cut space', 'pt h', extra=' style="fill:var(--maroon-ink)"') + text(356, 214, 'with straight walls.', 'pt h', extra=' style="fill:var(--maroon-ink)"') + '</g>'
     OUT['voronoi'] = svg((W, H), 'Three centroids divide the plane into three shaded regions with straight borders. Every point takes the color of the region it falls in. A dashed segment joins two centroids; the border between their regions passes through its midpoint at a right angle. Text: each region holds the points closest to one centroid, a Voronoi cell; the border between two cells is the perpendicular bisector of their centroids; so k-means can only cut space with straight walls.', g + r)
 
-for fn in (opener, segment, objective, loop, example, init, scaling, zoo, silhouette, kppfig, voronoi): fn()
-OUT['_num'] = json.loads(json.dumps(NUM, default=float))
-json.dump(OUT, open(os.path.join(HERE, 'fig51.json'), 'w'), indent=0)
-for k, v in NUM.items(): print(k, v)
-print({k: len(v) for k, v in OUT.items()})
+if __name__ == '__main__':   # fig52.py imports the helpers above
+    for fn in (opener, segment, objective, loop, example, init, scaling, zoo, silhouette, kppfig, voronoi): fn()
+    OUT['_num'] = json.loads(json.dumps(NUM, default=float))
+    json.dump(OUT, open(os.path.join(HERE, 'fig51.json'), 'w'), indent=0)
+    for k, v in NUM.items(): print(k, v)
+    print({k: len(v) for k, v in OUT.items()})
