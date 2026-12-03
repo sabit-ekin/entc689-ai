@@ -347,6 +347,92 @@
   <div class="speaker">Close the clustering part of the chapter: four ways to group points, each with its own idea of what a cluster is.</div>
 </section>
 
+<section class="unit practice" data-id="c05-s04-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="num" data-answer="0.4046" data-tol="0.005" data-label="\(\gamma_1\) =">
+      <p>Two components on a line have weights \(\pi = (0.2, 0.8)\), means \(\mu = (0, 2)\) and standard deviations 1 and 1. What is the responsibility \(\gamma_1\) of component 1 for the point \(x = 0.5\)?</p>
+      <div class="hint">Multiply each density by its weight before you normalize. Without the weights you get 0.731: the point is closer to component 1, but component 2 is four times as likely before you look at the point.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Densities: \(\mathcal N(0.5 \mid 0, 1) = e^{-0.125}/\sqrt{2\pi} = 0.3521\) and \(\mathcal N(0.5 \mid 2, 1) = e^{-1.125}/\sqrt{2\pi} = 0.1295\).</span></li>
+          <li><span>Times the weights: \(0.2 \times 0.3521 = 0.0704\) and \(0.8 \times 0.1295 = 0.1036\).</span></li>
+          <li><span>Normalize: \(\gamma_1 = 0.0704 / (0.0704 + 0.1036) = 0.405\), and \(\gamma_2 = 0.595\).</span></li>
+        </ol>
+        <p class="ex-ans">\(\gamma_1 \approx 0.405\). The point is three times closer to \(\mu_1\) than to \(\mu_2\), yet component 2 is more responsible for it: its larger weight, the prior, outweighs the higher density of component 1.</p>
+      </div>
+      <script type="text/x-python" class="key">
+pi_ = np.array([0.2, 0.8])
+mu = np.array([0.0, 2.0])
+dens = np.exp(-0.5 * (0.5 - mu) ** 2) / np.sqrt(2 * np.pi)
+w = pi_ * dens
+answer = w[0] / w.sum()
+</script>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,2">
+      <p>You fit a Gaussian mixture ten times, each from different random starting means. The final log-likelihoods differ from run to run. What should you do?</p>
+      <ol class="a"><li>Average the ten fitted models</li><li>Keep the run with the highest log-likelihood</li><li>Keep the run that took the most rounds</li></ol>
+      <ol class="r"><li>Later runs learn from earlier ones, so the last run is best</li><li>Averaging cancels each run's errors</li><li>Each run climbs the hill it starts on and can stop at a local maximum</li><li>EM's log-likelihood can go down, so some runs ended in a dip</li></ol>
+      <div class="why">Every round of EM raises the log-likelihood or leaves it unchanged, but the function has many hills. In the section's ten runs, 5 reached the best value, −3.11 per point, and the lowest stopped at −3.29. Keep the best run (<code>n_init</code> in scikit-learn). Averaging makes no sense: component 1 of one run may be component 3 of another. And the number of rounds says nothing about quality: those runs took from 28 to 241.</div>
+    </div>
+    <div class="pq" data-type="choice" data-answer="3">
+      <p>A Gaussian mixture with full covariances has \(K = 4\) components in \(d = 3\) dimensions. How many free parameters does it have?</p>
+      <ol>
+        <li>40<span class="why">That counts all 4 weights. They add up to 1, so only \(K - 1 = 3\) are free.</span></li>
+        <li>51<span class="why">That counts \(d^2 = 9\) numbers per covariance. A covariance matrix is symmetric, so only \(d(d+1)/2 = 6\) are free.</span></li>
+        <li>27<span class="why">That is the diagonal covariance type: 3 variances per component and no covariances.</span></li>
+        <li>39<span class="why">Right: 3 free weights, \(4 \times 3 = 12\) mean entries and \(4 \times 6 = 24\) covariance entries.</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Weights: \(K - 1 = 3\), since the last is fixed by the sum.</span></li>
+          <li><span>Means: \(Kd = 4 \times 3 = 12\).</span></li>
+          <li><span>Covariances: \(K\, d(d+1)/2 = 4 \times 6 = 24\), as each symmetric \(3 \times 3\) matrix has 3 variances and 3 covariances.</span></li>
+        </ol>
+        <p class="ex-ans">\(p = 3 + 12 + 24 = 39\). This is the \(p\) that BIC multiplies by \(\ln n\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+K, d = 4, 3
+answer = (K - 1) + K * d + K * d * (d + 1) // 2
+</script>
+    </div>
+    <div class="pq" data-type="sort" data-bins="k-means|Gaussian mixture|DBSCAN">
+      <p>Which of the three methods fits each task best?</p>
+      <ul>
+        <li data-bin="0">Round blobs of similar size, k known, millions of points, speed matters<span class="why">this is exactly the mixture k-means secretly fits, at the lowest cost per round.</span></li>
+        <li data-bin="1">Overlapping groups, and you need a membership probability for each point<span class="why">only the mixture gives soft assignments: <code>predict_proba</code>.</span></li>
+        <li data-bin="1">Stretched, tilted groups that all share one shape<span class="why">ellipses of any tilt; a tied covariance even uses one shared shape.</span></li>
+        <li data-bin="1">Score how typical a new point is, then draw new synthetic points<span class="why">a fitted mixture is a density: <code>score_samples</code> and <code>sample</code>.</span></li>
+        <li data-bin="2">Two interlocking crescents with scattered noise points<span class="why">curved shapes and noise: dense regions of any shape, noise left out.</span></li>
+        <li data-bin="2">Location hotspots of any shape, number unknown, stray points to leave out<span class="why">no number of clusters to choose, and the stray points become noise.</span></li>
+      </ul>
+      <div class="why">k-means fits round, equal blobs fast. A mixture fits ellipses, gives probabilities and a density. DBSCAN follows any shape and labels noise, but gives no probabilities. A mixture forces outliers into some component; they only stand out by their low density.</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.84" data-tol="0.005" data-label="New \(\mu_1\) =">
+      <p>After an E-step, the four points \(x = \{0, 1, 2, 6\}\) have responsibilities \(\gamma_{i1} = (1.0, 0.9, 0.6, 0.0)\) for component 1. What is the new mean \(\mu_1\) after the M-step?</p>
+      <div class="hint">Each point counts with its responsibility, and you divide by the effective count \(N_1 = \sum_i \gamma_{i1}\), not by the number of points \(n = 4\). Dividing by 4 gives 0.525.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Effective count: \(N_1 = 1.0 + 0.9 + 0.6 + 0.0 = 2.5\).</span></li>
+          <li><span>Weighted sum: \(\sum_i \gamma_{i1} x_i = 1.0 \times 0 + 0.9 \times 1 + 0.6 \times 2 + 0.0 \times 6 = 2.1\).</span></li>
+          <li><span>New mean: \(\mu_1 = 2.1 / 2.5 = 0.84\). The new weight is \(\pi_1 = N_1 / n = 2.5 / 4 = 0.625\).</span></li>
+        </ol>
+        <p class="ex-ans">\(\mu_1 = 0.84\). The point 6 has responsibility 0 and does not pull on component 1 at all.</p>
+      </div>
+      <script type="text/x-python" class="key">
+x = np.array([0.0, 1.0, 2.0, 6.0])
+g = np.array([1.0, 0.9, 0.6, 0.0])
+answer = g @ x / g.sum()
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>For \(n = 400\) points, BIC adds \(\ln 400 \approx 5.99\) per parameter and AIC adds 2, so <mark data-fix="BIC" data-alts="the log-likelihood|neither of them">AIC</mark> tends to choose fewer components.</p>
+      <div class="why">A larger penalty per parameter favors simpler models, so BIC, at 5.99 per parameter, chooses fewer components. On the section's 400 points BIC picks \(K = 4\), the true number, while AIC goes on to \(K = 6\). The log-likelihood alone has no penalty and always asks for more components.</div>
+    </div>
+  </div>
+</section>
+
 <section class="unit py" data-id="c05-s04-code" data-title="EM from scratch">
   <h3 class="sub">EM for a Gaussian mixture from scratch</h3>
   <p class="notes-only">EM in about twenty lines of NumPy. The E-step works with logarithms and normalizes with the log-sum-exp trick, so tiny densities never round to zero; the M-step is the four formulas of the table, with a small number added to each covariance's diagonal. The cell fits three components to stretched blobs, prints the log-likelihood as it climbs until it stops changing, and draws each component's ellipse at Mahalanobis distance 2.</p>

@@ -308,6 +308,90 @@
   <div class="speaker">Link forward: association rules work on yes/no columns. PCA does a related job for numeric columns that move together.</div>
 </section>
 
+<section class="unit practice" data-id="c05-s05-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="num" data-answer="0.857" data-tol="0.01" data-label="Lift =">
+      <p>In the ten baskets of this section, Milk is in 7, Chips in 5, and both together in 3. What is the lift of the rule {Milk} → {Chips}?</p>
+      <div class="hint">Lift is the confidence divided by the support of the right-hand side, \(\operatorname{supp}(\{\text{Chips}\}) = 0.5\). Stopping at the confidence gives 0.43; dividing it by \(\operatorname{supp}(\{\text{Milk}\})\) instead gives 0.61.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Supports: \(\operatorname{supp}(\{\text{Milk}\}) = 7/10 = 0.7\), \(\operatorname{supp}(\{\text{Chips}\}) = 5/10 = 0.5\), \(\operatorname{supp}(\{\text{Milk}, \text{Chips}\}) = 3/10 = 0.3\).</span></li>
+          <li><span>Confidence: \(\operatorname{conf}(\{\text{Milk}\} \rightarrow \{\text{Chips}\}) = 0.3 / 0.7 \approx 0.429\).</span></li>
+          <li><span>Lift: \(0.429 / 0.5 \approx 0.857\), or in one step \(0.3 / (0.7 \times 0.5) = 0.3 / 0.35\).</span></li>
+        </ol>
+        <p class="ex-ans">Lift ≈ 0.86, below 1: Milk buyers take Chips a little less often than the average customer. The reverse rule {Chips} → {Milk} has confidence \(0.3 / 0.5 = 0.6\), enough to pass \(c_{\min} = 0.6\), and the same lift.</p>
+      </div>
+      <script type="text/x-python" class="key">
+supp_milk, supp_chips, supp_both = 7 / 10, 5 / 10, 3 / 10
+answer = supp_both / (supp_milk * supp_chips)
+</script>
+    </div>
+    <div class="pq" data-type="choice" data-answer="2">
+      <p>The five transactions of the worked examples: T1 {Milk, Bread}, T2 {Milk, Diapers, Beer}, T3 {Milk, Bread, Diapers}, T4 {Bread, Butter}, T5 {Milk, Bread, Diapers}. What is the lift of {Milk, Bread} → {Diapers}?</p>
+      <ol>
+        <li>0.40<span class="why">That is the support of the rule, \(\operatorname{supp}(\{\text{Milk}, \text{Bread}, \text{Diapers}\}) = 2/5\). Lift compares the rule with chance.</span></li>
+        <li>0.67<span class="why">That is the confidence, \(0.4 / 0.6\). Lift divides it once more, by the support of the right-hand side.</span></li>
+        <li>1.11<span class="why">Right. Confidence \(0.4 / 0.6 \approx 0.67\), divided by \(\operatorname{supp}(\{\text{Diapers}\}) = 0.6\), gives 1.11: a weak positive association.</span></li>
+        <li>0.83<span class="why">That divides by \(\operatorname{supp}(\{\text{Bread}\}) = 0.8\): it is the lift of the section's other rule, {Milk, Diapers} → {Bread}. Here the right-hand side is Diapers.</span></li>
+      </ol>
+      <div class="hint">Lift = confidence / support of the right-hand side, and here the right-hand side is {Diapers}.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>\(\operatorname{supp}(\{\text{Milk}, \text{Bread}, \text{Diapers}\})\): T3 and T5, so \(2/5 = 0.4\). \(\operatorname{supp}(\{\text{Milk}, \text{Bread}\})\): T1, T3, T5, so \(0.6\).</span></li>
+          <li><span>Confidence: \(0.4 / 0.6 \approx 0.667\).</span></li>
+          <li><span>\(\operatorname{supp}(\{\text{Diapers}\})\): T2, T3, T5, so \(0.6\). Lift: \(0.667 / 0.6 \approx 1.11\).</span></li>
+        </ol>
+        <p class="ex-ans">Lift ≈ 1.11. The same three items split as {Milk, Diapers} → {Bread} give lift 0.83: each split of an itemset is its own rule with its own lift.</p>
+      </div>
+      <script type="text/x-python" class="key">
+supp_all, supp_left, supp_right = 2 / 5, 3 / 5, 3 / 5
+answer = supp_all / supp_left / supp_right
+</script>
+    </div>
+    <div class="pq" data-type="num" data-answer="2" data-tol="0" data-label="Candidates =">
+      <p>Apriori at level 2 on the items A, B, C, D finds exactly these frequent pairs: {A, B}, {A, C}, {B, C}, {B, D}, {C, D}. How many 3-item candidates survive the prune step and have to be counted?</p>
+      <div class="hint">A triple survives only if all three of its pairs are frequent. Go through the four possible triples and look for a missing pair: {A, D} is not on the list.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>{A, B, C}: {A, B}, {A, C}, {B, C} are all frequent. Kept.</span></li>
+          <li><span>{A, B, D}: {A, D} is not frequent. Pruned without counting.</span></li>
+          <li><span>{A, C, D}: {A, D} again. Pruned.</span></li>
+          <li><span>{B, C, D}: {B, C}, {B, D}, {C, D} are all frequent. Kept.</span></li>
+        </ol>
+        <p class="ex-ans">2 candidates, {A, B, C} and {B, C, D}. Surviving the prune step does not make them frequent: they still have to be counted, as {Bread, Milk, Chips} was in the worked run.</p>
+      </div>
+      <script type="text/x-python" class="key">
+from itertools import combinations
+frequent = [{"A", "B"}, {"A", "C"}, {"B", "C"}, {"B", "D"}, {"C", "D"}]
+triples = combinations("ABCD", 3)
+answer = sum(all(set(p) in frequent for p in combinations(t, 2)) for t in triples)
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>Adding an item to an itemset <mark data-fix="can never raise" data-alts="always lowers|can double">can raise</mark> its support.</p>
+      <div class="why">Every basket that contains the larger set also contains the smaller one, so \(\operatorname{supp}(A \cup B) \le \operatorname{supp}(A)\): this is the Apriori principle. The support can stay the same, though: in the ten baskets {Salsa} and {Chips, Salsa} both have support 0.4, because every Salsa basket has Chips. So "always lowers" is wrong too.</div>
+    </div>
+    <div class="pq" data-type="sort" data-bins="Support|Confidence|Lift">
+      <p>Which measure does each card describe?</p>
+      <ul>
+        <li data-bin="0">The fraction of all baskets that contain the itemset<span class="why">that is the definition of support.</span></li>
+        <li data-bin="0">The number Apriori compares with \(s_{\min}\) to prune the lattice<span class="why">the minimum support decides which itemsets are frequent; the pruning rests on support only shrinking as sets grow.</span></li>
+        <li data-bin="1">Estimates \(P(B \mid A)\)<span class="why">confidence looks only at the baskets with \(A\) and asks how many also have \(B\).</span></li>
+        <li data-bin="1">Changes when you swap the two sides of the rule<span class="why">{Chips} → {Salsa} has confidence 0.8, {Salsa} → {Chips} has 1. Support and lift stay the same.</span></li>
+        <li data-bin="2">Equals 1 when \(A\) and \(B\) are independent<span class="why">lift is the actual share of baskets with both, over the share \(\operatorname{supp}(A)\operatorname{supp}(B)\) expected by chance.</span></li>
+        <li data-bin="2">Below 1 when \(A\) makes \(B\) less likely than chance predicts, as for butter and margarine<span class="why">substitutes: a customer who takes one rarely takes the other. Lift compares with chance; support and confidence do not.</span></li>
+      </ul>
+      <div class="why">Support says how common an itemset is, confidence how often a rule holds, lift how much better than chance. Support and lift are the same for \(A \rightarrow B\) and \(B \rightarrow A\); only confidence depends on the direction.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">In our ten baskets, {Milk} → {Bread} has support 0.6 and confidence 0.86. Is it a strong rule to act on?</div>
+      <div class="reply"><span class="s">The confidence is \(0.6 / 0.7 \approx 0.86\): the share of Milk baskets that also hold Bread.</span> <span class="s bad">So a customer who takes milk is much more likely than usual to take bread.<span class="why">Bread is in 80% of all baskets, so the lift is \(0.86 / 0.8 \approx 1.07\): barely more likely than for any customer.</span></span> <span class="s bad">Placing the milk next to the bread will therefore raise bread sales.<span class="why">A rule describes co-occurrence, not cause. Treat it as a hypothesis and test it, for example with an experiment.</span></span> <span class="s bad">A confidence above 0.8 is a better sign of a useful rule than lift.<span class="why">High confidence only says that Bread is common among Milk baskets; it may be common everywhere. Read confidence next to lift.</span></span> <span class="s">With only ten baskets, check any rule on new data before acting on it.</span></div>
+    </div>
+  </div>
+</section>
+
 <section class="unit py" data-id="c05-s05-code" data-title="Apriori in Python">
   <h3 class="sub">Apriori in Python</h3>
   <p class="notes-only">The cell below is the whole algorithm in NumPy: a table of True and False, a support function, the level-wise search and the rules. It prints what the simulation shows. Change <code>min_support</code> to 0.2 and run it again.</p>

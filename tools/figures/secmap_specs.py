@@ -243,56 +243,56 @@ S('ch05/01-kmeans', [
     ('p-blue', 'Objective', 'scatter', 'define', [('objective', 'WCSS'), ('loop', 'Assign, update'), ('steps', 'Why it stops')]),
     ('p-teal', 'See it work', 'loop', 'simulate', [('voronoi', 'Straight borders'), ('example', 'By hand'), ('wcss', 'Objective falls')]),
     ('p-gold', 'Start and k', 'checklist', 'choose', [('init', 'Local minima'), ('kpp', 'k-means++'), ('choosek', 'Elbow, silhouette')]),
-    ('p-purple', 'Use it well', 'warning', 'beware', [('scaling', 'Scaling'), ('limits', 'Failures'), ('practice', 'Checklist')]),
+    ('p-purple', 'Use it well', 'warning', 'beware', [('scaling', 'Scaling'), ('limits', 'Failures'), ('practice', 'Checklist'), ('selfcheck', 'Practice')]),
 ])
 S('ch05/02-hierarchical', [
     ('p-slate', 'The idea', 'tree', 'start here', [('idea', 'One tree'), ('uses', 'Uses'), ('twoways', 'Two ways')]),
     ('p-blue', 'The algorithm', 'loop', 'build it', [('steps', 'Merge the closest'), ('anatomy', 'Dendrogram'), ('example', 'By hand')]),
     ('p-teal', 'Linkage', 'graph', 'compare', [('linkage', 'Five rules'), ('merge', 'Chaining'), ('linkgrid', 'Four data sets')]),
     ('p-gold', 'Cut the tree', 'thresh', 'choose', [('wardmath', "Ward's method"), ('cut', 'Largest gap'), ('cutsim', 'Cut it')]),
-    ('p-purple', 'In practice', 'warning', 'beware', [('distance', 'Distances'), ('cost', 'Cost n²'), ('vskmeans', 'vs k-means')]),
+    ('p-purple', 'In practice', 'warning', 'beware', [('distance', 'Distances'), ('cost', 'Cost n²'), ('vskmeans', 'vs k-means'), ('practice', 'Practice')]),
 ])
 S('ch05/03-dbscan', [
     ('p-slate', 'The idea', 'scatter', 'start here', [('idea', 'Dense regions'), ('uses', 'Uses'), ('params', 'ε and MinPts')]),
     ('p-blue', 'Three kinds', 'graph', 'define', [('kinds', 'Core, border, noise'), ('reach', 'Reachable'), ('algo', 'Algorithm')]),
     ('p-teal', 'Run it', 'loop', 'by hand', [('example', 'By hand'), ('sim', 'Step by step'), ('shapes', 'vs k-means')]),
     ('p-gold', 'Choose ε', 'thresh', 'tune', [('choose', 'k-distance plot'), ('epssim', 'Choose ε'), ('density', 'Densities')]),
-    ('p-purple', 'In practice', 'warning', 'beware', [('distance', 'Dimensions'), ('compare', 'Compare'), ('proscons', 'When to use')]),
+    ('p-purple', 'In practice', 'warning', 'beware', [('distance', 'Dimensions'), ('compare', 'Compare'), ('proscons', 'When to use'), ('practice', 'Practice')]),
 ])
 S('ch05/04-gmm', [
     ('p-slate', 'The model', 'scatter', 'start here', [('why', 'Beyond k-means'), ('mix1d', 'Bell curves'), ('cov2d', 'Covariance')]),
     ('p-blue', 'Soft clusters', 'dice', 'assign', [('recipe', 'A recipe'), ('soft', 'Soft'), ('example', 'By hand')]),
     ('p-teal', 'EM', 'loop', 'fit', [('emloop', 'E and M'), ('emsteps', 'In action'), ('sim', 'Step by step')]),
     ('p-gold', 'Choices', 'thresh', 'tune', [('loglik', 'Restarts'), ('covtypes', 'Covariance types'), ('bic', 'BIC')]),
-    ('p-purple', 'In practice', 'warning', 'beware', [('density', 'Density'), ('compare', 'Compare'), ('proscons', 'When to use')]),
+    ('p-purple', 'In practice', 'warning', 'beware', [('density', 'Density'), ('compare', 'Compare'), ('proscons', 'When to use'), ('practice', 'Practice')]),
 ])
 S('ch05/05-association-rules', [
     ('p-slate', 'The data', 'basket', 'start here', [('uses', 'Uses'), ('baskets', 'Itemsets'), ('support', 'Support')]),
     ('p-blue', 'Rule quality', 'bars', 'score', [('conf', 'Confidence'), ('lift', 'Lift'), ('critical', 'Worthless rules')]),
     ('p-teal', 'By hand', 'checklist', 'examples', [('deck', 'Lift above 1'), ('exneg', 'Lift below 1'), ('deckrun', 'Apriori by hand')]),
     ('p-gold', 'Apriori', 'tree', 'search', [('principle', 'The principle'), ('algo', 'Level by level'), ('run', 'Worked run')]),
-    ('p-purple', 'In practice', 'warning', 'use it', [('rules', 'To rules'), ('sim', 'Simulation'), ('beyond', 'FP-growth, Eclat')]),
+    ('p-purple', 'In practice', 'warning', 'use it', [('rules', 'To rules'), ('sim', 'Simulation'), ('beyond', 'FP-growth, Eclat'), ('practice', 'Practice')]),
 ])
 S('ch05/06-pca', [
     ('p-slate', 'Why PCA', 'icon:feat', 'start here', [('why', 'Fewer dimensions'), ('uses', 'Uses'), ('variance', 'Variance')]),
     ('p-blue', 'The recipe', 'icon:flow', 'five steps', [('recipe', 'Five steps'), ('center', 'Center, scale'), ('cov', 'Covariance')]),
     ('p-teal', 'The math', 'icon:sigma', 'eigenvectors', [('opt', 'Max variance'), ('kth', 'More components'), ('toy', 'Four points')]),
     ('p-gold', 'Compress', 'icon:pca', 'project', [('project', 'Project, rebuild'), ('recon', 'Lost variance'), ('svd', 'Via the SVD')]),
-    ('p-purple', 'Choose k', 'bars', 'and limits', [('evr', 'Scree plot'), ('sim2', 'Digit images'), ('limits', 'Where it fails')]),
+    ('p-purple', 'Choose k', 'bars', 'and limits', [('evr', 'Scree plot'), ('sim2', 'Digit images'), ('limits', 'Where it fails'), ('practice', 'Practice')]),
 ])
 S('ch05/07-manifold', [
     ('p-slate', 'Why nonlinear', 'wave', 'start here', [('curved', 'A rolled sheet'), ('idea', 'Keep neighbors')]),
     ('p-blue', 't-SNE', 'clusters', 'how it works', [('steps', 'Four steps'), ('math', 'The formulas'), ('tail', 'Heavy tail')]),
     ('p-teal', 'Reading it', 'checklist', 'trust wisely', [('perp', 'Perplexity'), ('misread', 'What it hides'), ('rules', 'Read it well')]),
     ('p-gold', 'UMAP', 'graph', 'faster', [('umap', 'Its steps'), ('umapparams', 'Settings'), ('vs', 'New points')]),
-    ('p-purple', 'In practice', 'icon:emb', 'choose', [('umapuse', 'UMAP or t-SNE'), ('ae', 'Autoencoders'), ('apps', 'Where used')]),
+    ('p-purple', 'In practice', 'icon:emb', 'choose', [('umapuse', 'UMAP or t-SNE'), ('ae', 'Autoencoders'), ('apps', 'Where used'), ('practice', 'Practice')]),
 ])
 S('ch05/08-anomaly-detection', [
     ('p-slate', 'The problem', 'outlier', 'start here', [('what', 'Three kinds'), ('uses', 'Where used'), ('hard', 'Why it is hard')]),
     ('p-blue', 'Distance', 'scatter', 'how far', [('neighbors', 'Have neighbors?'), ('three', 'Three scores'), ('choosek', 'Choosing k')]),
     ('p-teal', 'Pitfalls', 'warning', 'watch out', [('scaling', 'Scaling'), ('dims', 'Many features'), ('lof', 'Mixed density')]),
     ('p-gold', 'Other methods', 'tree', 'no distance', [('iforest', 'Isolation'), ('ocsvm', 'Boundary'), ('recon', 'Reconstruction')]),
-    ('p-purple', 'Evaluate', 'checklist', 'choose', [('choose', 'Which family'), ('eval', 'Precision, recall'), ('threshold', 'The threshold')]),
+    ('p-purple', 'Evaluate', 'checklist', 'choose', [('choose', 'Which family'), ('eval', 'Precision, recall'), ('threshold', 'The threshold'), ('practice', 'Practice')]),
 ])
 
 # ------------------------------------------------------------------ Chapter 6

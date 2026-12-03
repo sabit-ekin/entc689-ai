@@ -271,6 +271,89 @@
   <div class="speaker">Bridge: k-means, hierarchical and DBSCAN all give hard labels. A Gaussian mixture says how sure it is.</div>
 </section>
 
+<section class="unit practice" data-id="c05-s03-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="num" data-answer="4" data-tol="0.01" data-label="Noise points =">
+      <p>Run DBSCAN on \(x = \{1, 1.4, 1.8, 2.3, 5, 5.5, 6.1, 9\}\) with \(\varepsilon = 0.5\), MinPts \(= 3\) and distance \(|a - b|\). How many points are noise?</p>
+      <div class="hint">Count each point's neighbors within 0.5, the point itself included; a point exactly 0.5 away counts. Then check every non-core point: is one of its neighbors a core point? Calling every non-core point noise gives 6; using \(\lt \varepsilon\) instead of \(\le \varepsilon\) gives 5.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span><b>Count neighbors</b> within 0.5: 1: 2; 1.4: 3; 1.8: 3 (2.3 is exactly 0.5 away); 2.3: 2; 5: 2; 5.5: 2 (6.1 is 0.6 away); 6.1: 1; 9: 1.</span></li>
+          <li><span><b>Core</b> (count \(\ge 3\)): 1.4 and 1.8.</span></li>
+          <li><span><b>Border:</b> 1, whose neighbor 1.4 is core, and 2.3, whose neighbor 1.8 is core.</span></li>
+          <li><span><b>Noise:</b> 5, 5.5, 6.1 and 9. The pair 5 and 5.5 are neighbors, but two points are not dense enough when MinPts \(= 3\).</span></li>
+        </ol>
+        <p class="ex-ans">4 noise points, and one cluster \(\{1, 1.4, 1.8, 2.3\}\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+x10 = np.array([10, 14, 18, 23, 50, 55, 61, 90])  # tenths
+nbr = np.abs(x10[:, None] - x10[None, :]) <= 5
+core = nbr.sum(axis=1) >= 3
+near_core = nbr[:, core].any(axis=1)
+answer = int(np.sum(~core & ~near_core))
+</script>
+    </div>
+    <div class="pq" data-type="sort" data-bins="Core point|Border point|Noise point">
+      <p>MinPts \(= 4\). Each card describes one point's ε-neighborhood, the point itself included. What kind of point is it?</p>
+      <ul>
+        <li data-bin="0">6 points within ε<span class="why">6 is at least MinPts \(= 4\), so the point is dense.</span></li>
+        <li data-bin="0">Exactly 4 points within ε, the farthest at distance exactly ε<span class="why">"within ε" means \(\le \varepsilon\), so the farthest one counts and the count reaches 4.</span></li>
+        <li data-bin="1">2 points within ε: itself and a core point<span class="why">its own count is too small, but a core point is within ε, so it joins that cluster.</span></li>
+        <li data-bin="1">3 points within ε, and one of the other two is a core point<span class="why">3 is below MinPts, so not core; a core neighbor makes it border, not noise.</span></li>
+        <li data-bin="2">3 points within ε, and neither of the other two is a core point<span class="why">not dense itself, and no core point is within ε of it.</span></li>
+        <li data-bin="2">Only itself within ε<span class="why">a count of 1 and no neighbor at all: noise.</span></li>
+      </ul>
+      <div class="why">A core point needs at least MinPts points within ε, itself included. A non-core point is border if any point in its neighborhood is a core point, and noise otherwise. So the label of a non-core point depends on its neighbors' labels, not only on its own count.</div>
+    </div>
+    <div class="pq" data-type="choice" data-answer="2">
+      <p>Points \(x = \{0, 0.4, 1.0, 1.3, 3.0\}\), MinPts \(= 3\). What is the smallest ε that makes the point 1.0 a core point? (It is the height of that point on the k-distance plot.)</p>
+      <ol>
+        <li>0.3<span class="why">With ε = 0.3 only 1.3 is a neighbor: with the point itself that makes 2 points, below MinPts \(= 3\).</span></li>
+        <li>1.0<span class="why">That is the 3rd nearest neighbor: it counts MinPts other points. The count includes the point itself, so 2 others are enough: \(k = \text{MinPts} - 1 = 2\).</span></li>
+        <li>0.6<span class="why">Right. The distances from 1.0 are 0.3, 0.6, 1.0 and 2.0; the 2nd nearest neighbor is 0.6 away, and the neighborhood \(\{0.4, 1.0, 1.3\}\) then holds 3 points.</span></li>
+        <li>2.0<span class="why">That reaches every point. A core point needs MinPts points within ε, not all of them.</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Distances from 1.0 to the other points, sorted: 0.3 (to 1.3), 0.6 (to 0.4), 1.0 (to 0), 2.0 (to 3.0).</span></li>
+          <li><span>The count includes the point itself, so 1.0 needs \(k = \text{MinPts} - 1 = 2\) other points within ε.</span></li>
+          <li><span>The 2nd smallest distance is 0.6: at \(\varepsilon = 0.6\) the neighborhood is \(\{0.4, 1.0, 1.3\}\), 3 points.</span></li>
+        </ol>
+        <p class="ex-ans">\(\varepsilon = 0.6\), the 2-distance of the point 1.0. Every point left of the knee of the k-distance plot becomes core at the chosen ε for the same reason.</p>
+      </div>
+      <script type="text/x-python" class="key">
+x10 = np.array([0, 4, 10, 13, 30])  # tenths
+k = 3 - 1
+d = np.sort(np.abs(x10 - 10))  # d[0] = 0 is the point itself
+answer = d[k] / 10
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="3">
+      <p>This code should label the eight points of the worked example (\(\varepsilon = 1\), MinPts \(= 3\)). It calls the point 1 noise, and it finds no border points at all. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="Pairwise distances on a line: this is fine.">D = np.abs(x[:, None] - x[None, :])</li>
+        <li data-hint="Distance at most ε, the point itself included: as in the section.">nbr = D &lt;= eps</li>
+        <li data-hint="The count includes the point itself, as MinPts does: this is fine.">core = nbr.sum(axis=1) &gt;= min_pts</li>
+        <li>noise = nbr.sum(axis=1) &lt; min_pts</li>
+        <li data-hint="This line only follows from the one above it. Look there.">border = ~core &amp; ~noise</li>
+      </ol>
+      <div class="why">The noise line calls every point that is not core noise, so the border points are lost: <code>border</code> is always empty. A non-core point is noise only if none of its neighbors is a core point: <code>noise = ~core &amp; ~nbr[:, core].any(axis=1)</code>. The point 1 has only 2 points within ε, but its neighbor 2 is core, so it is a border point of cluster 1.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,0">
+      <p>Two tight groups sit side by side, and a third, wide group is much sparser, as in this section's figure. Is there one value of ε for which DBSCAN finds all three groups?</p>
+      <ol class="a"><li>Yes: the knee of the k-distance plot</li><li>No: no single ε does</li><li>Yes, with MinPts \(= 2\)</li></ol>
+      <ol class="r"><li>DBSCAN uses one ε for the whole data set, so it assumes every cluster has about the same density</li><li>The knee of the k-distance plot always separates clusters from noise</li><li>With MinPts \(= 2\) every point that has a neighbor is a core point, whatever the density</li><li>DBSCAN cannot find more than two clusters at once</li></ol>
+      <div class="why">In the section's example, ε = 0.15 separates the two tight groups but makes the whole sparse group noise, leaving 148 noise points, and ε = 0.5 finds the sparse group but merges the tight ones into one cluster of 243 points. MinPts \(= 2\) only turns DBSCAN into a single-linkage cut at height ε, which still uses one ε. HDBSCAN (hierarchical DBSCAN), which in effect tries every ε and keeps the most stable clusters, finds all three groups.</div>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>A cluster grows from point to point: a <mark data-fix="core" data-alts="noise|non-core">border</mark> point receives the cluster's label and passes it on to every point within ε of it.</p>
+      <div class="why">Only core points pass the cluster on. A border point receives a label but has fewer than MinPts points within ε, so the growth stops there; nothing is density-reachable from it. That is why two border points far apart can only be joined through a core point between them.</div>
+    </div>
+  </div>
+</section>
+
 <section class="unit py" data-id="c05-s03-code" data-title="DBSCAN from scratch">
   <h3 class="sub">DBSCAN from scratch</h3>
   <p class="notes-only">The algorithm in about twenty lines of NumPy: compute all neighborhoods, mark the core points, then grow each cluster with a stack of core points still to expand. It reproduces the worked example and then clusters the two moons with scattered noise. It stores the full distance matrix, so it suits a few thousand points.</p>
