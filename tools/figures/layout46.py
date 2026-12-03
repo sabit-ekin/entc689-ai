@@ -74,7 +74,7 @@ L2 = r'''<section class="unit" data-id="c04-s06-l2" data-title="L2: ridge regres
 
 VALLEY = r'''<section class="unit" data-id="c04-s06-valley" data-title="A valley becomes a bowl">
   <h3 class="sub">A valley becomes a bowl</h3>
-  <div class="bench" data-widget="c4valley" data-title="Simulation · a valley becomes a bowl" data-sxx="@@v_sxx@@" data-sxy="@@v_sxy@@" data-syy="@@v_syy@@"></div>
+  <div class="bench" data-widget="c4valley" data-title="Playground · a valley becomes a bowl" data-sxx="@@v_sxx@@" data-sxy="@@v_sxy@@" data-syy="@@v_syy@@"></div>
   <figure class="notes-only">@@valley@@
     <figcaption><b>Figure.</b> The same two surfaces seen from above, as contour lines, with λ = 0.4 on the right. Without a penalty the minimum is a whole line; with an L2 penalty it is a single point.</figcaption>
   </figure>

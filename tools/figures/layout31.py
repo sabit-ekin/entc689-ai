@@ -102,7 +102,7 @@ U.replace('c03-s01-ingredients', f'''<section class="unit" data-id="c03-s01-ingr
 
 U.after('c03-s01-ingredients', '''<section class="unit" data-id="c03-s01-sweep" data-title="Training is a search">
   <h3 class="sub">Training is a search</h3>
-  <div class="bench" data-widget="c3sweep" data-title="Animation · Searching for the threshold with the fewest mistakes"></div>
+  <div class="bench" data-widget="c3sweep" data-title="Explainer · Searching for the threshold with the fewest mistakes"></div>
   <p class="notes-only">The animation is the spam learner at work. A candidate threshold sweeps from 0 to 9 links per 100 words. At each position the 200 labeled messages are classified by the rule "spam if links &gt; t", the misclassified ones are ringed, and the fraction of mistakes \\(L(t)\\) is plotted below. At \\(t = 0\\) every message is flagged, so all 100 good ones are mistakes (50%). At \\(t = 9\\) nothing is flagged and all 100 spam messages are missed (50% again). In between the curve dips to its lowest point, 11.5% mistakes at \\(t = 3.73\\): that threshold is the learned rule.</p>
   <p class="notes-only">Trying every value works here because there is one parameter. With two parameters the curve becomes a surface, with a million parameters it is a landscape nobody can draw, and the search has to follow the slope downhill instead of trying everything. That is gradient descent, the subject of section 4.2.</p>
   <div class="speaker">Let it run once without comment, then replay and stop talking at the dip. Ask: what would you do if there were two thresholds to choose?</div>

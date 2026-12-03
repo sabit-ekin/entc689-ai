@@ -77,7 +77,7 @@ MSE = r'''<section class="unit" data-id="c04-s01-mse" data-title="The mean squar
 
 SHRINK = r'''<section class="unit" data-id="c04-s01-shrink" data-title="Watch the squares shrink">
   <h3 class="sub">Watch the squares shrink</h3>
-  <div class="bench" data-widget="c4squares" data-title="Animation · From a guess to the least-squares line"></div>
+  <div class="bench" data-widget="c4squares" data-title="Explainer · From a guess to the least-squares line"></div>
   <p class="notes-only">The animation starts from a poor guess, \(\hat y = -0.35x + 3.3\), whose five squares add up to 5.89. The line then turns and slides to the least-squares line \(\hat y = 0.31x + 1.25\), where the total area is 1.51. Some squares grow on the way while others shrink; only the total matters, and no line leaves less orange than the last one.</p>
   <div class="speaker">Let it play once, then ask: which square got bigger on the way? The point near x = 2 does. Least squares minimizes the total, not every square.</div>
 </section>'''

@@ -258,7 +258,7 @@
     <p class="pq">With 16-pixel patches, you double the image side from 224 to 448 pixels. How much more attention work does each layer do?</p>
     <ul><li>About 2 times</li><li>About 4 times</li><li>About 16 times</li></ul>
   </div>
-  <div class="bench" data-widget="c13apatch" data-title="Simulation · Patches as tokens"></div>
+  <div class="bench" data-widget="c13apatch" data-title="Playground · Patches as tokens"></div>
   <p class="notes-only">The left panel shows a synthetic picture rendered at the chosen size and cut into patches; click any patch to see it enlarged and its place in the token sequence. The three tiles give the number of tokens, including the class token, the length of each flattened patch and the number of attention scores, \((N + 1)^2\), that one attention head computes in one layer. Pairs that do not divide evenly, such as 336 pixels with 32-pixel patches, are greyed out.</p>
   <p class="notes-only">Things to try. Keep 16-pixel patches and step the side from 112 to 448: the patches go 49, 196, 441, 784 (the tiles add one for the class token) and the attention work grows about 16-fold for each doubling of the side. Then keep 224 pixels and shrink the patch from 32 to 8 pixels: each patch carries less, the tokens multiply, and the picture's detail is split into ever smaller pieces. Real models choose a compromise: CLIP's smallest vision transformer uses 32-pixel patches (49 patches at 224 pixels) and its largest uses 14-pixel patches at 336 pixels (576 patches).</p>
   <div class="speaker">Take the vote, then click 448 with P = 16: about 16 times. Ask what that means for a vision–language model that must read a high-resolution screenshot: more detail costs quadratically more compute.</div>
@@ -429,7 +429,7 @@
     <p class="pq">The batch is fully trained: in every row and column the true pair has the largest cosine. You set the temperature to τ = 1. What happens to the loss?</p>
     <ul><li>It is close to 0: every pair is ranked correctly</li><li>It stays near 1, not far below random guessing</li><li>It is larger than for random guessing</li></ul>
   </div>
-  <div class="bench" data-widget="c13aclip" data-title="Simulation · CLIP's batch matrix and loss"></div>
+  <div class="bench" data-widget="c13aclip" data-title="Playground · CLIP's batch matrix and loss"></div>
   <p class="notes-only">The matrix holds a batch of four pairs; the first three are the worked example. "Training progress" blends the similarities from an untrained model, where all cosines are near 0.1, to a trained one. The view switch shows the raw cosines, the softmax across each row (image → text) or the softmax down each column (text → image); the tiles give the two directional losses and their average. "Train from the start" plays the blend.</p>
   <p class="notes-only">Things to try. At τ = 0.1 the loss falls from 1.858 untrained to 0.116 trained. Now push τ to 1: even fully trained the loss stays at 1.020, because the softmax cannot separate scores that differ by a few tenths. Push τ down to 0.01 and the trained loss is essentially 0, but at the start it is 8.139, far worse than guessing (ln 4 = 1.386): a sharp softmax is confident even when it is wrong, and the gradients that follow are large and unstable. A learned temperature lets the model start soft and sharpen as its embeddings improve.</p>
   <div class="speaker">Take the vote, then slide τ to 1 with progress at 100 %. Then progress to 0 and τ to 0.01. Two lessons: temperature controls confidence, and confidence without competence is expensive.</div>
@@ -513,7 +513,7 @@
 
 <section class="unit" data-id="c13-s01-zssim" data-title="Simulation: zero-shot in the shared space">
   <h3 class="sub">Try it: move the image, change the labels</h3>
-  <div class="bench" data-widget="c13azero" data-title="Simulation · Zero-shot classification in a shared space"></div>
+  <div class="bench" data-widget="c13azero" data-title="Playground · Zero-shot classification in a shared space"></div>
   <p class="notes-only">The circle is a two-dimensional cartoon of the shared space: each dashed arrow is the direction of one prompt "a photo of a {label}", and the black arrow is the image. Only directions matter, because cosine similarity ignores length. The bars give the softmax probability over the ticked labels and, after the dot, the cosine of the image with each prompt. Drag the image arrow, tick or untick labels, and change the temperature.</p>
   <p class="notes-only">Things to try. "Dog or cat?" sits exactly between the two prompts, so the model splits 50/50: an honest answer for an ambiguous image. Untick "cat" and the same image becomes a confident dog, because a softmax only compares the labels it is given; a zero-shot classifier always picks one of your labels, even if none fits. Tick "banana" and see that it barely changes the dog's result: far-away prompts do not compete. Finally, "Apple with a note 'car'" moves the image toward the car prompt, the situation of the typographic attacks in the limitations below.</p>
   <div class="speaker">Do the three moves live: dog or cat, untick cat, then the apple with the note. The middle one is the trap: closed label sets force an answer.</div>
