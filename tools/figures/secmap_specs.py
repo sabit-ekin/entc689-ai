@@ -294,7 +294,7 @@ S('ch07/01-backpropagation', [
     ('p-blue', 'The question', 'qmark', 'start here', [('problem', 'Which weight?')]),
     ('p-teal', 'Graphs', 'graph', 'chain rule', [('graph', 'On a graph'), ('graphsim', 'Forward, back')]),
     ('p-gold', 'Equations', 'neuron', 'derive', [('neuron', 'One neuron'), ('four', 'Four equations'), ('hand', 'By hand'), ('bpsim', 'Backpropagation')]),
-    ('p-purple', 'At scale', 'layers', 'automate', [('batch', 'Any depth'), ('autodiff', 'Autodiff')]),
+    ('p-purple', 'At scale', 'layers', 'automate', [('batch', 'Any depth'), ('autodiff', 'Autodiff'), ('practice', 'Practice')]),
 ])
 S('ch07/02-minibatch-sgd', [
     ('p-blue', 'The problem', 'bars', 'start here', [('why', 'Why not all data?')]),
@@ -306,7 +306,7 @@ S('ch07/03-learning-curves', [
     ('p-blue', 'Vocabulary', 'split', 'start here', [('vocab', 'Batch, epoch'), ('epochsim', 'One epoch')]),
     ('p-teal', 'The loop', 'icon:epoch', 'repeat', [('shuffle', 'Shuffle'), ('loop', 'Training loop')]),
     ('p-gold', 'Curves', 'twocurves', 'read them', [('curve', 'What it plots'), ('shapes', 'Reading them'), ('curvesim', 'Learning curves')]),
-    ('p-purple', 'Stopping', 'clock', 'stop early', [('early', 'Early stopping')]),
+    ('p-purple', 'Stopping', 'clock', 'stop early', [('early', 'Early stopping'), ('practice', 'Practice')]),
 ])
 
 # ------------------------------------------------------------------ Chapter 8
@@ -314,25 +314,25 @@ S('ch07/04-vanishing-gradients', [
     ('p-blue', 'The product', 'decay', 'start here', [('product', 'Many numbers'), ('chain', 'From the chain rule'), ('numbers', '0.25 or 1.5')]),
     ('p-teal', 'Layers', 'layers', 'go deep', [('matrix', 'Whole layers'), ('sim', 'Depth, gradients')]),
     ('p-rose', 'Symptoms', 'warning', 'spot it', [('symptoms', 'In training')]),
-    ('p-purple', 'Fixes', 'residual', 'fix it', [('fixes', 'What helps'), ('residual', 'Residuals'), ('clip', 'Clipping')]),
+    ('p-purple', 'Fixes', 'residual', 'fix it', [('fixes', 'What helps'), ('residual', 'Residuals'), ('clip', 'Clipping'), ('practice', 'Practice')]),
 ])
 S('ch07/05-initialization', [
     ('p-blue', 'Start values', 'dice', 'start here', [('zeros', 'Not all zeros'), ('scale', 'Small or large')]),
     ('p-teal', 'Variance', 'bell', 'keep steady', [('variance', 'Keep it steady'), ('rules', 'Xavier and He'), ('sim', 'Try it')]),
     ('p-gold', 'Inputs', 'scatter', 'standardize', [('inputs', 'Standardize')]),
-    ('p-purple', 'Normalize', 'bars', 'each layer', [('bn', 'Batch norm'), ('bntest', 'At test time'), ('ln', 'Layer norm')]),
+    ('p-purple', 'Normalize', 'bars', 'each layer', [('bn', 'Batch norm'), ('bntest', 'At test time'), ('ln', 'Layer norm'), ('practice', 'Practice')]),
 ])
 S('ch07/06-optimizers', [
     ('p-blue', 'The problem', 'zigzag', 'start here', [('limits', 'Where SGD struggles')]),
     ('p-teal', 'Momentum', 'arrows', 'build speed', [('momentum', 'Momentum'), ('nesterov', 'Nesterov')]),
     ('p-gold', 'Per parameter', 'bars', 'adapt', [('adagrad', 'AdaGrad'), ('rmsprop', 'RMSProp'), ('adam', 'Adam')]),
-    ('p-purple', 'In practice', 'checklist', 'choose', [('sim', 'Optimizer race'), ('adamw', 'AdamW'), ('practice', 'Choosing one')]),
+    ('p-purple', 'In practice', 'checklist', 'choose', [('sim', 'Optimizer race'), ('adamw', 'AdamW'), ('practice', 'Choosing one'), ('selfcheck', 'Practice')]),
 ])
 S('ch07/07-lr-schedules', [
     ('p-blue', 'Motivation', 'qmark', 'start here', [('why', 'A compromise')]),
     ('p-teal', 'Decays', 'decay', 'shrink', [('decays', 'Three decays'), ('cosine', 'Cosine'), ('warmup', 'Warm-up'), ('sim', 'Schedules')]),
     ('p-gold', 'Adaptive', 'cosine', 'react', [('plateau', 'On plateau'), ('onecycle', 'One-cycle')]),
-    ('p-purple', 'In practice', 'checklist', 'combine', [('together', 'With optimizers'), ('recipe', 'A recipe')]),
+    ('p-purple', 'In practice', 'checklist', 'combine', [('together', 'With optimizers'), ('recipe', 'A recipe'), ('practice', 'Practice')]),
 ])
 
 # ------------------------------------------------------------------ Chapter 9
