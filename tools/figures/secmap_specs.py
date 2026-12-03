@@ -254,6 +254,13 @@ S('ch05/03-dbscan', [
     ('p-gold', 'Choose ε', 'thresh', 'tune', [('choose', 'k-distance plot'), ('epssim', 'Choose ε'), ('density', 'Densities')]),
     ('p-purple', 'In practice', 'warning', 'beware', [('distance', 'Dimensions'), ('compare', 'Compare'), ('proscons', 'When to use')]),
 ])
+S('ch05/04-gmm', [
+    ('p-slate', 'The model', 'scatter', 'start here', [('why', 'Beyond k-means'), ('mix1d', 'Bell curves'), ('cov2d', 'Covariance')]),
+    ('p-blue', 'Soft clusters', 'dice', 'assign', [('recipe', 'A recipe'), ('soft', 'Soft'), ('example', 'By hand')]),
+    ('p-teal', 'EM', 'loop', 'fit', [('emloop', 'E and M'), ('emsteps', 'In action'), ('sim', 'Step by step')]),
+    ('p-gold', 'Choices', 'thresh', 'tune', [('loglik', 'Restarts'), ('covtypes', 'Covariance types'), ('bic', 'BIC')]),
+    ('p-purple', 'In practice', 'warning', 'beware', [('density', 'Density'), ('compare', 'Compare'), ('proscons', 'When to use')]),
+])
 S('ch05/05-association-rules', [
     ('p-blue', 'Baskets', 'basket', 'start here', [('baskets', 'Itemsets')]),
     ('p-teal', 'Measures', 'bars', 'score rules', [('support', 'Support'), ('conf', 'Confidence, lift'), ('critical', 'Worthless rules')]),
