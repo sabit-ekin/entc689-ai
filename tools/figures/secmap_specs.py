@@ -584,3 +584,9 @@ S('ch11/09-decoding', [
     ('p-purple', 'Control', 'funnel', 'shape it', [('minp', 'Min-p'), ('filtersim', 'Cut the tail'), ('penalty', 'Penalties'), ('write', 'Write with a model'), ('mask', 'Constrained output')]),
     ('p-gold', 'In practice', 'gear', 'use it', [('stop', 'When to stop'), ('spec', 'Faster decoding'), ('dials', 'Three dials'), ('practice', 'Settings by task'), ('seven', 'Seven settings')]),
 ])
+S('ch11/10-efficient-inference', [
+    ('p-slate', 'Cost', 'clock', 'measure', [('phases', 'Prefill and decode'), ('bound', 'Memory-bound'), ('boundex', 'A speed limit'), ('weigh', 'What a model weighs'), ('fit', 'Will it fit?')]),
+    ('p-orange', 'KV cache', 'layers', 'remember', [('kvanim', 'What it saves'), ('kvsize', 'Its size'), ('kvex', 'Llama 3 8B'), ('gqa', 'Grouped-query'), ('paged', 'Paged blocks')]),
+    ('p-blue', 'Quantization', 'bars', 'fewer bits', [('quant', 'Quantization'), ('quantex', 'Eight weights'), ('quantsim', 'Outliers, groups'), ('formats', 'In practice'), ('quality', 'Enough bits?')]),
+    ('p-teal', 'Scale up', 'chip', 'go big', [('flash', 'FlashAttention'), ('long', 'Long context'), ('moe', 'Experts'), ('batch', 'Batching'), ('chart', 'Which lever?')]),
+])

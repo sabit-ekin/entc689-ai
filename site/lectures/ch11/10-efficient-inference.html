@@ -1,0 +1,528 @@
+<!-- Section 11.10 · Efficient inference: KV cache, quantization and long context (Chapter 11, Transformers and large language models) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "P": "P: the number of parameters (weights) of the model.",
+    "b": "b: bits per number, for example 16 for the usual half-precision weights or 4 for 4-bit weights.",
+    "L": "L: the number of transformer layers.",
+    "hkv": "h_kv: the number of key-value heads per layer. Multi-head attention has as many as query heads; grouped-query attention has fewer.",
+    "dh": "d_h: the size of one head's key or value vector.",
+    "n": "n: the number of tokens in the context: the prompt plus everything generated so far.",
+    "s": "s: the scale of a quantized group: the size of one step between neighbouring quantized values.",
+    "q": "q: a quantized weight, a small whole number; the stored weight is s times q.",
+    "m": "m: the running maximum of the scores seen so far, in the online softmax.",
+    "l": "l: the running sum of exponentials of the scores seen so far, each taken relative to the running maximum."
+  },
+  "glossary": {
+    "prefill": "The first phase of inference: one forward pass over the whole prompt, which fills the KV cache and gives the first output token.",
+    "memory-bound": "Limited by how fast data can be read from memory rather than by how fast the chip can compute. Decoding one sequence is memory-bound.",
+    "grouped-query attention": "Attention in which several query heads share one key head and one value head, which shrinks the KV cache.",
+    "quantization": "Storing numbers, such as a model's weights, with fewer bits: each is rounded to one of a small set of levels times a scale.",
+    "paged attention": "Storing the KV cache in small fixed-size blocks handed out as sequences grow, as an operating system pages memory; used by vLLM.",
+    "continuous batching": "Serving many requests together and adding new requests to the running batch as soon as others finish, instead of waiting for the whole batch.",
+    "FlashAttention": "An exact attention algorithm that works on tiles kept in fast on-chip memory, so the full matrix of attention scores is never written to the GPU's main memory."
+  },
+  "references": [
+    { "text": "A. Grattafiori et al. (Llama team, Meta), The Llama 3 herd of models, 2024. Table 3 (model sizes).", "url": "https://arxiv.org/abs/2407.21783" },
+    { "text": "N. Shazeer, Fast transformer decoding: one write-head is all you need, 2019 (multi-query attention).", "url": "https://arxiv.org/abs/1911.02150" },
+    { "text": "J. Ainslie et al., GQA: training generalized multi-query transformer models from multi-head checkpoints, EMNLP 2023.", "url": "https://arxiv.org/abs/2305.13245" },
+    { "text": "W. Kwon et al., Efficient memory management for large language model serving with PagedAttention, SOSP 2023 (vLLM).", "url": "https://arxiv.org/abs/2309.06180" },
+    { "text": "T. Dettmers, M. Lewis, Y. Belkada and L. Zettlemoyer, LLM.int8(): 8-bit matrix multiplication for transformers at scale, NeurIPS 2022.", "url": "https://arxiv.org/abs/2208.07339" },
+    { "text": "E. Frantar, S. Ashkboos, T. Hoefler and D. Alistarh, GPTQ: accurate post-training quantization for generative pre-trained transformers, ICLR 2023.", "url": "https://arxiv.org/abs/2210.17323" },
+    { "text": "J. Lin et al., AWQ: activation-aware weight quantization for LLM compression and acceleration, MLSys 2024.", "url": "https://arxiv.org/abs/2306.00978" },
+    { "text": "T. Dettmers, A. Pagnoni, A. Holtzman and L. Zettlemoyer, QLoRA: efficient finetuning of quantized LLMs, 2023 (the NF4 data type).", "url": "https://arxiv.org/abs/2305.14314" },
+    { "text": "llama.cpp, the quantize tool: quantization types with bits per weight and file sizes for Llama 3.1 8B.", "url": "https://github.com/ggml-org/llama.cpp/blob/master/tools/quantize/README.md" },
+    { "text": "T. Dao, D. Y. Fu, S. Ermon, A. Rudra and C. Ré, FlashAttention: fast and memory-efficient exact attention with IO-awareness, NeurIPS 2022.", "url": "https://arxiv.org/abs/2205.14135" },
+    { "text": "T. Dao, FlashAttention-2: faster attention with better parallelism and work partitioning, ICLR 2024.", "url": "https://arxiv.org/abs/2307.08691" },
+    { "text": "S. Chen, S. Wong, L. Chen and Y. Tian, Extending context window of large language models via positional interpolation, 2023.", "url": "https://arxiv.org/abs/2306.15595" },
+    { "text": "N. F. Liu et al., Lost in the middle: how language models use long contexts, Transactions of the ACL, 2024.", "url": "https://arxiv.org/abs/2307.03172" },
+    { "text": "A. Q. Jiang et al., Mistral 7B, 2023 (grouped-query and sliding-window attention).", "url": "https://arxiv.org/abs/2310.06825" },
+    { "text": "A. Q. Jiang et al., Mixtral of experts, 2024.", "url": "https://arxiv.org/abs/2401.04088" },
+    { "text": "Hugging Face, Transformers documentation: bitsandbytes quantization (8-bit and 4-bit loading).", "url": "https://huggingface.co/docs/transformers/en/quantization/bitsandbytes" },
+    { "text": "C. M. Bishop and H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 12 (transformers).", "url": "https://www.bishopbook.com/" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c11-s10-head" data-title="Efficient inference">
+  <h2>Efficient inference: KV cache, quantization and long context</h2>
+  <p>Training a large language model (LLM) happens once; running it happens billions of times. This section is about running it: where the time and memory go when a model writes text, why the speed is set by memory rather than by arithmetic, and the tricks that make a model fit on your laptop and answer quickly: the key-value (KV) cache, grouped-query attention, quantization, FlashAttention, batching and the tools that put them together.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>compute the memory a model's weights and its KV cache need, and say whether a model fits on a chip,</li>
+      <li>explain why decoding is memory-bound and estimate an upper limit on tokens per second,</li>
+      <li>quantize weights by hand, and explain why outliers hurt and why group-wise scales help,</li>
+      <li>explain what grouped-query attention, paged attention, FlashAttention and batching each save, and pick the right lever for a problem.</li>
+    </ul>
+  </div>
+  <div class="speaker">11.9 ended with the KV cache and speculative decoding. Today: the engineering that decides whether a model runs on a laptop or needs a data center.</div>
+</section>
+
+<section class="unit" data-id="c11-s10-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+  <figure>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 11.10, Efficient inference: KV cache, quantization and long context. Measure: cost, with Prefill and decode, Memory-bound, A speed limit, What a model weighs, Will it fit?. Remember: KV cache, with What it saves, Its size, Llama 3 8B, Grouped-query, Paged blocks. Fewer bits: quantization, with Quantization, Eight weights, Outliers, groups, In practice, Enough bits?. Go big: scale up, with FlashAttention, Long context, Experts, Batching, Which lever?."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="200" x2="216" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="187.6" y="128.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">measure</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="6" y="13" width="210" height="172" rx="12" style="stroke-width:2"/><foreignObject x="18" y="20.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Cost</div></foreignObject><svg class="licon" x="156" y="19" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><circle class="i-s" cx="12" cy="13" r="8"/><path d="M12 8.4V13l3 2M10 2.6h4M12 2.6V5"/></svg></g><g class="p-slate"><foreignObject x="18" y="60.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s10-phases"><span class="secno"></span>Prefill and decode</span></div></foreignObject></g><g class="p-slate"><foreignObject x="18" y="83.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s10-bound"><span class="secno"></span>Memory-bound</span></div></foreignObject></g><g class="p-slate"><foreignObject x="18" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s10-boundex"><span class="secno"></span>A speed limit</span></div></foreignObject></g><g class="p-slate"><foreignObject x="18" y="129.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s10-weigh"><span class="secno"></span>What a model weighs</span></div></foreignObject></g><g class="p-slate"><foreignObject x="18" y="152.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s10-fit"><span class="secno"></span>Will it fit?</span></div></foreignObject></g></g><g class="f"><g class="p-orange"><line class="ps" x1="320" y1="200" x2="424" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-orange"><foreignObject x="311.4" y="129.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">remember</span></div></foreignObject></g><g class="p-orange"><rect class="pf" x="424" y="13" width="210" height="172" rx="12" style="stroke-width:2"/><foreignObject x="436" y="20.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">KV cache</div></foreignObject><svg class="licon" x="574" y="19" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 4 20 8 12 12 4 8Z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/></svg></g><g class="p-orange"><foreignObject x="436" y="60.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s10-kvanim"><span class="secno"></span>What it saves</span></div></foreignObject></g><g class="p-orange"><foreignObject x="436" y="83.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s10-kvsize"><span class="secno"></span>Its size</span></div></foreignObject></g><g class="p-orange"><foreignObject x="436" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s10-kvex"><span class="secno"></span>Llama 3 8B</span></div></foreignObject></g><g class="p-orange"><foreignObject x="436" y="129.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s10-gqa"><span class="secno"></span>Grouped-query</span></div></foreignObject></g><g class="p-orange"><foreignObject x="436" y="152.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s10-paged"><span class="secno"></span>Paged blocks</span></div></foreignObject></g></g><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="200" x2="216" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="192.8" y="244.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">fewer bits</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="215" width="210" height="172" rx="12" style="stroke-width:2"/><foreignObject x="18" y="222.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Quantization</div></foreignObject><svg class="licon" x="156" y="221" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20.5h16"/><rect class="i-s" x="5" y="11" width="3.4" height="9.5" rx=".6"/><rect class="i-s" x="10.3" y="5.5" width="3.4" height="15" rx=".6"/><rect class="i-s" x="15.6" y="13.5" width="3.4" height="7" rx=".6"/></svg></g><g class="p-blue"><foreignObject x="18" y="262.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s10-quant"><span class="secno"></span>Quantization</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="285.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s10-quantex"><span class="secno"></span>Eight weights</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="308.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s10-quantsim"><span class="secno"></span>Outliers, groups</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="331.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s10-formats"><span class="secno"></span>In practice</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="354.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s10-quality"><span class="secno"></span>Enough bits?</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="200" x2="424" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="314" y="251.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">go big</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="424" y="215" width="210" height="172" rx="12" style="stroke-width:2"/><foreignObject x="436" y="222.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Scale up</div></foreignObject><svg class="licon" x="574" y="221" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M9 3v3M12 3v3M15 3v3M9 18v3M12 18v3M15 18v3M3 9h3M3 12h3M3 15h3M18 9h3M18 12h3M18 15h3"/><rect class="i-s" x="6" y="6" width="12" height="12" rx="2"/><rect x="9.5" y="9.5" width="5" height="5" rx="1"/></svg></g><g class="p-teal"><foreignObject x="436" y="262.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s10-flash"><span class="secno"></span>FlashAttention</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="285.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s10-long"><span class="secno"></span>Long context</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="308.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s10-moe"><span class="secno"></span>Experts</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="331.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s10-batch"><span class="secno"></span>Batching</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="354.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s10-chart"><span class="secno"></span>Which lever?</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="200" rx="70" ry="43.5" style="stroke-width:2.4"/><foreignObject x="90" y="168.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">11.10</div></foreignObject><foreignObject x="90" y="186.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Efficient</div></foreignObject><foreignObject x="90" y="203.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">inference</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: cost, KV cache, quantization and scale up. Each entry shows its subsection number; click one to go there.</figcaption>
+  </figure>
+  <div class="speaker">The center shows first; each click adds one branch: measure, remember, fewer bits, go big. One sentence per branch, then move on.</div>
+</section>
+
+<section class="unit" data-id="c11-s10-phases" data-title="Two phases: prefill and decode">
+  <h3 class="sub">Two phases: prefill and decode</h3>
+  <figure><svg class="fig big" viewBox="0 0 720 222" role="img" aria-label="A time line. The prompt goes through the model in one prefill pass, which handles all its tokens at once and is limited by computation. Then the decode phase runs one pass per new token, each reading all the weights, limited by memory. The time to first token covers the prefill; the time per output token is one decode pass."><g class="p-slate"><rect class="pf" x="10" y="30" width="150" height="64" rx="8"/><text class="pt h" x="85.0" y="60.0" text-anchor="middle" style="font-size:14px">Prompt</text><text class="sm" x="85.0" y="75.0" text-anchor="middle">all its tokens at once</text></g><g class="p-slate"><line class="ps" x1="162.0" y1="62.0" x2="196.0" y2="62.0" style="stroke-width:1.8"/><path class="pd" d="M196.0,62.0 L189.6,64.9 L189.6,59.1 Z"/></g><g class="p-blue"><rect class="pf" x="198" y="30" width="170" height="64" rx="8"/><text class="pt h" x="283.0" y="53.0" text-anchor="middle" style="font-size:14px">Prefill</text><text class="sm" x="283.0" y="69.0" text-anchor="middle">one pass over the prompt</text><text class="sm" x="283.0" y="83.0" text-anchor="middle">many tokens: compute-bound</text></g><g class="p-slate"><line class="ps" x1="370.0" y1="62.0" x2="404.0" y2="62.0" style="stroke-width:1.8"/><path class="pd" d="M404.0,62.0 L397.6,64.9 L397.6,59.1 Z"/></g><g class="p-orange"><rect class="pf" x="406" y="30" width="44" height="64" rx="8"/><text class="pt h" x="428.0" y="67.0" text-anchor="middle" style="font-size:11px">tok 1</text></g><g class="p-orange"><rect class="pf" x="456" y="30" width="44" height="64" rx="8"/><text class="pt h" x="478.0" y="67.0" text-anchor="middle" style="font-size:11px">tok 2</text></g><g class="p-orange"><rect class="pf" x="506" y="30" width="44" height="64" rx="8"/><text class="pt h" x="528.0" y="67.0" text-anchor="middle" style="font-size:11px">tok 3</text></g><g class="p-orange"><rect class="pf" x="556" y="30" width="44" height="64" rx="8"/><text class="pt h" x="578.0" y="67.0" text-anchor="middle" style="font-size:11px">tok 4</text></g><g class="p-orange"><rect class="pf" x="606" y="30" width="44" height="64" rx="8"/><text class="pt h" x="628.0" y="67.0" text-anchor="middle" style="font-size:11px">tok 5</text></g><g class="p-orange"><rect class="pf" x="656" y="30" width="44" height="64" rx="8"/><text class="pt h" x="678.0" y="67.0" text-anchor="middle" style="font-size:11px">tok 6</text></g><g class="p-orange"><text class="pt" x="556" y="112" text-anchor="middle" style="font-size:12.5px;font-weight:700">Decode: one pass per new token</text></g><g class="p-orange"><text class="pt" x="556" y="128" text-anchor="middle" style="font-size:12.5px;font-weight:700">each reads all the weights: memory-bound</text></g><line x1="10.0" y1="150.0" x2="700.0" y2="150.0" style="stroke:var(--ink-2);stroke-width:1.4"/><g class="p-slate"><line class="ps" x1="690.0" y1="150.0" x2="712.0" y2="150.0" style="stroke-width:1.8"/><path class="pd" d="M712.0,150.0 L705.6,152.9 L705.6,147.1 Z"/></g><text class="sm" x="712" y="168" text-anchor="end">time</text><g class="p-teal"><path class="ps" d="M10,142 L10,158 M404,142 L404,158" style="stroke-width:2"/></g><g class="p-teal"><line class="ps" x1="14.0" y1="176.0" x2="400.0" y2="176.0" style="stroke-width:2"/><path class="pd" d="M400.0,176.0 L393.6,178.9 L393.6,173.1 Z"/></g><g class="p-teal"><line class="ps" x1="400.0" y1="176.0" x2="14.0" y2="176.0" style="stroke-width:2"/><path class="pd" d="M14.0,176.0 L20.4,173.1 L20.4,178.9 Z"/></g><g class="p-teal"><text class="pt" x="207" y="196" text-anchor="middle" style="font-size:12.5px;font-weight:700">time to first token: grows with the prompt</text></g><g class="p-purple"><path class="ps" d="M406,142 L406,158 M456,142 L456,158" style="stroke-width:2"/></g><g class="p-purple"><line class="ps" x1="408.0" y1="176.0" x2="454.0" y2="176.0" style="stroke-width:2"/><path class="pd" d="M454.0,176.0 L447.6,178.9 L447.6,173.1 Z"/></g><g class="p-purple"><text class="pt" x="410" y="196" text-anchor="start" style="font-size:12.5px;font-weight:700">time per output token</text></g><text class="sm" x="410" y="214" text-anchor="start">tokens per second = 1 / time per token</text></svg></figure>
+  <p class="f">Prefill reads the prompt in parallel. Decoding then makes one full pass per token.</p>
+  <p class="notes-only">Every request to a chat model runs in two phases. In the <dfn>prefill</dfn> the whole prompt goes through the model in one forward pass: all its tokens are processed in parallel, as in training, and the keys and values of every prompt token are stored in the KV cache (11.9). The prefill produces the first output token. Then decoding takes over: one forward pass per new token, each pass taking just that one token as input and reading the cache for the rest. The two phases stress the hardware differently. The prefill does a lot of arithmetic on every weight it reads, so the speed of the chip's arithmetic limits it. A decoding pass does very little arithmetic per weight, so the speed of reading memory limits it. Serving systems report the two as the time to first token, which grows with the prompt, and the time per output token, or its inverse, tokens per second.</p>
+  <div class="speaker">Ask: when you paste a long document into a chat, which number gets worse? Time to first token.</div>
+</section>
+
+<section class="unit" data-id="c11-s10-bound" data-title="Decoding is limited by memory">
+  <h3 class="sub">Decoding is limited by memory</h3>
+  <p class="f">Each new token needs every weight once: all \(P\) of them, read from memory.</p>
+  <div class="eq f">$$\text{tokens per second} \;\le\; \frac{\text{memory bandwidth (bytes/s)}}{\text{bytes read per token}} \;\approx\; \frac{\text{bandwidth}}{\class{sym-P}{P}\cdot \class{sym-b}{b}/8}$$</div>
+  <p class="f">Fewer bytes per token means more tokens per second.</p>
+  <p class="notes-only">To produce one token for one sequence the chip multiplies the token's vector by every weight matrix of every layer. Each weight is used for one multiply and one add, and then not again until the next token. A graphics processing unit (GPU) can do hundreds of times more arithmetic per second than it can read bytes from its memory, so it spends most of the pass waiting for weights to arrive: decoding is <dfn>memory-bound</dfn>. That gives a simple upper bound: the bandwidth of the memory divided by the bytes read per token, which is the size of the weights plus the KV cache of the sequence. Real systems reach a good fraction of this bound, never more. The bound holds for one sequence; batching (later in this section) reads the weights once for many sequences at the same time.</p>
+  <aside class="aside">Bandwidth is the vendor's peak figure. Sizes here are in decimal gigabytes: 1 GB = 10⁹ bytes.</aside>
+</section>
+
+<section class="unit" data-id="c11-s10-boundex" data-title="Worked example: a speed limit">
+  <h3 class="sub">Worked example: a speed limit for an 8B model</h3>
+  <div class="example" data-title="A speed limit for an 8B model">
+    <div class="ex-prob">Llama 3 8B has \(P = 8.03\) billion parameters. How many tokens per second can it write at most, for one sequence with a short context, in 16 bits on an RTX 4090 (1,008 GB/s) and on a laptop with an M4 Pro chip (273 GB/s)? And on the laptop in 4 bits?</div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span>Weights in 16 bits: \(8.03 \times 10^9 \times 2\) bytes \(= 16.06\) GB, read once per token.</span></li>
+      <li><span>RTX 4090: \(1008 / 16.06 \approx 63\) tokens per second.</span></li>
+      <li><span>Laptop: \(273 / 16.06 \approx 17.0\) tokens per second.</span></li>
+      <li><span>Laptop, 4 bits: the weights shrink to \(4.01\) GB, so \(273 / 4.015 \approx 68\) tokens per second.</span></li>
+    </ol><p class="ex-ans">At most about 63 and 17.0 tokens per second in 16 bits; 4-bit weights raise the laptop's limit about four times, to 68.</p></div>
+  </div>
+</section>
+
+<section class="unit" data-id="c11-s10-weigh" data-title="What a model weighs">
+  <h3 class="sub">What a model weighs</h3>
+  <p class="f">Memory for the weights \(= \class{sym-P}{P}\cdot \class{sym-b}{b}/8\) bytes.</p>
+  <div class="tw f"><table class="tbl">
+    <thead><tr><th>model</th><th>parameters</th><th>32 bits</th><th>16 bits</th><th>8 bits</th><th>4 bits</th></tr></thead>
+    <tbody>
+      <tr><td>Llama 3.2 1B</td><td>1.24 billion</td><td>4.96 GB</td><td>2.48 GB</td><td>1.24 GB</td><td>0.62 GB</td></tr>
+      <tr><td>Llama 3 8B</td><td>8.03 billion</td><td>32.1 GB</td><td>16.1 GB</td><td>8.03 GB</td><td>4.01 GB</td></tr>
+      <tr><td>Llama 3 70B</td><td>70.6 billion</td><td>282 GB</td><td>141 GB</td><td>70.6 GB</td><td>35.3 GB</td></tr>
+    </tbody>
+  </table></div>
+  <p class="notes-only">Training keeps weights in 32 or 16 bits; models are released in 16 bits (bfloat16 or float16); for running them, 8 and 4 bits are common. The table counts the weights alone. A real file holds a little more, because quantized formats also store a scale for every small group of weights (the quantization subsections below show how much). Read the table against the chips: a 24 GB graphics card holds the 8B model in 16 bits but not the 70B model even in 4 bits; an 80 GB data-center GPU holds the 70B model only in 8 bits or fewer.</p>
+  <div class="speaker">Rule of thumb they will remember: 16 bits = 2 GB per billion parameters, 4 bits = half a GB per billion.</div>
+</section>
+
+<section class="unit" data-id="c11-s10-kvanim" data-title="What the KV cache saves">
+  <h3 class="sub">What the KV cache saves</h3>
+  <div class="bench" data-widget="c11kv" data-title="Animation · Decoding with and without a KV cache"></div>
+  <p class="notes-only">In a decoder, each token's key and value in a layer depend only on that token and the tokens before it, never on tokens that come later (the causal mask of 11.6). So once computed, they never change, and recomputing them at every step is waste. The animation counts token positions whose keys and values are computed. After a 4-token prompt and 4 decoding steps that is 30 positions without a cache against 8 with one. For a prompt of \(p\) tokens and \(s\) decoding steps the counts are \(p(s+1) + s(s+1)/2\) and \(p + s\): with a 1,000-token prompt and 1,000 steps, 1,501,500 against 2,000. The cache turns a cost that grows with the square of the length into one that grows linearly, and pays for it with memory.</p>
+  <div class="speaker">Run it once, then Next step slowly. The orange columns are the work; the teal ones are memory.</div>
+</section>
+
+<section class="unit" data-id="c11-s10-kvsize" data-title="The size of the KV cache">
+  <h3 class="sub">The size of the KV cache</h3>
+  <p class="f">Every layer stores one key and one value per key-value head, for every token:</p>
+  <div class="eq f">$$\text{KV bytes per token} \;=\; 2 \cdot \class{sym-L}{L} \cdot \class{sym-hkv}{h_{kv}} \cdot \class{sym-dh}{d_h} \cdot \tfrac{\class{sym-b}{b}}{8}$$</div>
+  <p class="f">It grows with the context \(\class{sym-n}{n}\) and with the number of sequences served at once.</p>
+  <p class="notes-only">The factor 2 counts the key and the value. \(L\) is the number of layers, \(h_{kv}\) the number of key-value heads per layer, \(d_h\) the size of one head's key or value vector and \(b\) the bits per stored number (usually 16). Multiply by the context length \(n\) for one sequence, and by the number of sequences for a server. Unlike the weights, which are read once per step no matter how long the text, the cache grows with every token, so long contexts and many users fill memory with cache rather than with model.</p>
+</section>
+
+<section class="unit" data-id="c11-s10-kvex" data-title="Worked example: KV cache size">
+  <h3 class="sub">Worked example: the KV cache of Llama 3 8B</h3>
+  <div class="example" data-title="The KV cache of Llama 3 8B">
+    <div class="ex-prob">Llama 3 8B has \(L = 32\) layers, 32 query heads but only \(h_{kv} = 8\) key-value heads, and \(d_h = 128\). How large is its KV cache in 16 bits for one sequence of 8,192 tokens? How large would it be with 32 key-value heads?</div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span>Per token: \(2 \times 32 \times 8 \times 128 \times 2\) bytes \(= 131{,}072\) bytes, about 131 kB.</span></li>
+      <li><span>8,192 tokens: \(131{,}072 \times 8{,}192 \approx 1.07\) GB.</span></li>
+      <li><span>With 32 key-value heads every number is 4 times larger: \(4 \times 1.07 \approx 4.3\) GB.</span></li>
+    </ol><p class="ex-ans">1.07 GB per 8,192-token sequence; sharing key-value heads saves a factor of 4, since full multi-head attention would need 4.3 GB.</p></div>
+  </div>
+</section>
+
+<section class="unit" data-id="c11-s10-gqa" data-title="Grouped-query attention">
+  <h3 class="sub">Grouped-query attention</h3>
+  <figure><svg class="fig big" viewBox="0 0 720 206" role="img" aria-label="Three panels with eight query heads each. In multi-head attention every query head has its own key and value head. In grouped-query attention groups of four query heads share one key-value head, two in all, so the KV cache is 2/8 of multi-head. In multi-query attention all eight share one, 1/8."><g class="p-rose"><text class="pt" x="120" y="20" text-anchor="middle" style="font-size:14px;font-weight:700">Multi-head (MHA)</text></g><g class="p-blue"><rect class="pd" x="18.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="28.0" y1="61.0" x2="28.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-blue"><rect class="pd" x="44.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="54.0" y1="61.0" x2="54.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-blue"><rect class="pd" x="70.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="80.0" y1="61.0" x2="80.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-blue"><rect class="pd" x="96.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="106.0" y1="61.0" x2="106.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-blue"><rect class="pd" x="122.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="132.0" y1="61.0" x2="132.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-blue"><rect class="pd" x="148.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="158.0" y1="61.0" x2="158.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-blue"><rect class="pd" x="174.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="184.0" y1="61.0" x2="184.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-blue"><rect class="pd" x="200.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="210.0" y1="61.0" x2="210.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-rose"><rect class="pd" x="18.0" y="98.0" width="20.0" height="26.0" rx="3"/></g><g class="p-rose"><rect class="pf" x="18.0" y="128.0" width="20.0" height="26.0" rx="3"/></g><g class="p-rose"><rect class="pd" x="44.0" y="98.0" width="20.0" height="26.0" rx="3"/></g><g class="p-rose"><rect class="pf" x="44.0" y="128.0" width="20.0" height="26.0" rx="3"/></g><g class="p-rose"><rect class="pd" x="70.0" y="98.0" width="20.0" height="26.0" rx="3"/></g><g class="p-rose"><rect class="pf" x="70.0" y="128.0" width="20.0" height="26.0" rx="3"/></g><g class="p-rose"><rect class="pd" x="96.0" y="98.0" width="20.0" height="26.0" rx="3"/></g><g class="p-rose"><rect class="pf" x="96.0" y="128.0" width="20.0" height="26.0" rx="3"/></g><g class="p-rose"><rect class="pd" x="122.0" y="98.0" width="20.0" height="26.0" rx="3"/></g><g class="p-rose"><rect class="pf" x="122.0" y="128.0" width="20.0" height="26.0" rx="3"/></g><g class="p-rose"><rect class="pd" x="148.0" y="98.0" width="20.0" height="26.0" rx="3"/></g><g class="p-rose"><rect class="pf" x="148.0" y="128.0" width="20.0" height="26.0" rx="3"/></g><g class="p-rose"><rect class="pd" x="174.0" y="98.0" width="20.0" height="26.0" rx="3"/></g><g class="p-rose"><rect class="pf" x="174.0" y="128.0" width="20.0" height="26.0" rx="3"/></g><g class="p-rose"><rect class="pd" x="200.0" y="98.0" width="20.0" height="26.0" rx="3"/></g><g class="p-rose"><rect class="pf" x="200.0" y="128.0" width="20.0" height="26.0" rx="3"/></g><text class="sm" x="120" y="176" text-anchor="middle">8 query heads, 8 key-value heads</text><g class="p-rose"><text class="pt" x="120" y="196" text-anchor="middle" style="font-size:13px;font-weight:700">KV cache: 8/8 of multi-head</text></g><g class="p-teal"><text class="pt" x="360" y="20" text-anchor="middle" style="font-size:14px;font-weight:700">Grouped-query (GQA)</text></g><g class="p-blue"><rect class="pd" x="258.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="268.0" y1="61.0" x2="307.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-blue"><rect class="pd" x="284.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="294.0" y1="61.0" x2="307.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-blue"><rect class="pd" x="310.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="320.0" y1="61.0" x2="307.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-blue"><rect class="pd" x="336.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="346.0" y1="61.0" x2="307.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-blue"><rect class="pd" x="362.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="372.0" y1="61.0" x2="411.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-blue"><rect class="pd" x="388.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="398.0" y1="61.0" x2="411.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-blue"><rect class="pd" x="414.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="424.0" y1="61.0" x2="411.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-blue"><rect class="pd" x="440.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="450.0" y1="61.0" x2="411.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-teal"><rect class="pd" x="297.0" y="98.0" width="20.0" height="26.0" rx="3"/></g><g class="p-teal"><rect class="pf" x="297.0" y="128.0" width="20.0" height="26.0" rx="3"/></g><g class="p-teal"><rect class="pd" x="401.0" y="98.0" width="20.0" height="26.0" rx="3"/></g><g class="p-teal"><rect class="pf" x="401.0" y="128.0" width="20.0" height="26.0" rx="3"/></g><text class="sm" x="360" y="176" text-anchor="middle">8 query heads, 2 key-value heads</text><g class="p-teal"><text class="pt" x="360" y="196" text-anchor="middle" style="font-size:13px;font-weight:700">KV cache: 2/8 of multi-head</text></g><g class="p-green"><text class="pt" x="600" y="20" text-anchor="middle" style="font-size:14px;font-weight:700">Multi-query (MQA)</text></g><g class="p-blue"><rect class="pd" x="498.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="508.0" y1="61.0" x2="599.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-blue"><rect class="pd" x="524.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="534.0" y1="61.0" x2="599.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-blue"><rect class="pd" x="550.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="560.0" y1="61.0" x2="599.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-blue"><rect class="pd" x="576.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="586.0" y1="61.0" x2="599.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-blue"><rect class="pd" x="602.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="612.0" y1="61.0" x2="599.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-blue"><rect class="pd" x="628.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="638.0" y1="61.0" x2="599.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-blue"><rect class="pd" x="654.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="664.0" y1="61.0" x2="599.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-blue"><rect class="pd" x="680.0" y="34.0" width="20.0" height="26.0" rx="3"/></g><line x1="690.0" y1="61.0" x2="599.0" y2="96.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-green"><rect class="pd" x="589.0" y="98.0" width="20.0" height="26.0" rx="3"/></g><g class="p-green"><rect class="pf" x="589.0" y="128.0" width="20.0" height="26.0" rx="3"/></g><text class="sm" x="600" y="176" text-anchor="middle">8 query heads, 1 key-value head</text><g class="p-green"><text class="pt" x="600" y="196" text-anchor="middle" style="font-size:13px;font-weight:700">KV cache: 1/8 of multi-head</text></g><text class="sm" x="4" y="52" text-anchor="start" style="font-size:12px;font-weight:700">Q</text><text class="sm" x="4" y="116" text-anchor="start" style="font-size:12px;font-weight:700">K</text><text class="sm" x="4" y="146" text-anchor="start" style="font-size:12px;font-weight:700">V</text></svg></figure>
+  <p class="f">Query heads share key-value heads: a smaller cache, little loss in quality.</p>
+  <p class="notes-only">Multi-head attention (MHA, 11.3) gives every head its own queries, keys and values. Multi-query attention (MQA; Shazeer, 2019) keeps many query heads but lets them all share one key head and one value head, which shrinks the cache by the number of heads but can cost quality. <dfn>Grouped-query attention</dfn> (GQA; Ainslie et al., 2023) sits between the two: the query heads are split into groups, and each group shares one key-value head. Llama 3 uses 8 key-value heads for its 32 (8B) or 64 (70B) query heads; Mistral 7B also uses grouped-query attention. The saving is in the cache only: the number of query heads, and so what the model can attend to, stays the same.</p>
+</section>
+
+<section class="unit" data-id="c11-s10-fit" data-title="Will it fit?">
+  <h3 class="sub">Will it fit?</h3>
+  <div class="bench" data-widget="c11fit" data-title="Simulation · Weights, KV cache and the speed limit"></div>
+  <p class="notes-only">The simulation adds the two memory costs and compares them with a chip. Try the 8B model on the 24 GB card: in 16 bits it fits with a short context, and a 128k-token context makes the KV cache larger than the weights. Switch to 4 bits and watch the speed limit rise as well, because fewer bytes are read per token. Then raise the batch: the memory fills with cache, and while each sequence gets slower, all of them together produce far more tokens per second. The speed shown is the memory-bandwidth bound of the bound subsection; it ignores computation and the overheads of a real runtime, so measured speeds are lower.</p>
+  <div class="speaker">Challenge: find a setting where the 70B model fits on one H100. (4 bits, short context.)</div>
+</section>
+
+<section class="unit" data-id="c11-s10-paged" data-title="A paged KV cache">
+  <h3 class="sub">A paged KV cache</h3>
+  <figure><svg class="fig big" viewBox="0 0 720 202" role="img" aria-label="Left: three sequences each reserve ten slots for the longest possible answer and use 5, 2 and 7 of them, so 14 of 30 slots are used. Right: the same 14 blocks handed out on demand from a shared pool, with free blocks left for other sequences; a block table maps each sequence to its blocks."><g class="p-slate"><text class="pt" x="10" y="18" text-anchor="start" style="font-size:13.5px;font-weight:700">Reserved per sequence</text></g><text class="sm" x="10" y="34" text-anchor="start">room for the longest possible answer, mostly empty</text><g class="p-blue"><rect class="pd" x="10.0" y="46.0" width="26.0" height="26.0" rx="3" style="opacity:1"/></g><g class="p-blue"><rect class="pd" x="40.0" y="46.0" width="26.0" height="26.0" rx="3" style="opacity:1"/></g><g class="p-blue"><rect class="pd" x="70.0" y="46.0" width="26.0" height="26.0" rx="3" style="opacity:1"/></g><g class="p-blue"><rect class="pd" x="100.0" y="46.0" width="26.0" height="26.0" rx="3" style="opacity:1"/></g><g class="p-blue"><rect class="pd" x="130.0" y="46.0" width="26.0" height="26.0" rx="3" style="opacity:1"/></g><g class="p-blue"><rect class="pf" x="160.0" y="46.0" width="26.0" height="26.0" rx="3" style="opacity:.45"/></g><g class="p-blue"><rect class="pf" x="190.0" y="46.0" width="26.0" height="26.0" rx="3" style="opacity:.45"/></g><g class="p-blue"><rect class="pf" x="220.0" y="46.0" width="26.0" height="26.0" rx="3" style="opacity:.45"/></g><g class="p-blue"><rect class="pf" x="250.0" y="46.0" width="26.0" height="26.0" rx="3" style="opacity:.45"/></g><g class="p-blue"><rect class="pf" x="280.0" y="46.0" width="26.0" height="26.0" rx="3" style="opacity:.45"/></g><g class="p-orange"><rect class="pd" x="10.0" y="80.0" width="26.0" height="26.0" rx="3" style="opacity:1"/></g><g class="p-orange"><rect class="pd" x="40.0" y="80.0" width="26.0" height="26.0" rx="3" style="opacity:1"/></g><g class="p-orange"><rect class="pf" x="70.0" y="80.0" width="26.0" height="26.0" rx="3" style="opacity:.45"/></g><g class="p-orange"><rect class="pf" x="100.0" y="80.0" width="26.0" height="26.0" rx="3" style="opacity:.45"/></g><g class="p-orange"><rect class="pf" x="130.0" y="80.0" width="26.0" height="26.0" rx="3" style="opacity:.45"/></g><g class="p-orange"><rect class="pf" x="160.0" y="80.0" width="26.0" height="26.0" rx="3" style="opacity:.45"/></g><g class="p-orange"><rect class="pf" x="190.0" y="80.0" width="26.0" height="26.0" rx="3" style="opacity:.45"/></g><g class="p-orange"><rect class="pf" x="220.0" y="80.0" width="26.0" height="26.0" rx="3" style="opacity:.45"/></g><g class="p-orange"><rect class="pf" x="250.0" y="80.0" width="26.0" height="26.0" rx="3" style="opacity:.45"/></g><g class="p-orange"><rect class="pf" x="280.0" y="80.0" width="26.0" height="26.0" rx="3" style="opacity:.45"/></g><g class="p-purple"><rect class="pd" x="10.0" y="114.0" width="26.0" height="26.0" rx="3" style="opacity:1"/></g><g class="p-purple"><rect class="pd" x="40.0" y="114.0" width="26.0" height="26.0" rx="3" style="opacity:1"/></g><g class="p-purple"><rect class="pd" x="70.0" y="114.0" width="26.0" height="26.0" rx="3" style="opacity:1"/></g><g class="p-purple"><rect class="pd" x="100.0" y="114.0" width="26.0" height="26.0" rx="3" style="opacity:1"/></g><g class="p-purple"><rect class="pd" x="130.0" y="114.0" width="26.0" height="26.0" rx="3" style="opacity:1"/></g><g class="p-purple"><rect class="pd" x="160.0" y="114.0" width="26.0" height="26.0" rx="3" style="opacity:1"/></g><g class="p-purple"><rect class="pd" x="190.0" y="114.0" width="26.0" height="26.0" rx="3" style="opacity:1"/></g><g class="p-purple"><rect class="pf" x="220.0" y="114.0" width="26.0" height="26.0" rx="3" style="opacity:.45"/></g><g class="p-purple"><rect class="pf" x="250.0" y="114.0" width="26.0" height="26.0" rx="3" style="opacity:.45"/></g><g class="p-purple"><rect class="pf" x="280.0" y="114.0" width="26.0" height="26.0" rx="3" style="opacity:.45"/></g><text class="sm" x="160" y="172" text-anchor="middle">14 of 30 slots used: memory sits idle</text><g class="p-slate"><line class="ps" x1="330.0" y1="96.0" x2="380.0" y2="96.0" style="stroke-width:2"/><path class="pd" d="M380.0,96.0 L373.6,98.9 L373.6,93.1 Z"/></g><g class="p-teal"><text class="pt" x="392" y="18" text-anchor="start" style="font-size:13.5px;font-weight:700">Paged (vLLM)</text></g><text class="sm" x="392" y="34" text-anchor="start">blocks of a few tokens, handed out as a sequence grows</text><g class="p-blue"><rect class="pd" x="392.0" y="46.0" width="38.0" height="32.0" rx="4"/></g><g class="p-orange"><rect class="pd" x="436.0" y="46.0" width="38.0" height="32.0" rx="4"/></g><g class="p-blue"><rect class="pd" x="480.0" y="46.0" width="38.0" height="32.0" rx="4"/></g><g class="p-purple"><rect class="pd" x="524.0" y="46.0" width="38.0" height="32.0" rx="4"/></g><g class="p-purple"><rect class="pd" x="568.0" y="46.0" width="38.0" height="32.0" rx="4"/></g><g class="p-blue"><rect class="pd" x="612.0" y="46.0" width="38.0" height="32.0" rx="4"/></g><g class="p-purple"><rect class="pd" x="656.0" y="46.0" width="38.0" height="32.0" rx="4"/></g><g class="p-orange"><rect class="pd" x="392.0" y="86.0" width="38.0" height="32.0" rx="4"/></g><g class="p-purple"><rect class="pd" x="436.0" y="86.0" width="38.0" height="32.0" rx="4"/></g><g class="p-blue"><rect class="pd" x="480.0" y="86.0" width="38.0" height="32.0" rx="4"/></g><g class="p-purple"><rect class="pd" x="524.0" y="86.0" width="38.0" height="32.0" rx="4"/></g><g class="p-purple"><rect class="pd" x="568.0" y="86.0" width="38.0" height="32.0" rx="4"/></g><g class="p-blue"><rect class="pd" x="612.0" y="86.0" width="38.0" height="32.0" rx="4"/></g><g class="p-purple"><rect class="pd" x="656.0" y="86.0" width="38.0" height="32.0" rx="4"/></g><g class="p-slate"><rect class="pf" x="392.0" y="126.0" width="38.0" height="32.0" rx="4" style="opacity:.5"/></g><g class="p-slate"><rect class="pf" x="436.0" y="126.0" width="38.0" height="32.0" rx="4" style="opacity:.5"/></g><g class="p-slate"><rect class="pf" x="480.0" y="126.0" width="38.0" height="32.0" rx="4" style="opacity:.5"/></g><g class="p-slate"><rect class="pf" x="524.0" y="126.0" width="38.0" height="32.0" rx="4" style="opacity:.5"/></g><g class="p-slate"><rect class="pf" x="568.0" y="126.0" width="38.0" height="32.0" rx="4" style="opacity:.5"/></g><g class="p-slate"><rect class="pf" x="612.0" y="126.0" width="38.0" height="32.0" rx="4" style="opacity:.5"/></g><g class="p-slate"><rect class="pf" x="656.0" y="126.0" width="38.0" height="32.0" rx="4" style="opacity:.5"/></g><text class="sm" x="546" y="178" text-anchor="middle">same 14 blocks; the free ones serve more sequences</text><text class="sm" x="546" y="194" text-anchor="middle">a block table maps each sequence to its blocks</text></svg></figure>
+  <p class="f">Hand out cache memory in small blocks, as the text grows.</p>
+  <p class="notes-only">A server does not know in advance how long each answer will be. Reserving room for the longest possible answer leaves most of that memory empty. <dfn>Paged attention</dfn> (Kwon et al., 2023), the idea behind the vLLM serving library, borrows paging from operating systems: the cache is split into blocks of a few tokens each, a sequence gets a new block only when it needs one, and a block table records where each sequence's blocks are. Less memory sits idle, so more sequences fit at once. It pairs with <dfn>continuous batching</dfn>: when one request finishes, a new one joins the running batch at the next step instead of waiting for the whole batch to end.</p>
+</section>
+
+<section class="unit" data-id="c11-s10-quant" data-title="Quantization">
+  <h3 class="sub">Quantization</h3>
+  <p class="f">Store each weight as a small whole number \(\class{sym-q}{q}\) times a shared scale \(\class{sym-s}{s}\):</p>
+  <div class="eq f">$$\class{sym-s}{s} = \frac{\max_i |w_i|}{2^{\class{sym-b}{b}-1}-1}, \qquad \class{sym-q}{q_i} = \operatorname{round}\!\left(\frac{w_i}{\class{sym-s}{s}}\right), \qquad w_i \approx \class{sym-s}{s}\, \class{sym-q}{q_i}$$</div>
+  <p class="f">With \(b = 4\) bits, \(q\) is a whole number from −7 to 7.</p>
+  <p class="notes-only"><dfn>Quantization</dfn> stores numbers with fewer bits. The simplest scheme, symmetric absolute-maximum (absmax) quantization, picks one scale \(s\) for a group of weights so that the largest weight maps to the largest whole number allowed, \(2^{b-1}-1\), which is 7 for 4 bits and 127 for 8 bits. Each weight is divided by \(s\) and rounded; to use it, the chip multiplies back by \(s\). Rounding moves each weight by at most half a step, \(s/2\). The group can be a whole weight matrix, one row, or a small block such as 32 weights, each with its own scale; smaller groups mean finer steps and more scales to store. Weight-only quantization like this mainly saves memory and, by the speed bound, time: the arithmetic itself is still done in 16 bits after the weights are expanded.</p>
+</section>
+
+<section class="unit" data-id="c11-s10-quantex" data-title="Worked example: 4-bit weights">
+  <h3 class="sub">Worked example: eight weights in 4 bits</h3>
+  <div class="example" data-title="Eight weights in 4 bits">
+    <div class="ex-prob">Quantize the weights \(0.42,\ -1.27,\ 0.08,\ 2.10,\ -0.55,\ 0.91,\ -0.19,\ 1.63\) to 4 bits with one scale. What are \(s\), the \(q_i\) and the largest error? How many bytes does the group take, against 16 bits?</div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span>The largest magnitude is 2.10, so \(s = 2.10 / 7 = 0.30\).</span></li>
+      <li><span>Divide by 0.30 and round: \(q = 1, -4, 0, 7, -2, 3, -1, 5\).</span></li>
+      <li><span>Multiply back: \(0.3, -1.2, 0, 2.1, -0.6, 0.9, -0.3, 1.5\). The largest error is \(|1.63 - 1.5| = 0.130\), under \(s/2 = 0.15\).</span></li>
+      <li><span>Size: 8 weights × 4 bits = 4 bytes, plus 2 bytes for the 16-bit scale: 6 bytes, against 16 bytes in 16 bits.</span></li>
+    </ol><p class="ex-ans">\(s = 0.30\), \(q = (1, -4, 0, 7, -2, 3, -1, 5)\), largest error 0.130; 6 bytes instead of 16.</p></div>
+  </div>
+</section>
+
+<section class="unit" data-id="c11-s10-quantpred" data-title="Predict: one outlier">
+  <h3 class="sub">Predict: one outlier</h3>
+  <div data-widget="predict" data-answer="2" data-why="The outlier sets the scale: s = 8/7 ≈ 1.14, so every ordinary weight smaller than half a step, about 0.57, rounds to 0. In the simulation that is 33 of the 95 ordinary weights.">
+    <p>96 weights lie between about −2.5 and 2.5. One of them is changed to 8. With 4 bits and one scale for all 96, how many of the 95 ordinary weights round to 0?</p>
+    <ol><li>none of them</li><li>about 5</li><li>about a third</li><li>nearly all</li></ol>
+  </div>
+</section>
+
+<section class="unit" data-id="c11-s10-quantsim" data-title="Outliers and group-wise scales">
+  <h3 class="sub">Outliers and group-wise scales</h3>
+  <div class="bench reveal-target" data-widget="c11quant" data-title="Simulation · Quantizing 96 weights"></div>
+  <p class="notes-only">Without the outlier, 4 bits and one scale round 8 of 96 weights to 0, the ones closest to 0 anyway. Switch the outlier on: the scale grows to \(8/7 \approx 1.14\), and 33 of the 95 ordinary weights become 0, so the matrix loses a third of its information because of one number. Now use groups of 8: only the outlier's own group gets the coarse step, and the count falls to 10. Real LLMs have such outliers, in a few weights and especially in a few channels of the activations (Dettmers et al., 2022), which is why every practical scheme uses small groups or treats outliers separately. The metric "bits per weight" adds the cost of the scales: one 16-bit scale per 8 weights adds 2 bits.</p>
+  <div class="speaker">Do it live: outlier on, group size all, then 32, then 8. Watch the grey dots disappear.</div>
+</section>
+
+<section class="unit" data-id="c11-s10-formats" data-title="Quantization in practice">
+  <h3 class="sub">Quantization in practice</h3>
+  <div class="ccards f">
+    <div class="ccard p-blue"><b>LLM.int8()</b>8-bit weights; the few outlier channels are kept in 16 bits.</div>
+    <div class="ccard p-teal"><b>GPTQ</b>4-bit; rounds weights one at a time and adjusts the rest to make up for the error.</div>
+    <div class="ccard p-purple"><b>AWQ</b>Activation-aware: protects the weights that meet large activations.</div>
+    <div class="ccard p-gold"><b>NF4</b>4-bit NormalFloat: levels placed for bell-shaped weights (QLoRA, 11.8).</div>
+    <div class="ccard p-orange"><b>GGUF k-quants</b>llama.cpp's file format: blocks with their own scales, e.g. Q4_K_M.</div>
+  </div>
+  <p class="notes-only">All of these are post-training quantization: they take a finished 16-bit model and need at most a small calibration set, no retraining. LLM.int8() (Dettmers et al., 2022) found that a few feature dimensions carry very large values and keeps them in 16 bits while the rest runs in 8 bits. GPTQ (Frantar et al., 2023; the name joins OPT, the model family it was first run on, with PTQ for post-training quantization) quantizes a weight matrix one column at a time and updates the not-yet-quantized weights to cancel the error made so far. Activation-aware weight quantization (AWQ; Lin et al., 2024) notes that about 1 % of weights matter most, the ones multiplied by large activations, and scales them up before rounding. 4-bit NormalFloat (NF4; Dettmers et al., 2023) places its 16 levels at the quantiles of a normal distribution, so more levels sit where most weights are. GGUF is the model file format of llama.cpp and Ollama; its "k-quant" types store weights in blocks, each with its own scale, and mix bit widths, which is why their bits per weight are not whole numbers.</p>
+</section>
+
+<section class="unit" data-id="c11-s10-quality" data-title="How many bits are enough?">
+  <h3 class="sub">How many bits are enough?</h3>
+  <div class="tw f"><table class="tbl">
+    <thead><tr><th>llama.cpp type</th><th>bits per weight</th><th>file size, Llama 3.1 8B</th></tr></thead>
+    <tbody>
+      <tr><td>F16</td><td>16.00</td><td>14.96 GiB</td></tr>
+      <tr><td>Q8_0</td><td>8.50</td><td>7.95 GiB</td></tr>
+      <tr><td>Q6_K</td><td>6.56</td><td>6.14 GiB</td></tr>
+      <tr><td>Q4_K_M</td><td>4.89</td><td>4.58 GiB</td></tr>
+      <tr><td>Q2_K</td><td>3.16</td><td>2.95 GiB</td></tr>
+    </tbody>
+  </table></div>
+  <p class="f">Down to about 4 bits the loss is small; below that it grows quickly.</p>
+  <p class="notes-only">The table is from the documentation of llama.cpp's quantize tool. Its sizes are in gibibytes (1 GiB = 2³⁰ bytes, about 1.074 GB), so its 16-bit file of 14.96 GiB is the 16.06 GB of the speed example. The bits per weight include the block scales: a "4-bit" Q4_K_M file stores 4.89 bits per weight. The tool's source lists the increase in perplexity (11.7) on Llama 3 8B for each type; it is tiny for 8 and 6 bits, still small for Q4_K_M, and several times larger for the 2- and 3-bit types, which is why 4-bit files are the usual choice for running models locally. The Python at the end of this section repeats the experiment on a toy: one 128 × 128 layer quantized to 8 down to 2 bits, with and without outlier weights. Its error roughly doubles for every bit removed, outliers make it worse, and groups of 32 weights win most of that back. A toy layer is not a language model, so read its numbers as the shape of the curve, not as a prediction.</p>
+  <aside class="aside">Perplexity is not everything: quantized models can lose more on long reasoning or rare languages than the average suggests.</aside>
+</section>
+
+<section class="unit" data-id="c11-s10-toy" data-title="A toy: error against bits">
+  <h3 class="sub">A toy: error against bits</h3>
+  <figure><svg class="fig big xl" viewBox="0 0 720 212" role="img" aria-label="Relative output error of a toy 128 by 128 linear layer, on a logarithmic scale, against bits from 8 down to 2. Without outliers it rises from 0.006 to 0.776. With six outlier weights and one scale per row it is about twice as large down to 4 bits. With outliers and one scale per 32 weights it falls back almost to the no-outlier curve."><line x1="80.0" y1="186.0" x2="660.0" y2="186.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="74" y="190.0" text-anchor="end">0.001</text><line x1="80.0" y1="132.7" x2="660.0" y2="132.7" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="74" y="136.66666666666666" text-anchor="end">0.01</text><line x1="80.0" y1="79.3" x2="660.0" y2="79.3" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="74" y="83.33333333333331" text-anchor="end">0.1</text><line x1="80.0" y1="26.0" x2="660.0" y2="26.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="74" y="30" text-anchor="end">1</text><text class="sm" x="90" y="204" text-anchor="middle">8 bits</text><text class="sm" x="200" y="204" text-anchor="middle">6 bits</text><text class="sm" x="310" y="204" text-anchor="middle">5 bits</text><text class="sm" x="420" y="204" text-anchor="middle">4 bits</text><text class="sm" x="530" y="204" text-anchor="middle">3 bits</text><text class="sm" x="640" y="204" text-anchor="middle">2 bits</text><g class="p-blue"><path class="ps" d="M90.0,142.7L200.0,110.4L310.0,93.3L420.0,75.8L530.0,56.1L640.0,31.9" style="stroke-width:2.6"/></g><g class="p-blue"><circle class="pd" cx="90.0" cy="142.7" r="3.4"/></g><g class="p-blue"><circle class="pd" cx="200.0" cy="110.4" r="3.4"/></g><g class="p-blue"><circle class="pd" cx="310.0" cy="93.3" r="3.4"/></g><g class="p-blue"><circle class="pd" cx="420.0" cy="75.8" r="3.4"/></g><g class="p-blue"><circle class="pd" cx="530.0" cy="56.1" r="3.4"/></g><g class="p-blue"><circle class="pd" cx="640.0" cy="31.9" r="3.4"/></g><g class="p-rose"><path class="ps" d="M90.0,130.4L200.0,98.7L310.0,81.3L420.0,64.1L530.0,52.1L640.0,33.1" style="stroke-width:2.6;stroke-dasharray:6 4"/></g><g class="p-rose"><circle class="pd" cx="90.0" cy="130.4" r="3.4"/></g><g class="p-rose"><circle class="pd" cx="200.0" cy="98.7" r="3.4"/></g><g class="p-rose"><circle class="pd" cx="310.0" cy="81.3" r="3.4"/></g><g class="p-rose"><circle class="pd" cx="420.0" cy="64.1" r="3.4"/></g><g class="p-rose"><circle class="pd" cx="530.0" cy="52.1" r="3.4"/></g><g class="p-rose"><circle class="pd" cx="640.0" cy="33.1" r="3.4"/></g><g class="p-teal"><path class="ps" d="M90.0,142.0L200.0,109.8L310.0,91.8L420.0,75.2L530.0,59.8L640.0,37.1" style="stroke-width:2.6"/></g><g class="p-teal"><circle class="pd" cx="90.0" cy="142.0" r="3.4"/></g><g class="p-teal"><circle class="pd" cx="200.0" cy="109.8" r="3.4"/></g><g class="p-teal"><circle class="pd" cx="310.0" cy="91.8" r="3.4"/></g><g class="p-teal"><circle class="pd" cx="420.0" cy="75.2" r="3.4"/></g><g class="p-teal"><circle class="pd" cx="530.0" cy="59.8" r="3.4"/></g><g class="p-teal"><circle class="pd" cx="640.0" cy="37.1" r="3.4"/></g><g class="p-blue"><text class="pt" x="96" y="18" text-anchor="start" style="font-size:12.5px;font-weight:700">no outliers, one scale per row</text></g><g class="p-rose"><text class="pt" x="96" y="34" text-anchor="start" style="font-size:12.5px;font-weight:700">six outlier weights, one scale per row</text></g><g class="p-teal"><text class="pt" x="96" y="50" text-anchor="start" style="font-size:12.5px;font-weight:700">six outlier weights, one scale per 32 weights</text></g><text transform="rotate(-90 30 110)" class="sm" x="30" y="110" text-anchor="middle">relative output error</text></svg></figure>
+  <p class="notes-only">Relative output error means \(\|W x - \hat W x\| / \|W x\|\) over 200 random inputs \(x\), where \(\hat W\) is the quantized layer. Without outliers the error is 0.006 at 8 bits, 0.116 at 4 bits and 0.776 at 2 bits. Six outlier weights of size 20, with one scale per row, roughly double it at 8 to 4 bits (0.011 at 8 bits, 0.193 at 4 bits). One scale per 32 weights brings it back to 0.119 at 4 bits.</p>
+</section>
+
+<section class="unit" data-id="c11-s10-flash" data-title="FlashAttention">
+  <h3 class="sub">FlashAttention</h3>
+  <figure><svg class="fig big" viewBox="0 0 720 200" role="img" aria-label="The GPU's large but slower main memory and its tiny but fast on-chip memory. Standard attention writes the full n by n matrix of scores to main memory and reads it back. FlashAttention works one tile at a time on chip and writes back only the output, so the full score matrix is never stored."><g class="p-slate"><rect class="pf" x="10" y="30" width="210" height="130" rx="8"/><text class="pt h" x="115.0" y="86.0" text-anchor="middle" style="font-size:14px">Main memory (HBM)</text><text class="sm" x="115.0" y="102.0" text-anchor="middle">high-bandwidth memory:</text><text class="sm" x="115.0" y="116.0" text-anchor="middle">large, slower; weights, KV cache</text></g><g class="p-gold"><rect class="pf" x="244" y="46" width="142" height="98" rx="8"/><text class="pt h" x="315.0" y="86.0" text-anchor="middle" style="font-size:13px">On-chip SRAM</text><text class="sm" x="315.0" y="102.0" text-anchor="middle">static random-access</text><text class="sm" x="315.0" y="116.0" text-anchor="middle">memory: tiny, very fast</text></g><g class="p-rose"><text class="pt" x="470" y="22" text-anchor="start" style="font-size:14px;font-weight:700">Standard attention</text></g><text class="sm" x="470" y="40" text-anchor="start">writes all n × n scores to HBM,</text><text class="sm" x="470" y="54" text-anchor="start">then reads them back</text><g class="p-rose"><path class="ps" d="M386,82 C424,82 440,76 466,76" style="stroke-width:2"/><path class="ps" d="M220,58 C250,16 420,14 466,60" style="stroke-width:2;stroke-dasharray:5 4"/></g><g class="p-rose"><rect class="pd" x="470.0" y="62.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pf" x="486.0" y="62.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pf" x="502.0" y="62.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pf" x="518.0" y="62.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pf" x="534.0" y="62.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pd" x="470.0" y="74.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pd" x="486.0" y="74.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pf" x="502.0" y="74.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pf" x="518.0" y="74.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pf" x="534.0" y="74.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pd" x="470.0" y="86.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pd" x="486.0" y="86.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pd" x="502.0" y="86.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pf" x="518.0" y="86.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pf" x="534.0" y="86.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pd" x="470.0" y="98.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pd" x="486.0" y="98.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pd" x="502.0" y="98.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pd" x="518.0" y="98.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pf" x="534.0" y="98.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pd" x="470.0" y="110.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pd" x="486.0" y="110.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pd" x="502.0" y="110.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pd" x="518.0" y="110.0" width="14.0" height="10.0" rx="1"/></g><g class="p-rose"><rect class="pd" x="534.0" y="110.0" width="14.0" height="10.0" rx="1"/></g><g class="p-teal"><text class="pt" x="470" y="142" text-anchor="start" style="font-size:14px;font-weight:700">FlashAttention</text></g><text class="sm" x="470" y="160" text-anchor="start">one tile at a time, kept on chip; only the output</text><text class="sm" x="470" y="175" text-anchor="start">goes back: the full score matrix is never stored</text><g class="p-teal"><rect class="pd" x="276.0" y="154.0" width="22.0" height="16.0" rx="2"/></g><g class="p-teal"><rect class="pd" x="302.0" y="154.0" width="22.0" height="16.0" rx="2"/></g><g class="p-teal"><rect class="pd" x="328.0" y="154.0" width="22.0" height="16.0" rx="2"/></g><g class="p-teal"><line class="ps" x1="330.0" y1="140.0" x2="330.0" y2="152.0" style="stroke-width:1.8"/><path class="pd" d="M330.0,152.0 L327.1,145.6 L332.9,145.6 Z"/></g><g class="p-teal"><text class="pt" x="360" y="192" text-anchor="middle" style="font-size:12.5px;font-weight:700">the same result, far fewer bytes moved</text></g></svg></figure>
+  <p class="f">Exact attention, computed tile by tile on the chip: fewer bytes moved.</p>
+  <p class="notes-only">A GPU has a large main memory, high-bandwidth memory (HBM), and a tiny but much faster static random-access memory (SRAM) on the chip itself. Written plainly, attention computes the \(n \times n\) matrix of scores, writes it to HBM, reads it back for the softmax, writes the probabilities and reads them again to weight the values. For long contexts that traffic dominates. <dfn>FlashAttention</dfn> (Dao et al., 2022; FlashAttention-2, 2024) splits the queries, keys and values into tiles that fit in SRAM and computes the output tile by tile, so the full score matrix never exists in HBM. The result is exact, not an approximation; the trick that makes it possible is a softmax that can be computed in pieces, the online softmax of the next example. It speeds up the prefill and training most, where the score matrices are large.</p>
+</section>
+
+<section class="unit" data-id="c11-s10-onlineex" data-title="Worked example: online softmax">
+  <h3 class="sub">Worked example: a softmax in two tiles</h3>
+  <div class="example" data-title="A softmax in two tiles">
+    <div class="ex-prob">Compute the softmax of the scores \(2,\ 0.5,\ 3,\ 1,\ 4,\ 0\) in two tiles of three, keeping only a running maximum \(\class{sym-m}{m}\) and a running sum \(\class{sym-l}{l}\) of exponentials relative to it. Check the probability of the score 4.</div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span>Tile 1 \((2, 0.5, 3)\): \(m_1 = 3\), \(l_1 = e^{-1} + e^{-2.5} + e^{0} = 1.450\).</span></li>
+      <li><span>Tile 2 \((1, 4, 0)\): the maximum rises to \(m_2 = 4\), so the old sum is rescaled by \(e^{m_1 - m_2} = e^{-1} = 0.368\): \(l_2 = 1.450 \times 0.368 + e^{-3} + e^{0} + e^{-4} = 1.602\).</span></li>
+      <li><span>Each probability is \(e^{z - m_2} / l_2\); for the score 4 that is \(1 / 1.602 = 0.624\), the same as the softmax of all six at once.</span></li>
+    </ol><p class="ex-ans">\(l\) grows from 1.450 to 1.602 after the rescaling by 0.368; the score 4 gets probability 0.624, exactly as with all scores in memory at once.</p></div>
+  </div>
+</section>
+
+<section class="unit" data-id="c11-s10-long" data-title="Long context">
+  <h3 class="sub">Long context</h3>
+  <figure><svg class="fig big" viewBox="0 0 720 218" role="img" aria-label="The KV cache of one sequence of the 8B model in 16 bits, against context length from 1k to 128k tokens: it doubles with every doubling, from 0.13 GB to 17.2 GB, and passes the 16.1 GB of the weights near the right end."><line x1="74.0" y1="176.0" x2="690.0" y2="176.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="68" y="180.0" text-anchor="end">0</text><line x1="74.0" y1="138.5" x2="690.0" y2="138.5" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="68" y="142.5" text-anchor="end">5</text><line x1="74.0" y1="101.0" x2="690.0" y2="101.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="68" y="105.0" text-anchor="end">10</text><line x1="74.0" y1="63.5" x2="690.0" y2="63.5" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="68" y="67.5" text-anchor="end">15</text><line x1="74.0" y1="26.0" x2="690.0" y2="26.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="68" y="30.0" text-anchor="end">20</text><text class="sm" x="80.0" y="194" text-anchor="middle">1k</text><text class="sm" x="251.42857142857142" y="194" text-anchor="middle">4k</text><text class="sm" x="337.14285714285717" y="194" text-anchor="middle">8k</text><text class="sm" x="422.85714285714283" y="194" text-anchor="middle">16k</text><text class="sm" x="508.57142857142856" y="194" text-anchor="middle">32k</text><text class="sm" x="594.2857142857143" y="194" text-anchor="middle">64k</text><text class="sm" x="680.0" y="194" text-anchor="middle">128k</text><g class="p-orange"><path class="ps" d="M80.0,175.0L251.4,172.0L337.1,167.9L422.9,159.9L508.6,143.8L594.3,111.6L680.0,47.2" style="stroke-width:2.8"/></g><g class="p-orange"><circle class="pd" cx="80.0" cy="175.0" r="3.4"/></g><g class="p-orange"><circle class="pd" cx="251.4" cy="172.0" r="3.4"/></g><g class="p-orange"><circle class="pd" cx="337.1" cy="167.9" r="3.4"/></g><g class="p-orange"><circle class="pd" cx="422.9" cy="159.9" r="3.4"/></g><g class="p-orange"><circle class="pd" cx="508.6" cy="143.8" r="3.4"/></g><g class="p-orange"><circle class="pd" cx="594.3" cy="111.6" r="3.4"/></g><g class="p-orange"><circle class="pd" cx="680.0" cy="47.2" r="3.4"/></g><g class="p-blue"><line x1="74.0" y1="55.5" x2="690.0" y2="55.5" style="stroke:var(--pc);stroke-width:2;stroke-dasharray:6 4"/></g><g class="p-blue"><text class="pt" x="84" y="49.55" text-anchor="start" style="font-size:12.5px;font-weight:700">the 8B model's weights in 16 bits: 16.1 GB</text></g><g class="p-orange"><text class="pt" x="84" y="22" text-anchor="start" style="font-size:12.5px;font-weight:700">KV cache of one sequence, 8B model (8 KV heads, 16 bits)</text></g><g class="p-orange"><text class="pt" x="670.0" y="39.15098111999998" text-anchor="end" style="font-size:12px;font-weight:700">17.2 GB</text></g><text class="sm" x="30" y="100" text-anchor="middle">GB</text><text class="sm" x="385" y="212" text-anchor="middle">context length (tokens, doubling)</text></svg></figure>
+  <p class="f">At about 122,528 tokens one sequence's cache outweighs the 8B model itself.</p>
+  <p class="notes-only">Long contexts cost in two ways. The KV cache grows linearly: for Llama 3 8B, 131,072 bytes per token, so 17.2 GB at 131,072 tokens, and it equals the 16.06 GB of weights at 122,528 tokens. The attention scores grow with the square: a 128k-token prefill scores about 17 billion query-key pairs per head and layer, against about a million for 1k tokens. Remedies come at every level. Sliding-window attention lets each layer look only at the last few thousand tokens (Mistral 7B uses a window of 4,096). The cache can be stored in 8 bits. Rotary position embeddings (RoPE, 11.4) can be stretched to longer contexts by position interpolation (Chen et al., 2023) and a short fine-tune. And a long window is not the same as good use of it: models answer best from information at the start or end of a long prompt and worse from the middle (Liu et al., 2024), so retrieval (13.2), which puts only the relevant pieces in the prompt, often beats pasting everything.</p>
+</section>
+
+<section class="unit" data-id="c11-s10-moe" data-title="Mixture of experts at inference">
+  <h3 class="sub">Mixture of experts at inference</h3>
+  <div class="ccards f">
+    <div class="ccard p-blue"><b>Memory: all experts</b>Mixtral 8x7B keeps all 46.7 billion parameters in memory.</div>
+    <div class="ccard p-orange"><b>Work: two experts</b>Each token uses only 12.9 billion of them.</div>
+    <div class="ccard p-teal"><b>Speed: like a 13B model</b>One sequence reads only the active weights per token.</div>
+  </div>
+  <p class="notes-only">A mixture-of-experts (MoE) model (11.7) replaces each feed-forward block by several expert blocks and a router that sends every token to a few of them. Mixtral 8x7B has 8 experts per layer and uses 2 per token: 46.7 billion parameters in all, 12.9 billion active per token (Mistral AI's figures). At inference this splits the two costs of this section. Memory must hold every expert, so the model needs as much memory as a 47B dense model. Decoding one sequence reads only the active weights, so its speed limit is closer to that of a 13B dense model. In a large batch the tokens choose different experts, so most experts are read at every step anyway; mixture of experts saves most for one user or small batches.</p>
+</section>
+
+<section class="unit" data-id="c11-s10-batch" data-title="Batching: latency against throughput">
+  <h3 class="sub">Batching: latency against throughput</h3>
+  <figure><svg class="fig big" viewBox="0 0 720 218" role="img" aria-label="The memory-bandwidth limit for the 8B model in 16 bits on an H100 with 4,096-token sequences, against the batch size from 1 to 64. Tokens per second for all sequences together rise from about 202 to about 4,252; tokens per second for each sequence fall from about 202 to about 66."><line x1="80.0" y1="176.0" x2="690.0" y2="176.0" style="stroke:var(--line);stroke-width:1"/><g class="p-teal"><text class="pt" x="74" y="180.0" text-anchor="end" style="font-size:11px">0</text></g><g class="p-purple"><text class="pt" x="696" y="180.0" text-anchor="start" style="font-size:11px">0</text></g><line x1="80.0" y1="146.0" x2="690.0" y2="146.0" style="stroke:var(--line);stroke-width:1"/><g class="p-teal"><text class="pt" x="74" y="150.0" text-anchor="end" style="font-size:11px">1,000</text></g><g class="p-purple"><text class="pt" x="696" y="150.0" text-anchor="start" style="font-size:11px">50</text></g><line x1="80.0" y1="116.0" x2="690.0" y2="116.0" style="stroke:var(--line);stroke-width:1"/><g class="p-teal"><text class="pt" x="74" y="120.0" text-anchor="end" style="font-size:11px">2,000</text></g><g class="p-purple"><text class="pt" x="696" y="120.0" text-anchor="start" style="font-size:11px">100</text></g><line x1="80.0" y1="86.0" x2="690.0" y2="86.0" style="stroke:var(--line);stroke-width:1"/><g class="p-teal"><text class="pt" x="74" y="90.0" text-anchor="end" style="font-size:11px">3,000</text></g><g class="p-purple"><text class="pt" x="696" y="90.0" text-anchor="start" style="font-size:11px">150</text></g><line x1="80.0" y1="56.0" x2="690.0" y2="56.0" style="stroke:var(--line);stroke-width:1"/><g class="p-teal"><text class="pt" x="74" y="60.0" text-anchor="end" style="font-size:11px">4,000</text></g><g class="p-purple"><text class="pt" x="696" y="60.0" text-anchor="start" style="font-size:11px">200</text></g><line x1="80.0" y1="26.0" x2="690.0" y2="26.0" style="stroke:var(--line);stroke-width:1"/><g class="p-teal"><text class="pt" x="74" y="30.0" text-anchor="end" style="font-size:11px">5,000</text></g><g class="p-purple"><text class="pt" x="696" y="30.0" text-anchor="start" style="font-size:11px">250</text></g><text class="sm" x="90" y="194" text-anchor="middle">1</text><text class="sm" x="185" y="194" text-anchor="middle">2</text><text class="sm" x="280" y="194" text-anchor="middle">4</text><text class="sm" x="375" y="194" text-anchor="middle">8</text><text class="sm" x="470" y="194" text-anchor="middle">16</text><text class="sm" x="565" y="194" text-anchor="middle">32</text><text class="sm" x="660" y="194" text-anchor="middle">64</text><g class="p-teal"><path class="ps" d="M90.0,169.9L185.0,164.3L280.0,153.9L375.0,136.5L470.0,110.8L565.0,79.2L660.0,48.4" style="stroke-width:2.8"/></g><g class="p-teal"><circle class="pd" cx="90.0" cy="169.9" r="3.4"/></g><g class="p-teal"><circle class="pd" cx="185.0" cy="164.3" r="3.4"/></g><g class="p-teal"><circle class="pd" cx="280.0" cy="153.9" r="3.4"/></g><g class="p-teal"><circle class="pd" cx="375.0" cy="136.5" r="3.4"/></g><g class="p-teal"><circle class="pd" cx="470.0" cy="110.8" r="3.4"/></g><g class="p-teal"><circle class="pd" cx="565.0" cy="79.2" r="3.4"/></g><g class="p-teal"><circle class="pd" cx="660.0" cy="48.4" r="3.4"/></g><g class="p-purple"><path class="ps" d="M90.0,54.9L185.0,58.7L280.0,65.6L375.0,77.3L470.0,94.5L565.0,115.5L660.0,136.1" style="stroke-width:2.8;stroke-dasharray:6 4"/></g><g class="p-purple"><circle class="pd" cx="90.0" cy="54.9" r="3.4"/></g><g class="p-purple"><circle class="pd" cx="185.0" cy="58.7" r="3.4"/></g><g class="p-purple"><circle class="pd" cx="280.0" cy="65.6" r="3.4"/></g><g class="p-purple"><circle class="pd" cx="375.0" cy="77.3" r="3.4"/></g><g class="p-purple"><circle class="pd" cx="470.0" cy="94.5" r="3.4"/></g><g class="p-purple"><circle class="pd" cx="565.0" cy="115.5" r="3.4"/></g><g class="p-purple"><circle class="pd" cx="660.0" cy="136.1" r="3.4"/></g><g class="p-teal"><text class="pt" x="92" y="18" text-anchor="start" style="font-size:12.5px;font-weight:700">all sequences together (left axis)</text></g><g class="p-purple"><text class="pt" x="92" y="34" text-anchor="start" style="font-size:12.5px;font-weight:700">each sequence (right axis)</text></g><text class="sm" x="385" y="212" text-anchor="middle">batch size: sequences decoded together (8B model, 16 bits, 4,096 tokens each, H100 bandwidth)</text></svg></figure>
+  <p class="f">One read of the weights serves every sequence in the batch.</p>
+  <p class="notes-only">A server decodes many sequences in one step: the weights are read once and multiplied by a whole batch of token vectors. The bytes read per step are the weights plus every sequence's cache, so the limit for each sequence falls slowly while the total rises almost in proportion to the batch. For the 8B model in 16 bits on an H100 (3.35 TB/s) with 4,096-token sequences: one sequence alone gets at most 202 tokens per second; 64 sequences each get at most 66, but together they reach 4,252. Memory caps the batch: 80 GB leaves room for the cache of 119 such sequences. At large batches the chip's arithmetic becomes the limit instead, which this simple model leaves out. This is why chat services are cheap per token yet not faster for you, and why your own laptop, serving one user, is always memory-bound.</p>
+</section>
+
+<section class="unit" data-id="c11-s10-levers" data-title="Three more levers">
+  <h3 class="sub">Three more levers</h3>
+  <div class="ccards f">
+    <div class="ccard p-purple"><b>Speculative decoding</b>A small model drafts, the big one checks several tokens per pass (11.9).</div>
+    <div class="ccard p-teal"><b>Distillation</b>Train a small student to copy a large teacher (11.8).</div>
+    <div class="ccard p-gold"><b>Prompt caching</b>Reuse the KV cache of a prompt prefix you send again and again.</div>
+  </div>
+  <p class="notes-only">Speculative decoding attacks the memory bound directly: the large model reads its weights once to check several drafted tokens, so more tokens come out per read. Distillation gives a model that is smaller to begin with, which helps every cost at once. Prompt caching, offered by many application programming interfaces (APIs) and local tools, stores the KV cache of a long fixed prefix, such as a system prompt or a document, so that later requests with the same prefix skip most of the prefill and get their first token sooner.</p>
+</section>
+
+<section class="unit" data-id="c11-s10-local" data-title="Running models yourself">
+  <h3 class="sub">Running models yourself</h3>
+  <div class="logo-grid f" data-widget="logos">
+    <a href="https://ollama.com/" data-logo="ollama"><b>Ollama</b><span>one command to download and run a quantized model</span></a>
+    <a href="https://github.com/ggml-org/llama.cpp" data-logo="github"><b>llama.cpp</b><span>the C/C++ engine and GGUF quantization behind many local tools</span></a>
+    <a href="https://lmstudio.ai/" data-logo="lmstudio"><b>LM Studio</b><span>a desktop app to find, download and chat with local models</span></a>
+    <a href="https://docs.vllm.ai/" data-logo="vllm"><b>vLLM</b><span>a serving engine for GPUs: paged KV cache, continuous batching</span></a>
+    <a href="https://huggingface.co/docs/transformers/en/quantization/bitsandbytes" data-logo="huggingface"><b>Hugging Face</b><span>load models in 8 or 4 bits with bitsandbytes</span></a>
+  </div>
+  <p class="notes-only">All of these put the section's ideas together. Ollama and LM Studio run GGUF files through llama.cpp on a laptop, usually with 4-bit weights; the default download of Llama 3.1 8B on Ollama is a Q4_K_M file of 4.9 GB. In a terminal, <code>ollama run llama3.2:1b</code> downloads a 1B model and starts a chat, and llama.cpp's <code>llama-quantize</code> turns a 16-bit GGUF file into, for example, a Q4_K_M file. vLLM is built for servers with GPUs and many users. The Hugging Face code at the end of this section loads a model in 4 bits in Python.</p>
+</section>
+
+<section class="unit" data-id="c11-s10-chart" data-title="Which lever when?">
+  <h3 class="sub">Which lever when?</h3>
+  <figure><svg class="fig big xl" viewBox="0 0 720 280" role="img" aria-label="A decision chart. Does the model fit in memory? If not, use fewer bits or a smaller, distilled model. Fast enough for one user? If not, speculative decoding and quantization. Many users at once? Batching with a paged KV cache. Long prompts? Models with grouped-query attention, FlashAttention, an 8-bit KV cache and prompt caching."><g class="p-slate"><rect class="pf" x="250" y="6" width="220" height="40" rx="8"/><text class="pt h" x="360.0" y="31.0" text-anchor="middle" style="font-size:14px">Does it fit in memory?</text></g><g class="p-slate"><line class="ps" x1="250.0" y1="26.0" x2="196.0" y2="26.0" style="stroke-width:1.8"/><path class="pd" d="M196.0,26.0 L202.4,23.1 L202.4,28.9 Z"/></g><text class="sm" x="222" y="20" text-anchor="middle">no</text><g class="p-blue"><rect class="pf" x="6" y="6" width="188" height="64" rx="8"/><text class="pt h" x="100.0" y="29.0" text-anchor="middle" style="font-size:13px">Fewer bits</text><text class="sm" x="100.0" y="45.0" text-anchor="middle">4-bit weights, 8-bit KV cache</text><text class="sm" x="100.0" y="59.0" text-anchor="middle">or a smaller, distilled model</text></g><g class="p-slate"><line class="ps" x1="360.0" y1="47.0" x2="360.0" y2="76.0" style="stroke-width:1.8"/><path class="pd" d="M360.0,76.0 L357.1,69.6 L362.9,69.6 Z"/></g><text class="sm" x="372" y="66" text-anchor="start">yes</text><g class="p-slate"><rect class="pf" x="250" y="78" width="220" height="40" rx="8"/><text class="pt h" x="360.0" y="103.0" text-anchor="middle" style="font-size:14px">Fast enough for one user?</text></g><g class="p-slate"><line class="ps" x1="470.0" y1="98.0" x2="524.0" y2="98.0" style="stroke-width:1.8"/><path class="pd" d="M524.0,98.0 L517.6,100.9 L517.6,95.1 Z"/></g><text class="sm" x="497" y="92" text-anchor="middle">no</text><g class="p-orange"><rect class="pf" x="526" y="66" width="188" height="64" rx="8"/><text class="pt h" x="620.0" y="89.0" text-anchor="middle" style="font-size:13px">Speculative decoding</text><text class="sm" x="620.0" y="105.0" text-anchor="middle">fewer bits read per token</text><text class="sm" x="620.0" y="119.0" text-anchor="middle">(quantization helps here too)</text></g><g class="p-slate"><line class="ps" x1="360.0" y1="119.0" x2="360.0" y2="148.0" style="stroke-width:1.8"/><path class="pd" d="M360.0,148.0 L357.1,141.6 L362.9,141.6 Z"/></g><text class="sm" x="372" y="138" text-anchor="start">yes</text><g class="p-slate"><rect class="pf" x="250" y="150" width="220" height="40" rx="8"/><text class="pt h" x="360.0" y="175.0" text-anchor="middle" style="font-size:14px">Many users at once?</text></g><g class="p-slate"><line class="ps" x1="250.0" y1="170.0" x2="196.0" y2="170.0" style="stroke-width:1.8"/><path class="pd" d="M196.0,170.0 L202.4,167.1 L202.4,172.9 Z"/></g><text class="sm" x="222" y="164" text-anchor="middle">yes</text><g class="p-teal"><rect class="pf" x="6" y="138" width="188" height="64" rx="8"/><text class="pt h" x="100.0" y="161.0" text-anchor="middle" style="font-size:13px">Batching</text><text class="sm" x="100.0" y="177.0" text-anchor="middle">continuous batching,</text><text class="sm" x="100.0" y="191.0" text-anchor="middle">a paged KV cache (vLLM)</text></g><g class="p-slate"><line class="ps" x1="360.0" y1="191.0" x2="360.0" y2="220.0" style="stroke-width:1.8"/><path class="pd" d="M360.0,220.0 L357.1,213.6 L362.9,213.6 Z"/></g><text class="sm" x="372" y="210" text-anchor="start">and</text><g class="p-slate"><rect class="pf" x="250" y="222" width="220" height="40" rx="8"/><text class="pt h" x="360.0" y="247.0" text-anchor="middle" style="font-size:14px">Long prompts?</text></g><g class="p-slate"><line class="ps" x1="470.0" y1="242.0" x2="524.0" y2="242.0" style="stroke-width:1.8"/><path class="pd" d="M524.0,242.0 L517.6,244.9 L517.6,239.1 Z"/></g><text class="sm" x="497" y="236" text-anchor="middle">yes</text><g class="p-purple"><rect class="pf" x="526" y="210" width="188" height="64" rx="8"/><text class="pt h" x="620.0" y="233.0" text-anchor="middle" style="font-size:13px">GQA models</text><text class="sm" x="620.0" y="249.0" text-anchor="middle">FlashAttention, 8-bit KV,</text><text class="sm" x="620.0" y="263.0" text-anchor="middle">prompt caching</text></g></svg></figure>
+  <p class="notes-only">Start from the first question and stop as soon as the answer is good enough: each lever has a cost. Fewer bits cost some quality; a smaller model costs more; batching makes each user a little slower; a shorter context loses information. The quantities of this section, the bytes of the weights, the bytes of the cache and the bandwidth, are enough to decide which question is the one that matters for your problem.</p>
+</section>
+
+<section class="unit" data-id="c11-s10-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c11-s10-p1" data-answer="2">
+    <p>An 8B model in 16 bits writes 17 tokens per second on your laptop, for one short chat. You switch to 4-bit weights. About how fast can it go now?</p>
+    <ol><li>the same: the arithmetic is the same</li><li>about twice as fast</li><li>about four times as fast</li><li>sixteen times as fast</li></ol>
+  </div>
+  <p class="notes-only">Answer: about four times. Decoding one sequence is memory-bound, and 4-bit weights are a quarter of the bytes, so the bound rises from 17.0 to about 68 tokens per second (the worked example). Real speedups are a little smaller, because the KV cache and the scales are still read and the weights must be expanded before use.</p>
+</section>
+
+<section class="unit" data-id="c11-s10-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Prefill is compute-bound; decoding one sequence is memory-bound: tokens/s ≤ bandwidth / bytes read per token.</li>
+    <li class="f">Weights take \(P \cdot b/8\) bytes; the KV cache takes \(2 L h_{kv} d_h \cdot b/8\) bytes per token, and grows with context and batch.</li>
+    <li class="f">Grouped-query attention and paged blocks shrink the cache and the waste; FlashAttention avoids storing the score matrix.</li>
+    <li class="f">Quantization to about 4 bits costs little; outliers hurt, and small groups with their own scales fix most of it.</li>
+    <li class="f">Batching raises total throughput, not your own speed.</li>
+  </ul>
+</section>
+
+<section class="unit py" data-id="c11-s10-code" data-title="Memory and speed in NumPy">
+  <h3 class="sub">Memory, KV cache and the speed limit</h3>
+  <p class="notes-only">The formulas of the section for the three Llama shapes, in plain Python. Change the bits, the context or the bandwidth and run again.</p>
+  <div class="cell" data-cell="c11-s10-mem"><script type="text/x-python">
+# Memory of the weights and the KV cache, and the decoding speed limit (1 GB = 1e9 bytes)
+models = {  # parameters, layers, key-value heads, head size (published configurations)
+    "Llama 3.2 1B": (1.24e9, 16, 8, 64),
+    "Llama 3 8B":   (8.03e9, 32, 8, 128),
+    "Llama 3 70B":  (70.6e9, 80, 8, 128),
+}
+GB = 1e9
+
+def weight_bytes(P, bits):
+    return P * bits / 8
+
+def kv_bytes_per_token(L, hkv, dh, bits=16):
+    return 2 * L * hkv * dh * bits / 8          # a key and a value per layer and KV head
+
+bandwidth = 273   # GB/s, a laptop with an M4 Pro chip
+context = 8192
+print(f"{'model':14s} {'16-bit':>8s} {'4-bit':>8s} {'KV/token':>9s} {'KV 8k':>7s} {'tok/s 16':>9s} {'tok/s 4':>8s}")
+for name, (P, L, hkv, dh) in models.items():
+    w16, w4 = weight_bytes(P, 16), weight_bytes(P, 4)
+    kvt = kv_bytes_per_token(L, hkv, dh)
+    kv = kvt * context
+    t16 = bandwidth * GB / (w16 + kv)            # bytes read per token: weights + this sequence's cache
+    t4 = bandwidth * GB / (w4 + kv)
+    print(f"{name:14s} {w16/GB:7.2f}G {w4/GB:7.2f}G {kvt/1e3:7.0f}kB {kv/GB:6.2f}G {t16:9.1f} {t4:8.1f}")
+</script></div>
+</section>
+
+<section class="unit py" data-id="c11-s10-code2" data-title="The KV cache gives the same answer">
+  <h3 class="sub">The KV cache changes the cost, not the answer</h3>
+  <p class="notes-only">One causal attention head, run two ways: recomputing every key and value at each step, and appending one key and value per step to a cache. The outputs agree to rounding error, and the counts of computed positions match the animation.</p>
+  <div class="cell" data-cell="c11-s10-kvsame"><script type="text/x-python">
+import numpy as np
+rng = np.random.default_rng(0)
+d = 16
+Wq, Wk, Wv = (rng.standard_normal((d, d)) / np.sqrt(d) for _ in range(3))
+X = rng.standard_normal((8, d))                  # 4 prompt tokens + 4 generated tokens
+
+def attend(q, K, V):
+    s = K @ q / np.sqrt(d)
+    p = np.exp(s - s.max()); p /= p.sum()
+    return p @ V
+
+p0 = 4
+out_plain, out_cache, work_plain, work_cache = [], [], 0, 0
+Kc, Vc = X[:p0] @ Wk, X[:p0] @ Wv                # prefill fills the cache
+work_cache += p0
+work_plain += p0
+for t in range(p0, 8):
+    # without a cache: recompute keys and values of every token so far
+    K, V = X[:t + 1] @ Wk, X[:t + 1] @ Wv
+    work_plain += t + 1
+    out_plain.append(attend(X[t] @ Wq, K, V))
+    # with a cache: compute only the new token's key and value
+    Kc = np.vstack([Kc, X[t] @ Wk]); Vc = np.vstack([Vc, X[t] @ Wv])
+    work_cache += 1
+    out_cache.append(attend(X[t] @ Wq, Kc, Vc))
+
+print("largest difference:", np.abs(np.array(out_plain) - np.array(out_cache)).max())
+print("positions computed without / with the cache:", work_plain, "/", work_cache)
+</script></div>
+</section>
+
+<section class="unit py" data-id="c11-s10-code3" data-title="Quantization with groups">
+  <h3 class="sub">Quantization, outliers and groups</h3>
+  <p class="notes-only">Symmetric absmax quantization per group, on 96 normal weights with and without one outlier of size 8, as in the simulation (the weights here are drawn with NumPy, so the counts differ a little from the simulation's).</p>
+  <div class="cell" data-cell="c11-s10-quant"><script type="text/x-python">
+import numpy as np
+rng = np.random.default_rng(11)
+w = rng.standard_normal(96)
+
+def quantize(w, bits, group):
+    qmax = 2 ** (bits - 1) - 1
+    q, deq = np.zeros(len(w), int), np.zeros(len(w))
+    for a in range(0, len(w), group):
+        part = w[a:a + group]
+        s = np.abs(part).max() / qmax              # one scale per group
+        q[a:a + group] = np.clip(np.round(part / s), -qmax, qmax)
+        deq[a:a + group] = s * q[a:a + group]
+    return q, deq
+
+for outlier in (False, True):
+    v = w.copy()
+    if outlier:
+        v[37] = 8.0
+    ordinary = np.arange(96) != 37 if outlier else np.ones(96, bool)
+    for bits in (8, 4, 3):
+        for group in (96, 32, 8):
+            q, deq = quantize(v, bits, group)
+            zeros = int(np.sum(q[ordinary] == 0))
+            rmse = np.sqrt(np.mean((v[ordinary] - deq[ordinary]) ** 2))
+            print(f"outlier={outlier!s:5}  {bits} bits  group {group:2d}: "
+                  f"{zeros:2d} zeros, RMS error {rmse:.3f}, {bits + 16 / group:.2f} bits/weight")
+    print()
+</script></div>
+</section>
+
+<section class="unit py" data-id="c11-s10-code4" data-title="Online softmax and a toy layer">
+  <h3 class="sub">Online softmax and a toy quantized layer</h3>
+  <p class="notes-only">First the online softmax of the worked example, then the toy behind the error-against-bits figure: a 128 × 128 layer quantized row by row or in groups of 32, with and without six outlier weights.</p>
+  <div class="cell" data-cell="c11-s10-online"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+z = np.array([2.0, 0.5, 3.0, 1.0, 4.0, 0.0])
+m, l = -np.inf, 0.0
+for tile in (z[:3], z[3:]):                      # online softmax: running max m, running sum l
+    m_new = max(m, tile.max())
+    l = l * np.exp(m - m_new) + np.exp(tile - m_new).sum()
+    m = m_new
+print("online:", np.round(np.exp(z - m) / l, 3))
+print("direct:", np.round(np.exp(z - z.max()) / np.exp(z - z.max()).sum(), 3))
+
+def quant_rows(W, bits, group):
+    qmax = 2 ** (bits - 1) - 1
+    G = W.reshape(W.shape[0], -1, group)
+    s = np.abs(G).max(axis=2, keepdims=True) / qmax
+    return (np.clip(np.round(G / s), -qmax, qmax) * s).reshape(W.shape)
+
+rng = np.random.default_rng(3)
+W = rng.standard_normal((128, 128))
+Wo = W.copy(); Wo[rng.integers(0, 128, 6), rng.integers(0, 128, 6)] = 20.0
+X = rng.standard_normal((128, 200))
+err = lambda A, B: np.linalg.norm(A @ X - B @ X) / np.linalg.norm(A @ X)
+bits = [8, 6, 5, 4, 3, 2]
+for A, g, lab in ((W, 128, "no outliers, per row"), (Wo, 128, "outliers, per row"), (Wo, 32, "outliers, groups of 32")):
+    e = [err(A, quant_rows(A, b, g)) for b in bits]
+    plt.semilogy(bits, e, "o-", label=lab)
+    print(lab, np.round(e, 3))
+plt.gca().invert_xaxis(); plt.xlabel("bits"); plt.ylabel("relative output error"); plt.legend(); plt.show()
+</script></div>
+</section>
+
+<section class="unit py" data-id="c11-s10-ex" data-title="Exercise: group-wise quantization">
+  <h3 class="sub">Exercise: group-wise quantization</h3>
+  <div class="exercise" data-ex="c11-s10-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q">Write <code>quantize_groupwise(w, bits, group)</code>. Split <code>w</code> into consecutive groups of <code>group</code> weights; give each group its own scale \(s = \max|w| / (2^{b-1}-1)\); return the whole numbers <code>q = round(w / s)</code> (an integer array of the same length as <code>w</code>) and the array of scales, one per group.</div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def quantize_groupwise(w, bits, group):
+    w = np.asarray(w, float)
+    qmax = 2 ** (bits - 1) - 1
+    # TODO: one scale per group of `group` weights (this uses one scale for everything)
+    s = np.abs(w).max() / qmax
+    q = np.round(w / s).astype(int)
+    return q, np.array([s])
+
+q, s = quantize_groupwise([0.42, -1.27, 0.08, 2.10, -0.55, 0.91, -0.19, 1.63], 4, 4)
+print(q, s)
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as np
+def _ref(w, bits, group):
+    w = np.asarray(w, float); qmax = 2 ** (bits - 1) - 1
+    s = np.array([np.abs(w[a:a + group]).max() / qmax for a in range(0, len(w), group)])
+    q = np.concatenate([np.round(w[a:a + group] / s[a // group]) for a in range(0, len(w), group)]).astype(int)
+    return q, s
+_w = [0.42, -1.27, 0.08, 2.10, -0.55, 0.91, -0.19, 1.63]
+_q, _s = quantize_groupwise(_w, 4, 4)
+_rq, _rs = _ref(_w, 4, 4)
+check("one scale per group", len(_s) == 2, "With 8 weights in groups of 4 there should be 2 scales: loop over w[a:a+group].")
+check("the scales", len(_s) == 2 and np.allclose(_s, _rs), "Each scale is the largest |w| of its group divided by 2**(bits-1) - 1.")
+check("the whole numbers", np.array_equal(np.asarray(_q), _rq), "Divide each weight by its own group's scale, then round.")
+check("q is within ±(2^(b-1) − 1)", np.abs(np.asarray(_q)).max() <= 7, "With 4 bits q must lie between -7 and 7.")
+_rng = np.random.default_rng(5); _w2 = _rng.standard_normal(64); _w2[3] = 9.0
+_q2, _s2 = quantize_groupwise(_w2, 4, 16)
+check("an outlier only coarsens its own group", len(_s2) == 4 and _s2[0] > 3 * max(_s2[1:]), "The group holding the outlier gets a large scale; the other three keep small ones.")
+check("the error is at most half a step", len(_s2) == 4 and np.all(np.abs(_w2 - np.repeat(_s2, 16) * np.asarray(_q2)) <= np.repeat(_s2, 16) / 2 + 1e-12), "Rounding w/s to the nearest whole number moves each weight by at most s/2.")
+</script>
+    <script type="text/x-python" class="solution">
+def quantize_groupwise(w, bits, group):
+    w = np.asarray(w, float)
+    qmax = 2 ** (bits - 1) - 1
+    scales = np.array([np.abs(w[a:a + group]).max() / qmax for a in range(0, len(w), group)])
+    q = np.round(w / np.repeat(scales, group)[:len(w)]).astype(int)
+    return q, scales
+</script>
+  </div>
+</section>
+
+<section class="unit py" data-id="c11-s10-hf" data-title="Loading a model in 4 bits">
+  <h3 class="sub">Loading a model in 4 bits with Hugging Face</h3>
+  <p class="notes-only">This needs a GPU, PyTorch and the bitsandbytes library, so it does not run in the browser: copy it into Google Colab with a GPU runtime. Llama models are gated: accept the license on the model's Hugging Face page and log in first, or use any open model of a similar size.</p>
+  <div class="cell" data-cell="c11-s10-hf" data-static data-note="Runs on a GPU with transformers, accelerate and bitsandbytes installed (for example Google Colab). Not runnable in the browser."><script type="text/x-python">
+import torch
+from transformers import AutoModelForCausalLM, AutoTokenizer, BitsAndBytesConfig
+
+name = "meta-llama/Llama-3.2-1B-Instruct"         # gated: accept the license on Hugging Face first
+cfg = BitsAndBytesConfig(load_in_4bit=True, bnb_4bit_quant_type="nf4",
+                         bnb_4bit_compute_dtype=torch.bfloat16)
+tok = AutoTokenizer.from_pretrained(name)
+model = AutoModelForCausalLM.from_pretrained(name, quantization_config=cfg, device_map="auto")
+print(f"memory: {model.get_memory_footprint() / 1e9:.2f} GB")
+
+msgs = [{"role": "user", "content": "Explain the KV cache in one sentence."}]
+ids = tok.apply_chat_template(msgs, add_generation_prompt=True, return_tensors="pt").to(model.device)
+out = model.generate(ids, max_new_tokens=60, use_cache=True)   # use_cache: the KV cache (on by default)
+print(tok.decode(out[0, ids.shape[1]:], skip_special_tokens=True))
+</script></div>
+</section>
