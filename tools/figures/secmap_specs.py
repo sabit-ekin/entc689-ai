@@ -165,7 +165,7 @@ S('ch03/05-generalization', [
     ('p-rose', 'Overfitting', 'icon:overfit', 'beware', [('three', 'Three models'), ('overfit', 'Overfitting'), ('grow', 'Complexity grows')]),
     ('p-orange', 'Two curves', 'twocurves', 'measure', [('sim', 'Memorize or not'), ('curves', 'Two curves'), ('gap', 'The gap')]),
     ('p-gold', 'Validation', 'split', 'validate', [('valid', 'Validation picks'), ('valcurve', 'Pick the degree'), ('peek', 'Not the test set')]),
-    ('p-purple', 'Tradeoff', 'ucurve', 'balance', [('tradeoff', 'A first look'), ('diagnose', 'Read the errors')]),
+    ('p-purple', 'Tradeoff', 'ucurve', 'balance', [('tradeoff', 'A first look'), ('diagnose', 'Read the errors'), ('practice', 'Practice')]),
 ])
 
 # ------------------------------------------------------------------ Chapter 4
@@ -181,7 +181,7 @@ S('ch04/02-gradient-descent', [
     ('p-teal', 'The rule', 'arrows', 'one step', [('loss', 'Minimize a loss'), ('rule', 'The update rule'), ('grads', 'The gradient')]),
     ('p-gold', 'The algorithm', 'loop', 'repeat it', [('algo', 'Flow chart'), ('story', 'Step by step'), ('worked', 'Worked example')]),
     ('p-orange', 'Step size', 'zigzag', 'tune it', [('lcurve', 'Learning curve'), ('eta', r'Choosing \(\eta\)'), ('thm', 'When it converges')]),
-    ('p-purple', 'In practice', 'gear', 'use it', [('versus', 'Formula or steps'), ('variants', 'Three variants'), ('lab', 'Workbench')]),
+    ('p-purple', 'In practice', 'gear', 'use it', [('versus', 'Formula or steps'), ('variants', 'Three variants'), ('practice', 'Practice')]),
 ])
 
 S('ch04/03-logistic-regression', [
@@ -300,7 +300,7 @@ S('ch07/02-minibatch-sgd', [
     ('p-blue', 'The problem', 'bars', 'start here', [('why', 'Why not all data?')]),
     ('p-teal', 'Mini-batches', 'icon:batch', 'sample a few', [('mb', 'Mini-batch gradient')]),
     ('p-orange', 'Batch size', 'zigzag', 'choose it', [('predict', 'Predict first'), ('lab', 'Try batch sizes')]),
-    ('p-purple', 'Schedules', 'decay', 'then slow down', [('sched', 'Never settles')]),
+    ('p-purple', 'Schedules', 'decay', 'then slow down', [('sched', 'Never settles'), ('practice', 'Practice')]),
 ])
 S('ch07/03-learning-curves', [
     ('p-blue', 'Vocabulary', 'split', 'start here', [('vocab', 'Batch, epoch'), ('epochsim', 'One epoch')]),
