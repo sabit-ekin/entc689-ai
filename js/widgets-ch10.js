@@ -9,6 +9,8 @@
      Widgets.c10dqn     (10.4) a small Q-network on a continuous corridor, with experience replay and a target network as switches
      Widgets.c10reinforce (10.5) REINFORCE on a four-armed bandit, 100 runs, with or without a baseline, three step sizes
      Widgets.c10ppo     (10.5) one term of PPO's clipped objective: drag the ratio, flip the advantage, change epsilon
+     Widgets.c10hack    (10.6) reward design: a bonus by the goal that the agent hacks, and the same bonus as potential-based shaping
+     Widgets.c10sim2real (10.6) a cart controller trained on one simulator or on 12 randomized ones, run on a changed cart
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), destroy?() }
    The grid world is Section 3.2's (Widgets.c3clib in widgets-ch03c.js: layout, rewards, the deterministic step and the
    seeded generator); this file adds the slippery rule, policies, returns and exact policy evaluation in W.c10lib, which
@@ -191,8 +193,61 @@
     soft(); P[BAND.T / BAND.EVERY] = p[BAND.BEST];
     return { P, best };
   }
+
+  /* Section 10.6: reward design and sim-to-real. These take a reward function, so qval, sweep and solve keep their signatures. */
+  const NEXT = [2, 0];                                   // the cell left of the goal, where the designer pays a bonus
+  const isNext = s => s[0] === NEXT[0] && s[1] === NEXT[1];
+  // design 'plain' (goal only), 'bonus' (b on every entry into NEXT, bumps included) or 'shaped' (potential Phi = b in NEXT)
+  function rewardFn(design, b, stepR = -1, g = GAMMA) {
+    const phi = s => (design === 'shaped' && isNext(s) ? b : 0);
+    return (s, o) => {
+      const base = o.done ? o.r : stepR;
+      if (design === 'bonus') return base + (isNext(o.s) ? b : 0);
+      if (design === 'shaped') return base + (o.done ? 0 : g * phi(o.s)) - phi(s);
+      return base;
+    };
+  }
+  function qvalR(V, s, a, slip, rew, g = GAMMA) {
+    let q = 0;
+    outcomes(s, a, slip).forEach(o => { q += o.p * (rew(s, o) + (o.done ? 0 : g * V[key(o.s)])); });
+    return q;
+  }
+  // value iteration for a reward function; returns {V, best (all tied best actions per state key), sweeps}
+  function solveR(slip, rew, g = GAMMA, tol = 1e-10, maxSweeps = 20000) {
+    let V = zeros(), k = 0;
+    while (k < maxSweeps) {
+      const N = {}; let d = 0;
+      nonTerminal().forEach(s => { const kk = key(s); N[kk] = Math.max(...[0, 1, 2, 3].map(a => qvalR(V, s, a, slip, rew, g))); d = Math.max(d, Math.abs(N[kk] - V[kk])); });
+      V = N; k++; if (d < tol) break;
+    }
+    const best = {};
+    nonTerminal().forEach(s => { const qs = [0, 1, 2, 3].map(a => qvalR(V, s, a, slip, rew, g)), m = Math.max(...qs); best[key(s)] = qs.map((q, a) => (q >= m - 1e-9 ? a : -1)).filter(a => a >= 0); });
+    return { V, best, sweeps: k };
+  }
+  // one greedy episode (first of tied actions), cut at MAX_STEPS; returns {steps, total (undiscounted), reached}
+  function hackEpisode(best, slip, rew, rnd) {
+    let s = L().START.slice(), total = 0; const steps = [];
+    for (let t = 0; t < MAX_STEPS; t++) {
+      const a = best[key(s)][0], o = slipStep(s, a, slip, rnd()), r = rew(s, o);
+      steps.push({ s, a, dir: o.dir, ns: o.s, r, done: o.done, blocked: o.blocked, slipped: o.slipped });
+      total += r; s = o.s;
+      if (o.done) return { steps, total, reached: o.r > 0 };
+    }
+    return { steps, total, reached: false };
+  }
+  // the cart of tools/figures/fig106.py: u = clip(k1 (1 - x) - k2 v, +-4), friction 0.5 v, dt 0.02 s, 4 s; delay in steps of 20 ms
+  const CART = { DT: 0.02, T: 200, UMAX: 4, FRIC: 0.5, ONE: [80, 17.5], RAND: [23, 8.5] };
+  function cartRun(k1, k2, m, delay) {
+    let x = 0, v = 0; const buf = new Array(delay).fill(0), xs = [];
+    for (let t = 0; t < CART.T; t++) {
+      const u = Math.max(-CART.UMAX, Math.min(CART.UMAX, k1 * (1 - x) - k2 * v)); buf.push(u); const ua = buf.shift();
+      v = v + (ua - CART.FRIC * v) / m * CART.DT; x = x + v * CART.DT; xs.push(x);
+    }
+    return { xs, miss: xs.reduce((a, b) => a + Math.abs(b - 1), 0) / xs.length, peak: Math.max(...xs) };
+  }
   W.c10lib = { SLIP, MAX_STEPS, GAMMA, U, R, D, LF, key, nonTerminal, outcomes, slipStep, detPolicy, randomPolicy, MIDDLE, TOP, pick, episode, discounted, evaluate, walk, PATHS, zeros, qval, sweep, greedy, solve,
-    qStar, qZeros, argmaxUnique, qEpisode, CLIFF, isCliff, cliffStep, cliffEpisode, cliffGreedy, BAND, gauss, bandRun };
+    qStar, qZeros, argmaxUnique, qEpisode, CLIFF, isCliff, cliffStep, cliffEpisode, cliffGreedy, BAND, gauss, bandRun,
+    NEXT, rewardFn, qvalR, solveR, hackEpisode, CART, cartRun };
   if (typeof document === 'undefined') { if (typeof module !== 'undefined') module.exports = W.c10lib; return; }
 
   /* ---------------- shared drawing ---------------- */
@@ -1205,5 +1260,183 @@ html.slides .c10 .c10-wide { max-width: 30em; }`;
     const off = G().onTheme ? G().onTheme(draw) : null;
     draw();
     return { redraw: draw, onSlide: draw, destroy() { if (typeof off === 'function') off(); } };
+  };
+  /* ====================================================================
+     c10hack (10.6): reward design in the grid world, bonus vs shaped bonus
+     ==================================================================== */
+  W.c10hack = function (el) {
+    const lib = W.c10lib, id = 'c10h-' + (++uid), K = lib.key(L().START), NK = lib.key(lib.NEXT), SEED = 606;
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'Reward design')}</b></div>
+      <div class="bench-b c10">
+        <div><canvas class="c10-grid" role="img" aria-label="Grid world with the value of every cell, the best moves in purple and the episode's path in gold."></canvas></div>
+        <div class="panel">
+          <div class="c10-lab">World</div><div class="btns c10-world"></div>
+          <div class="c10-lab">Reward</div><div class="btns c10-design"></div>
+          <div class="ctl"><div class="r"><label for="${id}-b">Bonus b</label><output for="${id}-b"></output></div><input type="range" id="${id}-b" min="0" max="6" step="0.5" value="3"></div>
+          <div class="ctl"><div class="r"><label for="${id}-c">Reward per move</label><output for="${id}-c"></output></div><input type="range" id="${id}-c" min="-6" max="2" step="0.5" value="-1"></div>
+          <div class="btns" style="margin-top:.45em"><button class="btn primary" type="button" data-a="play">Play</button><button class="btn" type="button" data-a="reset">Reset</button></div>
+          <div class="metrics"><div><span>Moves</span><b class="m0">–</b></div><div><span>Reward collected</span><b class="m1">–</b></div><div><span>Reached the goal</span><b class="m2">–</b></div></div>
+          <p class="c10-note" aria-live="polite"></p>
+        </div>
+      </div>`;
+    const $ = q => el.querySelector(q), cv = $('canvas'), note = $('.c10-note');
+    const bIn = $(`#${id}-b`), cIn = $(`#${id}-c`), bOut = $(`output[for="${id}-b"]`), cOut = $(`output[for="${id}-c"]`);
+    let slip = false, design = 'plain', sol = null, base = null, ep = null, shown = 0, timer = null;
+    const setNote = noteLock(note, [
+      `In the cell left of the goal the best move is now <b>up, into the edge</b>: staying there pays −1 + 3.0 = <b>+2.0</b> on every move, forever. V(start) is <b>11.87</b>, up from 3.12 without the bonus. Press <b>Play</b>.`,
+      `<b>Never reached the goal.</b> The agent parked beside it for <b>100</b> moves, until the time limit, and collected <b>+191.0</b>. The number went up; the task was not done.`,
+      `The shaped bonus pays b on entering the cell and takes it back on leaving, so every value there drops by b and the best moves stay those of the plain reward. V(start) is <b>1.19</b> either way. Press <b>Play</b>.`]);
+    const stop = () => { if (timer) { clearInterval(timer); timer = null; } $('[data-a=play]').textContent = 'Play'; };
+    function solve() {
+      stop(); ep = null; shown = 0;
+      const b = +bIn.value, c = +cIn.value;
+      bIn.disabled = design === 'plain';
+      sol = lib.solveR(slip, lib.rewardFn(design, b, c));
+      base = lib.solveR(slip, lib.rewardFn('plain', 0, c));
+      draw();
+    }
+    function run() {
+      const rew = lib.rewardFn(design, +bIn.value, +cIn.value);
+      ep = lib.hackEpisode(sol.best, slip, rew, L().rng(SEED + (slip ? 1 : 0)));
+    }
+    seg($('.c10-world'), [['det', 'Deterministic'], ['slip', 'Slippery']], 'det', v => { slip = v === 'slip'; solve(); });
+    seg($('.c10-design'), [['plain', 'Goal only'], ['bonus', 'Bonus by the goal'], ['shaped', 'Shaped bonus']], 'plain', v => { design = v; solve(); });
+    [bIn, cIn].forEach(i => i.addEventListener('input', solve));
+    $('[data-a=reset]').onclick = solve;
+    $('[data-a=play]').onclick = () => {
+      if (timer) { stop(); return; }
+      if (!ep || shown >= ep.steps.length) { run(); shown = 0; }
+      if (G().reducedMotion()) { shown = ep.steps.length; draw(); return; }
+      $('[data-a=play]').textContent = 'Pause';
+      timer = setInterval(() => {
+        if (!cv.offsetParent) { stop(); return; }
+        shown++; draw(); if (shown >= ep.steps.length) stop();
+      }, 90);
+    };
+    function message() {
+      const b = +bIn.value, c = +cIn.value, at = sol.best[NK], v = sol.V[K], v0 = base.V[K];
+      if (ep && shown >= ep.steps.length) {
+        if (ep.reached) return `<b>Reached the goal</b> in <b>${ep.steps.length}</b> move${ep.steps.length === 1 ? '' : 's'}, collecting <b>${sgn(ep.total, 1)}</b>.`;
+        if (c > 0) return `<b>Never reached the goal.</b> Every move pays ${sgn(c, 1)}, so the agent wanders for <b>${lib.MAX_STEPS}</b> moves, until the time limit, and collects <b>${sgn(ep.total, 1)}</b>.`;
+        return `<b>Never reached the goal.</b> The agent parked beside it for <b>${lib.MAX_STEPS}</b> moves, until the time limit, and collected <b>${sgn(ep.total, 1)}</b>. The number went up; the task was not done.`;
+      }
+      if (ep) return `Move <b>${shown}</b> of the episode: reward so far <b>${sgn(ep.steps.slice(0, shown).reduce((a, s) => a + s.r, 0), 1)}</b>.`;
+      if (c > 0) return `Every move pays ${sgn(c, 1)}, more than ending does, so <b>no best move leads into the goal</b>: every value is ${sgn(c, 1)}/(1 − γ) = <b>${fmt(v, 1)}</b>. Press <b>Play</b>.`;
+      if ((sol.best['3,2'] || []).includes(lib.U)) return `Moves cost so much that the best move under the pit is <b>into the pit</b>: −10 once beats a long, costly way round. Press <b>Play</b>.`;
+      if (design === 'bonus' && b > 0 && at.length > 1 && at.includes(lib.R)) return `At b = ${fmt(b, 1)} stepping into the goal and staying put are <b>worth the same</b> in the cell left of the goal; both arrows are drawn, and this agent takes the first, up. Press <b>Play</b>.`;
+      if (design === 'bonus' && b > 0 && !at.includes(lib.R)) return `In the cell left of the goal the best move is now <b>up, into the edge</b>: staying there pays ${sgn(c, 1)} + ${fmt(b, 1)} = <b>${sgn(c + b, 1)}</b> on every move, forever. V(start) is <b>${fmt(v, 2)}</b>, up from ${fmt(v0, 2)} without the bonus. Press <b>Play</b>.`;
+      if (design === 'bonus' && b > 0) return `A bonus of ${fmt(b, 1)} is not yet enough to make staying pay: the best move beside the goal is still <b>into the goal</b>. V(start) is <b>${fmt(v, 2)}</b> (${fmt(v0, 2)} without it). Raise the bonus. Press <b>Play</b>.`;
+      if (design === 'shaped') return `The shaped bonus pays b on entering the cell and takes it back on leaving, so every value there drops by b and the best moves stay those of the plain reward. V(start) is <b>${fmt(v, 2)}</b> either way. Press <b>Play</b>.`;
+      return `The plain reward: +10 at the goal, −10 in the pit, ${sgn(c, 1)} per move. V(start) is <b>${fmt(v, 2)}</b>. Choose <b>Bonus by the goal</b> to pay extra for the cell left of the goal. Press <b>Play</b>.`;
+    }
+    function draw() {
+      if (!cv.offsetParent) return;
+      const css = G().css, ui = css('--ui') || 'sans-serif', b = +bIn.value, c = +cIn.value;
+      bOut.textContent = '+' + b.toFixed(1); cOut.textContent = sgn(c, 1);
+      const F = G().fit(cv, 1.42), x = F.ctx; x.clearRect(0, 0, F.w, F.h);
+      const geo = drawGrid(x, F.w, F.h, css, ui), scale = Math.max(10, ...Object.values(sol.V).map(Math.abs));
+      drawValues(x, geo, sol.V, css, ui, { acts: sol.best, scale });
+      if (design !== 'plain' && b > 0) {                     // mark the bonus cell
+        const [cx, cy] = geo.at(lib.NEXT), cs = geo.cs;
+        x.strokeStyle = css('--p-gold'); x.lineWidth = 3; x.setLineDash([6, 4]); x.strokeRect(cx - cs / 2 + 5, cy - cs / 2 + 5, cs - 10, cs - 10); x.setLineDash([]);
+        x.fillStyle = css('--p-gold'); x.font = `700 ${Math.max(9, Math.min(12.5, cs * 0.14))}px ${ui}`; x.textAlign = 'left'; x.textBaseline = 'top';
+        x.fillText(design === 'bonus' ? `bonus +${b.toFixed(1)}` : `Φ = ${b.toFixed(1)}`, cx - cs / 2 + 9, cy - cs / 2 + 9);
+      }
+      if (ep && shown > 0) drawTrail(x, geo, ep.steps.slice(0, shown), css, { fade: true });
+      const done = ep && shown >= ep.steps.length;
+      $('.m0').textContent = ep ? String(shown) : '–';
+      $('.m1').textContent = ep ? sgn(ep.steps.slice(0, shown).reduce((a, s) => a + s.r, 0), 1) : '–';
+      $('.m2').textContent = done ? (ep.reached ? 'yes' : 'no') : '–';
+      setNote(message());
+      cv.setAttribute('aria-label', `Grid world, ${slip ? 'slippery' : 'deterministic'}, reward ${design === 'plain' ? 'goal only' : design === 'bonus' ? 'with a bonus of ' + b + ' by the goal' : 'with a shaped bonus of ' + b}, ${c} per move. Value of the start ${sol.V[K].toFixed(2)}; best move beside the goal: ${sol.best[NK].map(a => L().ACTS[a][2]).join(' or ')}.` + (done ? ` The episode ${ep.reached ? 'reached the goal' : 'never reached the goal'} in ${ep.steps.length} moves.` : ''));
+    }
+    const off = G().onTheme ? G().onTheme(draw) : null;
+    solve();
+    return { redraw: draw, onSlide: draw, destroy() { stop(); if (typeof off === 'function') off(); } };
+  };
+
+  /* ====================================================================
+     c10sim2real (10.6): two cart controllers, trained on one simulator or on 12 randomized ones, run on a changed cart
+     (gains from tools/figures/fig106.py, which searches them and asserts these values)
+     ==================================================================== */
+  W.c10sim2real = function (el) {
+    const lib = W.c10lib, C = lib.CART, id = 'c10s-' + (++uid), YMAX = 1.8;
+    el.innerHTML = `
+      <div class="bench-h"><b>${esc(el.dataset.title || 'Sim-to-real')}</b></div>
+      <div class="bench-b c10">
+        <div><canvas class="c10-wide" role="img" aria-label="Two carts on a track with a target line at 1 metre, and below them the position of each cart over 4 seconds."></canvas></div>
+        <div class="panel">
+          <div class="c10-lab">The real cart</div>
+          <div class="ctl"><div class="r"><label for="${id}-m">Mass</label><output for="${id}-m"></output></div><input type="range" id="${id}-m" min="0.5" max="2.5" step="0.25" value="2"></div>
+          <div class="ctl"><div class="r"><label for="${id}-d">Motor delay</label><output for="${id}-d"></output></div><input type="range" id="${id}-d" min="0" max="200" step="20" value="120"></div>
+          <div class="btns" style="margin-top:.45em"><button class="btn primary" type="button" data-a="play">Play</button><button class="btn" type="button" data-a="sim">The training cart</button></div>
+          <div class="metrics"><div><span>Miss · one sim</span><b class="m0"></b></div><div><span>Miss · randomized</span><b class="m1"></b></div><div><span>Peak · one / rand.</span><b class="m2"></b></div></div>
+          <p class="c10-note" aria-live="polite"></p>
+        </div>
+      </div>`;
+    const $ = q => el.querySelector(q), cv = $('canvas'), note = $('.c10-note');
+    const mIn = $(`#${id}-m`), dIn = $(`#${id}-d`), mOut = $(`output[for="${id}-m"]`), dOut = $(`output[for="${id}-d"]`);
+    let t = C.T, timer = null, runs = null;
+    const setNote = noteLock(note, [
+      `<b>Outside the training range</b> (heavier than 2 kg or slower than 120 ms): both policies get worse. The randomized one still misses less, <b>0.277</b> m against 0.459 m on average.`,
+      `This is the cart the first policy trained on (1 kg, no delay). Its hard gains are a little better here: average miss <b>0.123</b> m against 0.139 m.`,
+      `Inside the range the randomized policy trained on. One simulator overshoots to <b>1.51</b> m and misses by 0.371 m on average; randomized overshoots to <b>1.20</b> m, misses by 0.234 m.`]);
+    const stop = () => { if (timer) { clearInterval(timer); timer = null; } $('[data-a=play]').textContent = 'Play'; };
+    function compute() { const m = +mIn.value, d = Math.round(+dIn.value / 20); runs = [lib.cartRun(...C.ONE, m, d), lib.cartRun(...C.RAND, m, d)]; }
+    [mIn, dIn].forEach(i => i.addEventListener('input', () => { stop(); t = C.T; compute(); draw(); }));
+    $('[data-a=sim]').onclick = () => { stop(); mIn.value = 1; dIn.value = 0; t = C.T; compute(); draw(); };
+    $('[data-a=play]').onclick = () => {
+      if (timer) { stop(); return; }
+      if (G().reducedMotion()) { t = C.T; draw(); return; }
+      t = 0; $('[data-a=play]').textContent = 'Pause';
+      timer = setInterval(() => { if (!cv.offsetParent) { stop(); return; } t = Math.min(C.T, t + 2); draw(); if (t >= C.T) stop(); }, 30);
+    };
+    function message() {
+      const m = +mIn.value, ms = +dIn.value, [a, b] = runs, f = v => v.toFixed(3);
+      if (m === 1 && ms === 0) return `This is the cart the first policy trained on (1 kg, no delay). Its hard gains are ${a.miss <= b.miss ? 'a little better' : 'no better'} here: average miss <b>${f(a.miss)}</b> m against ${f(b.miss)} m.`;
+      const better = b.miss < a.miss ? `The randomized one still misses less, <b>${f(b.miss)}</b> m against ${f(a.miss)} m on average.` : `Here the one-simulator policy misses less, <b>${f(a.miss)}</b> m against ${f(b.miss)} m on average.`;
+      if (m > 2 || ms > 120) return `<b>Outside the training range</b> (heavier than 2 kg or slower than 120 ms): both policies get worse. ${better}`;
+      return `Inside the range the randomized policy trained on. One simulator overshoots to <b>${a.peak.toFixed(2)}</b> m and misses by ${f(a.miss)} m on average; randomized overshoots to <b>${b.peak.toFixed(2)}</b> m, misses by ${f(b.miss)} m.`;
+    }
+    function draw() {
+      if (!cv.offsetParent) return;
+      const css = G().css, ui = css('--ui') || 'sans-serif', slides = document.documentElement.classList.contains('slides');
+      mOut.textContent = (+mIn.value).toFixed(2) + ' kg'; dOut.textContent = (+dIn.value) + ' ms';
+      const F = G().fit(cv, slides ? 1.85 : 1.55), x = F.ctx, w = F.w, h = F.h; x.clearRect(0, 0, w, h);
+      const cols = [css('--p-blue'), css('--p-teal')], names = w < 480 ? ['one simulator', 'randomized'] : ['one simulator (k₁ 80, k₂ 17.5)', 'randomized (k₁ 23, k₂ 8.5)'];
+      const lft = 38, rgt = 10, PX = v => lft + v / YMAX * (w - lft - rgt);
+      // the track: two lanes, a target line at 1 m, a cart in each lane at time t
+      const trackH = h * 0.3, lane = trackH / 2, i = Math.max(0, t - 1);
+      x.strokeStyle = css('--line'); x.lineWidth = 1;
+      [0, 1].forEach(k => { const y = (k + 1) * lane; x.beginPath(); x.moveTo(lft, y); x.lineTo(w - rgt, y); x.stroke(); });
+      x.strokeStyle = css('--p-green'); x.lineWidth = 2; x.setLineDash([5, 4]); x.beginPath(); x.moveTo(PX(1), 2); x.lineTo(PX(1), h - 26); x.stroke(); x.setLineDash([]);
+      x.font = `700 10px ${ui}`; x.fillStyle = css('--p-green'); x.textAlign = 'left'; x.textBaseline = 'top'; x.fillText('target 1 m', PX(1) + 4, 2);
+      runs.forEach((r, k) => {
+        const pos = t === 0 ? 0 : r.xs[i], cw = Math.min(46, w * 0.09), ch = lane * 0.5, cx = PX(pos), y = (k + 1) * lane - ch - 5;
+        x.fillStyle = cols[k]; roundRect(x, cx - cw / 2, y, cw, ch, 4); x.fill();
+        x.fillStyle = css('--ink'); [-0.28, 0.28].forEach(o => { x.beginPath(); x.arc(cx + o * cw, y + ch + 1.5, 3.5, 0, 7); x.fill(); });
+      });
+      // the chart: position against time
+      const top = trackH + 14, bot = 30, Y = v => top + (YMAX - v) / YMAX * (h - top - bot), X = s => lft + s / 4 * (w - lft - rgt);
+      x.font = `600 10px ${ui}`; x.lineWidth = 1;
+      [0, 0.5, 1, 1.5].forEach(v => { x.strokeStyle = css('--line'); x.beginPath(); x.moveTo(lft, Y(v)); x.lineTo(w - rgt, Y(v)); x.stroke(); x.fillStyle = css('--ink-2'); x.textAlign = 'right'; x.textBaseline = 'middle'; x.fillText(v.toFixed(1), lft - 5, Y(v)); });
+      x.textAlign = 'center'; x.textBaseline = 'top'; [0, 1, 2, 3, 4].forEach(s => x.fillText(s + ' s', X(s), h - bot + 3));
+      x.save(); x.translate(10, (top + h - bot) / 2); x.rotate(-Math.PI / 2); x.fillText('position (m)', 0, -4); x.restore();
+      x.strokeStyle = css('--p-green'); x.setLineDash([5, 4]); x.beginPath(); x.moveTo(lft, Y(1)); x.lineTo(w - rgt, Y(1)); x.stroke(); x.setLineDash([]);
+      runs.forEach((r, k) => {
+        x.strokeStyle = cols[k]; x.lineWidth = 2.6; x.beginPath(); x.moveTo(X(0), Y(0));
+        for (let j = 0; j < t; j++) x.lineTo(X((j + 1) * C.DT), Y(r.xs[j])); x.stroke();
+      });
+      x.font = `700 10.5px ${ui}`; x.textAlign = 'left'; x.textBaseline = 'middle';
+      names.forEach((n, k) => { const ly = h - 9, lx = lft + k * (w - lft - rgt) / 2; x.fillStyle = cols[k]; x.fillRect(lx, ly - 2, 14, 4); x.fillText(n, lx + 19, ly); });
+      const [a, b] = runs;
+      $('.m0').textContent = a.miss.toFixed(3) + ' m'; $('.m1').textContent = b.miss.toFixed(3) + ' m'; $('.m2').textContent = a.peak.toFixed(2) + ' / ' + b.peak.toFixed(2);
+      setNote(message());
+      cv.setAttribute('aria-label', `A cart of ${mIn.value} kg with a motor delay of ${dIn.value} ms. The one-simulator policy misses the 1 metre line by ${a.miss.toFixed(3)} m on average and peaks at ${a.peak.toFixed(2)} m; the randomized policy misses by ${b.miss.toFixed(3)} m and peaks at ${b.peak.toFixed(2)} m.`);
+    }
+    const off = G().onTheme ? G().onTheme(draw) : null;
+    compute(); draw();
+    return { redraw: draw, onSlide: draw, destroy() { stop(); if (typeof off === 'function') off(); } };
   };
 })();
