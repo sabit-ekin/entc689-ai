@@ -946,7 +946,7 @@
           const html = await fetchSection(s), m = parseMeta(html);
           const d = new DOMParser().parseFromString(html, 'text/html');
           d.querySelectorAll('.unit').forEach((u, k) => {
-            u.querySelectorAll('[data-widget]').forEach(w => { if (!/^(predict|poll|logos)$/.test(w.dataset.widget)) out.sims.push({ sec: s, id: u.dataset.id, title: w.dataset.title || u.dataset.title || 'Simulation' }); });
+            u.querySelectorAll('[data-widget]').forEach(w => { if (!/^(predict|poll|logos)$/.test(w.dataset.widget)) out.sims.push({ sec: s, id: u.dataset.id, title: w.dataset.title || u.dataset.title || 'Interactive' }); });
             u.querySelectorAll('.speaker, script').forEach(x => x.remove());
             out.units.push({ sec: s, k, id: u.dataset.id, title: u.dataset.title || '', text: u.textContent.replace(/\\class\{[^}]*\}\{([^}]*)\}/g, '$1').replace(/\s+/g, ' ').trim() });
           });
@@ -1141,7 +1141,7 @@
   }
   async function renderLab() {
     const idx = await buildIndex();
-    $('labList').innerHTML = byChapter(idx.sims, mine => '<div class="simlist">' + mine.map((x, i) => `<a href="${secHash(x.sec)}" data-sec="${esc(x.sec.pid)}" data-u="${esc(x.id)}"><b>${esc(x.title)}</b><span>${esc(x.sec.pid)} ${esc(x.sec.title)}</span></a>`).join('') + '</div>') || '<p class="sub">No simulations yet.</p>';
+    $('labList').innerHTML = byChapter(idx.sims, mine => '<div class="simlist">' + mine.map((x, i) => `<a href="${secHash(x.sec)}" data-sec="${esc(x.sec.pid)}" data-u="${esc(x.id)}"><b>${esc(x.title)}</b><span>${esc(x.sec.pid)} ${esc(x.sec.title)}</span></a>`).join('') + '</div>') || '<p class="sub">No interactives yet.</p>';
     $('labList').querySelectorAll('a[data-u]').forEach(a => (a.onclick = e => { e.preventDefault(); jumpTo(READY.find(s => s.pid === a.dataset.sec), a.dataset.u); }));
   }
 
@@ -1165,7 +1165,7 @@
         $('wkSlides').textContent = 'View slides'; $('wkSlides').href = secHash(first, true);
       }
       const nr = c.readySecs.length, nDone = c.readySecs.filter(s => Progress.has('read', s.pid)).length;
-      $('wkChips').innerHTML = `<span class="chip m">${nr} section${nr === 1 ? '' : 's'}</span>${l ? `<span class="chip">${nDone} of ${nr} read</span>` : '<span class="chip m">simulations</span><span class="chip m">runnable Python</span><span class="chip">slides</span>'}`;
+      $('wkChips').innerHTML = `<span class="chip m">${nr} section${nr === 1 ? '' : 's'}</span>${l ? `<span class="chip">${nDone} of ${nr} read</span>` : '<span class="chip m">interactives</span><span class="chip m">runnable Python</span><span class="chip">slides</span>'}`;
     }
     // schedule grouped by part, in the part colors of the sidebar. Materials = what is published; Status = this reader's progress.
     const PCOL = ['--p-teal', '--p-blue', '--p-purple', '--p-orange', '--p-gold'];
