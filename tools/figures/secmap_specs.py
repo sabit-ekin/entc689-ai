@@ -283,10 +283,11 @@ S('ch05/07-manifold', [
     ('p-purple', 'In practice', 'icon:emb', 'choose', [('umapuse', 'UMAP or t-SNE'), ('ae', 'Autoencoders'), ('apps', 'Where used')]),
 ])
 S('ch05/08-anomaly-detection', [
-    ('p-blue', 'The problem', 'outlier', 'start here', [('what', 'What is one?'), ('hard', 'Why it is hard')]),
-    ('p-teal', 'Statistics', 'bell', 'threshold', [('zscore', 'The z-score')]),
-    ('p-gold', 'Detectors', 'clusters', 'compare', [('knn', 'Distance-based'), ('lof', 'Local density'), ('iforest', 'Isolation forest'), ('sim', 'Three detectors')]),
-    ('p-purple', 'Evaluate', 'checklist', 'choose', [('other', 'Other methods'), ('eval', 'Evaluate, threshold')]),
+    ('p-slate', 'The problem', 'outlier', 'start here', [('what', 'Three kinds'), ('uses', 'Where used'), ('hard', 'Why it is hard')]),
+    ('p-blue', 'Distance', 'scatter', 'how far', [('neighbors', 'Have neighbors?'), ('three', 'Three scores'), ('choosek', 'Choosing k')]),
+    ('p-teal', 'Pitfalls', 'warning', 'watch out', [('scaling', 'Scaling'), ('dims', 'Many features'), ('lof', 'Mixed density')]),
+    ('p-gold', 'Other methods', 'tree', 'no distance', [('iforest', 'Isolation'), ('ocsvm', 'Boundary'), ('recon', 'Reconstruction')]),
+    ('p-purple', 'Evaluate', 'checklist', 'choose', [('choose', 'Which family'), ('eval', 'Precision, recall'), ('threshold', 'The threshold')]),
 ])
 
 # ------------------------------------------------------------------ Chapter 6
