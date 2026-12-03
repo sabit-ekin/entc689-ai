@@ -4,6 +4,8 @@
              c5quant   k-means on the colors of a picture (color quantization)
              c5merge   agglomerative clustering one merge at a time, for four linkages, with the dendrogram growing
              c5cut     cut a dendrogram: drag the cut or choose k, see the clusters and the gap at the cut
+             c5dbscan  DBSCAN one point at a time: core, border and noise points, clusters flooding through core points
+             c5eps     choose eps on the k-distance plot (drag the line) and see the DBSCAN result
    The algorithms at the top touch no DOM, so they can be tested in node:
        const L = require('./site/js/widgets-ch05a.js');
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), play?(), destroy?() } */
@@ -248,7 +250,93 @@
     return X;
   }
 
-  const LIB = { mulberry32, gaussFrom, d2, assign, update, wcss, randomInit, kppInit, lloydTrace, kmeans, silhouette, blobData, WCSS_SPECS, elbowData, elbowTable, picture, quantize, agglo, treeInfo, labelsAfter, cutK, bridgeData, cutData };
+  /* ---------- DBSCAN (Section 5.3) ----------
+     A neighborhood holds every point at distance <= eps, the point itself included (as in scikit-learn);
+     a point is a core point when its neighborhood holds at least m (MinPts) points. */
+  function distMatrix(X) {
+    const n = X.length, D = new Float64Array(n * n);
+    for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) D[i * n + j] = D[j * n + i] = Math.sqrt(d2(X[i], X[j]));
+    return D;
+  }
+  function neighborhoods(D, n, eps) {
+    const e = eps + 1e-9, N = [];
+    for (let i = 0; i < n; i++) { const nb = []; for (let j = 0; j < n; j++) if (D[i * n + j] <= e) nb.push(j); N.push(nb); }
+    return N;
+  }
+  // DBSCAN as a list of events for the step-by-step view; clusters grow from core points in index order.
+  // events: {t:'noise', p} a non-core point visited (noise for now); {t:'start', p, c} a core point starts cluster c;
+  //         {t:'grow', p, c, add} the core point p hands cluster c to its unlabeled neighbors add
+  function dbscanTrace(D, n, eps, m) {
+    const N = neighborhoods(D, n, eps), core = N.map(nb => nb.length >= m);
+    const lab = new Array(n).fill(-1), seen = new Array(n).fill(false), ev = [];
+    let c = 0;
+    for (let i = 0; i < n; i++) {
+      if (lab[i] !== -1) continue;
+      if (!core[i]) { if (!seen[i]) { seen[i] = true; ev.push({ t: 'noise', p: i }); } continue; }
+      lab[i] = c; seen[i] = true; ev.push({ t: 'start', p: i, c });
+      const stack = [i];
+      while (stack.length) {
+        const p = stack.pop(), add = [];
+        for (const q of N[p]) if (lab[q] === -1) { lab[q] = c; seen[q] = true; add.push(q); if (core[q]) stack.push(q); }
+        ev.push({ t: 'grow', p, c, add });
+      }
+      c++;
+    }
+    return { N, core, lab, ev, k: c };
+  }
+  // the state after the first s events
+  function traceState(tr, s) {
+    const n = tr.lab.length, lab = new Array(n).fill(-1), seen = new Array(n).fill(false);
+    for (let i = 0; i < s; i++) {
+      const e = tr.ev[i];
+      seen[e.p] = true;
+      if (e.t === 'start') lab[e.p] = e.c;
+      if (e.t === 'grow') e.add.forEach(q => { lab[q] = e.c; seen[q] = true; });
+    }
+    return { lab, seen };
+  }
+  // distance from every point to its (m - 1)-th nearest other point, sorted: the k-distance curve with k = m - 1
+  function kdist(D, n, m) {
+    const out = [];
+    for (let i = 0; i < n; i++) {
+      const d = []; for (let j = 0; j < n; j++) if (j !== i) d.push(D[i * n + j]);
+      d.sort((a, b) => a - b); out.push(d[m - 2]);
+    }
+    return out.sort((a, b) => a - b);
+  }
+  // the knee: the point farthest below the chord from the first to the last value
+  function knee(d) {
+    let best = 0, bv = -Infinity;
+    for (let i = 0; i < d.length; i++) { const v = i / (d.length - 1) - (d[i] - d[0]) / (d[d.length - 1] - d[0]); if (v > bv) { bv = v; best = i; } }
+    return best;
+  }
+  const DB_EX = [1, 2, 2.2, 2.5, 8, 8.3, 9, 15];
+  function dbData(kind) {
+    const X = [];
+    if (kind === '1d') { DB_EX.forEach(v => X.push([v])); return { X, eps: 1, m: 3, lo: 0.2, hi: 2, step: 0.1 }; }
+    if (kind === 'moons') {
+      const r = mulberry32(53), g = gaussFrom(r);
+      for (let i = 0; i < 150; i++) { const a = Math.PI * i / 149; X.push([Math.cos(a) + 0.06 * g(), Math.sin(a) + 0.06 * g()]); }
+      for (let i = 0; i < 150; i++) { const a = Math.PI * i / 149; X.push([1 - Math.cos(a) + 0.06 * g(), 0.5 - Math.sin(a) + 0.06 * g()]); }
+      for (let i = 0; i < 30; i++) X.push([-1.3 + 3.6 * r(), -0.8 + 2.1 * r()]);
+      return { X, eps: null, m: 4, lo: 0.04, hi: 0.4, step: 0.01 };
+    }
+    if (kind === 'smiley') {
+      const r = mulberry32(7), g = gaussFrom(r);
+      for (let i = 0; i < 170; i++) { const a = 2 * Math.PI * r(); X.push([Math.cos(a) + 0.035 * g(), Math.sin(a) + 0.035 * g()]); }
+      [-0.38, 0.38].forEach(cx => { for (let i = 0; i < 24; i++) X.push([cx + 0.06 * g(), 0.35 + 0.06 * g()]); });
+      for (let i = 0; i < 70; i++) { const a = (205 + 130 * r()) * Math.PI / 180; X.push([0.58 * Math.cos(a) + 0.035 * g(), 0.58 * Math.sin(a) + 0.035 * g()]); }
+      for (let i = 0; i < 22; i++) X.push([-1.35 + 2.7 * r(), -1.35 + 2.7 * r()]);
+      return { X, eps: 0.18, m: 5, lo: 0.04, hi: 0.4, step: 0.01 };
+    }
+    // 'dens': two tight groups side by side, one sparse group, scattered points
+    const r = mulberry32(5), g = gaussFrom(r);
+    [[0, 0, 0.25, 120], [1.2, 0, 0.25, 120], [4.2, 0.3, 1.0, 100]].forEach(([cx, cy, s, k]) => { for (let i = 0; i < k; i++) X.push([cx + s * g(), cy + s * g()]); });
+    for (let i = 0; i < 30; i++) X.push([-1.5 + 9.5 * r(), -3.5 + 7 * r()]);
+    return { X, eps: 0.15, m: 5, lo: 0.05, hi: 1, step: 0.01 };
+  }
+
+  const LIB = { mulberry32, gaussFrom, d2, assign, update, wcss, randomInit, kppInit, lloydTrace, kmeans, silhouette, blobData, WCSS_SPECS, elbowData, elbowTable, picture, quantize, agglo, treeInfo, labelsAfter, cutK, bridgeData, cutData, distMatrix, neighborhoods, dbscanTrace, traceState, kdist, knee, dbData, DB_EX };
   if (typeof window === 'undefined') { if (typeof module !== 'undefined') module.exports = LIB; return; }
 
   /* =====================================================================
@@ -278,6 +366,8 @@
 .c5a-seg.four { gap: .25em; }
 .c5a-seg.four .btn { padding-left: .2em; padding-right: .2em; font-size: .78em; }
 .c5a-tree.drag { touch-action: none; cursor: ns-resize; }
+.c5a-kd.drag { touch-action: none; cursor: ns-resize; }
+.c5a-key .ring { background: transparent; border: 2px solid var(--p-blue); box-sizing: border-box; }
 `;
   if (!document.getElementById('c5a-css')) {
     const st = document.createElement('style');
@@ -780,6 +870,231 @@
     const segs = el.querySelectorAll('.c5a-seg');
     wireSeg(segs[0], v => { kind = v; draw(); });
     wireSeg(segs[1], v => { method = v; draw(); });
+    const ro = onWidth(el, draw);
+    draw();
+    return { redraw: draw, onSlide: draw, destroy() { dead = true; ro.disconnect(); } };
+  };
+  /* =====================================================================
+     DBSCAN helpers: draw points by kind (core filled, border ring, noise dark dot, unvisited faint)
+     ===================================================================== */
+  const DB_SETS = {};
+  function dbGet(kind) {
+    if (!DB_SETS[kind]) {
+      const d = dbData(kind), n = d.X.length, D = distMatrix(d.X);
+      if (d.eps === null) { const kd = kdist(D, n, d.m); d.eps = Math.round(kd[knee(kd)] / d.step) * d.step; }
+      d.n = n; d.D = D; d.oneD = d.X[0].length === 1; d.box = d.oneD ? null : boundsOf(d.X, 0.05);
+      DB_SETS[kind] = d;
+    }
+    return DB_SETS[kind];
+  }
+  // a map from data to pixels; 1-D data use a number line with breaks between the groups of the worked example
+  function dbMap(d, w, h, fs) {
+    if (!d.oneD) { const m = isoMap(w, h, d.box, fs * 0.6); return { X: p => m.X(p[0]), Y: p => m.Y(p[1]), s: m.s, segs: null }; }
+    const segs = [[0.5, 3.2], [7.5, 9.6], [14.5, 15.5]], gap = fs * 1.6, len = segs.reduce((a, q) => a + q[1] - q[0], 0);
+    const s = (w - 2 * fs - gap * (segs.length - 1)) / len, starts = [];
+    let x = fs; segs.forEach(q => { starts.push(x); x += (q[1] - q[0]) * s + gap; });
+    const X1 = v => { for (let i = 0; i < segs.length; i++) if (v >= segs[i][0] - 1e-9 && v <= segs[i][1] + 1e-9) return starts[i] + (v - segs[i][0]) * s; return null; };
+    return { X: p => X1(p[0]), Y: () => h * 0.55, s, segs, starts, X1 };
+  }
+  function dbAxis(c, t, mp, h, fs) {
+    c.strokeStyle = t.ink2; c.lineWidth = 1.2;
+    mp.segs.forEach((q, i) => {
+      const y = h * 0.55, x0 = mp.starts[i], x1 = x0 + (q[1] - q[0]) * mp.s;
+      c.beginPath(); c.moveTo(x0, y); c.lineTo(x1, y); c.stroke();
+      for (let v = Math.ceil(q[0]); v <= q[1]; v++) { const x = mp.X1(v); c.beginPath(); c.moveTo(x, y - 4); c.lineTo(x, y + 4); c.stroke(); }
+      if (i) { const xb = x0 - fs * 0.8; c.beginPath(); c.moveTo(xb - 4, y + 6); c.lineTo(xb + 2, y - 6); c.moveTo(xb + 2, y + 6); c.lineTo(xb + 8, y - 6); c.stroke(); }
+    });
+  }
+  // eps-neighborhood of point p: a circle in 2-D, a band on the number line in 1-D
+  function dbHood(c, t, d, mp, p, eps, h, color) {
+    c.save(); c.setLineDash([5, 4]); c.lineWidth = 1.6; c.strokeStyle = color; c.fillStyle = color; 
+    if (!d.oneD) {
+      c.beginPath(); c.arc(mp.X(d.X[p]), mp.Y(d.X[p]), eps * mp.s, 0, 2 * Math.PI);
+      c.globalAlpha = 0.12; c.fill(); c.globalAlpha = 1; c.stroke();
+    } else {
+      const v = d.X[p][0], y = h * 0.55;
+      mp.segs.forEach((q, i) => {
+        const a = Math.max(v - eps, q[0]), b = Math.min(v + eps, q[1]);
+        if (a >= b) return;
+        const xa = mp.X1(a), xb = mp.X1(b);
+        c.globalAlpha = 0.16; c.fillRect(xa, y - 14, xb - xa, 28); c.globalAlpha = 1; c.strokeRect(xa, y - 14, xb - xa, 28);
+      });
+    }
+    c.restore();
+  }
+  function dbPoints(c, t, d, mp, st, core, r) {
+    for (let i = 0; i < d.n; i++) {
+      const x = mp.X(d.X[i]), y = mp.Y(d.X[i]), l = st.lab[i];
+      if (l >= 0) {
+        const col = t.pal[l % t.pal.length];
+        if (core[i]) dot(c, x, y, r, col);
+        else dot(c, x, y, r * 0.85, t.surface, col, Math.max(1.4, r * 0.45));
+      } else if (st.seen[i]) dot(c, x, y, r * 0.62, t.ink);
+      else { c.globalAlpha = 0.35; dot(c, x, y, r * 0.75, t.ink2); c.globalAlpha = 1; }
+      if (d.oneD) text(c, t, String(d.X[i][0]), x, mp.Y(d.X[i]) + r + 14, t.ink2, 12, 'center', 700);
+    }
+  }
+  function dbCounts(core, lab) {
+    let cl = -1, nc = 0, nb = 0, nn = 0;
+    lab.forEach((l, i) => { if (l > cl) cl = l; if (core[i] && l >= 0) nc++; else if (l >= 0) nb++; else nn++; });
+    return { k: cl + 1, core: nc, border: nb, noise: nn };
+  }
+  function slider(id, label, lo, hi, step, v) {
+    return `<div class="ctl"><div class="r"><label for="${id}">${label}</label><output></output></div><input id="${id}" type="range" min="${lo}" max="${hi}" step="${step}" value="${v}"></div>`;
+  }
+  const fmtE = (v, step) => step < 0.1 ? v.toFixed(2) : v.toFixed(1);
+
+  /* =====================================================================
+     c5dbscan: DBSCAN one point at a time
+     ===================================================================== */
+  W.c5dbscan = function (el) {
+    const id = 'c5a' + (++uid);
+    let kind = 'smiley', d = dbGet(kind), eps = d.eps, m = d.m, tr = null, step = 0, timer = null, dead = false;
+    el.classList.add('c5a');
+    el.innerHTML = `
+      <div class="bench-h"><b>${el.dataset.title || 'DBSCAN step by step'}</b><span class="c5a-hint">Step through the points or play. Move ε or MinPts to see the result at once; Reset to watch it grow again.</span></div>
+      <div class="bench-b">
+        <div class="c5a-stack">
+          <canvas class="c5a-pts" aria-label="The data: core points filled, border points as rings, noise as small dark dots, unvisited points faint"></canvas>
+          <div class="c5a-key"><span><i style="background:var(--p-blue)"></i>core</span><span><i class="ring"></i>border</span><span><i style="background:var(--ink);width:.55em;height:.55em"></i>noise</span><span><i style="background:var(--ink-2);opacity:.35"></i>not visited</span></div>
+        </div>
+        <div class="panel">
+          ${seg('Data set', [['1d', '1-D example'], ['moons', 'Moons'], ['smiley', 'Smiley']], kind, false)}
+          ${slider(id + 'e', 'Radius ε', d.lo, d.hi, d.step, eps)}
+          ${slider(id + 'm', 'MinPts', 2, 10, 1, m)}
+          <div class="btns"><button type="button" class="btn primary c5a-step">Step</button><button type="button" class="btn c5a-play">Play</button><button type="button" class="btn c5a-reset">Reset</button></div>
+          <div class="c5a-note" aria-live="polite"></div>
+          <div class="metrics"><div><span>Clusters</span><b>–</b></div><div><span>Core · border</span><b>–</b></div><div><span>Noise</span><b>–</b></div></div>
+        </div>
+      </div>`;
+    const $ = q => el.querySelector(q);
+    const cv = $('.c5a-pts'), eIn = $('#' + id + 'e'), mIn = $('#' + id + 'm'), outs = el.querySelectorAll('.ctl output');
+    const note = $('.c5a-note'), Mt = el.querySelectorAll('.metrics b'), playB = $('.c5a-play');
+    function compute() { tr = dbscanTrace(d.D, d.n, eps, m); step = tr.ev.length; }
+    function stop() { if (timer) { clearInterval(timer); timer = null; } playB.textContent = 'Play'; }
+    function say() {
+      if (step === 0) { note.innerHTML = 'Every point is unvisited. <b>Step</b> visits them in order.'; return; }
+      if (step >= tr.ev.length) {
+        const c = dbCounts(tr.core, tr.lab);
+        note.innerHTML = `<b>Done.</b> ${c.k} cluster${c.k === 1 ? '' : 's'}: ${c.core} core and ${c.border} border points; ${c.noise} noise point${c.noise === 1 ? '' : 's'}.`;
+        return;
+      }
+      const e = tr.ev[step - 1], cnt = tr.N[e.p].length, nm = d.oneD ? 'The point ' + d.X[e.p][0] : 'This point';
+      if (e.t === 'noise') note.innerHTML = `${nm} has ${cnt} point${cnt === 1 ? '' : 's'} within ε, fewer than MinPts = ${m}: <b>noise for now</b>.`;
+      else if (e.t === 'start') note.innerHTML = `${nm} has ${cnt} points within ε (at least ${m}): a core point. <b>Start cluster ${e.c + 1}.</b>`;
+      else note.innerHTML = `Core point of cluster ${e.c + 1}: ${e.add.length ? `<b>${e.add.length} new point${e.add.length === 1 ? '' : 's'}</b> join the cluster.` : 'every neighbor is already in it.'}`;
+    }
+    function draw() {
+      if (dead) return;
+      const A = fit(cv, 1.35, 15);
+      outs[0].textContent = fmtE(eps, d.step); outs[1].textContent = String(m);
+      if (!A) return;
+      const t = theme(), c = A.ctx, mp = dbMap(d, A.w, A.h, A.fs), r = d.oneD ? A.fs * 0.42 : Math.max(2.4, A.fs * 0.2);
+      const st = traceState(tr, step), live = step > 0 && step < tr.ev.length ? tr.ev[step - 1] : null;
+      if (d.oneD) dbAxis(c, t, mp, A.h, A.fs);
+      if (live) dbHood(c, t, d, mp, live.p, eps, A.h, t.pal[2]);
+      dbPoints(c, t, d, mp, st, tr.core, r);
+      if (live) dot(c, mp.X(d.X[live.p]), mp.Y(d.X[live.p]), r * 1.9, null, t.ink, 1.6);
+      const cn = dbCounts(tr.core, st.lab);
+      Mt[0].textContent = String(cn.k);
+      Mt[1].textContent = cn.core + ' · ' + cn.border;
+      Mt[2].textContent = String(st.lab.reduce((a, l, i) => a + (l < 0 && st.seen[i] ? 1 : 0), 0));
+      say();
+    }
+    function adv() { if (step < tr.ev.length) { step++; draw(); } if (step >= tr.ev.length) stop(); }
+    $('.c5a-step').onclick = () => { stop(); adv(); };
+    $('.c5a-reset').onclick = () => { stop(); step = 0; draw(); };
+    playB.onclick = () => {
+      if (timer) { stop(); return; }
+      if (step >= tr.ev.length) step = 0;
+      if (reduced()) { step = tr.ev.length; draw(); return; }
+      playB.textContent = 'Pause';
+      const dt = Math.max(14, Math.min(420, 9000 / tr.ev.length));
+      timer = setInterval(() => { if (!cv.offsetParent) { stop(); return; } adv(); }, dt);
+    };
+    eIn.addEventListener('input', () => { stop(); eps = +eIn.value; compute(); draw(); });
+    mIn.addEventListener('input', () => { stop(); m = +mIn.value; compute(); draw(); });
+    wireSeg(el.querySelector('.c5a-seg'), v => {
+      stop(); kind = v; d = dbGet(kind); eps = d.eps; m = d.m;
+      eIn.min = d.lo; eIn.max = d.hi; eIn.step = d.step; eIn.value = eps; mIn.value = m;
+      compute(); draw();
+    });
+    compute();
+    const ro = onWidth(el, draw);
+    draw();
+    return { redraw: draw, onSlide: draw, destroy() { dead = true; stop(); ro.disconnect(); } };
+  };
+
+  /* =====================================================================
+     c5eps: choose eps on the k-distance plot
+     ===================================================================== */
+  W.c5eps = function (el) {
+    const id = 'c5a' + (++uid);
+    let kind = 'moons', d = dbGet(kind), m = d.m, eps = d.eps, kd = null, ki = 0, geo = null, dead = false;
+    el.classList.add('c5a');
+    el.innerHTML = `
+      <div class="bench-h"><b>${el.dataset.title || 'Choose ε'}</b><span class="c5a-hint">Drag the dashed line on the k-distance plot, or use the slider. The gold dot is the knee.</span></div>
+      <div class="bench-b">
+        <div class="c5a-stack">
+          <canvas class="c5a-pts" aria-label="The data colored by the DBSCAN result for the chosen epsilon"></canvas>
+          <div class="c5a-key"><span><i style="background:var(--p-blue)"></i>core</span><span><i class="ring"></i>border</span><span><i style="background:var(--ink);width:.55em;height:.55em"></i>noise</span></div>
+        </div>
+        <div class="panel">
+          ${seg('Data set', [['moons', 'Moons'], ['dens', 'Three densities']], kind, false)}
+          <canvas class="c5a-kd drag" aria-label="The k-distance plot: distance to the (MinPts - 1)-th nearest neighbor, sorted; a dashed line marks epsilon; drag it"></canvas>
+          ${slider(id + 'e', 'Radius ε', 0.04, 1, 0.01, eps)}
+          ${slider(id + 'm', 'MinPts', 3, 10, 1, m)}
+          <div class="metrics"><div><span>Clusters</span><b>–</b></div><div><span>Noise</span><b>–</b></div><div><span>Knee at</span><b>–</b></div></div>
+        </div>
+      </div>`;
+    const $ = q => el.querySelector(q);
+    const cvP = $('.c5a-pts'), cvK = $('.c5a-kd'), eIn = $('#' + id + 'e'), mIn = $('#' + id + 'm'), outs = el.querySelectorAll('.ctl output'), Mt = el.querySelectorAll('.metrics b');
+    const span = () => [d.lo, d.hi];
+    function curve() { kd = kdist(d.D, d.n, m); ki = knee(kd); }
+    function draw() {
+      if (dead) return;
+      const t = theme(), [lo, hi] = span();
+      outs[0].textContent = eps.toFixed(2); outs[1].textContent = String(m);
+      eIn.min = lo; eIn.max = hi; eIn.value = eps;
+      const tr = dbscanTrace(d.D, d.n, eps, m), st = { lab: tr.lab, seen: tr.lab.map(() => true) }, cn = dbCounts(tr.core, tr.lab);
+      Mt[0].textContent = String(cn.k); Mt[1].textContent = String(cn.noise); Mt[2].textContent = 'ε ≈ ' + kd[ki].toFixed(2);
+      const A = fit(cvP, 1.35, 15);
+      if (A) { const mp = dbMap(d, A.w, A.h, A.fs); dbPoints(A.ctx, t, d, mp, st, tr.core, Math.max(2.2, A.fs * 0.17)); }
+      const B = fit(cvK, 1.9, 8.5);
+      if (!B) return;
+      const c = B.ctx, pl = B.fs * 2.4, pr = B.fs * 0.6, pt = B.fs * 0.6, pb = B.fs * 1.5, pw = B.w - pl - pr, ph = B.h - pt - pb;
+      const X_ = i => pl + i / (kd.length - 1) * pw, Y_ = v => pt + ph - Math.min(v, hi) / hi * ph;
+      geo = { pt, ph, hi };
+      c.strokeStyle = t.ink2; c.lineWidth = 1; c.beginPath(); c.moveTo(pl, pt); c.lineTo(pl, pt + ph); c.lineTo(pl + pw, pt + ph); c.stroke();
+      [0, hi / 2, hi].forEach(v => text(c, t, v.toFixed(2), pl - 4, Y_(v), t.ink2, B.fs * 0.66, 'right', 600));
+      text(c, t, 'points sorted by distance to neighbor ' + (m - 1), pl + pw / 2, B.h - B.fs * 0.6, t.ink2, B.fs * 0.66, 'center', 600);
+      // the part of the curve below eps: these points are core points
+      let ncore = 0; kd.forEach(v => { if (v <= eps + 1e-9) ncore++; });
+      c.fillStyle = t.soft[0]; c.beginPath(); c.moveTo(X_(0), pt + ph);
+      for (let i = 0; i < ncore; i++) c.lineTo(X_(i), Y_(kd[i]));
+      if (ncore) c.lineTo(X_(ncore - 1), pt + ph);
+      c.closePath(); c.fill();
+      c.strokeStyle = t.pal[0]; c.lineWidth = 2; c.beginPath(); kd.forEach((v, i) => i ? c.lineTo(X_(i), Y_(v)) : c.moveTo(X_(i), Y_(v))); c.stroke();
+      dot(c, X_(ki), Y_(kd[ki]), B.fs * 0.3, t.pal[4], t.surface, 1.5);
+      c.save(); c.setLineDash([6, 4]); c.strokeStyle = t.pal[6]; c.lineWidth = 2; c.beginPath(); c.moveTo(pl, Y_(eps)); c.lineTo(pl + pw, Y_(eps)); c.stroke(); c.restore();
+      text(c, t, 'ε = ' + eps.toFixed(2) + ' · ' + ncore + ' core', pl + pw - 4, Y_(eps) - B.fs * 0.55, t.pal[6], B.fs * 0.72, 'right', 700);
+    }
+    function fromPointer(e) {
+      if (!geo) return;
+      const r = cvK.getBoundingClientRect(), y = e.clientY - r.top, [lo, hi] = span();
+      const v = Math.max(lo, Math.min(hi, (geo.pt + geo.ph - y) / geo.ph * geo.hi));
+      const nv = Math.round(v * 100) / 100;
+      if (nv !== eps) { eps = nv; draw(); }
+    }
+    let dragging = false;
+    cvK.addEventListener('pointerdown', e => { dragging = true; cvK.setPointerCapture(e.pointerId); fromPointer(e); });
+    cvK.addEventListener('pointermove', e => { if (dragging) fromPointer(e); });
+    const end = () => { dragging = false; };
+    cvK.addEventListener('pointerup', end); cvK.addEventListener('pointercancel', end);
+    eIn.addEventListener('input', () => { eps = +eIn.value; draw(); });
+    mIn.addEventListener('input', () => { m = +mIn.value; curve(); draw(); });
+    wireSeg(el.querySelector('.c5a-seg'), v => { kind = v; d = dbGet(kind); m = d.m; mIn.value = m; curve(); eps = Math.round(kd[ki] * 100) / 100; draw(); });
+    curve(); eps = Math.round(kd[ki] * 100) / 100;
     const ro = onWidth(el, draw);
     draw();
     return { redraw: draw, onSlide: draw, destroy() { dead = true; ro.disconnect(); } };
