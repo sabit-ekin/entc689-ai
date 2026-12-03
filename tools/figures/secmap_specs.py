@@ -519,3 +519,49 @@ S('ch13/07-multi-agent', [
     ('p-gold', 'Evaluation', 'checklist', 'grade them', [('grade', 'Outcome to safety'), ('once', 'Once is not enough'), ('reliab', 'pass@k and pass^k'), ('bench', 'Benchmarks')]),
     ('p-rose', 'Safety', 'icon:sec', 'stay safe', [('threats', 'The threat map'), ('inject', 'Lethal trifecta'), ('layers', 'Defenses in layers'), ('chapter', 'The chapter')]),
 ])
+
+# ------------------------------------------------------------------ Chapter 11
+S('ch11/01-tokens-embeddings', [
+    ('p-blue', 'Tokens', 'text', 'start here', [('next', 'Next-token machine'), ('pipe', 'Text to prediction'), ('why', 'Pieces of words'), ('bpe', 'Byte-pair encoding'), ('bpesim', 'Merge by merge')]),
+    ('p-teal', 'In practice', 'code', 'use them', [('example', 'Count by hand'), ('tools', 'Real tokenizers'), ('see', 'Tokenizer pages'), ('special', 'Special tokens'), ('quirks', 'Why tokens matter')]),
+    ('p-gold', 'Embeddings', 'vectors', 'make vectors', [('onehot', 'IDs to vectors'), ('emb', 'Embedding matrix'), ('lookup', 'A lookup'), ('size', 'Table size'), ('learned', 'Learned, not set')]),
+    ('p-purple', 'Meaning', 'cosine', 'compare them', [('cosine', 'The cosine'), ('embsim', 'A map of words'), ('analogy', 'Directions'), ('context', 'The limit')]),
+])
+S('ch11/02-self-attention', [
+    ('p-slate', 'Why attention', 'seq', 'start here', [('ngram', 'n-gram window'), ('rnn', 'One memory vector'), ('seq', 'Steps or all at once'), ('insight', 'Look at everything')]),
+    ('p-blue', 'Q, K, V', 'vectors', 'set it up', [('avg', 'A weighted average'), ('qkv', 'Three roles'), ('proj', 'Projections'), ('scores', 'Scores QKᵀ')]),
+    ('p-gold', 'Weights', 'bars', 'compute', [('scale', 'Divide by √dₖ'), ('scalesim', 'See the scaling'), ('softmax', 'Softmax rows'), ('output', 'Mix the values'), ('example', 'By hand')]),
+    ('p-purple', 'The layer', 'grid', 'use it', [('formula', 'One line'), ('attnsim', 'Row by row'), ('perm', 'Blind to order'), ('cost', 'T² scores'), ('compare', 'Versus recurrence')]),
+])
+S('ch11/03-multi-head-attention', [
+    ('p-slate', 'Why heads', 'seq', 'start here', [('need', 'Several questions'), ('blur', 'One head blends'), ('rel', 'Kinds of relations')]),
+    ('p-blue', 'The layer', 'grid', 'build it', [('idea', 'Heads side by side'), ('split', 'Split d into h'), ('concat', 'Concat and W_O'), ('formula', 'Two lines'), ('example', 'By hand')]),
+    ('p-gold', 'What heads do', 'vectors', 'look inside', [('pred', 'Which heads change?'), ('mhasim', 'Three heads'), ('real', 'Trained heads'), ('induction', 'Induction heads')]),
+    ('p-purple', 'Cost', 'bars', 'scale it', [('params', 'Same parameters'), ('splitsim', 'More heads'), ('models', 'Real models'), ('kv', 'Shared keys, values'), ('kvcost', 'What sharing saves')]),
+])
+S('ch11/04-positional-encoding', [
+    ('p-slate', 'Why position', 'text', 'start here', [('order', 'Order is ignored'), ('add', 'Add a vector'), ('tries', 'Ideas that fail'), ('binary', 'Binary counter')]),
+    ('p-blue', 'Sinusoids', 'wave', 'build it', [('sinus', 'Sines and cosines'), ('waves', 'Fast and slow'), ('pesim', 'Patterns'), ('example', 'By hand')]),
+    ('p-gold', 'Why it works', 'clock', 'distance', [('pred', 'Near or far on?'), ('dot', 'Only distance'), ('rotate', 'Shift = rotation'), ('clocks', 'Clocks')]),
+    ('p-purple', 'Other schemes', 'bars', 'compare', [('learned', 'Learned table'), ('alibi', 'ALiBi'), ('rope', 'Rotary (RoPE)'), ('models', 'Who uses what'), ('longer', 'Longer inputs')]),
+])
+S('ch11/05-transformer-block', [
+    ('p-slate', 'The block', 'layers', 'start here', [('two', 'Two jobs'), ('paper', 'Add & Norm'), ('blocksim', 'Step by step'), ('stream', 'Residual stream'), ('whole', 'Two lines')]),
+    ('p-teal', 'Feed-forward', 'net', 'each token', [('ffn', 'Expand, contract'), ('ffnex', 'By hand'), ('mem', 'Keys and values'), ('acts', 'GELU and Swish'), ('glu', 'SwiGLU')]),
+    ('p-gold', 'Norms', 'residual', 'keep it stable', [('ln', 'Per token'), ('lnex', 'Normalize by hand'), ('rms', 'RMSNorm'), ('prepost', 'Pre or post'), ('depthsim', 'Deep stacks')]),
+    ('p-purple', 'Size', 'bars', 'count it', [('stack', 'Real models'), ('count', '12d² per block'), ('gpt2ex', 'Count GPT-2'), ('paramsim', 'Any model'), ('viz', 'See a model')]),
+])
+
+S('ch11/06-encoder-decoder', [
+    ('p-slate', 'Families', 'split', 'start here', [('three', 'Three shapes'), ('bert', 'Fill in the blank'), ('encuse', 'Encoders at work')]),
+    ('p-blue', 'Decoders', 'lock', 'only the past', [('mask', 'Causal mask'), ('maskmath', 'Mask in the formula'), ('maskex', 'Mask by hand'), ('masksim', 'Change one word'), ('parallel', 'Train all at once')]),
+    ('p-purple', 'Both stacks', 'arrows', 'translate', [('cross', 'Cross-attention'), ('crossmath', 'Shapes'), ('decblock', 'Three sublayers'), ('gen', 'Translate a phrase'), ('countex', 'Count the 2017 model')]),
+    ('p-gold', 'Which won', 'timeline', 'since 2018', [('bleu', '2017 results'), ('t5', 'Everything as text'), ('timeline', 'Family tree'), ('why', 'Why decoders won'), ('thennow', '2017 and 2024')]),
+])
+
+S('ch11/07-pretraining', [
+    ('p-slate', 'Objective', 'text', 'one task', [('free', 'Labels for free'), ('chain', 'The chain rule'), ('lmhead', 'To probabilities'), ('loss', 'Loss is surprise')]),
+    ('p-blue', 'The loss', 'ucurve', 'read it', [('surp', 'Token by token'), ('lossex', 'Loss by hand'), ('ppl', 'Perplexity'), ('train', 'Train a tiny model')]),
+    ('p-teal', 'Data, compute', 'book', 'trillions', [('data', 'What the text is'), ('clean', 'Cleaning the web'), ('tokens', 'How much text'), ('compute', 'C = 6ND'), ('moe', 'Mixture of experts')]),
+    ('p-gold', 'Scale', 'decay', 'how big', [('laws', 'Scaling laws'), ('scalesim', 'Spend a budget'), ('chin', 'Chinchilla'), ('over', 'Past the optimum'), ('base', 'A base model')]),
+])
