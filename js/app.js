@@ -72,6 +72,17 @@
   let view = 'home', slides = false, sec = null, lecN = null, units = [], cur = 0, meta = {};
   const instances = new Map();   // element -> widget instance
   const ctx = { instanceOf: el => (el ? instances.get(el) : null) };
+  // Inline formulas wider than a phone column (about 34ex, read from the SVG MathJax
+  // writes, so it works for hidden units too) get .mjx-long; on narrow screens
+  // index.html lets only those scroll sideways instead of widening the page.
+  function markLongMath(root) {
+    root.querySelectorAll('mjx-container:not([display="true"])').forEach(m => {
+      if (m.closest('.eq, svg.fig')) return;
+      const svg = m.querySelector(':scope > svg');
+      const wa = svg ? svg.getAttribute('width') || '' : '';
+      if (/ex$/.test(wa) && parseFloat(wa) > 34) m.classList.add('mjx-long');
+    });
+  }
   function initWidgets(scope) {
     scope.querySelectorAll('[data-widget]').forEach(el => {
       if (instances.has(el)) return;
@@ -455,7 +466,7 @@
     chap.querySelectorAll('.course-py').forEach(p => coursePy().then(t => (p.textContent = t)));
     initWidgets(chap);
     const mj = window.MathJax;
-    if (mj && mj.startup && mj.startup.promise) mj.startup.promise.then(() => mj.typesetPromise([chap])).then(() => { chap.dataset.typeset = lecN; Ink.redrawAll(); redrawIn(chap); }).catch(() => {});
+    if (mj && mj.startup && mj.startup.promise) mj.startup.promise.then(() => mj.typesetPromise([chap])).then(() => { markLongMath(chap); chap.dataset.typeset = lecN; Ink.redrawAll(); redrawIn(chap); }).catch(() => {});
     Ink.attach(units);
     Feedback.attach(units.filter(u => !u.classList.contains('wb') && !u.classList.contains('chopen')), c ? { n: c.n, title: c.title } : { n: 0, title: '' });
     const last = units[units.length - 1];
@@ -847,7 +858,34 @@
       im.style.cssText = `position:absolute;left:0;top:0;width:${c.style.width};height:${c.style.height};pointer-events:none;z-index:5`;
       c.after(im); c.classList.add('print-hide'); inkPics.push([c, im]);
     });
+    // On screen a Practice slide shows one card at a time. Printed as slides, the whole question list would be
+    // cut off at the bottom of one 16:9 page, so each question gets a page of its own (copies of the slide,
+    // removed again afterward). A page grows instead of clipping when a question and its solution are long.
+    const pzClones = [], pzOrig = [];
+    if (kind === 'slides') units.forEach(u => {
+      const lis = [...u.querySelectorAll('div.practice .pz-print .pz-plist > li')];
+      if (lis.length < 2) return;
+      const tpl = u.cloneNode(true);
+      tpl.querySelectorAll('.ink-layer, .ink-print').forEach(e => e.remove());
+      tpl.removeAttribute('data-id');
+      const foot = u.querySelector(':scope > .slidefoot > span:last-child');
+      pzOrig.push([u, lis, foot, foot ? foot.textContent : '']);
+      if (foot) foot.textContent += ` · question 1 of ${lis.length}`;
+      u.classList.add('pz-pslide');
+      let at = u;
+      lis.forEach((li, i) => {
+        if (i === 0) return;
+        li.classList.add('pz-phide');
+        const c = tpl.cloneNode(true); c.classList.add('pz-pslide');
+        c.querySelectorAll('div.practice .pz-print .pz-plist > li').forEach((x, j) => { if (j !== i) x.remove(); });
+        const ol = c.querySelector('.pz-plist'); if (ol) ol.start = i + 1;
+        const f = c.querySelector(':scope > .slidefoot > span:last-child'); if (f) f.textContent += ` · question ${i + 1} of ${lis.length}`;
+        at.after(c); at = c; pzClones.push(c);
+      });
+    });
     return () => {
+      pzClones.forEach(c => c.remove());
+      pzOrig.forEach(([u, lis, foot, txt]) => { u.classList.remove('pz-pslide'); lis.forEach(li => li.classList.remove('pz-phide')); if (foot) foot.textContent = txt; });
       inkPics.forEach(([c, im]) => { im.remove(); c.classList.remove('print-hide'); });
       root.classList.remove('printing', 'print-slides', 'print-no-ink', 'print-no-code', 'print-solutions');
       document.querySelectorAll('.reveal-target').forEach(t => { if (t.classList.contains('was-closed')) t.classList.remove('revealed'); t.classList.remove('was-open', 'was-closed'); });
