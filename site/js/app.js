@@ -72,6 +72,17 @@
   let view = 'home', slides = false, sec = null, lecN = null, units = [], cur = 0, meta = {};
   const instances = new Map();   // element -> widget instance
   const ctx = { instanceOf: el => (el ? instances.get(el) : null) };
+  // Inline formulas wider than a phone column (about 34ex, read from the SVG MathJax
+  // writes, so it works for hidden units too) get .mjx-long; on narrow screens
+  // index.html lets only those scroll sideways instead of widening the page.
+  function markLongMath(root) {
+    root.querySelectorAll('mjx-container:not([display="true"])').forEach(m => {
+      if (m.closest('.eq, svg.fig')) return;
+      const svg = m.querySelector(':scope > svg');
+      const wa = svg ? svg.getAttribute('width') || '' : '';
+      if (/ex$/.test(wa) && parseFloat(wa) > 34) m.classList.add('mjx-long');
+    });
+  }
   function initWidgets(scope) {
     scope.querySelectorAll('[data-widget]').forEach(el => {
       if (instances.has(el)) return;
@@ -455,7 +466,7 @@
     chap.querySelectorAll('.course-py').forEach(p => coursePy().then(t => (p.textContent = t)));
     initWidgets(chap);
     const mj = window.MathJax;
-    if (mj && mj.startup && mj.startup.promise) mj.startup.promise.then(() => mj.typesetPromise([chap])).then(() => { chap.dataset.typeset = lecN; Ink.redrawAll(); redrawIn(chap); }).catch(() => {});
+    if (mj && mj.startup && mj.startup.promise) mj.startup.promise.then(() => mj.typesetPromise([chap])).then(() => { markLongMath(chap); chap.dataset.typeset = lecN; Ink.redrawAll(); redrawIn(chap); }).catch(() => {});
     Ink.attach(units);
     Feedback.attach(units.filter(u => !u.classList.contains('wb') && !u.classList.contains('chopen')), c ? { n: c.n, title: c.title } : { n: 0, title: '' });
     const last = units[units.length - 1];
