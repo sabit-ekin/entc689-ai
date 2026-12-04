@@ -843,9 +843,17 @@
     else { root.classList.remove('slides'); }
     document.querySelectorAll('.reveal-target').forEach(t => t.classList.add('was-' + (t.classList.contains('revealed') ? 'open' : 'closed'), 'revealed'));
     const pageStyle = document.createElement('style');
-    pageStyle.textContent = kind === 'slides' ? '@page { size: landscape; margin: 10mm; }' : '@page { margin: 16mm; }';
+    // slides: a 16:9 page the size of one slide (960 x 540 CSS px) with no margin, so the slide fills it and the
+    // browser prints no date or address lines over it
+    pageStyle.textContent = kind === 'slides' ? '@page { size: 254mm 142.875mm; margin: 0; }' : '@page { margin: 16mm; }';
     document.head.appendChild(pageStyle);
     units.forEach(u => { u.style.fontSize = ''; u.style.removeProperty('--fk'); u.style.removeProperty('--gb'); });
+    // a code cell that was never run prints as code only
+    const noOut = [...document.querySelectorAll('#chap .cell')].filter(c => { const r = c.querySelector('.result'); return r && ![...r.children].some(k => !k.hidden && !k.classList.contains('run-status')); });
+    noOut.forEach(c => c.classList.add('print-noout'));
+    // widgets that animate show their finished state on paper (each may offer beforePrint/afterPrint)
+    const pw = [...instances.values()].filter(i => i && i.beforePrint);
+    pw.forEach(i => { try { i.beforePrint(); } catch (e) { /* ignore */ } });
     // pen layers with no ink are left out of the print (some PDF printers paint an empty canvas white over the slide)
     units.forEach(u => { const c = u.querySelector(':scope > .ink-layer'); if (c) c.classList.toggle('print-empty', !Ink.count([u])); });
     redrawIn($('chap')); Ink.redrawAll();
@@ -883,7 +891,20 @@
         at.after(c); at = c; pzClones.push(c);
       });
     });
+    if (kind === 'slides') printFitAll();
+    // printed notes: code lines wider than the page are scaled down to its width (not below 60%) instead of cut off
+    const wideCode = [];
+    if (kind !== 'slides') document.querySelectorAll('#chap .ed, #chap pre.static-code').forEach(w => {
+      if (!w.offsetParent || w.scrollWidth <= w.clientWidth + 2) return;
+      const inn = w.matches('.ed') ? w.querySelector('.ed-in') : w.querySelector('code');
+      if (!inn) return;
+      inn.classList.add('pblk'); inn.style.zoom = Math.max(0.6, w.clientWidth / w.scrollWidth); wideCode.push(inn);
+    });
     return () => {
+      wideCode.forEach(e => { e.style.zoom = ''; e.classList.remove('pblk'); });
+      printUnsplit(); document.querySelectorAll('#chap .unit').forEach(u => { printUnfit(u); printUncells(u); });
+      noOut.forEach(c => c.classList.remove('print-noout'));
+      pw.forEach(i => { try { i.afterPrint && i.afterPrint(); } catch (e) { /* ignore */ } });
       pzClones.forEach(c => c.remove());
       pzOrig.forEach(([u, lis, foot, txt]) => { u.classList.remove('pz-pslide'); lis.forEach(li => li.classList.remove('pz-phide')); if (foot) foot.textContent = txt; });
       inkPics.forEach(([c, im]) => { im.remove(); c.classList.remove('print-hide'); });
@@ -895,6 +916,146 @@
       requestAnimationFrame(() => { redrawIn($('chap')); Ink.redrawAll(); });
     };
   }
+  // Printed slides: each slide must fit its 16:9 page. First the text shrinks a little (as on screen, down to 84%);
+  // if the slide is still too tall (a big figure, a widget, a long code cell) its blocks are zoomed down together,
+  // centered, down to 45%. Only a slide that still does not fit grows onto a second page (print-grow).
+  // Slides with room to spare grow their cards and lists as on screen (fitSlide).
+  const flowKids = u => [...u.children].filter(c => !c.matches('.slidefoot, .ink-layer, .ink-print, .speaker') && getComputedStyle(c).display !== 'none' && getComputedStyle(c).position !== 'absolute');
+  function printUnfit(u) {
+    u.classList.remove('print-grow');
+    u.querySelectorAll(':scope > .pfz').forEach(c => { c.classList.remove('pfz'); c.style.zoom = ''; c.style.width = ''; c.style.maxWidth = ''; });
+    u.style.fontSize = ''; u.style.removeProperty('--fk'); u.style.removeProperty('--gb');
+    u.querySelectorAll(':scope > .ccards[style]').forEach(c => (c.style.minHeight = ''));
+    u.querySelectorAll('.pclip').forEach(e => { e.style.height = ''; e.classList.remove('pclip'); });
+    u.querySelectorAll('.pblk').forEach(e => { e.style.zoom = ''; e.style.marginTop = ''; e.classList.remove('pblk'); });
+    if (u.dataset.pfoot !== undefined) { const f = u.querySelector(':scope > .slidefoot > span:last-child'); if (f) f.textContent = u.dataset.pfoot; delete u.dataset.pfoot; }
+    delete u.dataset.pfit;
+  }
+  function printFit(u) {
+    printUnfit(u);
+    if (getComputedStyle(u).display === 'none' || u.classList.contains('chopen')) return;
+    if (!u.querySelector('.exercise')) fitSlide(u);       // grows a roomy slide; shrinks text down to 64%
+    if (!over(u)) return;
+    u.style.fontSize = ''; u.style.removeProperty('--fk');
+    let pct = 100;
+    while (over(u) && pct > 84) { pct -= 4; u.style.fontSize = pct + '%'; u.style.setProperty('--fk', 100 / pct); }
+    if (!over(u)) return;
+    const kids = flowKids(u).filter(c => !c.matches('h2, h3.sub, .pyhead'));     // titles keep their size and place
+    kids.forEach(c => { c.style.width = c.getBoundingClientRect().width + 'px'; c.style.maxWidth = 'none'; c.classList.add('pfz'); });
+    let z = 1;
+    while (over(u) && z > 0.45) { z = Math.round((z - 0.03) * 100) / 100; kids.forEach(c => (c.style.zoom = z)); }
+    u.dataset.pfit = pct + '/' + z;
+    // long code would be too small to read: split it over several copies of the slide instead ("code part 1 of 2")
+    if (z < 0.62 && (splitCode(u) || splitCells(u) || splitList(u))) return;
+    if (over(u)) u.classList.add('print-grow');
+  }
+  // a slide with two or more code blocks that do not fit together: one copy of the slide per block ("listing 1 of 2"),
+  // each then fitted (or split) on its own
+  function splitCells(u) {
+    const cells = flowKids(u).filter(c => c.matches('.cell, .exercise'));
+    if (cells.length < 2) return false;
+    printUnfit(u);
+    const tpl = u.cloneNode(true);
+    tpl.querySelectorAll('.ink-layer, .ink-print').forEach(e => e.remove()); tpl.removeAttribute('data-id');
+    const idx = cells.map(c => [...u.children].indexOf(c));
+    const foot = u.querySelector(':scope > .slidefoot > span:last-child'), base = foot ? foot.textContent : '';
+    if (foot) { u.dataset.pcfoot = base; foot.textContent = base + ` · listing 1 of ${cells.length}`; }
+    cells.forEach((c, i) => { if (i) c.classList.add('pcell-hide'); });
+    const made = [u];
+    let at = u;
+    for (let k = 1; k < cells.length; k++) {
+      const c = tpl.cloneNode(true); c.classList.add('pcode-clone');
+      idx.forEach((j, i) => { if (i !== k) c.children[j].classList.add('pcell-hide'); });
+      const f = c.querySelector(':scope > .slidefoot > span:last-child'); if (f) f.textContent = base + ` · listing ${k + 1} of ${cells.length}`;
+      at.after(c); at = c; codeClones.push(c); made.push(c);
+    }
+    made.forEach(m => { printFit(m); if (!m.dataset.pfit) m.dataset.pfit = 'listing'; });
+    return true;
+  }
+  // a long reference list: as many references per copy of the slide as fit ("references 1 of 2"), numbering carried on
+  function splitList(u) {
+    const ol = u.querySelector('ol.refs'), lis = ol ? [...ol.children] : [];
+    if (lis.length < 2) return false;
+    printUnfit(u);
+    u.style.fontSize = '84%'; u.style.setProperty('--fk', 100 / 84);
+    const groups = []; let cur = [];
+    lis.forEach(li => li.classList.add('pli-hide'));
+    lis.forEach(li => {
+      li.classList.remove('pli-hide');
+      if (over(u) && cur.length) { cur.forEach(x => x.classList.add('pli-hide')); groups.push(cur); cur = []; }
+      cur.push(li);
+    });
+    groups.push(cur);
+    lis.forEach(li => li.classList.remove('pli-hide'));
+    if (groups.length < 2) { printUnfit(u); return false; }
+    const tpl = u.cloneNode(true);
+    tpl.querySelectorAll('.ink-layer, .ink-print').forEach(e => e.remove()); tpl.removeAttribute('data-id');
+    const foot = u.querySelector(':scope > .slidefoot > span:last-child'), base = foot ? foot.textContent : '';
+    if (foot) { u.dataset.pcfoot = base; foot.textContent = base + ` · references 1 of ${groups.length}`; }
+    const first = groups.map(g => lis.indexOf(g[0]));
+    lis.forEach((li, i) => { if (i >= first[1]) li.classList.add('pli-hide'); });
+    let at = u;
+    for (let k = 1; k < groups.length; k++) {
+      const c = tpl.cloneNode(true); c.classList.add('pcode-clone');
+      const col = c.querySelector('ol.refs'), end = k + 1 < groups.length ? first[k + 1] : lis.length;
+      [...col.children].forEach((li, i) => { if (i < first[k] || i >= end) li.remove(); });
+      col.start = first[k] + 1;
+      const f = c.querySelector(':scope > .slidefoot > span:last-child'); if (f) f.textContent = base + ` · references ${k + 1} of ${groups.length}`;
+      at.after(c); at = c; codeClones.push(c);
+    }
+    u.dataset.pfit = 'refs ' + groups.length;
+    return true;
+  }
+  function printUncells(u) {
+    u.querySelectorAll('.pli-hide').forEach(c => c.classList.remove('pli-hide'));
+    u.querySelectorAll(':scope > .pcell-hide').forEach(c => c.classList.remove('pcell-hide'));
+    if (u.dataset.pcfoot !== undefined) { const f = u.querySelector(':scope > .slidefoot > span:last-child'); if (f) f.textContent = u.dataset.pcfoot; delete u.dataset.pcfoot; }
+  }
+  const codeClones = [];
+  function splitCode(u) {
+    // the code box: a Python editor (line numbers in a gutter) or a read-only listing
+    const all = [...u.querySelectorAll('.ed, pre.static-code')];
+    const wins = all.filter(e => e.offsetParent && (e.matches('pre') || e.querySelector('.ed-gutter')));
+    if (wins.length !== 1) return false;
+    printUnfit(u);
+    u.style.fontSize = '88%'; u.style.setProperty('--fk', 100 / 88);
+    const win = wins[0], idx = all.indexOf(win), isEd = win.matches('.ed');
+    const inner = w => isEd ? w.querySelector('.ed-in') : w.querySelector('code');
+    const inn = inner(win);
+    if (!inn) { printUnfit(u); return false; }
+    inn.classList.add('pblk');
+    const n = (isEd ? win.querySelector('.ed-gutter').textContent : inn.textContent).replace(/\n$/, '').split('\n').length;
+    const lh = inn.getBoundingClientRect().height / n, extra = win.getBoundingClientRect().height - inn.getBoundingClientRect().height;
+    // code wider than its box is scaled down to the box's width (not below 70%)
+    const zw = Math.max(0.7, Math.min(1, win.clientWidth / Math.max(1, win.scrollWidth)));
+    if (zw < 1) inn.style.zoom = zw;
+    const lhz = lh * zw;
+    win.classList.add('pclip');
+    let L = n;
+    const setL = k => (win.style.height = (k * lhz + extra) + 'px');
+    setL(L);
+    while (over(u) && L > 6) setL(--L);
+    if (L >= n || over(u)) { printUnfit(u); return false; }
+    const parts = Math.ceil(n / L); L = Math.ceil(n / parts); setL(L);
+    const foot = u.querySelector(':scope > .slidefoot > span:last-child');
+    const tpl = u.cloneNode(true);
+    tpl.querySelectorAll('.ink-layer, .ink-print').forEach(e => e.remove()); tpl.removeAttribute('data-id');
+    if (foot) { u.dataset.pfoot = foot.textContent; foot.textContent += ` · code part 1 of ${parts}`; }
+    let at = u;
+    for (let k = 1; k < parts; k++) {
+      const c = tpl.cloneNode(true); c.classList.add('pcode-clone');
+      const cw = c.querySelectorAll('.ed, pre.static-code')[idx];
+      inner(cw).style.marginTop = (-k * L * lhz / zw) + 'px';
+      cw.style.height = (Math.min(L, n - k * L) * lhz + extra) + 'px';
+      const f = c.querySelector(':scope > .slidefoot > span:last-child'); if (f && foot) f.textContent = u.dataset.pfoot + ` · code part ${k + 1} of ${parts}`;
+      at.after(c); at = c; codeClones.push(c);
+    }
+    u.dataset.pfit = 'split ' + parts;
+    return true;
+  }
+  // (a second pass, after widgets have settled, leaves slides whose code was already split alone)
+  function printFitAll() { document.querySelectorAll('#chap .unit:not(.pcode-clone)').forEach(u => { if (!/^split/.test(u.dataset.pfit || '') && u.dataset.pcfoot === undefined) printFit(u); }); }
+  function printUnsplit() { codeClones.splice(0).forEach(c => c.remove()); }
   let printRestore = null;
   async function doPrint(kind) {
     closeMenus();
@@ -902,6 +1063,7 @@
     await new Promise(r => requestAnimationFrame(() => requestAnimationFrame(r)));
     redrawIn($('chap')); Ink.redrawAll();
     await new Promise(r => setTimeout(r, 120));
+    if (kind === 'slides') { printFitAll(); redrawIn($('chap')); Ink.redrawAll(); }
     try { window.print(); } catch (e) { /* blocked */ }
     setTimeout(() => { if (printRestore && root.classList.contains('printing')) { printRestore(); printRestore = null; } }, 1500);
   }

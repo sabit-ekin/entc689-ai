@@ -1159,11 +1159,10 @@ html.slides div.practice { margin: 1.15em 0 0; border-width: 1.5px; font-size: .
 html.slides .pz-cards { max-height: 24em; overflow-y: auto; }
 html.printing div.practice .pz-live { display: none; }
 html.printing div.practice .pz-print { display: block; }
-/* printed slides: one Practice question per page (app.js preparePrint copies the slide), growing past 16:9 rather than clipping */
+/* printed slides: one Practice question per page (app.js preparePrint copies the slide), shrunk to fit like any slide */
 html.printing .pz-plist > li.pz-phide { display: none !important; }
-html.printing.print-slides .unit.pz-pslide { aspect-ratio: auto; min-height: calc(960px * 9 / 16); overflow: visible; }
-html.printing.print-slides .unit.pz-pslide .pz-plist > li { break-inside: auto; }
-html.printing.print-slides .unit.pz-pslide .pz-pa { break-inside: avoid; }
+html.printing.print-slides .unit.pz-pslide.print-grow .pz-plist > li { break-inside: auto; }
+html.printing.print-slides .unit.pz-pslide.print-grow .pz-pa { break-inside: avoid; }
 .pz-print { padding: .6em 1em; background: var(--surface); }
 .pz-ptitle { font: 600 .9em var(--head); letter-spacing: .1em; text-transform: uppercase; color: var(--maroon-ink); }
 .pz-plist > li { margin: .5em 0; break-inside: avoid; }
@@ -1310,14 +1309,40 @@ html.slides .exercise .console { max-height: 5em; }
 html.slides .exercise .solution pre { max-height: 8em; overflow: auto; }
 
 /* ---------- printing ---------- */
-html.printing .chap { width: 680px !important; max-width: 680px; }
-html.printing.print-slides .chap { width: 960px !important; max-width: 960px; font-size: 16.5px; }
-html.printing.print-slides .unit { display: grid !important; position: relative !important; inset: auto !important; aspect-ratio: 16 / 9; overflow: hidden; padding: 1.8em 2.6em 2.2em; break-after: page; border-top: .45em solid var(--maroon); grid-template-columns: minmax(0, 1fr); }
+/* Everything that changes a height is set on html.printing (not only in @media print), so app.js measures the slides
+   exactly as they will print and can shrink each one to fit its page (printFit). Printed slides fill a 16:9 page
+   (254 x 142.875 mm = 960 x 540 CSS px, no margin, set by preparePrint), one slide per page. */
+html.printing .chap { width: 680px !important; max-width: 680px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }   /* card fills print even with the dialog's Background graphics off */
+html.printing.print-slides .chap { width: 960px !important; max-width: 960px; font-size: 16.5px; height: auto !important; overflow: visible !important; border-top: 0 !important; border-radius: 0 !important; box-shadow: none !important; padding: 0 !important; margin: 0 !important; }
+html.printing.print-slides .unit { display: grid !important; position: relative !important; inset: auto !important; box-sizing: border-box; width: 960px; height: 540px; margin: 0 !important; overflow: hidden; padding: 1.8em 2.6em 2.2em; break-after: page; break-inside: avoid; border-top: .45em solid var(--maroon); grid-template-columns: minmax(0, 1fr); align-content: start; }
+/* rows take their content's height, so a block that would scroll on screen (a code cell) counts as overflow and is fitted */
+html.printing.print-slides .unit:not(.chopen) { grid-auto-rows: max-content; }
+html.printing.print-slides .unit.print-grow { height: auto; min-height: 540px; overflow: visible; break-inside: auto; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+html.printing.print-slides .unit.print-grow .cell, html.printing.print-slides .unit.print-grow .exercise, html.printing.print-slides .unit.print-grow .ed { break-inside: auto !important; }
+html.printing.print-slides .unit > .pfz { justify-self: center; }
+html.printing .btns, html.printing .cell-bar .btn, html.printing .cell-bar .kbd, html.printing .ex-head .ex-state, html.printing .poll .btns, html.printing .poll .pnote { display: none !important; }
+html.printing .ed { max-height: none !important; overflow: visible !important; }
+html.printing .console { max-height: none !important; }
+html.printing .ed.pclip, html.printing pre.static-code.pclip { overflow: hidden !important; flex: none !important; }
+html.printing pre.static-code > code.pblk { display: block; }
+html.printing .unit > .pcell-hide, html.printing ol.refs > li.pli-hide { display: none !important; }
+/* printed opener: the big outline numeral may not cross the page's bottom edge (a line of text that would is moved whole to the next page) */
+html.printing.print-slides .unit.chopen .co-bg { bottom: 0; line-height: .8; }
+/* printed notes: a heading stays with what follows it, and a card grid or a figure is not cut in two */
+html.printing:not(.print-slides) .unit h2, html.printing:not(.print-slides) .unit h3.sub, html.printing:not(.print-slides) .unit > .pyhead { break-after: avoid; }
+html.printing:not(.print-slides) .ccards, html.printing:not(.print-slides) svg.fig, html.printing:not(.print-slides) .tw { break-inside: avoid; }   /* one part of a code cell split over several printed slides */
+html.printing .exercise ul.tests, html.printing .exercise .solution pre { max-height: none !important; overflow: visible !important; }
+html.printing .reveal-target { filter: none !important; opacity: 1 !important; }
+/* a code cell that was never run prints as code only, full width */
+html.printing .cell.print-noout .cell-body { grid-template-columns: minmax(0, 1fr); }
+html.printing .cell.print-noout .result { display: none !important; }
+html.printing .cell.print-noout .ed { border-right: 0; }
+html.printing .predict .opts button { cursor: default; }
 html.printing.print-slides .notes-only, html.printing.print-slides .aside { display: none !important; }
 html.printing.print-slides .f { visibility: visible !important; }
-html.printing.print-slides .unit h2 { font-size: 2.05em; margin-top: 0; }
-html.printing.print-slides .unit h3.sub { font-family: var(--head); font-weight: 600; font-variant-caps: small-caps; letter-spacing: .03em; line-height: 1.15; font-size: 1.85em; margin-top: 0; margin-bottom: .55em; padding-bottom: .3em; border-bottom: 2px solid var(--maroon); }
-html.printing.print-slides .unit p, html.printing.print-slides .unit li { font-size: 1.22em; }
+html.printing.print-slides .unit h2 { font-size: calc(2.05em * var(--fk, 1)); margin-top: 0; }
+html.printing.print-slides .unit h3.sub { font-family: var(--head); font-weight: 600; font-variant-caps: small-caps; letter-spacing: .03em; line-height: 1.15; font-size: calc(1.85em * var(--fk, 1)); margin-top: 0; margin-bottom: .55em; padding-bottom: .3em; border-bottom: 2px solid var(--maroon); }
+html.printing.print-slides .unit:not(.chopen) p, html.printing.print-slides .unit:not(.chopen) li { font-size: 1.22em; }
 html.printing.print-slides .story .step { display: none; min-height: 0; }
 html.printing.print-slides .story .step:last-child { display: block; }
 html.printing.print-slides .slidefoot { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: baseline; gap: 1em; padding: .4em 1.6em .6em; border-top: 1px solid var(--line); font: 600 .65em/1.3 var(--ui); color: var(--ink-2); }
@@ -1343,7 +1368,7 @@ html.print-solutions .exercise .print-sol { display: block; }
   .story .step { min-height: 0 !important; display: block; margin-bottom: .4em; }
   .story .fig { position: static !important; }
   .reveal-target { filter: none !important; opacity: 1 !important; }
-  .btns, .cell-bar .btn, .cell-bar .kbd, .ex-head .ex-state, .poll .btns, .poll .pnote, .predict .opts { display: none !important; }
+  .btns, .cell-bar .btn, .cell-bar .kbd, .ex-head .ex-state, .poll .btns, .poll .pnote { display: none !important; }
   .ed { max-height: none !important; overflow: visible !important; }
   .console { max-height: none !important; }
   a { color: inherit; text-decoration: none; }
