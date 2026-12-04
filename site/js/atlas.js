@@ -303,7 +303,7 @@
       document.title = C[id].n + ' · AI Atlas';
       fillPanel(panel, id, `<a class="btn" href="#/goal/${id}">${SVGI.route}Path to here</a>`);
       const me = board.querySelector(`.cc[data-id="${id}"]`);
-      if (me) { const r = me.getBoundingClientRect(); if (r.top < 60 || r.bottom > innerHeight) me.scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' }); }
+      if (me) { const r = me.getBoundingClientRect(); if (r.top < 106 || r.bottom > innerHeight) me.scrollIntoView({ block: 'center', behavior: reduced() ? 'auto' : 'smooth' }); }
     } else {
       document.title = D[curDom].name + ' · AI Atlas';
       panel.style.cssText = '';
@@ -397,7 +397,7 @@
     fillPanel($('pathPanel'), id, prev + next);
     curPath = { base, i, n };
     const cur = v.querySelector('.stations li.cur');
-    if (cur) { const r = cur.getBoundingClientRect(); if (r.top < 60 || r.bottom > innerHeight) cur.scrollIntoView({ block: 'center' }); }
+    if (cur) { const r = cur.getBoundingClientRect(); if (r.top < 106 || r.bottom > innerHeight) cur.scrollIntoView({ block: 'center' }); }
   }
   let curPath = null;
 
