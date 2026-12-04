@@ -573,6 +573,7 @@ html.slides .c1d-bar .btns .btn { font-size: .78em; }
     }
     return {
       redraw() { fitSteps(); }, onSlide() { fitSteps(); },
+      beforePrint() { clearTimeout(hold); hold = 0; if (timer || shownNow) wholeMap(); },    // on paper: the whole map, not a half-built one
       destroy() { stop(); clearTimeout(hold); cancelAnimationFrame(camRaf); seen && seen.disconnect(); vis && vis.disconnect(); }
     };
   };

@@ -227,7 +227,7 @@
     t.A = rgb(t.a); t.B = rgb(t.b); t.S = rgb(t.surface); t.G = rgb(t.good);
     return t;
   }
-  const reduced = () => !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const reduced = () => document.documentElement.classList.contains('printing') || !!(root.matchMedia && root.matchMedia('(prefers-reduced-motion: reduce)').matches);   // nothing starts to animate while printing
   const inking = () => !!(root.Ink && root.Ink.tool);
   let uid = 0;
 
