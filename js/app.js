@@ -1174,6 +1174,9 @@
   /* ===== home ===== */
   function renderHome() {
     syncNavCh();
+    // the AI landscape map from 1.1 (instructor, Dec 2026): its chapter-1 script is loaded only when home opens
+    const mapBox = $('homeMap'), mapEl = mapBox && mapBox.querySelector('[data-widget]');
+    if (mapEl && !instances.has(mapEl)) loadScript('js/widgets-ch01d.js').then(() => initWidgets(mapBox));
     const l = lastOpened(), c = l ? l.s.ch : featured;
     if (c) {
       const first = c.readySecs[0] || c.sections[0];
