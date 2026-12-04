@@ -91,6 +91,8 @@ g.append('</svg>'); out['targets'] = ''.join(g)
 
 # =============== C, D. piles for degree 1 and degree 9 (DL2 106, 107, 125, 126) ===============
 R = {d: bv(d, 25) for d in range(0, 11)}
+def fv(v): return f'{v:.3f}' if v >= 0.01 else f'{v:.4f}'   # variances: 4 decimals when small, the same everywhere
+
 def pile(deg, col, label, aria):
     r = R[deg]
     g = [f'<svg class="fig big c4-h15" viewBox="0 0 640 236" role="img" aria-label="{aria}">']
@@ -105,18 +107,18 @@ def pile(deg, col, label, aria):
     for i, (key, nm, c2) in enumerate([('bias2', 'bias²', 'p-gold'), ('var', 'variance', 'p-purple'), ('noise', 'noise', 'p-slate')]):
         v = r[key]; x = B.px + 10 + i * 64; y = B.Y(v)
         g.append(f'<g class="{c2}"><rect class="pf" x="{x}" y="{f(y)}" width="50" height="{f(B.Y(0) - y)}" style="stroke-width:1.6"/>'
-                 + text(x + 25, y - 6, f'{v:.3f}', 'pt h', 'middle', ' style="font-size:13px"') + text(x + 25, B.Y(0) + 16, nm, 'pt h', 'middle', ' style="font-size:12.5px"') + '</g>')
+                 + text(x + 25, y - 6, fv(v) if key == 'var' else f'{v:.3f}', 'pt h', 'middle', ' style="font-size:13px"') + text(x + 25, B.Y(0) + 16, nm, 'pt h', 'middle', ' style="font-size:12.5px"') + '</g>')
     g.append(text(530, 214, f'training error {r["train"]:.3f}', 'sm', 'middle') + text(530, 230, f'test error {r["total"]:.3f}', 'h', 'middle', ' style="font-size:13px"') + '</g>')
     g.append('</svg>')
     return ''.join(g)
 out['pile1'] = pile(1, 'p-blue', 'straight line: every fit is wrong the same way',
-                    'Twenty straight-line fits, each to its own training set of 25 points from the dashed sine curve. The lines nearly coincide and their average misses the curve. Bars: squared bias ' + f"{R[1]['bias2']:.2f}, variance {R[1]['var']:.3f}, noise 0.09.")
+                    'Twenty straight-line fits, each to its own training set of 25 points from the dashed sine curve. The lines nearly coincide and their average misses the curve. Bars: squared bias ' + f"{R[1]['bias2']:.2f}, variance {fv(R[1]['var'])}, noise 0.09.")
 out['pile9'] = pile(9, 'p-rose', 'degree 9: right on average, wild one by one',
-                    'Twenty degree-9 polynomial fits, each to its own training set of 25 points. They disagree strongly with each other, but their average lies on the dashed sine curve. Bars: squared bias ' + f"{R[9]['bias2']:.3f}, variance {R[9]['var']:.3f}, noise 0.09.")
+                    'Twenty degree-9 polynomial fits, each to its own training set of 25 points. They disagree strongly with each other, but their average lies on the dashed sine curve. Bars: squared bias ' + f"{R[9]['bias2']:.3f}, variance {fv(R[9]['var'])}, noise 0.09.")
 
 # =============== E. what moves each term: n (DL2 108) ===============
 NS = [25, 50, 100, 200]
-V = {d: [bv(d, n, seed=10 + n) for n in NS] for d in (1, 9)}
+V = {d: [R[d] if n == 25 else bv(d, n, seed=10 + n) for n in NS] for d in (1, 9)}   # n = 25 reuses the pile runs so every quoted number agrees
 g = ['<svg class="fig big c4-h15" viewBox="0 0 640 236" role="img" aria-label="Variance against training-set size on log scales, for the straight line and the degree-9 polynomial. Both fall by about half each time the data double. The squared bias of the straight line stays flat at 0.20.">']
 A = Ax(70, 14, 400, 180, 20, 240, 0.001, 0.4, logx=True)
 def ly(v): return A.py + A.ph - (math.log10(v) - math.log10(A.y0)) / (math.log10(A.y1) - math.log10(A.y0)) * A.ph
@@ -277,11 +279,11 @@ g.append('</svg>'); out['lc'] = ''.join(g)
 def r3(v): return f'{v:.3f}'
 def r4(v): return f'{v:.4f}'
 for d in (1, 3, 9):
-    out[f'b{d}'] = r3(R[d]['bias2']); out[f'v{d}'] = r3(R[d]['var']); out[f't{d}'] = r3(R[d]['total']); out[f'tr{d}'] = r3(R[d]['train'])
+    out[f'b{d}'] = r3(R[d]['bias2']); out[f'v{d}'] = fv(R[d]['var']); out[f't{d}'] = r3(R[d]['total']); out[f'tr{d}'] = r3(R[d]['train'])
 for d in D: out[f'T{d}'] = r3(R[d]['total'])
 out['best'] = str(best)
 for d in (1, 9):
-    for n, r in zip(NS, V[d]): out[f'v{d}n{n}'] = r3(r['var']) if r['var'] >= 0.01 else r4(r['var'])
+    for n, r in zip(NS, V[d]): out[f'v{d}n{n}'] = fv(r['var'])
     out[f'v{d}s6'] = r3(N2[d]['var'])
 out['b1n'] = r3(np.mean(b1))
 out['b1s6'] = r3(N2[1]['bias2'])
