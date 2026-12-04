@@ -9,7 +9,7 @@ Static course website: course hub, chapters split into **sections** that each wo
 - **One look per kind of block** (instructor, Nov 2026): simulations, animations and other interactive figures (`.bench`) get the blue frame with an "Interactive" tab; Python cells and read-only listings (`.cell`) get the Python-blue edge and Python logo; graded exercises stay maroon. These come from `site/index.html` automatically: never restyle a single block or widget frame, and use `.btn.primary`, `.ctl output` and range inputs as usual (they turn blue inside a bench).
 - **Visual-rich sections** (instructor, Nov 2026): many figures, animations, tool logos and links. The instructor's decks are full of visuals: use the deck's own image or photo when the instructor asks for it (as with the zebra/crosswalk photo in 1.4), otherwise recreate it as SVG or a widget. Never swap a real image the instructor asked for back to a drawing.
 - **Public on GitHub:** repo `sabit-ekin/entc689-ai`, live at https://sabit-ekin.github.io/entc689-ai/. Everything under `site/` is public. Never put there: graded homework/exam content, copied third-party text, uncited third-party figures, student information, the instructor's email/phone/office. `slides/` and `syllabus/` are git-ignored private reference material.
-- **Publishing needs the instructor's go-ahead every time.** `main` is what `publish-site.sh` publishes; do content work on a branch and merge only finished, checked work.
+- **Publishing: standing go-ahead for checked work** (instructor, Dec 3, 2026: "publish when checked"). Merge into `main` and publish once the checks below pass (checker, `node --check`, browser), then tell the instructor what went live and the version. `main` is what `publish-site.sh` publishes; do content work on a branch and merge only finished, checked work. Ask first for anything not checked, or not something the instructor asked for.
 - One of 4–5 courses; each course is its own folder under `Dropbox/TAMU/Claude/Courses/` and its own repo (see the `interactive-lecture` skill).
 
 ## Course facts (Spring 2027 syllabus)
@@ -104,7 +104,7 @@ Start from `site/lectures/_template.html`; `ch04/02-gradient-descent.html` and `
 4. Every numeric claim, worked example and answer key is computed, not asserted.
 
 ## Publishing
-- GitHub Pages serves the `gh-pages` branch, generated from `site/` by `sh publish-site.sh` (stamps a version so browsers fetch fresh files, pushes `main`, updates `gh-pages`). Ask first, every time.
+- GitHub Pages serves the `gh-pages` branch, generated from `site/` by `sh publish-site.sh` (stamps a version so browsers fetch fresh files, pushes `main`, updates `gh-pages`). Standing go-ahead once checked (see Fixed decisions); report what went live and check the live site afterward.
 - claude.ai Artifact copies (older, secondary): course site `https://claude.ai/artifact/Vxng77AN8gZYLnDvEXkGSY`, design gallery `https://claude.ai/artifact/6JGtusPW9XVgKQDPP1gSnd`. The Claude host rejects `.zip/.whl/.py`, so Python cannot run there. Do not republish them unless asked.
 
 ## Known gotchas
