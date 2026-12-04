@@ -931,7 +931,18 @@
     if (u.dataset.pfoot !== undefined) { const f = u.querySelector(':scope > .slidefoot > span:last-child'); if (f) f.textContent = u.dataset.pfoot; delete u.dataset.pfoot; }
     delete u.dataset.pfit;
   }
-  function printFit(u) {
+  function printFit(u) { fitHeight(u); fitCodeWidth(u); }
+  // code lines wider than their box are scaled down to its width (not below 60%) instead of cut off at the right
+  function fitCodeWidth(u) {
+    if (getComputedStyle(u).display === 'none') return;
+    u.querySelectorAll('.ed, pre.static-code').forEach(w => {
+      if (!w.offsetParent || w.classList.contains('pclip') || w.scrollWidth <= w.clientWidth + 2) return;
+      const inn = w.matches('.ed') ? w.querySelector('.ed-in') : w.querySelector('code');
+      if (!inn) return;
+      inn.classList.add('pblk'); inn.style.zoom = Math.max(0.6, w.clientWidth / w.scrollWidth);
+    });
+  }
+  function fitHeight(u) {
     printUnfit(u);
     if (getComputedStyle(u).display === 'none' || u.classList.contains('chopen')) return;
     if (!u.querySelector('.exercise')) fitSlide(u);       // grows a roomy slide; shrinks text down to 64%
@@ -1026,8 +1037,8 @@
     inn.classList.add('pblk');
     const n = (isEd ? win.querySelector('.ed-gutter').textContent : inn.textContent).replace(/\n$/, '').split('\n').length;
     const lh = inn.getBoundingClientRect().height / n, extra = win.getBoundingClientRect().height - inn.getBoundingClientRect().height;
-    // code wider than its box is scaled down to the box's width (not below 70%)
-    const zw = Math.max(0.7, Math.min(1, win.clientWidth / Math.max(1, win.scrollWidth)));
+    // code wider than its box is scaled down to the box's width (not below 60%)
+    const zw = Math.max(0.6, Math.min(1, win.clientWidth / Math.max(1, win.scrollWidth)));
     if (zw < 1) inn.style.zoom = zw;
     const lhz = lh * zw;
     win.classList.add('pclip');
