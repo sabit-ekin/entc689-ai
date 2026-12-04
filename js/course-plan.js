@@ -73,7 +73,7 @@ window.COURSE_PLAN = {
         { slug: 'svm', title: 'Support vector machines', short: 'SVMs' },
         { slug: 'naive-bayes', title: 'Naive Bayes', short: 'Naive Bayes' },
         { slug: 'bias-variance', title: 'The bias–variance tradeoff', short: 'Bias and variance' },
-        { slug: 'model-comparison', title: 'Comparing models', short: 'Comparing models' }
+        { slug: 'model-comparison', title: 'Comparing models, and other supervised models', short: 'Comparing models' }
       ] },
     { exam: true, week: 'After W4', title: 'Exam 1 · Machine learning' },
     { n: 5, w: [5, 6], title: 'Unsupervised machine learning',

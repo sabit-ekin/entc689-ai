@@ -262,6 +262,16 @@
     while (target && !target.classList.contains('reveal-target')) target = target.nextElementSibling;
     let nextSlide = false;     // the simulation may be the next unit's own slide
     if (!target) { const nu = el.closest('.unit') && el.closest('.unit').nextElementSibling; target = nu && nu.querySelector(':scope > .reveal-target'); nextSlide = !!target; }
+    // A simulation on the next slide would look broken if the vote was skipped: offer to show it anyway (no layout shift).
+    if (nextSlide && target && !(target.previousElementSibling && target.previousElementSibling.classList.contains('reveal-skip'))) {
+      const sk = h('<div class="reveal-skip"><button type="button" class="btn">Answer the prediction on the previous slide, or show it now</button></div>');
+      sk.querySelector('button').addEventListener('click', () => {
+        target.classList.add('revealed'); sk.remove();
+        const inst = ctx && ctx.instanceOf(target.matches('[data-widget]') ? target : target.querySelector('[data-widget]'));
+        if (inst && inst.play) setTimeout(() => inst.play(), 250);
+      });
+      target.parentNode.insertBefore(sk, target);
+    }
     box.querySelectorAll('button').forEach(b => b.addEventListener('click', () => {
       box.querySelectorAll('button').forEach(x => x.classList.add(+x.dataset.k === ans ? 'right' : (x === b ? 'wrong' : 'dim')));
       fb.innerHTML = (+b.dataset.k === ans ? 'You predicted correctly. ' : 'Not quite. ') + why + (target ? (nextSlide && document.documentElement.classList.contains('slides') ? ' Watch it on the next slide.' : ' Watch it below.') : '');
