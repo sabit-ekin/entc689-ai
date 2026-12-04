@@ -9,7 +9,7 @@ Images are credited in the caption where they are used. "Instructor's slides" im
 | sklearn-ml-map.svg | scikit-learn estimator map (DOCTYPE and editor data removed) | https://github.com/scikit-learn/scikit-learn/blob/main/doc/images/ml_map.svg, scikit-learn developers; original chart by Andreas Mueller | BSD 3-Clause |
 | logo-icon.svg | ENTC 689 course logo | drawn for this course | course's own |
 | slide-zebra-crosswalk.jpg | Zebra and crosswalk with swapped labels | instructor's slides (deck "Overview to ML, AI & Gen AI", slide 71); original source unknown | used at the instructor's request |
-| app-medpalm2-medqa.png | MedQA accuracy over time, Med-PaLM 2 (Section 15.1) | https://arxiv.org/abs/2305.09617, Figure 1, K. Singhal et al., 2023 | CC BY 4.0 |
+| app-medpalm2-medqa.png | MedQA accuracy over time, Med-PaLM 2 (Section 1.12) | https://arxiv.org/abs/2305.09617, Figure 1, K. Singhal et al., 2023 | CC BY 4.0 |
 | app-amie-radar.png | AMIE versus physicians, radar chart (part of Figure 1, cropped) | https://doi.org/10.1038/s41586-025-08866-7, T. Tu et al., Nature, 2025 | CC BY 4.0 |
 | app-rfdiffusion-denoise.jpg | RFdiffusion denoising trajectory (panel c of Figure 1, cropped) | https://doi.org/10.1038/s41586-023-06415-8, J. L. Watson et al., Nature, 2023 | CC BY 4.0 |
 | app-mattergen.png | MatterGen overview (Figure 1) | https://doi.org/10.1038/s41586-025-08628-5, C. Zeni et al., Nature, 2025 | CC BY 4.0 |
