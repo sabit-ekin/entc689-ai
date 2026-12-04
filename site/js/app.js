@@ -858,7 +858,34 @@
       im.style.cssText = `position:absolute;left:0;top:0;width:${c.style.width};height:${c.style.height};pointer-events:none;z-index:5`;
       c.after(im); c.classList.add('print-hide'); inkPics.push([c, im]);
     });
+    // On screen a Practice slide shows one card at a time. Printed as slides, the whole question list would be
+    // cut off at the bottom of one 16:9 page, so each question gets a page of its own (copies of the slide,
+    // removed again afterward). A page grows instead of clipping when a question and its solution are long.
+    const pzClones = [], pzOrig = [];
+    if (kind === 'slides') units.forEach(u => {
+      const lis = [...u.querySelectorAll('div.practice .pz-print .pz-plist > li')];
+      if (lis.length < 2) return;
+      const tpl = u.cloneNode(true);
+      tpl.querySelectorAll('.ink-layer, .ink-print').forEach(e => e.remove());
+      tpl.removeAttribute('data-id');
+      const foot = u.querySelector(':scope > .slidefoot > span:last-child');
+      pzOrig.push([u, lis, foot, foot ? foot.textContent : '']);
+      if (foot) foot.textContent += ` · question 1 of ${lis.length}`;
+      u.classList.add('pz-pslide');
+      let at = u;
+      lis.forEach((li, i) => {
+        if (i === 0) return;
+        li.classList.add('pz-phide');
+        const c = tpl.cloneNode(true); c.classList.add('pz-pslide');
+        c.querySelectorAll('div.practice .pz-print .pz-plist > li').forEach((x, j) => { if (j !== i) x.remove(); });
+        const ol = c.querySelector('.pz-plist'); if (ol) ol.start = i + 1;
+        const f = c.querySelector(':scope > .slidefoot > span:last-child'); if (f) f.textContent += ` · question ${i + 1} of ${lis.length}`;
+        at.after(c); at = c; pzClones.push(c);
+      });
+    });
     return () => {
+      pzClones.forEach(c => c.remove());
+      pzOrig.forEach(([u, lis, foot, txt]) => { u.classList.remove('pz-pslide'); lis.forEach(li => li.classList.remove('pz-phide')); if (foot) foot.textContent = txt; });
       inkPics.forEach(([c, im]) => { im.remove(); c.classList.remove('print-hide'); });
       root.classList.remove('printing', 'print-slides', 'print-no-ink', 'print-no-code', 'print-solutions');
       document.querySelectorAll('.reveal-target').forEach(t => { if (t.classList.contains('was-closed')) t.classList.remove('revealed'); t.classList.remove('was-open', 'was-closed'); });
