@@ -267,6 +267,91 @@
   <div class="speaker">One sentence each.</div>
 </section>
 
+<section class="unit practice" data-id="c05-s07-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="num" data-answer="0.300" data-tol="0.003" data-label="\(p_{01}\) =">
+      <p>Three points on a line at 0, 1 and 3, with \(\sigma_i = 1\) for every point. Row 0 gives \(p_{1|0} = 0.982\). Compute \(p_{0|1}\) from row 1, then the symmetric probability \(p_{01} = (p_{1|0} + p_{0|1})/2n\).</p>
+      <div class="hint">Row 1 is centered on the point at 1, so its two other points lie at distances 1 and 2, not 1 and 3. And divide by \(2n = 6\): dividing by 2 gives 0.90.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Row 1 is centered on the point at 1. The point at 0 is 1 away, the point at 3 is 2 away. With \(\sigma = 1\) the Gaussian heights are \(e^{-1/2} = 0.607\) and \(e^{-4/2} = 0.135\).</span></li>
+          <li><span>Normalize the row: \(p_{0|1} = 0.607 / (0.607 + 0.135) = 0.818\).</span></li>
+          <li><span>Symmetrize: \(p_{01} = (0.982 + 0.818) / (2 \cdot 3) = 1.800 / 6 = 0.300\).</span></li>
+        </ol>
+        <p class="ex-ans">\(p_{01} \approx 0.300\). The pair appears twice in the sum over all \(i \ne j\) (as \(p_{01}\) and \(p_{10}\)), so the two nearest points hold 60% of all the probability.</p>
+      </div>
+      <script type="text/x-python" class="key">
+x = np.array([0.0, 1.0, 3.0])
+def row(i):
+    w = np.exp(-(x - x[i]) ** 2 / 2)
+    w[i] = 0.0
+    return w / w.sum()
+answer = (row(0)[1] + row(1)[0]) / (2 * len(x))
+</script>
+    </div>
+    <div class="pq" data-type="sort" data-bins="Read it from the picture|Do not read it">
+      <p>You are shown a t-SNE picture of digit images. Which features of the picture carry meaning?</p>
+      <ul>
+        <li data-bin="0">Which images are each other's near neighbors<span class="why">this is the one thing t-SNE and UMAP try to keep.</span></li>
+        <li data-bin="1">One group is drawn three times as large as another<span class="why">t-SNE gives every point its own width \(\sigma_i\), which evens out density: tight and loose groups come out about the same size.</span></li>
+        <li data-bin="1">A wide gap between two groups<span class="why">the heavy tail lets t-SNE push groups apart at little cost, so gaps are not to scale. In the section, a group 60 away in PCA came out 37 away.</span></li>
+        <li data-bin="1">The direction of the horizontal axis<span class="why">the axes mean nothing, and another run may rotate or mirror the picture.</span></li>
+        <li data-bin="1">Many small clumps at perplexity 2<span class="why">at very low perplexity each point attends to a couple of neighbors, and even structureless data breaks into clumps.</span></li>
+        <li data-bin="0">An image of a 3 sits among the 8s at several perplexities and seeds<span class="why">its near neighbors in the data are 8s. Kept across runs, that is a real lead: an unusual or mislabeled image worth a look.</span></li>
+      </ul>
+      <div class="why">Trust who is next to whom; do not read sizes, gaps or axes; and rerun with other settings before you believe a feature. Confirm what you see on the original features.</div>
+    </div>
+    <div class="pq" data-type="choice" data-answer="2">
+      <p>A row of neighbor probabilities is \((0.5,\ 0.25,\ 0.25)\), and zero for every other point. With the section's definition (natural logs), what is its perplexity?</p>
+      <ol>
+        <li>3<span class="why">That counts the points with nonzero probability. Perplexity counts <em>effective</em> neighbors, and uneven weights count for less than three equal ones.</span></li>
+        <li>1.04<span class="why">That is the entropy \(-\sum p \ln p\) in nats. The perplexity is \(e\) raised to the entropy.</span></li>
+        <li>2.83<span class="why">Right. The entropy is \(1.5 \ln 2 = 1.040\) nats, and \(e^{1.040} = 2^{1.5} = 2.83\).</span></li>
+        <li>2.06<span class="why">That is 2 raised to the entropy in nats. With natural logs use \(e\); with base-2 logs both the entropy and the base change, and you get 2.83 again.</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Entropy: \(-(0.5 \ln 0.5 + 0.25 \ln 0.25 + 0.25 \ln 0.25) = 0.5 \ln 2 + 0.5 \ln 4 = 1.5 \ln 2 = 1.040\) nats.</span></li>
+          <li><span>Perplexity: \(e^{1.040} = 2^{1.5} = 2.83\).</span></li>
+        </ol>
+        <p class="ex-ans">About 2.83 effective neighbors: more than 2, because the probability is shared, but fewer than 3, because it is not shared evenly.</p>
+      </div>
+      <script type="text/x-python" class="key">
+r = np.array([0.5, 0.25, 0.25])
+answer = np.exp(-np.sum(r * np.log(r)))
+</script>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,2">
+      <p>t-SNE minimizes \(\operatorname{KL}(P \,\Vert\, Q) = \sum_{i \ne j} p_{ij} \ln (p_{ij}/q_{ij})\). Which mistake in the picture adds more to it?</p>
+      <ol class="a"><li>Distant points (\(p_{ij} = 0.001\)) drawn close together (\(q_{ij} = 0.1\))</li><li>Close neighbors (\(p_{ij} = 0.2\)) drawn far apart (\(q_{ij} = 0.02\))</li><li>Both cost the same</li></ol>
+      <ol class="r"><li>KL treats \(P\) and \(Q\) the same way, so either error counts equally</li><li>The Student-t curve gives far-apart pairs a larger \(q_{ij}\)</li><li>Each term is weighted by \(p_{ij}\), so pairs that are not neighbors in the data barely count</li><li>Each term is weighted by \(q_{ij}\), so pairs close in the picture count most</li></ol>
+      <div class="why">Neighbors drawn apart add \(0.2 \ln(0.2/0.02) = 0.46\); non-neighbors drawn close add \(0.001 \ln(0.001/0.1) = -0.005\), next to nothing. KL is not symmetric: it weights each pair by \(p_{ij}\). So t-SNE works hard to keep neighbors together and hardly cares where non-neighbors end up, which is why the gaps between groups are not to scale.</div>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="175.35" data-min="0" data-max="4" data-log>
+      <p>In the picture t-SNE uses the Student-t curve \(1/(1 + d^2)\); in the data, a bell \(e^{-d^2/2}\). At distance 3 the t-curve is about 9 times higher. Estimate how many times higher it is at distance 4.</p>
+      <div class="why">The bell drops to \(e^{-8} = 0.00034\), the t-curve only to \(1/17 = 0.059\). The gap grows fast with distance, so pairs placed far apart in the picture still keep a moderate similarity.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Student-t at \(d = 4\): \(1/(1 + 16) = 0.0588\).</span></li>
+          <li><span>Bell at \(d = 4\): \(e^{-16/2} = e^{-8} = 0.000335\).</span></li>
+          <li><span>Ratio: \(0.0588 / 0.000335 = 175\).</span></li>
+        </ol>
+        <p class="ex-ans">About 175 times, against 9 at distance 3. This heavy tail is what makes room for clear gaps between groups.</p>
+      </div>
+      <script type="text/x-python" class="key">
+d = 4.0
+answer = round((1 / (1 + d ** 2)) / np.exp(-d ** 2 / 2), 2)
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>A fitted UMAP model can place new points into the finished picture, so it can be a preprocessing step for a model, and <mark data-fix="t-SNE cannot" data-alts="t-SNE can, with a fixed seed|t-SNE can, at a higher perplexity">so can t-SNE</mark>.</p>
+      <div class="why">t-SNE gives positions only to the points it was run on; no formula places a new point in an existing picture, whatever the seed or perplexity. UMAP has a <code>transform</code> method: in the section, UMAP fitted on 1,100 digit images placed 343 new ones, and 99% landed next to an image of the same digit.</div>
+    </div>
+  </div>
+</section>
+
 <section class="unit py" data-id="c05-s07-morepy" data-title="More Python for this section">
   <h3 class="sub">More Python for this section</h3>
   <p>The notes hold more code for these parts of the section:</p>

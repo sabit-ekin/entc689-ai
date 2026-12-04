@@ -338,6 +338,93 @@
   <div class="speaker">Bridge: what if you do not want to commit to one k at all?</div>
 </section>
 
+<section class="unit practice" data-id="c05-s01-selfcheck" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="num" data-answer="16" data-tol="0.01" data-label="\(J\) =">
+      <p>Run k-means with \(k = 2\) on A (0, 0), B (4, 0), C (2, 3), D (9, 1) and E (11, 1), starting from \(\mu_1 = (0, 0)\) and \(\mu_2 = (11, 1)\). Do one assign step and one update step. What is the within-cluster sum of squares \(J\) around the new centroids?</p>
+      <div class="hint">Measure from the <em>new</em> centroids, the means of each cluster; the starting centroids give 33. And square the distances: \(J\) adds squared lengths.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span><b>Assign.</b> Squared distances to \(\mu_1\) and \(\mu_2\): A 0 and 122, B 16 and 50, C 13 and 85, D 82 and 4, E 122 and 0. So \(C_1 = \{A, B, C\}\) and \(C_2 = \{D, E\}\).</span></li>
+          <li><span><b>Update.</b> \(\mu_1 = \tfrac{1}{3}\big((0,0) + (4,0) + (2,3)\big) = (2, 1)\) and \(\mu_2 = \tfrac{1}{2}\big((9,1) + (11,1)\big) = (10, 1)\).</span></li>
+          <li><span><b>Objective.</b> A: \(2^2 + 1^2 = 5\); B: \(2^2 + 1^2 = 5\); C: \(0^2 + 2^2 = 4\); D: 1; E: 1. Sum: \(J = 16\).</span></li>
+        </ol>
+        <p class="ex-ans">\(J = 16\), down from 33 with the starting centroids. Assigning again changes nothing, so k-means has converged.</p>
+      </div>
+      <script type="text/x-python" class="key">
+X = np.array([[0, 0], [4, 0], [2, 3], [9, 1], [11, 1]], dtype=float)
+C = np.array([[0, 0], [11, 1]], dtype=float)
+labels = ((X[:, None] - C[None]) ** 2).sum(2).argmin(1)
+C = np.array([X[labels == j].mean(0) for j in range(2)])
+answer = ((X - C[labels]) ** 2).sum()
+</script>
+    </div>
+    <div class="pq" data-type="choice" data-answer="2">
+      <p>On the same five points, k-means++ picks A (0, 0) as its first centroid. What is the probability that the second centroid is D or E?</p>
+      <ol>
+        <li>0.50<span class="why">That picks the second centroid uniformly from the four other points. k-means++ weights each point by \(D(x)^2\), so far points are much more likely.</span></li>
+        <li>0.73<span class="why">That weights by the distance \(D(x)\), not its square. Squaring is what makes far groups dominate.</span></li>
+        <li>0.88<span class="why">Right. The weights \(D(x)^2\) are 16, 13, 82 and 122; D and E carry \(204\) of the total \(233\).</span></li>
+        <li>1.00<span class="why">That is "always take the farthest point". k-means++ samples at random, so B or C can still be picked, just rarely.</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Squared distances to A: B \(4^2 = 16\), C \(2^2 + 3^2 = 13\), D \(9^2 + 1^2 = 82\), E \(11^2 + 1^2 = 122\); A itself has 0.</span></li>
+          <li><span>Total: \(16 + 13 + 82 + 122 = 233\).</span></li>
+          <li><span>D or E: \((82 + 122)/233 = 204/233 \approx 0.876\).</span></li>
+        </ol>
+        <p class="ex-ans">About 0.88. A uniform pick would give only 0.50.</p>
+      </div>
+      <script type="text/x-python" class="key">
+X = np.array([[0, 0], [4, 0], [2, 3], [9, 1], [11, 1]], dtype=float)
+D2 = ((X - X[0]) ** 2).sum(1)
+answer = D2[3:].sum() / D2.sum()
+</script>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.75" data-tol="0.005" data-label="\(s(i)\) =">
+      <p>Points on a line are clustered into \(\{0, 2, 3\}\) and \(\{7, 9\}\). What is the silhouette \(s(i)\) of the point at 2?</p>
+      <div class="hint">\(a(i)\) is the mean distance to the <em>other</em> points of its own cluster: two distances, not three. Counting the point itself gives 0.83.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Own cluster: distances to 0 and 3 are 2 and 1, so \(a(i) = 1.5\).</span></li>
+          <li><span>Nearest other cluster: distances to 7 and 9 are 5 and 7, so \(b(i) = 6\).</span></li>
+          <li><span>\(s(i) = \dfrac{b(i) - a(i)}{\max(a(i), b(i))} = \dfrac{6 - 1.5}{6} = 0.75\).</span></li>
+        </ol>
+        <p class="ex-ans">\(s(i) = 0.75\): the point sits well inside its own cluster.</p>
+      </div>
+      <script type="text/x-python" class="key">
+own, other, x = np.array([0.0, 3.0]), np.array([7.0, 9.0]), 2.0
+a, b = np.abs(own - x).mean(), np.abs(other - x).mean()
+answer = (b - a) / max(a, b)
+</script>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,0">
+      <p>On the same standardized data, the best of ten k-means++ runs has a WCSS of 410 for \(k = 3\) and 190 for \(k = 6\). Should you prefer \(k = 6\)?</p>
+      <ol class="a"><li>Yes: the lower WCSS wins</li><li>Not on this evidence alone</li><li>Yes, if both runs converged</li></ol>
+      <ol class="r"><li>\(J\) always falls when \(k\) grows, and reaches 0 at \(k = n\)</li><li>k-means++ makes \(J\) comparable across different \(k\)</li><li>More clusters always means worse centroids</li><li>Restarts remove every local minimum, so \(J\) is exact</li></ol>
+      <div class="why">\(J\) compares clusterings with the same \(k\). Across different \(k\) it always favors more clusters, so a lower value says nothing by itself. Look for the elbow in \(J\) against \(k\), compare the mean silhouette, and ask what the clusters are for. Restarts and k-means++ make a poor local minimum less likely; they do not change what \(J\) measures.</div>
+    </div>
+    <div class="pq" data-type="sort" data-bins="k-means is a good fit|k-means is the wrong tool">
+      <p>Is k-means a good choice for each job?</p>
+      <ul>
+        <li data-bin="0">Four round groups of similar size and spread, well apart<span class="why">this is exactly what the WCSS rewards: compact groups around their means.</span></li>
+        <li data-bin="1">Two interlocking half-moons<span class="why">k-means cuts with straight borders between centroids, so it cuts across the moons. Single linkage or density-based spatial clustering of applications with noise (DBSCAN) follow the shape.</span></li>
+        <li data-bin="0">Reducing a photo to a palette of 16 colors<span class="why">color quantization needs good representatives, not true groups; any \(k\) gives a useful palette.</span></li>
+        <li data-bin="1">A ring of points around a central blob<span class="why">the ring is not convex and its mean lies in the empty middle. No Voronoi cell can hold a ring.</span></li>
+        <li data-bin="0">A quick first look at a million rows with 100 clusters<span class="why">each round costs about \(n k d\) operations, so it is fast even at this size.</span></li>
+        <li data-bin="1">Finding a few outliers that fit no group<span class="why">every point must join a cluster, and an outlier pulls its centroid because the error is squared. Use DBSCAN or anomaly detection.</span></li>
+      </ul>
+      <div class="why">k-means assumes round, compact groups of similar size and gives every point a cluster. It is fast and its centroids are useful summaries, so it is a good fit whenever that assumption holds or a set of representatives is all you need.</div>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>In the update step each centroid moves to the <mark data-fix="mean" data-alts="nearest data point|midpoint of the two farthest points">median</mark> of its points, because that point makes the sum of squared distances to them smallest.</p>
+      <div class="why">The gradient of \(\sum \lVert x_i - m \rVert^2\) is zero exactly at the mean, so the mean is the update. The median makes the sum of unsquared, absolute distances smallest; that is k-medians, a variant that resists outliers.</div>
+    </div>
+  </div>
+</section>
+
 <section class="unit py" data-id="c05-s01-code" data-title="k-means from scratch">
   <h3 class="sub">k-means from scratch in NumPy</h3>
   <p class="notes-only">The whole algorithm fits in a dozen lines. The squared distances from all \(n\) points to all \(k\) centroids come from one broadcast: <code>X[:, None, :] - C[None, :, :]</code> has shape \((n, k, d)\). The cell records \(J\) after every assign step and checks that it never increases.</p>

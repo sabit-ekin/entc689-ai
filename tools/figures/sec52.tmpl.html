@@ -330,6 +330,104 @@
   <div class="speaker">Bridge: single linkage almost did what we want on the moons, but noise broke it. DBSCAN fixes exactly that.</div>
 </section>
 
+<section class="unit practice" data-id="c05-s02-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="num" data-answer="4.5" data-tol="0.01" data-label="Height \(h\) =">
+      <p>Points A = 0, B = 2, C = 5, D = 6 and E = 11 lie on a line. Build the tree with average linkage. At what height \(h\) is the third merge?</p>
+      <div class="hint">After C, D and then A, B merge, average every pair between two clusters: \(\{A, B\}\) to \(\{C, D\}\) averages four distances. Single linkage would give 3 here, complete linkage 6.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Merge 1: C and D at 1. Merge 2: A and B at 2.</span></li>
+          <li><span>\(d(\{A, B\}, \{C, D\}) = (5 + 6 + 3 + 4)/4 = 4.5\).</span></li>
+          <li><span>\(d(\{C, D\}, E) = (6 + 5)/2 = 5.5\) and \(d(\{A, B\}, E) = (11 + 9)/2 = 10\).</span></li>
+          <li><span>The smallest is 4.5: \(\{A, B\}\) and \(\{C, D\}\) merge there. E joins last, at \((11 + 9 + 6 + 5)/4 = 7.75\).</span></li>
+        </ol>
+        <p class="ex-ans">\(h = 4.5\). Average linkage lies between single (3) and complete (6), as it always does.</p>
+      </div>
+      <script type="text/x-python" class="key">
+P = {"A": [0.0], "B": [2.0], "C": [5.0], "D": [6.0], "E": [11.0]}
+cl = [[v] for v in P.values()]
+avg = lambda a, b: np.mean([abs(x[0] - y[0]) for x in a for y in b])
+heights = []
+while len(cl) > 1:
+    i, j = min(((i, j) for i in range(len(cl)) for j in range(i + 1, len(cl))), key=lambda p: avg(cl[p[0]], cl[p[1]]))
+    heights.append(avg(cl[i], cl[j]))
+    cl[i] = cl[i] + cl[j]; del cl[j]
+answer = heights[2]
+</script>
+    </div>
+    <div class="pq" data-type="num" data-answer="20.4" data-tol="0.05" data-label="\(\Delta(A, B)\) =">
+      <p>Cluster \(A\) holds (0, 0) and (2, 2); cluster \(B\) holds (4, 1), (6, 1) and (5, 4). What is Ward's merge cost \(\Delta(A, B)\)?</p>
+      <div class="hint">Use the shortcut: the squared distance between the two means times \(\tfrac{n_A n_B}{n_A + n_B} = \tfrac{6}{5}\). Leaving out the factor gives 17; using the unsquared distance gives about 4.95.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Means: \(\mu_A = (1, 1)\) and \(\mu_B = (5, 2)\), so \(\lVert \mu_A - \mu_B \rVert^2 = 4^2 + 1^2 = 17\).</span></li>
+          <li><span>Size factor: \(\tfrac{2 \cdot 3}{2 + 3} = 1.2\). So \(\Delta = 1.2 \times 17 = 20.4\).</span></li>
+          <li><span>Check the long way: \(W(A) = 4\), \(W(B) = 8\), and around the merged mean (3.4, 1.6), \(W(A \cup B) = 32.4\). Then \(32.4 - 4 - 8 = 20.4\).</span></li>
+        </ol>
+        <p class="ex-ans">\(\Delta(A, B) = 20.4\). SciPy would draw this merge at height \(\sqrt{2 \times 20.4} \approx 6.39\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+A = np.array([[0, 0], [2, 2]], dtype=float)
+B = np.array([[4, 1], [6, 1], [5, 4]], dtype=float)
+W = lambda S: ((S - S.mean(0)) ** 2).sum()
+answer = W(np.vstack([A, B])) - W(A) - W(B)
+</script>
+    </div>
+    <div class="pq" data-type="choice" data-answer="1">
+      <p>A Ward tree on 8 points has merge heights 0.4, 0.6, 0.9, 1.1, 1.5, 6.2 and 8.0. Cut it at the widest gap between consecutive heights. How many clusters do you get?</p>
+      <ol>
+        <li>2<span class="why">That cuts between 6.2 and 8.0, a gap of only 1.8. The top gap is not always the widest.</span></li>
+        <li>3<span class="why">Right. The widest gap, 4.7, runs from 1.5 to 6.2. A cut there lies above 5 merges, and \(8 - 5 = 3\).</span></li>
+        <li>4<span class="why">That cuts between 1.1 and 1.5, a gap of only 0.4. Off by one merge.</span></li>
+        <li>5<span class="why">That counts the merges below the cut. Each merge turns two clusters into one, so subtract them from the 8 points.</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Gaps between consecutive heights: 0.2, 0.3, 0.2, 0.4, 4.7, 1.8.</span></li>
+          <li><span>The widest, 4.7, lies between the fifth merge (1.5) and the sixth (6.2).</span></li>
+          <li><span>A cut there has 5 merges below it. Starting from 8 single points, each merge removes one cluster: \(8 - 5 = 3\).</span></li>
+        </ol>
+        <p class="ex-ans">3 clusters, and any cut between 1.5 and 6.2 gives the same three.</p>
+      </div>
+      <script type="text/x-python" class="key">
+h = np.array([0.4, 0.6, 0.9, 1.1, 1.5, 6.2, 8.0])
+answer = 8 - (np.argmax(np.diff(h)) + 1)
+</script>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of agglomerative clustering in order.</p>
+      <ol>
+        <li>Make every point its own cluster and compute all pairwise distances</li>
+        <li>Find the two clusters with the smallest linkage distance</li>
+        <li>Merge them and record the merge at that height</li>
+        <li>Compute the distance from the new cluster to every other cluster</li>
+        <li>After \(n - 1\) merges, cut the tree at the widest gap in height</li>
+      </ol>
+      <ul class="trap"><li>Move every centroid to the mean of its points and reassign<span class="why">that is the update step of k-means. Agglomerative clustering never moves a point to another cluster once it is merged.</span></li></ul>
+      <div class="why">Steps 2 to 4 repeat \(n - 1\) times, until one cluster holds everything. The list of merges with their heights is the dendrogram, and the cut comes only after the whole tree exists.</div>
+    </div>
+    <div class="pq" data-type="sort" data-bins="Single linkage|Complete linkage|Ward's method">
+      <p>Which linkage does each card describe?</p>
+      <ul>
+        <li data-bin="0">Uses the closest pair of points, one from each cluster<span class="why">the minimum over all pairs is single linkage.</span></li>
+        <li data-bin="0">Merges two groups early through a thin chain of points<span class="why">one close pair is enough to merge, so a chain links the groups step by step: chaining.</span></li>
+        <li data-bin="0">Follows two interlocking moons<span class="why">it only needs neighbors to be close, so it traces long thin shapes.</span></li>
+        <li data-bin="1">Uses the farthest pair of points<span class="why">the maximum over all pairs is complete linkage.</span></li>
+        <li data-bin="2">Merges the pair that raises the WCSS least<span class="why">that is Ward's rule, with cost \(\Delta(A, B)\).</span></li>
+        <li data-bin="2">Valid only with Euclidean distance<span class="why">it is defined through means and squared distances; single, complete and average work with any distance.</span></li>
+      </ul>
+      <div class="why">Single linkage looks at the closest pair and chains; complete looks at the farthest pair and prefers compact groups; Ward looks at the means and the sizes, which makes it the most k-means-like.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">I have 2 million customer records. Should I use hierarchical clustering to find segments?</div>
+      <div class="reply"><span class="s">Hierarchical clustering needs no \(k\) up front, which is handy for exploring.</span> <span class="s bad">Its memory grows linearly with the number of points, so 2 million rows are no problem.<span class="why">It stores a distance for every pair: about \(2 \times 10^{12}\) numbers, or 16 TB at 8 bytes each. Memory grows as \(n^2\).</span></span> <span class="s bad">Run it with a few random seeds and keep the best tree.<span class="why">There is no random start: the algorithm builds the same tree every time, apart from ties.</span></span> <span class="s">A practical route is to cluster a random sample, or to build the tree on a few hundred k-means centroids.</span> <span class="s bad">Then call <code>predict</code> to put new customers into the segments.<span class="why">A dendrogram describes only the points it was built on. scikit-learn's <code>AgglomerativeClustering</code> has no <code>predict</code>; use your own rule, such as the nearest cluster mean.</span></span></div>
+    </div>
+  </div>
+</section>
+
 <section class="unit py" data-id="c05-s02-code" data-title="Agglomerative clustering from scratch">
   <h3 class="sub">Agglomerative clustering from scratch</h3>
   <p class="notes-only">A direct translation of the algorithm: keep a list of clusters, find the closest pair with the chosen linkage, merge, repeat. It reproduces the worked example and then draws both dendrograms. It is the plain \(O(n^3)\) version, fine for a few hundred points.</p>

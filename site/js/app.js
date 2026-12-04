@@ -115,7 +115,7 @@
   const redrawIn = scope => instances.forEach((inst, el) => { if (scope.contains(el)) { try { inst.redraw(); } catch (e) { /* ignore */ } } });
 
   /* ===== router ===== */
-  const VIEWS = ['home', 'lecture', 'lab', 'glossary', 'references', 'resources', 'icons', 'license', 'guide', 'presenter', 'vote', 'feedback'];
+  const VIEWS = ['home', 'lecture', 'lab', 'glossary', 'references', 'resources', 'review', 'icons', 'license', 'guide', 'presenter', 'vote', 'feedback'];
   async function route() {
     const h = location.hash || '#home';
     let m;
@@ -123,6 +123,7 @@
     if ((m = h.match(/^#lecture-(\d+)(?:-(\d+))?(-slides)?$/))) { await showSection(+m[1], m[2] ? +m[2] : 0, !!m[3]); return; }
     if ((m = h.match(/^#presenter-(\d+)-(\d+)$/))) { setView('presenter'); startPresenter(+m[1], +m[2]); return; }
     if ((m = h.match(/^#vote-([\w-]+)$/))) { setView('vote'); startVote(m[1]); return; }
+    if ((m = h.match(/^#review-(\d+)$/))) { setView('review'); renderReview(+m[1]); return; }
     const v = h.slice(1);
     setView(VIEWS.includes(v) ? v : 'home');
   }
@@ -256,7 +257,7 @@
       }
       if (h3 && !h3.querySelector('.aic')) {
         const t = (u.dataset.title || '').toLowerCase();
-        const k = t.startsWith('check your understanding') ? 'check' : (t === 'take-aways' || t === 'takeaways') ? 'take' : '';
+        const k = t.startsWith('check your understanding') ? 'check' : (t === 'take-aways' || t === 'takeaways') ? 'take' : t === 'practice' ? 'ex' : '';
         if (k) span.insertAdjacentHTML('afterend', ACT(k));
       }
       const no = h2 ? s.pid : s.pid + '.' + (++sub);
@@ -501,7 +502,7 @@
     const cn = sec ? sec.ch.n : (lecN && +String(lecN).replace('ch', '')) || 0;
     if (navState.ch !== cn) { navState.ch = cn; navState.chOpen = true; }
     const PARTC = ['--p-teal', '--p-blue', '--p-purple', '--p-orange', '--p-gold'];
-    $('sideNav').innerHTML = PLAN.parts.map((p, pi) => `<div class="ncard" style="--pc:var(${PARTC[pi % PARTC.length]})"><div class="nh">${esc(p.title)}</div>` + p.chapters.map(k => {
+    $('sideNav').innerHTML = PLAN.parts.map((p, pi) => `<div class="ncard" style="--pc:var(${PARTC[pi % PARTC.length]})"><div class="nh">${esc(p.title)}<a class="nrev" href="#review-${pi + 1}" title="Mixed practice from every section of this part">Mixed review</a></div>` + p.chapters.map(k => {
       const c = chByN(k); if (!c) return '';
       const isCur = k === cn;
       const chOpen = isCur && navState.chOpen;
@@ -1051,6 +1052,31 @@
       return '<ol class="refs">' + mine.filter(r => !seen.has(r.text) && seen.add(r.text)).map(r => `<li>${esc(r.text)}${r.url && /^https:\/\//.test(r.url) ? ` <a href="${esc(r.url)}" target="_blank" rel="noopener">link</a>` : ''} <a class="where" href="${secHash(r.sec)}">${esc(r.sec.pid)}</a></li>`).join('') + '</ol>';
     }) || '<p class="sub">No references yet.</p>';
   }
+  // Part review (#review-N): practice questions drawn from every ready section of part N, mixed across sections
+  // (interleaved practice; instructor, Dec 2026: option 1C on top of 1A). "New set" draws again. Nothing is stored but ticks.
+  async function renderReview(n) {
+    const part = PLAN.parts[n - 1], box = $('revBody');
+    if (!part) { box.innerHTML = '<p class="sub">There is no such part.</p>'; return; }
+    $('revTitle').textContent = 'Mixed review · ' + part.title;
+    const secs = part.chapters.map(k => chByN(k)).filter(Boolean).flatMap(c => c.readySecs || []);
+    box.innerHTML = '<p class="sub">Collecting questions…</p>';
+    const pool = [];
+    await Promise.all(secs.map(s => fetchSection(s).then(html => {
+      const t = document.createElement('template'); t.innerHTML = html;
+      t.content.querySelectorAll('.practice > .pq').forEach((q, k) => { const it = Practice.parse(q); it.src = `${s.pid} ${s.short || s.title}`; it.order = [s.ch.n, s.n, k]; pool.push(it); });
+    }).catch(() => {})));
+    if (!pool.length) { box.innerHTML = `<p class="sub">No section in this part has practice questions yet.</p>`; return; }
+    const nSec = new Set(pool.map(it => it.src)).size;
+    const draw = () => {
+      const seed = Date.now() % 1e6, pick = Practice.shuffle(pool, seed).slice(0, Math.min(10, pool.length));
+      box.innerHTML = `<p class="sub">${pick.length} questions drawn at random from ${pool.length} in ${nSec} section${nSec === 1 ? '' : 's'}. Each card says where it comes from. <button type="button" class="btn" id="revNew">New set</button></p><div class="practice rv-stack"></div>`;
+      Practice.build(box.querySelector('.rv-stack'), pick, { title: 'Mixed review · ' + part.title, key: 'review-' + n, onFinish: () => Progress.mark('review', String(n)) });
+      $('revNew').onclick = draw;
+      Practice.typeset(box);
+    };
+    draw();
+  }
+
   // Resources page: links for learning more, from js/resources-data.js (loaded on first visit), grouped by topic,
   // with a word filter and type chips. A group's "sec" (a section slug) becomes a "Chapter N" link at run time.
   async function renderResources() {
