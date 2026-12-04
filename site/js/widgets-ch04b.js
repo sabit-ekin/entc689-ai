@@ -398,11 +398,19 @@
 .c4b-bars span.tr{background:var(--sunk);border-radius:3px}
 .c4b-bars b{font-family:var(--mono);text-align:right}
 .c4b-tbl{grid-column:1/-1;overflow-x:auto;margin:.3em 0 1em}
+html.slides .bench[data-widget=c4svm] .c4b-note{display:none}
+.ccards.c4-apps.c4-apps:has(> :nth-child(4)){grid-template-columns:repeat(4,minmax(0,1fr));margin-top:.2em}
+.c4-apps .ccard{padding:.5em .7em}.c4-apps .ccard .ic{width:1.8em;height:1.8em}
+@media (max-width:560px){.ccards.c4-apps.c4-apps:has(> :nth-child(4)){grid-template-columns:repeat(2,minmax(0,1fr))}}
+html.slides svg.fig.c4-h9.c4-h9.c4-h9{max-height:9em}html.slides svg.fig.c4-h11.c4-h11.c4-h11{max-height:11em}html.slides svg.fig.c4-h14.c4-h14.c4-h14{max-height:14em}html.slides svg.fig.c4-h20.c4-h20.c4-h20{max-height:20em}html.slides svg.fig.c4-h13.c4-h13.c4-h13{max-height:13em}html.slides svg.fig.c4-h15.c4-h15.c4-h15{max-height:15em}html.slides svg.fig.c4-h16.c4-h16.c4-h16{max-height:16em}html.slides svg.fig.c4-h22.c4-h22.c4-h22{max-height:22em}
+.c4-ex2{display:grid;grid-template-columns:minmax(0,1.7fr) minmax(0,1fr);gap:1em;align-items:center}
+.c4-ex2>figure{margin:0}.c4-ex2>.example{margin:0}
+@media (max-width:700px){.c4-ex2{grid-template-columns:minmax(0,1fr)}}
 .c4b-tbl table{border-collapse:collapse;width:100%;background:var(--surface);font:400 .86em/1.35 var(--ui)}
 .c4b-tbl th,.c4b-tbl td{border:1px solid var(--line);padding:.38em .6em;text-align:left;vertical-align:top}
 .c4b-tbl th{background:var(--sunk);font-weight:700;font-size:.9em}
 .c4b-tbl td.num,.c4b-tbl th.num{text-align:center;font-family:var(--mono)}
-.c4b-tbl .y{color:var(--ink-blue);font-weight:700}.c4b-tbl .n{color:var(--maroon-ink);font-weight:700}
+.c4b-tbl .y{color:var(--p-blue);font-weight:700}.c4b-tbl .n{color:var(--p-rose);font-weight:700}
 html.slides .c4b-tbl table{font-size:.98em}
 html.slides .c4b-tbl.wide table{font-size:.8em}
 html.slides .c4b-tbl.wide th,html.slides .c4b-tbl.wide td{padding:.28em .5em}
@@ -428,7 +436,7 @@ html.slides .c4b-tbl.wide th,html.slides .c4b-tbl.wide td{padding:.28em .5em}
   function theme() {
     const t = {
       ink: G.css('--ink'), ink2: G.css('--ink-2'), line: G.css('--line'), sunk: G.css('--sunk'), surface: G.css('--surface'),
-      c0: G.css('--ink-blue'), c1: G.css('--maroon-ink'), good: G.css('--good'), warn: G.css('--warn'), font: G.css('--ui') || 'sans-serif'
+      c0: G.css('--p-rose'), c1: G.css('--p-blue'), pa: G.css('--p-orange'), pb: G.css('--p-teal'), pc: G.css('--p-purple'), good: G.css('--good'), warn: G.css('--warn'), font: G.css('--ui') || 'sans-serif'
     };
     t.C0 = rgb(t.c0); t.C1 = rgb(t.c1); t.S = rgb(t.surface);
     return t;
@@ -534,7 +542,7 @@ html.slides .c4b-tbl.wide th,html.slides .c4b-tbl.wide td{padding:.28em .5em}
   const out = inp => inp.parentNode.querySelector('output');
   const pct = v => (isFinite(v) ? (100 * v).toFixed(1) + '%' : '–');
   const inkBusy = () => !!(window.Ink && window.Ink.tool);
-  const KEY = '<div class="c4b-key"><span><i style="background:var(--ink-blue)"></i>class 0</span><span><i style="background:var(--maroon-ink)"></i>class 1</span></div>';
+  const KEY = '<div class="c4b-key"><span><i style="background:var(--p-rose)"></i>class 0</span><span><i style="background:var(--p-blue)"></i>class 1</span></div>';
 
   /* =====================================================================
      c4impurity: impurity curves, and a movable split on the loan sample
@@ -563,11 +571,11 @@ html.slides .c4b-tbl.wide th,html.slides .c4b-tbl.wide td{padding:.28em .5em}
     const XV = { x0: 5, x1: 92 };
     function drawCurves() {
       const cv = $('.cvc'); if (!cv || !cv.offsetParent) return;
-      const t = theme(), A = fit(cv, 1.7, showS ? 10 : 18, showS ? 8 : 11);
+      const t = theme(), A = fit(cv, 1.7, showS ? 10 : 18, showS ? 8 : 9.8);
       const pts = f => { const a = []; for (let k = 0; k <= 100; k++) a.push([k / 100, f(k / 100)]); return a; };
       const m = chart(A, t, { xr: [0, 1], yr: [0, 1.05], xt: [0, 0.25, 0.5, 0.75, 1], yt: [0, 0.5, 1], xl: 'p',
-        series: [{ pts: pts(C.entropy), color: t.c0, name: 'entropy (bits)' }, { pts: pts(C.gini), color: t.c1, name: 'Gini' }, { pts: pts(C.miscl), color: t.ink2, dash: [5, 4], name: 'error' }],
-        marks: [{ x: S.p, y: C.entropy(S.p), color: t.c0 }, { x: S.p, y: C.gini(S.p), color: t.c1 }, { x: S.p, y: C.miscl(S.p), color: t.ink2 }] });
+        series: [{ pts: pts(C.entropy), color: t.pa, name: 'entropy (bits)' }, { pts: pts(C.gini), color: t.pb, name: 'Gini' }, { pts: pts(C.miscl), color: t.ink2, dash: [5, 4], name: 'error' }],
+        marks: [{ x: S.p, y: C.entropy(S.p), color: t.pa }, { x: S.p, y: C.gini(S.p), color: t.pb }, { x: S.p, y: C.miscl(S.p), color: t.ink2 }] });
       A.ctx.strokeStyle = t.ink2; A.ctx.setLineDash([3, 3]); A.ctx.lineWidth = 1; A.ctx.beginPath(); A.ctx.moveTo(m.X(S.p), m.Y(0)); A.ctx.lineTo(m.X(S.p), m.Y(1.02)); A.ctx.stroke(); A.ctx.setLineDash([]);
     }
     function drawSplit() {
@@ -590,7 +598,7 @@ html.slides .c4b-tbl.wide th,html.slides .c4b-tbl.wide td{padding:.28em .5em}
       ctx.fillStyle = t.sunk; ctx.fillRect(X(XV.x0), 2, X(S.t) - X(XV.x0), top - 2);
       ctx.strokeStyle = t.line; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(X(XV.x0), yy); ctx.lineTo(X(XV.x1), yy); ctx.stroke();
       D.x.forEach((v, i) => {
-        ctx.beginPath(); ctx.arc(X(v), yy, r, 0, 7); ctx.fillStyle = D.y[i] ? t.c0 : t.c1; ctx.fill();
+        ctx.beginPath(); ctx.arc(X(v), yy, r, 0, 7); ctx.fillStyle = D.y[i] ? t.c1 : t.c0; ctx.fill();
         label(A, t, D.y[i] ? 'Y' : 'N', X(v), yy, { align: 'center', base: 'middle', color: t.surface, size: 0.55, bold: true });
       });
       ctx.strokeStyle = t.ink; ctx.lineWidth = 2; ctx.beginPath(); ctx.moveTo(X(S.t), 2); ctx.lineTo(X(S.t), h - m.pb); ctx.stroke();
@@ -723,8 +731,8 @@ html.slides .c4b-tbl.wide th,html.slides .c4b-tbl.wide td{padding:.28em .5em}
       if (ac.offsetParent) {
         const t = theme(), A = fit(ac, 2.4, 8);
         chart(A, t, { xr: [0, 8], yr: [0.4, 1.02], xt: [0, 2, 4, 6, 8], yt: [0.5, 0.75, 1], xl: 'depth', fmt: v => v.toFixed(2),
-          series: [{ pts: curve.map(c => [c[0], c[1]]), color: t.ink2, dash: [5, 4], name: 'train' }, { pts: curve.map(c => [c[0], c[2]]), color: t.c1, name: 'held-out' }],
-          marks: [{ x: sh.depth, y: a2, color: t.c1 }] });
+          series: [{ pts: curve.map(c => [c[0], c[1]]), color: t.ink2, dash: [5, 4], name: 'train' }, { pts: curve.map(c => [c[0], c[2]]), color: t.pc, name: 'held-out' }],
+          marks: [{ x: sh.depth, y: a2, color: t.pc }] });
       }
     }
     dIn.addEventListener('input', () => { S.k = C.splitsAtDepth(tree, Math.round(+dIn.value)); draw(); });
@@ -807,7 +815,7 @@ html.slides .c4b-tbl.wide th,html.slides .c4b-tbl.wide td{padding:.28em .5em}
       });
       const ac = $('.accc'), Ac = fit(ac, 2.2, 9, 7.5), lo = Math.floor(Math.min(...accs) * 20) / 20;
       chart(Ac, t, { xr: [1, NT], yr: [lo, Math.min(1, Math.max(...accs) + 0.02)], xt: [1, 10, 20, 30, 40, 50], yt: [lo, (lo + 1) / 2, 1].filter(v => v <= Math.max(...accs) + 0.02), xl: 'trees', fmt: v => v.toFixed(2),
-        series: [{ pts: accs.map((a, k) => [k + 1, a]), color: t.c1 }], marks: [{ x: n, y: accs[n - 1], color: t.c1 }] });
+        series: [{ pts: accs.map((a, k) => [k + 1, a]), color: t.pc }], marks: [{ x: n, y: accs[n - 1], color: t.pc }] });
     }
     nIn.addEventListener('input', () => { S.n = clamp(Math.round(+nIn.value), 1, NT); draw(); });
     $('.mt').addEventListener('change', e => { S.mtry = e.target.checked ? 1 : 2; build(); draw(); });
@@ -862,12 +870,12 @@ html.slides .c4b-tbl.wide th,html.slides .c4b-tbl.wide td{padding:.28em .5em}
       const grid = []; for (let k = 0; k <= 240; k++) grid.push(k / 40);
       let A = fit($('.top'), 2.3, 9.5, 8.5);
       let m = chart(A, t, { xr, yr: [-1.2, 3.6], xt: [0, 2, 4, 6], yt: [0, 2], xl: 'x',
-        series: [{ pts: grid.map(x => [x, truth(x)]), color: t.ink2, dash: [4, 4], width: 1.4 }, { pts: grid.map(x => [x, C.boostPredict(model, x, S.m)]), color: t.c1, width: 2.4 }] });
+        series: [{ pts: grid.map(x => [x, truth(x)]), color: t.ink2, dash: [4, 4], width: 1.4 }, { pts: grid.map(x => [x, C.boostPredict(model, x, S.m)]), color: t.pa, width: 2.4 }] });
       tr.xs.forEach((x, i) => { A.ctx.beginPath(); A.ctx.arc(m.X(x), m.Y(tr.ys[i]), 0.2 * A.fs, 0, 7); A.ctx.fillStyle = t.ink; A.ctx.fill(); });
       A = fit($('.bot'), 2.6, 8.5, 7.5);
       const next = S.m < MAXM ? model.trees[S.m] : null;
       m = chart(A, t, { xr, yr: [-2.1, 2.1], xt: [0, 2, 4, 6], yt: [-2, 0, 2], xl: 'x',
-        series: next ? [{ pts: grid.map(x => [x, C.regPredict(next, x)]), color: t.c0, width: 2.4, name: 'next tree' }] : [] });
+        series: next ? [{ pts: grid.map(x => [x, C.regPredict(next, x)]), color: t.c1, width: 2.4, name: 'next tree' }] : [] });
       tr.xs.forEach((x, i) => {
         const r = tr.ys[i] - C.boostPredict(model, x, S.m);
         A.ctx.strokeStyle = t.ink2; A.ctx.lineWidth = 1; A.ctx.beginPath(); A.ctx.moveTo(m.X(x), m.Y(0)); A.ctx.lineTo(m.X(x), m.Y(r)); A.ctx.stroke();
@@ -876,8 +884,8 @@ html.slides .c4b-tbl.wide th,html.slides .c4b-tbl.wide td{padding:.28em .5em}
       A = fit($('.errc'), 2.2, 9, 7.5);
       const top = Math.max(e1[0], e2[0]) * 1.05;
       chart(A, t, { xr: [0, MAXM], yr: [0, top], xt: [0, 20, 40, 60], yt: [0, +(top / 2).toFixed(1)], xl: 'stage', fmt: v => v.toFixed(1),
-        series: [{ pts: e1.slice(0, S.m + 1).map((v, k) => [k, v]), color: t.ink2, dash: [5, 4], name: 'train' }, { pts: e2.slice(0, S.m + 1).map((v, k) => [k, v]), color: t.c1, name: 'held-out' }],
-        marks: [{ x: S.m, y: e1[S.m], color: t.ink2 }, { x: S.m, y: e2[S.m], color: t.c1 }] });
+        series: [{ pts: e1.slice(0, S.m + 1).map((v, k) => [k, v]), color: t.ink2, dash: [5, 4], name: 'train' }, { pts: e2.slice(0, S.m + 1).map((v, k) => [k, v]), color: t.pc, name: 'held-out' }],
+        marks: [{ x: S.m, y: e1[S.m], color: t.ink2 }, { x: S.m, y: e2[S.m], color: t.pc }] });
     }
     lIn.addEventListener('input', () => { S.lr = +lIn.value; build(); draw(); });
     onSeg(el, 'depth', v => { S.depth = +v; build(); draw(); });
@@ -896,22 +904,30 @@ html.slides .c4b-tbl.wide th,html.slides .c4b-tbl.wide td{padding:.28em .5em}
     const id = nid();
     const S = { kernel: el.dataset.kernel === 'rbf' ? 'rbf' : 'linear', set: el.dataset.set || 'sep', logC: el.dataset.kernel === 'rbf' ? 1 : 2, logG: 0, drag: -1 };
     let P;                                             // { X, y } with y in {0, 1}
+    // "Separable" holds the 30 points of the section's figures (tools/figures/fig410.py, X1), in their own coordinates
+    // and view, so the simulation opens on the same boundary and margin as the figures before it.
+    const SEP = [[2.11,4.57,0],[3.85,5.19,0],[1.37,4.7,0],[2.13,4.81,0],[1.39,4.88,0],[2.78,5.88,0],[2.84,5.08,0],[1.48,6.39,0],[1.16,5.53,0],[2.35,4.04,0],[2.11,4.2,0],[2.89,4.62,0],[3.71,3.33,0],[2.6,4.03,0],[3.18,3.11,0],[6.34,2.46,1],[5.49,3.04,1],[6.73,3.06,1],[7.32,1.57,1],[6,2.15,1],[7.16,2.94,1],[6.07,1.84,1],[6,1.86,1],[6.42,2.2,1],[8.14,1.92,1],[6.38,2.64,1],[5.89,2.02,1],[6.61,2.88,1],[5.61,3.33,1],[6.34,2.43,1]];
+    const SEPV = { x0: 0.6, x1: 8.7, y0: 0.94, y1: 7.015 };       // 4:3, like C.VIEW
+    const view = () => (S.set === 'sep' ? SEPV : C.VIEW);
     function preset(name) {
       if (name === 'ring') return C.make('circles', 36, 8, 0.9);
       if (name === 'overlap') return C.make('linear', 36, 5, 1.3);
-      const d = C.make('linear', 30, 6, 0.62);        // separable: push the two blobs apart
-      d.X = d.X.map((p, i) => [clamp(p[0] + (d.y[i] ? 0.55 : -0.55), -2.9, 2.9), p[1]]);
-      return d;
+      return { X: SEP.map(p => [p[0], p[1]]), y: SEP.map(p => p[2]) };
+    }
+    function gridV(fn) {                               // gridOf, on this widget's current view
+      const v = view(), g = new Float32Array(NX * NY);
+      for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) g[j * NX + i] = fn([v.x0 + (i / (NX - 1)) * (v.x1 - v.x0), v.y1 - (j / (NY - 1)) * (v.y1 - v.y0)]);
+      return g;
     }
     el.innerHTML = `
       <div class="bench-h"><b>${el.dataset.title || 'Support vector machine'}</b><span class="stable ok"></span></div>
       <div class="bench-b">
         <div><canvas class="plane c4b-bd c4b-drag" aria-label="Labeled points with the support vector machine boundary, its margin and the support vectors. Drag a point to move it."></canvas>
-          <div class="c4b-key"><span><i style="background:var(--ink-blue)"></i>class −1</span><span><i style="background:var(--maroon-ink)"></i>class +1</span><span>ring = support vector · dashed = margin</span></div></div>
+          <div class="c4b-key"><span><i style="background:var(--p-rose)"></i>class −1</span><span><i style="background:var(--p-blue)"></i>class +1</span><span>ring = support vector · dashed = margin</span></div></div>
         <div class="panel">
           ${seg('kernel', [['linear', 'Linear'], ['rbf', 'RBF kernel']], S.kernel)}
           ${ctl(id + 'c', 'Penalty C', -2, 3, 0.25, S.logC)}
-          ${ctl(id + 'g', 'RBF width γ', -1, 1.25, 0.125, S.logG)}
+          ${ctl(id + 'g', 'RBF width <i style="font-family:var(--read)">γ</i>', -1, 1.25, 0.125, S.logG)}
           <div class="mini">Starting points</div>
           ${seg('set', [['sep', 'Separable'], ['overlap', 'Overlapping'], ['ring', 'Ring']], S.set)}
           <div class="metrics"><div><span>Support vectors</span><b class="nsv">–</b></div><div><span>Margin width</span><b class="mw">–</b></div><div><span>Training errors</span><b class="err">–</b></div></div>
@@ -923,7 +939,7 @@ html.slides .c4b-tbl.wide th,html.slides .c4b-tbl.wide td{padding:.28em .5em}
     function solve() {
       const Cc = Math.pow(10, S.logC), gam = Math.pow(10, S.logG);
       model = C.smo(P.X, P.y.map(v => 2 * v - 1), Cc, C.kernel(S.kernel, gam), { maxIter: 20000 });
-      grid = gridOf(x => C.svmF(model, x));
+      grid = gridV(x => C.svmF(model, x));
     }
     function draw() {
       const Cc = Math.pow(10, S.logC), gam = Math.pow(10, S.logG);
@@ -935,9 +951,9 @@ html.slides .c4b-tbl.wide th,html.slides .c4b-tbl.wide td{padding:.28em .5em}
       $('.nsv').textContent = `${model.sv.length} of ${P.X.length}`;
       $('.mw').textContent = S.kernel === 'linear' && nw > 1e-9 ? (2 / nw).toFixed(2) : '–';
       $('.err').textContent = errs;
-      $('.stable').textContent = S.kernel === 'linear' ? `f(x) = ${w[0].toFixed(2)}·x₁ + ${w[1].toFixed(2)}·x₂ ${model.b < 0 ? '−' : '+'} ${Math.abs(model.b).toFixed(2)}` : `RBF kernel, γ = ${gam.toFixed(2)}`;
+      $('.stable').innerHTML = S.kernel === 'linear' ? `f(x) = ${w[0].toFixed(2)}·x₁ ${w[1] < 0 ? '−' : '+'} ${Math.abs(w[1]).toFixed(2)}·x₂ ${model.b < 0 ? '−' : '+'} ${Math.abs(model.b).toFixed(2)}` : `RBF kernel, <i style="font-family:var(--read)">γ</i> = ${gam.toFixed(2)}`;
       if (!cv.offsetParent) return;
-      const t = theme(), A = fit(cv, 4 / 3, 19, 17), m = mapper(C.VIEW, A.w, A.h);
+      const t = theme(), A = fit(cv, 4 / 3, 19, 15.4), m = mapper(view(), A.w, A.h);
       const g01 = Float32Array.from(grid, v => (v > 0 ? 1 : 0));
       shade(A, t, g01);
       segments(A, C.contour(grid, NX, NY, -1), t.c0, 1.5, [6, 4]); segments(A, C.contour(grid, NX, NY, 1), t.c1, 1.5, [6, 4]);
@@ -947,7 +963,7 @@ html.slides .c4b-tbl.wide th,html.slides .c4b-tbl.wide td{padding:.28em .5em}
       dots(A, t, m, P.X, P.y, { r });
     }
     function reset() { P = preset(S.set); solve(); draw(); }
-    function at(e) { const r = cv.getBoundingClientRect(), m = mapper(C.VIEW, r.width, r.height); return { px: e.clientX - r.left, py: e.clientY - r.top, m }; }
+    function at(e) { const r = cv.getBoundingClientRect(), m = mapper(view(), r.width, r.height); return { px: e.clientX - r.left, py: e.clientY - r.top, m }; }
     cv.addEventListener('pointerdown', e => {
       if (inkBusy()) return;
       const q = at(e); let best = -1, bd = 22 * 22;
@@ -958,7 +974,8 @@ html.slides .c4b-tbl.wide th,html.slides .c4b-tbl.wide td{padding:.28em .5em}
     cv.addEventListener('pointermove', e => {
       if (S.drag < 0) return;
       const q = at(e);
-      P.X[S.drag] = [clamp(q.m.ix(q.px), -2.9, 2.9), clamp(q.m.iy(q.py), -2.15, 2.15)];
+      const v = view(), px = 0.017 * (v.x1 - v.x0);
+      P.X[S.drag] = [clamp(q.m.ix(q.px), v.x0 + px, v.x1 - px), clamp(q.m.iy(q.py), v.y0 + px, v.y1 - px)];
       solve(); draw();
     });
     ['pointerup', 'pointercancel'].forEach(n => cv.addEventListener(n, () => { S.drag = -1; cv.style.cursor = ''; }));

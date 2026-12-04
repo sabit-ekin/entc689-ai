@@ -78,7 +78,8 @@
     mq.addEventListener ? mq.addEventListener('change', cb) : mq.addListener(cb);
     new MutationObserver(cb).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
   }
-  const reducedMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  // while the page is being printed nothing starts to animate (widgets keep their complete state)
+  const reducedMotion = () => document.documentElement.classList.contains('printing') || matchMedia('(prefers-reduced-motion: reduce)').matches;
 
   // ---------- canvas helpers ----------
   function fit(canvas, aspect) {

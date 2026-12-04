@@ -263,6 +263,17 @@ def card_pic(pic, x, y, w):
 # ---------------------------------------------------------------- layout
 VW, VH = 640, 400
 def box_h(k): return 80 + (k - 1) * 23
+def fit_h(k, slot, i):
+    """Height of a box with k entries in a slot of the given height: box_h(k), or the slot itself when that is
+    too tall. A shortened box packs its rows closer (see rows()), down to 18 px apart."""
+    h = box_h(k)
+    if h <= slot + 0.5: return h
+    assert k > 1 and 56 + 16 + (k - 1) * 18 <= slot + 0.5, f'part {i} has too many entries ({k}) for its slot'
+    return slot
+def rows(k, h):
+    """(first row offset, row step) for k entries in a box of height h: 62 and 23 normally, tighter when shortened."""
+    if h >= box_h(k) - 0.5: return 62, 23
+    return 56, (h - 56 - 16) / (k - 1)
 TITLE_MAX = {'top': 17, 'side': 13}   # characters; the title shares its row with the 62 px picture
 ITEM_MAX = 21                          # characters of visible text (math counts by its source length / 2)
 BRANCH_MAX = 15
@@ -279,7 +290,7 @@ def layout(parts):
         regions = [(a, mid - 3), (mid + 3, VH - 2)]
         for (r0, r1), pair in zip(regions, [(1, 2), (3, 4)]):
             for side, i in zip(('L', 'R'), pair):
-                h = box_h(ks[i]); assert h <= r1 - r0 + 0.5, f'part {i} has too many entries ({ks[i]}) for its slot'
+                h = fit_h(ks[i], r1 - r0, i)
                 boxes.append((6 if side == 'L' else 434, (r0 + r1) / 2 - h / 2, 200, h, side))
         boxes = [boxes[0], boxes[1], boxes[2], boxes[3], boxes[4]]
         center = (320, (regions[0][0] + regions[0][1]) / 2 * 0.5 + (regions[1][0] + regions[1][1]) / 2 * 0.5 - 10)
@@ -287,7 +298,7 @@ def layout(parts):
         boxes = []
         for (r0, r1), pair in zip([(2, 196), (204, 398)], [(0, 1), (2, 3)]):
             for side, i in zip(('L', 'R'), pair):
-                h = box_h(ks[i]); assert h <= r1 - r0 + 0.5, f'part {i} has too many entries ({ks[i]}) for its slot'
+                h = fit_h(ks[i], r1 - r0, i)
                 boxes.append((6 if side == 'L' else 424, (r0 + r1) / 2 - h / 2, 210, h, side))
         center = (320, 200)
     else:
@@ -350,8 +361,9 @@ def build_svg(no, short, title, parts):
         g.append(f'<g class="{col}"><foreignObject x="{f(lx - 70)}" y="{f(ly - 11)}" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">{p["branch"]}</span></div></foreignObject></g>')
         g.append(f'<g class="{col}"><rect class="pf" x="{f(x)}" y="{f(y)}" width="{f(w)}" height="{f(h)}" rx="12" style="stroke-width:2"/>{M(x + 12, y + 24, p["title"], "pt h", fs=16)}'
                  f'{card_pic(p["pic"], x, y, w)}</g>')
+        y0, dy = rows(len(p['items']), h)
         for i, (uid, lab) in enumerate(p['items']):
-            g.append(f'<g class="{col}">{item(x + 12, y + 62 + i * 23, uid, lab, w - 18)}</g>')
+            g.append(f'<g class="{col}">{item(x + 12, y + y0 + i * dy, uid, lab, w - 18)}</g>')
         g.append('</g>')
     tl = ''.join(M(cx, cy - (len(lines) - 1) * 8.5 + 2 + i * 17, l, 'pt h', 'middle', fs=16 if i == 0 else 15) for i, l in enumerate(lines))
     g.append(f'<g class="p-maroon"><ellipse class="pf" cx="{f(cx)}" cy="{f(cy)}" rx="{f(rx)}" ry="{f(ry)}" style="stroke-width:2.4"/>{tl}</g>')

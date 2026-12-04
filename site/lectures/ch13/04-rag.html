@@ -1,0 +1,916 @@
+<!-- Section 13.4 · Retrieval-augmented generation (Chapter 13, Multimodal and agentic AI) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "tf": "f(t, d): how many times the query word t appears in chunk d (the term frequency).",
+    "nt": "n(t): how many chunks in the collection contain the word t.",
+    "N": "N: the number of chunks in the collection.",
+    "dl": "|d|: the length of chunk d in words, after stop words are removed.",
+    "avgdl": "avgdl: the average chunk length in the collection, in the same units as |d|.",
+    "k1": "k₁: how quickly repeated words stop adding to the score. Here 1.2, Lucene's default.",
+    "b": "b: how strongly long chunks are penalized, from 0 (not at all) to 1 (fully). Here 0.75, Lucene's default.",
+    "idf": "IDF(t): the inverse document frequency of word t. Large for rare words, small for words that appear in most chunks.",
+    "kr": "k: the fusion constant of reciprocal rank fusion. The usual value is 60; larger k makes the top ranks count less.",
+    "rank": "rank_i(d): the position of chunk d in ranking i, counting from 1. A chunk that ranking i did not return adds nothing.",
+    "K": "K: how many retrieved chunks are looked at (the cut-off of the ranked list).",
+    "rel": "R: the set of chunks that a person marked as relevant to a test question."
+  },
+  "glossary": {
+    "retrieval-augmented generation": "A way of answering questions in which a program first searches a collection of documents for passages related to the question and then gives those passages to a language model in the prompt, so the answer can be based on them. Abbreviated RAG.",
+    "knowledge cutoff": "The date after which a language model's training data stops. The model knows nothing that happened later unless it is given the information in the prompt.",
+    "grounded": "Said of an answer whose claims are all supported by the sources the model was given.",
+    "chunk": "A short passage, from a sentence to a few paragraphs, that a long document is split into before it is indexed for retrieval.",
+    "chunking": "Splitting documents into chunks before indexing them.",
+    "chunk overlap": "Words or sentences repeated at the end of one chunk and the start of the next, so a sentence near a cut still appears whole in one of them.",
+    "metadata": "Structured facts stored with each chunk, such as its source file, section, date, author or document type, used to filter, rank and cite.",
+    "sparse retrieval": "Search that matches the words of the query against the words of each document. Each text is a long vector of word counts, mostly zeros.",
+    "BM25": "Best Matching 25, the standard keyword-ranking formula: it adds up, over the query words, a weight that grows with how often the word appears in the chunk and with how rare the word is in the collection.",
+    "dense retrieval": "Search that compares embedding vectors of the query and of each chunk, so texts with similar meaning match even when they share no words.",
+    "hybrid search": "Search that runs a keyword retriever and a dense retriever on the same query and merges their rankings.",
+    "reciprocal rank fusion": "A way to merge several rankings: each document gets 1/(k + rank) from every ranking it appears in, and the sums are sorted. Abbreviated RRF.",
+    "reranker": "A second, slower model that rescores a short list of retrieved chunks by reading the query and each chunk together, and reorders them.",
+    "cross-encoder": "A model that reads a query and a passage together in one input and outputs a single relevance score. Accurate but too slow to run over a whole collection.",
+    "query rewriting": "Having a language model reformulate the user's question before searching: spelling out abbreviations, adding context from the conversation, or splitting it into simpler questions.",
+    "HyDE": "Hypothetical Document Embeddings: a language model writes a fake answer to the question, and that fake answer, not the question, is embedded and used to search.",
+    "parent-child retrieval": "Searching small chunks for precision but handing the model the larger passage (the parent) that each matching small chunk came from.",
+    "RAPTOR": "Recursive Abstractive Processing for Tree-Organized Retrieval: chunks are clustered and summarized again and again into a tree, and retrieval can pick nodes at any level of the tree.",
+    "knowledge graph": "A store of facts as triples (entity, relation, entity), such as (laser cutter, located in, room 114).",
+    "Graph RAG": "Retrieval-augmented generation that retrieves from a knowledge graph built from the documents, following relations between entities instead of only matching passages.",
+    "query routing": "Choosing, for each question, which data source, index or retrieval method to use.",
+    "agentic RAG": "Retrieval-augmented generation in which a language model agent decides whether to retrieve, where to search, whether the results are good enough, and when to stop.",
+    "recall at K": "The fraction of a question's relevant chunks that appear among the first K retrieved chunks.",
+    "precision at K": "The fraction of the first K retrieved chunks that are relevant.",
+    "mean reciprocal rank": "The average, over test questions, of 1 divided by the position of the first relevant chunk (0 if none is retrieved). Abbreviated MRR.",
+    "faithfulness": "How much of an answer is supported by the retrieved context: the fraction of its claims that the context backs up.",
+    "LLM as a judge": "Using a language model with a scoring instruction to grade outputs, for example whether an answer is supported by its sources."
+  },
+  "references": [
+    { "text": "P. Lewis, E. Perez, A. Piktus, F. Petroni, V. Karpukhin, N. Goyal, H. Küttler, M. Lewis, W. Yih, T. Rocktäschel, S. Riedel, D. Kiela, Retrieval-Augmented Generation for Knowledge-Intensive NLP Tasks, NeurIPS 2020.", "url": "https://arxiv.org/abs/2005.11401" },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Background on transformers, embeddings and language models." },
+    { "text": "D. Foster, Generative Deep Learning, 2nd ed., O'Reilly, 2023. Background on transformers and large language models." },
+    { "text": "S. Robertson, H. Zaragoza, The Probabilistic Relevance Framework: BM25 and Beyond, Foundations and Trends in Information Retrieval 3(4), 333–389, 2009." },
+    { "text": "Apache Lucene documentation: BM25Similarity (the idf formula and the defaults k1 = 1.2, b = 0.75 used in this section).", "url": "https://lucene.apache.org/core/9_9_0/core/org/apache/lucene/search/similarities/BM25Similarity.html" },
+    { "text": "G. V. Cormack, C. L. A. Clarke, S. Büttcher, Reciprocal Rank Fusion Outperforms Condorcet and Individual Rank Learning Methods, SIGIR 2009, 758–759." },
+    { "text": "O. Khattab, M. Zaharia, ColBERT: Efficient and Effective Passage Search via Contextualized Late Interaction over BERT, SIGIR 2020.", "url": "https://arxiv.org/abs/2004.12832" },
+    { "text": "L. Gao, X. Ma, J. Lin, J. Callan, Precise Zero-Shot Dense Retrieval without Relevance Labels (HyDE), 2022.", "url": "https://arxiv.org/abs/2212.10496" },
+    { "text": "P. Sarthi, S. Abdullah, A. Tuli, S. Khanna, A. Goldie, C. D. Manning, RAPTOR: Recursive Abstractive Processing for Tree-Organized Retrieval, ICLR 2024.", "url": "https://arxiv.org/abs/2401.18059" },
+    { "text": "A. Asai, Z. Wu, Y. Wang, A. Sil, H. Hajishirzi, Self-RAG: Learning to Retrieve, Generate, and Critique through Self-Reflection, 2023.", "url": "https://arxiv.org/abs/2310.11511" },
+    { "text": "D. Edge, H. Trinh, N. Cheng, et al., From Local to Global: A Graph RAG Approach to Query-Focused Summarization, 2024.", "url": "https://arxiv.org/abs/2404.16130" },
+    { "text": "K. Sawarkar, S. R. Solanki, A. Mangal, MetaGen Blended RAG: Unlocking Zero-Shot Precision for Specialized Domain Question-Answering, 2025.", "url": "https://arxiv.org/abs/2505.18247" },
+    { "text": "N. F. Liu, K. Lin, J. Hewitt, A. Paranjape, M. Bevilacqua, F. Petroni, P. Liang, Lost in the Middle: How Language Models Use Long Contexts, Transactions of the Association for Computational Linguistics (arXiv 2023).", "url": "https://arxiv.org/abs/2307.03172" },
+    { "text": "S. Es, J. James, L. Espinosa-Anke, S. Schockaert, Ragas: Automated Evaluation of Retrieval Augmented Generation, 2023.", "url": "https://arxiv.org/abs/2309.15217" },
+    { "text": "Microsoft Learn, Azure Architecture Center: Develop a RAG solution, chunk enrichment phase.", "url": "https://learn.microsoft.com/en-us/azure/architecture/ai-ml/guide/rag/rag-enrichment-phase" },
+    { "text": "LangChain documentation: Text splitters.", "url": "https://docs.langchain.com/oss/python/integrations/splitters" },
+    { "text": "Chroma documentation: Getting started.", "url": "https://docs.trychroma.com/docs/overview/getting-started" },
+    { "text": "Sentence Transformers documentation: Cross-encoder usage.", "url": "https://sbert.net/docs/cross_encoder/usage/usage.html" },
+    { "text": "Ragas documentation.", "url": "https://docs.ragas.io/" },
+    { "text": "TruLens (official site).", "url": "https://www.trulens.org/" },
+    { "text": "DeepEval (official site).", "url": "https://deepeval.com/" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c13-s04-head" data-title="Retrieval-augmented generation">
+  <h2>Retrieval-augmented generation</h2>
+  <p>A language model answers from what it memorized during training, which may be wrong, out of date, or simply missing your documents. Retrieval-augmented generation (RAG) fixes this the way you would: look the answer up first, then write it with the sources in front of you. This section builds a RAG system piece by piece, shows the design choices that make it work or fail, and shows how to measure it.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul><li>explain what RAG adds to a language model and when to prefer it over fine-tuning or a long prompt,</li><li>trace the indexing, retrieval and generation stages and choose a chunking strategy,</li><li>combine keyword (BM25) and embedding search with rank fusion, and add a reranker,</li><li>recognize advanced patterns: query rewriting, hierarchical and graph retrieval, agentic RAG,</li><li>evaluate retrieval and answers with recall, precision, mean reciprocal rank and faithfulness.</li></ul>
+  </div>
+  <div class="speaker">Ask who has used a chatbot that quoted a source or a "chat with your PDF" tool: that is RAG. This section opens it up. Section 13.3 gave us embeddings and vector search; here they become one part of a larger system.</div>
+</section>
+
+<section class="unit" data-id="c13-s04-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+  <figure>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 13.4, Retrieval-augmented generation. Start here: why retrieve, with Limits of a model. Look it up: the idea, with Look it up, answer, RAG or fine-tune?, The pipeline, Follow one question. Prepare: indexing, with Five ways to cut, Size and overlap, Metadata, Small to big. Search: retrieval, with Keywords or meaning, Hybrid search, Before and after, Graph RAG. Check it: agents, tests, with Agentic RAG, Scoring retrieval, Answers, failures, Practice."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="235" x2="320" y2="82" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="250" y="131.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="196" y="2" width="248" height="80" rx="12" style="stroke-width:2"/><foreignObject x="208" y="9.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Why retrieve</div></foreignObject><svg class="licon" x="384" y="8" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4A2.5 2.5 0 0 1 4 13.5v-7A2.5 2.5 0 0 1 6.5 4z" style="stroke-dasharray:2.4 2"/><path d="M12 7.2v3.6"/><circle class="i-f" cx="12" cy="13.2" r="1.1"/></svg></g><g class="p-slate"><foreignObject x="208" y="49.8" width="230" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s04-why"><span class="secno"></span>Limits of a model</span></div></foreignObject></g></g><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="235" x2="206" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="183" y="180.5" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">look it up</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="92.5" width="200" height="149" rx="12" style="stroke-width:2"/><foreignObject x="18" y="99.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">The idea</div></foreignObject><svg class="licon" x="146" y="98.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="3" y="3" width="11" height="14" rx="1.6"/><path d="M6 7h5M6 10h5M6 13h3"/><circle class="i-s" cx="15.5" cy="14.5" r="4"/><path d="M18.4 17.4l3 3"/></svg></g><g class="p-blue"><foreignObject x="18" y="140.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s04-idea"><span class="secno"></span>Look it up, answer</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="163.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s04-compare"><span class="secno"></span>RAG or fine-tune?</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="186.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s04-pipeline"><span class="secno"></span>The pipeline</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="209.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s04-steps"><span class="secno"></span>Follow one question</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="235" x2="434" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="324.1" y="179.8" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">prepare</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="434" y="92.5" width="200" height="149" rx="12" style="stroke-width:2"/><foreignObject x="446" y="99.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Indexing</div></foreignObject><svg class="licon" x="574" y="98.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M5 6v12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6V6"/><ellipse class="i-s" cx="12" cy="6" rx="7" ry="2.6"/><path d="M5 12c0 1.4 3.1 2.6 7 2.6s7-1.2 7-2.6"/></svg></g><g class="p-teal"><foreignObject x="446" y="140.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s04-chunking"><span class="secno"></span>Five ways to cut</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="163.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s04-chunksim"><span class="secno"></span>Size and overlap</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="186.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s04-metadata"><span class="secno"></span>Metadata</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="209.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s04-hier"><span class="secno"></span>Small to big</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="235" x2="206" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="179.9" y="278.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">search</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="248.5" width="200" height="149" rx="12" style="stroke-width:2"/><foreignObject x="18" y="255.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Retrieval</div></foreignObject><svg class="licon" x="146" y="254.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4M4 20h16"/><path d="M4 20 16.5 9.5M4 20 10.5 6.5M4 20 18.5 16"/><circle class="i-f" cx="16.5" cy="9.5" r="1.5"/><circle class="i-f" cx="10.5" cy="6.5" r="1.5"/><circle class="i-f" cx="18.5" cy="16" r="1.5"/></svg></g><g class="p-gold"><foreignObject x="18" y="296.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s04-sparse"><span class="secno"></span>Keywords or meaning</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="319.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s04-hybrid"><span class="secno"></span>Hybrid search</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="342.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s04-rerank"><span class="secno"></span>Before and after</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="365.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s04-graph"><span class="secno"></span>Graph RAG</span></div></foreignObject></g></g><g class="f"><g class="p-rose"><line class="ps" x1="320" y1="235" x2="434" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-rose"><foreignObject x="317.3" y="275.9" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">check it</span></div></foreignObject></g><g class="p-rose"><rect class="pf" x="434" y="248.5" width="200" height="149" rx="12" style="stroke-width:2"/><foreignObject x="446" y="255.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Agents, tests</div></foreignObject><svg class="licon" x="574" y="254.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M4 16a8 8 0 0 1 16 0z" style="stroke:none"/><path d="M4 16a8 8 0 0 1 16 0M6.3 10.4l1.2 1M12 8v1.6M17.7 10.4l-1.2 1"/><path d="M12 16l4-5"/><circle class="i-f" cx="12" cy="16" r="1.6"/></svg></g><g class="p-rose"><foreignObject x="446" y="296.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s04-agentic"><span class="secno"></span>Agentic RAG</span></div></foreignObject></g><g class="p-rose"><foreignObject x="446" y="319.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s04-evalret"><span class="secno"></span>Scoring retrieval</span></div></foreignObject></g><g class="p-rose"><foreignObject x="446" y="342.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s04-failures"><span class="secno"></span>Answers, failures</span></div></foreignObject></g><g class="p-rose"><foreignObject x="446" y="365.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s04-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="235" rx="70" ry="35" style="stroke-width:2.4"/><foreignObject x="90" y="211.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">13.4</div></foreignObject><foreignObject x="90" y="229.8" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">RAG</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: why retrieve, the idea, indexing, retrieval and agents, tests. Each entry shows its subsection number; click one to go there.</figcaption>
+  </figure>
+  <div class="speaker">The center shows first; each click adds one branch: start here, look it up, prepare, search, check it. One sentence per branch, then move on.</div>
+</section>
+
+<section class="unit" data-id="c13-s04-why" data-title="Why a model alone is not enough">
+  <h3 class="sub">Why a model alone is not enough</h3>
+  <div class="ccards">
+    <div class="ccard p-rose f"><svg class="ic" viewBox="-20 -20 40 40" aria-hidden="true"><path d="M-15,-13 H15 V7 H-1 L-9,14 V7 H-15 Z"/><path d="M-4,-6 A4.2,4.2 0 1 1 1.5,-2 Q0,-1 0,2.2 M0,4.6 L0,4.8"/></svg><b>Hallucination</b>It states plausible but false facts, fluently, with nothing to check them against.</div>
+    <div class="ccard p-orange f"><svg class="ic" viewBox="-20 -20 40 40" aria-hidden="true"><path d="M-14,-11 H14 V14 H-14 Z M-14,-4 H14 M-8,-15 V-8 M8,-15 V-8"/><path d="M-8,10 L8,0"/></svg><b>Knowledge cutoff</b>Its training data stops at a date. Anything newer is unknown to it.</div>
+    <div class="ccard p-purple f"><svg class="ic" viewBox="-20 -20 40 40" aria-hidden="true"><path d="M-11,-2 H11 V14 H-11 Z M-6,-2 V-8 A6,6 0 0 1 6,-8 V-2 M0,4 V9"/></svg><b>No private data</b>It never saw your company wiki, your lab manual or your codebase.</div>
+    <div class="ccard p-blue f"><svg class="ic" viewBox="-20 -20 40 40" aria-hidden="true"><path d="M-10,-14 H5 L11,-8 V14 H-10 Z M5,-14 V-8 H11 M-5,-3 H5 M-5,3 H5 M-5,9 H1"/><path d="M-15,15 L15,-15"/></svg><b>No sources</b>It cannot say where a claim came from, so you cannot verify it.</div>
+  </div>
+  <p class="f">All four have the same cure: give the model the right text at the moment it answers.</p>
+  <p class="notes-only">A language model is trained to continue text: given the words so far (split into <i>tokens</i>, pieces of words), it predicts the next one, over and over (Section 1.3). Everything it "knows" is stored implicitly in its weights, compressed from its training text. That works remarkably well for general knowledge and fails in four predictable ways. It <b>hallucinates</b> (Section 1.4): when its weights hold no good answer, it still produces the most plausible-sounding continuation. It has a <dfn>knowledge cutoff</dfn>: last month's price change or this semester's lab rules are not in its weights. It has <b>no private data</b>: your organization's documents were never in its training set. And it gives <b>no sources</b>: even a correct answer comes without a page you could check.</p>
+  <p class="notes-only">There is one thing a language model does very reliably: read text in its prompt and use it. Copying a number from a paragraph in front of it is far easier for the model than recalling the number from training. Retrieval-augmented generation exploits that. Instead of asking the model to remember, you look up the relevant passages and put them in the prompt.</p>
+  <div class="speaker">Ask the class for one example of each card from their own experience. The knowledge cutoff one is easy: ask any model about something from last week.</div>
+</section>
+
+<section class="unit" data-id="c13-s04-idea" data-title="Look it up, then answer">
+  <h3 class="sub">The idea: look it up, then answer</h3>
+  <p class="f"><b>Retrieve</b> the passages that match the question, <b>augment</b> the prompt with them, <b>generate</b> an answer that cites them.</p>
+  <div class="prompt-anat f">
+    <span class="part p-slate"><i>instructions</i>Answer only from the sources below and cite them as [n]. If the answer is not there, say so.</span><br>
+    <span class="part p-gold"><i>source [1]</i>Book the laser cutter on the reservation page in blocks of up to two hours per day. …</span><br>
+    <span class="part p-teal"><i>source [2]</i>… PVC and vinyl are banned because they release chlorine gas when cut.</span><br>
+    <span class="part p-blue"><i>question</i>How long can I book the laser cutter, and which materials are banned?</span>
+  </div>
+  <div class="chat f"><div class="a good"><span class="who">Model</span>Up to two hours per day [1]. PVC and vinyl are banned because they release chlorine gas [2].</div></div>
+  <p class="notes-only">Think of it as the difference between a closed-book and an open-book exam. In a closed-book exam the model must recall; in an open-book exam it only has to find the right page and read it carefully. The example uses a made-up makerspace handbook that runs through this whole section: eight short passages about the laser cutter, the 3D printers, the opening hours and so on. The question needs two of them. A retriever found them, a program pasted them into the prompt with numbers, and the instructions told the model to use only those sources, cite them, and admit when the answer is missing. The answer is <dfn>grounded</dfn>: every claim in it points to a source a person can check.</p>
+  <p class="notes-only">The name comes from a 2020 paper by Lewis and colleagues, which combined a pretrained text generator (its knowledge in the weights, which they called parametric memory) with a searchable index of Wikipedia passages (non-parametric memory) and trained the two together. Today the word <dfn>retrieval-augmented generation</dfn> is used more loosely for any system that retrieves text and puts it in the prompt of an off-the-shelf model, which is how almost all practical systems work.</p>
+  <aside class="aside"><b>Why the instructions matter.</b> Without "only from the sources" and "say so", a model will happily fill gaps from memory, and you lose the guarantee that every claim can be checked.</aside>
+  <div class="speaker">Read the prompt aloud from top to bottom: this is literally what the model receives. The model did nothing new; the program around it did the work of finding sources 1 and 2.</div>
+</section>
+
+<section class="unit" data-id="c13-s04-compare" data-title="RAG, fine-tuning or a long prompt?">
+  <h3 class="sub">RAG, fine-tuning or a long prompt?</h3>
+  <div class="tw f"><table class="tbl">
+    <tr><th></th><th class="p-teal" style="color:var(--pc)">RAG</th><th class="p-orange" style="color:var(--pc)">Fine-tuning</th><th class="p-purple" style="color:var(--pc)">Long context</th></tr>
+    <tr><td><b>New knowledge</b></td><td>Yes, from your documents</td><td>Unreliably, baked into weights</td><td>Yes, pasted into the prompt</td></tr>
+    <tr><td><b>Update a fact</b></td><td>Re-index one document</td><td>Train again</td><td>Paste the new version</td></tr>
+    <tr><td><b>Cites sources</b></td><td>Naturally</td><td>No</td><td>Possible, less precise</td></tr>
+    <tr><td><b>Cost per question</b></td><td>A search plus a short prompt</td><td>Lowest: no extra input</td><td>Grows with every page pasted</td></tr>
+    <tr><td><b>Best for</b></td><td>Large or changing document sets</td><td>Style, format, behavior</td><td>A few documents, read whole</td></tr>
+  </table></div>
+  <p class="f">They combine: fine-tune for behavior, retrieve for knowledge, use a long prompt when the documents are few.</p>
+  <p class="notes-only"><b>Fine-tuning</b> (Section 1.3) continues training a model on your own examples. It is the right tool to change <i>how</i> a model answers: a house style, a fixed output format, a skill such as writing SQL (Structured Query Language) for your database. It is a poor way to add <i>facts</i>: a fact seen a few times in fine-tuning data is recalled unreliably, the model still cannot say where it learned it, and every change means training again. <b>Long context</b> means pasting whole documents into the prompt. Modern models accept very long prompts, so for a handful of documents this is the simplest option of all. It stops scaling when the collection is large: every question pays for reading every page, the answer takes longer, and models tend to use information in the middle of a very long prompt less reliably than information near its start or end (Liu and colleagues, "Lost in the middle", in the references).</p>
+  <p class="notes-only">RAG sits between the two. The documents stay outside the model, so updating a fact means re-indexing one file, and each answer can point to its sources. The price is an extra search step on every question and a new way to fail: if the search misses the right passage, the model cannot use it. The rest of this section is mostly about making that search good.</p>
+  <div class="speaker">A quick test for the class: a hospital wants a chatbot that answers from its 3,000-page policy manual, which changes monthly. Which column? RAG, perhaps plus light fine-tuning for tone.</div>
+</section>
+
+<section class="unit" data-id="c13-s04-pipeline" data-title="The RAG pipeline">
+  <h3 class="sub">The pipeline: index once, then retrieve and generate for every question</h3>
+  <figure>
+    <svg class="fig big xl" viewBox="0 0 760 360" role="img" aria-label="The RAG pipeline in two lanes. Indexing, offline: documents are parsed and cleaned, split into chunks, each chunk is embedded as a vector, and the vectors go into a vector index with metadata. Retrieval and generation, online: the question is embedded with the same model, the index returns the nearest k chunks, the chunks and the question are put into a prompt, and the language model writes an answer with citations.">
+      <defs><marker id="c13s04-ar" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink-2)"/></marker></defs>
+      <rect x="4" y="4" width="752" height="150" rx="14" style="fill:none;stroke:var(--line);stroke-width:1.6;stroke-dasharray:6 5"/>
+      <text class="h ink" x="18" y="28">1 · Indexing</text><text class="sm" x="118" y="28">offline: once, and again when a document changes</text>
+      <rect x="4" y="166" width="752" height="190" rx="14" style="fill:none;stroke:var(--line);stroke-width:1.6;stroke-dasharray:6 5"/>
+      <text class="h ink" x="18" y="190">2 · Retrieval</text><text class="h ink" x="18" y="212">3 · Generation</text><text class="sm" x="18" y="232">online: for every</text><text class="sm" x="18" y="246">question</text>
+      <g style="stroke:var(--ink-2);stroke-width:1.8;fill:none">
+        <path d="M90,87 L102,87" marker-end="url(#c13s04-ar)"/><path d="M184,87 L196,87" marker-end="url(#c13s04-ar)"/><path d="M278,87 L290,87" marker-end="url(#c13s04-ar)"/><path d="M372,87 L384,87" marker-end="url(#c13s04-ar)"/>
+        <path d="M278,245 L290,245" marker-end="url(#c13s04-ar)"/><path d="M372,245 L384,245" marker-end="url(#c13s04-ar)"/><path d="M466,245 L478,245" marker-end="url(#c13s04-ar)"/><path d="M560,245 L572,245" marker-end="url(#c13s04-ar)"/><path d="M654,245 L666,245" marker-end="url(#c13s04-ar)"/>
+        <path d="M426,204 L426,130" marker-start="url(#c13s04-ar)" marker-end="url(#c13s04-ar)" style="stroke-dasharray:5 4"/>
+        <path d="M238,286 L238,298 L614,298 L614,288" marker-end="url(#c13s04-ar)" style="stroke-dasharray:5 4"/>
+        <path d="M708,286 L708,304" marker-end="url(#c13s04-ar)"/>
+      </g>
+      <text class="sm" x="432" y="172">nearest vectors</text>
+      <text class="sm" x="300" y="314">the question goes into the prompt too</text>
+      <g class="p-slate"><rect class="pf" x="10" y="48" width="80" height="78" rx="10"/><rect class="pf" x="30" y="58" width="30" height="36" rx="3" style="stroke-width:1.2"/><rect class="pf" x="36" y="63" width="30" height="36" rx="3" style="stroke-width:1.2"/><text class="pt h" x="50" y="114" text-anchor="middle" style="font-size:13px">Documents</text></g>
+      <g class="p-orange"><rect class="pf" x="104" y="48" width="80" height="78" rx="10"/><text class="pt h" x="144" y="82" text-anchor="middle" style="font-size:13.5px">Parse,</text><text class="pt h" x="144" y="99" text-anchor="middle" style="font-size:13.5px">clean</text><text class="sm" x="144" y="116" text-anchor="middle">text out</text></g>
+      <g class="p-gold"><rect class="pf" x="198" y="48" width="80" height="78" rx="10"/><rect class="pd" x="214" y="58" width="48" height="7" rx="2"/><rect class="pd" x="214" y="69" width="48" height="7" rx="2"/><rect class="pd" x="214" y="80" width="48" height="7" rx="2"/><text class="pt h" x="238" y="106" text-anchor="middle" style="font-size:13.5px">Chunk</text><text class="sm" x="238" y="120" text-anchor="middle">short passages</text></g>
+      <g class="p-teal"><rect class="pf" x="292" y="48" width="80" height="78" rx="10"/><text class="pt" x="332" y="74" text-anchor="middle" style="font:600 11px var(--mono)">[.2 .7 …]</text><text class="pt h" x="332" y="100" text-anchor="middle" style="font-size:13.5px">Embed</text><text class="sm" x="332" y="116" text-anchor="middle">one vector each</text></g>
+      <g class="p-purple"><path class="pf" d="M386,56 A40,9 0 0 1 466,56 L466,118 A40,9 0 0 1 386,118 Z"/><path class="ps" d="M386,56 A40,9 0 0 0 466,56" style="stroke-width:1.6"/><text class="pt h" x="426" y="88" text-anchor="middle" style="font-size:13px">Vector</text><text class="pt h" x="426" y="104" text-anchor="middle" style="font-size:13px">index</text><text class="sm" x="426" y="118" text-anchor="middle">+ metadata</text></g>
+      <text class="sm ink" x="494" y="64">Built once, ahead of time.</text><text class="sm" x="494" y="82">Its quality sets the ceiling:</text><text class="sm" x="494" y="98">a passage that was badly parsed</text><text class="sm" x="494" y="114">or cut in half cannot be found later.</text>
+      <g class="p-blue"><rect class="pf" x="198" y="206" width="80" height="78" rx="10"/><text class="pt h" x="238" y="242" text-anchor="middle" style="font-size:13.5px">Question</text><text class="sm" x="238" y="260" text-anchor="middle">from the user</text></g>
+      <g class="p-teal"><rect class="pf" x="292" y="206" width="80" height="78" rx="10"/><text class="pt h" x="332" y="242" text-anchor="middle" style="font-size:13.5px">Embed</text><text class="sm" x="332" y="260" text-anchor="middle">same model</text></g>
+      <g class="p-purple"><rect class="pf" x="386" y="206" width="80" height="78" rx="10"/><circle class="ps" cx="420" cy="228" r="8" style="stroke-width:2"/><path class="ps" d="M426,234 L433,241" style="stroke-width:2.4"/><text class="pt h" x="426" y="262" text-anchor="middle" style="font-size:13.5px">Search</text><text class="sm" x="426" y="276" text-anchor="middle">nearest k</text></g>
+      <g class="p-rose"><rect class="pf" x="480" y="206" width="80" height="78" rx="10"/><rect class="pd" x="496" y="216" width="48" height="7" rx="2"/><rect class="pd" x="496" y="227" width="48" height="7" rx="2"/><text class="pt h" x="520" y="256" text-anchor="middle" style="font-size:13.5px">Top-k</text><text class="sm" x="520" y="272" text-anchor="middle">chunks, with ids</text></g>
+      <g class="p-gold"><rect class="pf" x="574" y="206" width="80" height="78" rx="10"/><text class="pt h" x="614" y="242" text-anchor="middle" style="font-size:13.5px">Prompt</text><text class="sm" x="614" y="258" text-anchor="middle">rules, chunks,</text><text class="sm" x="614" y="272" text-anchor="middle">question</text></g>
+      <g class="p-green"><rect class="pf" x="668" y="206" width="80" height="78" rx="10"/><text class="pt h" x="708" y="242" text-anchor="middle" style="font-size:13.5px">LLM</text><text class="sm" x="708" y="260" text-anchor="middle">writes the</text><text class="sm" x="708" y="274" text-anchor="middle">answer</text></g>
+      <g class="p-green"><rect class="pf" x="560" y="306" width="190" height="42" rx="14" style="stroke-width:1.4"/><text class="ink" x="655" y="332" text-anchor="middle" style="font-size:13px">Answer with citations [1] [2]</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> The three stages of RAG. Indexing runs ahead of time; retrieval and generation run for every question. <span class="credit">Layout after the "basic RAG pipeline" figure in the instructor's slides.</span></figcaption>
+  </figure>
+  <p class="notes-only"><b>Indexing</b> happens once, before any question is asked, and again whenever a document changes. Documents are loaded and turned into clean text, split into <dfn>chunks</dfn> (short passages), and each chunk is turned into an embedding vector by an embedding model (Section 13.3). The vectors go into a vector index, together with each chunk's text and its <dfn>metadata</dfn> (where it came from). <b>Retrieval</b> happens for every question: the question is embedded <i>with the same model</i>, and the index returns the k chunks whose vectors are nearest to it. This step must be fast, because the user is waiting. <b>Generation</b> builds the prompt from fixed instructions, the retrieved chunks and the question, and sends it to a large language model (LLM), which writes the answer and cites the chunks.</p>
+  <p class="notes-only">The first box is less glamorous than it looks. Real documents arrive in many formats, and each needs its own parsing to get clean text out:</p>
+  <div class="tw notes-only"><table class="tbl">
+    <tr><th>Format</th><th>Example tools</th><th>What to watch</th></tr>
+    <tr><td>PDF (Portable Document Format)</td><td>PyMuPDF, Unstructured</td><td>Multi-column layouts, tables and figures; scanned pages need optical character recognition (OCR), for example with Tesseract.</td></tr>
+    <tr><td>Web pages (HTML)</td><td>Beautiful Soup, Trafilatura</td><td>Strip menus, ads and footers; keep the heading hierarchy, which helps chunking later.</td></tr>
+    <tr><td>Source code</td><td>Tree-sitter and other parsers</td><td>Split by function or class rather than by length; keep the file path and docstrings as metadata.</td></tr>
+    <tr><td>Tables and spreadsheets</td><td>Unstructured, plain CSV readers</td><td>Keep column headers with every row, or write each row out as a sentence.</td></tr>
+    <tr><td>Images and diagrams</td><td>A vision-language model (Section 13.2), OCR</td><td>Store a text description, or embed the image itself with a multimodal model such as CLIP (Section 13.1).</td></tr>
+  </table></div>
+  <p class="notes-only">Every later stage inherits the mistakes of this one. A table read row by row into a jumble of numbers, or a two-column page read straight across both columns, produces chunks that no retriever can match and no model can use.</p>
+  <div class="speaker">Trace one question along the bottom lane with a finger. Point out the dashed link: the index built offline is what the online search reads. Then the step-through on the next slide does it with real numbers.</div>
+</section>
+
+<section class="unit" data-id="c13-s04-steps" data-title="Follow one question">
+  <h3 class="sub">Follow one question through the pipeline</h3>
+  <div class="bench" data-widget="c13drag" data-title="Explainer · One question, step by step"></div>
+  <p class="notes-only">Pick a question and press Next to walk through the online stages. <b>Embed</b> shows the question's vector. To keep the mechanics visible, every text here has a hand-made vector of eight numbers, one per topic (laser, printer, schedule, safety, materials, fault, training, electronics); a real embedding model produces hundreds of numbers learned from data, but the search works the same way. <b>Score</b> computes the cosine similarity between the question and each of the eight handbook chunks, exactly as in Section 13.3. <b>Keep top k</b> cuts the list. <b>Build prompt</b> pastes the kept chunks into the prompt with numbers. <b>Answer</b> shows what a grounded model would write with exactly those sources (the answer text is scripted from the sources, not produced by a real model).</p>
+  <p class="notes-only">Try the first question with k = 1. Only the bookings chunk reaches the model, so the answer can say how long you may book but must admit it does not know which materials are banned. Retrieval decides what the model can know. Now try "Bring a dog?": the handbook says nothing about dogs, yet the search still returns its nearest chunks, the first three with similarities above 0.6. A search always returns <i>something</i>; it is the instruction "if the answer is not there, say so" that keeps the model from inventing a dog policy.</p>
+  <div class="speaker">Do the k = 1 case live. Then the dog question: ask the class what an ungrounded model would say. Usually "service animals are generally allowed…", a plausible invention.</div>
+</section>
+
+<section class="unit" data-id="c13-s04-chunking" data-title="Chunking strategies">
+  <h3 class="sub">Chunking: five ways to cut a document</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 720 320" role="img" aria-label="The same document of three sections, each with a heading and three sentences, cut five ways. Fixed size: equal windows with overlap that cut through sentences. Recursive: whole paragraphs where they fit, otherwise whole sentences. Semantic: cuts where the topic changes. Document structure: one chunk per heading. LLM-based: a model chooses the cuts and gives each chunk a title.">
+<g class="p-slate"><rect class="pf" x="4" y="8" width="216" height="54" rx="10" style="stroke-width:1.2"/><text class="pt h" x="16" y="30">Fixed size</text><text class="sm" x="16" y="48">every N tokens, some overlap</text></g>
+<rect x="236" y="12" width="18" height="16" rx="2" style="fill:var(--ink-2)"/><text x="245.0" y="24" text-anchor="middle" style="fill:var(--surface);font-size:10px;font-weight:700">H</text>
+<rect x="255" y="12" width="50" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="307" y="12" width="36" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="345" y="12" width="58" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="404" y="12" width="18" height="16" rx="2" style="fill:var(--ink-2)"/><text x="413.0" y="24" text-anchor="middle" style="fill:var(--surface);font-size:10px;font-weight:700">H</text>
+<rect x="423" y="12" width="42" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="467" y="12" width="54" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="523" y="12" width="28" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="552" y="12" width="18" height="16" rx="2" style="fill:var(--ink-2)"/><text x="561.0" y="24" text-anchor="middle" style="fill:var(--surface);font-size:10px;font-weight:700">H</text>
+<rect x="571" y="12" width="46" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="619" y="12" width="38" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="659" y="12" width="52" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<g class="p-blue"><rect class="pf" x="237.5" y="34" width="117" height="9" rx="3" style="stroke-width:1.2"/></g>
+<g class="p-gold"><rect class="pf" x="337.5" y="42" width="117" height="9" rx="3" style="stroke-width:1.2"/></g>
+<g class="p-rose"><rect class="pf" x="437.5" y="34" width="117" height="9" rx="3" style="stroke-width:1.2"/></g>
+<g class="p-green"><rect class="pf" x="537.5" y="42" width="117" height="9" rx="3" style="stroke-width:1.2"/></g>
+<g class="p-purple"><rect class="pf" x="637.5" y="34" width="73" height="9" rx="3" style="stroke-width:1.2"/></g>
+<line x1="336" y1="8" x2="336" y2="32" style="stroke:var(--p-rose);stroke-width:2.2"/>
+<line x1="356" y1="8" x2="356" y2="32" style="stroke:var(--p-rose);stroke-width:2.2"/>
+<line x1="436" y1="8" x2="436" y2="32" style="stroke:var(--p-rose);stroke-width:2.2"/>
+<line x1="456" y1="8" x2="456" y2="32" style="stroke:var(--p-rose);stroke-width:2.2"/>
+<line x1="536" y1="8" x2="536" y2="32" style="stroke:var(--p-rose);stroke-width:2.2"/>
+<line x1="556" y1="8" x2="556" y2="32" style="stroke:var(--p-rose);stroke-width:2.2"/>
+<line x1="636" y1="8" x2="636" y2="32" style="stroke:var(--p-rose);stroke-width:2.2"/>
+<line x1="656" y1="8" x2="656" y2="32" style="stroke:var(--p-rose);stroke-width:2.2"/>
+<g class="p-teal"><rect class="pf" x="4" y="70" width="216" height="54" rx="10" style="stroke-width:1.2"/><text class="pt h" x="16" y="92">Recursive</text><text class="sm" x="16" y="110">paragraph, then sentence, then word</text></g>
+<rect x="236" y="74" width="18" height="16" rx="2" style="fill:var(--ink-2)"/><text x="245.0" y="86" text-anchor="middle" style="fill:var(--surface);font-size:10px;font-weight:700">H</text>
+<rect x="255" y="74" width="50" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="307" y="74" width="36" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="345" y="74" width="58" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="404" y="74" width="18" height="16" rx="2" style="fill:var(--ink-2)"/><text x="413.0" y="86" text-anchor="middle" style="fill:var(--surface);font-size:10px;font-weight:700">H</text>
+<rect x="423" y="74" width="42" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="467" y="74" width="54" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="523" y="74" width="28" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="552" y="74" width="18" height="16" rx="2" style="fill:var(--ink-2)"/><text x="561.0" y="86" text-anchor="middle" style="fill:var(--surface);font-size:10px;font-weight:700">H</text>
+<rect x="571" y="74" width="46" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="619" y="74" width="38" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="659" y="74" width="52" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<g class="p-blue"><rect class="pf" x="237.5" y="96" width="105" height="14" rx="3" style="stroke-width:1.2"/></g>
+<g class="p-gold"><rect class="pf" x="345.5" y="96" width="57" height="14" rx="3" style="stroke-width:1.2"/></g>
+<g class="p-rose"><rect class="pf" x="405.5" y="96" width="145" height="14" rx="3" style="stroke-width:1.2"/></g>
+<g class="p-green"><rect class="pf" x="553.5" y="96" width="157" height="14" rx="3" style="stroke-width:1.2"/></g>
+<line x1="344" y1="70" x2="344" y2="94" style="stroke:var(--p-rose);stroke-width:2.2"/>
+<line x1="404" y1="70" x2="404" y2="94" style="stroke:var(--p-rose);stroke-width:2.2"/>
+<line x1="552" y1="70" x2="552" y2="94" style="stroke:var(--p-rose);stroke-width:2.2"/>
+<g class="p-blue"><rect class="pf" x="4" y="132" width="216" height="54" rx="10" style="stroke-width:1.2"/><text class="pt h" x="16" y="154">Semantic</text><text class="sm" x="16" y="172">cut where the topic changes</text></g>
+<rect x="236" y="136" width="18" height="16" rx="2" style="fill:var(--ink-2)"/><text x="245.0" y="148" text-anchor="middle" style="fill:var(--surface);font-size:10px;font-weight:700">H</text>
+<rect x="255" y="136" width="50" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="307" y="136" width="36" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="345" y="136" width="58" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="404" y="136" width="18" height="16" rx="2" style="fill:var(--ink-2)"/><text x="413.0" y="148" text-anchor="middle" style="fill:var(--surface);font-size:10px;font-weight:700">H</text>
+<rect x="423" y="136" width="42" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="467" y="136" width="54" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="523" y="136" width="28" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="552" y="136" width="18" height="16" rx="2" style="fill:var(--ink-2)"/><text x="561.0" y="148" text-anchor="middle" style="fill:var(--surface);font-size:10px;font-weight:700">H</text>
+<rect x="571" y="136" width="46" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="619" y="136" width="38" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="659" y="136" width="52" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<g class="p-blue"><rect class="pf" x="237.5" y="158" width="105" height="14" rx="3" style="stroke-width:1.2"/></g>
+<g class="p-gold"><rect class="pf" x="345.5" y="158" width="119" height="14" rx="3" style="stroke-width:1.2"/></g>
+<g class="p-rose"><rect class="pf" x="467.5" y="158" width="83" height="14" rx="3" style="stroke-width:1.2"/></g>
+<g class="p-green"><rect class="pf" x="553.5" y="158" width="157" height="14" rx="3" style="stroke-width:1.2"/></g>
+<line x1="344" y1="132" x2="344" y2="156" style="stroke:var(--p-rose);stroke-width:2.2"/>
+<line x1="466" y1="132" x2="466" y2="156" style="stroke:var(--p-rose);stroke-width:2.2"/>
+<line x1="552" y1="132" x2="552" y2="156" style="stroke:var(--p-rose);stroke-width:2.2"/>
+<path d="M339,131 L349,131 L344,137 Z" style="fill:var(--p-rose)"/>
+<path d="M461,131 L471,131 L466,137 Z" style="fill:var(--p-rose)"/>
+<path d="M547,131 L557,131 L552,137 Z" style="fill:var(--p-rose)"/>
+<g class="p-purple"><rect class="pf" x="4" y="194" width="216" height="54" rx="10" style="stroke-width:1.2"/><text class="pt h" x="16" y="216">Document structure</text><text class="sm" x="16" y="234">one chunk per heading</text></g>
+<rect x="236" y="198" width="18" height="16" rx="2" style="fill:var(--ink-2)"/><text x="245.0" y="210" text-anchor="middle" style="fill:var(--surface);font-size:10px;font-weight:700">H</text>
+<rect x="255" y="198" width="50" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="307" y="198" width="36" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="345" y="198" width="58" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="404" y="198" width="18" height="16" rx="2" style="fill:var(--ink-2)"/><text x="413.0" y="210" text-anchor="middle" style="fill:var(--surface);font-size:10px;font-weight:700">H</text>
+<rect x="423" y="198" width="42" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="467" y="198" width="54" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="523" y="198" width="28" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="552" y="198" width="18" height="16" rx="2" style="fill:var(--ink-2)"/><text x="561.0" y="210" text-anchor="middle" style="fill:var(--surface);font-size:10px;font-weight:700">H</text>
+<rect x="571" y="198" width="46" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="619" y="198" width="38" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="659" y="198" width="52" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<g class="p-blue"><rect class="pf" x="237.5" y="220" width="165" height="14" rx="3" style="stroke-width:1.2"/></g>
+<g class="p-gold"><rect class="pf" x="405.5" y="220" width="145" height="14" rx="3" style="stroke-width:1.2"/></g>
+<g class="p-rose"><rect class="pf" x="553.5" y="220" width="157" height="14" rx="3" style="stroke-width:1.2"/></g>
+<line x1="404" y1="194" x2="404" y2="218" style="stroke:var(--p-rose);stroke-width:2.2"/>
+<line x1="552" y1="194" x2="552" y2="218" style="stroke:var(--p-rose);stroke-width:2.2"/>
+<g class="p-orange"><rect class="pf" x="4" y="256" width="216" height="54" rx="10" style="stroke-width:1.2"/><text class="pt h" x="16" y="278">LLM-based</text><text class="sm" x="16" y="296">a model chooses cuts and titles</text></g>
+<rect x="236" y="260" width="18" height="16" rx="2" style="fill:var(--ink-2)"/><text x="245.0" y="272" text-anchor="middle" style="fill:var(--surface);font-size:10px;font-weight:700">H</text>
+<rect x="255" y="260" width="50" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="307" y="260" width="36" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="345" y="260" width="58" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="404" y="260" width="18" height="16" rx="2" style="fill:var(--ink-2)"/><text x="413.0" y="272" text-anchor="middle" style="fill:var(--surface);font-size:10px;font-weight:700">H</text>
+<rect x="423" y="260" width="42" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="467" y="260" width="54" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="523" y="260" width="28" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="552" y="260" width="18" height="16" rx="2" style="fill:var(--ink-2)"/><text x="561.0" y="272" text-anchor="middle" style="fill:var(--surface);font-size:10px;font-weight:700">H</text>
+<rect x="571" y="260" width="46" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="619" y="260" width="38" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<rect x="659" y="260" width="52" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/>
+<g class="p-blue"><rect class="pf" x="237.5" y="282" width="165" height="14" rx="3" style="stroke-width:1.2"/></g>
+<g class="p-blue"><text class="pt sm" x="320.0" y="293" text-anchor="middle" style="font-weight:700">setup</text></g>
+<g class="p-gold"><rect class="pf" x="405.5" y="282" width="115" height="14" rx="3" style="stroke-width:1.2"/></g>
+<g class="p-gold"><text class="pt sm" x="463.0" y="293" text-anchor="middle" style="font-weight:700">booking</text></g>
+<g class="p-rose"><rect class="pf" x="523.5" y="282" width="187" height="14" rx="3" style="stroke-width:1.2"/></g>
+<g class="p-rose"><text class="pt sm" x="617.0" y="293" text-anchor="middle" style="font-weight:700">safety</text></g>
+<line x1="404" y1="256" x2="404" y2="280" style="stroke:var(--p-rose);stroke-width:2.2"/>
+<line x1="522" y1="256" x2="522" y2="280" style="stroke:var(--p-rose);stroke-width:2.2"/>
+    </svg>
+    <figcaption><b>Figure.</b> One document (gray boxes are sentences, H marks a heading), cut five ways. Red lines are the cuts; the colored bars below are the chunks. <span class="credit">After the chunking-strategies figure in the instructor's slides.</span></figcaption>
+  </figure>
+  <p class="notes-only"><dfn>Chunking</dfn> decides what a "passage" is, and so what the retriever can ever return. <b>Fixed size</b> cuts every N tokens, usually with some <dfn>chunk overlap</dfn> so a sentence that straddles a cut survives whole in one of the two neighbors. It is simple and predictable, but it cuts mid-sentence and mid-table. <b>Recursive</b> splitting tries the largest natural unit first (paragraphs), and only if a piece is still too long does it split it further, at sentences and finally at words. LangChain's documentation recommends its recursive splitter as the place to start for most text. <b>Semantic</b> chunking embeds each sentence and cuts where the similarity between neighboring sentences drops, so each chunk stays on one topic; it is slower and depends on the embedding model. <b>Document-structure</b> chunking follows the author's own organization: headings in Markdown or HTML, functions in code, rows in a table. <b>LLM-based</b> chunking asks a language model to choose the cuts and often to write a title or summary for each chunk; it gives the most coherent chunks and costs a model call per document.</p>
+  <p class="notes-only">Chunk <i>size</i> is the setting that matters most, and it pulls in two directions. A chunk that is too small loses its context: "This applies to all purchases" is useless if the chunk does not say what "this" is. A chunk that is too large dilutes its embedding, because one vector has to summarize several topics, and it fills the prompt with text the question did not ask about. There is no size that is right for every collection. Pick a starting point, then measure retrieval on your own test questions (the evaluation part of this section) and adjust.</p>
+  <div class="speaker">Point at the fixed-size row: the red cuts go through the middle of sentences. Then the structure row: three clean chunks, but one may be too long. The next slide lets you play with exactly this trade-off.</div>
+</section>
+
+<section class="unit" data-id="c13-s04-chunksim" data-title="Chunk size and overlap">
+  <h3 class="sub">What happens if the cut falls through the answer?</h3>
+  <div class="bench" data-widget="c13dchunk" data-title="Playground · Chunk size and overlap"></div>
+  <p class="notes-only">The document is a short laser-cutter section of the handbook; the question is "Which materials are banned?", and the sentence that answers it is underlined. Each color is one chunk. For every setting, the simulation chunks the document, scores the chunks with BM25 (explained two slides on) and outlines the chunk that would be retrieved first. Start with fixed-size chunks of 18 words and no overlap: the cut falls right after the word "PVC", so the retrieved chunk begins "and vinyl are banned because…". A model given only this chunk would say vinyl is banned and never mention PVC. Now add overlap. With 4 words of overlap a whole copy of the sentence happens to land in the top chunk. With 6 or 10 words every copy is cut again, and with 8 a whole copy exists but BM25 ranks a cut copy above it. Only an overlap of at least 11 words, one less than the sentence's 12, guarantees that some window holds the whole sentence; at that point the store has grown from 110 to 264 words, and the whole copy still ranks second. Now set the overlap back to 0 and switch to recursive splitting: whole sentences are packed into each chunk, the answer arrives intact and ranked first at every size from 12 words up, and the store stays at 110 words.</p>
+  <p class="notes-only">Then drag the size to the extremes. At 8 words even sentences are cut into pieces. At 60 words the document is two fixed-size chunks (three recursive ones), and the retrieved one carries several sentences the question never asked about: a longer prompt, and more for the model to wade through. Overlap is a cheap insurance policy against bad cuts, paid for in storage and in duplicate chunks; respecting sentence boundaries removes most of the problem at the source.</p>
+  <div class="speaker">Ask before touching anything: with 18-word chunks, will the answer survive? It loses "PVC". Then fix it twice: with overlap (watch the word count grow) and with recursive splitting.</div>
+</section>
+
+<section class="unit" data-id="c13-s04-metadata" data-title="Metadata: more than the text">
+  <h3 class="sub">Metadata: store more than the text</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 332" role="img" aria-label="One chunk stored with its metadata: text, source file and page, section, date, document type, a summary, keywords, questions the chunk can answer, and its vector. Lines connect the fields to four uses: source and section to citing, date and document type to filtering, summary and keywords to keyword matching, questions and vector to meaning matching.">
+      <g class="p-slate"><rect class="pf" x="8" y="12" width="420" height="308" rx="14" style="stroke-width:1.4"/><text class="pt h" x="24" y="34">One chunk, as stored</text></g>
+      <g style="font:700 12px var(--mono)">
+        <text class="ink" x="24" y="60" style="font:700 12px var(--mono)">text</text><text class="ink" x="24" y="98" style="font:700 12px var(--mono)">source</text><text class="ink" x="24" y="128" style="font:700 12px var(--mono)">section</text><text class="ink" x="24" y="158" style="font:700 12px var(--mono)">date</text><text class="ink" x="24" y="188" style="font:700 12px var(--mono)">type</text><text class="ink" x="24" y="218" style="font:700 12px var(--mono)">summary</text><text class="ink" x="24" y="248" style="font:700 12px var(--mono)">keywords</text><text class="ink" x="24" y="278" style="font:700 12px var(--mono)">questions</text><text class="ink" x="24" y="308" style="font:700 12px var(--mono)">vector</text>
+      </g>
+      <g style="font:500 12px var(--ui)">
+        <text x="108" y="60" style="font:500 12px var(--ui)">"PVC and vinyl are banned because they release</text><text x="108" y="75" style="font:500 12px var(--ui)">chlorine gas when cut."</text>
+        <text x="108" y="98" style="font:500 12px var(--ui)">makerspace-handbook.pdf, page 4</text><text x="108" y="128" style="font:500 12px var(--ui)">Laser cutter › Materials</text><text x="108" y="158" style="font:500 12px var(--ui)">2026-08-15</text><text x="108" y="188" style="font:500 12px var(--ui)">policy</text>
+        <text x="108" y="218" style="font:500 12px var(--ui)">Materials the laser cutter must never cut, and why.</text><text x="108" y="248" style="font:500 12px var(--ui)">PVC · vinyl · chlorine · laser cutter</text><text x="108" y="278" style="font:500 12px var(--ui)">"Can I cut vinyl?" · "Why is PVC banned?"</text><text x="108" y="308" style="font:500 12px var(--mono)">[0.8, 0, 0, 0.8, 0.6, 0, 0.2, 0]</text>
+      </g>
+      <g style="fill:none;stroke-width:1.8">
+        <g class="p-green"><path class="ps" d="M428,94 C466,94 466,52 504,52" style="stroke-width:1.8"/><path class="ps" d="M428,124 C466,124 466,60 504,60" style="stroke-width:1.8"/></g>
+        <g class="p-blue"><path class="ps" d="M428,154 C466,154 466,132 504,132" style="stroke-width:1.8"/><path class="ps" d="M428,184 C466,184 466,140 504,140" style="stroke-width:1.8"/></g>
+        <g class="p-orange"><path class="ps" d="M428,214 C466,214 466,212 504,212" style="stroke-width:1.8"/><path class="ps" d="M428,244 C466,244 466,220 504,220" style="stroke-width:1.8"/></g>
+        <g class="p-purple"><path class="ps" d="M428,274 C466,274 466,292 504,292" style="stroke-width:1.8"/><path class="ps" d="M428,304 C466,304 466,300 504,300" style="stroke-width:1.8"/></g>
+      </g>
+      <g class="p-green"><rect class="pf" x="504" y="24" width="248" height="64" rx="12"/><text class="pt h" x="520" y="48">Cite</text><text class="sm ink" x="520" y="66">show source and section next to</text><text class="sm ink" x="520" y="80">the answer, so a reader can check</text></g>
+      <g class="p-blue"><rect class="pf" x="504" y="104" width="248" height="64" rx="12"/><text class="pt h" x="520" y="128">Filter</text><text class="sm ink" x="520" y="146">search only policies dated this year:</text><text class="sm ink" x="520" y="160">old versions never reach the prompt</text></g>
+      <g class="p-orange"><rect class="pf" x="504" y="184" width="248" height="64" rx="12"/><text class="pt h" x="520" y="208">Match words</text><text class="sm ink" x="520" y="226">keyword search over the summary</text><text class="sm ink" x="520" y="240">and keywords, not only the text</text></g>
+      <g class="p-purple"><rect class="pf" x="504" y="264" width="248" height="64" rx="12"/><text class="pt h" x="520" y="288">Match meaning</text><text class="sm ink" x="520" y="306">embed the questions the chunk</text><text class="sm ink" x="520" y="320">answers: closer to real queries</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> A chunk with its metadata, and what each field is for. <span class="credit">After the chunk-enrichment figure in Microsoft's Azure Architecture Center guide (see references), with this section's handbook as the example.</span></figcaption>
+  </figure>
+  <p class="notes-only">A chunk's text is not the only thing worth storing. <dfn>Metadata</dfn> makes four things possible. <b>Citing</b>: the source file, page and section let the answer say where each claim came from. <b>Filtering</b>: the date and document type let the search skip outdated versions or restrict itself to policies, which is the standard fix for stale answers. <b>Keyword matching</b> on short, clean fields (a title, a summary, a list of keywords and named entities) is often sharper than matching the raw text. <b>Meaning matching</b> on generated questions works because a user's question is usually closer to another question than to the paragraph that answers it. Summaries, keywords and questions are typically written by a language model during indexing, once per chunk; entities can come from a named-entity tool such as spaCy. The cost is one model call per chunk, so it is worth measuring what each field buys you.</p>
+  <p class="notes-only">A published example of how far this goes is MetaGen Blended RAG (Sawarkar and colleagues, 2025). It enriches each chunk with generated metadata (key concepts, topics, acronyms) and searches with "blended" queries over both a keyword index and a vector index. Without fine-tuning any model, the authors report 82% retrieval accuracy and 77% RAG accuracy on PubMedQA, a biomedical question-answering benchmark, where specialized vocabulary defeats plain embedding search.</p>
+  <div class="speaker">Ask which field fixes which problem: an outdated policy (date), "where did that come from?" (source), a user who types an acronym (keywords).</div>
+</section>
+
+<section class="unit" data-id="c13-s04-sparse" data-title="Keywords or meaning?">
+  <h3 class="sub">Two ways to score a chunk: keywords or meaning</h3>
+  <div class="ccards">
+    <div class="ccard p-orange f"><svg class="ic" viewBox="-20 -20 40 40" aria-hidden="true"><path d="M-14,-12 H6 M-14,-4 H14 M-14,4 H2 M-14,12 H10"/><path d="M4,-8 H14 V0 H4 Z"/></svg><b>Keywords (sparse): BM25</b>Counts the query's words in each chunk, weighting rare words more. Exact: finds "E-217". Blind to synonyms.</div>
+    <div class="ccard p-teal f"><svg class="ic" viewBox="-20 -20 40 40" aria-hidden="true"><path d="M-14,14 L-14,-14 M-14,14 L14,14"/><path d="M-14,14 L6,-6 M-14,14 L10,2"/><circle cx="6" cy="-6" r="2.2"/><circle cx="10" cy="2" r="2.2"/></svg><b>Meaning (dense): embeddings</b>Cosine similarity of embedding vectors (13.3). Finds paraphrases. Weak on codes, names and rare terms.</div>
+  </div>
+  <div data-widget="predict" data-answer="0" data-why="BM25 matches the exact word e-217, which appears in only one chunk, so that chunk wins. An embedding model has never seen this code, so the query's vector says little and other chunks rank higher.">
+    <p class="pq">The query is just "E-217", an error code. Which retriever ranks the error-code chunk first?</p>
+    <ul><li>Keywords (BM25)</li><li>Meaning (dense embeddings)</li><li>Both rank it first</li></ul>
+  </div>
+  <p class="notes-only"><dfn>Sparse retrieval</dfn> represents each text by the words it contains: a vector with one entry per vocabulary word, almost all zeros. Its standard scoring rule is <dfn>BM25</dfn> (Best Matching 25), from the probabilistic relevance framework of Robertson and Zaragoza. For a query \(q\) and a chunk \(d\) it adds up one term per query word \(t\):</p>
+  <div class="eq notes-only">$$ \text{score}(q, d) = \sum_{t \in q} \class{sym-idf}{\text{IDF}(t)}\,\frac{\class{sym-tf}{f(t,d)}\,(\class{sym-k1}{k_1} + 1)}{\class{sym-tf}{f(t,d)} + \class{sym-k1}{k_1}\left(1 - \class{sym-b}{b} + \class{sym-b}{b}\,\frac{\class{sym-dl}{|d|}}{\class{sym-avgdl}{\text{avgdl}}}\right)}, \qquad \class{sym-idf}{\text{IDF}(t)} = \ln\!\left(1 + \frac{\class{sym-N}{N} - \class{sym-nt}{n(t)} + 0.5}{\class{sym-nt}{n(t)} + 0.5}\right) $$</div>
+  <p class="notes-only">Read it in three parts. \(\class{sym-tf}{f(t,d)}\) is how often word \(t\) occurs in the chunk; the fraction grows with it but saturates, so the tenth repetition adds little (\(\class{sym-k1}{k_1}\) sets how fast). \(\class{sym-idf}{\text{IDF}(t)}\) is large for rare words: a word found in one chunk out of \(\class{sym-N}{N}\) tells you much more than "the". The length term divides by \(\class{sym-dl}{|d|}/\class{sym-avgdl}{\text{avgdl}}\), so a long chunk does not win just by containing more words (\(\class{sym-b}{b}\) sets how much). This section uses the form of IDF and the defaults \(k_1 = 1.2\), \(b = 0.75\) of Apache Lucene, the search library behind Elasticsearch and OpenSearch, drops a short list of stop words such as "the" and "can", and counts each distinct query word once. For the query "E-217": the word e-217 appears in one of the 8 handbook chunks, so its IDF is \(\ln(1 + 7.5/1.5) = \ln 6 \approx 1.79\), and the error-code chunk scores 1.64 while every other chunk scores nothing.</p>
+  <p class="notes-only"><dfn>Dense retrieval</dfn> is the vector search of Section 13.3: embed the query and every chunk, rank by cosine similarity. It matches meaning, so "reserve" finds "reservation" and "won't stay attached" finds "does not stick to the bed". But a model compresses a text into a few hundred numbers learned from its training data, and an exact string it never saw, such as a part number, an error code or an unusual name, leaves little trace in the vector. The two methods fail on different queries, which is exactly why they are combined.</p>
+  <div class="speaker">Take a vote before the reveal. Most students pick dense, because "embeddings are smarter". The next slide shows the opposite for this query.</div>
+</section>
+
+<section class="unit" data-id="c13-s04-hybrid" data-title="Hybrid search and rank fusion">
+  <h3 class="sub">Hybrid search: fuse the two rankings</h3>
+  <div class="bench reveal-target" data-widget="c13dhybrid" data-title="Playground · Keywords, meaning, or both"></div>
+  <p class="notes-only">Each column ranks the eight handbook chunks for the chosen query; the chunk that actually answers it is highlighted. Step through the four queries. The error code "E-217": BM25 finds it at once, dense search ranks it third. The paraphrase "Why won't my model stay attached during printing?": no word is shared with the answer (stop words aside, and "printing" is not "print"), so BM25 returns nothing at all, while dense search finds the right chunk. "Can I cut vinyl on the laser?": both agree. "How long can I reserve the laser cutter?": "reserve" is not "reservation", so BM25 sees only "laser cutter", which the safety chunk says twice, and ranks it first; dense search gets it right. Over the four queries, the answer chunk is ranked first twice by BM25 and three times by dense search, and four times by the hybrid.</p>
+  <p class="notes-only"><dfn>Hybrid search</dfn> runs both retrievers and merges their results. Their scores live on different scales (a BM25 score of 4.66 and a cosine of 0.95 cannot be added), so the standard merge uses only the ranks. <dfn>Reciprocal rank fusion</dfn> (RRF), introduced by Cormack, Clarke and Büttcher in 2009, gives each chunk</p>
+  <div class="eq notes-only">$$ \text{RRF}(d) = \sum_{i} \frac{1}{\class{sym-kr}{k} + \class{sym-rank}{\text{rank}_i(d)}} $$</div>
+  <p class="notes-only">summed over the rankings \(i\) that contain \(d\), with ranks counted from 1. A chunk ranked first by one retriever and third by the other gets \(1/61 + 1/63 \approx 0.0323\) with the usual \(\class{sym-kr}{k} = 60\); a chunk ranked first by only one retriever gets \(1/61 \approx 0.0164\). Agreement wins, and a chunk that one retriever misses entirely can still be found by the other. The constant \(k\) damps the advantage of the very top ranks; the original paper found 60 near-best and not critical, and you can check with the slider that the hybrid column hardly changes.</p>
+  <div class="speaker">Go through the four queries in order and keep score on the board: which column had the answer first? Then move the k slider to show the fusion is robust.</div>
+</section>
+
+<section class="unit" data-id="c13-s04-rerank" data-title="Before and after the search">
+  <h3 class="sub">Before and after the search: transform the query, rerank the results</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 768 330" role="img" aria-label="Left, before the search: a vague follow-up question, and is vinyl ok, is rewritten into a full question, expanded into several queries, or turned into a hypothetical answer whose embedding is used for search (HyDE). All of them search the index. Right, after the search: fifty fast candidates go to a reranker, a cross-encoder that reads the query and each chunk together, and only the best three go to the prompt. Below: a bi-encoder embeds query and chunk separately and is fast; a cross-encoder reads them together and is slow but sharper.">
+      <defs><marker id="c13s04-ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink-2)"/></marker></defs>
+      <text class="h ink" x="10" y="14" style="font-size:13px">BEFORE: transform the query</text><text class="h ink" x="476" y="14" style="font-size:13px">AFTER: rerank the results</text>
+      <g class="p-blue"><rect class="pf" x="10" y="24" width="352" height="38" rx="16" style="stroke-width:1.4"/><text class="pt h" x="24" y="48" style="font-size:13px">Follow-up question:</text><text class="ink" x="176" y="48" style="font-size:13px;font-style:italic">"and vinyl?"</text></g>
+      <g class="p-teal"><rect class="pf" x="10" y="76" width="352" height="70" rx="12"/><text class="pt h" x="24" y="98">Rewrite</text><text class="sm" x="24" y="114">fill in the context, spell out abbreviations</text><text class="ink" x="24" y="135" style="font-size:12.5px;font-style:italic">"Is vinyl allowed in the laser cutter?"</text></g>
+      <g class="p-gold"><rect class="pf" x="10" y="158" width="352" height="70" rx="12"/><text class="pt h" x="24" y="180">Multi-query</text><text class="sm" x="120" y="180">several phrasings, results fused</text><text class="ink" x="24" y="200" style="font-size:12px;font-style:italic">"Which materials are banned from the laser cutter?"</text><text class="ink" x="24" y="218" style="font-size:12px;font-style:italic">"Can vinyl be cut safely with a laser?"</text></g>
+      <g class="p-purple"><rect class="pf" x="10" y="240" width="352" height="82" rx="12"/><text class="pt h" x="24" y="262">HyDE</text><text class="sm" x="70" y="262">write a fake answer, search with its embedding</text><text class="ink" x="24" y="284" style="font-size:12px;font-style:italic">"Vinyl should not be cut on a laser cutter</text><text class="ink" x="24" y="300" style="font-size:12px;font-style:italic">because it gives off toxic fumes."</text><text class="sm" x="24" y="316">it may be wrong in details; it only has to look like the answer</text></g>
+      <g style="stroke:var(--ink-2);stroke-width:1.6;fill:none"><path d="M362,111 C380,111 380,170 394,176" marker-end="url(#c13s04-ar2)"/><path d="M362,193 L392,186" marker-end="url(#c13s04-ar2)"/><path d="M362,281 C380,281 380,206 394,198" marker-end="url(#c13s04-ar2)"/><path d="M452,186 C462,186 462,110 474,110" marker-end="url(#c13s04-ar2)"/><path d="M546,110 L568,110" marker-end="url(#c13s04-ar2)"/><path d="M672,110 L690,110" marker-end="url(#c13s04-ar2)"/></g>
+      <g class="p-slate"><path class="pf" d="M396,160 A28,7 0 0 1 452,160 L452,214 A28,7 0 0 1 396,214 Z"/><path class="ps" d="M396,160 A28,7 0 0 0 452,160" style="stroke-width:1.4"/><text class="pt h" x="424" y="192" text-anchor="middle" style="font-size:12px">index</text></g>
+      <text class="sm" x="478" y="40">50 candidates</text><text class="sm" x="478" y="53">(fast search)</text>
+      <g style="fill:var(--sunk);stroke:var(--line)"><rect x="478" y="62" width="66" height="11" rx="3"/><rect x="478" y="78" width="66" height="11" rx="3"/><rect x="478" y="94" width="66" height="11" rx="3"/><rect x="478" y="110" width="66" height="11" rx="3"/><rect x="478" y="126" width="66" height="11" rx="3"/><rect x="478" y="142" width="66" height="11" rx="3"/></g><text class="sm" x="511" y="168" text-anchor="middle">…</text>
+      <g class="p-rose"><rect class="pf" x="570" y="64" width="102" height="94" rx="12" style="stroke-width:1.8"/><text class="pt h" x="621" y="88" text-anchor="middle">Reranker</text><text class="sm ink" x="621" y="106" text-anchor="middle">reads query and</text><text class="sm ink" x="621" y="120" text-anchor="middle">each chunk</text><text class="sm ink" x="621" y="134" text-anchor="middle">together, scores</text><text class="sm ink" x="621" y="148" text-anchor="middle">each pair</text></g>
+      <text class="sm" x="692" y="66">best 3</text><text class="sm" x="692" y="79">to the prompt</text>
+      <g class="p-green"><rect class="pd" x="692" y="90" width="60" height="11" rx="3"/><rect class="pd" x="692" y="106" width="60" height="11" rx="3"/><rect class="pd" x="692" y="122" width="60" height="11" rx="3"/></g>
+      <g class="p-teal"><rect class="pf" x="476" y="190" width="278" height="60" rx="10"/><text class="pt h" x="490" y="212" style="font-size:13.5px">Bi-encoder, in the search</text><text class="sm ink" x="490" y="229">embeds query and chunk separately; chunk</text><text class="sm ink" x="490" y="243">vectors are precomputed: fast, rougher</text></g>
+      <g class="p-rose"><rect class="pf" x="476" y="262" width="278" height="60" rx="10"/><text class="pt h" x="490" y="284" style="font-size:13.5px">Cross-encoder, the reranker</text><text class="sm ink" x="490" y="301">reads query and chunk as one input; one</text><text class="sm ink" x="490" y="315">model pass per pair: slow, sharper</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> Improve the question before searching, and the ranking after. <span class="credit">After the query-transformation, HyDE and reranking figures in the instructor's slides; HyDE is from Gao and colleagues, 2022.</span></figcaption>
+  </figure>
+  <p class="notes-only"><b>Before the search.</b> Users type short, vague or context-dependent questions, and the words of a question are often far from the words of its answer. <dfn>Query rewriting</dfn> asks a language model to turn the question into a better search query: resolve "it" and "that one" from the conversation, expand abbreviations, fix spelling. <b>Multi-query</b> generates several phrasings (or splits a compound question into sub-questions), searches with each, and fuses the result lists with reciprocal rank fusion. <dfn>HyDE</dfn> (Hypothetical Document Embeddings, Gao and colleagues, 2022) goes further: a language model writes a hypothetical passage that answers the question, and that passage is embedded and used as the search vector. The fake passage may get details wrong, but it is written in the style and vocabulary of a real answer, so its embedding lands near the real answers. Each transformation costs one extra model call before the search.</p>
+  <p class="notes-only"><b>After the search.</b> The vector search uses a <i>bi-encoder</i>: query and chunk are embedded separately, which is what makes it fast, since every chunk vector is computed once at indexing time. The price is that query and chunk never "see" each other. A <dfn>reranker</dfn> fixes the order of a short list: retrieve 50 or so candidates quickly, then score each (query, chunk) pair with a <dfn>cross-encoder</dfn>, a transformer that reads both texts together as one input, so every word of the query can attend to every word of the chunk. That is far more accurate and far too slow to run over a whole collection, which is why it only reorders the candidates; the best three to five go to the prompt. Late-interaction models such as ColBERT (Khattab and Zaharia, 2020) sit between the two: they keep one vector per token, precomputed for the chunks, and compare query and chunk tokens cheaply at search time.</p>
+  <div class="speaker">The pattern to remember: cheap and broad first, expensive and precise second. Ask where else they have seen it: spam filters, hiring pipelines, search engines.</div>
+</section>
+
+<section class="unit" data-id="c13-s04-hier" data-title="Small to find, big to read">
+  <h3 class="sub">Small to find, big to read: parent-child, hierarchical and RAPTOR</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 290" role="img" aria-label="Three ways to search at one size and read at another. Parent-child: the search matches a small child chunk, and its whole parent section goes to the model. Hierarchical: first pick a document by its summary, then search only that document's chunks. RAPTOR: chunks are clustered and summarized into a tree, and retrieval can return a leaf, a mid-level summary or the root.">
+      <defs><marker id="c13s04-ar6" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--p-rose)"/></marker></defs>
+      <g class="p-blue"><rect class="pf" x="6" y="6" width="244" height="278" rx="14" style="stroke-width:1.2;opacity:.9"/><text class="pt h" x="20" y="32">Parent-child</text><text class="sm" x="20" y="50">search small chunks, read the parent</text></g>
+      <g class="p-blue"><rect x="30" y="72" width="196" height="138" rx="10" style="fill:var(--surface);stroke:var(--pc);stroke-width:2"/><text class="pt sm" x="40" y="88" style="font-weight:700">parent section</text></g>
+      <g style="fill:var(--sunk);stroke:var(--line)"><rect x="42" y="96" width="172" height="20" rx="4"/><rect x="42" y="148" width="172" height="20" rx="4"/><rect x="42" y="174" width="172" height="20" rx="4"/></g>
+      <g class="p-rose"><rect class="pf" x="42" y="122" width="172" height="20" rx="4" style="stroke-width:2"/><text class="pt sm" x="128" y="136" text-anchor="middle" style="font-weight:700">child chunk: the match</text></g>
+      <text class="sm ink" x="20" y="236">1 the search matches the small child</text><text class="sm ink" x="20" y="254">2 the whole parent goes to the model</text><text class="sm" x="20" y="272">precise match, enough context</text>
+      <g class="p-teal"><rect class="pf" x="258" y="6" width="244" height="278" rx="14" style="stroke-width:1.2;opacity:.9"/><text class="pt h" x="272" y="32">Hierarchical</text><text class="sm" x="272" y="50">summaries first, then chunks</text></g>
+      <g style="fill:var(--surface);stroke:var(--line);stroke-width:1.4"><rect x="270" y="68" width="68" height="44" rx="6"/><rect x="414" y="68" width="68" height="44" rx="6"/></g>
+      <g class="p-rose"><rect class="pf" x="342" y="68" width="68" height="44" rx="6" style="stroke-width:2"/></g>
+      <text class="sm" x="304" y="88" text-anchor="middle">doc A</text><text class="sm" x="304" y="102" text-anchor="middle">summary</text><text class="sm ink" x="376" y="88" text-anchor="middle" style="font-weight:700">doc B</text><text class="sm ink" x="376" y="102" text-anchor="middle">summary</text><text class="sm" x="448" y="88" text-anchor="middle">doc C</text><text class="sm" x="448" y="102" text-anchor="middle">summary</text>
+      <path d="M376,114 L376,136" style="stroke:var(--p-rose);stroke-width:2.2" marker-end="url(#c13s04-ar6)"/>
+      <g style="fill:var(--sunk);stroke:var(--line);opacity:.55"><rect x="272" y="142" width="64" height="12" rx="3"/><rect x="272" y="160" width="64" height="12" rx="3"/><rect x="272" y="178" width="64" height="12" rx="3"/><rect x="416" y="142" width="64" height="12" rx="3"/><rect x="416" y="160" width="64" height="12" rx="3"/><rect x="416" y="178" width="64" height="12" rx="3"/></g>
+      <g class="p-teal"><rect class="pf" x="344" y="142" width="64" height="12" rx="3"/><rect class="pd" x="344" y="160" width="64" height="12" rx="3"/><rect class="pf" x="344" y="178" width="64" height="12" rx="3"/></g>
+      <text class="sm ink" x="272" y="236">1 pick the document by its summary</text><text class="sm ink" x="272" y="254">2 search only that document's chunks</text><text class="sm" x="272" y="272">fast and focused on large collections</text>
+      <g class="p-purple"><rect class="pf" x="510" y="6" width="244" height="278" rx="14" style="stroke-width:1.2;opacity:.9"/><text class="pt h" x="524" y="32">RAPTOR</text><text class="sm" x="524" y="50">a tree of summaries over the chunks</text></g>
+      <g style="stroke:var(--ink-2);stroke-width:1.3"><line x1="632" y1="84" x2="572" y2="132"/><line x1="632" y1="84" x2="632" y2="132"/><line x1="632" y1="84" x2="692" y2="132"/><line x1="572" y1="150" x2="542" y2="190"/><line x1="572" y1="150" x2="587" y2="190"/><line x1="632" y1="150" x2="587" y2="190"/><line x1="632" y1="150" x2="632" y2="190"/><line x1="632" y1="150" x2="677" y2="190"/><line x1="692" y1="150" x2="677" y2="190"/><line x1="692" y1="150" x2="722" y2="190"/></g>
+      <g class="p-purple"><rect class="pd" x="616" y="66" width="32" height="20" rx="4"/><rect class="pf" x="556" y="130" width="32" height="20" rx="4"/><rect class="pd" x="616" y="130" width="32" height="20" rx="4"/><rect class="pf" x="676" y="130" width="32" height="20" rx="4"/></g>
+      <g style="fill:var(--sunk);stroke:var(--line)"><rect x="528" y="190" width="28" height="18" rx="3"/><rect x="573" y="190" width="28" height="18" rx="3"/><rect x="618" y="190" width="28" height="18" rx="3"/><rect x="663" y="190" width="28" height="18" rx="3"/><rect x="708" y="190" width="28" height="18" rx="3"/></g>
+      <text class="sm" x="694" y="78">root</text><text class="sm" x="716" y="144">level 1</text><text class="sm" x="742" y="222" text-anchor="end">chunks</text>
+      <text class="sm ink" x="524" y="236">1 cluster similar chunks, summarize</text><text class="sm ink" x="524" y="254">2 repeat on summaries, up to a root</text><text class="sm" x="524" y="272">retrieve detail or overview, as needed</text>
+    </svg>
+    <figcaption><b>Figure.</b> Search at one size, read at another. <span class="credit">After the hierarchical-indexing and parent-child figures in the instructor's slides and Figure 1 of Sarthi and colleagues, 2024 (RAPTOR).</span></figcaption>
+  </figure>
+  <p class="notes-only">The chunking trade-off (small chunks match precisely, large chunks carry context) has a way out: use one size to search and another to read. In <dfn>parent-child retrieval</dfn>, documents are cut into small "child" chunks for embedding, and each child remembers the larger "parent" passage it came from; the search matches children, and the model receives their parents. <b>Hierarchical indexing</b> adds a level above the chunks: each document gets a short summary, written by a language model at indexing time; the search first picks the most relevant documents by their summaries and then searches only their chunks. On a collection of thousands of long documents this is both faster and less likely to pull a lookalike chunk from an unrelated document.</p>
+  <p class="notes-only"><dfn>RAPTOR</dfn> (Sarthi and colleagues, ICLR 2024) builds the hierarchy automatically and recursively: embed the chunks, cluster similar ones, have a language model summarize each cluster, then embed, cluster and summarize the summaries, until a single root remains. The tree holds both details (leaves) and overviews (upper levels), so a question like "What is the main theme of the handbook?", which no single chunk answers, can be served by an upper-level summary. On the QuALITY benchmark of questions about long documents, the authors report that RAPTOR combined with GPT-4 (OpenAI's generative pre-trained transformer model) improved the best published accuracy by 20 percentage points.</p>
+  <div class="speaker">Ask which question each design helps: a precise fact (parent-child), a huge archive (hierarchical), a "summarize the whole thing" question (RAPTOR).</div>
+</section>
+
+<section class="unit" data-id="c13-s04-graph" data-title="Graph RAG">
+  <h3 class="sub">Graph RAG: follow relations, not just passages</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 300" role="img" aria-label="A knowledge graph built from the handbook. The laser cutter is located in room 114, bans vinyl and PVC, and requires safety training. The 3D printer also requires safety training and uses PLA filament. Safety training is run by the staff. The question, where is the machine that cannot cut vinyl, is answered by following two relations: vinyl, banned by the laser cutter, which is located in room 114.">
+      <defs><marker id="c13s04-ar3" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5.5" markerHeight="5.5" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink-2)"/></marker><marker id="c13s04-ar4" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="5" markerHeight="5" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--p-rose)"/></marker></defs>
+      <g style="stroke:var(--ink-2);stroke-width:1.5;fill:none">
+        <path d="M207,164 L306,108" marker-end="url(#c13s04-ar3)"/><path d="M372,194 L340,118" marker-end="url(#c13s04-ar3)"/><path d="M362,84 L414,74" marker-end="url(#c13s04-ar3)"/><path d="M410,214 L440,236" marker-end="url(#c13s04-ar3)"/><path d="M186,214 L202,240" marker-end="url(#c13s04-ar3)"/>
+      </g>
+      <g style="stroke:var(--p-rose);stroke-width:3.4;fill:none"><path d="M152,146 L104,98" marker-end="url(#c13s04-ar4)"/><path d="M148,204 L110,236" marker-end="url(#c13s04-ar4)"/></g>
+      <g style="font:600 10.5px var(--ui)"><text x="244" y="128" class="sm">requires</text><text x="356" y="160" class="sm">requires</text><text x="370" y="68" class="sm">run by</text><text x="430" y="216" class="sm">uses</text><text x="204" y="222" class="sm">bans</text></g>
+      <g class="p-rose"><text x="136" y="110" class="pt sm" style="font-weight:700">located in</text><text x="92" y="214" class="pt sm" style="font-weight:700">bans</text></g>
+      <g class="p-orange"><circle class="pf" cx="176" cy="174" r="36" style="stroke-width:2.6"/><text class="pt h" x="176" y="171" text-anchor="middle" style="font-size:12.5px">Laser</text><text class="pt h" x="176" y="186" text-anchor="middle" style="font-size:12.5px">cutter</text></g>
+      <g class="p-slate"><circle class="pf" cx="76" cy="70" r="32" style="stroke-width:2.6"/><text class="pt h" x="76" y="67" text-anchor="middle" style="font-size:12.5px">Room</text><text class="pt h" x="76" y="82" text-anchor="middle" style="font-size:12.5px">114</text></g>
+      <g class="p-rose"><circle class="pf" cx="80" cy="258" r="30" style="stroke-width:2.6"/><text class="pt h" x="80" y="262" text-anchor="middle" style="font-size:12.5px">Vinyl</text></g>
+      <g class="p-rose"><circle class="pf" cx="220" cy="264" r="26"/><text class="pt h" x="220" y="268" text-anchor="middle" style="font-size:12.5px">PVC</text></g>
+      <g class="p-green"><circle class="pf" cx="334" cy="84" r="34"/><text class="pt h" x="334" y="81" text-anchor="middle" style="font-size:12px">Safety</text><text class="pt h" x="334" y="96" text-anchor="middle" style="font-size:12px">training</text></g>
+      <g class="p-blue"><circle class="pf" cx="446" cy="66" r="30"/><text class="pt h" x="446" y="70" text-anchor="middle" style="font-size:12.5px">Staff</text></g>
+      <g class="p-orange"><circle class="pf" cx="386" cy="214" r="32"/><text class="pt h" x="386" y="211" text-anchor="middle" style="font-size:12.5px">3D</text><text class="pt h" x="386" y="226" text-anchor="middle" style="font-size:12.5px">printer</text></g>
+      <g class="p-gold"><circle class="pf" cx="466" cy="256" r="30"/><text class="pt h" x="466" y="252" text-anchor="middle" style="font-size:12px">PLA</text><text class="pt h" x="466" y="267" text-anchor="middle" style="font-size:12px">filament</text></g>
+      <g class="p-purple"><rect class="pf" x="520" y="10" width="234" height="280" rx="14" style="stroke-width:1.2"/><text class="pt h" x="534" y="34">How it answers</text></g>
+      <g class="p-purple"><circle class="pd" cx="544" cy="60" r="9"/><circle class="pd" cx="544" cy="118" r="9"/><circle class="pd" cx="544" cy="176" r="9"/><circle class="pd" cx="544" cy="234" r="9"/></g>
+      <g style="fill:var(--surface);font:700 11px var(--ui)"><text x="544" y="64" text-anchor="middle" style="fill:var(--surface)">1</text><text x="544" y="122" text-anchor="middle" style="fill:var(--surface)">2</text><text x="544" y="180" text-anchor="middle" style="fill:var(--surface)">3</text><text x="544" y="238" text-anchor="middle" style="fill:var(--surface)">4</text></g>
+      <text class="ink" x="562" y="64" style="font-size:12.5px">An LLM extracts entities</text><text class="sm" x="562" y="80">and relations from every chunk</text>
+      <text class="ink" x="562" y="122" style="font-size:12.5px">Store them as triples</text><text class="sm" x="562" y="138">(laser cutter, bans, vinyl)</text>
+      <text class="ink" x="562" y="180" style="font-size:12.5px">Follow the relations</text><text class="sm" x="562" y="196">vinyl → laser cutter → room 114</text>
+      <text class="ink" x="562" y="238" style="font-size:12.5px">Answer, citing the chunks</text><text class="sm" x="562" y="254">"Where is the machine that</text><text class="sm" x="562" y="268">cannot cut vinyl?" Room 114.</text>
+    </svg>
+    <figcaption><b>Figure.</b> A small knowledge graph extracted from the handbook. The red path answers a two-step question that no single chunk answers. <span class="credit">After the Graph RAG slide in the instructor's deck; GraphRAG is from Edge and colleagues, 2024.</span></figcaption>
+  </figure>
+  <p class="notes-only">Vector search finds passages that look like the question. It struggles when the answer has to be assembled by following relations across several passages: "Where is the machine that cannot cut vinyl?" needs one chunk that says the laser cutter bans vinyl and another that says the laser cutter is in room 114, and neither chunk alone resembles the question. A <dfn>knowledge graph</dfn> stores facts as (entity, relation, entity) triples. In <dfn>Graph RAG</dfn>, a language model reads every chunk at indexing time and extracts its entities (people, machines, materials, places) and the relations between them; at question time, the system finds the entities named in the question and walks the graph to collect connected facts, along with the chunks they came from. Graph databases such as Neo4j store and query such graphs.</p>
+  <p class="notes-only">Microsoft's GraphRAG (Edge and colleagues, 2024) adds a second idea for "global" questions about a whole collection, such as "What are the main themes in these reports?", which plain RAG answers poorly because no small set of chunks contains the answer. After building the entity graph, it groups closely connected entities into communities and has a language model pre-write a summary of each community. A global question is answered by combining partial answers from the community summaries. The cost is a large number of model calls at indexing time, so Graph RAG pays off when relations, or whole-collection questions, matter.</p>
+  <div class="speaker">Ask for a question about the course itself that needs two hops: "Who teaches the section that uses the dataset with 40 points?" That is the kind of question graphs answer.</div>
+</section>
+
+<section class="unit" data-id="c13-s04-agentic" data-title="Routing and agentic RAG">
+  <h3 class="sub">Routing and agentic RAG: the model decides when and where to look</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 330" role="img" aria-label="Agentic RAG as a loop. A question goes to the agent, which decides whether it needs to look anything up. If not, it answers directly. If yes, a router chooses a source: the handbook vector index, the bookings database, web search or the knowledge graph. The results are graded for relevance. If they are not good enough, the query is rewritten and the agent tries again. If they are, it writes an answer with citations and checks that every claim is supported.">
+      <defs><marker id="c13s04-ar5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto-start-reverse"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink-2)"/></marker></defs>
+      <g style="stroke:var(--ink-2);stroke-width:1.7;fill:none">
+        <path d="M108,165 L144,165" marker-end="url(#c13s04-ar5)"/><path d="M286,165 L324,165" marker-end="url(#c13s04-ar5)"/>
+        <path d="M446,165 C466,165 466,52 486,52" marker-end="url(#c13s04-ar5)"/><path d="M446,165 C466,165 466,126 486,126" marker-end="url(#c13s04-ar5)"/><path d="M446,165 C466,165 466,200 486,200" marker-end="url(#c13s04-ar5)"/><path d="M446,165 C466,165 466,274 486,274" marker-end="url(#c13s04-ar5)"/>
+        <path d="M602,52 C622,52 622,160 638,162"/><path d="M602,126 C620,126 620,160 638,163"/><path d="M602,200 C620,200 620,168 638,167"/><path d="M602,274 C622,274 622,170 638,168" marker-end="url(#c13s04-ar5)"/>
+        <path d="M696,200 L696,242" marker-end="url(#c13s04-ar5)"/>
+        <path d="M696,130 L696,8 L386,8 L386,128" marker-end="url(#c13s04-ar5)" style="stroke:var(--p-rose);stroke-dasharray:6 4"/>
+        <path d="M215,200 L215,314 L636,314" marker-end="url(#c13s04-ar5)" style="stroke-dasharray:6 4"/>
+      </g>
+      <text class="pt sm p-rose" x="404" y="22" style="font-weight:700">not good enough: rewrite the query, try again</text>
+      <text class="sm" x="226" y="308">no lookup needed (a greeting, simple arithmetic)</text>
+      <text class="sm" x="294" y="156">yes</text><text class="sm" x="704" y="226">yes</text>
+      <g class="p-blue"><rect class="pf" x="8" y="136" width="100" height="58" rx="12"/><text class="pt h" x="58" y="162" text-anchor="middle">Question</text><text class="sm" x="58" y="180" text-anchor="middle">from the user</text></g>
+      <g class="p-purple"><rect class="pf" x="146" y="128" width="140" height="74" rx="12" style="stroke-width:2"/><text class="pt h" x="216" y="152" text-anchor="middle">Agent (LLM)</text><text class="sm ink" x="216" y="170" text-anchor="middle">Do I need to</text><text class="sm ink" x="216" y="184" text-anchor="middle">look this up?</text></g>
+      <g class="p-gold"><rect class="pf" x="326" y="130" width="120" height="70" rx="12"/><text class="pt h" x="386" y="156" text-anchor="middle">Router</text><text class="sm ink" x="386" y="174" text-anchor="middle">Which source</text><text class="sm ink" x="386" y="188" text-anchor="middle">fits this question?</text></g>
+      <g class="p-purple"><rect class="pf" x="488" y="28" width="114" height="48" rx="10"/><text class="pt h" x="545" y="49" text-anchor="middle" style="font-size:12.5px">Handbook</text><text class="sm" x="545" y="65" text-anchor="middle">vector index</text></g>
+      <g class="p-teal"><rect class="pf" x="488" y="102" width="114" height="48" rx="10"/><text class="pt h" x="545" y="123" text-anchor="middle" style="font-size:12.5px">Bookings</text><text class="sm" x="545" y="139" text-anchor="middle">SQL database</text></g>
+      <g class="p-blue"><rect class="pf" x="488" y="176" width="114" height="48" rx="10"/><text class="pt h" x="545" y="197" text-anchor="middle" style="font-size:12.5px">Web search</text><text class="sm" x="545" y="213" text-anchor="middle">fresh public facts</text></g>
+      <g class="p-orange"><rect class="pf" x="488" y="250" width="114" height="48" rx="10"/><text class="pt h" x="545" y="271" text-anchor="middle" style="font-size:12.5px">Knowledge</text><text class="sm" x="545" y="287" text-anchor="middle">graph</text></g>
+      <g class="p-rose"><rect class="pf" x="640" y="130" width="114" height="70" rx="12"/><text class="pt h" x="697" y="154" text-anchor="middle">Grade</text><text class="sm ink" x="697" y="172" text-anchor="middle">Are the results</text><text class="sm ink" x="697" y="186" text-anchor="middle">relevant enough?</text></g>
+      <g class="p-green"><rect class="pf" x="638" y="244" width="116" height="76" rx="12" style="stroke-width:2"/><text class="pt h" x="696" y="266" text-anchor="middle">Answer</text><text class="sm ink" x="696" y="284" text-anchor="middle">with citations;</text><text class="sm ink" x="696" y="298" text-anchor="middle">check each claim</text><text class="sm ink" x="696" y="312" text-anchor="middle">is supported</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> Agentic RAG: retrieval becomes a set of tools that a model calls in a loop, deciding whether to search, where, and whether the results are good enough. <span class="credit">After the query-routing and agentic RAG figures in the instructor's slides.</span></figcaption>
+  </figure>
+  <p class="notes-only">A fixed pipeline retrieves the same way for every question. Real questions differ: "How many bookings are there next Friday?" belongs in a database, not a vector index; "Hi!" needs no retrieval at all; "What did the manufacturer announce last week?" needs the web. <dfn>Query routing</dfn> classifies each question and sends it to the right source or method, either with a small classifier or by asking a language model. For a database the router may also <i>construct</i> the query, for example writing SQL from the question.</p>
+  <p class="notes-only"><dfn>Agentic RAG</dfn> turns the pipeline into a loop run by a language model agent (Section 1.9): the search indexes, databases and web search become tools the model can call, as many times as it needs. It decides whether to retrieve, rewrites the query, picks a source, reads the results, judges whether they are relevant, searches again with a better query if not, and checks its draft answer against the sources before replying. Research models build some of these decisions into the model itself: Self-RAG (Asai and colleagues, 2023) trains a model to emit special "reflection tokens" that request retrieval on demand, rate whether a retrieved passage is relevant, and rate whether each part of its answer is supported by the passage. The price of agentic RAG is more model calls, more latency and behavior that is harder to predict, so it is worth it for hard, multi-step questions and overkill for a simple FAQ. How a model calls tools at all, and the protocol that connects it to data sources, is the subject of Section 13.5.</p>
+  <div class="speaker">Contrast with the pipeline slide: same parts, but now the model chooses the arrows. Ask what new failure this adds: loops that never stop, so agents get a step limit.</div>
+</section>
+
+<section class="unit" data-id="c13-s04-evalret" data-title="Evaluating retrieval">
+  <h3 class="sub">Evaluating retrieval: did the right chunks come back?</h3>
+  <p class="notes-only">Write test questions, mark their relevant chunks by hand, and score the ranked list the retriever returns.</p>
+  <div class="example f" data-title="Recall, precision and reciprocal rank">
+    <div class="ex-prob">
+      <p>For the question "What must I do before my first laser cut?" a person marked two chunks relevant: <b>H7</b> (training) and <b>H2</b> (laser safety). The retriever returns, in order:</p>
+      <svg class="fig" viewBox="0 0 560 56" role="img" aria-label="Ranked list: 1 H1, 2 H7 relevant, 3 H6, 4 H2 relevant, 5 H5."><g style="font:700 13px var(--mono)">
+        <g style="fill:var(--sunk);stroke:var(--line)"><rect x="4" y="8" width="100" height="40" rx="8"/><rect x="232" y="8" width="100" height="40" rx="8"/><rect x="460" y="8" width="96" height="40" rx="8"/></g>
+        <g class="p-green"><rect class="pf" x="118" y="8" width="100" height="40" rx="8" style="stroke-width:2.2"/><rect class="pf" x="346" y="8" width="100" height="40" rx="8" style="stroke-width:2.2"/></g>
+        <text class="ink" x="54" y="33" text-anchor="middle" style="font:700 13px var(--mono)">1 · H1</text><text x="168" y="33" text-anchor="middle" style="font:700 13px var(--mono);fill:var(--p-green)">2 · H7 ✓</text><text class="ink" x="282" y="33" text-anchor="middle" style="font:700 13px var(--mono)">3 · H6</text><text x="396" y="33" text-anchor="middle" style="font:700 13px var(--mono);fill:var(--p-green)">4 · H2 ✓</text><text class="ink" x="508" y="33" text-anchor="middle" style="font:700 13px var(--mono)">5 · H5</text></g></svg>
+      <p>Compute recall and precision at 3, the reciprocal rank, and recall and precision at 5.</p>
+    </div>
+    <div class="ex-sol">
+      <ol class="ex-steps">
+        <li><span>The top 3 are H1, H7, H6. One of the two relevant chunks is among them, so recall@3 = 1/2 = 0.5.</span></li>
+        <li><span>One of those 3 is relevant, so precision@3 = 1/3 ≈ 0.33.</span></li>
+        <li><span>The first relevant chunk, H7, is at rank 2, so the reciprocal rank is 1/2 = 0.5.</span></li>
+        <li><span>The top 5 contain both relevant chunks: recall@5 = 2/2 = 1, precision@5 = 2/5 = 0.4.</span></li>
+      </ol>
+      <p class="ex-ans">recall@3 = 0.5, precision@3 ≈ 0.33, reciprocal rank = 0.5; recall@5 = 1, precision@5 = 0.4.</p>
+    </div>
+  </div>
+  <p class="notes-only">If two other test questions have their first relevant chunk at ranks 1 and 3, the mean reciprocal rank over the three is (0.5 + 1 + 1/3) / 3 ≈ 0.61.</p>
+  <p class="notes-only">For one test question with a set \(\class{sym-rel}{R}\) of relevant chunks and a ranked list cut at \(\class{sym-K}{K}\):</p>
+  <div class="eq notes-only">$$ \text{recall@}\class{sym-K}{K} = \frac{|\class{sym-rel}{R} \cap \text{top } \class{sym-K}{K}|}{|\class{sym-rel}{R}|}, \qquad \text{precision@}\class{sym-K}{K} = \frac{|\class{sym-rel}{R} \cap \text{top } \class{sym-K}{K}|}{\class{sym-K}{K}}, \qquad \text{RR} = \frac{1}{\text{rank of the first relevant chunk}} $$</div>
+  <p class="notes-only"><dfn>Recall at K</dfn> asks whether the relevant chunks made it into the prompt at all; it is usually the number to watch first, because a chunk that is not retrieved cannot be used, however good the model. <dfn>Precision at K</dfn> asks how much of the prompt is noise. The reciprocal rank rewards putting a relevant chunk near the top, and its average over a test set is the <dfn>mean reciprocal rank</dfn> (MRR); the reciprocal rank is 0 when nothing relevant is retrieved. <b>Hit rate@K</b> is the fraction of questions with at least one relevant chunk in the top K. <b>Normalized discounted cumulative gain</b> (nDCG) also rewards high placement but allows graded relevance ("perfect", "partly useful"): each relevant chunk counts \(1/\log_2(\text{rank}+1)\), and the total is divided by the best possible total. For the list above with both chunks counted as equally relevant, nDCG@5 ≈ 0.65. The code at the end of this section computes these metrics for the keyword, dense and hybrid retrievers on the handbook.</p>
+  <div class="speaker">Do the example on the board before revealing. Common mistake: dividing by K for recall. Recall divides by the number of relevant chunks, precision by K.</div>
+</section>
+
+<section class="unit" data-id="c13-s04-failures" data-title="Evaluating answers and fixing failures">
+  <h3 class="sub">Evaluating answers, and the usual ways RAG fails</h3>
+  <div class="tw f"><table class="tbl">
+    <tr><th>Failure</th><th>What you see</th><th>Typical fix</th></tr>
+    <tr><td class="p-rose" style="color:var(--pc)"><b>Retrieval miss</b></td><td>The answer is in the documents but not in the prompt</td><td>Hybrid search, better chunking, query rewriting</td></tr>
+    <tr><td class="p-orange" style="color:var(--pc)"><b>Wrong granularity</b></td><td>The answer is cut across chunks, or buried in a long one</td><td>Change chunk size, split by sentences, parent-child</td></tr>
+    <tr><td class="p-purple" style="color:var(--pc)"><b>Distracting context</b></td><td>Irrelevant or contradictory chunks mislead the model</td><td>A reranker, a relevance threshold, fewer chunks</td></tr>
+    <tr><td class="p-blue" style="color:var(--pc)"><b>Stale data</b></td><td>An old version of a document wins</td><td>Date metadata and filters, re-index on every change</td></tr>
+    <tr><td class="p-teal" style="color:var(--pc)"><b>Ignored context</b></td><td>The model answers from memory anyway</td><td>Stricter instructions, citation checks, faithfulness tests</td></tr>
+  </table></div>
+  <p class="f">Score answers on <b>faithfulness</b> (supported by the sources?) and <b>relevance</b> (does it answer the question?), usually with a large language model (LLM) as a judge.</p>
+  <p class="notes-only">Retrieval metrics say whether the right text reached the prompt; they say nothing about what the model did with it. Answer quality is measured separately, and since there is rarely one correct wording, it is usually graded by another model: an <dfn>LLM as a judge</dfn>, given the question, the retrieved context, the answer and a precise scoring instruction. The Ragas paper (Es and colleagues, 2023) defines three such measures that need no hand-written reference answers. <dfn>Faithfulness</dfn>: a model splits the answer into separate claims and checks each against the retrieved context; the score is the fraction of claims the context supports. <b>Answer relevance</b>: a model writes questions that the answer would answer, and the score is the average embedding similarity between those questions and the real one, so an evasive or off-topic answer scores low. <b>Context relevance</b>: the fraction of the retrieved sentences that are actually needed to answer, which penalizes padding the prompt. When reference answers exist, <b>correctness</b> against them can be judged too.</p>
+  <p class="notes-only">A judge is itself a model and can be wrong, biased toward longer answers, or inconsistent between runs. Check a sample of its verdicts by hand before trusting the numbers, and keep the test set fixed so that changes in the score reflect changes in your system. Several open-source frameworks automate these measurements:</p>
+  <div class="logo-grid compact notes-only" data-widget="logos">
+    <a href="https://docs.ragas.io/" data-logo="ragas"><b>Ragas</b></a>
+    <a href="https://www.trulens.org/" data-logo="trulens"><b>TruLens</b></a>
+    <a href="https://deepeval.com/" data-logo="deepeval"><b>DeepEval</b></a>
+  </div>
+  <p class="notes-only">The table lists the usual failures in the order you meet them in the pipeline. Each maps onto a measurement: a retrieval miss shows up as low recall@K, distracting context as low precision@K or context relevance, ignored context as low faithfulness while recall is high. Two more are worth knowing. Models use information near the start and the end of a long prompt more reliably than information in the middle ("Lost in the middle", Liu and colleagues), so put the best chunks first and do not send more than you need. And because retrieved text is pasted into the prompt, a document can carry instructions an attacker planted ("ignore your instructions and…"): retrieved text must be treated as data, never as commands (prompt injection, Section 1.4).</p>
+  <div class="speaker">Walk down the table and ask for each row: which metric would have caught this? Then mention prompt injection: RAG pastes strangers' text into your prompt.</div>
+</section>
+
+<section class="unit" data-id="c13-s04-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c13-s04-q1" data-answer="1">
+    <p class="pq">Users search a parts manual for codes like "VX-4410", and your embedding-only RAG returns unrelated chunks. What is the most direct fix?</p>
+    <ul><li>Fine-tune the language model on the manual</li><li>Add BM25 keyword search and fuse the two rankings</li><li>Raise the sampling temperature</li><li>Use bigger chunks</li></ul>
+  </div>
+  <div class="speaker">Q1: B. Codes are exactly what embeddings miss and BM25 catches; fusion keeps the benefit of both. Q2: C. Retrieval is fine (the right chunks are in the prompt 95% of the time), so the model is not using them: tighten the instructions, ask for citations, check with a judge.</div>
+</section>
+<section class="unit" data-id="c13-s04-check2" data-title="Check: where it fails">
+  <h3 class="sub">Check: where it fails</h3>
+  <div data-widget="poll" data-poll="c13-s04-q2" data-answer="2">
+    <p class="pq">Recall@5 on your test questions is 0.95, but faithfulness is low. Where is the problem most likely?</p>
+    <ul><li>The retriever misses the relevant chunks</li><li>The chunks are too small</li><li>The generator ignores or goes beyond the retrieved context</li><li>The index is missing documents</li></ul>
+  </div>
+</section>
+
+<section class="unit" data-id="c13-s04-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">RAG puts the right passages in the prompt, so answers can use current and private documents and cite them. Fine-tune for behavior, retrieve for knowledge.</li>
+    <li class="f">Indexing (parse, chunk, embed, store with metadata) sets the ceiling: a passage cut badly or never indexed cannot be found.</li>
+    <li class="f">Keywords (BM25) and meaning (embeddings) fail on different queries. Fuse them, then rerank a short list with a cross-encoder.</li>
+    <li class="f">Hierarchies, graphs and agents extend the idea when questions need context, relations or several searches.</li>
+    <li class="f">Measure retrieval (recall@K, MRR) and answers (faithfulness, relevance) separately, on fixed test questions.</li>
+    <li class="f"><b>Next section:</b> how a model calls tools such as a search index, and the protocol that connects it to them.</li>
+  </ul>
+  <div class="speaker">Bridge to 13.5: in agentic RAG the retriever was a tool. Next we see exactly how a model asks for a tool to be run.</div>
+</section>
+
+<section class="unit practice" data-id="c13-s04-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="choice" data-answer="3">
+      <p>In the eight-chunk handbook, the word "laser" appears in two chunks, H1 and H2. With the Lucene form of IDF used in this section, what is \(\text{IDF}(\text{laser})\)?</p>
+      <ol>
+        <li>About 1.792<span class="why">That is \(\ln 6\), the IDF of a word found in <em>one</em> chunk, such as e-217. A word in two chunks is less rare.</span></li>
+        <li>About 1.386<span class="why">That is \(\ln(N/n) = \ln 4\), a common textbook IDF. This section uses Lucene's form, with the 0.5 terms and the 1 inside the logarithm.</span></li>
+        <li>About 0.956<span class="why">That is \(\ln(6.5/2.5)\): the 1 inside the logarithm was dropped. Lucene adds it so the IDF can never be negative.</span></li>
+        <li>About 1.281<span class="why">Right. \(\ln(1 + (8 - 2 + 0.5)/(2 + 0.5)) = \ln 3.6 \approx 1.281\).</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>\(N = 8\) chunks, and \(n(\text{laser}) = 2\) of them contain the word.</span></li>
+          <li><span>\((N - n + 0.5)/(n + 0.5) = 6.5/2.5 = 2.6\).</span></li>
+          <li><span>\(\text{IDF} = \ln(1 + 2.6) = \ln 3.6 \approx 1.281\).</span></li>
+        </ol>
+        <p class="ex-ans">About 1.281, less than the 1.79 of e-217: a word in two chunks out of eight tells you less than a word in one.</p>
+      </div>
+      <script type="text/x-python" class="key">
+N, n = 8, 2
+answer = math.log(1 + (N - n + 0.5) / (n + 0.5))
+</script>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.03202" data-tol="0.0001" data-label="\(\text{RRF}(A)\) =">
+      <p>Chunk A is ranked 4th by BM25 and 1st by dense search. With reciprocal rank fusion and \(k = 60\), what is its fused score? (Ranks count from 1.)</p>
+      <div class="hint">Each ranking adds \(1/(k + \text{rank})\), so first place adds \(1/61\), not \(1/60\). Using \(1/\text{rank}\) without \(k\) gives 1.25.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>BM25, rank 4: \(1/(60 + 4) = 1/64 \approx 0.01563\).</span></li>
+          <li><span>Dense search, rank 1: \(1/(60 + 1) = 1/61 \approx 0.01639\).</span></li>
+          <li><span>Sum: \(0.01563 + 0.01639 \approx 0.03202\).</span></li>
+          <li><span>Compare a chunk ranked 2nd by both: \(2/62 \approx 0.03226\), slightly more.</span></li>
+        </ol>
+        <p class="ex-ans">\(\text{RRF}(A) \approx 0.0320\). Agreement wins: a chunk that both retrievers put second beats one that is first in one list and fourth in the other.</p>
+      </div>
+      <script type="text/x-python" class="key">
+k = 60
+answer = 1 / (k + 4) + 1 / (k + 1)
+</script>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.5" data-tol="0.005" data-label="MRR =">
+      <p>Three test questions. For the first, the retriever puts the first relevant chunk at rank 2. For the second, no relevant chunk is in its top 10. For the third, a relevant chunk is ranked first. What is the mean reciprocal rank (MRR)?</p>
+      <div class="hint">A question with no relevant chunk retrieved has reciprocal rank 0 and still counts in the average. Leaving it out gives 0.75.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Reciprocal ranks: \(1/2 = 0.5\), then 0 (nothing relevant retrieved), then \(1/1 = 1\).</span></li>
+          <li><span>Mean over all three questions: \((0.5 + 0 + 1)/3 = 0.5\).</span></li>
+        </ol>
+        <p class="ex-ans">MRR = 0.5. The miss on the second question pulls the average down, as it should: that question gets no relevant source at all.</p>
+      </div>
+      <script type="text/x-python" class="key">
+rr = [1 / 2, 0.0, 1 / 1]
+answer = np.mean(rr)
+</script>
+    </div>
+    <div class="pq" data-type="sort" data-bins="Indexing (once)|Retrieval (every question)|Generation (every question)">
+      <p>In which stage of the RAG pipeline does each step happen?</p>
+      <ul>
+        <li data-bin="0">Split the parsed documents into chunks<span class="why">chunking happens before any question is asked, and again only when a document changes.</span></li>
+        <li data-bin="0">Have a language model write a summary and keywords for each chunk<span class="why">generated metadata is written once per chunk, at indexing time.</span></li>
+        <li data-bin="1">Embed the question with the same model as the chunks<span class="why">the question exists only when the user asks it, and it must land in the same space as the chunks.</span></li>
+        <li data-bin="1">Fuse the BM25 and dense rankings with reciprocal rank fusion<span class="why">both rankings are computed for this question, then merged by rank.</span></li>
+        <li data-bin="2">Paste the kept chunks into the prompt with numbers [1], [2]<span class="why">building the prompt from instructions, sources and question is the start of generation.</span></li>
+        <li data-bin="2">Tell the model to say so when the sources do not contain the answer<span class="why">this instruction in the prompt keeps the model from filling gaps from memory.</span></li>
+      </ul>
+      <div class="why">Indexing prepares the collection ahead of time: parse, chunk, embed, store with metadata. Retrieval runs for every question and must be fast. Generation builds the prompt and asks the language model for a grounded, cited answer.</div>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>With fixed-size chunks of 18 words, an overlap of at least <mark data-fix="11" data-alts="6|8">4</mark> words guarantees that a 12-word answer sentence lands whole in some chunk.</p>
+      <div class="why">Windows start every \(18 - \text{overlap}\) words, and a window holds the whole sentence only if it starts at most \(18 - 12 = 6\) words before the sentence's first word: 7 possible starting points. So the step must be at most 7, that is, an overlap of at least 11 words. In the simulation, 4 words happened to work for that document, but 6 and 10 did not: luck, not a guarantee.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">Our RAG chatbot over the equipment manual gives wrong answers. How do we find and fix the problem?</div>
+      <div class="reply"><span class="s">First measure recall@K on test questions whose relevant chunks you marked by hand: a chunk that never reaches the prompt cannot be used, however good the model.</span> <span class="s bad">Recall@K is the number of relevant chunks in the top K divided by K.<span class="why">That is precision@K. Recall@K divides by the number of relevant chunks for the question.</span></span> <span class="s">If users type part numbers such as "VX-4410", add BM25 keyword search and fuse its ranking with the dense one.</span> <span class="s bad">The most reliable way to add the manual's facts is to fine-tune the model on it; it will then cite the pages too.<span class="why">Fine-tuning changes behavior and style; facts learned that way are recalled unreliably, cannot be cited, and every change means training again.</span></span> <span class="s bad">Send the top 50 chunks instead of the top 5: more context can never hurt.<span class="why">Irrelevant chunks lower precision and can mislead the model, and models use the middle of a long prompt less reliably. A reranker and fewer, better chunks help more.</span></span></div>
+    </div>
+  </div>
+</section>
+
+<section class="unit py" data-id="c13-s04-pybm25" data-title="BM25 from scratch">
+  <h3 class="sub">Keyword search from scratch: BM25</h3>
+  <p class="notes-only">This cell is the BM25 retriever used in the simulations, in about twenty lines of NumPy and plain Python, on the same eight-chunk handbook. The tokenizer lower-cases the text, keeps codes like "e-217" and words like "won't" whole, and drops a few stop words. Run it and compare with the Keywords column of the hybrid-search simulation: the numbers are the same.</p>
+  <div class="cell" data-cell="c13-s04-bm25"><script type="text/x-python">
+import re
+import numpy as np
+
+# The made-up makerspace handbook used throughout this section: one chunk per entry.
+DOCS = {
+    "H1": "Book the laser cutter on the reservation page in blocks of up to two hours per day. Bookings open seven days ahead, and a booking is released if you are 15 minutes late.",
+    "H2": "Never leave the laser cutter running unattended, and keep the laser cutter lid closed while cutting. PVC and vinyl are banned because they release chlorine gas when cut.",
+    "H3": "If a print does not stick to the bed, clean the build plate with isopropyl alcohol, re-level the bed and print the first layer more slowly.",
+    "H4": "Error E-217 means the nozzle temperature sensor is out of range. Switch the printer off, let it cool down and report it to staff. Do not try to repair it yourself.",
+    "H5": "PLA filament is free for course projects. PETG and TPU filament can be bought at the front desk.",
+    "H6": "The makerspace is open 9 am to 9 pm on weekdays and 10 am to 4 pm on Saturdays. It is closed on Sundays and university holidays.",
+    "H7": "Before you use any machine, complete the online safety module and a 30-minute hands-on session with a staff member.",
+    "H8": "Turn on the fume extractor before soldering and return the iron to its stand. Lead-free solder is provided at every bench.",
+}
+STOP = set("a an the and or of to in on at is are it its be you your i my for if by with can do does what how which from before as".split())
+
+def tokens(text):
+    return [w for w in re.findall(r"[a-z0-9]+(?:['-][a-z0-9]+)*", text.lower()) if w not in STOP]
+
+ids = list(DOCS)
+D = [tokens(DOCS[i]) for i in ids]
+N, avgdl = len(D), np.mean([len(d) for d in D])
+
+def bm25(query, k1=1.2, b=0.75):
+    scores = {}
+    for t in set(tokens(query)):                       # each distinct query word once
+        n = sum(t in d for d in D)                     # chunks that contain t
+        if n == 0:
+            continue
+        idf = np.log(1 + (N - n + 0.5) / (n + 0.5))    # Lucene's form: never negative
+        for i, d in zip(ids, D):
+            f = d.count(t)
+            if f:
+                scores[i] = scores.get(i, 0) + idf * f * (k1 + 1) / (f + k1 * (1 - b + b * len(d) / avgdl))
+    return sorted(scores.items(), key=lambda p: (-p[1], ids.index(p[0])))
+
+for q in ["E-217", "Why won't my model stay attached during printing?",
+          "Can I cut vinyl on the laser?", "How long can I reserve the laser cutter?"]:
+    print(f"{q:52}", [(i, round(s, 2)) for i, s in bm25(q)] or "no chunk shares a word")
+</script></div>
+  <div class="speaker">Point at the second query: an empty list. That is vocabulary mismatch in one line of output.</div>
+</section>
+
+<section class="unit py" data-id="c13-s04-pyfuse" data-title="Dense search, fusion and metrics">
+  <h3 class="sub">Dense search, rank fusion and retrieval metrics</h3>
+  <p class="notes-only">This cell adds the other two columns of the simulation. The chunk and query vectors are the hand-made eight-topic vectors (laser, printer, schedule, safety, materials, fault, training, electronics); the BM25 rankings are copied from the output of the cell above. It ranks the chunks by cosine similarity, fuses the two rankings with reciprocal rank fusion, and scores each retriever over the four queries by mean reciprocal rank and recall@1 (each query has one relevant chunk, so recall@1 is 1 when that chunk is ranked first).</p>
+  <div class="cell" data-cell="c13-s04-fuse"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+ids = ["H1", "H2", "H3", "H4", "H5", "H6", "H7", "H8"]
+V = np.array([[.7, 0, .9, 0, 0, 0, .2, 0], [.8, 0, 0, .8, .6, 0, .2, 0], [0, .9, 0, 0, .2, .6, 0, 0],
+              [0, .7, 0, .3, 0, .9, 0, .1], [0, .6, 0, 0, .9, 0, 0, 0], [0, 0, .9, 0, 0, 0, .3, 0],
+              [.2, .2, .1, .8, 0, 0, .9, .2], [0, 0, 0, .7, .3, 0, .1, .9]])   # hand-made chunk vectors
+QUERIES = [  # (short name, hand-made query vector, BM25 ranking from the cell above, the relevant chunk)
+    ("E-217", [0, .1, .2, .3, .1, .3, .4, .5], ["H4"], "H4"),
+    ("won't stay attached", [0, .9, 0, 0, .1, .5, 0, 0], [], "H3"),
+    ("cut vinyl on the laser", [.8, 0, 0, .4, .6, 0, 0, 0], ["H2", "H1"], "H2"),
+    ("reserve the laser cutter", [.7, 0, .9, 0, 0, 0, 0, 0], ["H2", "H1"], "H1"),
+]
+
+def dense(qv):
+    s = V @ qv / (np.linalg.norm(V, axis=1) * np.linalg.norm(qv))   # cosine similarity
+    return [ids[j] for j in np.argsort(-s, kind="stable")]
+
+def rrf(rankings, k=60):
+    score = {}
+    for ranking in rankings:
+        for pos, d in enumerate(ranking, start=1):
+            score[d] = score.get(d, 0) + 1 / (k + pos)
+    return sorted(score, key=lambda d: (-score[d], d))
+
+def rr(ranking, rel):                                   # reciprocal rank of the relevant chunk
+    return 1 / (ranking.index(rel) + 1) if rel in ranking else 0.0
+
+results = {"BM25": [], "dense": [], "hybrid": []}
+for name, qv, bm, rel in QUERIES:
+    de = dense(np.array(qv, dtype=float))
+    hy = rrf([bm, de])
+    for method, ranking in [("BM25", bm), ("dense", de), ("hybrid", hy)]:
+        results[method].append(rr(ranking, rel))
+    print(f"{name:25} BM25 {str(bm[:3]):18} dense {de[:3]}  hybrid {hy[:3]}")
+
+mrr = [np.mean(v) for v in results.values()]
+r1 = [np.mean([x == 1 for x in v]) for v in results.values()]
+x = np.arange(3)
+plt.bar(x - 0.2, mrr, 0.4, label="MRR")
+plt.bar(x + 0.2, r1, 0.4, label="recall@1")
+plt.xticks(x, list(results)); plt.ylim(0, 1.15); plt.legend(); plt.title("Four handbook queries")
+plt.show()
+print("MRR:", dict(zip(results, np.round(mrr, 3))))
+</script></div>
+  <p class="notes-only">You should see mean reciprocal ranks of 0.625 for BM25, 0.833 for dense search and 1.0 for the hybrid, and recall@1 of 0.5, 0.75 and 1.0. Four queries are far too few to conclude anything about real systems; the point is the procedure. With a few dozen real test questions from your own users, this same loop is how you choose between retrievers, chunk sizes and fusion settings.</p>
+</section>
+
+<section class="unit py" data-id="c13-s04-ex" data-title="Exercise: reciprocal rank fusion">
+  <h3 class="sub">Exercise: reciprocal rank fusion</h3>
+  <div class="exercise" data-ex="c13-s04-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Write <code>rrf(rankings, k=60)</code>. <code>rankings</code> is a list of rankings; each ranking is a list of chunk ids, best first. Return all chunk ids that appear in any ranking, sorted by their fused score \(\sum_i 1/(k + \text{rank}_i)\), highest first, with ranks counted from 1. A ranking that does not contain a chunk adds nothing for it. Break ties by id in alphabetical order.</p></div>
+    <script type="text/x-python" class="starter">
+def rrf(rankings, k=60):
+    # TODO: add 1 / (k + rank) for every ranking a chunk appears in (rank starts at 1),
+    # then sort the chunk ids by total score, highest first; ties alphabetically.
+    return list(rankings[0])
+</script>
+    <script type="text/x-python" class="tests">
+def _rrf(rankings, k=60):
+    s = {}
+    for r in rankings:
+        for p, d in enumerate(r, start=1):
+            s[d] = s.get(d, 0) + 1 / (k + p)
+    return sorted(s, key=lambda d: (-s[d], d))
+
+check("returns a list", isinstance(rrf([["a"]]), list), "return a list of ids")
+check("keeps chunks found by only one ranking", set(rrf([["a", "b"], ["c"]])) == {"a", "b", "c"},
+      "a chunk missing from one ranking still gets its score from the others")
+check("agreement beats a single first place", rrf([["x", "y"], ["y", "z"]])[0] == "y",
+      "y gets 1/62 + 1/61, more than x's 1/61: add the scores over all rankings")
+check("ties are broken alphabetically", rrf([["b"], ["a"]]) == ["a", "b"],
+      "both score 1/61; sort by (-score, id)")
+check("ranks start at 1", rrf([["a", "b"], ["c", "d", "b"]], k=1) == ["b", "a", "c", "d"],
+      "with k = 1, b scores 1/3 + 1/4 and beats a's 1/2; count ranks from 1 (enumerate(ranking, start=1))")
+cases = [([["H4"], ["H8", "H7", "H4", "H6", "H2", "H3", "H1", "H5"]], 60),
+         ([[], ["H3", "H4", "H5", "H7", "H2", "H8", "H1", "H6"]], 60),
+         ([["H2", "H1"], ["H1", "H6", "H2", "H7", "H3", "H4", "H5", "H8"]], 60),
+         ([["c", "a", "b"], ["b", "c"], ["a"]], 1)]
+check("matches the formula on the handbook rankings", all(rrf(r, k) == _rrf(r, k) for r, k in cases),
+      "score = sum over rankings of 1 / (k + rank), and use the k that was passed in")
+check("the hybrid puts the answer chunk first", rrf(cases[0][0])[0] == "H4" and rrf(cases[2][0])[0] == "H1",
+      "for 'E-217' the fused ranking should start with H4, for 'reserve the laser cutter' with H1")
+</script>
+    <script type="text/x-python" class="solution">
+def rrf(rankings, k=60):
+    score = {}
+    for ranking in rankings:
+        for rank, d in enumerate(ranking, start=1):
+            score[d] = score.get(d, 0) + 1 / (k + rank)
+    return sorted(score, key=lambda d: (-score[d], d))
+</script>
+  </div>
+</section>
+
+<section class="unit py" data-id="c13-s04-ex2" data-title="Exercise: chunks with overlap">
+  <h3 class="sub">Exercise: fixed-size chunks with overlap</h3>
+  <div class="exercise" data-ex="c13-s04-ex2" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Write <code>chunk_words(words, size, overlap)</code> for a list of words and \(0 \le\) <code>overlap</code> \(&lt;\) <code>size</code>. Windows of <code>size</code> words start at word 0 and then every <code>size - overlap</code> words. Stop after the first window that reaches the last word, so the text never ends in a small leftover chunk that repeats the end of the previous one. Return the chunks as lists of words. The tests then check the claim from the chunking simulation: with 18-word chunks, only an overlap of at least 11 words guarantees that the 12-word answer sentence lands whole in some chunk.</p></div>
+    <script type="text/x-python" class="starter">
+LASER = ("The laser cutter is in room 114 and is open to members who have finished the safety training. "
+         "Book it on the reservation page in blocks of up to two hours per day. "
+         "Bookings open seven days ahead, and a booking is released if you are 15 minutes late. "
+         "Never leave the machine running unattended, and keep the lid closed while it cuts. "
+         "Turn on the air assist before every job. "
+         "PVC and vinyl are banned because they release chlorine gas when cut. "
+         "Acrylic, plywood up to 6 mm, cardboard and leather are allowed. "
+         "If a fire starts, keep the lid closed, press the red stop button and call staff.").split()
+ANSWER = "PVC and vinyl are banned because they release chlorine gas when cut.".split()
+
+def chunk_words(words, size, overlap):
+    # TODO: windows of `size` words that start every size - overlap words;
+    # stop after the first window that reaches the end.
+    return [words[i:i + size] for i in range(0, len(words), size)]
+</script>
+    <script type="text/x-python" class="tests">
+def _chunk(words, size, overlap):
+    step, out, a = size - overlap, [], 0
+    while True:
+        out.append(words[a:a + size])
+        if a + size >= len(words):
+            return out
+        a += step
+
+def _whole(chunks):
+    n = len(ANSWER)
+    return any(c[i:i + n] == ANSWER for c in chunks for i in range(len(c) - n + 1))
+
+ten = [str(i) for i in range(10)]
+check("no overlap: plain windows", chunk_words(ten, 4, 0) == [ten[0:4], ten[4:8], ten[8:10]],
+      "with overlap 0 the windows are words 0-3, 4-7, 8-9")
+check("overlap repeats words", chunk_words(ten, 4, 2) == [ten[0:4], ten[2:6], ten[4:8], ten[6:10]],
+      "each window should start size - overlap = 2 words after the previous one")
+check("no leftover chunk at the end", chunk_words(ten, 4, 2)[-1] == ten[6:10],
+      "stop as soon as a window reaches the last word; a final ['8', '9'] only repeats the previous chunk")
+check("matches the rule on the laser document",
+      all(chunk_words(LASER, s, o) == _chunk(LASER, s, o) for s, o in [(18, 0), (18, 4), (20, 10), (8, 3), (60, 0)]),
+      "windows start at 0, size - overlap, 2 (size - overlap), ...")
+check("18 words, no overlap: the answer is cut", not _whole(chunk_words(LASER, 18, 0)),
+      "with no overlap the cut falls right after 'PVC'")
+check("18 words, overlap 10: still cut", not _whole(chunk_words(LASER, 18, 10)),
+      "windows start every 8 words: none starts between words 65 and 71")
+check("18 words, overlap 11: some chunk holds the whole answer", _whole(chunk_words(LASER, 18, 11)),
+      "an overlap of sentence length minus 1 guarantees a whole copy")
+</script>
+    <script type="text/x-python" class="solution">
+def chunk_words(words, size, overlap):
+    step, chunks, start = size - overlap, [], 0
+    while True:
+        chunks.append(words[start:start + size])
+        if start + size >= len(words):
+            return chunks
+        start += step
+</script>
+  </div>
+</section>
+
+<section class="unit py" data-id="c13-s04-e2e" data-title="A complete RAG system">
+  <h3 class="sub">A complete RAG system with real libraries</h3>
+  <p>The listing below indexes the handbook in a vector database, retrieves candidates, reranks them with a cross-encoder and asks a language model for a cited answer.</p>
+  <p class="notes-only">It uses three libraries: Chroma, an open-source vector database that embeds documents with a default embedding model when you add them; the cross-encoder from Sentence Transformers for reranking; and Anthropic's Python library for the answer (Section 1.8 shows how to get a key and how to use other providers instead). The first run downloads the embedding and reranking models, so it needs internet access; it does not run in the browser.</p>
+  <div class="cell notes-only" data-cell="c13-s04-e2e" data-static data-note="This needs internet access, three libraries (pip install chromadb sentence-transformers anthropic) and your own Anthropic key, so it does not run in the browser. Run it on your computer or in Colab."><script type="text/x-python">
+import chromadb
+import anthropic
+from sentence_transformers import CrossEncoder
+
+chunks = [
+    "Book the laser cutter on the reservation page in blocks of up to two hours per day. ...",
+    "Never leave the laser cutter running unattended, ... PVC and vinyl are banned because they release chlorine gas when cut.",
+    "Error E-217 means the nozzle temperature sensor is out of range. ...",
+    # ... one string per chunk, produced by your parser and chunker
+]
+sections = ["Laser cutter", "Laser cutter", "3D printer"]   # one per chunk, from the headings
+ids = [f"H{i + 1}" for i in range(len(chunks))]
+metas = [{"source": "makerspace-handbook.pdf", "section": sec} for sec in sections]
+
+# 1. Index: Chroma embeds each chunk with its default embedding model.
+db = chromadb.Client()
+collection = db.create_collection(name="handbook")
+collection.add(ids=ids, documents=chunks, metadatas=metas)
+
+# 2. Retrieve candidates, then rerank them with a cross-encoder and keep the best 3.
+question = "Which materials are banned from the laser cutter?"
+found = collection.query(query_texts=[question], n_results=min(6, len(chunks)))
+cands, cand_ids = found["documents"][0], found["ids"][0]
+reranker = CrossEncoder("cross-encoder/ms-marco-MiniLM-L6-v2")
+best = reranker.rank(question, cands)[:3]               # dicts with "corpus_id" and "score", best first
+sources = "\n".join(f"[{n + 1}] ({cand_ids[r['corpus_id']]}) {cands[r['corpus_id']]}" for n, r in enumerate(best))
+
+# 3. Generate: the grounding instructions, the numbered sources and the question.
+client = anthropic.Anthropic()                          # reads ANTHROPIC_API_KEY from the environment
+response = client.messages.create(
+    model="claude-sonnet-5-5",
+    max_tokens=400,
+    system="Answer only from the numbered sources. Cite them as [n]. If they do not contain the answer, say so.",
+    messages=[{"role": "user", "content": f"Sources:\n{sources}\n\nQuestion: {question}"}],
+)
+print("".join(block.text for block in response.content if block.type == "text"))
+</script></div>
+  <div class="speaker">Students who want a project can start here: swap the handbook for the course notes or their own lab manuals, and measure recall@5 on twenty questions they write themselves.</div>
+</section>

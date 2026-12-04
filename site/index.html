@@ -318,6 +318,7 @@ svg.secmap .secno { color: var(--maroon-ink); font-weight: 700; margin-right: .3
 .ccard > b[data-logo] { display: flex; align-items: center; gap: .5em; }
 .ccard > b[data-logo] > .lt { width: 2.1em; height: 2.1em; flex: none; border-radius: 7px; }
 .ccard .ic * { stroke: var(--pc); fill: none; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.home-map .bench { margin: 1.9em 0 6px; }
 details.home-more { margin: -.3em 0 .4em; font-size: 14px; color: var(--ink-2); }
 details.home-more summary { cursor: pointer; font: 700 13px var(--ui); color: var(--maroon-ink); }
 details.home-more p { margin: .6em 0 0; max-width: 62em; }
@@ -381,6 +382,7 @@ html.slides figure.photo img { max-height: 15em; width: auto; }
 figure.photo.big img { width: 100%; max-width: 46em; margin: 0 auto; background: #fff; }
 html.slides figure.photo.big img { max-height: 25em; width: auto; max-width: 100%; }
 html.slides .photos.two figure.photo img { max-height: 17em; }
+html.slides .photos.two.tall figure.photo img { max-height: 21em; }
 /* chat transcripts */
 .chat { display: flex; flex-direction: column; gap: .45em; margin: .6em 0 1em; font: 400 .9em/1.45 var(--ui); max-width: 36em; }
 .chat .u, .chat .a { padding: .5em .8em; border-radius: 14px; max-width: 85%; }
@@ -573,7 +575,7 @@ html.slides .chap { width: var(--sw); height: calc(var(--sw) * 9 / 16); font-siz
 html.slides .unit { display: none; position: absolute; inset: 0; padding: calc(1.8em * var(--fk, 1)) calc(2.6em * var(--fk, 1)) calc(2.2em * var(--fk, 1)); overflow: auto; align-content: start; grid-template-columns: minmax(0, 1fr); }
 html.slides .unit.cur { display: grid; }
 /* rows keep their full height, so a slide that is too full is shrunk by the autofit instead of silently clipping an equation, figure or table (slides with code, simulations or exercises keep their own sizing) */
-html.slides .unit:not(:has(.cell, .bench, .exercise)) { grid-auto-rows: max-content; }
+html.slides .unit:not(:has(.cell, .bench, .exercise, .practice)) { grid-auto-rows: max-content; }
 html.slides .unit > .aside, html.slides .nextprev { display: none; }
 html.slides .unit h2 { font-size: 2.05em; margin-top: 0; }
 /* titles and margins keep one size on every slide, even when autofit shrinks the content (--fk = 100 / fit percent) */
@@ -602,6 +604,8 @@ html.slides .figcol svg.fig { max-height: 11.5em; }
 html.slides .figcol > b { font-size: 1.3em; }
 html.slides .figcol .m, html.slides .figcol .v { font-size: 1.4em; }
 html.slides svg.fig.big.xl { max-height: 25.5em; }   /* a figure that is the whole slide */
+html.slides figure:has(> svg.secmap) { margin: .3em 0 0; }   /* section mind map: fits at full size under a full-size title */
+html.slides svg.fig.big.xl.secmap { max-height: 23em; }
 html.slides figcaption { display: none; }
 html.slides .mult figcaption { display: block; }
 html.slides .mult canvas { max-height: 13.5em; object-fit: contain; }
@@ -1023,6 +1027,10 @@ ul.tests small { display: block; font-weight: 400; color: var(--ink-2); margin-l
 .predict .fb { font: 600 .88em/1.5 var(--ui); margin-top: .5em; min-height: 1.2em; }
 .reveal-target:not(.revealed) { filter: blur(6px) grayscale(.6); opacity: .55; pointer-events: none; user-select: none; }
 .reveal-target { transition: filter .5s, opacity .5s; }
+.reveal-skip { position: relative; height: 0; z-index: 3; }
+.reveal-skip .btn { position: absolute; left: 0; right: 0; margin: 0 auto; top: 7em; width: max-content; max-width: 100%; white-space: normal; text-align: center; box-shadow: 0 2px 10px color-mix(in srgb, var(--ink) 18%, transparent); }
+.reveal-skip:has(+ .reveal-target.revealed) { display: none; }
+@media print { .reveal-skip { display: none; } }
 .poll .bars { display: grid; gap: .45em; margin-bottom: .7em; }
 .poll .bar { position: relative; display: flex; justify-content: space-between; align-items: center; text-align: left; font: 600 .95em var(--ui); padding: .65em .8em; border: 1px solid var(--line); border-radius: 6px; background: var(--bg); cursor: pointer; overflow: hidden; color: var(--ink); }
 .poll .bar .fill { position: absolute; left: 0; top: 0; bottom: 0; background: color-mix(in srgb, var(--maroon-ink) 22%, transparent); transition: width .3s; }
@@ -1031,6 +1039,135 @@ ul.tests small { display: block; font-weight: 400; color: var(--ink-2); margin-l
 .poll .lab, .poll .n { position: relative; }
 .poll .n { font-family: var(--mono); }
 .poll .pnote { font: .74em/1.4 var(--ui); color: var(--ink-2); margin-top: .5em; }
+/* Practice (js/practice.js): the self-check card stack after each section's Take-aways (instructor, Dec 2026).
+   One look for the block: a maroon frame with a "Practice" tab, mirroring the blue Interactive frame. Wrong = --warn, right = --good. */
+div.practice { grid-column: 1 / -1; position: relative; background: var(--maroon-soft); border: 2px solid var(--maroon-ink); border-radius: 12px; margin: 1.6em 0 1em; font: 400 .95em/1.5 var(--ui); }
+div.practice::before { content: "Practice"; position: absolute; top: -1.62em; left: .9em; padding: .32em .8em; border-radius: 6px 6px 0 0; background: var(--maroon); color: var(--on-maroon); font: 700 .68em/1.2 var(--ui); letter-spacing: .1em; text-transform: uppercase; pointer-events: none; }
+div.practice .pz-live { display: flex; flex-direction: column; }
+.pz-h { display: flex; justify-content: space-between; align-items: center; gap: .6em; flex-wrap: wrap; padding: .5em .9em .4em; }
+.pz-h > b { font: 600 .85em var(--head); letter-spacing: .1em; text-transform: uppercase; color: var(--maroon-ink); }
+.pz-dots { display: flex; gap: .35em; }
+.pz-dots i { width: .8em; height: .8em; border-radius: 50%; background: var(--line); cursor: pointer; }
+.pz-dots i.sum { border-radius: 2px; }
+.pz-dots i.on { outline: 2px solid var(--maroon-ink); outline-offset: 1px; }
+.pz-dots i.r { background: var(--good); } .pz-dots i.h { background: var(--p-gold); } .pz-dots i.w { background: var(--warn); }
+.pz-b { position: relative; background: var(--surface); margin: 0 .5em; border-radius: 8px; }
+.pz-cards { display: grid; }
+.pz-card { grid-area: 1 / 1; visibility: hidden; padding: .8em 1em .4em; min-width: 0; min-height: 0; overflow-y: auto; }
+.pz-cards { grid-template-rows: minmax(0, 1fr); }
+.pz-card.on { visibility: visible; }
+.pz-f { display: flex; align-items: center; gap: .5em; flex-wrap: wrap; padding: .5em .5em .55em; }
+.pz-f .pz-cnt { margin-left: auto; font: 600 .8em var(--ui); color: var(--ink-2); }
+.pz-f .pz-next { min-width: 6.5em; }
+div.practice .btn.primary { background: var(--maroon); border-color: var(--maroon); color: var(--on-maroon); }
+.pz-src { font: 700 .7em var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); margin-bottom: .3em; }
+.pz-q { display: block; font-weight: 600; margin: 0 0 .55em; }
+.pz-q p { margin: 0 0 .4em; } .pz-q > :last-child { margin-bottom: 0; }
+.pz-sub { display: block; font: 700 .7em var(--ui); letter-spacing: .08em; text-transform: uppercase; color: var(--ink-2); margin: .6em 0 .3em; }
+.pz-opts { display: grid; gap: .35em; }
+.pz-opts.g-a, .pz-opts.g-r { grid-template-columns: repeat(auto-fit, minmax(min(100%, 17em), 1fr)); }
+.pz-opt { display: flex; gap: .6em; align-items: flex-start; text-align: left; width: 100%; font: inherit; color: var(--ink); background: var(--surface); border: 1.5px solid var(--line); border-radius: 8px; padding: .4em .7em; cursor: pointer; }
+.pz-opt:hover:not(:disabled) { border-color: var(--maroon-ink); }
+.pz-opt:disabled { cursor: default; }
+.pz-key { flex: none; width: 1.5em; height: 1.5em; margin-top: .05em; border-radius: 50%; display: grid; place-items: center; background: var(--sunk); font: 700 .78em var(--ui); }
+.pz-opt.sel { border-color: var(--maroon-ink); background: var(--maroon-soft); }
+.pz-opt.right, .pz-chip.right, .pz-gap.right, .pz-ln.right { border-color: var(--good); background: color-mix(in srgb, var(--good) 13%, var(--surface)); }
+.pz-opt.right .pz-key { background: var(--good); color: var(--surface); }
+.pz-opt.wrong, .pz-chip.wrong, .pz-gap.wrong, .pz-ln.wrong { border-color: var(--warn); background: var(--warn-soft); }
+.pz-opt.wrong .pz-key { background: var(--warn); color: var(--surface); }
+.pz-conf { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: .35em; }
+.pz-conf .pz-opt { flex-direction: column; align-items: center; gap: 0; text-align: center; padding: .3em; font-size: .9em; }
+.pz-conf small { color: var(--ink-2); font-size: .82em; }
+.pz-row { display: flex; flex-wrap: wrap; gap: .45em; align-items: center; margin-top: .6em; }
+.pz-note { font-size: .82em; color: var(--ink-2); }
+.pz-fb { min-height: 2.8em; margin-top: .5em; font-size: .95em; }
+.pz-fb ul { margin: .3em 0 0; padding-left: 1.2em; }
+.pz-ok { color: var(--good); } .pz-no { color: var(--warn); }
+.pz-tf { display: flex; gap: .5em; } .pz-tf .pz-opt { justify-content: center; font-weight: 700; }
+.pz-stmt { font: 400 1.08em/2 var(--read); margin: .1em 0 .5em; }
+.pz-stmt.pick .pz-tok { cursor: pointer; border-bottom: 2px dotted var(--line); }
+.pz-stmt.pick .pz-tok:hover, .pz-stmt.pick .pz-tok:focus-visible { background: var(--maroon-soft); outline: none; }
+.pz-tok.bad { color: var(--warn); text-decoration: line-through; }
+.pz-tok.fix { color: var(--good); font-weight: 700; }
+.pz-fix { display: flex; flex-wrap: wrap; gap: .4em; align-items: center; }
+.pz-fix .pz-sub { margin: 0 .3em 0 0; }
+.pz-cl { font-weight: 400; line-height: 2.2; }
+.pz-gap { display: inline-block; min-width: 4.5em; text-align: center; border: 0; border-bottom: 2px dashed var(--maroon-ink); background: var(--maroon-soft); border-radius: 4px 4px 0 0; padding: 0 .45em; margin: 0 .1em; cursor: pointer; font: 600 .95em var(--mono); color: var(--ink); line-height: 1.7; }
+.pz-gap.right, .pz-gap.wrong { border-bottom-style: solid; border-top: 0; border-left: 0; border-right: 0; }
+.pz-bank { display: flex; flex-wrap: wrap; gap: .4em; padding: .45em; border-radius: 8px; background: var(--sunk); min-height: 2.5em; }
+.pz-chip { font: 600 .88em var(--ui); color: var(--ink); border: 1.5px solid var(--line); background: var(--surface); border-radius: 999px; padding: .2em .75em; cursor: pointer; }
+.pz-chip.sel { outline: 3px solid var(--maroon-ink); outline-offset: 1px; }
+.pz-chip:disabled { cursor: default; }
+.pz-num { display: flex; gap: .5em; align-items: center; flex-wrap: wrap; }
+.pz-num label { font-weight: 600; }
+.pz-num input { font: 600 1em var(--mono); width: 8em; padding: .3em .5em; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); }
+.pz-est { display: grid; grid-template-columns: auto minmax(8em, 1fr) auto; gap: .6em; align-items: center; }
+.pz-est input { accent-color: var(--maroon-ink); }
+.pz-big { font: 700 1.3em var(--mono); color: var(--maroon-ink); min-width: 6em; text-align: right; }
+.pz-lines { display: grid; gap: .2em; align-content: start; }
+.pz-ln { display: flex; gap: .6em; text-align: left; width: 100%; color: var(--ink); background: var(--sunk); border: 1.5px solid transparent; border-radius: 6px; padding: .2em .55em; cursor: pointer; font: 400 .9em/1.5 var(--ui); }
+.pz-ln.code { font: 400 .84em/1.5 var(--mono); white-space: pre-wrap; overflow-wrap: anywhere; }
+.pz-ln.code > * { min-width: 0; }
+.pz-ln:hover:not(:disabled) { border-color: var(--maroon-ink); }
+.pz-ln.ok { opacity: .6; }
+.pz-ln:disabled { cursor: default; }
+.pz-n { color: var(--ink-2); min-width: 1.2em; text-align: right; user-select: none; }
+.pz-ord { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: .7em; }
+.pz-ord .pz-lines { min-height: 6.5em; padding: .35em; border-radius: 8px; border: 1.5px dashed var(--line); }
+.pz-ord .pz-ans { border-color: var(--maroon-ink); }
+.pz-bins { display: grid; grid-template-columns: repeat(var(--nb, 3), minmax(0, 1fr)); gap: .4em; margin-top: .45em; }
+.pz-bin { min-height: 5.5em; border: 1.5px solid var(--pc); background: var(--ps); border-radius: 8px; padding: .3em; cursor: pointer; display: flex; flex-direction: column; gap: .25em; align-items: flex-start; }
+.pz-bin > b { font: 700 .78em var(--ui); color: var(--pc); }
+.pz-bin .pz-chip { font-size: .82em; }
+.pz-chat { display: flex; flex-direction: column; gap: .35em; }
+.pz-chat .u { align-self: flex-end; max-width: 85%; background: var(--p-blue-soft); border: 1px solid color-mix(in srgb, var(--p-blue) 35%, transparent); border-radius: 12px 12px 4px 12px; padding: .35em .75em; }
+.pz-chat .a { align-self: flex-start; max-width: 96%; background: var(--sunk); border-radius: 12px 12px 12px 4px; padding: .4em .75em; line-height: 1.8; }
+.pz-who { font: 700 .7em var(--ui); color: var(--ink-2); letter-spacing: .05em; text-transform: uppercase; }
+.pz-s { display: inline; font: inherit; color: var(--ink); background: none; border: 0; padding: 0 .1em; text-align: left; cursor: pointer; border-radius: 3px; }
+.pz-s:hover:not(:disabled) { background: var(--maroon-soft); }
+.pz-s:disabled { cursor: default; }
+.pz-s.flag { background: color-mix(in srgb, var(--p-gold) 30%, transparent); text-decoration: underline wavy var(--p-gold); }
+.pz-s.caught { background: color-mix(in srgb, var(--good) 18%, transparent); text-decoration: line-through; }
+.pz-s.missed { background: var(--warn-soft); text-decoration: underline wavy var(--warn); }
+.pz-s.false { text-decoration: underline dotted var(--warn); }
+.pz-ta { width: 100%; min-height: 5em; font: .95em/1.5 var(--ui); padding: .5em; border: 1.5px solid var(--line); border-radius: 8px; background: var(--surface); color: var(--ink); resize: vertical; }
+.pz-model { background: var(--p-green-soft); border-left: 4px solid var(--p-green); border-radius: 0 8px 8px 0; padding: .45em .7em; margin-top: .5em; }
+.pz-chk { display: flex; gap: .5em; align-items: flex-start; margin: .2em 0; }
+.pz-chk input { margin-top: .3em; accent-color: var(--maroon-ink); }
+.pz-solp { position: absolute; inset: 0; z-index: 3; display: grid; grid-template-rows: auto minmax(0, 1fr); background: var(--surface); border: 2px solid var(--p-slate); border-radius: 8px; box-shadow: 0 .4em 1.2em -.5em rgba(0, 0, 0, .3); }
+.pz-solp[hidden] { display: none; }
+.pz-solh { display: flex; justify-content: space-between; align-items: center; padding: .4em .8em; border-bottom: 1px solid var(--line); background: var(--p-slate-soft); border-radius: 6px 6px 0 0; }
+.pz-solh b { font: 700 .82em var(--ui); color: var(--p-slate); letter-spacing: .03em; }
+.pz-x { font: 600 .78em var(--ui); background: var(--surface); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: .15em .6em; cursor: pointer; }
+.pz-solb { overflow: auto; padding: .6em .9em .8em; display: grid; gap: .5em; align-content: start; }
+.pz-solb > * { margin: 0; min-width: 0; }
+.pz-score { font: 600 1.1em var(--ui); } .pz-score b { font: 700 2em var(--head); color: var(--maroon-ink); }
+.pz-slist { list-style: none; margin: .4em 0; padding: 0; display: grid; gap: .15em; }
+.pz-slist button { display: flex; gap: .5em; align-items: baseline; width: 100%; text-align: left; font: .9em var(--ui); color: var(--ink); background: none; border: 0; padding: .15em .2em; border-radius: 4px; cursor: pointer; }
+.pz-slist button:hover { background: var(--sunk); }
+.pz-m { flex: none; width: 1.3em; text-align: center; font-weight: 700; color: var(--ink-2); }
+.pz-m.r { color: var(--good); } .pz-m.h { color: var(--p-gold); } .pz-m.w { color: var(--warn); }
+.pz-prompt { white-space: pre-wrap; font: .8em/1.5 var(--mono); background: var(--sunk); border-radius: 6px; padding: .5em .7em; max-height: 9em; overflow: auto; }
+.pz-print { display: none; }
+.side-nav .nh:has(.nrev) { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 8px; }
+.side-nav .nh .nrev { margin-left: auto; font: 600 10.5px/1.6 var(--ui); letter-spacing: 0; text-transform: none; color: var(--surface); text-decoration: none; border: 1px solid currentColor; border-radius: 999px; padding: 0 .6em; opacity: .9; white-space: nowrap; }
+.side-nav .nh .nrev:hover { opacity: 1; background: color-mix(in srgb, var(--surface) 20%, transparent); }
+#v-review div.practice { margin-top: 2em; }
+@container (max-width: 560px) { .pz-ord, .pz-bins { grid-template-columns: minmax(0, 1fr); } .pz-bin { min-height: 3em; } .pz-est { grid-template-columns: minmax(0, 1fr); } }
+@media (max-width: 560px) { .pz-ord, .pz-bins { grid-template-columns: minmax(0, 1fr); } .pz-bin { min-height: 3em; } .pz-est { grid-template-columns: minmax(0, 1fr); } .pz-card { padding: .7em .7em .3em; } }
+html.slides div.practice { margin: 1.15em 0 0; border-width: 1.5px; font-size: .9em; }
+html.slides .pz-cards { max-height: 24em; overflow-y: auto; }
+html.printing div.practice .pz-live { display: none; }
+html.printing div.practice .pz-print { display: block; }
+/* printed slides: one Practice question per page (app.js preparePrint copies the slide), shrunk to fit like any slide */
+html.printing .pz-plist > li.pz-phide { display: none !important; }
+html.printing.print-slides .unit.pz-pslide.print-grow .pz-plist > li { break-inside: auto; }
+html.printing.print-slides .unit.pz-pslide.print-grow .pz-pa { break-inside: avoid; }
+.pz-print { padding: .6em 1em; background: var(--surface); }
+.pz-ptitle { font: 600 .9em var(--head); letter-spacing: .1em; text-transform: uppercase; color: var(--maroon-ink); }
+.pz-plist > li { margin: .5em 0; break-inside: avoid; }
+.pz-pa { display: none; margin-top: .3em; padding: .3em .6em; border-left: 3px solid var(--p-slate); }
+html.print-solutions .pz-pa { display: block; }
 
 /* symbol + glossary tooltips */
 dfn { font-style: normal; border-bottom: 1px dotted var(--maroon-ink); cursor: help; }
@@ -1137,6 +1274,14 @@ html.slides .unit > h2, html.slides .unit > h1 { padding-right: 0; }
 .side-nav .secs .toc a.lv2 { padding-left: 8px; }
 ol.refs { margin: .4em 0 0; padding-left: 1.4em; display: grid; gap: .45em; }
 ol.refs li { font: 400 .92em/1.5 var(--ui); }
+/* Phone widths: nothing in a section may widen the page. Long inline code, links
+   and formulas break or scroll within their own line; wide tables scroll inside their own box. */
+.unit p code, .unit li code, .unit td code, ol.refs li { overflow-wrap: anywhere; }
+mjx-container[display="true"] { max-width: 100%; overflow-x: auto; overflow-y: hidden; }
+@media (max-width: 600px) {
+  mjx-container.mjx-long { display: inline-block; max-width: 100%; overflow-x: auto; overflow-y: hidden; vertical-align: middle; }
+  html:not(.slides) .unit table.c1-table, html:not(.slides) .unit table.c6-tbl, html:not(.slides) .unit table.c7b-tbl, html:not(.slides) .unit table.c9-tbl { display: block; max-width: 100%; overflow-x: auto; }
+}
 ol.refs a.where { font: 600 .8em var(--mono); margin-left: .4em; }
 .refs-unit ol.refs li { font-size: .88em; }
 html.slides .refs-unit ol.refs { display: block; }
@@ -1164,14 +1309,40 @@ html.slides .exercise .console { max-height: 5em; }
 html.slides .exercise .solution pre { max-height: 8em; overflow: auto; }
 
 /* ---------- printing ---------- */
-html.printing .chap { width: 680px !important; max-width: 680px; }
-html.printing.print-slides .chap { width: 960px !important; max-width: 960px; font-size: 16.5px; }
-html.printing.print-slides .unit { display: grid !important; position: relative !important; inset: auto !important; aspect-ratio: 16 / 9; overflow: hidden; padding: 1.8em 2.6em 2.2em; break-after: page; border-top: .45em solid var(--maroon); grid-template-columns: minmax(0, 1fr); }
+/* Everything that changes a height is set on html.printing (not only in @media print), so app.js measures the slides
+   exactly as they will print and can shrink each one to fit its page (printFit). Printed slides fill a 16:9 page
+   (254 x 142.875 mm = 960 x 540 CSS px, no margin, set by preparePrint), one slide per page. */
+html.printing .chap { width: 680px !important; max-width: 680px; -webkit-print-color-adjust: exact; print-color-adjust: exact; }   /* card fills print even with the dialog's Background graphics off */
+html.printing.print-slides .chap { width: 960px !important; max-width: 960px; font-size: 16.5px; height: auto !important; overflow: visible !important; border-top: 0 !important; border-radius: 0 !important; box-shadow: none !important; padding: 0 !important; margin: 0 !important; }
+html.printing.print-slides .unit { display: grid !important; position: relative !important; inset: auto !important; box-sizing: border-box; width: 960px; height: 540px; margin: 0 !important; overflow: hidden; padding: 1.8em 2.6em 2.2em; break-after: page; break-inside: avoid; border-top: .45em solid var(--maroon); grid-template-columns: minmax(0, 1fr); align-content: start; }
+/* rows take their content's height, so a block that would scroll on screen (a code cell) counts as overflow and is fitted */
+html.printing.print-slides .unit:not(.chopen) { grid-auto-rows: max-content; }
+html.printing.print-slides .unit.print-grow { height: auto; min-height: 540px; overflow: visible; break-inside: auto; -webkit-box-decoration-break: clone; box-decoration-break: clone; }
+html.printing.print-slides .unit.print-grow .cell, html.printing.print-slides .unit.print-grow .exercise, html.printing.print-slides .unit.print-grow .ed { break-inside: auto !important; }
+html.printing.print-slides .unit > .pfz { justify-self: center; }
+html.printing .btns, html.printing .cell-bar .btn, html.printing .cell-bar .kbd, html.printing .ex-head .ex-state, html.printing .poll .btns, html.printing .poll .pnote { display: none !important; }
+html.printing .ed { max-height: none !important; overflow: visible !important; }
+html.printing .console { max-height: none !important; }
+html.printing .ed.pclip, html.printing pre.static-code.pclip { overflow: hidden !important; flex: none !important; }
+html.printing pre.static-code > code.pblk { display: block; }
+html.printing .unit > .pcell-hide, html.printing ol.refs > li.pli-hide { display: none !important; }
+/* printed opener: the big outline numeral may not cross the page's bottom edge (a line of text that would is moved whole to the next page) */
+html.printing.print-slides .unit.chopen .co-bg { bottom: 0; line-height: .8; }
+/* printed notes: a heading stays with what follows it, and a card grid or a figure is not cut in two */
+html.printing:not(.print-slides) .unit h2, html.printing:not(.print-slides) .unit h3.sub, html.printing:not(.print-slides) .unit > .pyhead { break-after: avoid; }
+html.printing:not(.print-slides) .ccards, html.printing:not(.print-slides) svg.fig, html.printing:not(.print-slides) .tw { break-inside: avoid; }   /* one part of a code cell split over several printed slides */
+html.printing .exercise ul.tests, html.printing .exercise .solution pre { max-height: none !important; overflow: visible !important; }
+html.printing .reveal-target { filter: none !important; opacity: 1 !important; }
+/* a code cell that was never run prints as code only, full width */
+html.printing .cell.print-noout .cell-body { grid-template-columns: minmax(0, 1fr); }
+html.printing .cell.print-noout .result { display: none !important; }
+html.printing .cell.print-noout .ed { border-right: 0; }
+html.printing .predict .opts button { cursor: default; }
 html.printing.print-slides .notes-only, html.printing.print-slides .aside { display: none !important; }
 html.printing.print-slides .f { visibility: visible !important; }
-html.printing.print-slides .unit h2 { font-size: 2.05em; margin-top: 0; }
-html.printing.print-slides .unit h3.sub { font-family: var(--head); font-weight: 600; font-variant-caps: small-caps; letter-spacing: .03em; line-height: 1.15; font-size: 1.85em; margin-top: 0; margin-bottom: .55em; padding-bottom: .3em; border-bottom: 2px solid var(--maroon); }
-html.printing.print-slides .unit p, html.printing.print-slides .unit li { font-size: 1.22em; }
+html.printing.print-slides .unit h2 { font-size: calc(2.05em * var(--fk, 1)); margin-top: 0; }
+html.printing.print-slides .unit h3.sub { font-family: var(--head); font-weight: 600; font-variant-caps: small-caps; letter-spacing: .03em; line-height: 1.15; font-size: calc(1.85em * var(--fk, 1)); margin-top: 0; margin-bottom: .55em; padding-bottom: .3em; border-bottom: 2px solid var(--maroon); }
+html.printing.print-slides .unit:not(.chopen) p, html.printing.print-slides .unit:not(.chopen) li { font-size: 1.22em; }
 html.printing.print-slides .story .step { display: none; min-height: 0; }
 html.printing.print-slides .story .step:last-child { display: block; }
 html.printing.print-slides .slidefoot { position: absolute; left: 0; right: 0; bottom: 0; display: grid; grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr); align-items: baseline; gap: 1em; padding: .4em 1.6em .6em; border-top: 1px solid var(--line); font: 600 .65em/1.3 var(--ui); color: var(--ink-2); }
@@ -1191,10 +1362,13 @@ html.print-solutions .exercise .print-sol { display: block; }
   .chap { margin: 0 auto; }
   .unit { break-inside: auto; padding-top: .8em; }
   .box, figure, .bench, .exercise, .predict, .poll, .cell, .story .fig { break-inside: avoid; }
+  div.practice .pz-live { display: none !important; }
+  div.practice .pz-print { display: block !important; }
+  div.practice { background: none !important; border: 1px solid #999 !important; }
   .story .step { min-height: 0 !important; display: block; margin-bottom: .4em; }
   .story .fig { position: static !important; }
   .reveal-target { filter: none !important; opacity: 1 !important; }
-  .btns, .cell-bar .btn, .cell-bar .kbd, .ex-head .ex-state, .poll .btns, .poll .pnote, .predict .opts { display: none !important; }
+  .btns, .cell-bar .btn, .cell-bar .kbd, .ex-head .ex-state, .poll .btns, .poll .pnote { display: none !important; }
   .ed { max-height: none !important; overflow: visible !important; }
   .console { max-height: none !important; }
   a { color: inherit; text-decoration: none; }
@@ -1210,7 +1384,7 @@ html.print-solutions .exercise .print-sol { display: block; }
     <nav aria-label="Course" id="courseNav">
       <a href="#home" data-nav="home">Home</a>
       <a href="#lecture-1" data-nav="lecture">Chapters</a>
-      <a href="#lab" data-nav="lab">Simulations</a>
+      <a href="#lab" data-nav="lab">Interactives</a>
       <a href="#glossary" data-nav="glossary">Glossary</a>
       <a href="#references" data-nav="references">References</a>
       <a href="#resources" data-nav="resources">Resources</a>
@@ -1240,17 +1414,19 @@ html.print-solutions .exercise .print-sol { display: block; }
         </div>
         <div class="wk-fig"><canvas id="heroFlow" role="img" aria-label="Animation: a small neural network. A signal passes forward from the input layer through two hidden layers to the output; then an error signal flows back and the connection weights change before the next example."></canvas><button class="wk-pause" id="heroPause" type="button" aria-pressed="false" aria-label="Pause the animation" title="Pause the animation"><svg class="i-pause" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M7 5h3.5v14H7zM13.5 5H17v14h-3.5z" fill="currentColor"/></svg><svg class="i-play" viewBox="0 0 24 24" width="14" height="14" aria-hidden="true"><path d="M7 5l12 7-12 7z" fill="currentColor"/></svg></button></div>
       </section>
+      <h2 class="sec" id="mapH">The AI landscape on one map</h2>
+      <div id="homeMap" class="home-map"><div class="bench" data-widget="c1atlas" data-title="Explainer · The AI landscape"></div></div>
       <h2 class="sec" id="howH">How this site works</h2>
       <div class="ccards home-how" role="list" aria-labelledby="howH">
         <div class="ccard p-blue" role="listitem"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="12" rx="1"/><path d="M5 8h4M5 11h4"/><rect x="13" y="5" width="8" height="7" rx="1"/><path d="M17 12v4M15 18h4"/></svg><b>Notes and Slides</b>Every section is both. Switch at the top of the page.</div>
         <div class="ccard p-teal" role="listitem"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M10 9l5 3-5 3z"/></svg><b>Run the code</b>Edit any Python cell and press Run. It runs in your browser.</div>
         <div class="ccard p-green" role="listitem"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 12l3 3 5-6"/></svg><b>Exercises</b>"Check my code" runs tests and tells you which one failed and why.</div>
-        <div class="ccard p-orange" role="listitem"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="17" r="2"/></svg><b>Simulations</b>Predict first, then move the controls and watch what changes.</div>
+        <div class="ccard p-orange" role="listitem"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h16M4 12h16M4 17h16"/><circle cx="9" cy="7" r="2"/><circle cx="15" cy="12" r="2"/><circle cx="7" cy="17" r="2"/></svg><b>Interactives</b>Predict first, then move the controls and watch what changes.</div>
         <div class="ccard p-rose" role="listitem"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20l1-5L16 4l4 4L9 19z"/><path d="M14 6l4 4"/></svg><b>Pen and questions</b>Draw on any page, and attach a question to the part you are stuck on.</div>
       </div>
       <details class="home-more"><summary>More about using the site</summary>
         <p>The Python is real Python with NumPy, matplotlib, SciPy and scikit-learn, running inside your browser. Nothing is installed, and your code is not sent to a server. The first time you press Run, the browser downloads Python once (about 25 MB); scikit-learn cells add a larger one-time download. Change any cell freely: Reset to default brings the original back, and Ctrl or Cmd with Enter runs the cell you are in. PyTorch and Hugging Face code appears as read-only listings with a Copy button, for a cloud notebook or your own computer.</p>
-        <p>Hover a symbol in an equation, or a term with a dotted underline, to see what it means. The Glossary, References and Simulations pages collect these for the whole course. Press the slash key to search all sections. The Print / Save menu makes a PDF handout and can download a section's code as a Jupyter notebook or a Python file, together with <code>course.py</code>, the small helper module the cells import.</p>
+        <p>Hover a symbol in an equation, or a term with a dotted underline, to see what it means. The Glossary, References and Interactives pages collect these for the whole course. Press the slash key to search all sections. The Print / Save menu makes a PDF handout and can download a section's code as a Jupyter notebook or a Python file, together with <code>course.py</code>, the small helper module the cells import.</p>
         <p>Your progress, your edits to cells and your pen marks are stored in your own browser, so they stay on that device. Depending on how the site is hosted, a question you attach to a section is either shared with the instructor or kept only in your browser; the page says which. Class polls count clicks on the presenter's screen and votes from voting windows opened on the same computer.</p>
       </details>
       <h2 class="sec" id="schedH">Chapters</h2>
@@ -1335,11 +1511,11 @@ html.print-solutions .exercise .print-sol { display: block; }
   </div>
 </div>
 
-<!-- SIMULATIONS (index of every simulation in the notes) -->
+<!-- INTERACTIVES (index of every interactive widget in the notes: playgrounds and explainers) -->
 <main id="v-lab" class="gut view" hidden>
   <div class="page guide">
-    <h1>Simulations</h1>
-    <p class="sub">Every interactive simulation in the notes, by chapter. Each link opens the simulation inside its section.</p>
+    <h1>Interactives</h1>
+    <p class="sub">Every interactive in the notes, by chapter: playgrounds you set up and run, and explainers that walk you through one idea. Each link opens it inside its section.</p>
     <div id="labList"></div>
   </div>
 </main>
@@ -1359,6 +1535,15 @@ html.print-solutions .exercise .print-sol { display: block; }
     <h1>Resources</h1>
     <p class="sub">Videos, interactive tools, courses, papers, books and sites for going further, grouped by topic. Filter by a word or show one type. Links open in a new tab.</p>
     <div id="resBody"></div>
+  </div>
+</main>
+
+<!-- PART REVIEW: practice questions mixed from every section of one part (js/app.js renderReview) -->
+<main id="v-review" class="gut view" hidden>
+  <div class="page guide">
+    <h1 id="revTitle">Mixed review</h1>
+    <p class="sub">Questions from the Practice blocks of every section in this part, shuffled so topics are mixed. Mixing makes you decide which idea applies, not only how to apply it. A self-check: nothing is sent anywhere.</p>
+    <div id="revBody"></div>
   </div>
 </main>
 
@@ -1542,16 +1727,17 @@ ready: [ ..., '4.11' ]</pre>
   <button id="tPen" aria-pressed="false" aria-label="Pen (P)" title="Pen (P)"><svg viewBox="0 0 24 24"><path d="M12 20h9"/><path d="M16.5 3.5a2.1 2.1 0 013 3L7 19l-4 1 1-4z"/></svg></button>
 </div>
 
-<script>window.SITE_VERSION = "202612011229";</script>
-<script src="js/gd-lib.js?v=202612011229"></script>
-<script src="js/ink.js?v=202612011229"></script>
-<script src="js/icons-data.js?v=202612011229"></script>
-<script src="js/code.js?v=202612011229"></script>
-<script src="js/widgets-gd.js?v=202612011229"></script>
-<script src="js/sims.js?v=202612011229"></script>
-<script src="js/logo-data.js?v=202612011229"></script>
-<script src="js/logos.js?v=202612011229"></script>
-<script src="js/feedback.js?v=202612011229"></script>
-<script src="js/course-plan.js?v=202612011229"></script>
-<script src="js/app.js?v=202612011229"></script>
+<script>window.SITE_VERSION = "202612032045";</script>
+<script src="js/gd-lib.js?v=202612032045"></script>
+<script src="js/ink.js?v=202612032045"></script>
+<script src="js/icons-data.js?v=202612032045"></script>
+<script src="js/code.js?v=202612032045"></script>
+<script src="js/widgets-gd.js?v=202612032045"></script>
+<script src="js/practice.js?v=202612032045"></script>
+<script src="js/sims.js?v=202612032045"></script>
+<script src="js/logo-data.js?v=202612032045"></script>
+<script src="js/logos.js?v=202612032045"></script>
+<script src="js/feedback.js?v=202612032045"></script>
+<script src="js/course-plan.js?v=202612032045"></script>
+<script src="js/app.js?v=202612032045"></script>
 </body></html>

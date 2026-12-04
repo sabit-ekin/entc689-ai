@@ -1,0 +1,590 @@
+<!-- Section 10.1 · Markov decision processes: states, actions, rewards and returns (Chapter 10, Reinforcement learning) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "St": "Sₜ: the state at time step t, the situation the agent is in.",
+    "At": "Aₜ: the action the agent takes at time step t.",
+    "Rt": "Rₜ₊₁: the reward that follows the action Aₜ. It is numbered t + 1 because it arrives one tick later, together with the next state.",
+    "T": "T: the time step at which an episode ends (the agent enters a terminal state).",
+    "p": "p(s′ | s, a): the probability that action a in state s leads to the next state s′.",
+    "r": "r(s, a, s′): the reward for that move. In the grid world it depends only on the cell entered.",
+    "gamma": "γ (gamma): the discount factor, between 0 and 1. A reward k steps ahead counts γᵏ times its size.",
+    "Gt": "Gₜ: the return from time t on, the discounted sum of all rewards that follow.",
+    "pi": "π (pi): the policy, the agent's rule for choosing actions. π(a | s) is the probability of action a in state s.",
+    "SS": "𝒮: the set of all states.",
+    "AA": "𝒜: the set of all actions."
+  },
+  "glossary": {
+    "reinforcement learning": "Learning to choose actions by trial and error, guided by rewards from an environment, with the goal of collecting as much reward as possible over time.",
+    "agent": "The learner and decision maker in reinforcement learning: it observes the state, chooses actions and receives rewards.",
+    "environment": "Everything the agent interacts with. It answers each action with a reward and a next state.",
+    "state": "A description of the situation the agent is in, with everything that matters for what happens next.",
+    "action": "One of the choices available to the agent in a state.",
+    "reward": "The number the environment sends back after each action. It says how good the step was, not which action would have been best.",
+    "trajectory": "The sequence of states, actions and rewards an agent produces: S₀, A₀, R₁, S₁, A₁, R₂, …",
+    "Markov decision process": "The standard model of a reinforcement-learning problem: a set of states, a set of actions, transition probabilities, rewards and a discount factor.",
+    "transition probability": "p(s′ | s, a): the probability that taking action a in state s leads to state s′.",
+    "terminal state": "A state that ends an episode, such as the goal or the pit of the grid world.",
+    "Markov property": "The next state and reward depend only on the current state and action, not on how the agent got there.",
+    "partially observable": "Describes a problem in which the agent sees only part of the state, such as a card game with hidden cards.",
+    "episode": "One run from a start state to a terminal state, such as one game or one try in the grid world.",
+    "continuing task": "A task with no terminal state, which goes on indefinitely, such as controlling the temperature of a building.",
+    "return": "The discounted sum of the rewards that follow a time step: Gₜ = Rₜ₊₁ + γ Rₜ₊₂ + γ² Rₜ₊₃ + …",
+    "discount factor": "The number γ between 0 and 1 that makes a reward k steps ahead count γᵏ times its size.",
+    "policy": "The agent's rule for choosing an action in each state; the thing reinforcement learning learns.",
+    "deterministic policy": "A policy that always chooses the same action in a given state: a = π(s).",
+    "stochastic policy": "A policy that chooses actions at random with probabilities that depend on the state: π(a | s).",
+    "expected return": "The average return a policy earns over all the episodes it could produce, each weighted by its probability."
+  },
+  "references": [
+    { "text": "R. S. Sutton, A. G. Barto, Reinforcement Learning: An Introduction, 2nd ed., MIT Press, 2018. Chapter 3 (finite Markov decision processes)." },
+    { "text": "S. Russell, P. Norvig, Artificial Intelligence: A Modern Approach, 4th ed., Pearson, 2020. Chapter 17 (making complex decisions), the source of the 4 × 3 grid world." },
+    { "text": "Gymnasium documentation (Farama Foundation): the standard Python interface for reinforcement-learning environments.", "url": "https://gymnasium.farama.org/" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c10-s01-head" data-title="Markov decision processes: states, actions, rewards and returns">
+  <h2>Markov decision processes: states, actions, rewards and returns</h2>
+  <p>Reinforcement learning (RL) learns to act from rewards instead of from labeled examples. Before any learning method makes sense, the problem needs a precise form. This section builds it: the Markov decision process (MDP), with its states, actions, transitions and rewards; the return, which adds up rewards over time; and the policy, which chooses the actions. Everything is shown on one small grid world that the rest of the chapter reuses.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul><li>describe a task as an agent and an environment that exchange states, actions and rewards,</li><li>name the five parts of a Markov decision process and check the Markov property,</li><li>tell episodic tasks from continuing ones,</li><li>compute a discounted return, directly and with the one-step recursion,</li><li>tell deterministic from stochastic policies, and explain why a policy is judged by its expected return.</li></ul>
+  </div>
+  <p class="notes-only">This chapter is for self-study and stands on its own: it assumes the Python and the neural networks of the earlier chapters, but no earlier exposure to reinforcement learning. Section 3.2 gave a first look at the agent loop and the exploration problem; if you read it, the grid world here will be familiar, and if you did not, nothing is missing.</p>
+  <div class="speaker">Self-study chapter. If you present it: the grid world and the two simulations carry the section.</div>
+</section>
+
+<section class="unit" data-id="c10-s01-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+  <figure>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 10.1, Markov decision processes: states, actions, rewards and returns. Start here: acting to learn, with Feedback is a score. Set it up: the MDP, with The loop, The grid world, Transitions, Five parts. Check it: assumptions, with Markov property, Hidden state, Rewards, Episodes. Add it up: the return, with Discounting, Step by step, Short or detour?, Build a return. Choose: policies, with Two kinds, Expected return, Explore, Frame a problem, Practice."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="235" x2="320" y2="82" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="250" y="131.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="196" y="2" width="248" height="80" rx="12" style="stroke-width:2"/><foreignObject x="208" y="9.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Acting to learn</div></foreignObject><svg class="licon" x="384" y="8" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 10.4A7.7 7.7 0 0 0 5.6 7.6M4.5 13.6a7.7 7.7 0 0 0 13.9 2.8"/><path d="M5.2 3.8v4h4M18.8 20.2v-4h-4"/></svg></g><g class="p-slate"><foreignObject x="208" y="49.8" width="230" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c10-s01-why"><span class="secno"></span>Feedback is a score</span></div></foreignObject></g></g><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="235" x2="206" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="179.3" y="181.8" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">set it up</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="92.5" width="200" height="149" rx="12" style="stroke-width:2"/><foreignObject x="18" y="99.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">The MDP</div></foreignObject><svg class="licon" x="146" y="98.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="9.3" y="4" width="5.4" height="16"/><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9h17M3.5 14.5h17M9.3 4v16M14.7 4v16"/></svg></g><g class="p-blue"><foreignObject x="18" y="140.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c10-s01-loop"><span class="secno"></span>The loop</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="163.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c10-s01-grid"><span class="secno"></span>The grid world</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="186.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c10-s01-trans"><span class="secno"></span>Transitions</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="209.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c10-s01-mdp"><span class="secno"></span>Five parts</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="235" x2="434" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="323.5" y="180.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">check it</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="434" y="92.5" width="200" height="149" rx="12" style="stroke-width:2"/><foreignObject x="446" y="99.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Assumptions</div></foreignObject><g class="pic" transform="translate(562,97.5) scale(1.1)"><path class="pf" d="M3,18 Q28,-4 53,18 Q28,40 3,18 Z" style="stroke-width:1.8"/><circle class="pd" cx="28" cy="18" r="7"/></g></g><g class="p-teal"><foreignObject x="446" y="140.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c10-s01-markov"><span class="secno"></span>Markov property</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="163.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c10-s01-partial"><span class="secno"></span>Hidden state</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="186.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c10-s01-reward"><span class="secno"></span>Rewards</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="209.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c10-s01-episodes"><span class="secno"></span>Episodes</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="235" x2="206" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="183.9" y="275" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">add it up</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="248.5" width="200" height="149" rx="12" style="stroke-width:2"/><foreignObject x="18" y="255.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">The return</div></foreignObject><svg class="licon" x="146" y="254.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20.5h16"/><rect class="i-s" x="5" y="11" width="3.4" height="9.5" rx=".6"/><rect class="i-s" x="10.3" y="5.5" width="3.4" height="15" rx=".6"/><rect class="i-s" x="15.6" y="13.5" width="3.4" height="7" rx=".6"/></svg></g><g class="p-gold"><foreignObject x="18" y="296.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c10-s01-return"><span class="secno"></span>Discounting</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="319.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c10-s01-recur"><span class="secno"></span>Step by step</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="342.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c10-s01-example"><span class="secno"></span>Short or detour?</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="365.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c10-s01-builder"><span class="secno"></span>Build a return</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="235" x2="434" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="320.1" y="278.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">choose</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="434" y="248" width="200" height="150" rx="12" style="stroke-width:2"/><foreignObject x="446" y="255.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Policies</div></foreignObject><svg class="licon" x="574" y="254" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><circle class="i-s" cx="5" cy="12" r="2.7"/><circle class="i-f" cx="19" cy="12" r="2.7"/><path d="M7.8 12h7.8M13.6 9.6 16 12l-2.4 2.4"/><path class="i-d" d="M5 8.6C7 4 17 4 19 8.6"/></svg></g><g class="p-purple"><foreignObject x="446" y="289.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c10-s01-policy"><span class="secno"></span>Two kinds</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="309.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c10-s01-expect"><span class="secno"></span>Expected return</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="328.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c10-s01-explorer"><span class="secno"></span>Explore</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="348.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c10-s01-framing"><span class="secno"></span>Frame a problem</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="367.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c10-s01-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="235" rx="70" ry="35" style="stroke-width:2.4"/><foreignObject x="90" y="211.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">10.1</div></foreignObject><foreignObject x="90" y="229.8" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">MDPs</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: acting to learn, the MDP, assumptions, the return and policies. Each entry shows its subsection number; click one to go there.</figcaption>
+  </figure>
+  <div class="speaker">The center shows first; each click adds one branch: start here, set it up, check it, add it up, choose. One sentence per branch, then move on.</div>
+</section>
+
+<section class="unit" data-id="c10-s01-why" data-title="Learning by acting">
+  <h3 class="sub">Learning by acting</h3>
+  <figure class="f">
+    <svg data-fig="why" class="fig big" viewBox="0 0 640 230" role="img" aria-label="Two panels. Supervised learning: an input goes into a model, which says dog; the answer, cat, is compared with it, so the feedback is the right answer for every example. Reinforcement learning: the agent sees a state and chooses an action; the environment answers with a reward, here minus 1, and a new state. The feedback is a score, often late, and never the right action."><g class="p-blue"><rect class="pf" x="8" y="8" width="304" height="214" rx="14" style="fill-opacity:.35"/><text class="pt h" x="24" y="34">Supervised learning</text></g><g class="p-gold"><rect class="pf" x="328" y="8" width="304" height="214" rx="14" style="fill-opacity:.35"/><text class="pt h" x="344" y="34">Reinforcement learning</text></g><g class="p-slate"><rect class="pf" x="20" y="54" width="70" height="42" rx="10"/><text class="pt h" x="55.0" y="80.0" text-anchor="middle">input</text></g><g class="p-blue"><rect class="pd" x="106" y="54" width="74" height="42" rx="10"/><text x="143.0" y="80.0" text-anchor="middle" style="fill:var(--surface);font:700 15px var(--ui)">model</text></g><g class="p-purple"><rect class="pf" x="196" y="54" width="106" height="42" rx="10"/><text class="pt h" x="249.0" y="80.0" text-anchor="middle">says “dog”</text></g><g class="p-green"><rect class="pf" x="196" y="132" width="106" height="42" rx="10"/><text class="pt h" x="249.0" y="158.0" text-anchor="middle">answer: cat</text></g><g class="p-blue"><line class="ps" x1="90.0" y1="75.0" x2="98.0" y2="75.0" style="stroke-width:2.2;"/><path class="pd" d="M104.0,75.0 L98.0,78.6 L98.0,71.4 z"/><line class="ps" x1="180.0" y1="75.0" x2="188.0" y2="75.0" style="stroke-width:2.2;"/><path class="pd" d="M194.0,75.0 L188.0,78.6 L188.0,71.4 z"/></g><g class="p-green"><line class="ps" x1="249.0" y1="130.0" x2="249.0" y2="105.0" style="stroke-width:2.2;"/><path class="pd" d="M249.0,99.0 L252.6,105.0 L245.4,105.0 z"/></g><text class="sm" x="240" y="120" text-anchor="end">compare</text><text class="sm" x="24" y="196">Feedback: the right answer,</text><text class="sm" x="24" y="211">for every example.</text><g class="p-teal"><rect class="pf" x="342" y="54" width="76" height="42" rx="10"/><text class="pt h" x="380.0" y="80.0" text-anchor="middle">state</text></g><g class="p-gold"><rect class="pd" x="436" y="54" width="80" height="42" rx="10"/><text x="476.0" y="80.0" text-anchor="middle" style="fill:var(--surface);font:700 15px var(--ui)">agent</text></g><g class="p-purple"><rect class="pf" x="534" y="54" width="84" height="42" rx="10"/><text class="pt h" x="576.0" y="80.0" text-anchor="middle">action</text></g><g class="p-slate"><rect class="pf" x="436" y="132" width="182" height="42" rx="10"/><text class="pt h" x="527.0" y="158.0" text-anchor="middle">environment</text></g><g class="p-gold"><line class="ps" x1="418.0" y1="75.0" x2="428.0" y2="75.0" style="stroke-width:2.2;"/><path class="pd" d="M434.0,75.0 L428.0,78.6 L428.0,71.4 z"/><line class="ps" x1="516.0" y1="75.0" x2="526.0" y2="75.0" style="stroke-width:2.2;"/><path class="pd" d="M532.0,75.0 L526.0,78.6 L526.0,71.4 z"/></g><g class="p-purple"><line class="ps" x1="576.0" y1="96.0" x2="576.0" y2="124.0" style="stroke-width:2.2;"/><path class="pd" d="M576.0,130.0 L572.4,124.0 L579.6,124.0 z"/></g><g class="p-green"><path class="ps" d="M436,153 L380,153 L380.0,104.0" style="fill:none;stroke-width:2.2"/><path class="pd" d="M380,98 L383.6,104.0 L376.4,104.0 z"/></g><g class="p-green"><text class="pt sm" x="386" y="125" style="font-weight:700">reward −1</text></g><text class="sm" x="344" y="196">Feedback: a score, often late.</text><text class="sm" x="344" y="211">Never the right action.</text></svg>
+    <figcaption><b>Figure.</b> The difference is in the feedback. A supervised learner is told the right answer; a reinforcement learner only gets a score for what it did.</figcaption>
+  </figure>
+  <p class="f">No one tells the agent the right move. It tries, and a <dfn>reward</dfn> tells it how well that went.</p>
+  <p class="notes-only">In supervised learning every training example comes with its answer: this image is a cat, this house sold for this price. The model compares its output with the answer and corrects itself. In <dfn>reinforcement learning</dfn> there is no answer key. An <dfn>agent</dfn> acts in an <dfn>environment</dfn>, and after each action it receives a number, the reward. The reward says how good the step was, not what the best step would have been. A chess program that loses learns that something went wrong, but not which move was the mistake.</p>
+  <p class="notes-only">Three features follow from this and make reinforcement learning its own subject. The agent produces its own data: what it sees depends on what it did. The feedback is often delayed: the reward for a good move may come many steps later, when the game is won. And the agent must explore: if it only repeats what has worked so far, it never finds out whether something else works better. Robots that learn to walk, programs that play Go and Atari games, schedulers for data centers and wireless networks, and the final tuning stage of chatbots all use this setting.</p>
+  <div class="speaker">Ask what the "answer" would be for a robot learning to walk. There isn't one: only "it fell" or "it moved forward".</div>
+</section>
+
+<section class="unit" data-id="c10-s01-loop" data-title="The agent–environment loop">
+  <h3 class="sub">The agent–environment loop</h3>
+  <figure class="f">
+    <svg data-fig="loop" class="fig big" viewBox="0 0 640 272" role="img" aria-label="The agent-environment loop. The agent, which holds a policy pi from state to action, sends the action A t to the environment. The environment answers with the reward R t plus 1 and the next state S t plus 1, one tick of the clock later. Below, a trajectory: S0, A0, R1, S1, A1, R2, S2, A2, R3, S3, and so on."><g class="p-gold"><rect class="pd" x="220" y="14" width="200" height="56" rx="10"/><text x="320.0" y="42.0" text-anchor="middle" style="fill:var(--surface);font:700 15px var(--ui)">Agent</text><text x="320.0" y="58.0" text-anchor="middle" style="fill:var(--surface);font:500 11px var(--ui)">policy π: state → action</text></g><g class="p-slate"><rect class="pf" x="220" y="124" width="200" height="56" rx="10"/><text class="pt h" x="320.0" y="152.0" text-anchor="middle">Environment</text><text class="sm" x="320.0" y="168.0" text-anchor="middle">transitions and rewards</text></g><g class="p-purple"><path class="ps" d="M420,42 L520,42 L520,152 L430.0,152.0" style="fill:none;stroke-width:2.6"/><path class="pd" d="M422,152 L430.0,147.2 L430.0,156.8 z"/></g><g class="p-purple"><text class="pt h" x="530" y="100">action Aₜ</text></g><g class="p-teal"><path class="ps" d="M220,140 L130,140 L130,54 L210.0,54.0" style="fill:none;stroke-width:2.6"/><path class="pd" d="M218,54 L210.0,58.8 L210.0,49.2 z"/></g><g class="p-teal"><text class="pt h" x="138" y="104">state Sₜ₊₁</text></g><g class="p-green"><path class="ps" d="M220,166 L60,166 L60,30 L210.0,30.0" style="fill:none;stroke-width:2.6"/><path class="pd" d="M218,30 L210.0,34.8 L210.0,25.2 z"/></g><g class="p-green"><text class="pt h" x="8" y="104">reward</text><text class="pt h" x="8" y="122">Rₜ₊₁</text></g><text class="sm" x="320" y="102" text-anchor="middle">one tick of the clock: t → t + 1</text><text class="h" x="24" y="214">A trajectory: the loop written out</text><g class="p-teal"><rect class="pf" x="24" y="226" width="48" height="36" rx="8"/><text class="pt h" x="48" y="250" text-anchor="middle">S₀</text></g><g class="p-purple"><rect class="pf" x="80" y="226" width="48" height="36" rx="8"/><text class="pt h" x="104" y="250" text-anchor="middle">A₀</text></g><g class="p-green"><rect class="pf" x="136" y="226" width="48" height="36" rx="8"/><text class="pt h" x="160" y="250" text-anchor="middle">R₁</text></g><g class="p-teal"><rect class="pf" x="192" y="226" width="48" height="36" rx="8"/><text class="pt h" x="216" y="250" text-anchor="middle">S₁</text></g><g class="p-purple"><rect class="pf" x="248" y="226" width="48" height="36" rx="8"/><text class="pt h" x="272" y="250" text-anchor="middle">A₁</text></g><g class="p-green"><rect class="pf" x="304" y="226" width="48" height="36" rx="8"/><text class="pt h" x="328" y="250" text-anchor="middle">R₂</text></g><g class="p-teal"><rect class="pf" x="360" y="226" width="48" height="36" rx="8"/><text class="pt h" x="384" y="250" text-anchor="middle">S₂</text></g><g class="p-purple"><rect class="pf" x="416" y="226" width="48" height="36" rx="8"/><text class="pt h" x="440" y="250" text-anchor="middle">A₂</text></g><g class="p-green"><rect class="pf" x="472" y="226" width="48" height="36" rx="8"/><text class="pt h" x="496" y="250" text-anchor="middle">R₃</text></g><g class="p-teal"><rect class="pf" x="528" y="226" width="48" height="36" rx="8"/><text class="pt h" x="552" y="250" text-anchor="middle">S₃</text></g><text class="h" x="590" y="250">…</text></svg>
+    <figcaption><b>Figure.</b> At each tick the agent sends an action; the environment answers with a reward and the next state. Written out, the loop is a trajectory.</figcaption>
+  </figure>
+  <p class="notes-only">Time runs in discrete steps \(t = 0, 1, 2, \dots\). At step \(t\) the agent observes the <dfn>state</dfn> \(\class{sym-St}{S_t}\) and chooses an <dfn>action</dfn> \(\class{sym-At}{A_t}\). The environment then produces two things at once: a reward \(\class{sym-Rt}{R_{t+1}}\) and the next state \(S_{t+1}\). The reward carries the index \(t+1\) because it arrives with the next state, one tick after the action that earned it. This is the convention of Sutton and Barto's textbook, and the whole chapter uses it: action \(A_t\) earns reward \(R_{t+1}\).</p>
+  <p class="notes-only">Repeating the loop produces a <dfn>trajectory</dfn>, \(S_0, A_0, R_1, S_1, A_1, R_2, S_2, \dots\). Everything an agent can ever learn from is in its trajectories. The agent's rule for choosing \(A_t\) from \(S_t\) is its policy, written \(\class{sym-pi}{\pi}\); finding a good policy is the goal of reinforcement learning.</p>
+  <aside class="aside"><b>Notation.</b> Capital letters \(S_t, A_t, R_t\) are random: they are what happens on one run. Small letters \(s, a, r\) are particular values, as in "the state is \(s\)".</aside>
+  <div class="speaker">Trace two ticks of the loop on the strip: S0, A0, then R1 and S1 arrive together.</div>
+</section>
+
+<section class="unit" data-id="c10-s01-grid" data-title="A running example: the grid world">
+  <h3 class="sub">A running example: the grid world</h3>
+  <figure class="f">
+    <svg data-fig="grid" class="fig big" viewBox="0 0 640 270" role="img" aria-label="The grid world: 4 columns by 3 rows. The agent starts at the bottom left. The middle cell of the left half is a wall. The goal, worth plus 10, is at the top right; the pit, worth minus 10, is just below it. Four actions: up, right, down, left. 11 states (12 cells minus the wall), 2 of them terminal; every other move costs minus 1."><rect x="22" y="24" width="72" height="72" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><rect x="98" y="24" width="72" height="72" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><rect x="174" y="24" width="72" height="72" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><g class="p-green"><rect class="pf" x="250" y="24" width="72" height="72" rx="4"/><text class="pt sm" x="254" y="37" style="font-weight:700">goal +10</text></g><rect x="22" y="100" width="72" height="72" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><g class="p-slate"><rect class="pd" x="98" y="100" width="72" height="72" rx="4"/></g><rect x="174" y="100" width="72" height="72" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><g class="p-rose"><rect class="pf" x="250" y="100" width="72" height="72" rx="4"/><text class="pt sm" x="254" y="113" style="font-weight:700">pit −10</text></g><rect x="22" y="176" width="72" height="72" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><text class="sm" x="26" y="189" style="font-weight:700">start</text><rect x="98" y="176" width="72" height="72" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><rect x="174" y="176" width="72" height="72" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><rect x="250" y="176" width="72" height="72" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><g class="p-gold"><circle class="pd" cx="58.0" cy="218.0" r="11"/></g><g class="p-purple"><line class="ps" x1="440.0" y1="70.0" x2="440.0" y2="46.0" style="stroke-width:2.6;"/><path class="pd" d="M440.0,38.0 L444.8,46.0 L435.2,46.0 z"/><line class="ps" x1="448.0" y1="78.0" x2="472.0" y2="78.0" style="stroke-width:2.6;"/><path class="pd" d="M480.0,78.0 L472.0,82.8 L472.0,73.2 z"/><line class="ps" x1="440.0" y1="86.0" x2="440.0" y2="110.0" style="stroke-width:2.6;"/><path class="pd" d="M440.0,118.0 L435.2,110.0 L444.8,110.0 z"/><line class="ps" x1="432.0" y1="78.0" x2="408.0" y2="78.0" style="stroke-width:2.6;"/><path class="pd" d="M400.0,78.0 L408.0,73.2 L408.0,82.8 z"/></g><g class="p-purple"><text class="pt sm" x="440" y="26" text-anchor="middle" style="font-weight:700">up</text><text class="pt sm" x="486" y="82" style="font-weight:700">right</text><text class="pt sm" x="440" y="138" text-anchor="middle" style="font-weight:700">down</text><text class="pt sm" x="394" y="82" text-anchor="end" style="font-weight:700">left</text></g><g class="p-teal"><circle class="pd" cx="356" cy="167" r="6"/></g><text class="sm" x="370" y="172" style="font-size:14px">11 states: 12 cells, minus the wall</text><g class="p-rose"><circle class="pd" cx="356" cy="191" r="6"/></g><text class="sm" x="370" y="196" style="font-size:14px">2 terminal: the goal and the pit</text><g class="p-purple"><circle class="pd" cx="356" cy="215" r="6"/></g><text class="sm" x="370" y="220" style="font-size:14px">4 actions in every state</text><g class="p-slate"><circle class="pd" cx="356" cy="239" r="6"/></g><text class="sm" x="370" y="244" style="font-size:14px">every other move: −1</text></svg>
+    <figcaption><b>Figure.</b> The grid world: 4 × 3 cells, a wall, a goal and a pit. The agent (gold) starts at the bottom left.</figcaption>
+  </figure>
+  <p class="notes-only">The world is a grid of 4 columns and 3 rows. A cell is named by its column and row, \((c, r)\), counted from 0, with row 0 at the top: the start is \((0, 2)\), the wall \((1, 1)\), the goal \((3, 0)\) and the pit \((3, 1)\). The 12 cells minus the wall leave 11 states. Two of them, the goal and the pit, are <dfn>terminal state</dfn>s: entering one ends the try. That leaves 9 states in which the agent actually chooses an action.</p>
+  <p class="notes-only">In every state the agent has the same four actions: up, right, down and left. Entering the goal pays +10, entering the pit −10, and every other move costs −1. A move into the wall or the edge leaves the agent where it is and still costs −1. The step cost is what makes the agent hurry: a path that wanders collects −1 after −1. The layout is modeled on the 4 × 3 world of Russell and Norvig's textbook; the rewards here are larger, so that the numbers are easy to read.</p>
+  <div class="speaker">Count the states with the class: 12 cells, minus the wall, 11; minus the two terminal ones, 9 where a decision is made.</div>
+</section>
+
+<section class="unit" data-id="c10-s01-trans" data-title="Transitions: what the environment does">
+  <h3 class="sub">Transitions: what the environment does</h3>
+  <figure class="f">
+    <svg data-fig="trans" class="fig big" viewBox="0 0 640 232" role="img" aria-label="The agent in the cell left of the pit chooses up. Deterministic world: it moves up with probability 1. Slippery world: up with probability 0.8, right into the pit with probability 0.1, and left with probability 0.1, where the wall stops it and it stays where it was."><rect x="42" y="46" width="66" height="66" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><rect x="112" y="46" width="66" height="66" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><g class="p-green"><rect class="pf" x="182" y="46" width="66" height="66" rx="4"/><text class="pt sm" x="186" y="59" style="font-weight:700">goal +10</text></g><g class="p-slate"><rect class="pd" x="42" y="116" width="66" height="66" rx="4"/></g><rect x="112" y="116" width="66" height="66" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><g class="p-rose"><rect class="pf" x="182" y="116" width="66" height="66" rx="4"/><text class="pt sm" x="186" y="129" style="font-weight:700">pit −10</text></g><g class="p-gold"><circle class="pd" cx="145.0" cy="157.0" r="10"/></g><g class="p-purple"><line class="ps" x1="145.0" y1="143.0" x2="145.0" y2="95.4" style="stroke-width:2.8;"/><path class="pd" d="M145.0,87.4 L149.8,95.4 L140.2,95.4 z"/><text class="pt h" x="153.0" y="112">1.0</text></g><rect x="368" y="46" width="66" height="66" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><rect x="438" y="46" width="66" height="66" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><g class="p-green"><rect class="pf" x="508" y="46" width="66" height="66" rx="4"/><text class="pt sm" x="512" y="59" style="font-weight:700">goal +10</text></g><g class="p-slate"><rect class="pd" x="368" y="116" width="66" height="66" rx="4"/></g><rect x="438" y="116" width="66" height="66" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><g class="p-rose"><rect class="pf" x="508" y="116" width="66" height="66" rx="4"/><text class="pt sm" x="512" y="129" style="font-weight:700">pit −10</text></g><g class="p-gold"><circle class="pd" cx="471.0" cy="157.0" r="10"/></g><g class="p-purple"><line class="ps" x1="471.0" y1="143.0" x2="471.0" y2="95.4" style="stroke-width:2.8;"/><path class="pd" d="M471.0,87.4 L475.8,95.4 L466.2,95.4 z"/><text class="pt h" x="479.0" y="112">0.8</text></g><g class="p-rose"><line class="ps" x1="483.0" y1="153.0" x2="527.4" y2="153.0" style="stroke-width:2.4; stroke-dasharray:5 4;"/><path class="pd" d="M535.4,153.0 L527.4,157.8 L527.4,148.2 z"/><text class="pt h" x="511.6" y="170.0">0.1</text></g><g class="p-rose"><line class="ps" x1="459.0" y1="153.0" x2="440.2" y2="153.0" style="stroke-width:2.4;stroke-dasharray:5 4"/><line class="ps" x1="440.2" y1="143.0" x2="440.2" y2="163.0" style="stroke-width:2.6"/><text class="pt h" x="446.2" y="143.0">0.1</text></g><g class="p-purple"><text class="pt h" x="40" y="26">Deterministic</text><text class="pt h" x="366" y="26">Slippery</text></g><text class="sm" x="40" y="206">Up always moves up.</text><text class="sm" x="366" y="206">Up: 0.8 up, 0.1 right (into the pit),</text><text class="sm" x="366" y="222">0.1 left (into the wall: it stays put).</text></svg>
+    <figcaption><b>Figure.</b> The same action, up, from the cell left of the pit. In the slippery world the move can go sideways.</figcaption>
+  </figure>
+  <div class="eq f">$$ \class{sym-p}{p}(s' \mid s, a) = \Pr\left(\class{sym-St}{S_{t+1}} = s' \;\middle|\; S_t = s,\ \class{sym-At}{A_t} = a\right) $$</div>
+  <p class="notes-only">The environment's rules are written as <dfn>transition probability</dfn> tables: for every state \(s\) and action \(a\), the probability of each possible next state \(s'\). For each pair \((s, a)\) the probabilities add up to 1. In the deterministic grid world all of them are 0 or 1: up always moves up. The slippery grid world is like walking on ice: the move goes in the intended direction with probability 0.8, and in each of the two perpendicular directions with probability 0.1. A move into the wall or the edge leaves the agent where it is.</p>
+  <p class="notes-only">The figure shows why this matters. From the cell \((2, 1)\), just left of the pit, the action up reaches \((2, 0)\) with probability 0.8, slides right into the pit with probability 0.1, and slides left into the wall with probability 0.1, which leaves the agent in place. A plan that looked safe in the deterministic world now carries a 10% risk at this step. The rewards are a second table, \(\class{sym-r}{r}(s, a, s')\): the reward for that move. In the grid world it depends only on the cell entered.</p>
+  <div class="speaker">Point at the 0.1 into the pit: same action, same cell, different outcomes. That is what "stochastic environment" means.</div>
+</section>
+
+<section class="unit" data-id="c10-s01-mdp" data-title="The Markov decision process">
+  <h3 class="sub">The Markov decision process: five parts</h3>
+  <div class="box def f"><b>Definition · Markov decision process</b>
+    <p>A <dfn>Markov decision process</dfn> is a tuple \((\class{sym-SS}{\mathcal{S}}, \class{sym-AA}{\mathcal{A}}, \class{sym-p}{p}, \class{sym-r}{r}, \class{sym-gamma}{\gamma})\): states, actions, transition probabilities, rewards and a discount factor.</p>
+  </div>
+  <div class="ccards"><div class="ccard p-teal f"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="3" width="8" height="8" rx="1"/><rect x="13" y="3" width="8" height="8" rx="1"/><rect x="3" y="13" width="8" height="8" rx="1"/><rect x="13" y="13" width="8" height="8" rx="1"/></svg><b>States 𝒮</b>The 11 cells the agent can be in.</div><div class="ccard p-purple f"><svg class="ic" viewBox="0 0 24 24"><path d="M12 3v18M3 12h18M12 3l-3 3M12 3l3 3M21 12l-3-3M21 12l-3 3"/></svg><b>Actions 𝒜</b>Up, right, down, left.</div><div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="6" r="2.5"/><circle cx="18" cy="18" r="2.5"/><path d="M9 11l6.5-4M9 13l6.5 4"/></svg><b>Transitions p</b>Where an action leads, with what probability.</div><div class="ccard p-green f"><svg class="ic" viewBox="0 0 24 24"><ellipse cx="12" cy="7" rx="7" ry="3"/><path d="M5 7v5c0 1.7 3.1 3 7 3s7-1.3 7-3V7M5 12v5c0 1.7 3.1 3 7 3s7-1.3 7-3v-5"/></svg><b>Rewards r</b>+10 goal, −10 pit, −1 per move.</div><div class="ccard p-orange f"><svg class="ic" viewBox="0 0 24 24"><path d="M4 20V10M9 20V13M14 20V15.5M19 20V17.5"/></svg><b>Discount γ</b>How much later rewards count: 0.9.</div></div>
+  <p class="notes-only">Every reinforcement-learning problem in this chapter, from the grid world to a robot arm, is an MDP or an approximation of one. The tuple is the complete description of the problem: it says what situations exist, what the agent may do, how the world responds and what is worth having. The discount factor \(\gamma\) is explained with the return below. The word "Markov" refers to an assumption built into \(p\), which the next slide explains.</p>
+  <p class="notes-only">The agent does not have to know \(p\) and \(r\). Methods that use the tables directly, as Section 10.2 does, are called model-based or planning methods. Methods that only see sampled transitions, one step at a time, as Q-learning in Section 10.3 does, are model-free. The MDP describes the problem either way; what differs is how much of it the agent is allowed to look up.</p>
+  <div class="speaker">Fill in the five cards for the slippery grid world: only p changes.</div>
+</section>
+
+<section class="unit" data-id="c10-s01-markov" data-title="The Markov property">
+  <h3 class="sub">The Markov property</h3>
+  <figure class="f">
+    <svg data-fig="markov" class="fig big" viewBox="0 0 640 222" role="img" aria-label="Two cards. Markov: a board game position, where where the pieces are now is all that matters for the next move. Not Markov: a single frame of a moving ball, which cannot tell which way the ball is going; two frames, shown as a faded and a solid ball with an arrow, can."><g class="p-teal"><rect class="pf" x="8" y="8" width="304" height="206" rx="14" style="fill-opacity:.35"/><text class="pt h" x="24" y="34">Markov: the position is enough</text></g><g class="p-orange"><rect class="pf" x="328" y="8" width="304" height="206" rx="14" style="fill-opacity:.35"/><text class="pt h" x="344" y="34">Not Markov: one frame</text></g><rect x="40" y="50" width="24" height="24" style="fill:var(--sunk)"/><rect x="64" y="50" width="24" height="24" style="fill:var(--line)"/><rect x="88" y="50" width="24" height="24" style="fill:var(--sunk)"/><rect x="112" y="50" width="24" height="24" style="fill:var(--line)"/><rect x="136" y="50" width="24" height="24" style="fill:var(--sunk)"/><rect x="40" y="74" width="24" height="24" style="fill:var(--line)"/><rect x="64" y="74" width="24" height="24" style="fill:var(--sunk)"/><rect x="88" y="74" width="24" height="24" style="fill:var(--line)"/><rect x="112" y="74" width="24" height="24" style="fill:var(--sunk)"/><rect x="136" y="74" width="24" height="24" style="fill:var(--line)"/><rect x="40" y="98" width="24" height="24" style="fill:var(--sunk)"/><rect x="64" y="98" width="24" height="24" style="fill:var(--line)"/><rect x="88" y="98" width="24" height="24" style="fill:var(--sunk)"/><rect x="112" y="98" width="24" height="24" style="fill:var(--line)"/><rect x="136" y="98" width="24" height="24" style="fill:var(--sunk)"/><rect x="40" y="122" width="24" height="24" style="fill:var(--line)"/><rect x="64" y="122" width="24" height="24" style="fill:var(--sunk)"/><rect x="88" y="122" width="24" height="24" style="fill:var(--line)"/><rect x="112" y="122" width="24" height="24" style="fill:var(--sunk)"/><rect x="136" y="122" width="24" height="24" style="fill:var(--line)"/><rect x="40" y="146" width="24" height="24" style="fill:var(--sunk)"/><rect x="64" y="146" width="24" height="24" style="fill:var(--line)"/><rect x="88" y="146" width="24" height="24" style="fill:var(--sunk)"/><rect x="112" y="146" width="24" height="24" style="fill:var(--line)"/><rect x="136" y="146" width="24" height="24" style="fill:var(--sunk)"/><g class="p-slate"><circle class="pd" cx="76" cy="86" r="8"/></g><g class="p-slate"><circle class="pd" cx="124" cy="62" r="8"/></g><g class="p-teal"><circle class="pd" cx="100" cy="134" r="8"/></g><g class="p-teal"><circle class="pd" cx="148" cy="158" r="8"/></g><g class="p-teal"><circle class="pd" cx="52" cy="110" r="8"/></g><text class="sm" x="180" y="80">Where the pieces</text><text class="sm" x="180" y="96">are now is all</text><text class="sm" x="180" y="112">that matters for</text><text class="sm" x="180" y="128">the next move.</text><text class="sm" x="24" y="196">How the game got here adds nothing.</text><g class="p-orange"><circle class="pd" cx="400" cy="104" r="16"/><text class="pt h" x="400" y="148" text-anchor="middle">one frame</text></g><g class="p-slate"><line class="ps" x1="378.0" y1="104.0" x2="356.0" y2="104.0" style="stroke-width:2;"/><path class="pd" d="M350.0,104.0 L356.0,100.4 L356.0,107.6 z"/><line class="ps" x1="422.0" y1="104.0" x2="444.0" y2="104.0" style="stroke-width:2;"/><path class="pd" d="M450.0,104.0 L444.0,107.6 L444.0,100.4 z"/></g><text class="h" x="400" y="76" text-anchor="middle">?</text><g class="p-orange"><circle class="pf" cx="508" cy="122" r="16" style="opacity:.45"/><circle class="pd" cx="572" cy="92" r="16"/><line class="ps" x1="526.0" y1="114.0" x2="545.6" y2="104.9" style="stroke-width:2.2;"/><path class="pd" d="M552.0,102.0 L547.4,108.7 L543.9,101.1 z"/><text class="pt h" x="540" y="148" text-anchor="middle">two frames</text></g><text class="sm" x="344" y="180">Which way is the ball going? One frame</text><text class="sm" x="344" y="196">cannot say; two frames can.</text></svg>
+    <figcaption><b>Figure.</b> A board position contains everything that matters for the next move. A single frame of a moving ball does not: it hides the velocity.</figcaption>
+  </figure>
+  <div class="eq f">$$ \Pr(\class{sym-St}{S_{t+1}} \mid S_t, \class{sym-At}{A_t}) = \Pr(S_{t+1} \mid S_0, A_0, S_1, A_1, \dots, S_t, A_t) $$</div>
+  <p class="notes-only">The <dfn>Markov property</dfn> says that the present state is enough: once you know \(S_t\) and \(A_t\), the earlier history adds nothing about what happens next. The grid world has it: where the agent goes next depends on its cell and its action, not on the path it took to get there. A chess position has it too. A single photo of a moving ball does not, because the photo shows where the ball is but not where it is heading. Two consecutive frames fix that, since the velocity can be read from the difference.</p>
+  <p class="notes-only">The property is a demand on the choice of state, not on the world. If the state you picked is not Markov, add what is missing: the last few frames, the velocity, a running total. Everything in the chapter, from value functions to Q-learning, relies on it, because it lets an agent judge a situation by the state alone.</p>
+  <div class="speaker">Ask for a state that is not Markov from daily life: the speedometer alone, when you need to know if the car is braking.</div>
+</section>
+
+<section class="unit" data-id="c10-s01-partial" data-title="When the agent cannot see the state">
+  <h3 class="sub">When the agent cannot see the state</h3>
+  <div class="ccards"><div class="ccard p-rose f"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="3" width="11" height="16" rx="2"/><rect x="9" y="5" width="11" height="16" rx="2"/><path d="M14.5 10.5v5M12 13h5"/></svg><b>Card games</b>The other players' cards are part of the state, but hidden.</div><div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="7" width="13" height="11" rx="2"/><path d="M16 11l5-3v9l-5-3"/></svg><b>A robot's camera</b>It sees what is in front of it, not what is behind.</div><div class="ccard p-orange f"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="12" r="5"/><path d="M3 12h2M19 12h2"/></svg><b>One video frame</b>Position without velocity.</div><div class="ccard p-teal f"><svg class="ic" viewBox="0 0 24 24"><rect x="4" y="4" width="10" height="10" rx="1"/><rect x="7" y="7" width="10" height="10" rx="1"/><rect x="10" y="10" width="10" height="10" rx="1"/></svg><b>The usual fix</b>Give the agent memory: recent frames, or a recurrent network.</div></div>
+  <p class="notes-only">Often the agent sees only an observation, part of the state. Such problems are <dfn>partially observable</dfn>, and their formal model is the partially observable Markov decision process (POMDP). A card player does not see the other hands; a robot's camera covers one direction; an Atari game shown as one frame hides which way things move. Acting well then needs a belief about the hidden part, built from what was seen before.</p>
+  <p class="notes-only">In practice the fix is to give the agent memory and treat the memory as the state. The deep Q-network of Section 10.4 stacks the last four game frames into one input, which makes the motion visible. Other agents feed their observations through a recurrent network (Section 9.2), whose hidden state summarizes the history. The rest of this chapter assumes the agent sees a Markov state, which is exact for the grid world and a good approximation once memory is added.</p>
+  <div class="speaker">Stacking frames turns a non-Markov observation into an approximately Markov state.</div>
+</section>
+
+<section class="unit" data-id="c10-s01-reward" data-title="Rewards say what, not how">
+  <h3 class="sub">Rewards say what you want, not how to get it</h3>
+  <div class="ccards"><div class="ccard p-green f"><svg class="ic" viewBox="0 0 24 24"><path d="M5 21V4M5 4h11l-2 4 2 4H5"/></svg><b>Goal +10</b>The outcome we want.</div><div class="ccard p-rose f"><svg class="ic" viewBox="0 0 24 24"><path d="M12 4l9 16H3z"/><path d="M12 10v4M12 17v.5"/></svg><b>Pit −10</b>The outcome to avoid.</div><div class="ccard p-slate f"><svg class="ic" viewBox="0 0 24 24"><circle cx="12" cy="13" r="7.5"/><path d="M12 9v4l2.5 2M9.5 3h5"/></svg><b>Each move −1</b>Hurry: a long path costs more.</div></div>
+  <div class="box pit f"><b>Pitfall · Rewarding the wrong thing</b><p>The agent maximizes exactly the reward you wrote, not the one you meant. Reward a cleaning robot for dust collected, and dumping the dust to collect it again pays best.</p></div>
+  <p class="notes-only">The <dfn>reward</dfn> is the only way to tell the agent what the task is. Sutton and Barto state this as the reward hypothesis: every goal can be expressed as maximizing the expected sum of a single number received over time. In practice that number has to be designed, and the design is the part most often gotten wrong. The cleaning robot is a made-up example, but real ones are reported in the research literature, and Section 10.6 shows a small one in the grid world: an agent that loops forever because the rewards made looping pay.</p>
+  <p class="notes-only">A good rule: reward the result, not the method. Rewarding the robot for being near the dust, or a game agent for points in a side-quest, teaches it to do exactly that. Small shaping rewards can speed up learning, but each one is a chance to be misunderstood. The −1 per move in the grid world is a mild example of shaping: it does not say where to go, only that sooner is better.</p>
+  <div class="speaker">Ask the class to design a reward for a self-driving car, then to find a way the car could exploit it.</div>
+</section>
+
+<section class="unit" data-id="c10-s01-episodes" data-title="Episodes and continuing tasks">
+  <h3 class="sub">Episodes and continuing tasks</h3>
+  <figure class="f">
+    <svg data-fig="tasks" class="fig big" viewBox="0 0 640 192" role="img" aria-label="Two timelines. Episodic task, such as a game or the grid world: states S0, S1, S2, S3, then a terminal state where the episode ends, and a reset starts a new episode. Continuing task, such as a thermostat or a scheduler: states follow one another with no end; the discount keeps the sum of rewards finite."><text class="h" x="16" y="30">Episodic</text><text class="sm" x="16" y="48">a game, the grid world</text><text class="h" x="16" y="132">Continuing</text><text class="sm" x="16" y="150">a thermostat, a scheduler</text><g class="p-teal"><circle class="pf" cx="200" cy="40" r="13"/><text class="pt sm" x="200" y="45" text-anchor="middle" style="font-weight:700">S₀</text></g><g class="p-teal"><line class="ps" x1="214.0" y1="40.0" x2="231.0" y2="40.0" style="stroke-width:2;"/><path class="pd" d="M237.0,40.0 L231.0,43.6 L231.0,36.4 z"/></g><g class="p-teal"><circle class="pf" cx="252" cy="40" r="13"/><text class="pt sm" x="252" y="45" text-anchor="middle" style="font-weight:700">S₁</text></g><g class="p-teal"><line class="ps" x1="266.0" y1="40.0" x2="283.0" y2="40.0" style="stroke-width:2;"/><path class="pd" d="M289.0,40.0 L283.0,43.6 L283.0,36.4 z"/></g><g class="p-teal"><circle class="pf" cx="304" cy="40" r="13"/><text class="pt sm" x="304" y="45" text-anchor="middle" style="font-weight:700">S₂</text></g><g class="p-teal"><line class="ps" x1="318.0" y1="40.0" x2="335.0" y2="40.0" style="stroke-width:2;"/><path class="pd" d="M341.0,40.0 L335.0,43.6 L335.0,36.4 z"/></g><g class="p-teal"><circle class="pf" cx="356" cy="40" r="13"/><text class="pt sm" x="356" y="45" text-anchor="middle" style="font-weight:700">S₃</text></g><g class="p-teal"><line class="ps" x1="370.0" y1="40.0" x2="387.0" y2="40.0" style="stroke-width:2;"/><path class="pd" d="M393.0,40.0 L387.0,43.6 L387.0,36.4 z"/></g><g class="p-green"><rect class="pd" x="394" y="26" width="28" height="28" rx="4"/><text class="pt sm" x="408" y="70" text-anchor="middle" style="font-weight:700">end: S<tspan dy="3" style="font-size:.75em">T</tspan></text></g><g class="p-slate"><path class="ps" d="M424,40 L448,40 L448,84 L200,84 L200.0,62.0" style="fill:none;stroke-width:1.8"/><path class="pd" d="M200,56 L203.6,62.0 L196.4,62.0 z"/></g><text class="sm" x="380" y="100" text-anchor="middle">reset: a new episode starts</text><g class="p-teal"><circle class="pf" cx="200" cy="142" r="13"/></g><g class="p-teal"><line class="ps" x1="214.0" y1="142.0" x2="231.0" y2="142.0" style="stroke-width:2;"/><path class="pd" d="M237.0,142.0 L231.0,145.6 L231.0,138.4 z"/></g><g class="p-teal"><circle class="pf" cx="252" cy="142" r="13"/></g><g class="p-teal"><line class="ps" x1="266.0" y1="142.0" x2="283.0" y2="142.0" style="stroke-width:2;"/><path class="pd" d="M289.0,142.0 L283.0,145.6 L283.0,138.4 z"/></g><g class="p-teal"><circle class="pf" cx="304" cy="142" r="13"/></g><g class="p-teal"><line class="ps" x1="318.0" y1="142.0" x2="335.0" y2="142.0" style="stroke-width:2;"/><path class="pd" d="M341.0,142.0 L335.0,145.6 L335.0,138.4 z"/></g><g class="p-teal"><circle class="pf" cx="356" cy="142" r="13"/></g><g class="p-teal"><line class="ps" x1="370.0" y1="142.0" x2="387.0" y2="142.0" style="stroke-width:2;"/><path class="pd" d="M393.0,142.0 L387.0,145.6 L387.0,138.4 z"/></g><g class="p-teal"><circle class="pf" cx="408" cy="142" r="13"/></g><g class="p-teal"><line class="ps" x1="422.0" y1="142.0" x2="439.0" y2="142.0" style="stroke-width:2;"/><path class="pd" d="M445.0,142.0 L439.0,145.6 L439.0,138.4 z"/></g><g class="p-teal"><circle class="pf" cx="460" cy="142" r="13"/></g><g class="p-teal"><line class="ps" x1="474.0" y1="142.0" x2="491.0" y2="142.0" style="stroke-width:2;"/><path class="pd" d="M497.0,142.0 L491.0,145.6 L491.0,138.4 z"/></g><g class="p-teal"><circle class="pf" cx="512" cy="142" r="13"/></g><g class="p-teal"><line class="ps" x1="526.0" y1="142.0" x2="543.0" y2="142.0" style="stroke-width:2;"/><path class="pd" d="M549.0,142.0 L543.0,145.6 L543.0,138.4 z"/></g><text class="h" x="568" y="148">…</text><text class="sm" x="200" y="182">no end: the discount keeps the sum of rewards finite</text></svg>
+    <figcaption><b>Figure.</b> An episodic task ends in a terminal state and then starts again. A continuing task never ends.</figcaption>
+  </figure>
+  <p class="notes-only">Some tasks come in natural pieces. One game, one try in the grid world or one attempt at grasping an object is an <dfn>episode</dfn>: it runs from a start state until a terminal state at some time \(\class{sym-T}{T}\), and then the world resets. Other tasks never end: a thermostat keeps a building comfortable, a scheduler keeps assigning transmissions in a wireless network. These are <dfn>continuing task</dfn>s.</p>
+  <p class="notes-only">There is a third, practical case. Software often stops an episode after a fixed number of steps even though no terminal state was reached, to keep runs short. That episode was cut off, not finished, and the difference matters later: the value of the state where it stopped is not zero. The Python library Gymnasium, used in the code at the end of this section, reports the two cases separately as "terminated" and "truncated". The simulations in this section stop an episode after 100 steps.</p>
+  <div class="speaker">Is driving to work episodic or continuing? One trip is an episode; the whole driving career is continuing.</div>
+</section>
+
+<section class="unit" data-id="c10-s01-return" data-title="The return and discounting">
+  <h3 class="sub">The return and discounting</h3>
+  <div class="eq f">$$ \class{sym-Gt}{G_t} = \class{sym-Rt}{R_{t+1}} + \class{sym-gamma}{\gamma}\, R_{t+2} + \gamma^2 R_{t+3} + \dots = \sum_{k=0}^{\infty} \gamma^k R_{t+k+1} $$</div>
+  <figure class="f">
+    <svg data-fig="bars" class="fig big" viewBox="0 0 640 244" role="img" aria-label="Bar chart of the weight gamma to the power k given to a reward k steps ahead, for k from 0 to 10. With gamma 0.9 the weights fall slowly: 1.00, 0.90, 0.81, 0.73, 0.66, 0.59, 0.53, 0.48, 0.43, 0.39, 0.35. With gamma 0.5 they fall fast: 1, 0.5, 0.25, 0.125 and almost zero after k = 6."><line x1="70" y1="196" x2="620" y2="196" style="stroke:var(--line);stroke-width:1.4"/><line x1="70" y1="46" x2="620" y2="46" style="stroke:var(--line);stroke-width:1;stroke-dasharray:3 4"/><text class="sm" x="62" y="200" text-anchor="end">0</text><text class="sm" x="62" y="50" text-anchor="end">1</text><g class="p-blue"><rect class="pd" x="76.0" y="46.0" width="17" height="150.0" rx="2"/></g><g class="p-orange"><rect class="pd" x="96.0" y="46.0" width="17" height="150.0" rx="2"/></g><text class="sm" x="95.0" y="214" text-anchor="middle">0</text><g class="p-blue"><rect class="pd" x="126.0" y="61.0" width="17" height="135.0" rx="2"/></g><g class="p-orange"><rect class="pd" x="146.0" y="121.0" width="17" height="75.0" rx="2"/></g><text class="sm" x="145.0" y="214" text-anchor="middle">1</text><g class="p-blue"><rect class="pd" x="176.0" y="74.5" width="17" height="121.5" rx="2"/></g><g class="p-orange"><rect class="pd" x="196.0" y="158.5" width="17" height="37.5" rx="2"/></g><text class="sm" x="195.0" y="214" text-anchor="middle">2</text><g class="p-blue"><rect class="pd" x="226.0" y="86.6" width="17" height="109.4" rx="2"/></g><g class="p-orange"><rect class="pd" x="246.0" y="177.2" width="17" height="18.8" rx="2"/></g><text class="sm" x="245.0" y="214" text-anchor="middle">3</text><g class="p-blue"><rect class="pd" x="276.0" y="97.6" width="17" height="98.4" rx="2"/></g><g class="p-orange"><rect class="pd" x="296.0" y="186.6" width="17" height="9.4" rx="2"/></g><text class="sm" x="295.0" y="214" text-anchor="middle">4</text><g class="p-blue"><rect class="pd" x="326.0" y="107.4" width="17" height="88.6" rx="2"/></g><g class="p-orange"><rect class="pd" x="346.0" y="191.3" width="17" height="4.7" rx="2"/></g><text class="sm" x="345.0" y="214" text-anchor="middle">5</text><g class="p-blue"><rect class="pd" x="376.0" y="116.3" width="17" height="79.7" rx="2"/></g><g class="p-orange"><rect class="pd" x="396.0" y="193.7" width="17" height="2.3" rx="2"/></g><text class="sm" x="395.0" y="214" text-anchor="middle">6</text><g class="p-blue"><rect class="pd" x="426.0" y="124.3" width="17" height="71.7" rx="2"/></g><g class="p-orange"><rect class="pd" x="446.0" y="194.8" width="17" height="1.2" rx="2"/></g><text class="sm" x="445.0" y="214" text-anchor="middle">7</text><g class="p-blue"><rect class="pd" x="476.0" y="131.4" width="17" height="64.6" rx="2"/></g><g class="p-orange"><rect class="pd" x="496.0" y="195.4" width="17" height="0.8" rx="2"/></g><text class="sm" x="495.0" y="214" text-anchor="middle">8</text><g class="p-blue"><rect class="pd" x="526.0" y="137.9" width="17" height="58.1" rx="2"/></g><g class="p-orange"><rect class="pd" x="546.0" y="195.7" width="17" height="0.8" rx="2"/></g><text class="sm" x="545.0" y="214" text-anchor="middle">9</text><g class="p-blue"><rect class="pd" x="576.0" y="143.7" width="17" height="52.3" rx="2"/></g><g class="p-orange"><rect class="pd" x="596.0" y="195.9" width="17" height="0.8" rx="2"/></g><text class="sm" x="595.0" y="214" text-anchor="middle">10</text><text class="sm" x="345" y="234" text-anchor="middle">steps into the future, k</text><g class="p-blue"><rect class="pd" x="400" y="10" width="14" height="14" rx="2"/><text class="pt h" x="420" y="22">γ = 0.9</text></g><g class="p-orange"><rect class="pd" x="510" y="10" width="14" height="14" rx="2"/><text class="pt h" x="530" y="22">γ = 0.5</text></g><g class="p-blue"><text class="pt sm" x="134.5" y="56.0" text-anchor="middle">0.90</text></g><g class="p-blue"><text class="pt sm" x="234.5" y="81.6" text-anchor="middle">0.73</text></g><g class="p-blue"><text class="pt sm" x="434.5" y="119.3" text-anchor="middle">0.48</text></g><g class="p-blue"><text class="pt sm" x="584.5" y="138.7" text-anchor="middle">0.35</text></g><g class="p-orange"><text class="pt sm" x="154.5" y="116.0" text-anchor="middle">0.5</text></g><g class="p-orange"><text class="pt sm" x="254.5" y="172.2" text-anchor="middle">0.125</text></g><text class="sm" x="12" y="125" transform="rotate(-90 12 125)" text-anchor="middle">weight γ^k</text></svg>
+    <figcaption><b>Figure.</b> The weight \(\gamma^k\) of a reward \(k\) steps ahead. With \(\gamma = 0.9\) a reward ten steps away still counts a third; with \(\gamma = 0.5\) it is almost worthless.</figcaption>
+  </figure>
+  <p class="notes-only">The agent's goal is not the next reward but all the rewards to come. The <dfn>return</dfn> \(G_t\) adds them up, each one multiplied by a power of the <dfn>discount factor</dfn> \(\gamma\), a number between 0 and 1. A reward one step ahead counts in full, the next one \(\gamma\) times its size, the one after \(\gamma^2\), and so on. In an episodic task the sum stops at the end of the episode: \(G_t = R_{t+1} + \gamma R_{t+2} + \dots + \gamma^{T-t-1} R_T\).</p>
+  <p class="notes-only">Discounting does three jobs. It makes sooner better than later, which often matches the task. It keeps the return finite in a continuing task: if every reward is at most \(R_{\max}\) in size, then \(|G_t| \le R_{\max}/(1-\gamma)\); an agent that wanders forever in the grid world at \(\gamma = 0.9\) collects exactly \(-1/(1 - 0.9) = -10\). And it sets a horizon: rewards much more than about \(1/(1-\gamma)\) steps away barely count, which is 2 steps for \(\gamma = 0.5\), 10 for 0.9 and 100 for 0.99. With \(\gamma = 0\) the agent is short-sighted and cares only about the next reward; with \(\gamma = 1\) every reward counts equally, which only works when episodes are sure to end.</p>
+  <div class="speaker">Money analogy: a dollar next year is worth a bit less than a dollar today. γ is that exchange rate per step.</div>
+</section>
+
+<section class="unit" data-id="c10-s01-recur" data-title="The return, one step at a time">
+  <h3 class="sub">The return, one step at a time</h3>
+  <div class="eq f">$$ \class{sym-Gt}{G_t} = \class{sym-Rt}{R_{t+1}} + \class{sym-gamma}{\gamma}\, G_{t+1} $$</div>
+  <figure class="f">
+    <svg data-fig="recur" class="fig big" viewBox="0 0 640 204" role="img" aria-label="The short path, five steps with rewards minus 1, minus 1, minus 1, minus 1 and plus 10. Computed from the last step back with gamma 0.9: G0 = 3.122, G1 = 4.58, G2 = 6.2, G3 = 8, G4 = 10."><g class="p-teal"><rect class="pf" x="20" y="20" width="104" height="44" rx="8"/><text class="pt h" x="72.0" y="40" text-anchor="middle">step t = 0</text><text class="sm" x="72.0" y="56" text-anchor="middle">reward R₁</text></g><g class="p-slate"><rect class="pd" x="50" y="76" width="44" height="28" rx="14"/><text x="72.0" y="95" text-anchor="middle" style="fill:var(--surface);font:700 14px var(--ui)">−1</text></g><g class="p-gold"><rect class="pf" x="28" y="150" width="88" height="40" rx="8"/><text class="pt h" x="72.0" y="176" text-anchor="middle">G₀ = 3.122</text></g><g class="p-gold"><line class="ps" x1="155.0" y1="170.0" x2="117.0" y2="170.0" style="stroke-width:2;"/><path class="pd" d="M111.0,170.0 L117.0,166.4 L117.0,173.6 z"/></g><g class="p-teal"><rect class="pf" x="142" y="20" width="104" height="44" rx="8"/><text class="pt h" x="194.0" y="40" text-anchor="middle">step t = 1</text><text class="sm" x="194.0" y="56" text-anchor="middle">reward R₂</text></g><g class="p-slate"><rect class="pd" x="172" y="76" width="44" height="28" rx="14"/><text x="194.0" y="95" text-anchor="middle" style="fill:var(--surface);font:700 14px var(--ui)">−1</text></g><g class="p-gold"><rect class="pf" x="150" y="150" width="88" height="40" rx="8"/><text class="pt h" x="194.0" y="176" text-anchor="middle">G₁ = 4.58</text></g><g class="p-gold"><line class="ps" x1="277.0" y1="170.0" x2="239.0" y2="170.0" style="stroke-width:2;"/><path class="pd" d="M233.0,170.0 L239.0,166.4 L239.0,173.6 z"/></g><g class="p-teal"><rect class="pf" x="264" y="20" width="104" height="44" rx="8"/><text class="pt h" x="316.0" y="40" text-anchor="middle">step t = 2</text><text class="sm" x="316.0" y="56" text-anchor="middle">reward R₃</text></g><g class="p-slate"><rect class="pd" x="294" y="76" width="44" height="28" rx="14"/><text x="316.0" y="95" text-anchor="middle" style="fill:var(--surface);font:700 14px var(--ui)">−1</text></g><g class="p-gold"><rect class="pf" x="272" y="150" width="88" height="40" rx="8"/><text class="pt h" x="316.0" y="176" text-anchor="middle">G₂ = 6.2</text></g><g class="p-gold"><line class="ps" x1="399.0" y1="170.0" x2="361.0" y2="170.0" style="stroke-width:2;"/><path class="pd" d="M355.0,170.0 L361.0,166.4 L361.0,173.6 z"/></g><g class="p-teal"><rect class="pf" x="386" y="20" width="104" height="44" rx="8"/><text class="pt h" x="438.0" y="40" text-anchor="middle">step t = 3</text><text class="sm" x="438.0" y="56" text-anchor="middle">reward R₄</text></g><g class="p-slate"><rect class="pd" x="416" y="76" width="44" height="28" rx="14"/><text x="438.0" y="95" text-anchor="middle" style="fill:var(--surface);font:700 14px var(--ui)">−1</text></g><g class="p-gold"><rect class="pf" x="394" y="150" width="88" height="40" rx="8"/><text class="pt h" x="438.0" y="176" text-anchor="middle">G₃ = 8.0</text></g><g class="p-gold"><line class="ps" x1="521.0" y1="170.0" x2="483.0" y2="170.0" style="stroke-width:2;"/><path class="pd" d="M477.0,170.0 L483.0,166.4 L483.0,173.6 z"/></g><g class="p-teal"><rect class="pf" x="508" y="20" width="104" height="44" rx="8"/><text class="pt h" x="560.0" y="40" text-anchor="middle">step t = 4</text><text class="sm" x="560.0" y="56" text-anchor="middle">reward R₅</text></g><g class="p-green"><rect class="pd" x="538" y="76" width="44" height="28" rx="14"/><text x="560.0" y="95" text-anchor="middle" style="fill:var(--surface);font:700 14px var(--ui)">+10</text></g><g class="p-gold"><rect class="pf" x="516" y="150" width="88" height="40" rx="8"/><text class="pt h" x="560.0" y="176" text-anchor="middle">G₄ = 10.0</text></g><g class="p-gold"><text class="pt sm" x="320" y="134" text-anchor="middle">computed right to left: Gₜ = Rₜ₊₁ + 0.9 × Gₜ₊₁, starting from G₄ = 10</text></g></svg>
+    <figcaption><b>Figure.</b> The returns along the short path to the goal, computed from the end back. Each one is the next reward plus 0.9 times the return after it.</figcaption>
+  </figure>
+  <p class="notes-only">Factor \(\gamma\) out of every term after the first and what remains is the return from the next step: \(G_t = R_{t+1} + \gamma (R_{t+2} + \gamma R_{t+3} + \dots)\) \(= R_{t+1} + \gamma G_{t+1}\). Today's return is the next reward plus the discounted return from tomorrow. At the end of an episode there is nothing more to collect, so \(G_T = 0\).</p>
+  <p class="notes-only">The recursion gives the cheapest way to compute all the returns of an episode: start at the last step and walk back. On the short path to the goal, with rewards −1, −1, −1, −1 and +10, the last return is \(G_4 = 10\). Then \(G_3 = -1 + 0.9 \times 10 = 8\), \(G_2 = -1 + 0.9 \times 8 = 6.2\), \(G_1 = -1 + 0.9 \times 6.2 = 4.58\) and \(G_0 = -1 + 0.9 \times 4.58 = 3.122\). The same idea, applied to expected returns instead of one episode, is the Bellman equation of Section 10.2, and the exercise at the end of this section asks you to code it.</p>
+  <div class="speaker">Do two steps of the backward pass on the board; the class finishes it.</div>
+</section>
+
+<section class="unit" data-id="c10-s01-example" data-title="Example: short path or detour?">
+  <h3 class="sub">Example: short path or detour?</h3>
+  <div class="example f" data-title="Short path or detour?">
+    <div class="ex-prob">Path A reaches the goal in 5 steps: rewards −1, −1, −1, −1, +10. Path B wanders and reaches it in 9 steps: eight rewards of −1, then +10. Compute the return \(G_0\) of each path for \(\gamma = 1\) and for \(\gamma = 0.9\).</div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span>With \(\gamma = 1\) the returns are plain sums: A gives \(-4 + 10 = 6\), B gives \(-8 + 10 = 2\).</span></li>
+      <li><span>A with \(\gamma = 0.9\): the step costs weigh \(1 + 0.9 + 0.81 + 0.729 = 3.439\), and the goal \(10 \times 0.9^4 = 6.561\). \(G_0 = -3.439 + 6.561 = 3.122\).</span></li>
+      <li><span>B with \(\gamma = 0.9\): the eight step costs weigh \((1 - 0.9^8)/(1 - 0.9) = 5.695\), and the goal \(10 \times 0.9^8 = 4.305\). \(G_0 = -5.695 + 4.305 = -1.39\).</span></li>
+    </ol>
+    <p class="ex-ans">Undiscounted, the detour still earns +2. Discounted at 0.9 it is worth −1.39, less than nothing: the goal comes so late that the step costs outweigh it.</p></div>
+  </div>
+  <p class="notes-only">The geometric sum used in the third step is \(1 + \gamma + \dots + \gamma^{n-1} = (1 - \gamma^n)/(1 - \gamma)\), here with \(n = 8\) and \(0.9^8 = 0.430\). Discounting makes the agent impatient in a precise way: the same +10 is worth 6.56 after four steps but only 4.30 after eight.</p>
+</section>
+
+<section class="unit" data-id="c10-s01-pgamma" data-title="Predict: a small discount">
+  <h3 class="sub">Predict: a small discount</h3>
+  <div data-widget="predict" data-answer="1" data-why="The +10 arrives at step 4 and is weighted 0.5⁴ = 0.0625, so it is worth only 0.625. The four step costs weigh 1 + 0.5 + 0.25 + 0.125 = 1.875. G₀ = 0.625 − 1.875 = −1.25.">
+    <p class="pq">With \(\gamma = 0.5\), what is the return of the 5-step path to the goal?</p>
+    <ul><li>Positive, but smaller than with γ = 0.9</li><li>Negative</li><li>Exactly zero</li></ul>
+  </div>
+  <p class="notes-only">Check your answer in the return builder on the next slide: pick "Short (5)" and move the discount slider down to 0.5.</p>
+</section>
+
+<section class="unit" data-id="c10-s01-builder" data-title="Simulation: build a return">
+  <h3 class="sub">Simulation: build a return</h3>
+  <div class="bench reveal-target" data-widget="c10return" data-title="Playground · Return builder"></div>
+  <p class="notes-only">Draw a path with the arrow buttons or by clicking the cell next to the agent; each arrow in the grid carries its step number \(t\). In the chart under the grid, every step's reward appears twice: the dashed outline is the reward as it is, \(R_{t+1}\), and the filled bar is what it contributes to the return, \(\gamma^t R_{t+1}\). The tiles give the plain sum of the rewards and the return \(G_0\).</p>
+  <p class="notes-only">Things to try. Pick "Short (5)" and slide \(\gamma\) from 1 down to 0: the goal's bar shrinks much faster than the step costs, and the return turns negative just above \(\gamma = 0.7\), near 0.71. Pick "Detour (9)" and compare it with the short path at \(\gamma = 0.9\): 3.12 against −1.39. Pick "Into the pit": at \(\gamma = 0.5\) it scores −3.00, worse than the short path's −1.25, so even a short-sighted agent still prefers the goal to the pit. Finally build a path that bumps into the wall a few times and watch each bump cost −1 like any other move.</p>
+  <div class="speaker">Start at γ = 1, then lower it slowly with "Short (5)" selected and ask the class to call out when the return turns negative.</div>
+</section>
+
+<section class="unit" data-id="c10-s01-policy" data-title="Policies: deterministic and stochastic">
+  <h3 class="sub">Policies: deterministic and stochastic</h3>
+  <figure class="f">
+    <svg data-fig="policies" class="fig big" viewBox="0 0 640 238" role="img" aria-label="Two copies of the grid world. Left, a deterministic policy: one arrow per cell, the route along the top (up, up, then right three times; the other cells point back toward that route). Right, the stochastic random policy: four short arrows in every cell, each move with probability one quarter."><g class="p-purple"><text class="pt h" x="44" y="22">Deterministic policy</text><text class="sm" x="44" y="38">one action per state: a = π(s)</text></g><rect x="46" y="48" width="52" height="52" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><rect x="102" y="48" width="52" height="52" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><rect x="158" y="48" width="52" height="52" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><g class="p-green"><rect class="pf" x="214" y="48" width="52" height="52" rx="4"/></g><rect x="46" y="104" width="52" height="52" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><g class="p-slate"><rect class="pd" x="102" y="104" width="52" height="52" rx="4"/></g><rect x="158" y="104" width="52" height="52" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><g class="p-rose"><rect class="pf" x="214" y="104" width="52" height="52" rx="4"/></g><rect x="46" y="160" width="52" height="52" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><rect x="102" y="160" width="52" height="52" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><rect x="158" y="160" width="52" height="52" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><rect x="214" y="160" width="52" height="52" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><g class="p-purple"><line class="ps" x1="59.0" y1="74.0" x2="80.0" y2="74.0" style="stroke-width:2.6;"/><path class="pd" d="M87.0,74.0 L80.0,78.2 L80.0,69.8 z"/><line class="ps" x1="115.0" y1="74.0" x2="136.0" y2="74.0" style="stroke-width:2.6;"/><path class="pd" d="M143.0,74.0 L136.0,78.2 L136.0,69.8 z"/><line class="ps" x1="171.0" y1="74.0" x2="192.0" y2="74.0" style="stroke-width:2.6;"/><path class="pd" d="M199.0,74.0 L192.0,78.2 L192.0,69.8 z"/><line class="ps" x1="72.0" y1="143.0" x2="72.0" y2="122.0" style="stroke-width:2.6;"/><path class="pd" d="M72.0,115.0 L76.2,122.0 L67.8,122.0 z"/><line class="ps" x1="184.0" y1="143.0" x2="184.0" y2="122.0" style="stroke-width:2.6;"/><path class="pd" d="M184.0,115.0 L188.2,122.0 L179.8,122.0 z"/><line class="ps" x1="72.0" y1="199.0" x2="72.0" y2="178.0" style="stroke-width:2.6;"/><path class="pd" d="M72.0,171.0 L76.2,178.0 L67.8,178.0 z"/><line class="ps" x1="141.0" y1="186.0" x2="120.0" y2="186.0" style="stroke-width:2.6;"/><path class="pd" d="M113.0,186.0 L120.0,181.8 L120.0,190.2 z"/><line class="ps" x1="197.0" y1="186.0" x2="176.0" y2="186.0" style="stroke-width:2.6;"/><path class="pd" d="M169.0,186.0 L176.0,181.8 L176.0,190.2 z"/><line class="ps" x1="253.0" y1="186.0" x2="232.0" y2="186.0" style="stroke-width:2.6;"/><path class="pd" d="M225.0,186.0 L232.0,181.8 L232.0,190.2 z"/></g><text class="sm" x="44" y="232">the route along the top</text><g class="p-purple"><text class="pt h" x="360" y="22">Stochastic policy</text><text class="sm" x="360" y="38">probabilities: π(a | s) = 1/4 each</text></g><rect x="362" y="48" width="52" height="52" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><rect x="418" y="48" width="52" height="52" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><rect x="474" y="48" width="52" height="52" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><g class="p-green"><rect class="pf" x="530" y="48" width="52" height="52" rx="4"/></g><rect x="362" y="104" width="52" height="52" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><g class="p-slate"><rect class="pd" x="418" y="104" width="52" height="52" rx="4"/></g><rect x="474" y="104" width="52" height="52" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><g class="p-rose"><rect class="pf" x="530" y="104" width="52" height="52" rx="4"/></g><rect x="362" y="160" width="52" height="52" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><rect x="418" y="160" width="52" height="52" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><rect x="474" y="160" width="52" height="52" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><rect x="530" y="160" width="52" height="52" rx="4" style="fill:var(--sunk);stroke:var(--line);stroke-width:1.4"/><g class="p-purple"><line class="ps" x1="388.0" y1="71.0" x2="388.0" y2="62.0" style="stroke-width:1.6;"/><path class="pd" d="M388.0,57.0 L391.0,62.0 L385.0,62.0 z"/><line class="ps" x1="391.0" y1="74.0" x2="400.0" y2="74.0" style="stroke-width:1.6;"/><path class="pd" d="M405.0,74.0 L400.0,77.0 L400.0,71.0 z"/><line class="ps" x1="388.0" y1="77.0" x2="388.0" y2="86.0" style="stroke-width:1.6;"/><path class="pd" d="M388.0,91.0 L385.0,86.0 L391.0,86.0 z"/><line class="ps" x1="385.0" y1="74.0" x2="376.0" y2="74.0" style="stroke-width:1.6;"/><path class="pd" d="M371.0,74.0 L376.0,71.0 L376.0,77.0 z"/><line class="ps" x1="444.0" y1="71.0" x2="444.0" y2="62.0" style="stroke-width:1.6;"/><path class="pd" d="M444.0,57.0 L447.0,62.0 L441.0,62.0 z"/><line class="ps" x1="447.0" y1="74.0" x2="456.0" y2="74.0" style="stroke-width:1.6;"/><path class="pd" d="M461.0,74.0 L456.0,77.0 L456.0,71.0 z"/><line class="ps" x1="444.0" y1="77.0" x2="444.0" y2="86.0" style="stroke-width:1.6;"/><path class="pd" d="M444.0,91.0 L441.0,86.0 L447.0,86.0 z"/><line class="ps" x1="441.0" y1="74.0" x2="432.0" y2="74.0" style="stroke-width:1.6;"/><path class="pd" d="M427.0,74.0 L432.0,71.0 L432.0,77.0 z"/><line class="ps" x1="500.0" y1="71.0" x2="500.0" y2="62.0" style="stroke-width:1.6;"/><path class="pd" d="M500.0,57.0 L503.0,62.0 L497.0,62.0 z"/><line class="ps" x1="503.0" y1="74.0" x2="512.0" y2="74.0" style="stroke-width:1.6;"/><path class="pd" d="M517.0,74.0 L512.0,77.0 L512.0,71.0 z"/><line class="ps" x1="500.0" y1="77.0" x2="500.0" y2="86.0" style="stroke-width:1.6;"/><path class="pd" d="M500.0,91.0 L497.0,86.0 L503.0,86.0 z"/><line class="ps" x1="497.0" y1="74.0" x2="488.0" y2="74.0" style="stroke-width:1.6;"/><path class="pd" d="M483.0,74.0 L488.0,71.0 L488.0,77.0 z"/><line class="ps" x1="388.0" y1="127.0" x2="388.0" y2="118.0" style="stroke-width:1.6;"/><path class="pd" d="M388.0,113.0 L391.0,118.0 L385.0,118.0 z"/><line class="ps" x1="391.0" y1="130.0" x2="400.0" y2="130.0" style="stroke-width:1.6;"/><path class="pd" d="M405.0,130.0 L400.0,133.0 L400.0,127.0 z"/><line class="ps" x1="388.0" y1="133.0" x2="388.0" y2="142.0" style="stroke-width:1.6;"/><path class="pd" d="M388.0,147.0 L385.0,142.0 L391.0,142.0 z"/><line class="ps" x1="385.0" y1="130.0" x2="376.0" y2="130.0" style="stroke-width:1.6;"/><path class="pd" d="M371.0,130.0 L376.0,127.0 L376.0,133.0 z"/><line class="ps" x1="500.0" y1="127.0" x2="500.0" y2="118.0" style="stroke-width:1.6;"/><path class="pd" d="M500.0,113.0 L503.0,118.0 L497.0,118.0 z"/><line class="ps" x1="503.0" y1="130.0" x2="512.0" y2="130.0" style="stroke-width:1.6;"/><path class="pd" d="M517.0,130.0 L512.0,133.0 L512.0,127.0 z"/><line class="ps" x1="500.0" y1="133.0" x2="500.0" y2="142.0" style="stroke-width:1.6;"/><path class="pd" d="M500.0,147.0 L497.0,142.0 L503.0,142.0 z"/><line class="ps" x1="497.0" y1="130.0" x2="488.0" y2="130.0" style="stroke-width:1.6;"/><path class="pd" d="M483.0,130.0 L488.0,127.0 L488.0,133.0 z"/><line class="ps" x1="388.0" y1="183.0" x2="388.0" y2="174.0" style="stroke-width:1.6;"/><path class="pd" d="M388.0,169.0 L391.0,174.0 L385.0,174.0 z"/><line class="ps" x1="391.0" y1="186.0" x2="400.0" y2="186.0" style="stroke-width:1.6;"/><path class="pd" d="M405.0,186.0 L400.0,189.0 L400.0,183.0 z"/><line class="ps" x1="388.0" y1="189.0" x2="388.0" y2="198.0" style="stroke-width:1.6;"/><path class="pd" d="M388.0,203.0 L385.0,198.0 L391.0,198.0 z"/><line class="ps" x1="385.0" y1="186.0" x2="376.0" y2="186.0" style="stroke-width:1.6;"/><path class="pd" d="M371.0,186.0 L376.0,183.0 L376.0,189.0 z"/><line class="ps" x1="444.0" y1="183.0" x2="444.0" y2="174.0" style="stroke-width:1.6;"/><path class="pd" d="M444.0,169.0 L447.0,174.0 L441.0,174.0 z"/><line class="ps" x1="447.0" y1="186.0" x2="456.0" y2="186.0" style="stroke-width:1.6;"/><path class="pd" d="M461.0,186.0 L456.0,189.0 L456.0,183.0 z"/><line class="ps" x1="444.0" y1="189.0" x2="444.0" y2="198.0" style="stroke-width:1.6;"/><path class="pd" d="M444.0,203.0 L441.0,198.0 L447.0,198.0 z"/><line class="ps" x1="441.0" y1="186.0" x2="432.0" y2="186.0" style="stroke-width:1.6;"/><path class="pd" d="M427.0,186.0 L432.0,183.0 L432.0,189.0 z"/><line class="ps" x1="500.0" y1="183.0" x2="500.0" y2="174.0" style="stroke-width:1.6;"/><path class="pd" d="M500.0,169.0 L503.0,174.0 L497.0,174.0 z"/><line class="ps" x1="503.0" y1="186.0" x2="512.0" y2="186.0" style="stroke-width:1.6;"/><path class="pd" d="M517.0,186.0 L512.0,189.0 L512.0,183.0 z"/><line class="ps" x1="500.0" y1="189.0" x2="500.0" y2="198.0" style="stroke-width:1.6;"/><path class="pd" d="M500.0,203.0 L497.0,198.0 L503.0,198.0 z"/><line class="ps" x1="497.0" y1="186.0" x2="488.0" y2="186.0" style="stroke-width:1.6;"/><path class="pd" d="M483.0,186.0 L488.0,183.0 L488.0,189.0 z"/><line class="ps" x1="556.0" y1="183.0" x2="556.0" y2="174.0" style="stroke-width:1.6;"/><path class="pd" d="M556.0,169.0 L559.0,174.0 L553.0,174.0 z"/><line class="ps" x1="559.0" y1="186.0" x2="568.0" y2="186.0" style="stroke-width:1.6;"/><path class="pd" d="M573.0,186.0 L568.0,189.0 L568.0,183.0 z"/><line class="ps" x1="556.0" y1="189.0" x2="556.0" y2="198.0" style="stroke-width:1.6;"/><path class="pd" d="M556.0,203.0 L553.0,198.0 L559.0,198.0 z"/><line class="ps" x1="553.0" y1="186.0" x2="544.0" y2="186.0" style="stroke-width:1.6;"/><path class="pd" d="M539.0,186.0 L544.0,183.0 L544.0,189.0 z"/></g><text class="sm" x="360" y="232">every move equally likely</text></svg>
+    <figcaption><b>Figure.</b> Two policies for the grid world. Left: one arrow per cell. Right: the random policy, which picks each move with probability 1/4.</figcaption>
+  </figure>
+  <p class="f">A <dfn>policy</dfn> \(\class{sym-pi}{\pi}\) chooses the action: \(a = \pi(s)\), or with probabilities \(\pi(a \mid s)\).</p>
+  <p class="notes-only">A <dfn>deterministic policy</dfn> maps each state to one action: in the grid on the left, "go up" in the start cell, "go right" along the top row. A <dfn>stochastic policy</dfn> gives each action a probability, \(\pi(a \mid s)\), which must add up to 1 over the actions in each state. The random policy on the right is the simplest stochastic one. A deterministic policy is the special case in which one action has probability 1.</p>
+  <p class="notes-only">Stochastic policies are not only for beginners. Exploration needs randomness (the epsilon-greedy rule of Section 10.3 is a stochastic policy), some games are won only by being unpredictable, such as rock-paper-scissors, and the policy-gradient methods of Section 10.5 learn the probabilities directly. In every case a policy depends only on the current state, which is exactly what the Markov property allows.</p>
+  <div class="speaker">Ask which policy on the slide is better. You cannot tell by looking: you have to run them, which is the next slide.</div>
+</section>
+
+<section class="unit" data-id="c10-s01-expect" data-title="Judging a policy: the expected return">
+  <h3 class="sub">Judging a policy: the expected return</h3>
+  <figure class="f">
+    <svg data-fig="episodes" class="fig big" viewBox="0 0 640 224" role="img" aria-label="Three possible episodes of the route past the pit in the slippery world. As planned: rewards -1, -1, -1, -1, 10, probability 0.3277, return 3.12. Slips into the pit on move 4: rewards -1, -1, -1, -10, probability 0.0512, return -10.00. Slips into the edge on move 5: rewards -1, -1, -1, -1, -1, 10, probability 0.0328, return 1.81. The average over all episodes is 0.14."><text class="h" x="16" y="30">As planned</text><text class="sm" x="16" y="48">probability 0.3277</text><g class="p-slate"><rect class="pf" x="236" y="16" width="42" height="34" rx="8"/><text class="pt h" x="257" y="38" text-anchor="middle">−1</text></g><g class="p-slate"><rect class="pf" x="286" y="16" width="42" height="34" rx="8"/><text class="pt h" x="307" y="38" text-anchor="middle">−1</text></g><g class="p-slate"><rect class="pf" x="336" y="16" width="42" height="34" rx="8"/><text class="pt h" x="357" y="38" text-anchor="middle">−1</text></g><g class="p-slate"><rect class="pf" x="386" y="16" width="42" height="34" rx="8"/><text class="pt h" x="407" y="38" text-anchor="middle">−1</text></g><g class="p-green"><rect class="pf" x="436" y="16" width="42" height="34" rx="8"/><text class="pt h" x="457" y="38" text-anchor="middle">+10</text></g><g class="p-gold"><rect class="pf" x="548" y="16" width="84" height="34" rx="8"/><text class="pt h" x="590" y="38" text-anchor="middle">G = 3.12</text></g><text class="h" x="16" y="94">Slips into the pit on move 4</text><text class="sm" x="16" y="112">probability 0.0512</text><g class="p-slate"><rect class="pf" x="236" y="80" width="42" height="34" rx="8"/><text class="pt h" x="257" y="102" text-anchor="middle">−1</text></g><g class="p-slate"><rect class="pf" x="286" y="80" width="42" height="34" rx="8"/><text class="pt h" x="307" y="102" text-anchor="middle">−1</text></g><g class="p-slate"><rect class="pf" x="336" y="80" width="42" height="34" rx="8"/><text class="pt h" x="357" y="102" text-anchor="middle">−1</text></g><g class="p-rose"><rect class="pf" x="386" y="80" width="42" height="34" rx="8" style="stroke-dasharray:4 3"/><text class="pt h" x="407" y="102" text-anchor="middle">−10</text></g><g class="p-rose"><text class="pt sm" x="407" y="128" text-anchor="middle">slip</text></g><g class="p-gold"><rect class="pf" x="548" y="80" width="84" height="34" rx="8"/><text class="pt h" x="590" y="102" text-anchor="middle">G = −10.00</text></g><text class="h" x="16" y="158">Slips into the edge on move 5</text><text class="sm" x="16" y="176">probability 0.0328</text><g class="p-slate"><rect class="pf" x="236" y="144" width="42" height="34" rx="8"/><text class="pt h" x="257" y="166" text-anchor="middle">−1</text></g><g class="p-slate"><rect class="pf" x="286" y="144" width="42" height="34" rx="8"/><text class="pt h" x="307" y="166" text-anchor="middle">−1</text></g><g class="p-slate"><rect class="pf" x="336" y="144" width="42" height="34" rx="8"/><text class="pt h" x="357" y="166" text-anchor="middle">−1</text></g><g class="p-slate"><rect class="pf" x="386" y="144" width="42" height="34" rx="8"/><text class="pt h" x="407" y="166" text-anchor="middle">−1</text></g><g class="p-slate"><rect class="pf" x="436" y="144" width="42" height="34" rx="8" style="stroke-dasharray:4 3"/><text class="pt h" x="457" y="166" text-anchor="middle">−1</text></g><g class="p-rose"><text class="pt sm" x="457" y="192" text-anchor="middle">slip</text></g><g class="p-green"><rect class="pf" x="486" y="144" width="42" height="34" rx="8"/><text class="pt h" x="507" y="166" text-anchor="middle">+10</text></g><g class="p-gold"><rect class="pf" x="548" y="144" width="84" height="34" rx="8"/><text class="pt h" x="590" y="166" text-anchor="middle">G = 1.81</text></g><text class="sm" x="16" y="214">Three of the many possible episodes. Averaged over all of them, weighted by probability, the return is 0.14.</text></svg>
+    <figcaption><b>Figure.</b> One policy, the route past the pit, in the slippery world. Each run can turn out differently; slips are dashed.</figcaption>
+  </figure>
+  <div class="eq f">$$ \text{quality of } \class{sym-pi}{\pi} = \mathbb{E}_\pi\!\left[\class{sym-Gt}{G_0}\right], \text{ the average return over all episodes} $$</div>
+  <p class="notes-only">When the environment or the policy is random, one policy produces many different episodes. The route past the pit goes as planned only with probability \(0.8^5 = 0.328\). It can slip into the pit at its fourth move, with return −10.00, or bump into the edge and still reach the goal a step late, with return 1.81. A single episode says little. The fair measure is the <dfn>expected return</dfn>: the average of \(G_0\) over all possible episodes, each weighted by its probability, written \(\mathbb{E}_\pi[G_0]\). For this policy it is 0.14.</p>
+  <p class="notes-only">The goal of reinforcement learning, stated exactly, is a policy with the largest expected return. Section 10.2 gives the expected return from each state a name, the value of the state, and shows how to compute it exactly from the MDP. Until then, it can be estimated the simple way: run many episodes and average their returns. The simulation on the next slides does exactly that.</p>
+  <div class="speaker">Ask: if you ran the route once and it reached the goal, would you call it a good policy?</div>
+</section>
+
+<section class="unit" data-id="c10-s01-proute" data-title="Predict: which route?">
+  <h3 class="sub">Predict: which route on ice?</h3>
+  <div data-widget="predict" data-answer="1" data-why="Along the top: its expected return is 1.04, against 0.14 for the route past the pit. Next to the pit, every move risks a 0.1 slip into it; along the top, the agent reaches the goal 98.6% of the time, against 87.8%.">
+    <p class="pq">In the slippery world, which route from the start has the higher expected return (γ = 0.9)?</p>
+    <ul><li>Past the pit: up the third column</li><li>Along the top: up the first column, then right</li><li>The same: both take 5 steps</li></ul>
+  </div>
+  <p class="notes-only">Check your answer in the policy explorer on the next slide: choose "Slippery" and compare the two routes.</p>
+</section>
+
+<section class="unit" data-id="c10-s01-explorer" data-title="Simulation: explore policies">
+  <h3 class="sub">Simulation: explore policies</h3>
+  <div class="bench reveal-target" data-widget="c10policy" data-title="Playground · Policy explorer"></div>
+  <p class="notes-only">Choose a world and a policy, then run episodes. Purple arrows show the policy; the gold trail is the last episode, with slips dashed in rose. In the chart under the grid every dot is the return of one episode, the gold line is their running average and the dashed teal line is the policy's exact expected return, computed from the MDP the way Section 10.2 explains. Episodes are stopped after 100 steps.</p>
+  <p class="notes-only">Things to try. With the random policy the returns scatter widely and the average settles slowly near −9.09; only about a third of the episodes reach the goal, whether the world is slippery or not, because a random agent cannot tell the difference. Switch to "Slippery" and compare the two routes: past the pit the expected return is 0.14, along the top 1.04. Run 100 episodes of each and watch the averages approach those lines. Then click cells to turn their arrows and build your own policy: can you beat 1.04 in the slippery world? (Section 10.2 finds the best possible policy.)</p>
+  <div class="speaker">Run 100 episodes of the route past the pit in the slippery world first. Most dots sit near 3, but the few near −10 pull the average down to about 0.14.</div>
+</section>
+
+<section class="unit" data-id="c10-s01-framing" data-title="Framing a problem as an MDP">
+  <h3 class="sub">Framing a problem as an MDP</h3>
+  <div class="tw"><table class="tbl">
+    <thead><tr><th>Task</th><th>State</th><th>Actions</th><th>Reward</th><th>Kind</th></tr></thead>
+    <tbody>
+      <tr class="f"><td><b>Board game</b></td><td>the position</td><td>legal moves</td><td>+1 win, −1 loss, at the end</td><td>episodic</td></tr>
+      <tr class="f"><td><b>Robot vacuum</b></td><td>position, map, battery</td><td>move, turn, dock</td><td>dirt removed, minus energy</td><td>episodic</td></tr>
+      <tr class="f"><td><b>Thermostat</b></td><td>temperatures, time of day</td><td>heating level</td><td>minus discomfort and energy cost</td><td>continuing</td></tr>
+      <tr class="f"><td><b>Wireless scheduler</b></td><td>channel quality, queues</td><td>who transmits, at what power</td><td>throughput and fairness</td><td>continuing</td></tr>
+      <tr class="f"><td><b>Chatbot tuning</b></td><td>the conversation so far</td><td>the next token</td><td>a learned score of the answer</td><td>episodic</td></tr>
+    </tbody>
+  </table></div>
+  <p class="notes-only">Setting up the MDP is the first and often the hardest step of applying reinforcement learning. Four questions guide it. What does the agent need to know to act well? That is the state, and it must be Markov, or made so with memory. What can it change? Those are the actions. What do we want, measured as a number at each step? That is the reward. Does the task end? That decides episodic or continuing, and whether \(\gamma\) may be 1.</p>
+  <p class="notes-only">The last row is not a curiosity. Large language models are fine-tuned with reinforcement learning from human feedback (RLHF): the state is the conversation, each action is one token, and the reward comes from a model trained on human preferences, given when the answer is complete. Section 11.8 builds on this chapter to explain it.</p>
+  <div class="speaker">Pick one row and ask what would happen with a badly chosen reward.</div>
+</section>
+
+<section class="unit" data-id="c10-s01-spaces" data-title="Small, large and continuous">
+  <h3 class="sub">Small, large and continuous problems</h3>
+  <div class="ccards"><div class="ccard p-teal f"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="1"/><path d="M9 5v14M15 5v14M3 12h18"/></svg><b>Small and discrete</b>11 states, 4 actions: a table can list them all. Sections 10.2 and 10.3.</div><div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24"><rect x="3" y="4" width="18" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></svg><b>Huge</b>A game screen of pixels: too many states to list. Learn a function instead. Section 10.4.</div><div class="ccard p-purple f"><svg class="ic" viewBox="0 0 24 24"><circle cx="6" cy="18" r="2"/><path d="M6 16l5-7 5 3 3-6"/><circle cx="19" cy="6" r="1.6"/></svg><b>Continuous actions</b>A robot sets joint torques, real numbers. The policy outputs them. Section 10.5.</div></div>
+  <p class="notes-only">The MDP definition covers all three cases, but the methods differ. When states and actions are few, an agent can keep one number per state, or per state and action, in a table, and the methods of Sections 10.2 and 10.3 apply directly. When the states are images or sensor readings, no table is big enough and most states are never visited twice, so the agent must generalize, which is what neural networks do: the deep Q-network of Section 10.4. When the actions are continuous, such as a motor torque, the agent cannot try every action, and the policy-gradient methods of Section 10.5 let a network output the action itself.</p>
+  <div class="speaker">The chapter follows this table from top to bottom.</div>
+</section>
+
+<section class="unit" data-id="c10-s01-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c10-s01-q1" data-answer="1">
+    <p class="pq">An episode gives rewards −1, −1, +10 and then ends. With \(\gamma = 0.9\), what is its return \(G_0\)?</p>
+    <ul><li>8.0</li><li>6.2</li><li>8.1</li><li>7.1</li></ul>
+  </div>
+  <p class="notes-only">\(G_0 = -1 + 0.9 \times (-1) + 0.9^2 \times 10\) \(= -1 - 0.9 + 8.1 = 6.2\). The answer 8.0 forgets the discount; 8.1 is only the discounted goal reward.</p>
+  <div class="speaker">Answer: 6.2. Work it backwards for the class: G2 = 10, G1 = −1 + 9 = 8, G0 = −1 + 7.2 = 6.2.</div>
+</section>
+
+<section class="unit" data-id="c10-s01-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">An agent acts, and the environment answers with a reward and the next state: \(S_t, A_t, R_{t+1}, S_{t+1}, \dots\)</li>
+    <li class="f">An MDP is states, actions, transition probabilities, rewards and a discount. Its state must be Markov.</li>
+    <li class="f">The return \(G_t = R_{t+1} + \gamma G_{t+1}\) adds future rewards, each discounted by \(\gamma\) per step.</li>
+    <li class="f">A policy chooses actions; it is judged by its expected return, the average over all the episodes it can produce.</li>
+    <li class="f"><b>Next section:</b> value functions and the Bellman equation compute the expected return of every state exactly, and find the best policy.</li>
+  </ul>
+</section>
+
+<section class="unit practice" data-id="c10-s01-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="num" data-answer="0.6288" data-tol="0.005" data-label="\(G_0\) =">
+      <p>From the start, the agent goes up to \((0, 1)\), bumps into the wall twice by moving right, then goes up once and right three times into the goal: seven moves, six rewards of −1, then +10. With \(\gamma = 0.9\), what is the return \(G_0\)?</p>
+      <div class="hint">The +10 is the seventh reward, \(R_7\), so it is weighted \(\gamma^6\), not \(\gamma^7\). Each bump costs −1 like any other move.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>The six step costs are weighted \(1, 0.9, \dots, 0.9^5\): \(-(1 - 0.9^6)/(1 - 0.9) = -4.686\).</span></li>
+          <li><span>The goal reward is the seventh, weighted \(0.9^6 = 0.531\): \(10 \times 0.531 = 5.314\).</span></li>
+          <li><span>\(G_0 = -4.686 + 5.314 = 0.629\). Backward with \(G_t = R_{t+1} + \gamma G_{t+1}\) gives the same: 10, 8, 6.2, 4.58, 3.12, 1.81, 0.63.</span></li>
+        </ol>
+        <p class="ex-ans">\(G_0 \approx 0.63\). The two bumps cost the short path's 3.12 most of its value: they push the +10 two steps further away and add two step costs.</p>
+      </div>
+      <script type="text/x-python" class="key">
+gamma = 0.9
+rewards = [-1] * 6 + [10]
+answer = sum(gamma ** k * r for k, r in enumerate(rewards))
+</script>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>At step \(t\) the agent sees the state \(S_t\) and takes the action \(A_t\). The environment answers with the reward <b class="gap">\(R_{t+1}\)</b> and the next state \(S_{t+1}\). The agent's rule for choosing actions is its <b class="gap">policy</b>, and the discounted sum of the rewards that follow step \(t\) is the <b class="gap">return</b> \(G_t\).</p>
+      <div class="bank"><span>\(R_t\)</span><span>trajectory</span><span>transition probability</span></div>
+      <div class="why">Action \(A_t\) earns \(R_{t+1}\): the reward arrives one tick later, together with \(S_{t+1}\). The trajectory is the whole sequence \(S_0, A_0, R_1, S_1, \dots\); the return weighs its rewards by powers of \(\gamma\). Transition probabilities belong to the environment, not to the agent.</div>
+    </div>
+    <div class="pq" data-type="sort" data-bins="Markov state|Not Markov">
+      <p>Is each description a Markov state, enough to predict what happens next given the action?</p>
+      <ul>
+        <li data-bin="0">The agent's cell in the grid world<span class="why">where the next move leads depends only on the cell and the action, not on the path that led there.</span></li>
+        <li data-bin="1">One photo of a moving ball<span class="why">it shows where the ball is, not where it is heading: the velocity is missing.</span></li>
+        <li data-bin="0">Two consecutive frames of the moving ball<span class="why">the velocity can be read from the difference between the frames.</span></li>
+        <li data-bin="1">A poker player's own cards<span class="why">the other hands are part of the state but hidden: the problem is partially observable.</span></li>
+        <li data-bin="0">A chess position, with whose move it is<span class="why">the position holds everything that matters for the next move.</span></li>
+        <li data-bin="1">A robot's camera view of what is in front of it<span class="why">what is behind the robot also matters, and the camera does not see it.</span></li>
+      </ul>
+      <div class="why">The Markov property is a demand on the choice of state. If something that matters is missing, add it: the last few frames, the velocity, or a memory of what was seen.</div>
+    </div>
+    <div class="pq" data-type="choice" data-answer="2" data-confidence>
+      <p>In the slippery world, the route past the pit takes five moves. What is the probability that one run goes exactly as planned, with no slip at all?</p>
+      <ol>
+        <li>0.8<span class="why">That is one move. All five moves must go as intended, and each slips independently, so the probabilities multiply.</span></li>
+        <li>0.590<span class="why">That is \(0.9^5\). But 0.9 is the discount \(\gamma\), not a probability of the slippery world: a move goes as intended with probability 0.8.</span></li>
+        <li>0.328<span class="why">\(0.8^5 = 0.328\): each of five independent moves must go as intended. Two runs in three see at least one slip.</span></li>
+        <li>1, because the policy is deterministic<span class="why">The policy always picks the same action, but the environment decides where it leads. A deterministic policy in a slippery world still produces random episodes.</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Each move goes as intended with probability 0.8, whatever happened before.</span></li>
+          <li><span>Five independent moves: \(0.8^5 = 0.328\).</span></li>
+        </ol>
+        <p class="ex-ans">About 0.33. That is why one episode says little, and the policy is judged by its expected return, 0.14 for this route.</p>
+      </div>
+      <script type="text/x-python" class="key">
+answer = 0.8 ** 5
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>With \(\gamma = 0.9\), rewards much more than about <mark data-fix="10" data-alts="2|1,000">100</mark> steps ahead barely count in the return.</p>
+      <div class="why">The horizon is about \(1/(1 - \gamma)\) steps: 10 for \(\gamma = 0.9\), 2 for 0.5 and 100 for 0.99. A reward ten steps away still counts \(0.9^{10} \approx 0.35\) of its size; thirty steps away, only 0.04.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,1">
+      <p>A thermostat runs without end and gets −1 for every hour the building is uncomfortable. Should its return use \(\gamma = 1\)?</p>
+      <ol class="a"><li>Yes: every hour matters equally</li><li>No: use a \(\gamma\) below 1</li></ol>
+      <ol class="r"><li>With \(\gamma = 1\) the agent would care only about the next reward</li><li>With no end, the sum of rewards can grow without limit, so returns cannot be compared</li><li>The Markov property only holds when \(\gamma \lt 1\)</li><li>A continuing task has no rewards to discount</li></ol>
+      <div class="why">This is a continuing task. Undiscounted, almost every policy collects an endless sum of −1s, and "minus infinity" cannot tell a good policy from a bad one. With \(\gamma \lt 1\) every return stays below \(R_{\max}/(1 - \gamma)\) in size; an agent that collects −1 forever at \(\gamma = 0.9\) gets exactly −10. The short-sighted agent is the one with \(\gamma = 0\), and \(\gamma = 1\) is fine only when episodes are sure to end.</div>
+    </div>
+  </div>
+</section>
+
+<section class="unit py" data-id="c10-s01-py-env" data-title="The grid world in code">
+  <h3 class="sub">The grid world in code</h3>
+  <p class="notes-only">The whole MDP fits in a few lines: a <code>move</code> function for the deterministic effect of a direction, a <code>reward</code> for the cell entered, and <code>transitions</code>, which lists every outcome of an action with its probability. The last lines check that the probabilities add up to 1 for every state and action, the first thing to test in any MDP you write.</p>
+  <div class="cell" data-cell="c10-s01-env"><script type="text/x-python">
+COLS, ROWS = 4, 3
+START, GOAL, PIT, WALL = (0, 2), (3, 0), (3, 1), (1, 1)    # (column, row), row 0 at the top
+MOVES = [(0, -1), (1, 0), (0, 1), (-1, 0)]                 # 0 up, 1 right, 2 down, 3 left
+NAMES = ["up", "right", "down", "left"]
+
+def move(s, d):
+    n = (s[0] + MOVES[d][0], s[1] + MOVES[d][1])
+    if not (0 <= n[0] < COLS and 0 <= n[1] < ROWS) or n == WALL:
+        return s                                            # a bump: stay put
+    return n
+
+def reward(n):
+    return 10 if n == GOAL else -10 if n == PIT else -1     # depends on the cell entered
+
+def transitions(s, a, slippery=True):
+    """Every outcome of action a in state s: a list of (probability, next state, reward)."""
+    dirs = [(a, 0.8), ((a + 1) % 4, 0.1), ((a + 3) % 4, 0.1)] if slippery else [(a, 1.0)]
+    return [(p, move(s, d), reward(move(s, d))) for d, p in dirs]
+
+states = [(c, r) for r in range(ROWS) for c in range(COLS) if (c, r) != WALL]
+nonterminal = [s for s in states if s not in (GOAL, PIT)]
+print(len(states), "states,", len(nonterminal), "where the agent chooses an action")
+
+for p, n, r in transitions((2, 1), 0):
+    print(f"from (2, 1), action up: probability {p:.1f} -> {n}, reward {r:+d}")
+
+ok = all(abs(sum(p for p, _, _ in transitions(s, a)) - 1) < 1e-12 for s in nonterminal for a in range(4))
+print("every row of p adds up to 1:", ok)
+</script></div>
+</section>
+
+<section class="unit py" data-id="c10-s01-py-gamma" data-title="Returns and the discount">
+  <h3 class="sub">Returns and the discount</h3>
+  <p class="notes-only">This cell computes the return of the three paths of the return builder for every \(\gamma\) from 0 to 1 and finds where the short path's return changes sign. Python lists start at index 0, so <code>rewards[t]</code> holds \(R_{t+1}\), the reward of the move made at step \(t\).</p>
+  <div class="cell" data-cell="c10-s01-gamma"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+def discounted_return(rewards, gamma):
+    """G_0 = R_1 + gamma R_2 + gamma^2 R_3 + ...; rewards[t] holds R_{t+1}."""
+    return sum(gamma ** t * r for t, r in enumerate(rewards))
+
+paths = {"short (5 steps)": [-1, -1, -1, -1, 10],
+         "detour (9 steps)": [-1] * 8 + [10],
+         "into the pit (4 steps)": [-1, -1, -1, -10]}
+gammas = np.linspace(0, 1, 201)
+for name, rewards in paths.items():
+    G = [discounted_return(rewards, g) for g in gammas]
+    plt.plot(gammas, G, label=name)
+    print(f"{name:24s} gamma 0.9: {discounted_return(rewards, 0.9):7.3f}   gamma 0.5: {discounted_return(rewards, 0.5):7.3f}")
+
+G_short = np.array([discounted_return(paths["short (5 steps)"], g) for g in gammas])
+cross = gammas[np.argmax(G_short > 0)]
+print(f"the short path's return is positive for gamma above about {cross:.3f}")
+plt.axhline(0, color="gray", lw=0.8)
+plt.xlabel("discount factor gamma"); plt.ylabel("return G_0")
+plt.legend(); plt.title("The same paths, valued with different discounts")
+plt.show()
+</script></div>
+</section>
+
+<section class="unit py" data-id="c10-s01-py-run" data-title="Running episodes">
+  <h3 class="sub">Running episodes</h3>
+  <p class="notes-only">A policy here is a function from a state to an action. <code>run_episode</code> plays one episode in the slippery world, at most 100 steps, and returns the rewards. The cell runs the random policy 2,000 times and plots the returns; the average should land close to the exact expected return of −9.09 that Section 10.2 computes, and the share of episodes that reach the goal close to 35%.</p>
+  <div class="cell" data-cell="c10-s01-run"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+START, GOAL, PIT, WALL = (0, 2), (3, 0), (3, 1), (1, 1)
+MOVES = [(0, -1), (1, 0), (0, 1), (-1, 0)]                 # up, right, down, left
+def move(s, d):
+    n = (s[0] + MOVES[d][0], s[1] + MOVES[d][1])
+    return s if not (0 <= n[0] < 4 and 0 <= n[1] < 3) or n == WALL else n
+def reward(n):
+    return 10 if n == GOAL else -10 if n == PIT else -1
+
+def run_episode(policy, rng, slippery=True, max_steps=100):
+    s, rewards = START, []
+    for t in range(max_steps):
+        a = policy(s, rng)
+        d = a if not slippery else rng.choice([a, (a + 1) % 4, (a + 3) % 4], p=[0.8, 0.1, 0.1])
+        s = move(s, d)
+        rewards.append(reward(s))
+        if s in (GOAL, PIT):                                # terminated
+            break
+    return rewards                                          # reaching max_steps: truncated
+
+def random_policy(s, rng):
+    return rng.integers(4)
+
+rng = np.random.default_rng(0)
+gamma = 0.9
+episodes = [run_episode(random_policy, rng) for _ in range(2000)]
+returns = np.array([sum(gamma ** t * r for t, r in enumerate(e)) for e in episodes])
+reached = np.mean([e[-1] == 10 for e in episodes])
+print(f"average return {returns.mean():.2f}, reached the goal in {reached:.0%} of episodes")
+print(f"average length {np.mean([len(e) for e in episodes]):.1f} steps")
+
+plt.hist(returns, bins=40, color="tab:purple")
+plt.axvline(returns.mean(), color="black", ls="--", label=f"average {returns.mean():.2f}")
+plt.xlabel("return G_0"); plt.ylabel("episodes"); plt.legend()
+plt.title("The random policy: 2,000 episodes")
+plt.show()
+</script></div>
+</section>
+
+<section class="unit py" data-id="c10-s01-py-routes" data-title="Two routes on ice">
+  <h3 class="sub">Two routes on ice</h3>
+  <p class="notes-only">The two deterministic routes of the policy explorer, written as dictionaries from state to action, each run 5,000 times in the slippery world. Their averages should come out close to the exact expected returns 0.14 (past the pit) and 1.04 (along the top), and their goal rates close to 87.8% and 98.6%.</p>
+  <div class="cell" data-cell="c10-s01-routes"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+START, GOAL, PIT, WALL = (0, 2), (3, 0), (3, 1), (1, 1)
+MOVES = [(0, -1), (1, 0), (0, 1), (-1, 0)]
+U, R, D, L = 0, 1, 2, 3
+def move(s, d):
+    n = (s[0] + MOVES[d][0], s[1] + MOVES[d][1])
+    return s if not (0 <= n[0] < 4 and 0 <= n[1] < 3) or n == WALL else n
+def reward(n):
+    return 10 if n == GOAL else -10 if n == PIT else -1
+
+routes = {
+    "past the pit": {(0, 2): R, (1, 2): R, (2, 2): U, (2, 1): U, (2, 0): R, (0, 1): U, (0, 0): R, (1, 0): R, (3, 2): L},
+    "along the top": {(0, 2): U, (0, 1): U, (0, 0): R, (1, 0): R, (2, 0): R, (1, 2): L, (2, 2): L, (3, 2): L, (2, 1): U},
+}
+rng, gamma, results = np.random.default_rng(1), 0.9, {}
+for name, pi in routes.items():
+    G, goal = [], 0
+    for _ in range(5000):
+        s, g, t = START, 0.0, 0
+        while t < 100:
+            d = rng.choice([pi[s], (pi[s] + 1) % 4, (pi[s] + 3) % 4], p=[0.8, 0.1, 0.1])
+            s = move(s, d); g += gamma ** t * reward(s); t += 1
+            if s in (GOAL, PIT):
+                goal += s == GOAL
+                break
+        G.append(g)
+    results[name] = (np.mean(G), goal / 5000)
+    print(f"{name:14s} average return {np.mean(G):5.2f}   reached the goal {goal / 5000:.1%}")
+
+fig, ax = plt.subplots(1, 2, figsize=(8, 3))
+ax[0].bar(list(results), [v[0] for v in results.values()], color=["tab:red", "tab:green"]); ax[0].set_title("average return")
+ax[1].bar(list(results), [v[1] for v in results.values()], color=["tab:red", "tab:green"]); ax[1].set_title("share reaching the goal")
+ax[1].set_ylim(0.8, 1.0)
+plt.tight_layout(); plt.show()
+</script></div>
+</section>
+
+<section class="unit py" data-id="c10-s01-ex" data-title="Exercise: returns from the end back">
+  <h3 class="sub">Exercise: returns from the end back</h3>
+  <div class="exercise" data-ex="c10-s01-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Write <code>discounted_returns(rewards, gamma)</code>. It gets the rewards of one episode, <code>rewards[t]</code> \(= R_{t+1}\), and returns the list of all returns \([G_0, G_1, \dots, G_{T-1}]\). Use the recursion \(G_t = R_{t+1} + \gamma G_{t+1}\), starting from the last step, where nothing follows.</p></div>
+    <script type="text/x-python" class="starter">
+def discounted_returns(rewards, gamma):
+    """Rewards [R_1, ..., R_T] -> returns [G_0, ..., G_{T-1}]."""
+    G = [0.0] * len(rewards)
+    # TODO: walk from the last step back to the first:
+    #       G[t] = rewards[t] + gamma * (the return of step t + 1, or 0 after the last step)
+    return G
+
+print(discounted_returns([-1, -1, -1, -1, 10], 0.9))
+</script>
+    <script type="text/x-python" class="tests">
+def _ref(rw, g):
+    out, nxt = [], 0.0
+    for r in reversed(rw):
+        nxt = r + g * nxt
+        out.append(nxt)
+    return out[::-1]
+_short = [-1, -1, -1, -1, 10]
+_got = list(discounted_returns(_short, 0.9))
+check("one return per reward", len(_got) == 5, "the list needs one return for every reward")
+check("the last return is the last reward", abs(_got[-1] - 10) < 1e-9, "nothing follows the last reward, so G_{T-1} = R_T")
+check("the short path with gamma 0.9", all(abs(a - b) < 1e-9 for a, b in zip(_got, _ref(_short, 0.9))), "expected 3.122, 4.58, 6.2, 8.0, 10.0; go from the end back and use the return you just computed")
+check("gamma 0 keeps only the next reward", [float(v) for v in discounted_returns([1, 2, 3], 0.0)] == [1.0, 2.0, 3.0], "with gamma = 0, G_t is just R_{t+1}")
+check("gamma 1 adds the rewards", abs(discounted_returns([1, 2, 3], 1.0)[0] - 6) < 1e-9, "with gamma = 1, G_0 is the plain sum of the rewards")
+check("an empty episode", list(discounted_returns([], 0.9)) == [], "no rewards, no returns")
+</script>
+    <script type="text/x-python" class="solution">
+def discounted_returns(rewards, gamma):
+    G = [0.0] * len(rewards)
+    after = 0.0                                  # the return after the last step
+    for t in reversed(range(len(rewards))):
+        after = rewards[t] + gamma * after
+        G[t] = after
+    return G
+</script>
+  </div>
+</section>
+
+<section class="unit py" data-id="c10-s01-gym" data-title="The same loop in Gymnasium">
+  <h3 class="sub">The same loop in Gymnasium</h3>
+  <p class="notes-only">Gymnasium is the standard Python interface for reinforcement-learning environments, maintained by the Farama Foundation. Every environment offers the same two calls: <code>reset</code> returns the first observation, and <code>step(action)</code> returns the next observation, the reward, whether the episode terminated (a terminal state), whether it was truncated (a time limit) and a dictionary of extra information. FrozenLake is a small grid world on ice with holes, much like ours, where only the goal pays +1. Gymnasium does not run in the browser, so this is a listing to copy into Colab or your own Python.</p>
+  <div class="cell notes-only" data-cell="c10-s01-gymcode" data-static data-note="Gymnasium does not run in the browser. Copy this into Colab or your own Python after pip install gymnasium."><script type="text/x-python">
+import gymnasium as gym
+
+env = gym.make("FrozenLake-v1", is_slippery=True)    # a 4 x 4 grid world on ice
+obs, info = env.reset(seed=0)                         # S_0
+gamma, G, t = 0.9, 0.0, 0
+while True:
+    action = env.action_space.sample()                # a random policy: 0 left, 1 down, 2 right, 3 up
+    obs, reward, terminated, truncated, info = env.step(action)
+    G += gamma ** t * reward                          # this reward is R_{t+1}
+    t += 1
+    if terminated or truncated:                       # a hole or the goal, or the time limit
+        break
+print(f"{t} steps, return {G:.3f}")
+env.close()
+</script></div>
+  <p class="slides-only">A listing for Colab: <code>reset</code>, then <code>step</code> until <code>terminated</code> or <code>truncated</code>.</p>
+</section>

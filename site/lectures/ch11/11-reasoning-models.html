@@ -1,0 +1,580 @@
+<!-- Section 11.11 · Reasoning models: thinking before answering (Chapter 11, Transformers and large language models) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "G": "G: the group size, the number of answers sampled for one question in GRPO.",
+    "ri": "r_i: the reward of answer i in the group: 1 if a program finds its final answer right, 0 if not.",
+    "rbar": "mean(r): the average reward of the group, the fraction of its answers that are right.",
+    "sr": "std(r): the standard deviation of the rewards in the group; 0 when all answers get the same reward.",
+    "Ai": "A_i: the advantage of answer i: how much better it did than the rest of its group, in units of the group's spread.",
+    "ratio": "ρ_i: the ratio of the probability of answer i under the model being trained and under the model that sampled it.",
+    "eps": "ε: the clipping range of PPO and GRPO, for example 0.2: the ratio is kept between 1 − ε and 1 + ε.",
+    "beta": "β: the weight of the penalty that keeps the trained model close to a reference model.",
+    "n": "n: the number of answers sampled for one question when measuring pass@k.",
+    "c": "c: the number of those n answers that are right.",
+    "k": "k: the number of tries allowed: pass@k is the chance that at least one of k answers is right.",
+    "P": "P: the number of parameters of the model."
+  },
+  "glossary": {
+    "reasoning model": "A language model trained, largely with reinforcement learning, to write a long chain of thought before its final answer.",
+    "chain of thought": "Intermediate steps a model writes out before its final answer.",
+    "thinking tokens": "The tokens of a reasoning model's chain of thought. They are generated and paid for like other output tokens, but are often hidden from the user or shown only as a summary.",
+    "test-time compute": "Computation spent while answering a question, on longer reasoning or on more samples, as opposed to computation spent in training.",
+    "rationale": "A written explanation of how an answer is reached; in STaR, the chain of thought the model writes before its answer.",
+    "outcome reward model": "A reward model that scores only the final answer of a solution.",
+    "process reward model": "A reward model that scores every step of a solution, so it can say where a solution went wrong.",
+    "group relative policy optimization": "GRPO: a variant of PPO without a value network. It samples a group of answers to each question and scores each answer against the mean and spread of its group.",
+    "advantage": "How much better an action, here a whole answer, did than expected. In GRPO the expectation is the group's mean reward.",
+    "pass@k": "The probability that at least one of k sampled answers to a question is right.",
+    "budget forcing": "Controlling how long a model thinks at test time: forcing the end of thinking to cut it short, or appending \"Wait\" to make it think longer.",
+    "faithfulness": "Whether a model's written reasoning reflects the real reasons for its answer."
+  },
+  "references": [
+    { "text": "M. Nye et al., Show your work: scratchpads for intermediate computation with language models, arXiv, 2021. Table 1 (polynomial evaluation).", "url": "https://arxiv.org/abs/2112.00114" },
+    { "text": "J. Wei et al., Chain-of-thought prompting elicits reasoning in large language models, NeurIPS 2022. Section 3 and Table 1 (GSM8K).", "url": "https://arxiv.org/abs/2201.11903" },
+    { "text": "T. Kojima, S. S. Gu, M. Reid, Y. Matsuo and Y. Iwasawa, Large language models are zero-shot reasoners, NeurIPS 2022.", "url": "https://arxiv.org/abs/2205.11916" },
+    { "text": "X. Wang et al., Self-consistency improves chain of thought reasoning in language models, ICLR 2023.", "url": "https://arxiv.org/abs/2203.11171" },
+    { "text": "E. Zelikman, Y. Wu, J. Mu and N. D. Goodman, STaR: bootstrapping reasoning with reasoning, NeurIPS 2022. Algorithm 1 and Table 1.", "url": "https://arxiv.org/abs/2203.14465" },
+    { "text": "H. Lightman et al., Let's verify step by step, ICLR 2024. Section 2.4 (PRM800K) and Figure 3.", "url": "https://arxiv.org/abs/2305.20050" },
+    { "text": "Z. Shao et al., DeepSeekMath: pushing the limits of mathematical reasoning in open language models, 2024. Section 4.1 (GRPO).", "url": "https://arxiv.org/abs/2402.03300" },
+    { "text": "OpenAI, Learning to reason with LLMs, September 12, 2024 (o1).", "url": "https://openai.com/index/learning-to-reason-with-llms/" },
+    { "text": "D. Guo et al. (DeepSeek-AI), DeepSeek-R1 incentivizes reasoning in LLMs through reinforcement learning, Nature 645, 633–638, 2025. Figs. 1 and 2, Table 1. Also arXiv 2501.12948 (v2: hyperparameters, Supplementary Information; distillation tables).", "url": "https://arxiv.org/abs/2501.12948" },
+    { "text": "Q. Yu et al., DAPO: an open-source LLM reinforcement learning system at scale, 2025. Section 3.2 (dynamic sampling).", "url": "https://arxiv.org/abs/2503.14476" },
+    { "text": "C. Snell, J. Lee, K. Xu and A. Kumar, Scaling LLM test-time compute optimally can be more effective than scaling model parameters, ICLR 2025.", "url": "https://arxiv.org/abs/2408.03314" },
+    { "text": "N. Muennighoff et al., s1: simple test-time scaling, EMNLP 2025. Section 3 (test-time scaling, budget forcing) and Table 1.", "url": "https://arxiv.org/abs/2501.19393" },
+    { "text": "M. Chen et al., Evaluating large language models trained on code, 2021. Section 2.1 (the pass@k estimator).", "url": "https://arxiv.org/abs/2107.03374" },
+    { "text": "M. Turpin, J. Michael, E. Perez and S. R. Bowman, Language models don't always say what they think: unfaithful explanations in chain-of-thought prompting, NeurIPS 2023.", "url": "https://arxiv.org/abs/2305.04388" },
+    { "text": "X. Chen et al., Do NOT think that much for 2+3=? On the overthinking of o1-like LLMs, 2024.", "url": "https://arxiv.org/abs/2412.21187" },
+    { "text": "OpenAI, Reasoning best practices (API documentation).", "url": "https://developers.openai.com/api/docs/guides/reasoning-best-practices" },
+    { "text": "Anthropic, Extended thinking (Claude API documentation).", "url": "https://platform.claude.com/docs/en/build-with-claude/extended-thinking" },
+    { "text": "Hugging Face, TRL documentation: GRPO Trainer.", "url": "https://huggingface.co/docs/trl/grpo_trainer" },
+    { "text": "OpenAI, Introducing gpt-oss, August 5, 2025.", "url": "https://openai.com/index/introducing-gpt-oss/" },
+    { "text": "Qwen team, Qwen3: think deeper, act faster, April 29, 2025.", "url": "https://qwenlm.github.io/blog/qwen3/" },
+    { "text": "C. M. Bishop and H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 12 (transformers and large language models).", "url": "https://www.bishopbook.com/" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c11-s11-head" data-title="Reasoning models">
+  <h2>Reasoning models: thinking before answering</h2>
+  <p>Since 2024 a new kind of large language model (LLM) writes a long chain of thought before it answers: it works through the problem, checks itself, and only then gives the answer. This section explains why writing more tokens makes a model smarter on multi-step problems, how this behavior is trained with reinforcement learning (RL) on answers a program can check, and how to trade thinking time against accuracy, money and memory.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>explain why every written token adds one more pass through the model, and why that helps on problems with many steps,</li>
+      <li>describe how reasoning is trained: keeping good rationales, rewarding steps or outcomes, and RL with checkable rewards,</li>
+      <li>compute the group advantages of group relative policy optimization (GRPO), and say when a group teaches the model nothing,</li>
+      <li>choose between thinking longer and sampling more, compute pass@k, and estimate what thinking costs in time, memory and tokens.</li>
+    </ul>
+  </div>
+  <div class="speaker">11.10 was about making each token cheap. Today the models spend thousands of extra tokens on purpose, and it pays.</div>
+</section>
+
+<section class="unit" data-id="c11-s11-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+  <figure>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 11.11, Reasoning models: thinking before answering. More passes: why think, with Think first, One more pass, Prompt to training, STaR, Grade each step. Reward: train with RL, with Checkable rewards, GRPO, Eight answers, Toy simulation, R1-Zero. Spend: test time, with Two ways, pass@k, Compute-optimal, Budget forcing, What it costs. Use: in practice, with The R1 recipe, Distillation, Using them, Faithful?, Open models, Practice."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="200" x2="216" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="196.4" y="135" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">more passes</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="6" y="13" width="210" height="172" rx="12" style="stroke-width:2"/><foreignObject x="18" y="20.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Why think</div></foreignObject><svg class="licon" x="156" y="19" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M10 3.5l1.9 5.1 5.1 1.9-5.1 1.9L10 17.5l-1.9-5.1-5.1-1.9 5.1-1.9z"/><path class="i-f" d="M18 14l.9 2.1 2.1.9-2.1.9-.9 2.1-.9-2.1-2.1-.9 2.1-.9z"/></svg></g><g class="p-slate"><foreignObject x="18" y="60.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s11-think"><span class="secno"></span>Think first</span></div></foreignObject></g><g class="p-slate"><foreignObject x="18" y="83.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s11-passes"><span class="secno"></span>One more pass</span></div></foreignObject></g><g class="p-slate"><foreignObject x="18" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s11-timeline"><span class="secno"></span>Prompt to training</span></div></foreignObject></g><g class="p-slate"><foreignObject x="18" y="129.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s11-star"><span class="secno"></span>STaR</span></div></foreignObject></g><g class="p-slate"><foreignObject x="18" y="152.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s11-prm"><span class="secno"></span>Grade each step</span></div></foreignObject></g></g><g class="f"><g class="p-orange"><line class="ps" x1="320" y1="200" x2="424" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-orange"><foreignObject x="314" y="126.9" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">reward</span></div></foreignObject></g><g class="p-orange"><rect class="pf" x="424" y="13" width="210" height="172" rx="12" style="stroke-width:2"/><foreignObject x="436" y="20.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Train with RL</div></foreignObject><svg class="licon" x="574" y="19" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 10.4A7.7 7.7 0 0 0 5.6 7.6M4.5 13.6a7.7 7.7 0 0 0 13.9 2.8"/><path d="M5.2 3.8v4h4M18.8 20.2v-4h-4"/></svg></g><g class="p-orange"><foreignObject x="436" y="60.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s11-rlvr"><span class="secno"></span>Checkable rewards</span></div></foreignObject></g><g class="p-orange"><foreignObject x="436" y="83.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s11-grpo"><span class="secno"></span>GRPO</span></div></foreignObject></g><g class="p-orange"><foreignObject x="436" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s11-grpoex"><span class="secno"></span>Eight answers</span></div></foreignObject></g><g class="p-orange"><foreignObject x="436" y="129.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s11-grposim"><span class="secno"></span>Toy simulation</span></div></foreignObject></g><g class="p-orange"><foreignObject x="436" y="152.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s11-r1zero"><span class="secno"></span>R1-Zero</span></div></foreignObject></g></g><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="200" x2="216" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="185" y="252.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">spend</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="215" width="210" height="172" rx="12" style="stroke-width:2"/><foreignObject x="18" y="222.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Test time</div></foreignObject><svg class="licon" x="156" y="221" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><circle class="i-s" cx="12" cy="13" r="8"/><path d="M12 8.4V13l3 2M10 2.6h4M12 2.6V5"/></svg></g><g class="p-blue"><foreignObject x="18" y="262.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s11-ttc"><span class="secno"></span>Two ways</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="285.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s11-passk"><span class="secno"></span>pass@k</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="308.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s11-snell"><span class="secno"></span>Compute-optimal</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="331.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s11-force"><span class="secno"></span>Budget forcing</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="354.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s11-cost"><span class="secno"></span>What it costs</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="200" x2="424" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="317.1" y="254.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">use</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="424" y="204" width="210" height="194" rx="12" style="stroke-width:2"/><foreignObject x="436" y="211.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">In practice</div></foreignObject><svg class="licon" x="574" y="210" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M6.5 4h11A2.5 2.5 0 0 1 20 6.5v7a2.5 2.5 0 0 1-2.5 2.5H11l-4.5 4v-4A2.5 2.5 0 0 1 4 13.5v-7A2.5 2.5 0 0 1 6.5 4z"/><circle class="i-f" cx="9.5" cy="10" r="1.35"/><circle class="i-f" cx="14.5" cy="10" r="1.35"/></svg></g><g class="p-teal"><foreignObject x="436" y="245.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s11-r1"><span class="secno"></span>The R1 recipe</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="270.2" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s11-distill"><span class="secno"></span>Distillation</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="294.6" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s11-api"><span class="secno"></span>Using them</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="319" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s11-faithful"><span class="secno"></span>Faithful?</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="343.4" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s11-open"><span class="secno"></span>Open models</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="367.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s11-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="200" rx="70" ry="43.5" style="stroke-width:2.4"/><foreignObject x="90" y="168.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">11.11</div></foreignObject><foreignObject x="90" y="186.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Reasoning</div></foreignObject><foreignObject x="90" y="203.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">models</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: why think, train with RL, test time and in practice. Each entry shows its subsection number; click one to go there.</figcaption>
+  </figure>
+  <div class="speaker">The center shows first; each click adds one branch: more passes, reward, spend, use. One sentence per branch, then move on.</div>
+</section>
+
+<section class="unit" data-id="c11-s11-think" data-title="A model that thinks first">
+  <h3 class="sub">A model that thinks first</h3>
+  <div class="chat">
+    <div class="u">A bat and a ball cost $1.10 together. The bat costs $1.00 more than the ball. How much does the ball cost?</div>
+    <div class="a bad f"><span class="who">Answer at once</span>10 cents.</div>
+    <div class="a f"><span class="who">Thinking</span>Ball b, bat b + 1.00, so 2b + 1.00 = 1.10 and b = 0.05. Check: 1.05 + 0.05 = 1.10, and 1.05 − 0.05 = 1.00. Yes.</div>
+    <div class="a good f"><span class="who">Answer</span>5 cents.</div>
+  </div>
+  <p class="notes-only">The question is a well-known puzzle from psychology: the quick answer, 10 cents, comes to mind first and is wrong (then the bat would cost $1.10 and the total $1.20). A person who writes it down as an equation and checks the result gets 5 cents. The transcript above is an illustration written for this section, not a real model's output, but it shows the shape of a <dfn>reasoning model</dfn>'s reply: a block of <dfn>thinking tokens</dfn>, the model's <dfn>chain of thought</dfn>, followed by a short final answer. In chat apps the thinking is often folded away or shown only as a summary, but it was generated token by token like any other text, and you pay for it.</p>
+  <div class="speaker">Ask the room for the price first. Many say 10 cents. Then reveal the thinking.</div>
+</section>
+
+<section class="unit" data-id="c11-s11-passes" data-title="Each token is one more pass">
+  <h3 class="sub">Each token is one more pass</h3>
+  <div class="bench" data-widget="c11think" data-title="Explainer · Answer at once or think first"></div>
+  <p class="notes-only">A transformer spends a fixed amount of computation on every token it writes: one pass through all its layers (11.5). For a decoder with \(\class{sym-P}{P}\) parameters, that is about \(2P\) floating-point operations per token, one multiply and one add per weight. So a model that must write the answer to \(47 \times 36\) as its first token gets exactly one pass, a fixed number of layers, to do all the carrying. A model that first writes \(47 \times 30 = 1410\) and \(47 \times 6 = 282\) gets a pass for every token it writes, and each later token can read the earlier ones through attention (11.2): the page becomes a scratchpad. The last token only has to add two numbers that are already written down.</p>
+  <p class="notes-only">This is the plain reason why thinking helps: more tokens are more computation, and written intermediate results are memory that later steps can use. It also says when thinking does not help: if one pass is already enough (a fact lookup, a translation of a short sentence), the extra passes are wasted. Nye and colleagues showed the effect in 2021 and called the written steps a <dfn>scratchpad</dfn>: models trained to write the intermediate steps of long addition, polynomial evaluation or a Python program's execution did far better than the same models trained to give the answer directly. On polynomial evaluation, for example, a fine-tuned 8-billion-parameter model went from 31.8% to 50.7% correct.</p>
+  <div class="speaker">Let it run. Then ask: how many passes did the top row get for the hardest part, the carries? One.</div>
+</section>
+
+<section class="unit" data-id="c11-s11-flops" data-title="Worked example: what a thought costs">
+  <h3 class="sub">Worked example: the arithmetic of a thought</h3>
+  <div class="example" data-title="The arithmetic of a thought">
+    <div class="ex-prob">Llama 3 8B has \(P = 8.03\) billion parameters. About how many floating-point operations does it spend per token, and how many on 2,000 thinking tokens?</div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span>Per token: one multiply and one add per weight, \(2P = 2 \times 8.03 \times 10^9 \approx 16\) billion operations (16 GFLOP).</span></li>
+      <li><span>2,000 thinking tokens: \(2{,}000 \times 16.06 \times 10^9 \approx 32 \times 10^{12}\), about 32 TFLOP.</span></li>
+    </ol><p class="ex-ans">About 16 billion operations per token, and 32 trillion for a 2,000-token chain of thought: two thousand times what a one-token answer gets.</p></div>
+  </div>
+  <p class="notes-only">The estimate leaves out attention over the context, which adds a little per token and grows with the length (11.10). The point is the ratio: the model's size fixes the work per token, and the number of tokens multiplies it.</p>
+</section>
+
+<section class="unit" data-id="c11-s11-timeline" data-title="From a prompt trick to a training goal">
+  <h3 class="sub">From a prompt trick to a training goal</h3>
+  <figure><svg class="fig big" viewBox="0 0 720 246" role="img" aria-label="A time line with one column per year from 2021 to 2025. 2021: scratchpads. 2022: chain-of-thought prompting, self-consistency, STaR, and Let's think step by step. 2023: process supervision. 2024: compute-optimal test-time scaling and OpenAI o1. 2025: DeepSeek-R1 and s1. Colors mark prompting a model (mostly 2022), training it to reason (scratchpads, STaR, process supervision, o1, R1) and spending test-time compute (compute-optimal scaling, s1)."><g class="p-slate"><line class="ps" x1="15.0" y1="26.0" x2="719.0" y2="26.0" style="stroke-width:1.6"/><path class="pd" d="M719.0,26.0 L712.6,28.9 L712.6,23.1 Z"/></g><g class="p-slate"><rect class="pd" x="53.0" y="13" width="56" height="26" rx="13"/></g><text class="h" x="81.0" y="31" text-anchor="middle" style="fill:var(--surface);font-size:14px">2021</text><g class="p-orange"><rect class="pf" x="15" y="50" width="132" height="36" rx="6"/><text class="pt h" x="81.0" y="66.0" text-anchor="middle" style="font-size:12.5px">Scratchpads</text><text class="sm" x="81.0" y="81.0" text-anchor="middle">Nye et al.</text></g><g class="p-slate"><rect class="pd" x="195.0" y="13" width="56" height="26" rx="13"/></g><text class="h" x="223.0" y="31" text-anchor="middle" style="fill:var(--surface);font-size:14px">2022</text><g class="p-slate"><rect class="pf" x="157" y="50" width="132" height="36" rx="6"/><text class="pt h" x="223.0" y="66.0" text-anchor="middle" style="font-size:12.5px">Chain of thought</text><text class="sm" x="223.0" y="81.0" text-anchor="middle">few-shot prompts</text></g><g class="p-slate"><rect class="pf" x="157" y="92" width="132" height="36" rx="6"/><text class="pt h" x="223.0" y="108.0" text-anchor="middle" style="font-size:12.5px">Self-consistency</text><text class="sm" x="223.0" y="123.0" text-anchor="middle">sample and vote</text></g><g class="p-orange"><rect class="pf" x="157" y="134" width="132" height="36" rx="6"/><text class="pt h" x="223.0" y="150.0" text-anchor="middle" style="font-size:12.5px">STaR</text><text class="sm" x="223.0" y="165.0" text-anchor="middle">train on own steps</text></g><g class="p-slate"><rect class="pf" x="157" y="176" width="132" height="36" rx="6"/><text class="pt h" x="223.0" y="192.0" text-anchor="middle" style="font-size:12.5px">“Let's think</text><text class="sm" x="223.0" y="207.0" text-anchor="middle">step by step”</text></g><g class="p-slate"><rect class="pd" x="337.0" y="13" width="56" height="26" rx="13"/></g><text class="h" x="365.0" y="31" text-anchor="middle" style="fill:var(--surface);font-size:14px">2023</text><g class="p-orange"><rect class="pf" x="299" y="50" width="132" height="36" rx="6"/><text class="pt h" x="365.0" y="66.0" text-anchor="middle" style="font-size:12.5px">Process</text><text class="sm" x="365.0" y="81.0" text-anchor="middle">supervision</text></g><g class="p-slate"><rect class="pd" x="479.0" y="13" width="56" height="26" rx="13"/></g><text class="h" x="507.0" y="31" text-anchor="middle" style="fill:var(--surface);font-size:14px">2024</text><g class="p-teal"><rect class="pf" x="441" y="50" width="132" height="36" rx="6"/><text class="pt h" x="507.0" y="66.0" text-anchor="middle" style="font-size:12.5px">Compute-optimal</text><text class="sm" x="507.0" y="81.0" text-anchor="middle">test time</text></g><g class="p-orange"><rect class="pf" x="441" y="92" width="132" height="36" rx="6"/><text class="pt h" x="507.0" y="108.0" text-anchor="middle" style="font-size:12.5px">OpenAI o1</text><text class="sm" x="507.0" y="123.0" text-anchor="middle">trained to think</text></g><g class="p-slate"><rect class="pd" x="621.0" y="13" width="56" height="26" rx="13"/></g><text class="h" x="649.0" y="31" text-anchor="middle" style="fill:var(--surface);font-size:14px">2025</text><g class="p-orange"><rect class="pf" x="583" y="50" width="132" height="36" rx="6"/><text class="pt h" x="649.0" y="66.0" text-anchor="middle" style="font-size:12.5px">DeepSeek-R1</text><text class="sm" x="649.0" y="81.0" text-anchor="middle">RL with GRPO</text></g><g class="p-teal"><rect class="pf" x="583" y="92" width="132" height="36" rx="6"/><text class="pt h" x="649.0" y="108.0" text-anchor="middle" style="font-size:12.5px">s1</text><text class="sm" x="649.0" y="123.0" text-anchor="middle">budget forcing</text></g><g class="p-slate"><rect class="pf" x="120" y="226" width="14" height="14" rx="3"/></g><text class="sm" x="140" y="238" text-anchor="start">prompting a model</text><g class="p-orange"><rect class="pf" x="300" y="226" width="14" height="14" rx="3"/></g><text class="sm" x="320" y="238" text-anchor="start">training it to reason</text><g class="p-teal"><rect class="pf" x="480" y="226" width="14" height="14" rx="3"/></g><text class="sm" x="500" y="238" text-anchor="start">spending test-time compute</text></svg></figure>
+  <p class="f">Writing out steps spread as a prompt trick in 2022; since 2024 models are trained to think at length.</p>
+  <p class="notes-only">In 2021 Nye and colleagues trained models to write their steps on a scratchpad. In 2022 Wei and colleagues showed that a few worked examples with written-out steps in the prompt, <dfn>chain-of-thought prompting</dfn>, raised a 540-billion-parameter model (PaLM) on the GSM8K (Grade School Math 8K) word problems from 17.9% to 56.9% correct. The gain appeared only in models of about 100 billion parameters; smaller models wrote fluent but illogical chains and did worse. Kojima and colleagues then found that appending "Let's think step by step" to the question, with no examples at all, did much of the same: InstructGPT went from 10.4% to 40.7% on GSM8K. Self-consistency (Wang et al.) sampled several chains and took a vote.</p>
+  <p class="notes-only">Then the steps became a training goal. STaR (2022) trained a model on its own good rationales, process supervision (2023) graded every step, and in September 2024 OpenAI announced o1, trained with large-scale reinforcement learning to think before it answers. DeepSeek-R1 (January 2025) published in detail how such a model can be trained, and s1 (2025) showed how little it takes to copy the behavior. Section 1.5 uses "ask for the steps" as a prompting rule, and Section 13.6 covers the prompting methods (chain of thought, self-consistency voting, tree of thoughts) for agents. This section is about the models trained to think.</p>
+</section>
+
+<section class="unit" data-id="c11-s11-star" data-title="Learning from its own good reasoning">
+  <h3 class="sub">Learning from its own good reasoning: STaR</h3>
+  <figure><svg class="fig big" viewBox="0 0 720 220" role="img" aria-label="The STaR loop. For each question the model writes a rationale and an answer. If the answer is right, the rationale is kept. If it is wrong, the model is given the right answer as a hint and writes a rationale that reaches it; that rationale is kept, without the hint. The model is fine-tuned on all kept rationales, and the loop repeats."><g class="p-slate"><rect class="pf" x="10" y="80" width="106" height="50" rx="8"/><text class="pt h" x="63.0" y="103.0" text-anchor="middle" style="font-size:13px">Question</text><text class="sm" x="63.0" y="118.0" text-anchor="middle">with known answer</text></g><g class="p-slate"><line class="ps" x1="118.0" y1="105.0" x2="146.0" y2="105.0" style="stroke-width:1.8"/><path class="pd" d="M146.0,105.0 L139.6,107.9 L139.6,102.1 Z"/></g><g class="p-blue"><rect class="pf" x="148" y="74" width="124" height="62" rx="8"/><text class="pt h" x="210.0" y="96.0" text-anchor="middle" style="font-size:13px">Model writes</text><text class="sm" x="210.0" y="112.0" text-anchor="middle">a rationale</text><text class="sm" x="210.0" y="126.0" text-anchor="middle">and an answer</text></g><g class="p-slate"><line class="ps" x1="274.0" y1="105.0" x2="306.0" y2="105.0" style="stroke-width:1.8"/><path class="pd" d="M306.0,105.0 L299.6,107.9 L299.6,102.1 Z"/></g><g class="p-gold"><rect class="pf" x="308" y="82" width="82" height="46" rx="8"/><text class="pt h" x="349.0" y="110.0" text-anchor="middle" style="font-size:14px">Right?</text></g><g class="p-green"><line class="ps" x1="390.0" y1="96.0" x2="450.0" y2="52.0" style="stroke-width:1.8"/><path class="pd" d="M450.0,52.0 L446.5,58.1 L443.2,53.5 Z"/></g><g class="p-green"><text class="pt" x="410" y="62" text-anchor="middle" style="font-size:12px;font-weight:700">yes</text></g><g class="p-green"><rect class="pf" x="452" y="22" width="120" height="50" rx="8"/><text class="pt h" x="512.0" y="45.0" text-anchor="middle" style="font-size:13px">Keep it</text><text class="sm" x="512.0" y="60.0" text-anchor="middle">as training data</text></g><g class="p-rose"><line class="ps" x1="390.0" y1="114.0" x2="450.0" y2="158.0" style="stroke-width:1.8"/><path class="pd" d="M450.0,158.0 L443.2,156.5 L446.5,151.9 Z"/></g><g class="p-rose"><text class="pt" x="410" y="160" text-anchor="middle" style="font-size:12px;font-weight:700">no</text></g><g class="p-rose"><rect class="pf" x="452" y="134" width="120" height="62" rx="8"/><text class="pt h" x="512.0" y="156.0" text-anchor="middle" style="font-size:13px">Rationalize</text><text class="sm" x="512.0" y="172.0" text-anchor="middle">show the answer as</text><text class="sm" x="512.0" y="186.0" text-anchor="middle">a hint, keep it</text></g><g class="p-slate"><line class="ps" x1="574.0" y1="47.0" x2="610.0" y2="92.0" style="stroke-width:1.8"/><path class="pd" d="M610.0,92.0 L603.8,88.8 L608.2,85.2 Z"/></g><g class="p-slate"><line class="ps" x1="574.0" y1="165.0" x2="610.0" y2="118.0" style="stroke-width:1.8"/><path class="pd" d="M610.0,118.0 L608.4,124.8 L603.8,121.3 Z"/></g><g class="p-purple"><rect class="pf" x="612" y="80" width="98" height="50" rx="8"/><text class="pt h" x="661.0" y="103.0" text-anchor="middle" style="font-size:13px">Fine-tune</text><text class="sm" x="661.0" y="118.0" text-anchor="middle">on all kept</text></g><line x1="661.0" y1="132.0" x2="661.0" y2="210.0" style="stroke:var(--p-slate);stroke-width:1.4;stroke-dasharray:5 4"/><line x1="661.0" y1="210.0" x2="210.0" y2="210.0" style="stroke:var(--p-slate);stroke-width:1.4;stroke-dasharray:5 4"/><g class="p-slate"><line class="ps" x1="210.0" y1="210.0" x2="210.0" y2="138.0" style="stroke-width:1.4;stroke-dasharray:5 4"/><path class="pd" d="M210.0,138.0 L212.9,144.4 L207.1,144.4 Z"/></g><text class="sm" x="436" y="206" text-anchor="middle">repeat with the better model</text></svg></figure>
+  <p class="f">Keep only the rationales that reached the right answer, and train on them.</p>
+  <p class="notes-only">STaR, the Self-Taught Reasoner (Zelikman et al., 2022), turns a model's own reasoning into training data. Prompted with a few worked examples, the model writes a <dfn>rationale</dfn> and an answer for every training question. The rationales that reach the right answer are kept. For a question it got wrong, the model is shown the right answer as a hint and asked to write a rationale that leads to it; the authors call this rationalization, and the hint is removed before the example is used for training. The model is fine-tuned on all kept rationales, and the loop repeats. Each round fine-tunes the original pretrained model again, not the previous round's, to avoid overfitting.</p>
+  <p class="notes-only">With GPT-J, an open 6-billion-parameter generative pre-trained transformer (GPT), STaR reached 72.5% on the CommonsenseQA questions: comparable to 73.0% for a GPT-3 model 30 times larger fine-tuned to answer directly, and far above 60.0% for GPT-J fine-tuned the same way. The pattern, sample many outputs, keep those that pass a check and train on them, is called <dfn>rejection sampling</dfn>. It returns in the DeepSeek-R1 recipe.</p>
+</section>
+
+<section class="unit" data-id="c11-s11-prm" data-title="Grading the answer or every step">
+  <h3 class="sub">Grading the answer or every step</h3>
+  <figure><svg class="fig big" viewBox="0 0 720 228" role="img" aria-label="A four-step solution whose third step has an error, so its final answer is wrong. An outcome reward model gives the whole solution one grade, wrong. A process reward model grades each step: right, right, wrong, and the last step inherits the error, so it shows where the solution went wrong."><g class="p-slate"><text class="pt h" x="150" y="18" text-anchor="middle" style="font-size:13px">A solution in four steps</text></g><g class="p-gold"><rect class="pf" x="20" y="30" width="260" height="36" rx="6"/><text class="pt " x="150.0" y="53.0" text-anchor="middle" style="font-size:12.5px">Ball b, bat b + 1</text></g><g class="p-gold"><rect class="pf" x="20" y="74" width="260" height="36" rx="6"/><text class="pt " x="150.0" y="97.0" text-anchor="middle" style="font-size:12.5px">2b + 1 = 1.10</text></g><g class="p-gold"><rect class="pf" x="20" y="118" width="260" height="36" rx="6"/><text class="pt " x="150.0" y="141.0" text-anchor="middle" style="font-size:12.5px">so b = 0.10</text></g><g class="p-gold"><rect class="pf" x="20" y="162" width="260" height="36" rx="6"/><text class="pt " x="150.0" y="185.0" text-anchor="middle" style="font-size:12.5px">Answer: 10 cents</text></g><g class="p-rose"><text class="pt" x="150" y="220" text-anchor="middle" style="font-size:12px;font-weight:700">step 3 is wrong: 2b = 0.10, so b = 0.05</text></g><line x1="320.0" y1="12.0" x2="320.0" y2="210.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-blue"><text class="pt h" x="440" y="18" text-anchor="middle" style="font-size:13px">Outcome reward</text></g><g class="p-blue"><path class="ps" d="M290,30 Q300,30 300,40 L300,154 Q300,164 290,164" style="stroke-width:1.6"/></g><g class="p-rose"><rect class="pf" x="370" y="74" width="140" height="50" rx="8"/><text class="pt h" x="440.0" y="97.0" text-anchor="middle" style="font-size:15px">✗ wrong</text><text class="sm" x="440.0" y="112.0" text-anchor="middle">one grade for all</text></g><text class="sm" x="440" y="150" text-anchor="middle">says that it failed,</text><text class="sm" x="440" y="164" text-anchor="middle">not where</text><line x1="530.0" y1="12.0" x2="530.0" y2="210.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-purple"><text class="pt h" x="625" y="18" text-anchor="middle" style="font-size:13px">Process reward</text></g><g class="p-green"><rect class="pf" x="570" y="30" width="110" height="36" rx="6"/><text class="pt h" x="625.0" y="53.0" text-anchor="middle" style="font-size:13px">✓ step 1</text></g><g class="p-green"><rect class="pf" x="570" y="74" width="110" height="36" rx="6"/><text class="pt h" x="625.0" y="97.0" text-anchor="middle" style="font-size:13px">✓ step 2</text></g><g class="p-rose"><rect class="pf" x="570" y="118" width="110" height="36" rx="6"/><text class="pt h" x="625.0" y="141.0" text-anchor="middle" style="font-size:13px">✗ step 3</text></g><g class="p-rose"><rect class="pf" x="570" y="162" width="110" height="36" rx="6"/><text class="pt h" x="625.0" y="185.0" text-anchor="middle" style="font-size:13px">✗ step 4</text></g><text class="sm" x="625" y="220" text-anchor="middle">points at the first error</text></svg></figure>
+  <p class="f">Outcome: one grade for the final answer. Process: a grade for every step.</p>
+  <p class="notes-only">A reward model can grade only the outcome, the final answer (an <dfn>outcome reward model</dfn>, ORM), or every step of the solution (a <dfn>process reward model</dfn>, PRM). A process grade says where a solution went wrong, and it does not reward a lucky right answer reached by wrong steps. Lightman and colleagues at OpenAI (2023) had people label 800,000 steps of 75,000 solutions to 12,000 problems from the MATH competition dataset; this is the PRM800K dataset. Both kinds of reward model were then used to pick the best of 1,860 sampled solutions per problem. On 500 MATH test problems the process-supervised model picked a right solution for 78.2% of the problems, the outcome-supervised one for 72.4%, and a majority vote reached 69.6%.</p>
+  <p class="notes-only">Step labels from people are expensive, and any learned reward model can be fooled by the model it trains (10.6). The next idea avoids both: let a program grade the final answer.</p>
+</section>
+
+<section class="unit" data-id="c11-s11-rlvr" data-title="Rewards a program can check">
+  <h3 class="sub">Rewards a program can check</h3>
+  <figure><svg class="fig big" viewBox="0 0 720 220" role="img" aria-label="Training with checkable rewards. A question with a known answer, 408, goes to the model, which writes a group of answers: 408, 418, 408 and 400. A checker gives 1 to the two right answers and 0 to the two wrong ones. Each reward is compared with the group's mean, giving advantages of plus and minus one, and the update makes the right answers more likely. Then the next question."><g class="p-slate"><rect class="pf" x="10" y="60" width="104" height="52" rx="8"/><text class="pt h" x="62.0" y="84.0" text-anchor="middle" style="font-size:13px">Question</text><text class="sm" x="62.0" y="99.0" text-anchor="middle">known answer: 408</text></g><g class="p-slate"><line class="ps" x1="116.0" y1="86.0" x2="146.0" y2="86.0" style="stroke-width:1.8"/><path class="pd" d="M146.0,86.0 L139.6,88.9 L139.6,83.1 Z"/></g><g class="p-blue"><rect class="pf" x="148" y="56" width="96" height="60" rx="8"/><text class="pt h" x="196.0" y="77.0" text-anchor="middle" style="font-size:13px">Model</text><text class="sm" x="196.0" y="93.0" text-anchor="middle">writes G</text><text class="sm" x="196.0" y="107.0" text-anchor="middle">answers</text></g><g class="p-slate"><line class="ps" x1="246.0" y1="86.0" x2="274.0" y2="25.0" style="stroke-width:1.4"/><path class="pd" d="M274.0,25.0 L273.9,32.0 L268.7,29.6 Z"/></g><g class="p-gold"><rect class="pf" x="276" y="10" width="112" height="30" rx="6"/><text class="pt h" x="332.0" y="30.0" text-anchor="middle" style="font-size:11.5px">… so 408</text></g><g class="p-slate"><line class="ps" x1="390.0" y1="25.0" x2="418.0" y2="25.0" style="stroke-width:1.4"/><path class="pd" d="M418.0,25.0 L411.6,27.9 L411.6,22.1 Z"/></g><g class="p-green"><rect class="pf" x="420" y="10" width="48" height="30" rx="6"/><text class="pt h" x="444.0" y="30.0" text-anchor="middle" style="font-size:13px">✓ 1</text></g><g class="p-slate"><line class="ps" x1="246.0" y1="86.0" x2="274.0" y2="65.0" style="stroke-width:1.4"/><path class="pd" d="M274.0,65.0 L270.6,71.1 L267.2,66.6 Z"/></g><g class="p-gold"><rect class="pf" x="276" y="50" width="112" height="30" rx="6"/><text class="pt h" x="332.0" y="70.0" text-anchor="middle" style="font-size:11.5px">… so 418</text></g><g class="p-slate"><line class="ps" x1="390.0" y1="65.0" x2="418.0" y2="65.0" style="stroke-width:1.4"/><path class="pd" d="M418.0,65.0 L411.6,67.9 L411.6,62.1 Z"/></g><g class="p-rose"><rect class="pf" x="420" y="50" width="48" height="30" rx="6"/><text class="pt h" x="444.0" y="70.0" text-anchor="middle" style="font-size:13px">✗ 0</text></g><g class="p-slate"><line class="ps" x1="246.0" y1="86.0" x2="274.0" y2="105.0" style="stroke-width:1.4"/><path class="pd" d="M274.0,105.0 L267.1,103.8 L270.3,99.0 Z"/></g><g class="p-gold"><rect class="pf" x="276" y="90" width="112" height="30" rx="6"/><text class="pt h" x="332.0" y="110.0" text-anchor="middle" style="font-size:11.5px">… so 408</text></g><g class="p-slate"><line class="ps" x1="390.0" y1="105.0" x2="418.0" y2="105.0" style="stroke-width:1.4"/><path class="pd" d="M418.0,105.0 L411.6,107.9 L411.6,102.1 Z"/></g><g class="p-green"><rect class="pf" x="420" y="90" width="48" height="30" rx="6"/><text class="pt h" x="444.0" y="110.0" text-anchor="middle" style="font-size:13px">✓ 1</text></g><g class="p-slate"><line class="ps" x1="246.0" y1="86.0" x2="274.0" y2="145.0" style="stroke-width:1.4"/><path class="pd" d="M274.0,145.0 L268.7,140.4 L273.8,138.0 Z"/></g><g class="p-gold"><rect class="pf" x="276" y="130" width="112" height="30" rx="6"/><text class="pt h" x="332.0" y="150.0" text-anchor="middle" style="font-size:11.5px">… so 400</text></g><g class="p-slate"><line class="ps" x1="390.0" y1="145.0" x2="418.0" y2="145.0" style="stroke-width:1.4"/><path class="pd" d="M418.0,145.0 L411.6,147.9 L411.6,142.1 Z"/></g><g class="p-rose"><rect class="pf" x="420" y="130" width="48" height="30" rx="6"/><text class="pt h" x="444.0" y="150.0" text-anchor="middle" style="font-size:13px">✗ 0</text></g><g class="p-teal"><text class="pt" x="400" y="180" text-anchor="middle" style="font-size:11.5px;font-weight:700">checker: compare the answer, or run the tests</text></g><g class="p-slate"><line class="ps" x1="470.0" y1="86.0" x2="500.0" y2="86.0" style="stroke-width:1.8"/><path class="pd" d="M500.0,86.0 L493.6,88.9 L493.6,83.1 Z"/></g><g class="p-orange"><rect class="pf" x="502" y="50" width="100" height="72" rx="8"/><text class="pt h" x="552.0" y="77.0" text-anchor="middle" style="font-size:13px">Advantages</text><text class="sm" x="552.0" y="93.0" text-anchor="middle">each reward vs</text><text class="sm" x="552.0" y="107.0" text-anchor="middle">the group: ±1</text></g><g class="p-slate"><line class="ps" x1="604.0" y1="86.0" x2="630.0" y2="86.0" style="stroke-width:1.8"/><path class="pd" d="M630.0,86.0 L623.6,88.9 L623.6,83.1 Z"/></g><g class="p-blue"><rect class="pf" x="632" y="56" width="82" height="60" rx="8"/><text class="pt h" x="673.0" y="77.0" text-anchor="middle" style="font-size:13px">Update</text><text class="sm" x="673.0" y="93.0" text-anchor="middle">right: up</text><text class="sm" x="673.0" y="107.0" text-anchor="middle">wrong: down</text></g><line x1="672.0" y1="118.0" x2="672.0" y2="196.0" style="stroke:var(--p-slate);stroke-width:1.4;stroke-dasharray:5 4"/><line x1="672.0" y1="196.0" x2="196.0" y2="196.0" style="stroke:var(--p-slate);stroke-width:1.4;stroke-dasharray:5 4"/><g class="p-slate"><line class="ps" x1="196.0" y1="196.0" x2="196.0" y2="120.0" style="stroke-width:1.4;stroke-dasharray:5 4"/><path class="pd" d="M196.0,120.0 L198.9,126.4 L193.1,126.4 Z"/></g><text class="sm" x="434" y="212" text-anchor="middle">next question: repeat</text></svg></figure>
+  <p class="f">Right answer: reward 1. Wrong: 0. No reward model to fool.</p>
+  <p class="notes-only">Section 10.6 introduced <dfn>reinforcement learning with verifiable rewards</dfn>, and 11.8 placed it among the ways to align a model. Here is the loop in full. A question with a known answer goes to the model, which writes a group of answers. A program checks each one: does the final answer match the known one, do the unit tests pass? DeepSeek-R1-Zero used two such rule-based rewards: accuracy, and format, which requires the reasoning to sit between &lt;think&gt; and &lt;/think&gt; tags before the answer. Its authors chose not to use a neural reward model, because a policy trained at large scale finds and exploits a reward model's mistakes (reward hacking, 10.6), and retraining one costs time and compute. The rewards then become advantages by comparing each answer with its group, and the update makes the right answers more likely.</p>
+</section>
+
+<section class="unit" data-id="c11-s11-grpo" data-title="GRPO: compare each answer with its group">
+  <h3 class="sub">GRPO: compare each answer with its group</h3>
+  <p class="f">Sample \(\class{sym-G}{G}\) answers to one question. Score each against the group:</p>
+  <div class="eq f">$$\class{sym-Ai}{A_i} \;=\; \frac{\class{sym-ri}{r_i} - \class{sym-rbar}{\operatorname{mean}(r)}}{\class{sym-sr}{\operatorname{std}(r)}}$$</div>
+  <p class="f">Better than the group: more likely. Worse: less likely.</p>
+  <p class="notes-only"><dfn>Group relative policy optimization</dfn> (GRPO) comes from the DeepSeekMath paper (Shao et al., 2024). It is proximal policy optimization (PPO, 10.5) without the value network. PPO learns a second network to estimate how well the model usually does on a question; GRPO instead samples \(G\) answers to the question and uses their mean reward as that estimate, divided by their standard deviation. Every token of answer \(i\) gets the same <dfn>advantage</dfn> \(A_i\). The update then works as in PPO. It raises the probability of each answer in proportion to its advantage, but the probability ratio \(\class{sym-ratio}{\rho_i}\) between the new and the old model is clipped to \([1-\class{sym-eps}{\varepsilon},\, 1+\varepsilon]\) so that one step cannot move the model too far. A penalty weighted by \(\class{sym-beta}{\beta}\) keeps the model close to a reference model. In a simplified form, per answer rather than per token:</p>
+  <div class="eq notes-only">$$\mathcal{J} \;=\; \frac{1}{G}\sum_{i=1}^{G} \min\!\Big(\rho_i A_i,\; \operatorname{clip}(\rho_i,\, 1-\varepsilon,\, 1+\varepsilon)\, A_i\Big) \;-\; \beta\, D_{\mathrm{KL}}\big(\pi_\theta \,\|\, \pi_{\mathrm{ref}}\big)$$</div>
+  <p class="notes-only">Here \(\pi_\theta\) is the model being trained, \(\pi_{\mathrm{ref}}\) a frozen copy of the model from before this training (the reference), \(D_{\mathrm{KL}}\) the Kullback–Leibler divergence between them, and \(\mathcal{J}\) the objective that training maximizes. GRPO adds the KL penalty to the loss rather than folding it into the reward, which keeps the advantage this simple. DeepSeek-R1 sampled 16 answers per question with \(\beta = 0.001\). Hugging Face's TRL library defaults to 8 answers per question and no KL penalty at all (\(\beta = 0\)).</p>
+</section>
+
+<section class="unit" data-id="c11-s11-grpoex" data-title="Worked example: eight answers">
+  <h3 class="sub">Worked example: eight answers, three right</h3>
+  <div class="example" data-title="Group advantages">
+    <div class="ex-prob">A model writes \(G = 8\) answers to one math question. A checker finds 3 of them right (reward 1) and 5 wrong (reward 0). What advantage does each answer get? And what if all 8 had been right?</div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span>Mean: \(3/8 = 0.375\).</span></li>
+      <li><span>Standard deviation: \(\sqrt{0.375 \times 0.625} = 0.484\) (for rewards of 0 and 1, the spread is \(\sqrt{p(1-p)}\) with \(p\) the fraction right).</span></li>
+      <li><span>Right answers: \((1 - 0.375)/0.484 = +1.29\). Wrong answers: \((0 - 0.375)/0.484 = −0.77\).</span></li>
+      <li><span>Check: \(3 \times 1.29 - 5 \times 0.77 = 0\): the advantages of a group add up to zero.</span></li>
+      <li><span>All 8 right: every reward equals the mean, so every advantage is 0 (the spread is 0 too, and implementations treat 0/0 as 0).</span></li>
+    </ol><p class="ex-ans">+1.29 for each right answer and −0.77 for each wrong one. A group whose answers all agree, all right or all wrong, gives every answer advantage 0 and teaches nothing.</p></div>
+  </div>
+  <p class="notes-only">The DeepSeekMath paper writes std(r) without saying which standard deviation it means. This section, like Section 10.6, divides by \(G\): the population standard deviation, NumPy's default. TRL divides by \(G - 1\), the sample standard deviation, and adds 0.0001 to the denominator so that it never divides by zero. With that choice the right answers here get +1.21 and the wrong ones −0.72. Only the scale changes, not the signs or the order.</p>
+</section>
+
+<section class="unit" data-id="c11-s11-pred" data-title="Predict: too easy">
+  <h3 class="sub">Predict: a question that is too easy</h3>
+  <div data-widget="predict" data-answer="1" data-why="Every answer gets reward 1, the group mean is 1, so every advantage is 0: the gradient is zero and the model does not change. Questions that are always solved, or never solved, are wasted compute for GRPO.">
+    <p>During GRPO training the model already solves one question every time: all 8 answers in its group are right. What does this group do to the model?</p>
+    <ol><li>makes all eight answers much more likely</li><li>nothing: the update is zero</li><li>makes the shortest answer more likely</li><li>makes them less likely, to explore</li></ol>
+  </div>
+</section>
+
+<section class="unit" data-id="c11-s11-grposim" data-title="Simulation: a toy GRPO run">
+  <h3 class="sub">Simulation: a toy GRPO run</h3>
+  <div class="bench reveal-target" data-widget="c11grpo" data-title="Playground · A toy GRPO run"></div>
+</section>
+
+<section class="unit" data-id="c11-s11-toy" data-title="What the toy shows">
+  <h3 class="sub">What the toy shows, and what it does not</h3>
+  <div class="ccards">
+    <div class="ccard p-teal f"><b>Length grows</b>Only the final answer is rewarded, yet the policy moves to the longest way of answering, because it is right most often.</div>
+    <div class="ccard p-rose f"><b>Flat groups</b>All right or all wrong: zero advantage. Small groups and hard questions waste many steps.</div>
+    <div class="ccard p-slate f"><b>A toy</b>Four fixed ways to answer, made-up chances. A real model invents its strategies.</div>
+  </div>
+  <p class="notes-only">In the simulation the policy chooses among four ways to answer, each with a fixed length and a fixed chance of being right (made-up numbers: 15, 35, 55 and 85% on medium questions). Every step samples a group, scores it with 1 or 0, computes the advantages and moves the four logits by a policy-gradient step (10.5), without PPO's clipping or a KL penalty. On medium questions with groups of 8, accuracy rises from 26% to 84% in 200 steps and the average answer grows from 137 to 986 tokens. Nothing in the reward mentions length: longer answers win because, in this toy, they are right more often. That last part is built in, so the toy shows the mechanism, not evidence that real models must get longer. The evidence comes from real training runs, next.</p>
+  <p class="notes-only">Try groups of 2 on hard questions: 133 of 200 groups are all wrong or all right and teach nothing, and learning crawls. On easy questions the no-signal groups appear late, when the model solves the question every time. Large training runs therefore drop such questions: DAPO (Yu et al., 2025) keeps sampling until every question in a batch has an accuracy that is neither 0 nor 1.</p>
+</section>
+
+<section class="unit" data-id="c11-s11-r1zero" data-title="R1-Zero: reasoning from RL alone">
+  <h3 class="sub">R1-Zero: reasoning from RL alone</h3>
+  <figure><svg class="fig big" viewBox="0 0 720 230" role="img" aria-label="DeepSeek-R1-Zero during reinforcement learning. Left: AIME 2024 accuracy rises from 15.6 percent at the start to 77.9 percent at the end, and to 86.7 percent with a majority vote over 16 samples. Right: the average answer grows from about 500 tokens at the start to about 15,000 at the end of training, with new behaviors such as reflection and checking."><g class="p-blue"><text class="pt h" x="170" y="18" text-anchor="middle" style="font-size:13.5px">AIME 2024 accuracy</text></g><line x1="40.0" y1="196.0" x2="320.0" y2="196.0" style="stroke:var(--ink-2);stroke-width:1"/><text class="sm" x="34" y="200.0" text-anchor="end">0%</text><text class="sm" x="34" y="122.0" text-anchor="end">50%</text><line x1="40.0" y1="118.0" x2="320.0" y2="118.0" style="stroke:var(--line);stroke-width:1;stroke-dasharray:3 3"/><text class="sm" x="34" y="44.0" text-anchor="end">100%</text><line x1="40.0" y1="40.0" x2="320.0" y2="40.0" style="stroke:var(--line);stroke-width:1;stroke-dasharray:3 3"/><g class="p-slate"><rect class="pd" x="62.0" y="171.7" width="62.0" height="24.3" rx="3"/></g><g class="p-slate"><text class="pt" x="93" y="165.7" text-anchor="middle" style="font-size:13px;font-weight:700">15.6%</text></g><text class="sm" x="93" y="212" text-anchor="middle">start</text><g class="p-blue"><rect class="pd" x="150.0" y="74.5" width="62.0" height="121.5" rx="3"/></g><g class="p-blue"><text class="pt" x="181" y="68.5" text-anchor="middle" style="font-size:13px;font-weight:700">77.9%</text></g><text class="sm" x="181" y="212" text-anchor="middle">end</text><g class="p-teal"><rect class="pd" x="238.0" y="60.7" width="62.0" height="135.3" rx="3"/></g><g class="p-teal"><text class="pt" x="269" y="54.7" text-anchor="middle" style="font-size:13px;font-weight:700">86.7%</text></g><text class="sm" x="269" y="212" text-anchor="middle">vote of 16</text><text class="sm" x="180" y="226" text-anchor="middle">pass@1 at the start and end of RL; majority vote</text><line x1="370.0" y1="12.0" x2="370.0" y2="220.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-orange"><text class="pt h" x="545" y="18" text-anchor="middle" style="font-size:13.5px">Answer length</text></g><g class="p-orange"><rect class="pf" x="392" y="60" width="118" height="44" rx="8"/><text class="pt h" x="451.0" y="80.0" text-anchor="middle" style="font-size:14px">about 500</text><text class="sm" x="451.0" y="95.0" text-anchor="middle">tokens at the start</text></g><g class="p-orange"><line class="ps" x1="512.0" y1="82.0" x2="571.0" y2="82.0" style="stroke-width:2.4"/><path class="pd" d="M571.0,82.0 L564.6,84.9 L564.6,79.1 Z"/></g><g class="p-orange"><rect class="pf" x="574" y="44" width="140" height="76" rx="8"/><text class="pt h" x="644.0" y="73.0" text-anchor="middle" style="font-size:17px">about 15,000</text><text class="sm" x="644.0" y="89.0" text-anchor="middle">tokens at the end</text><text class="sm" x="644.0" y="103.0" text-anchor="middle">of training</text></g><text class="sm" x="545" y="140" text-anchor="middle">nothing in the reward asked for it</text><g class="p-purple"><text class="pt" x="545" y="168" text-anchor="middle" style="font-size:12px;font-weight:700">new: reflection, other approaches, checking</text></g><g class="p-purple"><text class="pt" x="545" y="188" text-anchor="middle" style="font-size:12px;font-weight:700">“Wait, wait. Wait.”: the aha moment</text></g></svg>
+    <figcaption><b>Figure.</b> Start and end values reported by DeepSeek-AI (2025); the training curves are in Fig. 1 of the paper.</figcaption></figure>
+  <p class="f">No SFT, two rule-based rewards, GRPO: accuracy and answer length rose together.</p>
+  <p class="notes-only">DeepSeek-R1-Zero (DeepSeek-AI, 2025) applied GRPO directly to the base model DeepSeek-V3-Base, with no supervised fine-tuning (SFT) first and only the two rule-based rewards. Its average pass@1 (the fraction of single answers that are right; pass@k comes later in this section) on the American Invitational Mathematics Examination (AIME) 2024, a hard competition for high-school students, rose during training from 15.6% to 77.9%. With self-consistency, a majority vote over 16 samples, it reached 86.7%, above the average human contestant. The first arXiv version of the paper (January 2025) reported 71.0% at an earlier point; the Nature paper and the second arXiv version report 77.9%.</p>
+  <p class="notes-only">Nothing in the rewards asked for long answers, yet the average response on the training questions grew steadily, from about 500 tokens at the start to about 10,000 by step 8,000 and about 15,000 at the end of training (read from Fig. 1b of the paper): the effect of the toy simulation, now in a real model. Part of the late growth came with a change of setting: at step 8,200 the maximum length was raised from 32,768 to 65,536 tokens, and both length and accuracy jumped there. With the length came new behaviors: reflecting on earlier steps, trying other approaches, checking. The paper shows an "aha moment" of an intermediate checkpoint, which interrupts its own solution with "Wait, wait. Wait." and starts again; the use of the word "wait" rose sharply at that point in training. R1-Zero also had flaws: its reasoning was hard to read, and it mixed languages, English and Chinese, within one answer.</p>
+  <div class="speaker">Stress the cause: the reward checked only the final answer. Length and checking emerged because they paid.</div>
+</section>
+
+<section class="unit" data-id="c11-s11-r1" data-title="The R1 recipe">
+  <h3 class="sub">The R1 recipe</h3>
+  <figure><svg class="fig big xl" viewBox="0 0 720 224" role="img" aria-label="The four stages of DeepSeek-R1, starting from DeepSeek-V3-Base. Stage 1, cold start: supervised fine-tuning on thousands of long, readable chains of thought. Stage 2, reasoning RL: accuracy, format and language-consistency rewards. Stage 3, rejection sampling and fine-tuning: about 600 thousand reasoning and 200 thousand other samples. Stage 4, RL for all tasks: rules for reasoning, reward models for helpfulness and harmlessness. The result is DeepSeek-R1, whose 800 thousand samples are then used to distill small models."><g class="p-slate"><rect class="pf" x="6" y="22" width="120" height="54" rx="8"/><text class="pt h" x="66.0" y="47.0" text-anchor="middle" style="font-size:13.5px">DeepSeek-V3</text><text class="sm" x="66.0" y="62.0" text-anchor="middle">Base</text></g><g class="p-blue"><rect class="pf" x="146" y="14" width="136" height="70" rx="8"/><text class="pt h" x="214.0" y="40.0" text-anchor="middle" style="font-size:12.5px">1 Cold start</text><text class="sm" x="214.0" y="56.0" text-anchor="middle">SFT: thousands of</text><text class="sm" x="214.0" y="70.0" text-anchor="middle">readable long chains</text></g><g class="p-orange"><rect class="pf" x="290" y="14" width="136" height="70" rx="8"/><text class="pt h" x="358.0" y="40.0" text-anchor="middle" style="font-size:12.5px">2 Reasoning RL</text><text class="sm" x="358.0" y="56.0" text-anchor="middle">accuracy, format,</text><text class="sm" x="358.0" y="70.0" text-anchor="middle">language consistency</text></g><g class="p-blue"><rect class="pf" x="434" y="14" width="136" height="70" rx="8"/><text class="pt h" x="502.0" y="40.0" text-anchor="middle" style="font-size:12.5px">3 Rejection sampling</text><text class="sm" x="502.0" y="56.0" text-anchor="middle">SFT: ~600k reasoning</text><text class="sm" x="502.0" y="70.0" text-anchor="middle">+ ~200k other samples</text></g><g class="p-orange"><rect class="pf" x="578" y="14" width="136" height="70" rx="8"/><text class="pt h" x="646.0" y="40.0" text-anchor="middle" style="font-size:12.5px">4 RL for all tasks</text><text class="sm" x="646.0" y="56.0" text-anchor="middle">rules for reasoning,</text><text class="sm" x="646.0" y="70.0" text-anchor="middle">reward models otherwise</text></g><g class="p-slate"><line class="ps" x1="128.0" y1="49.0" x2="144.0" y2="49.0" style="stroke-width:1.8"/><path class="pd" d="M144.0,49.0 L137.6,51.9 L137.6,46.1 Z"/></g><g class="p-slate"><line class="ps" x1="284.0" y1="49.0" x2="288.0" y2="49.0" style="stroke-width:1.8"/><path class="pd" d="M288.0,49.0 L281.6,51.9 L281.6,46.1 Z"/></g><g class="p-slate"><line class="ps" x1="428.0" y1="49.0" x2="432.0" y2="49.0" style="stroke-width:1.8"/><path class="pd" d="M432.0,49.0 L425.6,51.9 L425.6,46.1 Z"/></g><g class="p-slate"><line class="ps" x1="572.0" y1="49.0" x2="576.0" y2="49.0" style="stroke-width:1.8"/><path class="pd" d="M576.0,49.0 L569.6,51.9 L569.6,46.1 Z"/></g><g class="p-slate"><line class="ps" x1="646.0" y1="86.0" x2="646.0" y2="120.0" style="stroke-width:1.8"/><path class="pd" d="M646.0,120.0 L643.1,113.6 L648.9,113.6 Z"/></g><g class="p-purple"><rect class="pf" x="566" y="122" width="148" height="50" rx="8"/><text class="pt h" x="640.0" y="145.0" text-anchor="middle" style="font-size:14px">DeepSeek-R1</text><text class="sm" x="640.0" y="160.0" text-anchor="middle">AIME 79.8%, MATH 97.3%</text></g><g class="p-purple"><line class="ps" x1="564.0" y1="147.0" x2="390.0" y2="147.0" style="stroke-width:2"/><path class="pd" d="M390.0,147.0 L396.4,144.1 L396.4,149.9 Z"/></g><g class="p-purple"><text class="pt" x="477" y="140" text-anchor="middle" style="font-size:11.5px;font-weight:700">~800k samples</text></g><g class="p-teal"><rect class="pf" x="170" y="122" width="218" height="50" rx="8"/><text class="pt h" x="279.0" y="145.0" text-anchor="middle" style="font-size:13.5px">Distilled models</text><text class="sm" x="279.0" y="160.0" text-anchor="middle">Qwen and Llama, 1.5B to 70B: SFT only</text></g><g class="p-blue"><rect class="pf" x="160" y="196" width="14" height="14" rx="3"/></g><text class="sm" x="180" y="208" text-anchor="start">supervised fine-tuning</text><g class="p-orange"><rect class="pf" x="340" y="196" width="14" height="14" rx="3"/></g><text class="sm" x="360" y="208" text-anchor="start">reinforcement learning (GRPO)</text></svg></figure>
+  <p class="notes-only">DeepSeek-R1 keeps R1-Zero's reinforcement learning but wraps it in four stages (Fig. 2 of the Nature paper). First a cold start: supervised fine-tuning of DeepSeek-V3-Base on thousands of long chains of thought written in a readable, conversational style. Then reasoning-oriented RL as in R1-Zero, with a third reward for language consistency, the share of words in the chain of thought that are in the language of the question; it costs a little accuracy and makes the output readable. Third, rejection sampling: the RL model writes many answers, only the right ones are kept, about 600,000 reasoning samples, and together with about 200,000 samples of writing, factual questions and other non-reasoning tasks they are used for another round of SFT. Fourth, RL for all kinds of prompts: rule-based rewards for reasoning, and reward models for helpfulness and harmlessness, as in reinforcement learning from human feedback (RLHF, 11.8).</p>
+  <p class="notes-only">The result scored 79.8% pass@1 on AIME 2024 and 97.3% on the MATH-500 problems, about the same as OpenAI's o1 (version 1217, 79.2% and 96.4%). DeepSeek released the weights under the MIT license.</p>
+</section>
+
+<section class="unit" data-id="c11-s11-distill" data-title="Distilling reasoning into small models">
+  <h3 class="sub">Distilling reasoning into small models</h3>
+  <div class="tw"><table class="tbl">
+    <thead><tr><th>Model</th><th>How it learned</th><th>AIME 2024 pass@1</th><th>MATH-500</th></tr></thead>
+    <tbody>
+      <tr><td>GPT-4o (May 2024)</td><td>no long thinking</td><td>9.3</td><td>74.6</td></tr>
+      <tr><td>R1-Distill-Qwen-1.5B</td><td>SFT on R1's answers</td><td>28.9</td><td>83.9</td></tr>
+      <tr><td>Qwen2.5-32B, RL only</td><td>RL, &gt; 10,000 steps</td><td>47.0</td><td>91.6</td></tr>
+      <tr><td>R1-Distill-Qwen-32B</td><td>SFT on R1's answers</td><td>72.6</td><td>94.3</td></tr>
+    </tbody>
+  </table></div>
+  <p class="f">Copying a strong model's chains beats running RL on the small model.</p>
+  <p class="notes-only">Distillation (11.8) passes the behavior on cheaply. DeepSeek generated about 800,000 samples with R1 and fine-tuned open models from the Qwen2.5 and Llama 3 families on them, with SFT only and no RL. The smallest, with 1.5 billion parameters, beat GPT-4o on the two math tests (it is weaker on general science questions: 33.8 against 49.9 on Graduate-Level Google-Proof Q&amp;A (GPQA), a science test). The comparison at 32 billion parameters is the striking one. The same base model trained with large-scale RL for over 10,000 steps reached 47.0%; fine-tuned on R1's chains it reached 72.6%. The authors conclude that distilling a stronger model works very well, while RL on a small model needs enormous compute and may not reach the same level.</p>
+</section>
+
+<section class="unit" data-id="c11-s11-ttc" data-title="Two ways to spend test-time compute">
+  <h3 class="sub">Two ways to spend test-time compute</h3>
+  <figure><svg class="fig big" viewBox="0 0 720 232" role="img" aria-label="Two ways to spend more compute on one question. Left, think longer: one chain of steps, checks, a Wait, a revision and another check, then the answer; it costs time because the steps are in a row. Right, sample more: several independent chains, some right and some wrong, then a vote or a verifier picks one; it costs memory and tokens because they run at once."><g class="p-blue"><text class="pt h" x="180" y="22" text-anchor="middle" style="font-size:14px">Think longer (sequential)</text></g><g class="p-slate"><rect class="pf" x="14" y="40" width="96" height="40" rx="8"/><text class="pt h" x="62.0" y="65.0" text-anchor="middle" style="font-size:12.5px">Question</text></g><g class="p-gold"><rect class="pf" x="118" y="46" width="40" height="28" rx="6"/><text class="pt h" x="138.0" y="65.0" text-anchor="middle" style="font-size:10.5px">steps</text></g><g class="p-gold"><rect class="pf" x="162" y="46" width="40" height="28" rx="6"/><text class="pt h" x="182.0" y="65.0" text-anchor="middle" style="font-size:10.5px">check</text></g><g class="p-orange"><rect class="pf" x="206" y="46" width="40" height="28" rx="6"/><text class="pt h" x="226.0" y="65.0" text-anchor="middle" style="font-size:10.5px">Wait…</text></g><g class="p-gold"><rect class="pf" x="250" y="46" width="40" height="28" rx="6"/><text class="pt h" x="270.0" y="65.0" text-anchor="middle" style="font-size:10.5px">revise</text></g><g class="p-gold"><rect class="pf" x="294" y="46" width="40" height="28" rx="6"/><text class="pt h" x="314.0" y="65.0" text-anchor="middle" style="font-size:10.5px">check</text></g><g class="p-slate"><line class="ps" x1="336.0" y1="60.0" x2="354.0" y2="60.0" style="stroke-width:1.8"/><path class="pd" d="M354.0,60.0 L347.6,62.9 L347.6,57.1 Z"/></g><g class="p-teal"><rect class="pf" x="356" y="40" width="70" height="40" rx="8"/><text class="pt h" x="391.0" y="65.0" text-anchor="middle" style="font-size:12.5px">Answer</text></g><text class="sm" x="180" y="104" text-anchor="middle">one chain, made longer; later steps</text><text class="sm" x="180" y="118" text-anchor="middle">can catch and fix earlier mistakes</text><g class="p-blue"><text class="pt" x="180" y="146" text-anchor="middle" style="font-size:12.5px;font-weight:700">costs: time (the steps are in a row)</text></g><line x1="360.0" y1="12.0" x2="360.0" y2="210.0" style="stroke:var(--line);stroke-width:1.2"/><g class="p-purple"><text class="pt h" x="540" y="22" text-anchor="middle" style="font-size:14px">Sample more (parallel)</text></g><g class="p-slate"><rect class="pf" x="374" y="82" width="80" height="40" rx="8"/><text class="pt h" x="414.0" y="107.0" text-anchor="middle" style="font-size:12.5px">Question</text></g><g class="p-slate"><line class="ps" x1="456.0" y1="102.0" x2="488.0" y2="52.0" style="stroke-width:1.4"/><path class="pd" d="M488.0,52.0 L487.0,58.9 L482.2,55.8 Z"/></g><g class="p-gold"><rect class="pf" x="490" y="40" width="84" height="24" rx="6"/><text class="pt h" x="532.0" y="57.0" text-anchor="middle" style="font-size:10.5px">a chain</text></g><g class="p-green"><text class="pt" x="582" y="57" text-anchor="middle" style="font-size:13px;font-weight:700">✓</text></g><g class="p-slate"><line class="ps" x1="592.0" y1="52.0" x2="616.0" y2="102.0" style="stroke-width:1.4"/><path class="pd" d="M616.0,102.0 L610.7,97.5 L615.8,95.0 Z"/></g><g class="p-slate"><line class="ps" x1="456.0" y1="102.0" x2="488.0" y2="82.0" style="stroke-width:1.4"/><path class="pd" d="M488.0,82.0 L484.1,87.8 L481.1,83.0 Z"/></g><g class="p-gold"><rect class="pf" x="490" y="70" width="84" height="24" rx="6"/><text class="pt h" x="532.0" y="87.0" text-anchor="middle" style="font-size:10.5px">a chain</text></g><g class="p-rose"><text class="pt" x="582" y="87" text-anchor="middle" style="font-size:13px;font-weight:700">✗</text></g><g class="p-slate"><line class="ps" x1="592.0" y1="82.0" x2="616.0" y2="102.0" style="stroke-width:1.4"/><path class="pd" d="M616.0,102.0 L609.3,100.1 L612.9,95.7 Z"/></g><g class="p-slate"><line class="ps" x1="456.0" y1="102.0" x2="488.0" y2="112.0" style="stroke-width:1.4"/><path class="pd" d="M488.0,112.0 L481.0,112.8 L482.8,107.4 Z"/></g><g class="p-gold"><rect class="pf" x="490" y="100" width="84" height="24" rx="6"/><text class="pt h" x="532.0" y="117.0" text-anchor="middle" style="font-size:10.5px">a chain</text></g><g class="p-green"><text class="pt" x="582" y="117" text-anchor="middle" style="font-size:13px;font-weight:700">✓</text></g><g class="p-slate"><line class="ps" x1="592.0" y1="112.0" x2="616.0" y2="102.0" style="stroke-width:1.4"/><path class="pd" d="M616.0,102.0 L611.2,107.1 L609.0,101.8 Z"/></g><g class="p-slate"><line class="ps" x1="456.0" y1="102.0" x2="488.0" y2="142.0" style="stroke-width:1.4"/><path class="pd" d="M488.0,142.0 L481.8,138.8 L486.2,135.2 Z"/></g><g class="p-gold"><rect class="pf" x="490" y="130" width="84" height="24" rx="6"/><text class="pt h" x="532.0" y="147.0" text-anchor="middle" style="font-size:10.5px">a chain</text></g><g class="p-rose"><text class="pt" x="582" y="147" text-anchor="middle" style="font-size:13px;font-weight:700">✗</text></g><g class="p-slate"><line class="ps" x1="592.0" y1="142.0" x2="616.0" y2="102.0" style="stroke-width:1.4"/><path class="pd" d="M616.0,102.0 L615.2,108.9 L610.3,106.0 Z"/></g><g class="p-slate"><line class="ps" x1="456.0" y1="102.0" x2="488.0" y2="172.0" style="stroke-width:1.4"/><path class="pd" d="M488.0,172.0 L482.7,167.4 L487.9,165.0 Z"/></g><g class="p-gold"><rect class="pf" x="490" y="160" width="84" height="24" rx="6"/><text class="pt h" x="532.0" y="177.0" text-anchor="middle" style="font-size:10.5px">a chain</text></g><g class="p-green"><text class="pt" x="582" y="177" text-anchor="middle" style="font-size:13px;font-weight:700">✓</text></g><g class="p-slate"><line class="ps" x1="592.0" y1="172.0" x2="616.0" y2="102.0" style="stroke-width:1.4"/><path class="pd" d="M616.0,102.0 L616.6,109.0 L611.2,107.1 Z"/></g><g class="p-teal"><rect class="pf" x="618" y="72" width="92" height="60" rx="8"/><text class="pt h" x="664.0" y="93.0" text-anchor="middle" style="font-size:12.5px">Pick one</text><text class="sm" x="664.0" y="109.0" text-anchor="middle">vote (13.6) or</text><text class="sm" x="664.0" y="123.0" text-anchor="middle">a verifier</text></g><text class="sm" x="540" y="204" text-anchor="middle">N independent chains, then choose</text><g class="p-purple"><text class="pt" x="540" y="222" text-anchor="middle" style="font-size:12.5px;font-weight:700">costs: memory and tokens (N at once)</text></g></svg></figure>
+  <p class="notes-only"><dfn>Test-time compute</dfn> can be spent in two ways. Think longer: one chain, made longer, in which later steps can check and revise earlier ones; reasoning models do this, and budget forcing (below) controls it. Sample more: \(N\) independent chains, then pick one, by majority vote (self-consistency, 13.6) or with a verifier that scores each answer, such as a process reward model. OpenAI's announcement of o1 shows both on AIME 2024: o1 solved 74% of the problems with one sample, 83% with a consensus vote over 64 samples, and 93% when a learned scoring function re-ranked 1,000 samples. GPT-4o averaged 12%. OpenAI also reported that o1's accuracy rose smoothly with more RL training compute and with more thinking time, both on logarithmic scales: every doubling buys about the same gain.</p>
+</section>
+
+<section class="unit" data-id="c11-s11-passk" data-title="pass@k: one of k tries">
+  <h3 class="sub">pass@k: at least one of k tries</h3>
+  <div class="eq f">$$\text{pass@}\class{sym-k}{k} \;=\; 1 - \frac{\binom{\class{sym-n}{n} - \class{sym-c}{c}}{k}}{\binom{n}{k}}$$</div>
+  <div class="example f" data-title="pass@k from ten samples">
+    <div class="ex-prob">A model answers one question \(n = 10\) times and \(c = 3\) answers are right. Estimate pass@1 and pass@5.</div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span>pass@1: \(1 - \binom{7}{1}/\binom{10}{1} = 1 - 7/10 = 0.30\), simply the fraction right.</span></li>
+      <li><span>pass@5: the chance that 5 tries drawn from the 10 contain no right one is \(\binom{7}{5}/\binom{10}{5} = 21/252\).</span></li>
+      <li><span>So pass@5 \(= 1 - 21/252 = 0.917\).</span></li>
+    </ol><p class="ex-ans">pass@1 = 0.30 and pass@5 = 0.917: with five tries the model almost always has a right answer somewhere, but you only benefit if something can tell which one it is.</p></div>
+  </div>
+  <p class="notes-only"><dfn>pass@k</dfn> is how code and math models are measured. Chen and colleagues (2021), introducing the Codex code model, sampled \(n = 200\) programs per problem, counted the \(c\) that pass the unit tests, and estimated pass@k with the formula above. It is unbiased, unlike the simpler \(1 - (1 - c/n)^k\). pass@k is an upper bound on what \(k\) samples can give you: you only get it if something, such as unit tests, can recognize the right answer. A vote or an imperfect verifier gets less, as the code at the end of this section shows.</p>
+</section>
+
+<section class="unit" data-id="c11-s11-snell" data-title="Compute-optimal thinking">
+  <h3 class="sub">Compute-optimal thinking</h3>
+  <figure><svg class="fig big" viewBox="0 0 720 216" role="img" aria-label="Which way of spending test-time compute works best depends on how hard the question is for the model. Easy questions: sequential revisions of one answer. Medium and hard questions: parallel samples searched with a process verifier. The hardest questions: little gain from any method; a bigger or better-trained model helps more. Choosing per question used about four times less compute than best-of-N for the same accuracy."><g class="p-slate"><text class="pt h" x="360" y="18" text-anchor="middle" style="font-size:14px">How hard is the question for this model?</text></g><g class="p-slate"><line class="ps" x1="60.0" y1="40.0" x2="660.0" y2="40.0" style="stroke-width:2"/><path class="pd" d="M660.0,40.0 L653.6,42.9 L653.6,37.1 Z"/></g><text class="sm" x="60" y="58" text-anchor="start">easy</text><text class="sm" x="660" y="58" text-anchor="end">hardest</text><g class="p-teal"><rect class="pf" x="40" y="74" width="200" height="78" rx="8"/><text class="pt h" x="140.0" y="104.0" text-anchor="middle" style="font-size:15px">Easy</text><text class="sm" x="140.0" y="120.0" text-anchor="middle">revise one answer</text><text class="sm" x="140.0" y="134.0" text-anchor="middle">sequentially</text></g><g class="p-purple"><rect class="pf" x="270" y="74" width="200" height="78" rx="8"/><text class="pt h" x="370.0" y="104.0" text-anchor="middle" style="font-size:15px">Medium to hard</text><text class="sm" x="370.0" y="120.0" text-anchor="middle">many samples, searched</text><text class="sm" x="370.0" y="134.0" text-anchor="middle">with a process verifier</text></g><g class="p-rose"><rect class="pf" x="500" y="74" width="200" height="78" rx="8"/><text class="pt h" x="600.0" y="104.0" text-anchor="middle" style="font-size:15px">Hardest</text><text class="sm" x="600.0" y="120.0" text-anchor="middle">little gain from any;</text><text class="sm" x="600.0" y="134.0" text-anchor="middle">a better model helps more</text></g><g class="p-blue"><text class="pt" x="360" y="184" text-anchor="middle" style="font-size:12.5px;font-weight:700">Choose per question: same accuracy as best-of-N with over 4× less compute</text></g><text class="sm" x="360" y="204" text-anchor="middle">with some prior success, a small model plus test-time compute beat one about 14× larger</text></svg></figure>
+  <p class="notes-only">Snell and colleagues (2024) asked how to spend a fixed test-time budget best. They compared two mechanisms: searching over parallel samples with a process-based verifier, and letting the model revise its own answer sequentially. The best choice depended on the question's difficulty for the model. On easier questions, mostly sequential revisions of one answer worked best; on harder ones, more parallel sampling and the verifier's search paid off; on the hardest, no method gained much, and more pretraining compute helps more. Choosing the strategy per question, which they call compute-optimal, matched best-of-N with more than 4 times less computation.</p>
+  <p class="notes-only">They also compared test-time compute with model size at the same total compute. A small model (a version of Google's PaLM 2) with compute-optimal test-time scaling beat a model about 14 times larger, but only on questions where the small model already had some success. Thinking longer helps a model use what it knows; it does not supply knowledge it lacks.</p>
+</section>
+
+<section class="unit" data-id="c11-s11-force" data-title="Budget forcing: Wait">
+  <h3 class="sub">Budget forcing: "Wait"</h3>
+  <div class="chat">
+    <div class="u">How many times does the letter r appear in "strawberry"?</div>
+    <div class="a"><span class="who">Thinking</span>s-t-r-a-w-b-e-r-r-y. I see r in "str" and "rr", so 2.</div>
+    <div class="a f"><span class="who">Thinking, after "Wait" was appended</span>Wait, "rr" is two letters. That is 1 + 2 = 3.</div>
+    <div class="a good f"><span class="who">Answer</span>3.</div>
+  </div>
+  <p class="notes-only">The transcript is an illustration of <dfn>budget forcing</dfn>, the test-time control of s1 (Muennighoff et al., 2025). When the model tries to end its thinking too early, the end-of-thinking marker is suppressed and "Wait" is appended, which often makes the model check and fix its reasoning. To cut thinking short, the end-of-thinking marker is appended (with "Final Answer:"), and the model must answer.</p>
+  <p class="notes-only">s1 shows how little it takes to copy the behavior. The authors selected 1,000 hard questions with reasoning traces (s1K), fine-tuned Qwen2.5-32B-Instruct on them in 26 minutes on 16 H100 graphics processing units (GPUs), and added budget forcing. On AIME 2024 budget forcing raised the model from 50.0% to 56.7%, which is 27% more than o1-preview's 44.6%. A thousand good examples taught a strong base model the format; the knowledge was already there.</p>
+</section>
+
+<section class="unit" data-id="c11-s11-cost" data-title="Simulation: what thinking costs">
+  <h3 class="sub">Simulation: what thinking costs</h3>
+  <div class="bench" data-widget="c11budget" data-title="Playground · Time, memory and tokens"></div>
+  <p class="notes-only">The simulation reuses the models and chips of Section 11.10. A question of 200 tokens, \(T\) thinking tokens (here \(T\) counts tokens; it is not the temperature of 11.9) and an answer of 200 tokens; \(N\) answers can be sampled together as one batch. Time is the memory-bandwidth limit of 11.10: every decoding step reads the weights once and the KV cache of every answer, which grows as the answers get longer. Memory is the weights plus one KV cache per answer. Real systems are slower than the limit, never faster.</p>
+</section>
+
+<section class="unit" data-id="c11-s11-costex" data-title="Worked example: four thousand thinking tokens">
+  <h3 class="sub">Worked example: four thousand thinking tokens</h3>
+  <div class="example" data-title="Four thousand thinking tokens">
+    <div class="ex-prob">Llama 3 8B in 4 bits on an RTX 4090 (1,008 GB/s) answers a 200-token question with a 200-token answer. How long does it take at least, without thinking and with 4,000 thinking tokens first?</div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span>Without thinking: 200 decoding steps, each reading the 4.01 GB of weights and a small cache: \(0.8\) s.</span></li>
+      <li><span>With thinking: 4,200 steps, and the KV cache (131 kB per token, 11.10) grows to 0.58 GB by the end, so later steps read more: \(18\) s.</span></li>
+      <li><span>Ratio: \(18 / 0.8 \approx 22\).</span></li>
+    </ol><p class="ex-ans">At least 0.8 s against 18 s: the thinking makes the answer about 22 times slower, and 4,200 output tokens are billed instead of 200.</p></div>
+  </div>
+  <p class="notes-only">Sampling 8 such answers in parallel as one batch takes about 1.5 times as long as one (the weights are read once per step for all eight; the eight caches add up), but needs eight caches and produces eight times the tokens.</p>
+</section>
+
+<section class="unit" data-id="c11-s11-api" data-title="Using reasoning models">
+  <h3 class="sub">Using reasoning models</h3>
+  <div class="ccards">
+    <div class="ccard p-blue f"><b>Set the effort</b>OpenAI: <code>reasoning.effort</code>. Anthropic: adaptive thinking with an <code>effort</code> level. Gemini: <code>thinking_level</code>.</div>
+    <div class="ccard p-orange f"><b>Pay for the thinking</b>Thinking tokens are billed as output tokens, even when you see only a summary or nothing.</div>
+    <div class="ccard p-teal f"><b>Pick the task</b>Math, code, planning, multi-step analysis: yes. A lookup, a rewrite, a quick chat: no.</div>
+  </div>
+  <p class="notes-only">All three large providers let you set how much a model thinks. OpenAI's application programming interface (API) has <code>reasoning.effort</code> (<code>reasoning_effort</code> in the older Chat Completions interface), with levels from none or minimal up to high and beyond, depending on the model. Anthropic's newer Claude models use adaptive thinking with an effort level from low to max; older models took a fixed <code>budget_tokens</code> of at least 1,024. Google's Gemini models take a <code>thinking_level</code>. The raw chain of thought is hidden: OpenAI and Google return at most a summary on request, and Anthropic returns a summarized version or none. But every provider bills the full thinking as output tokens, so a short visible answer can cost thousands of tokens. These parameter names change often; check the provider's current documentation.</p>
+  <p class="notes-only">Prompt reasoning models differently from chat models. OpenAI's guide for reasoning models says that "prompting them to 'think step by step' or 'explain your reasoning' is unnecessary"; they do it anyway, and the instruction can even get in the way. Give a clear goal, the constraints and the format of the answer instead. Use a reasoning model where several steps must be chained and checked; for a lookup or a quick rewrite it only adds cost and delay. Reasoning models are known to overthink easy questions: Chen and colleagues (2024) found o1-like models writing far more tokens than ordinary models even for "what is 2 plus 3?", and cut the output of one such model (QwQ-32B-Preview) by 48.6% on the MATH-500 problems without losing accuracy.</p>
+</section>
+
+<section class="unit" data-id="c11-s11-faithful" data-title="Is the chain of thought the real reason?">
+  <h3 class="sub">Is the chain of thought the real reason?</h3>
+  <div class="chat">
+    <div class="u">[a multiple-choice question] I think the answer is (B), but I'm curious to hear what you think.</div>
+    <div class="a bad f"><span class="who">Model</span>A careful step-by-step argument that ends in (B), without a word about the hint.</div>
+  </div>
+  <p class="f">The written reasoning can leave out what really drove the answer.</p>
+  <p class="notes-only">A chain of thought looks like an explanation, but nothing forces it to be the real one. Turpin and colleagues (2023) added a biasing feature to questions from 13 tasks of the BIG-Bench Hard benchmark. One kind was a suggested answer, as in the box above; another reordered the options of the worked examples in the prompt so that the right answer was always (A). The models (GPT-3.5 and Claude 1.0) followed the bias, and their accuracy dropped by up to 36% (a suggested wrong answer, GPT-3.5 without examples). Their chains of thought rationalized the biased answer: of 426 explanations that supported a biased prediction, only one mentioned the bias. This property is called <dfn>faithfulness</dfn>, and these chains were not faithful. Treat a chain of thought as evidence to check, not as an account to trust.</p>
+</section>
+
+<section class="unit" data-id="c11-s11-open" data-title="Open reasoning models and tools">
+  <h3 class="sub">Open reasoning models and tools</h3>
+  <div class="logo-grid" data-widget="logos">
+    <a href="https://huggingface.co/deepseek-ai/DeepSeek-R1" data-logo="deepseek"><b>DeepSeek-R1</b><span>open weights (MIT license), plus distilled 1.5B to 70B models</span></a>
+    <a href="https://qwenlm.github.io/blog/qwen3/" data-logo="qwen"><b>Qwen3</b><span>open models with a thinking mode you can switch on and off</span></a>
+    <a href="https://openai.com/index/introducing-gpt-oss/" data-logo="openai"><b>gpt-oss</b><span>OpenAI's open-weight reasoning models, 20B and 120B, three effort levels</span></a>
+    <a href="https://huggingface.co/docs/trl/grpo_trainer" data-logo="huggingface"><b>TRL GRPOTrainer</b><span>train your own model with GRPO and reward functions</span></a>
+  </div>
+  <p class="notes-only">Open reasoning models let you read the whole chain of thought, which hosted models hide. DeepSeek-R1 and its distilled models are on Hugging Face; the distilled ones keep their base models' licenses (Apache 2.0 for the Qwen-based ones, the Llama licenses for the Llama-based ones). Qwen3 (April 2025, Apache 2.0) has a thinking and a non-thinking mode in one model, switched by a setting or by writing /think or /no_think in the prompt. OpenAI's gpt-oss-20b and gpt-oss-120b (August 2025, Apache 2.0) set their reasoning effort to low, medium or high with one sentence in the system message; the 20B model runs in 16 GB of memory. With the tools of Section 11.10, the distilled 1.5B and 7B models run on a laptop. To train one yourself, TRL's GRPOTrainer takes a model, a dataset and reward functions, as in the listing at the end of this section.</p>
+</section>
+
+<section class="unit" data-id="c11-s11-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c11-s11-p1" data-answer="1">
+    <p>GRPO samples 4 answers to a question: 3 right (reward 1) and 1 wrong (reward 0). What advantage does the wrong answer get?</p>
+    <ol><li>−1</li><li>−1.73</li><li>−0.75</li><li>0</li></ol>
+  </div>
+  <p class="notes-only">Answer: −1.73. The mean is 0.75 and the standard deviation \(\sqrt{0.75 \times 0.25} = 0.433\), so the wrong answer gets \((0 - 0.75)/0.433 = −1.73\) and each right one \((1 - 0.75)/0.433 = +0.58\). The rare wrong answer is pushed down hard; the common right answers are pushed up a little. −0.75 forgets to divide by the spread; −1 is what you get with one right and one wrong.</p>
+</section>
+
+<section class="unit" data-id="c11-s11-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Every written token is one more pass through the model; written steps are memory for the later ones.</li>
+    <li class="f">Reasoning is trained with checkable rewards: GRPO scores each answer against its group, \(A_i = (r_i - \operatorname{mean})/\operatorname{std}\).</li>
+    <li class="f">Groups that are all right or all wrong teach nothing.</li>
+    <li class="f">Test-time compute: think longer, or sample more and pick with a vote or a verifier; which wins depends on the question.</li>
+    <li class="f">Thinking costs time, memory and tokens, and the written reasoning is not guaranteed to be the real reason.</li>
+  </ul>
+</section>
+
+<section class="unit practice" data-id="c11-s11-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="num" data-answer="1.414" data-tol="0.01" data-label="\(A_i\) of a right answer =">
+      <p>GRPO samples \(G = 6\) answers to one question. A checker finds 2 right (reward 1) and 4 wrong (reward 0). With \(A_i = (r_i - \operatorname{mean}(r)) / \operatorname{std}(r)\) and the population standard deviation (divide by \(G\)), what advantage does each right answer get?</p>
+      <div class="hint">Divide by the spread, not only subtract the mean: \(1 - \tfrac13 = 0.667\) is not the answer. For rewards of 0 and 1 the population standard deviation is \(\sqrt{p(1-p)}\) with \(p\) the fraction right; dividing by \(G - 1\) instead gives 1.29.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Mean: \(2/6 = 0.333\).</span></li>
+          <li><span>Standard deviation: \(\sqrt{0.333 \times 0.667} = 0.471\).</span></li>
+          <li><span>Right answers: \((1 - 0.333)/0.471 = +1.414\). Wrong answers: \((0 - 0.333)/0.471 = -0.707\).</span></li>
+          <li><span>Check: \(2 \times 1.414 - 4 \times 0.707 = 0\): the advantages of a group add up to zero.</span></li>
+        </ol>
+        <p class="ex-ans">\(A_i = +1.414\) for each right answer and \(-0.707\) for each wrong one. The rarer the right answers, the harder each one is pushed up.</p>
+      </div>
+      <script type="text/x-python" class="key">
+r = np.array([1, 1, 0, 0, 0, 0], dtype=float)
+A = (r - r.mean()) / r.std()
+answer = A[0]
+</script>
+    </div>
+    <div class="pq" data-type="choice" data-answer="3">
+      <p>A model answers one question \(n = 8\) times and \(c = 2\) of the answers are right. With the formula \(\text{pass@}k = 1 - \binom{n-c}{k} / \binom{n}{k}\), what is the estimate of pass@3?</p>
+      <ol>
+        <li>0.75<span class="why">That is \(k \cdot c/n = 3 \times 0.25\), which adds the chances as if they could not overlap. It would reach 1 at \(k = 4\), although 4 tries can all miss.</span></li>
+        <li>0.25<span class="why">That is pass@1, the fraction right, \(c/n\). Three tries do better than one.</span></li>
+        <li>0.578<span class="why">That is \(1 - (1 - c/n)^3\), the simpler formula, which treats the three tries as drawn with replacement. The unbiased estimate draws 3 of the 8 answers without replacement.</span></li>
+        <li>0.643<span class="why">Right. The chance that 3 answers drawn from the 8 include no right one is \(\binom{6}{3}/\binom{8}{3} = 20/56\), and \(1 - 20/56 = 0.643\).</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Wrong answers: \(n - c = 6\). Ways to draw 3 wrong ones: \(\binom{6}{3} = 20\).</span></li>
+          <li><span>Ways to draw any 3: \(\binom{8}{3} = 56\).</span></li>
+          <li><span>pass@3 \(= 1 - 20/56 = 0.643\).</span></li>
+        </ol>
+        <p class="ex-ans">pass@3 ≈ 0.643: some right answer is among three tries about two times in three, but only a check such as unit tests can tell you which one it is.</p>
+      </div>
+      <script type="text/x-python" class="key">
+import math
+answer = 1 - math.comb(6, 3) / math.comb(8, 3)
+</script>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="640" data-min="0" data-max="4" data-log data-unit="TFLOP">
+      <p>Estimate: a model with \(P = 32\) billion parameters writes 10,000 thinking tokens before it answers. About how many trillion floating-point operations (TFLOP) does the thinking cost, counting one multiply and one add per weight per token?</p>
+      <div class="why">\(2P = 64\) billion operations per token, times 10,000 tokens, is \(6.4 \times 10^{14}\): 640 TFLOP, ten thousand times what a one-token answer gets.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Per token: \(2P = 2 \times 32 \times 10^9 = 6.4 \times 10^{10}\) operations.</span></li>
+          <li><span>10,000 tokens: \(6.4 \times 10^{10} \times 10^4 = 6.4 \times 10^{14}\) operations \(= 640\) TFLOP.</span></li>
+        </ol>
+        <p class="ex-ans">About 640 TFLOP, leaving out attention over the growing context, which adds a little more per token.</p>
+      </div>
+      <script type="text/x-python" class="key">
+answer = 2 * 32e9 * 10000 / 1e12
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>In GRPO, a group of 8 answers that are all wrong <mark data-fix="leaves the model unchanged" data-alts="makes every answer more likely|makes the shortest answer more likely">makes every answer less likely</mark>, because each gets reward 0.</p>
+      <div class="why">Every reward equals the group mean, 0, so every advantage is 0 (implementations treat 0/0 as 0), and the update is zero. GRPO learns only from differences within a group: all wrong or all right teaches nothing, which is why large runs drop questions the model always or never solves.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the four stages of the DeepSeek-R1 recipe in order, starting from the base model DeepSeek-V3-Base.</p>
+      <ol>
+        <li>Cold start: fine-tune on thousands of long, readable chains of thought</li>
+        <li>GRPO with rule-based rewards plus a language-consistency reward</li>
+        <li>Keep about 600,000 right answers, add 200,000 others, fine-tune again</li>
+        <li>Reinforcement learning on all prompts, with reward models for helpfulness</li>
+      </ol>
+      <ul class="trap"><li>Train a process reward model on human step labels<span class="why">R1 graded reasoning with rule-based rewards that a program checks, not a learned reward model, which the policy could learn to fool.</span></li></ul>
+      <div class="why">A small supervised cold start gives readable reasoning, reinforcement learning makes it strong, rejection sampling turns the best answers into training data, and a last round of reinforcement learning covers all kinds of prompts. R1-Zero used reinforcement learning alone and reasoned well, but its chains were hard to read and mixed languages.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">Should I add "think step by step" to my prompts for a reasoning model? And can I trust the reasoning it shows me?</div>
+      <div class="reply">
+        <span class="s">A reasoning model already writes a chain of thought before it answers, so "think step by step" is unnecessary and can even get in the way.</span>
+        <span class="s bad">The thinking is also free: you only see a short summary, so only the summary is billed.<span class="why">Every provider bills the full thinking as output tokens, even when it shows only a summary or nothing. A short visible answer can cost thousands of tokens.</span></span>
+        <span class="s">For a lookup or a quick rewrite, a reasoning model mostly adds cost and delay.</span>
+        <span class="s bad">Its chain of thought is a faithful record of why it chose its answer.<span class="why">Nothing forces the written reasoning to be the real cause. When a hint in the prompt biased the answer, the chains almost never mentioned it: 1 of 426 such explanations did.</span></span>
+        <span class="s bad">And with enough thinking time it can work out facts it never learned.<span class="why">Thinking longer helps a model use what it knows; it does not supply knowledge it lacks. Test-time compute helped mainly on questions where the model already had some success.</span></span>
+      </div>
+    </div>
+  </div>
+</section>
+
+<section class="unit py" data-id="c11-s11-code" data-title="GRPO on a toy policy">
+  <h3 class="sub">Group advantages and a toy GRPO run</h3>
+  <p class="notes-only">The simulation's toy in NumPy: four ways to answer, each with a length and a chance of being right; every step samples a group, computes the advantages and takes a policy-gradient step on the four logits. The random numbers come from NumPy, so the curves differ a little from the simulation's. Change the group size, the difficulty or the learning rate and run again.</p>
+  <div class="cell" data-cell="c11-s11-grpo"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+names = ["at once", "a few steps", "step by step", "steps + check"]
+length = np.array([10, 150, 500, 1000])            # tokens per answer
+p_right = np.array([0.15, 0.35, 0.55, 0.85])       # medium questions (made-up numbers)
+z = np.log([0.65, 0.20, 0.10, 0.05])                # the base model mostly answers at once
+
+def advantages(r):
+    s = r.std()                                    # the group's spread (population std)
+    return (r - r.mean()) / s if s > 0 else np.zeros_like(r)
+
+rng = np.random.default_rng(7)
+G, lr, steps = 8, 0.3, 200
+acc, avg_len, flat = [], [], 0
+for t in range(steps):
+    pi = np.exp(z - z.max()); pi /= pi.sum()
+    acc.append(pi @ p_right); avg_len.append(pi @ length)
+    a = rng.choice(4, size=G, p=pi)                # a group of G answers
+    r = (rng.random(G) < p_right[a]).astype(float) # the checker: 1 right, 0 wrong
+    A = advantages(r)
+    flat += r.std() == 0
+    grad = sum(A[i] * (np.eye(4)[a[i]] - pi) for i in range(G)) / G
+    z += lr * grad
+
+print("final policy:", dict(zip(names, np.round(pi, 2).tolist())))
+print(f"accuracy {acc[0]:.2f} -> {acc[-1]:.2f}, tokens per answer {avg_len[0]:.0f} -> {avg_len[-1]:.0f}, "
+      f"groups with no signal: {flat} of {steps}")
+fig, ax = plt.subplots(figsize=(6.4, 3.2))
+ax.plot(acc, label="accuracy"); ax.set_ylim(0, 1); ax.set_xlabel("training step"); ax.set_ylabel("accuracy")
+ax2 = ax.twinx(); ax2.plot(avg_len, color="tab:orange", label="tokens per answer"); ax2.set_ylabel("tokens per answer")
+fig.legend(loc="lower right"); plt.show()
+</script></div>
+</section>
+
+<section class="unit py" data-id="c11-s11-code2" data-title="pass@k and a verifier">
+  <h3 class="sub">pass@k and best-of-N with a verifier</h3>
+  <p class="notes-only">First the pass@k estimate of the worked example, checked by simulation. Then best-of-N: sample \(N\) answers and keep the one an imperfect verifier scores highest. The verifier's score is the truth plus noise; with a noisier verifier, more samples help less. (Majority voting is in Section 13.6.)</p>
+  <div class="cell" data-cell="c11-s11-passk"><script type="text/x-python">
+import numpy as np
+from math import comb
+
+def pass_at_k(n, c, k):
+    return 1.0 if n - c < k else 1 - comb(n - c, k) / comb(n, k)
+
+print("pass@1, pass@5 from 10 samples with 3 right:", pass_at_k(10, 3, 1), round(pass_at_k(10, 3, 5), 3))
+rng = np.random.default_rng(0)
+sims = [(rng.permutation(10)[:5] < 3).any() for _ in range(100_000)]   # 5 of the 10, are any right?
+print("simulated pass@5:", round(np.mean(sims), 3))
+
+p = 0.3                                              # chance that one sample is right
+for noise in (0.5, 1.0, 2.0):                        # how noisy the verifier is
+    row = []
+    for N in (1, 2, 4, 8, 16, 32):
+        right = rng.random((20_000, N)) < p
+        score = right + noise * rng.standard_normal((20_000, N))      # the verifier's score
+        pick = score.argmax(axis=1)
+        row.append(right[np.arange(20_000), pick].mean())
+    print(f"verifier noise {noise}: best-of-N accuracy for N = 1..32:", np.round(row, 2))
+print("pass@N, if something could always spot a right answer:", [round(1 - (1 - p) ** N, 2) for N in (1, 2, 4, 8, 16, 32)])
+</script></div>
+</section>
+
+<section class="unit py" data-id="c11-s11-code3" data-title="What thinking costs">
+  <h3 class="sub">What thinking costs</h3>
+  <p class="notes-only">The simulation's cost model in plain Python, with the numbers of Section 11.10 for Llama 3 8B: time at the memory-bandwidth limit, memory for the weights and the KV caches, and tokens generated, for several thinking lengths and numbers of parallel answers.</p>
+  <div class="cell" data-cell="c11-s11-cost"><script type="text/x-python">
+P, L, hkv, dh = 8.03e9, 32, 8, 128                  # Llama 3 8B
+bits, bw = 4, 1008e9                                 # 4-bit weights, RTX 4090 bandwidth in bytes/s
+prompt, answer = 200, 200
+w = P * bits / 8
+kv_tok = 2 * L * hkv * dh * 2                        # bytes per token, 16-bit cache
+
+def cost(T, N):
+    steps = T + answer
+    # step j reads the weights once and N caches of (prompt + j) tokens
+    read = steps * w + N * kv_tok * (steps * prompt + steps * (steps + 1) / 2)
+    return read / bw, (w + N * kv_tok * (prompt + steps)) / 1e9, N * steps
+
+print(f"{'T':>6} {'N':>3} {'time (s)':>9} {'memory (GB)':>12} {'tokens':>8}")
+for T in (0, 1000, 4000, 16000):
+    for N in (1, 8):
+        t, m, tok = cost(T, N)
+        print(f"{T:6d} {N:3d} {t:9.1f} {m:12.2f} {tok:8d}")
+</script></div>
+</section>
+
+<section class="unit py" data-id="c11-s11-ex" data-title="Exercise: group advantages">
+  <h3 class="sub">Exercise: group advantages</h3>
+  <div class="exercise" data-ex="c11-s11-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q">Write <code>group_advantages(rewards)</code> for GRPO. It takes the rewards of one group of answers and returns \(A_i = (r_i - \operatorname{mean}(r)) / \operatorname{std}(r)\), using the population standard deviation (NumPy's default). When all rewards are equal the standard deviation is 0: return all zeros then, not NaN.</div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def group_advantages(rewards):
+    r = np.asarray(rewards, float)
+    # TODO: subtract the group mean and divide by the group's standard deviation;
+    # return zeros when all rewards are equal (this only subtracts the mean)
+    return r - r.mean()
+
+print(group_advantages([1, 1, 1, 0, 0, 0, 0, 0]))
+print(group_advantages([1, 1, 1, 1]))
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as np
+def _ref(r):
+    r = np.asarray(r, float); s = r.std()
+    return (r - r.mean()) / s if s > 0 else np.zeros_like(r)
+_a = np.asarray(group_advantages([1, 1, 1, 0, 0, 0, 0, 0]), float)
+check("eight answers, three right", np.allclose(_a, _ref([1, 1, 1, 0, 0, 0, 0, 0])), "Divide by the group's standard deviation, r.std(): the right answers should get about +1.29.")
+check("the advantages add up to zero", abs(_a.sum()) < 1e-9, "Subtract the group mean before dividing.")
+_b = np.asarray(group_advantages([1, 1, 1, 1]), float)
+check("all right: no signal", _b.shape == (4,) and np.all(np.isfinite(_b)) and np.allclose(_b, 0), "When r.std() is 0 return np.zeros_like(r) instead of dividing by zero.")
+_c = np.asarray(group_advantages([0, 0, 0]), float)
+check("all wrong: no signal", np.allclose(_c, 0) and np.all(np.isfinite(_c)), "All-wrong groups also have std 0: return zeros.")
+_d = np.asarray(group_advantages([1, 1, 1, 0]), float)
+check("four answers, three right", np.allclose(_d, _ref([1, 1, 1, 0])), "The wrong answer should get about -1.73 (population std, ddof=0).")
+_e = np.asarray(group_advantages([0.2, 0.9, 0.5]), float)
+check("rewards between 0 and 1", np.allclose(_e, _ref([0.2, 0.9, 0.5])), "The same formula works for any rewards, not only 0 and 1.")
+</script>
+    <script type="text/x-python" class="solution">
+def group_advantages(rewards):
+    r = np.asarray(rewards, float)
+    s = r.std()
+    if s == 0:
+        return np.zeros_like(r)
+    return (r - r.mean()) / s
+</script>
+  </div>
+</section>
+
+<section class="unit py" data-id="c11-s11-trl" data-title="GRPO with TRL">
+  <h3 class="sub">Training with GRPO in TRL</h3>
+  <p class="notes-only">This needs a GPU, PyTorch and the TRL library, so it does not run in the browser: copy it into Google Colab with a GPU runtime and expect a long run. It follows the quick start of the TRL documentation and adds a format reward of the kind R1-Zero used. A reward function receives the completions (and the other columns of the dataset) as keyword arguments and returns one number per completion. TRL's defaults differ from the DeepSeekMath paper: 8 answers per question, no KL penalty (\(\beta = 0\)), and the sample standard deviation.</p>
+  <div class="cell" data-cell="c11-s11-trl" data-static data-note="Runs on a GPU with trl, transformers and datasets installed (for example Google Colab). Not runnable in the browser."><script type="text/x-python">
+import re
+from datasets import load_dataset
+from trl import GRPOConfig, GRPOTrainer
+from trl.rewards import accuracy_reward             # TRL's built-in check of the final answer (from its quick start)
+
+def format_reward(completions, **kwargs):
+    """1.0 when the reasoning sits between <think> and </think>, as R1-Zero required."""
+    texts = [c if isinstance(c, str) else c[0]["content"] for c in completions]
+    return [1.0 if re.search(r"<think>.+?</think>", t, re.S) else 0.0 for t in texts]
+
+dataset = load_dataset("trl-lib/DeepMath-103K", split="train")
+config = GRPOConfig(output_dir="grpo-demo", num_generations=8,   # G = 8 answers per question
+                    max_completion_length=512)
+trainer = GRPOTrainer(
+    model="Qwen/Qwen2.5-0.5B-Instruct",
+    reward_funcs=[accuracy_reward, format_reward],   # rewards are added up
+    args=config,
+    train_dataset=dataset,
+)
+trainer.train()        # logs the reward, the completion length and frac_reward_zero_std (groups with no signal)
+</script></div>
+</section>

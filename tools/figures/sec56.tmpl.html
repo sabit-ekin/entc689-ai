@@ -319,6 +319,91 @@
   <div class="speaker">Bridge: everything here was linear. What if the data lives on a curve, like the spiral?</div>
 </section>
 
+<section class="unit practice" data-id="c05-s06-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="num" data-answer="0.778" data-tol="0.005" data-label="Share \(r_1\) =">
+      <p>Two centered features have the covariance matrix \(S = \begin{bmatrix} 6 &amp; 2 \\ 2 &amp; 3 \end{bmatrix}\). What share of the total variance does the first principal component keep? Give a fraction between 0 and 1.</p>
+      <div class="hint">The eigenvalues solve \(\lambda^2 - 9\lambda + 14 = 0\): the trace is 9, the determinant 14. Taking the largest diagonal entry, \(6/9 \approx 0.667\), ignores the covariance between the features.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>\(\det(S - \lambda I) = (6 - \lambda)(3 - \lambda) - 2 \cdot 2 = \lambda^2 - 9\lambda + 14 = 0\), so \(\lambda_1 = 7\) and \(\lambda_2 = 2\).</span></li>
+          <li><span>Total variance: \(\lambda_1 + \lambda_2 = 9\), the same as the trace \(6 + 3\).</span></li>
+          <li><span>Explained-variance ratio: \(r_1 = 7 / 9 \approx 0.778\).</span></li>
+        </ol>
+        <p class="ex-ans">\(r_1 \approx 0.778\). PC1 keeps more than either feature alone (at most \(6/9\)), because the two features share variance through the covariance 2.</p>
+      </div>
+      <script type="text/x-python" class="key">
+lam = np.linalg.eigvalsh(np.array([[6.0, 2.0], [2.0, 3.0]]))
+answer = lam.max() / lam.sum()
+</script>
+    </div>
+    <div class="pq" data-type="num" data-answer="5" data-tol="0.1" data-label="Squared error =">
+      <p>In the running example \(v_1 = (2, 1)/\sqrt5\). A centered point is \(x = (3, 4)\), and you keep \(k = 1\) component. What is the squared length of the reconstruction error \(x - z_1 v_1\)?</p>
+      <div class="hint">First the score \(z_1 = x^{\top} v_1\), then the reconstruction \(z_1 v_1\). The answer is neither \(z_1^2\) nor \(\lVert x \rVert^2\). Using \((2, 1)\) without dividing by \(\sqrt5\) gives the score 10, a reconstruction \((20, 10)\) and an error of 325.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Score: \(z_1 = (3 \cdot 2 + 4 \cdot 1)/\sqrt5 = 10/\sqrt5 = 2\sqrt5 \approx 4.472\).</span></li>
+          <li><span>Reconstruction: \(z_1 v_1 = 2\sqrt5 \cdot (2, 1)/\sqrt5 = (4, 2)\).</span></li>
+          <li><span>Error: \(x - z_1 v_1 = (3, 4) - (4, 2) = (-1, 2)\), with squared length \(1 + 4 = 5\).</span></li>
+          <li><span>Check with Pythagoras: \(\lVert x \rVert^2 = 25 = z_1^2 + 5 = 20 + 5\).</span></li>
+        </ol>
+        <p class="ex-ans">5. The error \((-1, 2) = \sqrt5\, v_2\) points exactly along the dropped direction \(v_2\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+v1 = np.array([2.0, 1.0]) / np.sqrt(5)
+x = np.array([3.0, 4.0])
+answer = np.sum((x - (x @ v1) * v1) ** 2)
+</script>
+    </div>
+    <div class="pq" data-type="choice" data-answer="1">
+      <p>PCA on \(n = 51\) points with \(d = 4\) features gives the eigenvalues 6, 3, 0.8 and 0.2 (the covariance divides by \(n - 1\)). You keep \(k = 2\). What is the total squared reconstruction error \(\lVert X_c - \hat X_c \rVert_F^2\)?</p>
+      <ol>
+        <li>1.0<span class="why">That is the sum of the dropped eigenvalues, a variance. The error adds up over all the points: multiply by \(n - 1 = 50\).</span></li>
+        <li>50<span class="why">Right. The dropped eigenvalues sum to \(0.8 + 0.2 = 1\), and the error is \((n - 1) \times 1 = 50\).</span></li>
+        <li>51<span class="why">That multiplies by \(n\), which is right only when the covariance divides by \(n\). Here it divides by \(n - 1\).</span></li>
+        <li>450<span class="why">That is \(50 \times (6 + 3)\), the part that is kept, not the part that is lost. Kept plus lost is \(50 \times 10 = 500\).</span></li>
+      </ol>
+      <div class="hint">The error is \(n - 1\) times the sum of the eigenvalues you drop, not the ones you keep.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>With \(k = 2\) the dropped eigenvalues are \(\lambda_3 = 0.8\) and \(\lambda_4 = 0.2\); they sum to 1.</span></li>
+          <li><span>Error: \((n - 1)\sum_{j=3}^{4} \lambda_j = 50 \times 1 = 50\).</span></li>
+          <li><span>Check: the total is \(50 \times (6 + 3 + 0.8 + 0.2) = 500\), of which the two kept components hold 450.</span></li>
+        </ol>
+        <p class="ex-ans">50. The two components keep \(9/10 = 90\%\) of the variance and lose the other 10%.</p>
+      </div>
+      <script type="text/x-python" class="key">
+lam = np.array([6.0, 3.0, 0.8, 0.2])
+n, k = 51, 2
+answer = (n - 1) * lam[k:].sum()
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>If the centered data is \(X_c = U \Sigma V^{\top}\), each eigenvalue of the covariance matrix \(S\) equals <mark data-fix="\(\sigma_j^2 / (n - 1)\)" data-alts="\(\sigma_j / (n - 1)\)|\(\sigma_j^2\)">\(\sigma_j\)</mark>, and the columns of \(V\) are the principal directions.</p>
+      <div class="why">Because \(X_c^{\top} X_c = V \Sigma^2 V^{\top}\), the matrix \(S = X_c^{\top} X_c / (n - 1)\) has the eigenvalues \(\sigma_j^2 / (n - 1)\) and the eigenvectors in the columns of \(V\). In the running example, with \(n = 40\), \(\sigma_1 = \sqrt{234} \approx 15.30\) gives \(234 / 39 = 6\).</div>
+    </div>
+    <div class="pq" data-type="sort" data-bins="Standardize first|Center only">
+      <p>Before PCA, would you standardize each feature to variance 1, or only center it?</p>
+      <ul>
+        <li data-bin="0">House price in dollars, floor area in square meters, number of rooms<span class="why">three different units: without scaling, PC1 would simply follow the price, the largest numbers.</span></li>
+        <li data-bin="1">The 64 pixel intensities of 8 × 8 digit images<span class="why">same units: a pixel that varies more carries more of the image, and scaling would blow up the quiet border pixels.</span></li>
+        <li data-bin="1">Ten identical temperature sensors on one motor<span class="why">same units and same kind of reading; differences in variance are real information.</span></li>
+        <li data-bin="0">Body height in millimeters and weight in kilograms<span class="why">in millimeters the height variance is a hundred times larger, and PC1 becomes 0.997 height, only because of the unit.</span></li>
+        <li data-bin="0">Voltage, current and temperature of a battery<span class="why">volts, amperes and degrees cannot be compared directly; standardizing removes the units.</span></li>
+      </ul>
+      <div class="why">PCA chases large numbers. Standardize when the features have different units; when they share one unit, centering alone is usually right, because a larger variance then means a real difference.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,0">
+      <p>Two classes differ only along the short axis of a long, thin cloud. PC1 keeps 89% of the variance. You keep only the PC1 scores and train a classifier on them. What happens?</p>
+      <ol class="a"><li>It does well: 89% of the information is kept</li><li>The classes become hard to tell apart</li><li>Nothing changes: PCA is only a rotation</li></ol>
+      <ol class="r"><li>PCA never looks at the labels, and the class difference lies along PC2</li><li>The features were not standardized first</li><li>The variance a component keeps measures how useful it is for any task</li></ol>
+      <div class="why">PCA picks directions by variance alone. Here the direction that separates the classes is the short one, PC2: in the section's example a threshold on PC1 is right only 58% of the time, while PC2 alone separates the classes perfectly. Keeping 89% of the variance is not keeping 89% of what the classifier needs. Compare the validation score with and without PCA, or use a supervised method such as linear discriminant analysis (LDA).</div>
+    </div>
+  </div>
+</section>
+
 <section class="unit py" data-id="c05-s06-code" data-title="PCA in Python">
   <h3 class="sub">PCA in NumPy, step by step</h3>
   <p class="notes-only">Six sensors that all respond to two hidden causes, plus a little noise; this is the data of the covariance heat map and the scree plot. The cell follows the recipe of this section: center, covariance, eigen-decomposition, sort, project, reconstruct. The last line checks the reconstruction-error identity.</p>

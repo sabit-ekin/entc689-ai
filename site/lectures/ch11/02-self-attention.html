@@ -1,0 +1,652 @@
+<!-- Section 11.2 · Self-attention: queries, keys and values (Chapter 11, Transformers and large language models) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "T": "T: the number of tokens in the input sequence.",
+    "d": "d: the embedding dimension, the length of each token's vector (11.1).",
+    "dk": "d_k: the length of each query and key vector. In practice it is smaller than d.",
+    "dv": "d_v: the length of each value vector; often equal to d_k.",
+    "X": "X: the input matrix, T × d. Row i is the vector of token i.",
+    "xi": "x_i: the vector of token i, a row of X.",
+    "Q": "Q: the query matrix, T × d_k. Row i is the query of token i.",
+    "K": "K: the key matrix, T × d_k. Row j is the key of token j.",
+    "Vm": "V: in this section, the value matrix, T × d_v. Row j is the value of token j. (Not the vocabulary size of 11.1.)",
+    "WQ": "W_Q: the learned query matrix, d × d_k.",
+    "WK": "W_K: the learned key matrix, d × d_k.",
+    "WV": "W_V: the learned value matrix, d × d_v.",
+    "qi": "q_i: the query of token i, a row of Q.",
+    "kj": "k_j: the key of token j, a row of K.",
+    "vj": "v_j: the value of token j, a row of V.",
+    "S": "S: the score matrix QKᵀ, T × T. Entry (i, j) is q_i · k_j.",
+    "A": "A: the attention weights, T × T. Row i is a probability distribution over the tokens: how much token i reads from each token.",
+    "aij": "α_ij: the attention weight of token i on token j, entry (i, j) of A. It is at least 0, and each row of weights sums to 1.",
+    "H": "H: the output of the attention layer, T × d_v. Row i is the new, context-aware vector of token i.",
+    "hi": "h_i: the output for token i, a row of H.",
+    "ht": "h_t: the memory vector of a recurrent network after reading token t.",
+    "wt": "w_t: the word (token) at position t."
+  },
+  "glossary": {
+    "n-gram model": "A language model that predicts the next word from the previous n − 1 words only, using counts from a corpus.",
+    "recurrent neural network": "A network that reads a sequence one element at a time and carries a memory vector from each step to the next.",
+    "self-attention": "A layer in which every token computes a weighted average of the values of all tokens, with weights from how well its query matches their keys.",
+    "query": "In attention, the vector a token uses to ask what it is looking for. q_i = x_i W_Q.",
+    "key": "In attention, the vector a token uses to advertise what it contains. k_j = x_j W_K.",
+    "value vector": "In attention, the vector a token hands over when another token attends to it. v_j = x_j W_V.",
+    "attention weights": "The softmax of a token's scores: non-negative numbers, one per token, that sum to 1 and say how much of each value goes into the output.",
+    "scaled dot-product attention": "Attention whose scores are dot products of queries and keys divided by the square root of the key length: softmax(QKᵀ/√d_k)V."
+  },
+  "references": [
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 12 (transformers), Section 12.1 (attention)." },
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Chapter 10 (recurrent networks), Section 12.4 (n-gram and neural language models).", "url": "https://www.deeplearningbook.org/" },
+    { "text": "D. Foster, Generative Deep Learning, 2nd ed., O'Reilly, 2023. Chapter 9 (transformers)." },
+    { "text": "A. Vaswani et al., Attention is all you need, NeurIPS 2017. Section 3.2 (scaled dot-product attention), Table 1 (cost and path length).", "url": "https://arxiv.org/abs/1706.03762" },
+    { "text": "D. Bahdanau, K. Cho, Y. Bengio, Neural machine translation by jointly learning to align and translate, ICLR 2015 (attention before transformers).", "url": "https://arxiv.org/abs/1409.0473" },
+    { "text": "D. Jurafsky, J. H. Martin, Speech and Language Processing, 3rd ed. draft. Chapters on n-gram language models and transformers.", "url": "https://web.stanford.edu/~jurafsky/slp3/" },
+    { "text": "J. Uszkoreit, Transformer: a novel neural network architecture for language understanding, Google Research blog, 2017 (the \"animal … it\" example).", "url": "https://research.google/blog/transformer-a-novel-neural-network-architecture-for-language-understanding/" },
+    { "text": "J. Alammar, The Illustrated Transformer (blog post with step-by-step figures of self-attention).", "url": "https://jalammar.github.io/illustrated-transformer/" },
+    { "text": "T. Dao, D. Y. Fu, S. Ermon, A. Rudra, C. Ré, FlashAttention: fast and memory-efficient exact attention with IO-awareness, NeurIPS 2022.", "url": "https://arxiv.org/abs/2205.14135" },
+    { "text": "PyTorch documentation: torch.nn.functional.scaled_dot_product_attention.", "url": "https://pytorch.org/docs/stable/generated/torch.nn.functional.scaled_dot_product_attention.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c11-s02-head" data-title="Self-attention">
+  <h2>Self-attention: queries, keys and values</h2>
+  <p>After 11.1, a text is a matrix \(\class{sym-X}{X}\): one vector per token, and each vector knows only its own token. The word "it" gets the same vector whether it means an animal or a street. Self-attention is the layer that fixes this: every token looks at every other token, decides which ones matter, and mixes their information into its own vector.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>explain how a fixed window (n-gram models) and a single memory vector (recurrent networks) limit the use of context,</li>
+      <li>compute self-attention by hand: queries, keys, values, scores, scaling, softmax and the weighted sum,</li>
+      <li>write the whole layer as \(\operatorname{softmax}(QK^\top/\sqrt{d_k})\,V\) with the shape of every matrix,</li>
+      <li>say what attention costs (\(T^2\) scores) and what it cannot see on its own (word order).</li>
+    </ul>
+  </div>
+  <div class="speaker">This is the heart of the chapter. Everything after this (heads, positions, blocks, GPT) is built around this one layer.</div>
+</section>
+
+<section class="unit" data-id="c11-s02-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+  <figure>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 11.2, Self-attention: queries, keys and values. Start here: why attention, with n-gram window, One memory vector, Steps or all at once, Look at everything. Set it up: Q, K, V, with A weighted average, Three roles, Projections, Scores QKᵀ. Compute: weights, with Divide by √dₖ, See the scaling, Softmax rows, Mix the values, By hand. Use it: the layer, with One line, Row by row, Blind to order, T² scores, Versus recurrence, Practice."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="200" x2="216" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="195.9" y="136.5" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="6" y="24.5" width="210" height="149" rx="12" style="stroke-width:2"/><foreignObject x="18" y="31.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Why attention</div></foreignObject><svg class="licon" x="156" y="30.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="2.5" y="3.5" width="4.4" height="4.6" rx="1"/><rect class="i-s" x="7.9" y="3.5" width="4.4" height="4.6" rx="1"/><rect class="i-s" x="13.3" y="3.5" width="4.4" height="4.6" rx="1"/><rect class="i-d" x="18.7" y="3.5" width="3.2" height="4.6" rx="1"/><path d="M4.5 20.5h15"/><path d="M8 20.5v-7.5M12 20.5v-4.5M16 20.5v-2.4" style="stroke-width:2.6"/></svg></g><g class="p-slate"><foreignObject x="18" y="72.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s02-ngram"><span class="secno"></span>n-gram window</span></div></foreignObject></g><g class="p-slate"><foreignObject x="18" y="95.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s02-rnn"><span class="secno"></span>One memory vector</span></div></foreignObject></g><g class="p-slate"><foreignObject x="18" y="118.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s02-seq"><span class="secno"></span>Steps or all at once</span></div></foreignObject></g><g class="p-slate"><foreignObject x="18" y="141.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s02-insight"><span class="secno"></span>Look at everything</span></div></foreignObject></g></g><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="200" x2="424" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="305.6" y="135" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">set it up</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="424" y="24.5" width="210" height="149" rx="12" style="stroke-width:2"/><foreignObject x="436" y="31.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Q, K, V</div></foreignObject><svg class="licon" x="574" y="30.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4M4 20h16"/><path d="M4 20 16.5 9.5M4 20 10.5 6.5M4 20 18.5 16"/><circle class="i-f" cx="16.5" cy="9.5" r="1.5"/><circle class="i-f" cx="10.5" cy="6.5" r="1.5"/><circle class="i-f" cx="18.5" cy="16" r="1.5"/></svg></g><g class="p-blue"><foreignObject x="436" y="72.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s02-avg"><span class="secno"></span>A weighted average</span></div></foreignObject></g><g class="p-blue"><foreignObject x="436" y="95.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s02-qkv"><span class="secno"></span>Three roles</span></div></foreignObject></g><g class="p-blue"><foreignObject x="436" y="118.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s02-proj"><span class="secno"></span>Projections</span></div></foreignObject></g><g class="p-blue"><foreignObject x="436" y="141.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s02-scores"><span class="secno"></span>Scores QKᵀ</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="200" x2="216" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="191.2" y="246.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">compute</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="215" width="210" height="172" rx="12" style="stroke-width:2"/><foreignObject x="18" y="222.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Weights</div></foreignObject><svg class="licon" x="156" y="221" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20.5h16"/><rect class="i-s" x="5" y="11" width="3.4" height="9.5" rx=".6"/><rect class="i-s" x="10.3" y="5.5" width="3.4" height="15" rx=".6"/><rect class="i-s" x="15.6" y="13.5" width="3.4" height="7" rx=".6"/></svg></g><g class="p-gold"><foreignObject x="18" y="262.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s02-scale"><span class="secno"></span>Divide by √dₖ</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="285.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s02-scalesim"><span class="secno"></span>See the scaling</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="308.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s02-softmax"><span class="secno"></span>Softmax rows</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="331.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s02-output"><span class="secno"></span>Mix the values</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="354.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s02-example"><span class="secno"></span>By hand</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="200" x2="424" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="310.8" y="248.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">use it</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="424" y="204" width="210" height="194" rx="12" style="stroke-width:2"/><foreignObject x="436" y="211.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">The layer</div></foreignObject><svg class="licon" x="574" y="210" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="9.3" y="4" width="5.4" height="16"/><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9h17M3.5 14.5h17M9.3 4v16M14.7 4v16"/></svg></g><g class="p-purple"><foreignObject x="436" y="245.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s02-formula"><span class="secno"></span>One line</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="270.2" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s02-attnsim"><span class="secno"></span>Row by row</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="294.6" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s02-perm"><span class="secno"></span>Blind to order</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="319" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s02-cost"><span class="secno"></span>T² scores</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="343.4" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s02-compare"><span class="secno"></span>Versus recurrence</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="367.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s02-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="200" rx="88.2" ry="35" style="stroke-width:2.4"/><foreignObject x="90" y="176.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">11.2</div></foreignObject><foreignObject x="90" y="194.8" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Self-attention</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: why attention, Q, K, V, weights and the layer. Each entry shows its subsection number; click one to go there.</figcaption>
+  </figure>
+  <div class="speaker">The center shows first; each click adds one branch: start here, set it up, compute, use it. One sentence per branch, then move on.</div>
+</section>
+
+<section class="unit" data-id="c11-s02-ngram" data-title="Before transformers: n-gram models">
+  <h3 class="sub">Before transformers: n-gram models</h3>
+  <svg class="fig big" viewBox="0 0 720 128" role="img" aria-label="The sentence 'The animal didn't cross the street because it' followed by a question mark. A trigram model sees only the last two words, 'because it', inside a dashed window; the word 'animal', six tokens back, is outside the window.">
+    <g class="p-gold"><rect class="ps" x="465" y="50" width="128" height="46" rx="9" style="fill:none;stroke-dasharray:6 4;stroke-width:2"/><text class="pt h" x="529" y="40" text-anchor="middle">window: last 2 words</text></g>
+    <g class="p-slate" opacity=".45"><rect class="pf" x="83" y="59" width="42" height="28" rx="6"/><rect class="pf" x="207" y="59" width="66" height="28" rx="6"/><rect class="pf" x="281" y="59" width="58" height="28" rx="6"/><rect class="pf" x="347" y="59" width="42" height="28" rx="6"/><rect class="pf" x="397" y="59" width="66" height="28" rx="6"/></g>
+    <g class="p-blue" opacity=".55"><rect class="pf" x="133" y="59" width="66" height="28" rx="6"/></g>
+    <g class="p-gold"><rect class="pf" x="471" y="59" width="74" height="28" rx="6"/><rect class="pf" x="553" y="59" width="34" height="28" rx="6"/></g>
+    <g class="p-green"><rect class="pf" x="601" y="59" width="42" height="28" rx="6"/></g>
+    <text class="ink" x="104" y="78" text-anchor="middle">The</text><text class="ink" x="166" y="78" text-anchor="middle">animal</text><text class="ink" x="240" y="78" text-anchor="middle">didn't</text><text class="ink" x="310" y="78" text-anchor="middle">cross</text><text class="ink" x="368" y="78" text-anchor="middle">the</text><text class="ink" x="430" y="78" text-anchor="middle">street</text><text class="h" x="508" y="78" text-anchor="middle">because</text><text class="h" x="570" y="78" text-anchor="middle">it</text><text class="h" x="622" y="78" text-anchor="middle">?</text>
+    <g class="p-blue"><text class="pt sm" x="166" y="112" text-anchor="middle">6 tokens back: invisible</text></g>
+    <g class="p-green"><text class="pt sm" x="622" y="112" text-anchor="middle">next word</text></g>
+  </svg>
+  <div class="eq f">$$P(\class{sym-wt}{w_t} \mid w_{t-2}, w_{t-1}) \approx \frac{\text{count}(w_{t-2}\,w_{t-1}\,w_t)}{\text{count}(w_{t-2}\,w_{t-1})}$$</div>
+  <p class="f">A trigram model counts which word followed "because it" in its training text. Anything further back does not exist for it.</p>
+  <p class="notes-only">An <dfn>n-gram model</dfn> predicts the next word from the previous \(n-1\) words only, by counting. A trigram model (\(n = 3\)) estimates the probability of "was" after "because it" as the number of times "because it was" occurs in the training text divided by the number of times "because it" occurs. The assumption that only the last few words matter is a Markov assumption, the same one you meet in 10.1.</p>
+  <p class="notes-only">Two problems follow. First, the window is fixed: to decide what "it" refers to, the model would need "animal", six tokens back, and no trigram sees that far. Second, making the window longer does not help, because the counts run out. With the 50,257 tokens of GPT-2's vocabulary (Generative Pre-trained Transformer, 11.1) there are \(50{,}257^2 = 2{,}525{,}766{,}049\) possible two-word contexts, and \(50{,}257^3 \approx 1.3 \times 10^{14}\) three-word contexts. Almost all of them never occur in any corpus, so their counts are zero and the model has nothing to go on.</p>
+  <div class="speaker">Ask: how far back would the window need to reach to know what "it" is? Six tokens here, but in a paragraph it could be fifty.</div>
+</section>
+
+<section class="unit" data-id="c11-s02-rnn" data-title="Recurrent networks: one memory vector">
+  <h3 class="sub">Recurrent networks: one memory vector</h3>
+  <svg class="fig big" viewBox="0 0 720 176" role="img" aria-label="A recurrent network as a chain: each word feeds a cell h, and each cell passes its memory vector to the next. The information about 'animal' enters at the second cell and must pass through six updates before it reaches the cell of 'it'.">
+    <g class="p-purple"><text class="pt h" x="360" y="22" text-anchor="middle">from "animal" to "it": 6 updates of one vector</text></g>
+    <g class="p-blue"><rect class="pf" x="55" y="44" width="70" height="40" rx="8"/><rect class="pf" x="165" y="44" width="70" height="40" rx="8"/><rect class="pf" x="275" y="44" width="70" height="40" rx="8"/><rect class="pf" x="385" y="44" width="70" height="40" rx="8"/><rect class="pf" x="605" y="44" width="70" height="40" rx="8"/></g>
+    <text class="h" x="90" y="69" text-anchor="middle">h₁</text><text class="h" x="200" y="69" text-anchor="middle">h₂</text><text class="h" x="310" y="69" text-anchor="middle">h₃</text><text class="h" x="420" y="69" text-anchor="middle">h₄</text><text class="h" x="530" y="69" text-anchor="middle">…</text><text class="h" x="640" y="69" text-anchor="middle">h₈</text>
+    <g class="p-slate"><line class="ps" x1="125" y1="64" x2="159" y2="64"/><path class="pd" d="M165,64 l-8,-4.5 v9 z"/><line class="ps" x1="235" y1="64" x2="269" y2="64"/><path class="pd" d="M275,64 l-8,-4.5 v9 z"/><line class="ps" x1="345" y1="64" x2="379" y2="64"/><path class="pd" d="M385,64 l-8,-4.5 v9 z"/><line class="ps" x1="455" y1="64" x2="499" y2="64"/><path class="pd" d="M505,64 l-8,-4.5 v9 z"/><line class="ps" x1="555" y1="64" x2="599" y2="64"/><path class="pd" d="M605,64 l-8,-4.5 v9 z"/>
+      <line class="ps" x1="90" y1="122" x2="90" y2="90"/><path class="pd" d="M90,84 l-4.5,8 h9 z"/><line class="ps" x1="200" y1="122" x2="200" y2="90"/><path class="pd" d="M200,84 l-4.5,8 h9 z"/><line class="ps" x1="310" y1="122" x2="310" y2="90"/><path class="pd" d="M310,84 l-4.5,8 h9 z"/><line class="ps" x1="420" y1="122" x2="420" y2="90"/><path class="pd" d="M420,84 l-4.5,8 h9 z"/><line class="ps" x1="640" y1="122" x2="640" y2="90"/><path class="pd" d="M640,84 l-4.5,8 h9 z"/>
+      <rect class="pf" x="62" y="124" width="56" height="28" rx="6"/><rect class="pf" x="282" y="124" width="56" height="28" rx="6"/><rect class="pf" x="392" y="124" width="56" height="28" rx="6"/></g>
+    <g class="p-blue"><rect class="pf" x="167" y="124" width="66" height="28" rx="6"/></g>
+    <g class="p-purple"><rect class="pf" x="620" y="124" width="40" height="28" rx="6"/></g>
+    <text class="ink" x="90" y="143" text-anchor="middle">The</text><text class="h" x="200" y="143" text-anchor="middle">animal</text><text class="ink" x="310" y="143" text-anchor="middle">didn't</text><text class="ink" x="420" y="143" text-anchor="middle">cross</text><text class="h" x="640" y="143" text-anchor="middle">it</text>
+  </svg>
+  <div class="eq f">$$\class{sym-ht}{h_t} = \tanh\!\big(W_h\, h_{t-1} + W_x\, \class{sym-xi}{x_t} + b\big)$$</div>
+  <p class="f">One token per step, and everything read so far must fit in one vector \(h_t\).</p>
+  <p class="notes-only">A <dfn>recurrent neural network</dfn> (RNN) reads the tokens in order. At step \(t\) it combines its memory vector \(h_{t-1}\) with the new token \(x_t\) and writes a new memory \(h_t\); the same weights \(W_h\), \(W_x\) and \(b\) are used at every step. It has no fixed window, so in principle it can remember "animal" for as long as it likes.</p>
+  <p class="notes-only">In practice three things get in the way. The information about "animal" reaches "it" only through six updates of \(h\), each of which can blur it, and during training the gradient has to travel back through the same six steps, where it tends to shrink (the vanishing-gradient problem of 7.4). The whole past must fit in one vector of fixed length, however long the text is. And step \(t\) cannot start before step \(t-1\) is done, so a graphics processing unit (GPU), which is fast because it does many things at once, sits mostly idle. Gated cells such as the long short-term memory (LSTM) and the gated recurrent unit (GRU) keep information longer, but they are still one step at a time. Section 9.2 treats these networks in detail; you do not need it for what follows.</p>
+  <div class="speaker">The three problems to name: long path, one fixed-size memory, no parallelism. Attention removes all three.</div>
+</section>
+
+<section class="unit" data-id="c11-s02-seq" data-title="One step at a time, or all at once">
+  <h3 class="sub">One step at a time, or all at once</h3>
+  <div class="bench" data-widget="c11seq" data-title="Explainer · Recurrent network versus attention"></div>
+  <p class="notes-only">The top row is a recurrent network: it needs one step per token, and the trace of "animal" in its memory (blue) fades as it is passed along. How fast it fades in a real network depends on its weights; the rate here is an illustration. The bottom row is attention: in a single step, "it" compares itself with every other token and reads most from "animal". The line widths are the attention weights of the hand-built example you will take apart later in this section.</p>
+  <div class="speaker">Let it play once. Point at the step counters: 11 against 1.</div>
+</section>
+
+<section class="unit" data-id="c11-s02-insight" data-title="The key idea">
+  <h3 class="sub">The key idea: let every token look at every other</h3>
+  <svg class="fig big" viewBox="0 26 760 286" role="img" aria-label="Two copies of the sentence. In 'The animal didn't cross the street because it was too tired', the thickest line from 'it' goes to 'animal', with weight 0.71. In '... because it was too wide', the thickest line goes to 'street', with weight 0.71. All other words get 0.03.">
+    <g class="p-blue"><path class="ps" d="M535.0,104 C535.0,34.6 67.6,34.6 67.6,104" style="fill:none;stroke-width:1.3;opacity:0.21"/><path class="ps" d="M535.0,104 C535.0,41.3 129.0,41.3 129.0,104" style="fill:none;stroke-width:7.4;opacity:1.00"/><path class="ps" d="M535.0,104 C535.0,49.6 204.2,49.6 204.2,104" style="fill:none;stroke-width:1.3;opacity:0.21"/><path class="ps" d="M535.0,104 C535.0,57.4 274.8,57.4 274.8,104" style="fill:none;stroke-width:1.3;opacity:0.21"/><path class="ps" d="M535.0,104 C535.0,63.6 331.6,63.6 331.6,104" style="fill:none;stroke-width:1.3;opacity:0.21"/><path class="ps" d="M535.0,104 C535.0,70.4 393.0,70.4 393.0,104" style="fill:none;stroke-width:1.3;opacity:0.21"/><path class="ps" d="M535.0,104 C535.0,79.2 472.8,79.2 472.8,104" style="fill:none;stroke-width:1.3;opacity:0.21"/><path class="ps" d="M535.0,104 C535.0,81.2 578.8,81.2 578.8,104" style="fill:none;stroke-width:1.3;opacity:0.21"/><path class="ps" d="M535.0,104 C535.0,75.9 626.4,75.9 626.4,104" style="fill:none;stroke-width:1.3;opacity:0.21"/><path class="ps" d="M535.0,104 C535.0,69.7 683.2,69.7 683.2,104" style="fill:none;stroke-width:1.3;opacity:0.21"/><g class="p-slate"><rect class="pf" x="46.8" y="106" width="41.6" height="28" rx="6"/></g><text class="ink" x="67.6" y="125" text-anchor="middle">The</text><text class="sm" x="67.6" y="152" text-anchor="middle">0.03</text><rect class="pf" x="94.4" y="106" width="69.2" height="28" rx="6"/><text class="h" x="129.0" y="125" text-anchor="middle">animal</text><text class="sm" x="129.0" y="152" text-anchor="middle">0.71</text><g class="p-slate"><rect class="pf" x="169.6" y="106" width="69.2" height="28" rx="6"/></g><text class="ink" x="204.2" y="125" text-anchor="middle">didn't</text><text class="sm" x="204.2" y="152" text-anchor="middle">0.03</text><g class="p-slate"><rect class="pf" x="244.8" y="106" width="60.0" height="28" rx="6"/></g><text class="ink" x="274.8" y="125" text-anchor="middle">cross</text><text class="sm" x="274.8" y="152" text-anchor="middle">0.03</text><g class="p-slate"><rect class="pf" x="310.8" y="106" width="41.6" height="28" rx="6"/></g><text class="ink" x="331.6" y="125" text-anchor="middle">the</text><text class="sm" x="331.6" y="152" text-anchor="middle">0.03</text><g class="p-slate"><rect class="pf" x="358.4" y="106" width="69.2" height="28" rx="6"/></g><text class="ink" x="393.0" y="125" text-anchor="middle">street</text><text class="sm" x="393.0" y="152" text-anchor="middle">0.03</text><g class="p-slate"><rect class="pf" x="433.6" y="106" width="78.4" height="28" rx="6"/></g><text class="ink" x="472.8" y="125" text-anchor="middle">because</text><text class="sm" x="472.8" y="152" text-anchor="middle">0.03</text><rect class="pf" x="518.0" y="106" width="34.0" height="28" rx="6"/><text class="h" x="535.0" y="125" text-anchor="middle">it</text><g class="p-slate"><rect class="pf" x="558.0" y="106" width="41.6" height="28" rx="6"/></g><text class="ink" x="578.8" y="125" text-anchor="middle">was</text><text class="sm" x="578.8" y="152" text-anchor="middle">0.03</text><g class="p-slate"><rect class="pf" x="605.6" y="106" width="41.6" height="28" rx="6"/></g><text class="ink" x="626.4" y="125" text-anchor="middle">too</text><text class="sm" x="626.4" y="152" text-anchor="middle">0.03</text><g class="p-slate"><rect class="pf" x="653.2" y="106" width="60.0" height="28" rx="6"/></g><text class="ink" x="683.2" y="125" text-anchor="middle">tired</text><text class="sm" x="683.2" y="152" text-anchor="middle">0.03</text></g>
+    <g class="f" transform="translate(0,150)"><g class="p-orange"><path class="ps" d="M539.6,104 C539.6,34.6 72.2,34.6 72.2,104" style="fill:none;stroke-width:1.3;opacity:0.21"/><path class="ps" d="M539.6,104 C539.6,41.3 133.6,41.3 133.6,104" style="fill:none;stroke-width:1.3;opacity:0.21"/><path class="ps" d="M539.6,104 C539.6,49.6 208.8,49.6 208.8,104" style="fill:none;stroke-width:1.3;opacity:0.21"/><path class="ps" d="M539.6,104 C539.6,57.4 279.4,57.4 279.4,104" style="fill:none;stroke-width:1.3;opacity:0.21"/><path class="ps" d="M539.6,104 C539.6,63.6 336.2,63.6 336.2,104" style="fill:none;stroke-width:1.3;opacity:0.21"/><path class="ps" d="M539.6,104 C539.6,70.4 397.6,70.4 397.6,104" style="fill:none;stroke-width:7.4;opacity:1.00"/><path class="ps" d="M539.6,104 C539.6,79.2 477.4,79.2 477.4,104" style="fill:none;stroke-width:1.3;opacity:0.21"/><path class="ps" d="M539.6,104 C539.6,81.2 583.4,81.2 583.4,104" style="fill:none;stroke-width:1.3;opacity:0.21"/><path class="ps" d="M539.6,104 C539.6,75.9 631.0,75.9 631.0,104" style="fill:none;stroke-width:1.3;opacity:0.21"/><path class="ps" d="M539.6,104 C539.6,70.2 683.2,70.2 683.2,104" style="fill:none;stroke-width:1.3;opacity:0.21"/><g class="p-slate"><rect class="pf" x="51.4" y="106" width="41.6" height="28" rx="6"/></g><text class="ink" x="72.2" y="125" text-anchor="middle">The</text><text class="sm" x="72.2" y="152" text-anchor="middle">0.03</text><g class="p-slate"><rect class="pf" x="99.0" y="106" width="69.2" height="28" rx="6"/></g><text class="ink" x="133.6" y="125" text-anchor="middle">animal</text><text class="sm" x="133.6" y="152" text-anchor="middle">0.03</text><g class="p-slate"><rect class="pf" x="174.2" y="106" width="69.2" height="28" rx="6"/></g><text class="ink" x="208.8" y="125" text-anchor="middle">didn't</text><text class="sm" x="208.8" y="152" text-anchor="middle">0.03</text><g class="p-slate"><rect class="pf" x="249.4" y="106" width="60.0" height="28" rx="6"/></g><text class="ink" x="279.4" y="125" text-anchor="middle">cross</text><text class="sm" x="279.4" y="152" text-anchor="middle">0.03</text><g class="p-slate"><rect class="pf" x="315.4" y="106" width="41.6" height="28" rx="6"/></g><text class="ink" x="336.2" y="125" text-anchor="middle">the</text><text class="sm" x="336.2" y="152" text-anchor="middle">0.03</text><rect class="pf" x="363.0" y="106" width="69.2" height="28" rx="6"/><text class="h" x="397.6" y="125" text-anchor="middle">street</text><text class="sm" x="397.6" y="152" text-anchor="middle">0.71</text><g class="p-slate"><rect class="pf" x="438.2" y="106" width="78.4" height="28" rx="6"/></g><text class="ink" x="477.4" y="125" text-anchor="middle">because</text><text class="sm" x="477.4" y="152" text-anchor="middle">0.03</text><rect class="pf" x="522.6" y="106" width="34.0" height="28" rx="6"/><text class="h" x="539.6" y="125" text-anchor="middle">it</text><g class="p-slate"><rect class="pf" x="562.6" y="106" width="41.6" height="28" rx="6"/></g><text class="ink" x="583.4" y="125" text-anchor="middle">was</text><text class="sm" x="583.4" y="152" text-anchor="middle">0.03</text><g class="p-slate"><rect class="pf" x="610.2" y="106" width="41.6" height="28" rx="6"/></g><text class="ink" x="631.0" y="125" text-anchor="middle">too</text><text class="sm" x="631.0" y="152" text-anchor="middle">0.03</text><g class="p-slate"><rect class="pf" x="657.8" y="106" width="50.8" height="28" rx="6"/></g><text class="ink" x="683.2" y="125" text-anchor="middle">wide</text><text class="sm" x="683.2" y="152" text-anchor="middle">0.03</text></g></g>
+  </svg>
+  <p class="f">"It" reads from every word at once, and most from the word it refers to. Change one word at the end, and the weights move.</p>
+  <p class="notes-only">This pair of sentences is the example Google used to introduce the transformer: in "The animal didn't cross the street because it was too tired", "it" means the animal; with "too wide" it means the street. A model has to resolve this to translate the sentence into a language such as French, where "it" becomes "il" or "elle" depending on the noun. The numbers under the words are attention weights: how much "it" reads from each other word. With the small weight that "it" puts on itself, they sum to 1.</p>
+  <p class="notes-only">The weights in this figure do not come from a trained model. They come from a small attention head built by hand for this section, so that you can check every number; you will take it apart in the simulation "Self-attention, row by row". It assumes that earlier layers have already mixed the last word ("tired" or "wide") into the vector of "it", which is what a real model does in its lower layers. Trained models learn heads with patterns like this one from data.</p>
+  <div class="speaker">Reveal the second sentence. One word changed at the very end, and the arrow from "it" swung across the sentence. That is what context means.</div>
+</section>
+
+<section class="unit" data-id="c11-s02-avg" data-title="Attention is a weighted average">
+  <h3 class="sub">Attention is a weighted average</h3>
+  <svg class="fig big" viewBox="0 0 720 206" role="img" aria-label="Left: a hard lookup, as in a Python dictionary: the query 'animal' matches exactly one key and returns exactly one value. Right: a soft lookup, as in attention: the query of 'it' is compared with every key, the comparisons become weights 0.768, 0.045 and 0.187, and the result is the weighted sum of all three values.">
+    <text class="h" x="170" y="20" text-anchor="middle">Hard lookup (a Python dict)</text>
+    <g class="p-slate"><rect class="pf" x="14" y="86" width="80" height="28" rx="6"/></g><text class="ink" x="54" y="105" text-anchor="middle">animal</text>
+    <g class="p-blue"><rect class="pf" x="140" y="42" width="80" height="28" rx="6"/><rect class="pf" x="250" y="42" width="74" height="28" rx="6"/></g>
+    <g class="p-slate" opacity=".4"><rect class="pf" x="140" y="86" width="80" height="28" rx="6"/><rect class="pf" x="140" y="130" width="80" height="28" rx="6"/><rect class="pf" x="250" y="86" width="74" height="28" rx="6"/><rect class="pf" x="250" y="130" width="74" height="28" rx="6"/></g>
+    <text class="ink" x="180" y="61" text-anchor="middle">animal</text><text class="ink" x="180" y="105" text-anchor="middle">street</text><text class="ink" x="180" y="149" text-anchor="middle">it</text>
+    <text class="ink" x="287" y="61" text-anchor="middle">v₁</text><text class="ink" x="287" y="105" text-anchor="middle">v₂</text><text class="ink" x="287" y="149" text-anchor="middle">v₃</text>
+    <g class="p-blue"><line class="ps" x1="94" y1="96" x2="134" y2="60" style="stroke-width:2.5"/><line class="ps" x1="220" y1="56" x2="248" y2="56" style="stroke-width:2.5"/></g>
+    <text class="sm" x="170" y="192" text-anchor="middle">one exact match: returns exactly one value</text>
+    <text class="sm" x="168" y="34" text-anchor="middle">keys</text><text class="sm" x="287" y="34" text-anchor="middle">values</text>
+    <line class="axis" x1="360" y1="14" x2="360" y2="196" style="stroke-dasharray:4 4"/>
+    <text class="h" x="550" y="20" text-anchor="middle">Soft lookup (attention)</text>
+    <g class="p-purple"><rect class="pf" x="384" y="86" width="64" height="28" rx="6"/></g><text class="ink" x="416" y="105" text-anchor="middle">it</text>
+    <g class="p-purple"><line class="ps" x1="448" y1="100" x2="522" y2="56" style="stroke-width:7"/><line class="ps" x1="448" y1="100" x2="522" y2="100" style="stroke-width:1.4"/><line class="ps" x1="448" y1="100" x2="522" y2="144" style="stroke-width:2.7"/></g>
+    <g class="p-blue"><rect class="pf" x="524" y="42" width="76" height="28" rx="6"/><rect class="pf" x="636" y="42" width="66" height="28" rx="6"/></g>
+    <g class="p-blue" opacity=".35"><rect class="pf" x="524" y="86" width="76" height="28" rx="6"/><rect class="pf" x="636" y="86" width="66" height="28" rx="6"/></g>
+    <g class="p-blue" opacity=".55"><rect class="pf" x="524" y="130" width="76" height="28" rx="6"/><rect class="pf" x="636" y="130" width="66" height="28" rx="6"/></g>
+    <text class="ink" x="562" y="61" text-anchor="middle">animal</text><text class="ink" x="562" y="105" text-anchor="middle">street</text><text class="ink" x="562" y="149" text-anchor="middle">it</text>
+    <text class="ink" x="669" y="61" text-anchor="middle">v₁</text><text class="ink" x="669" y="105" text-anchor="middle">v₂</text><text class="ink" x="669" y="149" text-anchor="middle">v₃</text>
+    <g class="p-purple"><text class="pt sm" x="618" y="80" text-anchor="middle">0.768</text><text class="pt sm" x="618" y="124" text-anchor="middle">0.045</text><text class="pt sm" x="618" y="168" text-anchor="middle">0.187</text></g>
+    <text class="sm" x="548" y="192" text-anchor="middle">returns 0.768 v₁ + 0.045 v₂ + 0.187 v₃</text>
+  </svg>
+  <div class="eq f">$$\class{sym-hi}{h_i} = \sum_{j=1}^{\class{sym-T}{T}} \class{sym-aij}{\alpha_{ij}}\, \class{sym-vj}{v_j}, \qquad \alpha_{ij} \ge 0, \quad \sum_{j} \alpha_{ij} = 1$$</div>
+  <p class="notes-only">A Python dictionary is a hard lookup: you give it a key, it finds the one entry with exactly that key and returns its value. Attention is a soft version of the same idea. The token asking (here "it") is compared with every entry. Each comparison becomes a weight between 0 and 1, the weights add up to 1, and the answer is a weighted average of all the values. Because every step is smooth, the whole lookup can be trained with gradient descent, which a hard lookup cannot.</p>
+  <p class="notes-only">The weights in the figure are those of the worked example later in this section. The rest of the section answers three questions: where do the "keys" and "values" come from, how is the comparison made, and how does it become weights that add up to 1?</p>
+  <div class="speaker">Python students know dictionaries. Attention is a dictionary where every key matches a little.</div>
+</section>
+
+<section class="unit" data-id="c11-s02-qkv" data-title="Queries, keys and values">
+  <h3 class="sub">Queries, keys and values</h3>
+  <div class="ccards c3">
+    <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24"><circle cx="10.5" cy="10.5" r="6"/><path d="m15 15 5.5 5.5"/></svg><b>Query \(q_i\)</b>What is this token looking for? "it" asks: which noun do I refer to?</div>
+    <div class="ccard p-teal f"><svg class="ic" viewBox="0 0 24 24"><path d="M3.5 12.2V4.5a1 1 0 0 1 1-1h7.7l8.3 8.3a1 1 0 0 1 0 1.4l-7.3 7.3a1 1 0 0 1-1.4 0z"/><circle cx="8" cy="8" r="1.6"/></svg><b>Key \(k_j\)</b>What does this token offer? "animal" advertises: I am a living thing.</div>
+    <div class="ccard p-gold f"><svg class="ic" viewBox="0 0 24 24"><path d="M3.5 7.5 12 3.5l8.5 4v9L12 20.5l-8.5-4z"/><path d="M3.5 7.5 12 11.5l8.5-4M12 11.5v9"/></svg><b>Value \(v_j\)</b>What does this token hand over when it is chosen? The content that flows into "it".</div>
+  </div>
+  <p class="f">Every token plays all three roles, each with its own learned matrix: \(q_i = x_i W_Q\), \(k_i = x_i W_K\), \(v_i = x_i W_V\).</p>
+  <p class="notes-only">Think of a library search. Your <dfn>query</dfn> is what you type into the catalog. Each book has a <dfn>key</dfn>, its catalog entry, which is what the search compares against. The book's content, its <dfn>value vector</dfn>, is what you take home. Keeping the key and the value separate matters: what a token should be found by is not the same as what it should pass on. "Animal" should be found by pronouns that need a living thing, but what it hands over is its meaning.</p>
+  <p class="notes-only">In self-attention all three come from the same tokens, which is where the "self" comes from: the sequence attends to itself. (When the queries come from one sequence and the keys and values from another, as in translation, it is called cross-attention; you meet it in 11.6.) The matrices \(\class{sym-WQ}{W_Q}\), \(\class{sym-WK}{W_K}\) and \(\class{sym-WV}{W_V}\) are learned by gradient descent with the rest of the network. Nobody tells the model what to ask or what to advertise; useful questions and answers emerge because they lower the training loss.</p>
+  <div class="speaker">Same token, three hats. The words "query, key, value" come from databases, and the analogy holds.</div>
+</section>
+
+<section class="unit" data-id="c11-s02-proj" data-title="Three learned projections">
+  <h3 class="sub">Three learned projections</h3>
+  <svg class="fig big" viewBox="0 0 720 196" role="img" aria-label="Matrix shapes: X, T rows by d columns, times W_Q, d rows by d_k columns, equals Q, T rows by d_k columns. Row i of X, the vector of token i, becomes row i of Q, its query. K and V are made the same way with their own matrices.">
+    <g class="p-slate"><rect class="pf" x="120" y="30" width="96" height="124" rx="4"/></g>
+    <g class="p-slate"><rect class="pd" x="120" y="82" width="96" height="16" opacity=".55"/></g>
+    <text class="h" x="168" y="22" text-anchor="middle">X</text><text class="sm" x="168" y="176" text-anchor="middle">T × d</text><text class="sm" x="224" y="94">xᵢ</text>
+    <text class="h" x="258" y="98" text-anchor="middle">×</text>
+    <g class="p-blue"><rect class="pf" x="282" y="44" width="40" height="96" rx="4"/></g>
+    <text class="h" x="302" y="36" text-anchor="middle">W<tspan baseline-shift="sub" font-size="70%">Q</tspan></text><text class="sm" x="302" y="162" text-anchor="middle">d × dₖ</text>
+    <text class="h" x="350" y="98" text-anchor="middle">=</text>
+    <g class="p-blue"><rect class="pf" x="376" y="30" width="40" height="124" rx="4"/><rect class="pd" x="376" y="82" width="40" height="16" opacity=".65"/></g>
+    <text class="h" x="396" y="22" text-anchor="middle">Q</text><text class="sm" x="396" y="176" text-anchor="middle">T × dₖ</text><text class="sm" x="424" y="94">qᵢ</text>
+    <g class="p-teal"><text class="pt h" x="470" y="60">K = X W<tspan baseline-shift="sub" font-size="70%">K</tspan>   (T × dₖ)</text></g>
+    <g class="p-gold"><text class="pt h" x="470" y="96">V = X W<tspan baseline-shift="sub" font-size="70%">V</tspan>   (T × dᵥ)</text></g>
+    <text class="sm" x="470" y="134">one row per token,</text><text class="sm" x="470" y="152">all rows in one product</text>
+  </svg>
+  <div class="eq f">$$\class{sym-Q}{Q} = \class{sym-X}{X}\class{sym-WQ}{W_Q}, \qquad \class{sym-K}{K} = X\class{sym-WK}{W_K}, \qquad \class{sym-Vm}{V} = X\class{sym-WV}{W_V}$$</div>
+  <p class="notes-only">Stacking the tokens as rows of \(X\) (\(T \times d\), from 11.1) turns three times \(T\) vector products into three matrix products. Row \(i\) of \(Q\) is the query of token \(i\), and the same for \(K\) and \(V\). The queries and keys must have the same length \(\class{sym-dk}{d_k}\), because they will be compared with a dot product; the values have length \(\class{sym-dv}{d_v}\), often the same. In this section \(V\) is the value matrix; it has nothing to do with the vocabulary size \(V\) of 11.1.</p>
+  <p class="notes-only">In practice \(d_k\) is smaller than \(d\): the original transformer has \(d = 512\) and \(d_k = d_v = 64\). The reason is multi-head attention (11.3), which runs several of these layers side by side, each on its own smaller projection.</p>
+  <div class="speaker">Draw the shapes on the board and keep them there for the next three slides.</div>
+</section>
+
+<section class="unit" data-id="c11-s02-scores" data-title="Scores: every query against every key">
+  <h3 class="sub">Scores: every query against every key</h3>
+  <svg class="fig big" viewBox="0 0 720 190" role="img" aria-label="Q, T by d_k, times K transposed, d_k by T, equals the score matrix S, T by T. The entry in row i and column j of S is the dot product of row i of Q and column j of K transposed, which is the key of token j.">
+    <g class="p-blue"><rect class="pf" x="140" y="30" width="34" height="126" rx="4"/><rect class="pd" x="140" y="93" width="34" height="21" opacity=".65"/></g>
+    <text class="h" x="157" y="22" text-anchor="middle">Q</text><text class="sm" x="157" y="176" text-anchor="middle">T × dₖ</text>
+    <text class="h" x="196" y="98" text-anchor="middle">×</text>
+    <g class="p-teal"><rect class="pf" x="216" y="30" width="126" height="34" rx="4"/><rect class="pd" x="258" y="30" width="21" height="34" opacity=".65"/></g>
+    <text class="h" x="279" y="22" text-anchor="middle">Kᵀ</text><text class="sm" x="279" y="84" text-anchor="middle">dₖ × T</text>
+    <text class="h" x="364" y="98" text-anchor="middle">=</text>
+    <g class="p-gold"><rect class="pf" x="386" y="30" width="126" height="126" rx="4"/><rect class="pd" x="428" y="93" width="21" height="21"/></g>
+    <g class="p-gold"><path class="ps" d="M407,30 V156 M428,30 V156 M449,30 V156 M470,30 V156 M491,30 V156 M386,51 H512 M386,72 H512 M386,93 H512 M386,114 H512 M386,135 H512" style="stroke-width:.8;opacity:.6"/></g>
+    <text class="h" x="449" y="22" text-anchor="middle">S</text><text class="sm" x="449" y="176" text-anchor="middle">T × T</text>
+    <text class="ink" x="544" y="80">Sᵢⱼ = qᵢ · kⱼ</text>
+    <text class="sm" x="544" y="106">row i: how well token i's</text><text class="sm" x="544" y="124">query fits every key</text>
+  </svg>
+  <div class="eq f">$$\class{sym-S}{S} = Q K^\top, \qquad S_{ij} = \class{sym-qi}{q_i} \cdot \class{sym-kj}{k_j}$$</div>
+  <p class="notes-only">The comparison is the dot product, the same measure of alignment as in 11.1 (the cosine is the dot product of unit vectors). A large positive \(q_i \cdot k_j\) means that token \(j\) offers what token \(i\) is looking for. Computing all of them at once is one matrix product: \(Q\) is \(T \times d_k\), \(K^\top\) is \(d_k \times T\), so \(S\) is \(T \times T\), one score for every ordered pair of tokens. Row \(i\) holds token \(i\)'s scores for every token, including itself.</p>
+  <p class="notes-only">The matrix is not symmetric: \(q_i \cdot k_j\) uses the query of \(i\) and the key of \(j\), which are different vectors. "It" looking for "animal" is not the same question as "animal" looking for "it".</p>
+  <div class="speaker">Point at one cell: row "it", column "animal". That single number is the whole question "does it refer to animal?".</div>
+</section>
+
+<section class="unit" data-id="c11-s02-scale" data-title="Why divide by the square root of dₖ">
+  <h3 class="sub">Why divide by \(\sqrt{d_k}\)</h3>
+  <p class="f">A dot product of two random vectors with \(d_k\) entries has a spread of about \(\sqrt{d_k}\). Big scores make the softmax put nearly all weight on one key.</p>
+  <div class="tw f"><table class="tbl">
+    <tr><th>\(d_k\)</th><th>spread of \(q \cdot k\) (measured)</th><th>\(\sqrt{d_k}\)</th></tr>
+    <tr><td>4</td><td>1.99</td><td>2</td></tr>
+    <tr><td>64</td><td>7.93</td><td>8</td></tr>
+    <tr><td>512</td><td>22.79</td><td>22.63</td></tr>
+  </table></div>
+  <div class="f" data-widget="predict" data-answer="1" data-why="Without scaling the scores grow like the square root of d_k, so the largest one dominates more and more: on average the largest of eight weights rises from 0.31 at d_k = 1 to 0.96 at d_k = 512.">
+    <p class="pq">Eight keys, no scaling. As \(d_k\) grows from 1 to 512, the largest softmax weight on average…</p>
+    <ul><li>stays near 1/8</li><li>grows toward 1: one key takes almost everything</li><li>shrinks toward 0</li></ul>
+  </div>
+  <p class="notes-only">Each entry of \(q\) and \(k\) starts out roughly independent with spread 1, so \(q \cdot k\) is a sum of \(d_k\) terms with spread 1 each, and its spread is \(\sqrt{d_k}\). The table measures it over 20,000 random pairs for each \(d_k\). With \(d_k = 64\) a score of 15 or more is not rare, and the softmax of such scores is close to one-hot: one weight near 1, the rest near 0. Then the gradient that flows back through the softmax is almost zero, and training stalls. Dividing by \(\sqrt{d_k}\) brings the scores back to a spread of about 1, whatever \(d_k\) is. This is the "scaled" in <dfn>scaled dot-product attention</dfn>.</p>
+  <div class="speaker">Poll the class on the prediction, then go to the simulation to check.</div>
+</section>
+
+<section class="unit" data-id="c11-s02-scalesim" data-title="Simulation: the scaling">
+  <h3 class="sub">Simulation: with and without the scaling</h3>
+  <div class="bench reveal-target" data-widget="c11scale" data-title="Playground · Why divide by √dₖ"></div>
+  <p class="notes-only">The eight scores are drawn once (seeded) and stretched by \(\sqrt{d_k}\), the typical size of a dot product with \(d_k\) entries. Raise \(d_k\) without the scaling and watch one bar take over; then tick the box. The third tile averages the largest weight over 2,000 random sets of eight keys, so it does not depend on this one draw: it rises from 0.31 to 0.96 without scaling and stays between 0.31 and 0.36 with it.</p>
+  <div class="speaker">Slide to 512 unscaled: one key gets everything. Tick the box: the bars come back.</div>
+</section>
+
+<section class="unit" data-id="c11-s02-softmax" data-title="Softmax, row by row">
+  <h3 class="sub">Softmax, row by row</h3>
+  <svg class="fig big" viewBox="0 0 720 186" role="img" aria-label="The attention weights of the worked example as a 3 by 3 grid. Row animal: 0.576, 0.140, 0.284. Row street: 0.140, 0.576, 0.284. Row it: 0.768, 0.045, 0.187. Each row sums to 1.">
+    <text class="sm" x="214" y="40" text-anchor="end">query ↓  key →</text>
+    <text class="ink" x="263" y="40" text-anchor="middle">animal</text><text class="ink" x="341" y="40" text-anchor="middle">street</text><text class="ink" x="419" y="40" text-anchor="middle">it</text>
+    <text class="ink" x="214" y="78" text-anchor="end">animal</text><text class="ink" x="214" y="122" text-anchor="end">street</text><text class="h" x="214" y="166" text-anchor="end">it</text>
+    <g class="p-blue">
+      <rect class="pd" x="226" y="52" width="74" height="40" rx="4" style="fill-opacity:.4"/><rect class="pd" x="304" y="52" width="74" height="40" rx="4" style="fill-opacity:.12"/><rect class="pd" x="382" y="52" width="74" height="40" rx="4" style="fill-opacity:.22"/>
+      <rect class="pd" x="226" y="96" width="74" height="40" rx="4" style="fill-opacity:.12"/><rect class="pd" x="304" y="96" width="74" height="40" rx="4" style="fill-opacity:.4"/><rect class="pd" x="382" y="96" width="74" height="40" rx="4" style="fill-opacity:.22"/>
+      <rect class="pd" x="226" y="140" width="74" height="40" rx="4" style="fill-opacity:.52"/><rect class="pd" x="304" y="140" width="74" height="40" rx="4" style="fill-opacity:.06"/><rect class="pd" x="382" y="140" width="74" height="40" rx="4" style="fill-opacity:.17"/>
+    </g>
+    <text class="h" x="263" y="77" text-anchor="middle">0.576</text><text class="ink" x="341" y="77" text-anchor="middle">0.140</text><text class="ink" x="419" y="77" text-anchor="middle">0.284</text>
+    <text class="ink" x="263" y="121" text-anchor="middle">0.140</text><text class="h" x="341" y="121" text-anchor="middle">0.576</text><text class="ink" x="419" y="121" text-anchor="middle">0.284</text>
+    <text class="h" x="263" y="165" text-anchor="middle">0.768</text><text class="ink" x="341" y="165" text-anchor="middle">0.045</text><text class="ink" x="419" y="165" text-anchor="middle">0.187</text>
+    <g class="p-green"><text class="pt h" x="476" y="77">sum = 1</text><text class="pt h" x="476" y="121">sum = 1</text><text class="pt h" x="476" y="165">sum = 1</text></g>
+  </svg>
+  <div class="eq f">$$\class{sym-A}{A} = \operatorname{softmax}\!\Big(\frac{QK^\top}{\sqrt{d_k}}\Big), \qquad \alpha_{ij} = \frac{e^{z_{ij}}}{\sum_{l=1}^{T} e^{z_{il}}}, \quad z_{ij} = \frac{q_i \cdot k_j}{\sqrt{d_k}}$$</div>
+  <p class="notes-only">The softmax (11.1) is applied to each row separately: row \(i\) becomes a probability distribution over the tokens, the <dfn>attention weights</dfn> of token \(i\). Exponentials make every weight positive, and dividing by the row sum makes the row add up to 1. The columns do not add up to anything in particular: a popular token can receive weight from many queries.</p>
+  <p class="notes-only">The grid shows the weights of the worked example below. A token often gives some weight to itself, as "animal" and "street" do here; nothing in the formula stops it. In code, subtract each row's largest score before taking exponentials: the result is the same, and the exponentials cannot overflow.</p>
+  <div class="speaker">Rows sum to 1, columns do not. Ask the class which axis that is in NumPy.</div>
+</section>
+
+<section class="unit" data-id="c11-s02-output" data-title="Mix the values">
+  <h3 class="sub">Mix the values</h3>
+  <svg class="fig big" viewBox="0 0 720 150" role="img" aria-label="The output of 'it' in the worked example, as two stacked bars. First entry: 0.768 from animal plus 0.094 from it, total 0.861. Second entry: 0.045 from street plus 0.094 from it, total 0.139.">
+    <g class="p-blue"><rect class="pd" x="170" y="12" width="14" height="14" rx="3"/><text class="pt sm" x="190" y="24">from animal: 0.768 × (1, 0)</text></g>
+    <g class="p-orange"><rect class="pd" x="370" y="12" width="14" height="14" rx="3"/><text class="pt sm" x="390" y="24">from street: 0.045 × (0, 1)</text></g>
+    <g class="p-purple"><rect class="pd" x="560" y="12" width="14" height="14" rx="3"/><text class="pt sm" x="580" y="24">from it: 0.187 × (0.5, 0.5)</text></g>
+    <text class="ink" x="160" y="68" text-anchor="end">entry 1 of h</text><text class="ink" x="160" y="118" text-anchor="end">entry 2 of h</text>
+    <g class="p-blue"><rect class="pd" x="170" y="46" width="307.2" height="32" rx="3"/></g><g class="p-purple"><rect class="pd" x="477.2" y="46" width="37.4" height="32" rx="3"/></g>
+    <g class="p-orange"><rect class="pd" x="170" y="96" width="18" height="32" rx="3"/></g><g class="p-purple"><rect class="pd" x="188" y="96" width="37.4" height="32" rx="3"/></g>
+    <text class="h" x="524" y="68">0.861</text><text class="h" x="234" y="118">0.139</text>
+    <line class="axis" x1="170" y1="40" x2="170" y2="136"/>
+  </svg>
+  <div class="eq f">$$\class{sym-H}{H} = A\,V, \qquad h_i = \sum_{j} \alpha_{ij}\, v_j$$</div>
+  <p class="f">Each output row is a new vector for its token, built from the tokens it attended to.</p>
+  <p class="notes-only">The last step multiplies the weights by the values: \(H = AV\) is \(T \times d_v\). Row \(i\) is the weighted average of all value vectors with token \(i\)'s weights. For "it" in the worked example the values are \(v_{\text{animal}} = (1, 0)\), \(v_{\text{street}} = (0, 1)\) and \(v_{\text{it}} = (0.5, 0.5)\), so \(h_{\text{it}} = 0.768\,(1, 0) + 0.045\,(0, 1) + 0.187\,(0.5, 0.5) = (0.861, 0.139)\). Most of what "it" now carries came from "animal": the vector of "it" has become context-aware.</p>
+  <p class="notes-only">That is the whole layer. In a transformer this output is added back to the token's vector and processed further (11.5), and many such layers are stacked, so that tokens can gather information in several rounds.</p>
+  <div class="speaker">The output of "it" is now mostly "animal". That is what the next layer will see.</div>
+</section>
+
+<section class="unit" data-id="c11-s02-example" data-title="Worked example: attention by hand">
+  <h3 class="sub">Worked example: attention by hand</h3>
+  <div class="example" data-title="Three tokens, dₖ = 2">
+    <div class="ex-prob"><p>Three tokens, animal, street and it, have queries, keys and values (one row per token, in that order):
+      \(Q = \begin{pmatrix} 1 & 0 \\ 0 & 1 \\ 2 & 0 \end{pmatrix}\), \(K = \begin{pmatrix} 2 & 0 \\ 0 & 2 \\ 1 & 1 \end{pmatrix}\), \(V = \begin{pmatrix} 1 & 0 \\ 0 & 1 \\ 0.5 & 0.5 \end{pmatrix}\).
+      Compute the attention weights of "it" and its output \(h_{\text{it}}\).</p></div>
+    <div class="ex-sol">
+      <ol class="ex-steps">
+        <li><span>Scores of "it" (row 3 of \(QK^\top\)): \(q_{\text{it}} = (2, 0)\) against the three keys gives \(2\cdot2 + 0\cdot0 = 4\), \(2\cdot0 + 0\cdot2 = 0\) and \(2\cdot1 + 0\cdot1 = 2\).</span></li>
+        <li><span>Scale by \(\sqrt{d_k} = \sqrt{2} \approx 1.414\): \(z = (2.828,\ 0,\ 1.414)\).</span></li>
+        <li><span>Exponentials: \(e^{2.828} = 16.919\), \(e^{0} = 1\), \(e^{1.414} = 4.113\); their sum is 22.032.</span></li>
+        <li><span>Weights: \(16.919/22.032 = 0.768\), \(1/22.032 = 0.045\), \(4.113/22.032 = 0.187\). They add up to 1.</span></li>
+        <li><span>Output: \(h_{\text{it}} = 0.768\,(1, 0) + 0.045\,(0, 1) + 0.187\,(0.5, 0.5) = (0.861,\ 0.139)\).</span></li>
+      </ol>
+      <p class="ex-ans">"It" puts 0.768 of its weight on "animal", and its output is \((0.861, 0.139)\). The full weight matrix has rows \((0.576, 0.140, 0.284)\), \((0.140, 0.576, 0.284)\) and \((0.768, 0.045, 0.187)\).</p>
+    </div>
+  </div>
+  <p class="notes-only">The NumPy code at the end of this section computes the same numbers for all three rows at once; use it to check your own hand calculation.</p>
+  <div class="speaker">Do steps 1 to 3 on the board together; let the class do steps 4 and 5.</div>
+</section>
+
+<section class="unit" data-id="c11-s02-formula" data-title="The whole layer in one line">
+  <h3 class="sub">The whole layer in one line</h3>
+  <div class="media"><div>
+  <svg class="fig big" viewBox="0 0 720 132" role="img" aria-label="Pipeline of the attention layer: X, T by d; Q, K and V, T by d_k; the scaled scores Q K transposed over the square root of d_k, T by T; the softmax of each row, T by T; times V gives H, T by d_v.">
+    <g class="p-slate"><rect class="pf" x="12" y="40" width="96" height="56" rx="9"/></g>
+    <g class="p-blue"><rect class="pf" x="130" y="40" width="112" height="56" rx="9"/></g>
+    <g class="p-gold"><rect class="pf" x="264" y="40" width="120" height="56" rx="9"/></g>
+    <g class="p-green"><rect class="pf" x="406" y="40" width="120" height="56" rx="9"/></g>
+    <g class="p-purple"><rect class="pf" x="548" y="40" width="160" height="56" rx="9"/></g>
+    <text class="h" x="60" y="64" text-anchor="middle">X</text><text class="sm" x="60" y="84" text-anchor="middle">T × d</text>
+    <text class="h" x="186" y="64" text-anchor="middle">Q, K, V</text><text class="sm" x="186" y="84" text-anchor="middle">T × dₖ</text>
+    <text class="h" x="324" y="64" text-anchor="middle">QKᵀ / √dₖ</text><text class="sm" x="324" y="84" text-anchor="middle">T × T scores</text>
+    <text class="h" x="466" y="64" text-anchor="middle">softmax rows</text><text class="sm" x="466" y="84" text-anchor="middle">T × T weights A</text>
+    <text class="h" x="628" y="64" text-anchor="middle">H = A V</text><text class="sm" x="628" y="84" text-anchor="middle">T × dᵥ outputs</text>
+    <g class="p-slate"><line class="ps" x1="108" y1="68" x2="122" y2="68"/><path class="pd" d="M129,68 l-8,-4.5 v9 z"/><line class="ps" x1="242" y1="68" x2="256" y2="68"/><path class="pd" d="M263,68 l-8,-4.5 v9 z"/><line class="ps" x1="384" y1="68" x2="398" y2="68"/><path class="pd" d="M405,68 l-8,-4.5 v9 z"/><line class="ps" x1="526" y1="68" x2="540" y2="68"/><path class="pd" d="M547,68 l-8,-4.5 v9 z"/></g>
+    <text class="sm" x="186" y="120" text-anchor="middle">× W<tspan dy="3" style="font-size:.74em">Q</tspan><tspan dy="-3">, </tspan>W<tspan dy="3" style="font-size:.74em">K</tspan><tspan dy="-3">, </tspan>W<tspan dy="3" style="font-size:.74em">V</tspan><tspan dy="-3"> (learned)</tspan></text><text class="sm" x="466" y="120" text-anchor="middle">each row sums to 1</text>
+  </svg>
+  <div class="eq f">$$\operatorname{Attention}(Q, K, V) = \operatorname{softmax}\!\Big(\frac{QK^\top}{\sqrt{d_k}}\Big)\,V$$</div>
+  <p class="f">Only matrix products and a softmax: all \(T\) tokens are processed at the same time.</p>
+  </div>
+  <figure class="photo"><img src="img/ch11-attention-paper.jpg" alt="First page of the paper Attention Is All You Need by Vaswani and seven coauthors, with the title, the author list and the abstract." width="850" height="1100"><figcaption style="max-width:12.5em">The paper that introduced the transformer. <span class="credit">First page of Vaswani et al., 2017 (<a href="https://arxiv.org/abs/1706.03762">arXiv 1706.03762</a>), all rights reserved; used for teaching with citation</span></figcaption></figure>
+  </div>
+  <p class="notes-only">This one line is equation (1) of "Attention is all you need" (Vaswani et al., 2017), the paper that introduced the transformer. It contains no loop over positions. A GPU computes the products for all tokens in parallel, which is why transformers train so much faster than recurrent networks on the same hardware, and why they could be scaled to billions of parameters. The only learned numbers are the entries of \(W_Q\), \(W_K\) and \(W_V\): \(d \times d_k\) each for the first two and \(d \times d_v\) for the third. The length \(T\) of the text appears nowhere in the parameter count, so the same layer works for any length.</p>
+  <div class="speaker">This is the formula to remember from the chapter. Walk the shapes left to right once more.</div>
+</section>
+
+<section class="unit" data-id="c11-s02-attnsim" data-title="Simulation: self-attention, row by row">
+  <h3 class="sub">Simulation: self-attention, row by row</h3>
+  <div class="bench" data-widget="c11attn" data-title="Explainer · Self-attention, row by row"></div>
+  <p class="notes-only">This is the hand-built head behind the "it" figure. Each word has four features: animate noun, place noun, pronoun, and the ending ("tired" counts +1, "wide" −1, already mixed into "it" as in the figure). \(W_Q\) gives a pronoun a query that asks for nouns, tilted toward animate nouns when the ending is "tired" and toward places when it is "wide". \(W_K\) gives "animal" and "street" keys that advertise "animate" and "place". \(W_V\) passes those two features on. With \(d_k = 2\), "it" puts 0.71 of its weight on "animal" (or on "street"), and its output picks up the matching feature.</p>
+  <p class="notes-only">Click other rows. Most words have a zero query in this head, so all their scores are 0 and their weights are equal (\(1/11 \approx 0.09\)): this head has nothing to ask for them. "Tired" has a query too, and looks for something that can be tired: 0.35 of its weight goes to "animal". A trained model has many heads (11.3), each specialized in some relation like this one, and learns all of their matrices from data.</p>
+  <div class="speaker">Click "it", then switch the ending. Then click "tired". Ask: what would a head that links verbs to their subjects need in its query?</div>
+</section>
+
+<section class="unit" data-id="c11-s02-perm" data-title="Attention ignores word order">
+  <h3 class="sub">Attention ignores word order</h3>
+  <div data-widget="predict" data-answer="1" data-why="Each output is a weighted average over the set of (key, value) pairs, and a set has no order. Shuffling the tokens shuffles the rows of Q, K and V, and the outputs come out shuffled in the same way and otherwise unchanged. The code at the end of this section checks it on the hand-built head.">
+    <p class="pq">Shuffle the tokens of a sentence and run the same attention layer. What happens to each token's output?</p>
+    <ul><li>It changes completely</li><li>It is exactly the same, just in a different row</li><li>All outputs become equal</li></ul>
+  </div>
+  <p class="f reveal-target">"The dog bit the man" and "the man bit the dog" look the same to attention alone. Order has to be added to the input: positional encoding, 11.4.</p>
+  <p class="notes-only">Nothing in \(\operatorname{softmax}(QK^\top/\sqrt{d_k})V\) refers to positions. If you reorder the rows of \(X\), the rows of \(Q\), \(K\), \(V\), \(A\) and \(H\) are reordered the same way and nothing else changes; mathematicians call this permutation equivariance. For a set of objects, such as the points of a cloud or the nodes of a graph, that is exactly right. For language it is a problem: word order carries meaning. The fix is to add information about each token's position to its vector before the first layer, which is the subject of 11.4.</p>
+  <div class="speaker">Let them vote, then reveal. This is the cliffhanger for positional encoding.</div>
+</section>
+
+<section class="unit" data-id="c11-s02-cost" data-title="The price: T squared scores">
+  <h3 class="sub">The price: \(T^2\) scores</h3>
+  <div class="tw f"><table class="tbl">
+    <tr><th>Tokens \(T\)</th><th>Scores \(T^2\)</th><th>Memory at 16 bits each</th></tr>
+    <tr><td>1,000</td><td>1,000,000</td><td>2 MB</td></tr>
+    <tr><td>8,000</td><td>64,000,000</td><td>128 MB</td></tr>
+    <tr><td>128,000</td><td>16,384,000,000</td><td>32.8 GB</td></tr>
+  </table></div>
+  <p class="f">Double the text, four times the scores. For one attention layer, every pair of tokens costs a number.</p>
+  <p class="notes-only">The score matrix has \(T^2\) entries, and computing it takes about \(T^2 d_k\) multiplications. For a book-length context of 128,000 tokens, storing the scores of a single attention layer at 2 bytes each would take 32.8 GB, and a model has dozens of layers, each with several heads. This quadratic cost is the main limit on how much text a transformer can read at once.</p>
+  <p class="notes-only">Practical systems avoid storing the full matrix. FlashAttention (Dao et al., 2022) computes the same exact result in tiles that fit in the GPU's fast memory, so the memory grows only linearly with \(T\), although the work is still quadratic. Other methods change attention itself, for example by letting each token attend only to a window of nearby tokens. During generation, the keys and values of earlier tokens are kept in a cache instead of being recomputed (11.10).</p>
+  <div class="speaker">Ask: a model advertises a one-million-token context. How many scores per layer and head? (10 to the 12.)</div>
+</section>
+
+<section class="unit" data-id="c11-s02-compare" data-title="Attention versus recurrence">
+  <h3 class="sub">Attention versus recurrence</h3>
+  <div class="tw f"><table class="tbl">
+    <tr><th>Layer</th><th>Work per layer</th><th>Steps one after another</th><th>Longest path between two tokens</th></tr>
+    <tr><td>Recurrent</td><td>\(O(T\,d^2)\)</td><td>\(O(T)\)</td><td>\(O(T)\)</td></tr>
+    <tr><td>Self-attention</td><td>\(O(T^2 d)\)</td><td>\(O(1)\)</td><td>\(O(1)\)</td></tr>
+  </table></div>
+  <p class="f">Attention pays with \(T^2\) work and buys parallel steps and one-step paths between any two tokens.</p>
+  <p class="notes-only">The table follows Table 1 of Vaswani et al. (2017). "Steps one after another" is what a GPU cannot parallelize: a recurrent layer needs \(T\) of them, attention one. "Longest path" counts how many layers or steps information must pass to get from one token to another; the shorter it is, the easier it is to learn long-range relations such as "it" and "animal", because the gradient does not have to survive a long chain. For typical sentences, where \(T\) is smaller than \(d\), attention is also cheaper in total work; for very long texts its \(T^2\) term takes over.</p>
+  <div class="speaker">This table is the reason the field switched from recurrent networks to transformers around 2018.</div>
+</section>
+
+<section class="unit" data-id="c11-s02-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c11-s02-q1" data-answer="2">
+    <p class="pq">A text of 2,000 tokens goes through one self-attention layer. How many attention weights does the layer compute?</p>
+    <ul><li>2,000</li><li>4,000</li><li>4,000,000</li><li>2,000 × d<sub>k</sub></li></ul>
+  </div>
+  <p class="notes-only">There is one weight for every ordered pair (query token, key token), including each token with itself: \(2{,}000 \times 2{,}000 = 4{,}000{,}000\). Each row of 2,000 weights sums to 1. The key length \(d_k\) affects the cost of computing each score, not the number of weights.</p>
+</section>
+
+<section class="unit" data-id="c11-s02-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">n-gram models see a fixed window; recurrent networks squeeze the past into one vector, one step at a time.</li>
+    <li class="f">Self-attention: each token builds a <b>query</b>, a <b>key</b> and a <b>value</b> with learned matrices.</li>
+    <li class="f">Scores \(QK^\top\), scaled by \(\sqrt{d_k}\), softmax per row: weights that sum to 1.</li>
+    <li class="f">Output \(H = AV\): each token becomes a weighted average of the values, all tokens in parallel.</li>
+    <li class="f">The cost is \(T^2\) scores, and attention alone is blind to word order (11.4).</li>
+  </ul>
+</section>
+
+<section class="unit practice" data-id="c11-s02-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="num" data-answer="0.5035" data-tol="0.005" data-label="\(\alpha_{i3}\) =">
+      <p>A token has the query \(q_i = (1, 2)\), and the three tokens of the text have the keys \(k_1 = (2, 0)\), \(k_2 = (0, 1)\) and \(k_3 = (1, 1)\), with \(d_k = 2\). What attention weight \(\alpha_{i3}\) does the token put on token 3?</p>
+      <div class="hint">Divide the dot products by \(\sqrt{d_k} = \sqrt2\) before the softmax. Without the scaling you get 0.576.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Scores: \(q_i \cdot k_1 = 2\), \(q_i \cdot k_2 = 2\), \(q_i \cdot k_3 = 1 + 2 = 3\).</span></li>
+          <li><span>Scale by \(\sqrt2 \approx 1.414\): \(z = (1.414,\ 1.414,\ 2.121)\).</span></li>
+          <li><span>Exponentials: \(e^{1.414} = 4.113\) (twice) and \(e^{2.121} = 8.342\); their sum is 16.569.</span></li>
+          <li><span>Weight on token 3: \(8.342 / 16.569 = 0.503\). The other two get 0.248 each, and the three add up to 1.</span></li>
+        </ol>
+        <p class="ex-ans">\(\alpha_{i3} \approx 0.503\). Without the scaling the same scores would give 0.576: the largest score takes more of the weight.</p>
+      </div>
+      <script type="text/x-python" class="key">
+q = np.array([1.0, 2.0])
+K = np.array([[2.0, 0.0], [0.0, 1.0], [1.0, 1.0]])
+z = K @ q / np.sqrt(2)
+a = np.exp(z) / np.exp(z).sum()
+answer = a[2]
+</script>
+    </div>
+    <div class="pq" data-type="choice" data-answer="3">
+      <p>A text of 32,000 tokens goes through one attention head, and its score matrix is stored with 2 bytes per number. How much memory does that one matrix take? (1 GB = 10⁹ bytes.)</p>
+      <ol>
+        <li>About 64 kB<span class="why">That is \(2T\) bytes, one number per token. There is one score for every ordered pair of tokens: \(T^2\) of them.</span></li>
+        <li>About 1.0 GB<span class="why">\(T^2 = 1.024 \times 10^9\) is the number of scores. Each takes 2 bytes.</span></li>
+        <li>About 4.1 GB<span class="why">That uses 4 bytes per number (32-bit floats). The question stores 16-bit numbers, 2 bytes each.</span></li>
+        <li>About 2.0 GB<span class="why">Right. \(32{,}000^2 \times 2 = 2.048 \times 10^9\) bytes, for one head of one layer.</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>The score matrix is \(T \times T\): \(32{,}000^2 = 1{,}024{,}000{,}000\) scores.</span></li>
+          <li><span>At 2 bytes each: \(2{,}048{,}000{,}000\) bytes, about 2.0 GB.</span></li>
+          <li><span>A model has many heads and dozens of layers, so storing every score matrix at once is out of reach; FlashAttention computes the same result in tiles instead.</span></li>
+        </ol>
+        <p class="ex-ans">About 2.0 GB for a single head. Doubling the text to 64,000 tokens would make it four times as much, about 8.2 GB.</p>
+      </div>
+      <script type="text/x-python" class="key">
+T = 32000
+answer = T * T * 2 / 1e9
+</script>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the lines in order so that they compute self-attention for the rows of <code>X</code>.</p>
+      <ol class="code">
+        <li>Q, K, V = X @ WQ, X @ WK, X @ WV</li>
+        <li>S = Q @ K.T / np.sqrt(dk)</li>
+        <li>S = S - S.max(axis=1, keepdims=True)</li>
+        <li>A = np.exp(S)</li>
+        <li>A = A / A.sum(axis=1, keepdims=True)</li>
+        <li>H = A @ V</li>
+      </ol>
+      <ul class="trap"><li>A = A / A.sum(axis=0, keepdims=True)<span class="why">it divides by the column sums. Each <em>row</em> of \(A\) is one token's weights and must sum to 1.</span></li></ul>
+      <div class="why">Projections first, then the scaled scores \(QK^\top/\sqrt{d_k}\), then the softmax row by row: subtract each row's largest score (same result, no overflow), take exponentials, divide by the row sums. Last, mix the values: \(H = AV\).</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,1">
+      <p>Is the score matrix \(S = QK^\top\) of a self-attention layer symmetric, that is, is \(S_{ij} = S_{ji}\)?</p>
+      <ol class="a"><li>Yes, always</li><li>No, not in general</li><li>Only after the softmax</li></ol>
+      <ol class="r"><li>A dot product does not depend on the order of its two vectors</li><li>\(S_{ij}\) uses the query of \(i\) and the key of \(j\), made by different matrices \(W_Q\) and \(W_K\)</li><li>The softmax normalizes the rows and the columns together</li><li>Every token gives some weight to itself</li></ol>
+      <div class="why">\(S_{ij} = q_i \cdot k_j\) and \(S_{ji} = q_j \cdot k_i\) are dot products of different vectors, so in general they differ. In the worked example "it" scores 4 on "animal", but "animal" scores only 1 on "it". The dot product is symmetric, but swapping \(i\) and \(j\) swaps which token gives the query. The softmax works on each row alone, so \(A\) is not symmetric either.</div>
+    </div>
+    <div class="pq" data-type="sort" data-bins="n-gram model|Recurrent network|Self-attention">
+      <p>Which way of using context does each card describe?</p>
+      <ul>
+        <li data-bin="0">Sees only the last \(n - 1\) words<span class="why">a fixed window: anything further back does not exist for it.</span></li>
+        <li data-bin="0">Runs out of counts as the window grows<span class="why">almost all long contexts never occur in any corpus, so their counts are zero.</span></li>
+        <li data-bin="1">Squeezes everything read so far into one vector \(h_t\)<span class="why">one memory vector of fixed length, however long the text.</span></li>
+        <li data-bin="1">Step \(t\) must wait for step \(t - 1\)<span class="why">each memory is computed from the previous one, so the steps cannot run in parallel.</span></li>
+        <li data-bin="2">Any token reaches any other in one step<span class="why">every query is compared with every key directly.</span></li>
+        <li data-bin="2">Costs \(T^2\) scores per layer<span class="why">one score for every ordered pair of tokens.</span></li>
+      </ul>
+      <div class="why">A fixed window, one memory vector passed along, or a direct look at every token: attention pays for its one-step paths and its parallel steps with \(T^2\) scores.</div>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>The number of learned parameters of a self-attention layer <mark data-fix="does not depend on" data-alts="grows in proportion to|grows with the square root of">grows with the square of</mark> the text length \(T\).</p>
+      <div class="why">The only learned numbers are \(W_Q\), \(W_K\) (\(d \times d_k\) each) and \(W_V\) (\(d \times d_v\)). \(T\) appears nowhere in them, so the same layer works for any length. What grows with \(T^2\) is the work and the memory for the scores, not the parameters.</div>
+    </div>
+  </div>
+</section>
+
+<section class="unit py" data-id="c11-s02-code" data-title="Attention in NumPy">
+  <h3 class="sub">Attention in NumPy</h3>
+  <p>The whole layer takes four lines. This cell computes the worked example for all three tokens; the last row matches the hand calculation.</p>
+  <div class="cell" data-cell="c11-s02-np"><script type="text/x-python">
+import numpy as np
+
+# The worked example: three tokens, d_k = 2 (rows: animal, street, it)
+Q = np.array([[1., 0.], [0., 1.], [2., 0.]])
+K = np.array([[2., 0.], [0., 2.], [1., 1.]])
+V = np.array([[1., 0.], [0., 1.], [0.5, 0.5]])
+
+def softmax_rows(Z):
+    Z = Z - Z.max(axis=1, keepdims=True)    # subtract each row's largest value: same result, no overflow
+    E = np.exp(Z)
+    return E / E.sum(axis=1, keepdims=True)
+
+d_k = Q.shape[1]
+S = Q @ K.T                                 # T x T scores
+A = softmax_rows(S / np.sqrt(d_k))          # attention weights, each row sums to 1
+H = A @ V                                   # T x d_v outputs
+
+np.set_printoptions(precision=3, suppress=True)
+print("scores S =\n", S)
+print("weights A =\n", A)
+print("row sums:", A.sum(axis=1))
+print("outputs H =\n", H)
+print("output of 'it':", H[2])
+</script></div>
+</section>
+
+<section class="unit py" data-id="c11-s02-code2" data-title="Measuring the need for scaling">
+  <h3 class="sub">Measuring the need for scaling</h3>
+  <p>Random queries and keys with \(d_k\) entries: the spread of their dot products, and how much the largest of eight softmax weights takes on average, with and without dividing by \(\sqrt{d_k}\).</p>
+  <div class="cell" data-cell="c11-s02-scale"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+rng = np.random.default_rng(0)
+
+def softmax(z):
+    e = np.exp(z - z.max(axis=-1, keepdims=True))
+    return e / e.sum(axis=-1, keepdims=True)
+
+dims = [1, 4, 16, 64, 256]
+top_raw, top_scaled = [], []
+for d_k in dims:
+    q = rng.standard_normal((2000, 1, d_k))
+    k = rng.standard_normal((2000, 8, d_k))
+    s = (q * k).sum(axis=-1)                      # 2,000 sets of 8 scores
+    top_raw.append(softmax(s).max(axis=1).mean())
+    top_scaled.append(softmax(s / np.sqrt(d_k)).max(axis=1).mean())
+    print(f"d_k={d_k:4d}  spread {s.std():6.2f} (sqrt {np.sqrt(d_k):5.2f})   "
+          f"largest weight: raw {top_raw[-1]:.2f}, scaled {top_scaled[-1]:.2f}")
+
+plt.figure(figsize=(6, 3.2))
+plt.plot(dims, top_raw, "o-", label="raw scores")
+plt.plot(dims, top_scaled, "s-", label="scores / sqrt(d_k)")
+plt.xscale("log", base=2)
+plt.axhline(1 / 8, ls=":", c="gray")
+plt.xlabel("d_k"); plt.ylabel("average largest weight (8 keys)")
+plt.ylim(0, 1.05); plt.legend(); plt.tight_layout(); plt.show()
+</script></div>
+</section>
+
+<section class="unit py" data-id="c11-s02-code3" data-title="The hand-built head and word order">
+  <h3 class="sub">The hand-built head and word order</h3>
+  <p>The head of the simulation, as NumPy arrays. The cell prints what "it" attends to, checks that shuffling the words only shuffles the outputs, and draws the weight matrix.</p>
+  <div class="cell" data-cell="c11-s02-toy"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+words = ["The", "animal", "didn't", "cross", "the", "street", "because", "it", "was", "too", "tired"]
+# features: animate noun, place noun, pronoun, ending (+1 tired, -1 wide; assumed already mixed into "it")
+X = np.zeros((11, 4))
+X[1, 0] = 1; X[5, 1] = 1; X[7, 2] = 1; X[7, 3] = 1; X[10, 3] = 1
+W_Q = np.array([[0, 0], [0, 0], [1.5, 1.5], [1.5, -1.5]])
+W_K = np.array([[1.5, 0], [0, 1.5], [0, 0], [0, 0]])
+W_V = np.array([[1, 0], [0, 1], [0, 0], [0, 0]])
+
+def attention(X):
+    Q, K, V = X @ W_Q, X @ W_K, X @ W_V
+    Z = Q @ K.T / np.sqrt(K.shape[1])
+    A = np.exp(Z - Z.max(axis=1, keepdims=True))
+    A /= A.sum(axis=1, keepdims=True)
+    return A, A @ V
+
+A, H = attention(X)
+print("weights of 'it':", np.round(A[7], 3))
+print("output of 'it' (animate, place):", np.round(H[7], 3))
+
+perm = np.random.default_rng(1).permutation(11)      # shuffle the words
+A2, H2 = attention(X[perm])
+print("shuffled outputs = original outputs, shuffled:", np.allclose(H2, H[perm]))
+
+plt.figure(figsize=(5.2, 4.6))
+plt.imshow(A, cmap="Blues", vmin=0)
+plt.xticks(range(11), words, rotation=60); plt.yticks(range(11), words)
+plt.xlabel("key"); plt.ylabel("query"); plt.title("attention weights A")
+plt.colorbar(shrink=0.8); plt.tight_layout(); plt.show()
+</script></div>
+</section>
+
+<section class="unit py" data-id="c11-s02-torch" data-title="Attention in PyTorch">
+  <h3 class="sub">Attention in PyTorch</h3>
+  <p>PyTorch has the layer built in, in a fast fused form. This listing checks it against the formula. It needs PyTorch, so run it in Colab or on your own machine.</p>
+  <div class="cell" data-cell="c11-s02-pt" data-static data-note="Needs the torch package. Copy it into Colab or your own Python."><script type="text/x-python">
+import torch
+import torch.nn.functional as F
+
+torch.manual_seed(0)
+T, d, d_k = 5, 16, 8
+X = torch.randn(T, d)
+W_Q, W_K, W_V = (torch.randn(d, d_k) for _ in range(3))
+Q, K, V = X @ W_Q, X @ W_K, X @ W_V
+
+A = torch.softmax(Q @ K.T / d_k ** 0.5, dim=-1)    # by the formula: softmax over each row
+H = A @ V
+H_fast = F.scaled_dot_product_attention(Q[None], K[None], V[None])[0]   # PyTorch's fused version
+print(torch.allclose(H, H_fast, atol=1e-5))         # True
+</script></div>
+</section>
+
+<section class="unit py" data-id="c11-s02-ex" data-title="Exercise: write attention">
+  <h3 class="sub">Exercise: write attention</h3>
+  <div class="exercise" data-ex="c11-s02-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>attention(Q, K, V)</code>. It returns the weights <code>A = softmax(Q Kᵀ / √d_k)</code>, with the softmax taken over each row, and the outputs <code>H = A V</code>. <code>Q</code> is <code>T × d_k</code>, <code>K</code> is <code>S × d_k</code> and <code>V</code> is <code>S × d_v</code>, so <code>A</code> is <code>T × S</code>. It must also work when the scores are very large: subtract each row's maximum before taking exponentials.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def attention(Q, K, V):
+    S = Q @ K.T                                # TODO: scale the scores by sqrt(d_k)
+    E = np.exp(S)                              # TODO: subtract each row's maximum first
+    A = E / E.sum(axis=0, keepdims=True)       # TODO: which axis should sum to 1?
+    return A, A @ V
+
+Q = np.array([[1., 0.], [0., 1.], [2., 0.]])
+K = np.array([[2., 0.], [0., 2.], [1., 1.]])
+V = np.array([[1., 0.], [0., 1.], [0.5, 0.5]])
+A, H = attention(Q, K, V)
+print(np.round(A, 3))
+print(np.round(H, 3))
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as np
+def _attention(Q, K, V):
+    Z = Q @ K.T / np.sqrt(Q.shape[1])
+    Z = Z - Z.max(axis=1, keepdims=True)
+    E = np.exp(Z)
+    A = E / E.sum(axis=1, keepdims=True)
+    return A, A @ V
+_Q = np.array([[1., 0.], [0., 1.], [2., 0.]]); _K = np.array([[2., 0.], [0., 2.], [1., 1.]]); _V = np.array([[1., 0.], [0., 1.], [0.5, 0.5]])
+_r = np.random.default_rng(3)
+_Q2, _K2, _V2 = _r.standard_normal((4, 6)), _r.standard_normal((5, 6)), _r.standard_normal((5, 3))
+_A, _H = attention(_Q, _K, _V)
+_A2, _H2 = attention(_Q2, _K2, _V2)
+check("A has one row per query and one column per key", np.shape(_A2) == (4, 5) and np.shape(_H2) == (4, 3), "A = softmax(Q Kᵀ / √d_k) is T × S, and H = A V is T × d_v")
+check("each row of A sums to 1", np.allclose(np.sum(_A2, axis=1), 1), "take the softmax over each row (axis=1): every query's weights must add up to 1")
+check("matches the worked example: 'it' puts 0.768 on 'animal'", np.allclose(_A[2], [0.768, 0.045, 0.187], atol=1e-3), "divide the scores by np.sqrt(d_k), where d_k = Q.shape[1], before the softmax")
+check("matches the reference on random inputs", np.allclose(_A2, _attention(_Q2, _K2, _V2)[0]) and np.allclose(_H2, _attention(_Q2, _K2, _V2)[1]), "check the scaling, the softmax axis and that H = A @ V")
+with np.errstate(all="ignore"):
+    _A3, _H3 = attention(1000 * _Q2, _K2, _V2)
+check("works for very large scores (no overflow)", np.all(np.isfinite(_A3)) and np.allclose(_A3, _attention(1000 * _Q2, _K2, _V2)[0]), "subtract each row's maximum (keepdims=True) before np.exp: the softmax is unchanged and nothing overflows")
+</script>
+    <script type="text/x-python" class="solution">
+def attention(Q, K, V):
+    d_k = Q.shape[1]
+    Z = Q @ K.T / np.sqrt(d_k)
+    Z = Z - Z.max(axis=1, keepdims=True)
+    E = np.exp(Z)
+    A = E / E.sum(axis=1, keepdims=True)
+    return A, A @ V
+</script>
+  </div>
+</section>

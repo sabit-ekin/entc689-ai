@@ -1,0 +1,865 @@
+<!-- Section 13.1 · Images and text in one space: vision transformers and CLIP (Chapter 13, Multimodal and agentic AI) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "H": "H, W: the height and width of the image in pixels.",
+    "Cch": "C: the number of color channels, 3 for a red, green and blue image.",
+    "P": "P: the side of one square patch in pixels. ViT-B/16 uses P = 16.",
+    "N": "N: the number of patches, N = HW / P². With the class token the transformer reads N + 1 tokens.",
+    "D": "D: the length of each token vector inside the transformer. D = 768 for ViT-Base.",
+    "E": "E: the learned patch-embedding matrix, of shape (P²C) × D. It turns one flattened patch into one token.",
+    "Epos": "E_pos: the learned position embeddings, one vector of length D per token position.",
+    "xcls": "x_class: the learned class token, placed in front of the patch tokens. Its output summarizes the whole image.",
+    "B": "B: the batch size, the number of image and caption pairs seen together in one training step.",
+    "Ii": "I_i: the embedding of image i, scaled to length 1.",
+    "Tj": "T_j: the embedding of caption j, scaled to length 1.",
+    "s": "s_ij: the cosine similarity of image i and caption j. Matching pairs sit on the diagonal, s_ii.",
+    "tau": "τ (tau): the temperature. Similarities are divided by τ before the softmax; a small τ makes the softmax sharp. CLIP learns τ, starting at 0.07.",
+    "theta": "θ (theta): the angle between two embedding vectors.",
+    "z": "z_ij: the SigLIP label of a pair, +1 for a matching image and caption and −1 for any other pair.",
+    "t": "t: SigLIP's learned scale, the counterpart of 1/τ. It starts at 10.",
+    "b": "b: SigLIP's learned bias. It starts at −10, so every pair begins as an unlikely match.",
+    "sigma": "σ (sigma): the logistic sigmoid, σ(u) = 1/(1 + e^(−u)), a number between 0 and 1."
+  },
+  "glossary": {
+    "modality": "One kind of data, such as text, images, audio, video or sensor readings.",
+    "multimodal": "Working with more than one modality at once, for example an image and a question about it.",
+    "embedding": "A list of numbers (a vector) that a network produces to represent an input, so that similar inputs get similar vectors.",
+    "cosine similarity": "The cosine of the angle between two vectors: their dot product divided by the product of their lengths. 1 means the same direction, 0 unrelated, −1 opposite.",
+    "shared embedding space": "One vector space in which inputs of different modalities, such as images and captions, are placed so that matching inputs lie close together.",
+    "patches": "Small square blocks of an image. A vision transformer cuts the image into patches and treats each one as a token.",
+    "vision transformer": "A transformer that reads an image as a sequence of patch tokens. Abbreviated ViT.",
+    "class token": "An extra learned token placed in front of the patch tokens. Its output vector is used as the summary of the whole image.",
+    "position embedding": "A learned vector added to each token to tell the transformer where in the image (or sentence) the token came from.",
+    "inductive bias": "Assumptions built into a model's design, such as locality in a convolutional network, that help it learn from less data.",
+    "contrastive learning": "Training by comparison: pull the representations of matching pairs together and push those of non-matching pairs apart.",
+    "temperature": "A number that divides the scores before a softmax. Small values make the probabilities sharp, large values make them flat.",
+    "zero-shot classification": "Classifying into labels the model was never trained on as classes, here by comparing an image with a text description of each label.",
+    "prompt template": "A sentence with a slot for the label, such as \"a photo of a {label}.\", used to turn a class name into a caption.",
+    "typographic attack": "Fooling an image model by adding written text to the scene, for example a paper note with a misleading word."
+  },
+  "references": [
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 12 (Transformers)." },
+    { "text": "D. Foster, Generative Deep Learning, 2nd ed., O'Reilly, 2023. Chapter 13 (Multimodal models)." },
+    { "text": "A. Dosovitskiy et al., An image is worth 16x16 words: transformers for image recognition at scale, 2020 (ICLR camera-ready version). Figure 1 is the architecture recreated in this section.", "url": "https://arxiv.org/abs/2010.11929" },
+    { "text": "A. Radford et al., Learning transferable visual models from natural language supervision (CLIP), 2021. Figure 1 and the pseudocode of Figure 3 are recreated in this section.", "url": "https://arxiv.org/abs/2103.00020" },
+    { "text": "C. Jia et al., Scaling up visual and vision-language representation learning with noisy text supervision (ALIGN), ICML 2021.", "url": "https://arxiv.org/abs/2102.05918" },
+    { "text": "X. Zhai, B. Mustafa, A. Kolesnikov, L. Beyer, Sigmoid loss for language image pre-training (SigLIP), ICCV 2023.", "url": "https://arxiv.org/abs/2303.15343" },
+    { "text": "A. van den Oord, Y. Li, O. Vinyals, Representation learning with contrastive predictive coding, 2018 (the InfoNCE loss).", "url": "https://arxiv.org/abs/1807.03748" },
+    { "text": "G. Goh et al., Multimodal neurons in artificial neural networks, Distill, 2021 (typographic attacks on CLIP).", "url": "https://distill.pub/2021/multimodal-neurons/" },
+    { "text": "A. Ramesh, P. Dhariwal, A. Nichol, C. Chu, M. Chen, Hierarchical text-conditional image generation with CLIP latents (DALL·E 2), 2022.", "url": "https://arxiv.org/abs/2204.06125" },
+    { "text": "H. Liu, C. Li, Q. Wu, Y. J. Lee, Visual instruction tuning (LLaVA), 2023.", "url": "https://arxiv.org/abs/2304.08485" },
+    { "text": "Hugging Face Transformers documentation: CLIP.", "url": "https://huggingface.co/docs/transformers/model_doc/clip" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c13-s01-head" data-title="Images and text in one space: vision transformers and CLIP">
+  <h2>Images and text in one space: vision transformers and CLIP</h2>
+  <p>People learn from what they see, hear and read at the same time, and useful artificial intelligence (AI) has to do the same. This chapter's big idea is simple: turn every kind of input into a sequence of vectors (tokens) that one transformer can read, and train the models so that a photo and a sentence about it end up close together in one shared space. This section does it for images and text: the vision transformer (ViT) reads a picture as a row of patches, and CLIP (Contrastive Language–Image Pre-training) learns from hundreds of millions of captioned web images to put pictures and words in one space.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>explain why "everything becomes tokens" lets one model handle many modalities,</li>
+      <li>compute the number of patch tokens and the attention cost for an image size and patch size,</li>
+      <li>trace a vision transformer from pixels to a class prediction,</li>
+      <li>write CLIP's contrastive loss and explain what the temperature does,</li>
+      <li>classify images zero-shot with text prompts, and name CLIP's main limits.</li>
+    </ul>
+  </div>
+  <div class="speaker">Open the chapter: models that see, hear, look things up and act. Today is the foundation for all of it: one shared space for images and text. Everything later in the chapter, from chat about photos (13.2) to vector search (13.3), builds on it.</div>
+</section>
+
+<section class="unit" data-id="c13-s01-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+  <figure>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 13.1, Images and text in one space: vision transformers and CLIP. Start here: multimodal, with Many modalities. One format: tokens, with Everything is tokens, Cosine similarity. See: ViT, with Patches as tokens, Patchify, The ViT pipeline, Data or built-in bias. Pair up: CLIP, with Two encoders, Contrastive loss, Temperature, SigLIP. Apply: use it, with Zero-shot, Search by text, What it powers, Limitations, Practice."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="235" x2="320" y2="82" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="250" y="131.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="196" y="2" width="248" height="80" rx="12" style="stroke-width:2"/><foreignObject x="208" y="9.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Multimodal</div></foreignObject><svg class="licon" x="384" y="8" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="3" y="3.5" width="9" height="8" rx="1.5"/><path d="M4.4 10l2.4-2.4 1.8 1.8 1-1 1.4 1.4"/><circle class="i-f" cx="9.6" cy="5.8" r=".9"/><path d="M14.5 5.5h6.5M14.5 8.5h4.5M14.5 11.5h6"/><path d="M3 17.5h2.5l1.5-3 2 6 2-6 1.5 3H21"/></svg></g><g class="p-slate"><foreignObject x="208" y="49.8" width="230" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s01-modal"><span class="secno"></span>Many modalities</span></div></foreignObject></g></g><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="235" x2="206" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="182.8" y="179.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">one format</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="115.5" width="200" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="122.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Tokens</div></foreignObject><svg class="licon" x="146" y="121.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="2.5" y="5.5" width="7.5" height="5.5" rx="1.4"/><rect class="i-s" x="11" y="5.5" width="4.5" height="5.5" rx="1.4"/><rect class="i-s" x="16.5" y="5.5" width="5" height="5.5" rx="1.4"/><rect class="i-s" x="2.5" y="13" width="4.5" height="5.5" rx="1.4"/><rect class="i-s" x="8" y="13" width="8.5" height="5.5" rx="1.4"/><rect class="i-f" x="17.5" y="13" width="4" height="5.5" rx="1.4"/></svg></g><g class="p-blue"><foreignObject x="18" y="163.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s01-tokens"><span class="secno"></span>Everything is tokens</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="186.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s01-embed"><span class="secno"></span>Cosine similarity</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="235" x2="434" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="329.2" y="176.7" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">see</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="434" y="92.5" width="200" height="149" rx="12" style="stroke-width:2"/><foreignObject x="446" y="99.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">ViT</div></foreignObject><svg class="licon" x="574" y="98.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="3" y="4.5" width="18" height="15" rx="2"/><circle class="i-f" cx="8.6" cy="9.4" r="1.8"/><path d="M3.6 17l5-5 3.4 3.4 3-3 5.4 5.2"/></svg></g><g class="p-teal"><foreignObject x="446" y="140.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s01-patches"><span class="secno"></span>Patches as tokens</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="163.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s01-patchsim"><span class="secno"></span>Patchify</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="186.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s01-vit"><span class="secno"></span>The ViT pipeline</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="209.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s01-data"><span class="secno"></span>Data or built-in bias</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="235" x2="206" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="181" y="277.2" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">pair up</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="6" y="248.5" width="200" height="149" rx="12" style="stroke-width:2"/><foreignObject x="18" y="255.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">CLIP</div></foreignObject><svg class="licon" x="146" y="254.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4M4 20h16"/><path d="M4 20 16.5 9.5M4 20 10.5 6.5M4 20 18.5 16"/><circle class="i-f" cx="16.5" cy="9.5" r="1.5"/><circle class="i-f" cx="10.5" cy="6.5" r="1.5"/><circle class="i-f" cx="18.5" cy="16" r="1.5"/></svg></g><g class="p-purple"><foreignObject x="18" y="296.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s01-clip"><span class="secno"></span>Two encoders</span></div></foreignObject></g><g class="p-purple"><foreignObject x="18" y="319.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s01-loss"><span class="secno"></span>Contrastive loss</span></div></foreignObject></g><g class="p-purple"><foreignObject x="18" y="342.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s01-clipsim"><span class="secno"></span>Temperature</span></div></foreignObject></g><g class="p-purple"><foreignObject x="18" y="365.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s01-siglip"><span class="secno"></span>SigLIP</span></div></foreignObject></g></g><g class="f"><g class="p-orange"><line class="ps" x1="320" y1="235" x2="434" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-orange"><foreignObject x="321.2" y="279" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">apply</span></div></foreignObject></g><g class="p-orange"><rect class="pf" x="434" y="248" width="200" height="150" rx="12" style="stroke-width:2"/><foreignObject x="446" y="255.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Use it</div></foreignObject><svg class="licon" x="574" y="254" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 4v16M4 12h16"/><rect class="i-f" x="5.6" y="5.6" width="4.8" height="4.8" rx=".8"/><rect class="i-f" x="13.6" y="13.6" width="4.8" height="4.8" rx=".8"/><rect class="i-s" x="13.6" y="5.6" width="4.8" height="4.8" rx=".8" style="stroke:none"/><rect class="i-s" x="5.6" y="13.6" width="4.8" height="4.8" rx=".8" style="stroke:none"/></svg></g><g class="p-orange"><foreignObject x="446" y="289.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s01-zeroshot"><span class="secno"></span>Zero-shot</span></div></foreignObject></g><g class="p-orange"><foreignObject x="446" y="309.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s01-search"><span class="secno"></span>Search by text</span></div></foreignObject></g><g class="p-orange"><foreignObject x="446" y="328.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s01-uses"><span class="secno"></span>What it powers</span></div></foreignObject></g><g class="p-orange"><foreignObject x="446" y="348.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s01-limits"><span class="secno"></span>Limitations</span></div></foreignObject></g><g class="p-orange"><foreignObject x="446" y="367.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c13-s01-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="235" rx="77.6" ry="35" style="stroke-width:2.4"/><foreignObject x="90" y="211.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">13.1</div></foreignObject><foreignObject x="90" y="229.8" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">ViT and CLIP</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: multimodal, tokens, ViT, CLIP and use it. Each entry shows its subsection number; click one to go there.</figcaption>
+  </figure>
+  <div class="speaker">The center shows first; each click adds one branch: start here, one format, see, pair up, apply. One sentence per branch, then move on.</div>
+</section>
+
+<section class="unit" data-id="c13-s01-modal" data-title="The world is multimodal">
+  <h3 class="sub">The world is multimodal</h3>
+  <div class="ccards">
+    <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 5h16v11H9l-5 4z"/><path d="M8 9h8M8 12h5"/></svg><b>Text</b>Questions, documents, code, captions.</div>
+    <div class="ccard p-orange f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M4 18l6-5 4 3 3-2 3 3"/></svg><b>Images</b>Photos, scans, diagrams, screenshots.</div>
+    <div class="ccard p-teal f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 10v4M8 7v10M12 4v16M16 8v8M20 11v2"/></svg><b>Audio</b>Speech, machine sounds, music.</div>
+    <div class="ccard p-rose f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="13" height="12" rx="2"/><path d="M16 10l5-3v10l-5-3z"/></svg><b>Video</b>A stream of images, often with sound.</div>
+    <div class="ccard p-green f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l4-6 4 3 4-8 3 5 3-2"/><path d="M3 21h18"/></svg><b>Sensor data</b>Vibration, temperature, current, GPS tracks.</div>
+    <div class="ccard p-purple f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="11" height="11" rx="2"/><rect x="10" y="10" width="11" height="11" rx="2"/></svg><b>Several at once</b>A photo and a question about it; a video with speech.</div>
+  </div>
+  <p class="f">Each kind of data is a <dfn>modality</dfn>. A <dfn>multimodal</dfn> model takes in, or produces, more than one.</p>
+  <p class="notes-only">Most engineering problems are multimodal. A technician describes a fault in words, takes a photo of the part and records the noise it makes. An inspection drone streams video together with position and temperature readings. A maintenance log mixes typed notes with scanned forms. A model that only reads text, or only sees images, misses half of the evidence.</p>
+  <p class="notes-only">Until the late 2010s each modality had its own family of networks: convolutional networks for images (Section 9.1), recurrent networks for speech and text (Section 9.2), and custom feature pipelines for sensors. Combining them meant gluing separate systems together. The models in this chapter take a different route, described next.</p>
+  <div class="speaker">Ask the class for one task from their own field that needs two modalities. Write a few on the board; come back to them at the end of the chapter.</div>
+</section>
+
+<section class="unit" data-id="c13-s01-tokens" data-title="Everything becomes tokens">
+  <h3 class="sub">The big idea: everything becomes tokens</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 720 332" role="img" aria-label="Five rows. Text is cut into word pieces, an image into square patches, audio into short time slices, video into patches of each frame, and sensor data into time windows. Each piece becomes a vector, and all the vectors go into one transformer.">
+      <defs>
+        <marker id="c13s01-ar1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink-2)"/></marker>
+        <g id="c13s01-scn1"><rect width="120" height="120" style="fill:var(--p-blue-soft)"/><circle cx="96" cy="24" r="11" style="fill:var(--p-gold)"/><path d="M0,82 Q36,60 74,79 Q102,70 120,77 L120,120 L0,120 Z" style="fill:var(--p-green);opacity:.45"/><rect y="96" width="120" height="24" style="fill:var(--p-green)"/><rect x="22" y="60" width="36" height="31" style="fill:var(--p-orange)"/><path d="M17,61 L40,41 L63,61 Z" style="fill:var(--p-rose)"/><rect x="35" y="74" width="8" height="17" style="fill:var(--p-slate)"/><rect x="84" y="67" width="5" height="27" style="fill:var(--p-slate)"/><circle cx="86" cy="60" r="12" style="fill:var(--p-teal)"/></g>
+      </defs>
+      <text x="68" y="14" text-anchor="middle" class="sm">input</text><text x="274" y="14" text-anchor="middle" class="sm">cut into pieces</text><text x="480" y="14" text-anchor="middle" class="sm">one vector per piece</text>
+      <!-- row 1: text -->
+      <g class="p-blue"><rect class="pf" x="8" y="26" width="120" height="48" rx="10"/><text class="pt h" x="68" y="55" text-anchor="middle">Text</text></g>
+      <path d="M132,50 L160,50" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c13s01-ar1)"/>
+      <g class="p-blue"><rect class="pf" x="166" y="38" width="44" height="24" rx="5"/><text x="188" y="55" text-anchor="middle" class="ink">The</text><rect class="pf" x="214" y="38" width="44" height="24" rx="5"/><text x="236" y="55" text-anchor="middle" class="ink">cat</text><rect class="pf" x="262" y="38" width="44" height="24" rx="5"/><text x="284" y="55" text-anchor="middle" class="ink">sat</text><rect class="pf" x="310" y="38" width="44" height="24" rx="5"/><text x="332" y="55" text-anchor="middle" class="ink">on</text></g>
+      <!-- row 2: image -->
+      <g class="p-orange"><rect class="pf" x="8" y="86" width="120" height="48" rx="10"/><text class="pt h" x="68" y="115" text-anchor="middle">Image</text></g>
+      <path d="M132,110 L160,110" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c13s01-ar1)"/>
+      <svg x="166" y="88" width="44" height="44" viewBox="0 0 120 120"><use href="#c13s01-scn1"/></svg>
+      <path d="M166,110 L210,110 M188,88 L188,132" style="stroke:var(--surface);stroke-width:1.5"/>
+      <svg x="226" y="98" width="24" height="24" viewBox="0 0 60 60"><use href="#c13s01-scn1"/></svg><svg x="256" y="98" width="24" height="24" viewBox="60 0 60 60"><use href="#c13s01-scn1"/></svg><svg x="286" y="98" width="24" height="24" viewBox="0 60 60 60"><use href="#c13s01-scn1"/></svg><svg x="316" y="98" width="24" height="24" viewBox="60 60 60 60"><use href="#c13s01-scn1"/></svg>
+      <text x="348" y="115" class="sm">patches</text>
+      <!-- row 3: audio -->
+      <g class="p-teal"><rect class="pf" x="8" y="146" width="120" height="48" rx="10"/><text class="pt h" x="68" y="175" text-anchor="middle">Audio</text></g>
+      <path d="M132,170 L160,170" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c13s01-ar1)"/>
+      <g class="p-teal"><path class="ps" d="M166,170 l6,-12 l6,22 l6,-18 l6,14 l6,-8 l6,10 l6,-20 l6,24 l6,-14 l6,6 l6,-10 l6,16 l6,-12 l6,8 l6,-16 l6,20 l6,-10 l6,6 l6,-4 l6,8 l6,-6 l6,4 l6,-2 l6,0 l6,0 l6,0 l6,0 l6,0 l6,0" style="stroke-width:1.6"/></g>
+      <path d="M212,150 L212,190 M258,150 L258,190 M304,150 L304,190" style="stroke:var(--ink-2);stroke-width:1.2;stroke-dasharray:3 3"/>
+      <text x="348" y="175" class="sm">time slices</text>
+      <!-- row 4: video -->
+      <g class="p-rose"><rect class="pf" x="8" y="206" width="120" height="48" rx="10"/><text class="pt h" x="68" y="235" text-anchor="middle">Video</text></g>
+      <path d="M132,230 L160,230" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c13s01-ar1)"/>
+      <g class="p-rose"><rect class="pf" x="182" y="208" width="40" height="40" rx="3"/><rect class="pf" x="174" y="212" width="40" height="40" rx="3"/></g>
+      <svg x="166" y="216" width="40" height="40" viewBox="0 0 120 120"><use href="#c13s01-scn1"/></svg>
+      <path d="M166,236 L206,236 M186,216 L186,256" style="stroke:var(--surface);stroke-width:1.5"/>
+      <svg x="240" y="218" width="24" height="24" viewBox="0 0 60 60"><use href="#c13s01-scn1"/></svg><svg x="270" y="218" width="24" height="24" viewBox="60 0 60 60"><use href="#c13s01-scn1"/></svg><text x="300" y="235" class="sm">… per frame</text>
+      <!-- row 5: sensors -->
+      <g class="p-green"><rect class="pf" x="8" y="266" width="120" height="48" rx="10"/><text class="pt h" x="68" y="295" text-anchor="middle">Sensors</text></g>
+      <path d="M132,290 L160,290" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c13s01-ar1)"/>
+      <g class="p-green"><path class="ps" d="M166,300 C180,276 192,276 204,292 S228,310 240,288 S262,270 276,290 S300,306 312,284 S334,276 342,288" style="stroke-width:2"/></g>
+      <path d="M210,270 L210,312 M254,270 L254,312 M298,270 L298,312" style="stroke:var(--ink-2);stroke-width:1.2;stroke-dasharray:3 3"/>
+      <text x="348" y="295" class="sm">windows</text>
+      <!-- vectors -->
+      <g class="p-blue"><rect class="pd" x="430" y="38" width="10" height="24"/><rect class="pd" x="446" y="38" width="10" height="24"/><rect class="pd" x="462" y="38" width="10" height="24"/><rect class="pd" x="478" y="38" width="10" height="24"/></g>
+      <g class="p-orange"><rect class="pd" x="430" y="98" width="10" height="24"/><rect class="pd" x="446" y="98" width="10" height="24"/><rect class="pd" x="462" y="98" width="10" height="24"/><rect class="pd" x="478" y="98" width="10" height="24"/></g>
+      <g class="p-teal"><rect class="pd" x="430" y="158" width="10" height="24"/><rect class="pd" x="446" y="158" width="10" height="24"/><rect class="pd" x="462" y="158" width="10" height="24"/></g>
+      <g class="p-rose"><rect class="pd" x="430" y="218" width="10" height="24"/><rect class="pd" x="446" y="218" width="10" height="24"/><rect class="pd" x="462" y="218" width="10" height="24"/><rect class="pd" x="478" y="218" width="10" height="24"/><rect class="pd" x="494" y="218" width="10" height="24"/></g>
+      <g class="p-green"><rect class="pd" x="430" y="278" width="10" height="24"/><rect class="pd" x="446" y="278" width="10" height="24"/><rect class="pd" x="462" y="278" width="10" height="24"/></g>
+      <path d="M396,50 L424,50 M396,110 L424,110 M396,170 L424,170 M396,230 L424,230 M396,290 L424,290" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c13s01-ar1)"/>
+      <!-- one transformer -->
+      <g class="f">
+        <path d="M512,50 C560,50 560,150 592,160 M512,110 C548,110 560,160 592,166 M512,170 L592,170 M512,230 C548,230 560,180 592,174 M512,290 C560,290 560,190 592,180" style="fill:none;stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c13s01-ar1)"/>
+        <g class="p-purple"><rect class="pf" x="596" y="96" width="116" height="148" rx="14" style="stroke-width:2.2"/><text class="pt h" x="654" y="160" text-anchor="middle">Transformer</text><text x="654" y="182" text-anchor="middle" class="sm ink">one model,</text><text x="654" y="198" text-anchor="middle" class="sm ink">any tokens</text></g>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> Each modality is cut into pieces, each piece becomes a vector, and one transformer reads the sequence. Only the cutting step depends on the modality.</figcaption>
+  </figure>
+  <p class="f">Cut the input into pieces, turn each piece into a vector, and a transformer can read it.</p>
+  <aside class="aside"><b>Transformers in one paragraph.</b> A <em>token</em> is one piece of input. A network turns each token into a vector of numbers, its embedding. A transformer layer lets every token look at every other token (attention) and update its vector with what it finds. Stacking many layers gives each vector the context of the whole input. The transformers chapter builds this step by step; here you only need the picture.</aside>
+  <p class="notes-only">Section 1.3 showed that a language model does not read letters but a sequence of tokens. The same trick works for everything else. An image is cut into small squares, called patches. Audio is cut into short slices of time, each turned into a column of a spectrogram. Video is a stack of frames, and each frame can be cut into patches. A stream of sensor readings is cut into short windows. In every case a small learned map turns each piece into a vector of the same length, and from then on the transformer does not care where the vectors came from.</p>
+  <p class="notes-only">Two consequences follow. First, one architecture, trained with one set of tools, serves every modality, so improvements made for text models carry over to images and sound. Second, tokens of different modalities can sit in the same sequence: a photo's patch tokens followed by the tokens of a question about it. That is how the vision–language models of 13.2 work.</p>
+  <div class="speaker">The click brings in the transformer box. Stress that only the left two columns differ by modality; everything to the right is shared. Name the modalities the class gave on the previous slide and ask how each would be cut.</div>
+</section>
+
+<section class="unit" data-id="c13-s01-embed" data-title="One space, compared by angle">
+  <h3 class="sub">One space for images and text, compared by angle</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 660 270" role="img" aria-label="Left: a circle with three arrows from the center. The photo of a dog and the caption a photo of a dog point in almost the same direction, 12 degrees apart. The caption a photo of a car points 100 degrees away. Right: a scale from minus one to one with the two cosine similarities marked, minus 0.17 and 0.98.">
+      <defs><marker id="c13s01-ar2g" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--p-green)"/></marker><marker id="c13s01-ar2p" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--p-purple)"/></marker><marker id="c13s01-ar2b" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--p-blue)"/></marker></defs>
+      <circle cx="160" cy="140" r="100" style="fill:none;stroke:var(--line);stroke-width:1.5"/>
+      <path d="M50,140 L270,140 M160,30 L160,250" style="stroke:var(--line);stroke-width:1"/>
+      <g class="p-green"><path class="ps" d="M160,140 L210,53.4" marker-end="url(#c13s01-ar2g)" style="stroke-width:3"/><text class="pt h" x="214" y="44">photo of a dog</text></g>
+      <g class="p-purple"><path class="ps" d="M160,140 L190.9,44.9" marker-end="url(#c13s01-ar2p)" style="stroke-width:3"/><text class="pt h" x="104" y="26">"a photo of a dog"</text></g>
+      <g class="p-blue"><path class="ps" d="M160,140 L66,105.8" marker-end="url(#c13s01-ar2b)" style="stroke-width:3"/><text class="pt h" x="8" y="86">"a photo of a car"</text></g>
+      <path d="M180,105.4 A40,40 0 0 0 172.4,102" style="fill:none;stroke:var(--maroon-ink);stroke-width:2.4"/>
+      <text x="190" y="100" style="fill:var(--maroon-ink)">θ = 12°</text>
+      <path d="M182.5,101 A45,45 0 0 0 117.7,124.6" style="fill:none;stroke:var(--ink-2);stroke-width:1.6;stroke-dasharray:4 3"/>
+      <text x="146" y="120" text-anchor="middle" class="sm">100°</text>
+      <text x="160" y="262" text-anchor="middle" class="sm">a 2-D picture of a space with hundreds of dimensions</text>
+      <g class="f">
+        <text x="330" y="60" class="h ink">cosine similarity</text>
+        <path d="M340,140 L640,140" style="stroke:var(--ink-2);stroke-width:2"/>
+        <path d="M340,132 L340,148 M490,132 L490,148 M640,132 L640,148" style="stroke:var(--ink-2);stroke-width:2"/>
+        <text x="340" y="166" text-anchor="middle">−1</text><text x="490" y="166" text-anchor="middle">0</text><text x="640" y="166" text-anchor="middle">1</text>
+        <text x="340" y="184" text-anchor="middle" class="sm">opposite</text><text x="490" y="184" text-anchor="middle" class="sm">unrelated</text><text x="656" y="184" text-anchor="end" class="sm">same direction</text>
+        <g class="p-blue"><circle class="pd" cx="464" cy="140" r="7"/><text class="pt" x="464" y="118" text-anchor="middle">dog photo, car caption: −0.17</text></g>
+        <g class="p-purple"><circle class="pd" cx="637" cy="140" r="7"/><text class="pt" x="620" y="96" text-anchor="end">dog photo, dog caption: 0.98</text><path d="M624,100 L635,130" style="stroke:var(--p-purple);stroke-width:1.4"/></g>
+        <text x="330" y="226" class="ink">Matching image and text: point the same way.</text>
+        <text x="330" y="246" class="ink">Unrelated: far apart in angle.</text>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> An image encoder and a text encoder map their inputs into one <b>shared space</b>. A photo and a caption that describes it point in nearly the same direction.</figcaption>
+  </figure>
+  <div class="eq f">$$ \cos\class{sym-theta}{\theta} \;=\; \frac{\mathbf{a}\cdot\mathbf{b}}{\|\mathbf{a}\|\,\|\mathbf{b}\|} $$</div>
+  <p class="notes-only">An <dfn>embedding</dfn> is the vector a network produces for an input. Embeddings are useful when they put similar inputs near each other, so that "near" can stand in for "similar". The models in this section go one step further and build a <dfn>shared embedding space</dfn>: an image encoder maps a photo to a vector, a separate text encoder maps a sentence to a vector of the same length, and both are trained so that a photo and a correct description of it land close together.</p>
+  <p class="notes-only">"Close" is measured by angle, with the <dfn>cosine similarity</dfn> of Section 2.1: the dot product divided by the two lengths. It is 1 for vectors pointing the same way, 0 for perpendicular vectors and −1 for opposite ones, and it ignores length. In the figure the dog photo and the dog caption are 12° apart, so their cosine is \(\cos 12° = 0.98\); the car caption is 100° away, \(\cos 100° = -0.17\). If both vectors are first scaled to length 1, the cosine is just their dot product, which is why these models normalize every embedding.</p>
+  <p class="notes-only">Real embeddings have hundreds of numbers (512 for the smallest CLIP model in the code at the end of this section), so the circle is only a cartoon. The idea carries over unchanged. Section 13.3 shows how to search millions of such vectors quickly.</p>
+  <div class="speaker">Point at the two arrows that almost overlap: one came from pixels, the other from words. That is the whole goal of the section. The click shows the cosine scale.</div>
+</section>
+
+<section class="unit" data-id="c13-s01-patches" data-title="Patches become tokens">
+  <h3 class="sub">An image as a sequence: patches become tokens</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 720 300" role="img" aria-label="A picture of a house cut into a 4 by 4 grid of patches. One patch is enlarged: 16 by 16 pixels with 3 colors. It is flattened into a column of 768 numbers, multiplied by a learned matrix E into one token, and the tokens form a sequence that starts with a class token.">
+      <defs>
+        <marker id="c13s01-ar3" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink-2)"/></marker>
+        <g id="c13s01-scn3"><rect width="120" height="120" style="fill:var(--p-blue-soft)"/><circle cx="96" cy="24" r="11" style="fill:var(--p-gold)"/><path d="M0,82 Q36,60 74,79 Q102,70 120,77 L120,120 L0,120 Z" style="fill:var(--p-green);opacity:.45"/><rect y="96" width="120" height="24" style="fill:var(--p-green)"/><rect x="22" y="60" width="36" height="31" style="fill:var(--p-orange)"/><path d="M17,61 L40,41 L63,61 Z" style="fill:var(--p-rose)"/><rect x="35" y="74" width="8" height="17" style="fill:var(--p-slate)"/><rect x="84" y="67" width="5" height="27" style="fill:var(--p-slate)"/><circle cx="86" cy="60" r="12" style="fill:var(--p-teal)"/></g>
+      </defs>
+      <text x="90" y="22" text-anchor="middle" class="h ink">224 × 224 × 3</text>
+      <svg x="10" y="32" width="160" height="160" viewBox="0 0 120 120"><use href="#c13s01-scn3"/></svg>
+      <path d="M50,32 L50,192 M90,32 L90,192 M130,32 L130,192 M10,72 L170,72 M10,112 L170,112 M10,152 L170,152" style="stroke:var(--surface);stroke-width:2"/>
+      <rect x="50" y="112" width="40" height="40" style="fill:none;stroke:var(--maroon-ink);stroke-width:3"/>
+      <text x="90" y="212" text-anchor="middle" class="sm">grid of patches (real grid: 14 × 14)</text>
+      <path d="M90,112 L214,60 M90,152 L214,170" style="stroke:var(--maroon-ink);stroke-width:1.2;stroke-dasharray:4 3"/>
+      <svg x="214" y="60" width="110" height="110" viewBox="30 60 30 30"><use href="#c13s01-scn3"/></svg>
+      <rect x="214" y="60" width="110" height="110" style="fill:none;stroke:var(--maroon-ink);stroke-width:2.5"/>
+      <path d="M227.75,60 V170 M241.5,60 V170 M255.25,60 V170 M269,60 V170 M282.75,60 V170 M296.5,60 V170 M310.25,60 V170 M214,73.75 H324 M214,87.5 H324 M214,101.25 H324 M214,115 H324 M214,128.75 H324 M214,142.5 H324 M214,156.25 H324" style="stroke:var(--surface);stroke-width:.8;opacity:.6"/>
+      <text x="269" y="190" text-anchor="middle" class="ink">one patch: 16 × 16 pixels</text>
+      <text x="269" y="208" text-anchor="middle" class="sm">each pixel: red, green, blue</text>
+      <g class="f">
+        <path d="M330,115 L366,115" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c13s01-ar3)"/><text x="348" y="104" text-anchor="middle" class="sm">flatten</text>
+        <g class="p-rose"><rect class="pd" x="372" y="36" width="22" height="13"/><rect class="pd" x="372" y="75" width="22" height="13"/><rect class="pd" x="372" y="153" width="22" height="13"/></g>
+        <g class="p-green"><rect class="pd" x="372" y="49" width="22" height="13"/><rect class="pd" x="372" y="88" width="22" height="13"/><rect class="pd" x="372" y="166" width="22" height="13"/></g>
+        <g class="p-blue"><rect class="pd" x="372" y="62" width="22" height="13"/><rect class="pd" x="372" y="101" width="22" height="13"/><rect class="pd" x="372" y="179" width="22" height="13"/></g>
+        <text x="383" y="140" text-anchor="middle" class="h ink">⋮</text>
+        <text x="383" y="212" text-anchor="middle" class="h ink">768</text><text x="383" y="228" text-anchor="middle" class="sm">numbers</text>
+      </g>
+      <g class="f">
+        <path d="M400,115 L452,115" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c13s01-ar3)"/><text x="426" y="104" text-anchor="middle" class="sm">× E</text>
+        <g class="p-purple"><rect class="pf" x="458" y="58" width="22" height="114" rx="4"/><path d="M458,77 H480 M458,96 H480 M458,115 H480 M458,134 H480 M458,153 H480" style="stroke:var(--p-purple);stroke-width:1"/></g>
+        <text x="469" y="190" text-anchor="middle" class="h ink">token</text><text x="469" y="208" text-anchor="middle" class="sm">D numbers</text>
+        <text x="500" y="94" class="ink">the same learned E</text><text x="500" y="112" class="ink">for every patch</text>
+      </g>
+      <g class="f">
+        <g class="p-purple"><rect class="pf" x="180" y="252" width="40" height="34" rx="5"/><text class="pt h" x="200" y="274" text-anchor="middle" style="font-size:12px">CLS</text></g>
+        <svg x="226" y="252" width="34" height="34" viewBox="0 0 30 30"><use href="#c13s01-scn3"/></svg><svg x="266" y="252" width="34" height="34" viewBox="30 0 30 30"><use href="#c13s01-scn3"/></svg><svg x="306" y="252" width="34" height="34" viewBox="60 0 30 30"><use href="#c13s01-scn3"/></svg><svg x="346" y="252" width="34" height="34" viewBox="90 0 30 30"><use href="#c13s01-scn3"/></svg><svg x="386" y="252" width="34" height="34" viewBox="0 30 30 30"><use href="#c13s01-scn3"/></svg><svg x="426" y="252" width="34" height="34" viewBox="30 30 30 30"><use href="#c13s01-scn3"/></svg>
+        <text x="472" y="275" class="h ink">…</text>
+        <text x="500" y="266" class="ink">196 patch tokens in reading order,</text><text x="500" y="284" class="ink">plus 1 class token: 197</text>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> A 224 × 224 color image cut into 16 × 16 patches gives 14 × 14 = 196 patches of 16 · 16 · 3 = 768 numbers each. A learned matrix turns each patch into a token.</figcaption>
+  </figure>
+  <p class="notes-only">A color image is a grid of pixels, and each pixel holds three numbers: the red, green and blue (RGB) intensities. A 224 × 224 photo is a block of \(224 \cdot 224 \cdot 3 = 150{,}528\) numbers, the same count Section 9.1 used to show why a dense layer is a poor fit for images. One token per pixel would give a sequence of 50,176 tokens, far too long for attention, whose cost grows with the square of the length. The vision transformer's answer is to cut the image into square <dfn>patches</dfn> and use one token per patch.</p>
+  <p class="notes-only">With an image of \(\class{sym-H}{H} \times \class{sym-H}{W}\) pixels and \(\class{sym-Cch}{C}\) channels, and square patches of side \(\class{sym-P}{P}\), there are \(\class{sym-N}{N} = HW/P^2\) patches. Each is flattened into a list of \(P^2 C\) numbers, row by row with the three colors of each pixel side by side, and multiplied by a learned matrix \(\class{sym-E}{E}\) of shape \((P^2 C) \times \class{sym-D}{D}\). The result is a token of length \(D\). The same \(E\) is used for every patch, just as a convolution uses the same kernel everywhere. In fact, this step is exactly a convolution with \(D\) filters of size \(P \times P\) and stride \(P\), which is how libraries implement it.</p>
+  <div class="example notes-only" data-title="Counting patch tokens">
+    <div class="ex-prob"><p>A ViT-B/16 (base size, 16-pixel patches, \(D = 768\)) reads a 224 × 224 color image. How many tokens enter the transformer, how long is each flattened patch, and how many numbers does the patch-embedding matrix \(E\) hold? What changes at 336 × 336 pixels, or with 14-pixel patches?</p></div>
+    <div class="ex-sol">
+      <ol class="ex-steps">
+        <li><span>Patches per side: \(224/16 = 14\), so \(N = 14^2 = 196\). With the class token: 197 tokens.</span></li>
+        <li><span>Flattened patch: \(16 \cdot 16 \cdot 3 = 768\) numbers. Check: \(196 \cdot 768 = 150{,}528\), every pixel value exactly once.</span></li>
+        <li><span>\(E\) maps 768 numbers to \(D = 768\): \(768 \cdot 768 = 589{,}824\) weights, plus 768 biases, 590,592 in all. That the two 768s match is a coincidence of ViT-Base: with 14-pixel patches the flattened patch has \(14\cdot14\cdot3 = 588\) numbers while \(D\) stays 768.</span></li>
+        <li><span>At 336 pixels: \(336/16 = 21\), \(N = 441\). With 14-pixel patches at 224 pixels: \(16^2 = 256\); at 336 pixels: \(24^2 = 576\).</span></li>
+        <li><span>Attention compares every token with every token: \(197^2 = 38{,}809\) scores per head and layer at 224 pixels, \(577^2 = 332{,}929\) for 14-pixel patches at 336 pixels, about 8.6 times as many.</span></li>
+      </ol>
+      <p class="ex-ans">197 tokens of 768 numbers; \(E\) has 590,592 parameters. Finer patches or larger images give more tokens, and the attention cost grows with the square of the token count.</p>
+    </div>
+  </div>
+  <div class="speaker">Build the figure in three clicks: flatten, multiply by E, line up the sequence. Ask why not one token per pixel: 50,176 tokens, and attention cost grows with the square.</div>
+</section>
+
+<section class="unit" data-id="c13-s01-patchsim" data-title="Simulation: patches and cost">
+  <h3 class="sub">Try it: image size, patch size and cost</h3>
+  <p class="slides-only">16-pixel patches. You double the image side from 224 to 448 pixels. How much more attention work per layer? Vote, then try it.</p>
+  <div class="notes-only" data-widget="predict" data-answer="2" data-why="Doubling the side gives 4 times as many patches (784 instead of 196), and attention compares every pair of tokens: 785² / 197² ≈ 15.9, almost 16 times the work.">
+    <p class="pq">With 16-pixel patches, you double the image side from 224 to 448 pixels. How much more attention work does each layer do?</p>
+    <ul><li>About 2 times</li><li>About 4 times</li><li>About 16 times</li></ul>
+  </div>
+  <div class="bench" data-widget="c13apatch" data-title="Playground · Patches as tokens"></div>
+  <p class="notes-only">The left panel shows a synthetic picture rendered at the chosen size and cut into patches; click any patch to see it enlarged and its place in the token sequence. The three tiles give the number of tokens, including the class token, the length of each flattened patch and the number of attention scores, \((N + 1)^2\), that one attention head computes in one layer. Pairs that do not divide evenly, such as 336 pixels with 32-pixel patches, are greyed out.</p>
+  <p class="notes-only">Things to try. Keep 16-pixel patches and step the side from 112 to 448: the patches go 49, 196, 441, 784 (the tiles add one for the class token) and the attention work grows about 16-fold for each doubling of the side. Then keep 224 pixels and shrink the patch from 32 to 8 pixels: each patch carries less, the tokens multiply, and the picture's detail is split into ever smaller pieces. Real models choose a compromise: CLIP's smallest vision transformer uses 32-pixel patches (49 patches at 224 pixels) and its largest uses 14-pixel patches at 336 pixels (576 patches).</p>
+  <div class="speaker">Take the vote, then click 448 with P = 16: about 16 times. Ask what that means for a vision–language model that must read a high-resolution screenshot: more detail costs quadratically more compute.</div>
+</section>
+
+<section class="unit" data-id="c13-s01-vit" data-title="The vision transformer">
+  <h3 class="sub">The vision transformer (ViT), from pixels to a label</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 772 362" role="img" aria-label="The vision transformer. The image is cut into 9 patches. Each patch goes through a linear projection. A class token is placed in front and a numbered position embedding is added to every token. The sequence goes through a transformer encoder of L blocks. The output of the class token goes to an MLP head that predicts the label house. The other outputs are patch features.">
+      <defs>
+        <marker id="c13s01-ar4" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink-2)"/></marker>
+        <g id="c13s01-scn4"><rect width="120" height="120" style="fill:var(--p-blue-soft)"/><circle cx="96" cy="24" r="11" style="fill:var(--p-gold)"/><path d="M0,82 Q36,60 74,79 Q102,70 120,77 L120,120 L0,120 Z" style="fill:var(--p-green);opacity:.45"/><rect y="96" width="120" height="24" style="fill:var(--p-green)"/><rect x="22" y="60" width="36" height="31" style="fill:var(--p-orange)"/><path d="M17,61 L40,41 L63,61 Z" style="fill:var(--p-rose)"/><rect x="35" y="74" width="8" height="17" style="fill:var(--p-slate)"/><rect x="84" y="67" width="5" height="27" style="fill:var(--p-slate)"/><circle cx="86" cy="60" r="12" style="fill:var(--p-teal)"/></g>
+      </defs>
+      <!-- image and patches -->
+      <svg x="12" y="214" width="126" height="126" viewBox="0 0 120 120"><use href="#c13s01-scn4"/></svg>
+      <path d="M54,214 V340 M96,214 V340 M12,256 H138 M12,298 H138" style="stroke:var(--surface);stroke-width:2"/>
+      <text x="75" y="358" text-anchor="middle" class="sm">image, cut into 3 × 3 patches</text>
+      <path d="M142,300 C170,300 180,316 202,316" style="fill:none;stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c13s01-ar4)"/>
+      <svg x="248" y="300" width="30" height="30" viewBox="0 0 40 40"><use href="#c13s01-scn4"/></svg><svg x="294" y="300" width="30" height="30" viewBox="40 0 40 40"><use href="#c13s01-scn4"/></svg><svg x="340" y="300" width="30" height="30" viewBox="80 0 40 40"><use href="#c13s01-scn4"/></svg><svg x="386" y="300" width="30" height="30" viewBox="0 40 40 40"><use href="#c13s01-scn4"/></svg><svg x="432" y="300" width="30" height="30" viewBox="40 40 40 40"><use href="#c13s01-scn4"/></svg><svg x="478" y="300" width="30" height="30" viewBox="80 40 40 40"><use href="#c13s01-scn4"/></svg><svg x="524" y="300" width="30" height="30" viewBox="0 80 40 40"><use href="#c13s01-scn4"/></svg><svg x="570" y="300" width="30" height="30" viewBox="40 80 40 40"><use href="#c13s01-scn4"/></svg><svg x="616" y="300" width="30" height="30" viewBox="80 80 40 40"><use href="#c13s01-scn4"/></svg>
+      <text x="447" y="350" text-anchor="middle" class="sm">flattened patches, in reading order</text>
+      <!-- linear projection -->
+      <g class="f">
+        <path d="M263,300 V284 M309,300 V284 M355,300 V284 M401,300 V284 M447,300 V284 M493,300 V284 M539,300 V284 M585,300 V284 M631,300 V284" style="stroke:var(--ink-2);stroke-width:1.4"/>
+        <g class="p-blue"><rect class="pf" x="240" y="256" width="414" height="28" rx="7"/><text class="pt h" x="447" y="275" text-anchor="middle">Linear projection E (the same for every patch)</text></g>
+      </g>
+      <!-- tokens with position embeddings and the class token -->
+      <g class="f">
+        <path d="M263,256 V232 M309,256 V232 M355,256 V232 M401,256 V232 M447,256 V232 M493,256 V232 M539,256 V232 M585,256 V232 M631,256 V232" style="stroke:var(--ink-2);stroke-width:1.4"/>
+        <g class="p-purple"><rect class="pf" x="202" y="204" width="30" height="28" rx="4"/><text class="pt" x="217" y="223" text-anchor="middle" style="font-size:10px;font-weight:700">CLS</text></g>
+        <g class="p-blue"><rect class="pf" x="248" y="204" width="30" height="28" rx="4"/><rect class="pf" x="294" y="204" width="30" height="28" rx="4"/><rect class="pf" x="340" y="204" width="30" height="28" rx="4"/><rect class="pf" x="386" y="204" width="30" height="28" rx="4"/><rect class="pf" x="432" y="204" width="30" height="28" rx="4"/><rect class="pf" x="478" y="204" width="30" height="28" rx="4"/><rect class="pf" x="524" y="204" width="30" height="28" rx="4"/><rect class="pf" x="570" y="204" width="30" height="28" rx="4"/><rect class="pf" x="616" y="204" width="30" height="28" rx="4"/></g>
+        <g class="p-gold"><circle class="pd" cx="232" cy="204" r="9"/><circle class="pd" cx="278" cy="204" r="9"/><circle class="pd" cx="324" cy="204" r="9"/><circle class="pd" cx="370" cy="204" r="9"/><circle class="pd" cx="416" cy="204" r="9"/><circle class="pd" cx="462" cy="204" r="9"/><circle class="pd" cx="508" cy="204" r="9"/><circle class="pd" cx="554" cy="204" r="9"/><circle class="pd" cx="600" cy="204" r="9"/><circle class="pd" cx="646" cy="204" r="9"/></g>
+        <g style="font:700 10px var(--ui)"><text x="232" y="208" text-anchor="middle" style="fill:var(--surface)">0</text><text x="278" y="208" text-anchor="middle" style="fill:var(--surface)">1</text><text x="324" y="208" text-anchor="middle" style="fill:var(--surface)">2</text><text x="370" y="208" text-anchor="middle" style="fill:var(--surface)">3</text><text x="416" y="208" text-anchor="middle" style="fill:var(--surface)">4</text><text x="462" y="208" text-anchor="middle" style="fill:var(--surface)">5</text><text x="508" y="208" text-anchor="middle" style="fill:var(--surface)">6</text><text x="554" y="208" text-anchor="middle" style="fill:var(--surface)">7</text><text x="600" y="208" text-anchor="middle" style="fill:var(--surface)">8</text><text x="646" y="208" text-anchor="middle" style="fill:var(--surface)">9</text></g>
+        <g class="p-purple"><rect class="pf" x="668" y="196" width="18" height="16" rx="3"/><text x="692" y="209" class="sm ink">class token</text></g>
+        <g class="p-gold"><circle class="pd" cx="677" cy="228" r="7"/><text x="692" y="232" class="sm ink">position</text></g>
+      </g>
+      <!-- encoder -->
+      <g class="f">
+        <path d="M217,204 V180 M263,195 V180 M309,195 V180 M355,195 V180 M401,195 V180 M447,195 V180 M493,195 V180 M539,195 V180 M585,195 V180 M631,195 V180" style="stroke:var(--ink-2);stroke-width:1.4"/>
+        <g class="p-teal"><rect class="pf" x="196" y="112" width="458" height="68" rx="10" style="stroke-width:2.2"/><text class="pt h" x="425" y="138" text-anchor="middle">Transformer encoder</text><text x="425" y="160" text-anchor="middle" class="sm ink">L blocks of self-attention and a multilayer perceptron (MLP)</text></g>
+        <g class="p-teal"><rect class="pd" x="662" y="128" width="40" height="34" rx="6"/><text x="682" y="150" text-anchor="middle" style="fill:var(--surface);font:700 14px var(--ui)">× L</text></g>
+        <path d="M217,112 V96 M263,112 V96 M309,112 V96 M355,112 V96 M401,112 V96 M447,112 V96 M493,112 V96 M539,112 V96 M585,112 V96 M631,112 V96" style="stroke:var(--ink-2);stroke-width:1.4"/>
+        <g class="p-purple"><rect class="pd" x="204" y="72" width="26" height="24" rx="4"/></g>
+        <g class="p-teal" style="opacity:.55"><rect class="pf" x="250" y="72" width="26" height="24" rx="4"/><rect class="pf" x="296" y="72" width="26" height="24" rx="4"/><rect class="pf" x="342" y="72" width="26" height="24" rx="4"/><rect class="pf" x="388" y="72" width="26" height="24" rx="4"/><rect class="pf" x="434" y="72" width="26" height="24" rx="4"/><rect class="pf" x="480" y="72" width="26" height="24" rx="4"/><rect class="pf" x="526" y="72" width="26" height="24" rx="4"/><rect class="pf" x="572" y="72" width="26" height="24" rx="4"/><rect class="pf" x="618" y="72" width="26" height="24" rx="4"/></g>
+        <text x="660" y="80" class="sm">patch outputs: image</text><text x="660" y="94" class="sm">features for 13.2</text>
+      </g>
+      <!-- head -->
+      <g class="f">
+        <path d="M217,72 V50" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c13s01-ar4)"/>
+        <g class="p-orange"><rect class="pf" x="160" y="14" width="114" height="34" rx="8"/><text class="pt h" x="217" y="36" text-anchor="middle">MLP head</text></g>
+        <path d="M276,31 L314,31" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c13s01-ar4)"/>
+        <g class="p-orange"><rect class="pd" x="318" y="14" width="104" height="34" rx="8"/><text x="370" y="36" text-anchor="middle" style="fill:var(--surface);font:700 15px var(--ui)">"house"</text></g>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> The vision transformer (ViT). Patches are projected into tokens, a class token is put in front, a position embedding is added to every token, and a standard transformer encoder processes the sequence. The class token's output feeds a small classifier. Recreated from Figure 1 of Dosovitskiy et al. (2020).</figcaption>
+  </figure>
+  <p class="notes-only">The <dfn>vision transformer</dfn> (ViT) of Dosovitskiy and colleagues takes the patch tokens described above and adds two learned extras. A <dfn>class token</dfn> \(\class{sym-xcls}{\mathbf{x}_\text{class}}\), one learned vector, is placed in front of the patch tokens. And a <dfn>position embedding</dfn>, one learned vector per position, is added to every token, so the model can tell the top-left patch from the bottom-right one. Without it, shuffling the patches would not change the output: attention treats its input as a set. In symbols, the input sequence is</p>
+  <div class="eq notes-only">$$ \mathbf{z}_0 = \big[\, \class{sym-xcls}{\mathbf{x}_\text{class}};\; \mathbf{x}_p^1 \class{sym-E}{E};\; \mathbf{x}_p^2 E;\; \dots;\; \mathbf{x}_p^{N} E \,\big] + \class{sym-Epos}{E_\text{pos}} $$</div>
+  <p class="notes-only">where \(\mathbf{x}_p^k\) is the \(k\)-th flattened patch and \(E_\text{pos}\) holds \(N + 1\) position vectors of length \(D\). The encoder is the standard transformer encoder used for text: \(L\) identical blocks, each applying layer normalization, multi-head self-attention and a small multilayer perceptron (MLP), with a residual connection around each part (Section 7.4 explains why residuals help). After the last block, the output vector at the class token's position has gathered information from every patch through attention. A small classifier, the "MLP head", turns it into class scores, trained with the cross-entropy loss of Section 6.4.</p>
+  <div class="tw notes-only"><table class="tbl">
+    <tr><th>Model</th><th>Blocks L</th><th>Token length D</th><th>Attention heads</th><th>Parameters</th></tr>
+    <tr><td>ViT-Base</td><td>12</td><td>768</td><td>12</td><td>86 million</td></tr>
+    <tr><td>ViT-Large</td><td>24</td><td>1024</td><td>16</td><td>307 million</td></tr>
+    <tr><td>ViT-Huge</td><td>32</td><td>1280</td><td>16</td><td>632 million</td></tr>
+  </table></div>
+  <p class="notes-only">The table lists the three sizes of the original paper (its Table 1). Names such as ViT-B/16 or ViT-L/14 give the size and the patch side in pixels. Two details matter later in this chapter. First, the patch outputs are not thrown away in other uses: they are a grid of image features, and a vision–language model (13.2) passes them to a language model so it can "look" at different parts of the picture. Second, a ViT can be fine-tuned at a higher resolution than it was trained at: the patch size stays the same, the sequence gets longer, and the learned position embeddings are interpolated in two dimensions to fill the larger grid.</p>
+  <div class="speaker">Build it bottom to top in four clicks: projection, tokens with positions and the class token, the encoder, the head. Ask: what would happen without position embeddings? The model would see a bag of patches.</div>
+</section>
+
+<section class="unit" data-id="c13-s01-data" data-title="Why ViTs need so much data">
+  <h3 class="sub">Why a vision transformer needs so much data</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 672 262" role="img" aria-label="Schematic chart. Horizontal axis: pre-training data, from ImageNet with 1.3 million images to ImageNet-21k with 14 million to JFT with 303 million. On the smallest dataset the convolutional network is ahead; the vision transformer catches up and pulls ahead as the data grows.">
+      <path class="axis" d="M90,24 V214 H620"/>
+      <text x="22" y="120" class="sm" transform="rotate(-90 22 120)" text-anchor="middle">accuracy after fine-tuning</text>
+      <text x="355" y="256" text-anchor="middle" class="sm">pre-training images (log scale)</text>
+      <path d="M170,210 V218 M360,210 V218 M550,210 V218" style="stroke:var(--gray);stroke-width:1.4"/>
+      <text x="170" y="234" text-anchor="middle">ImageNet · 1.3 M</text><text x="360" y="234" text-anchor="middle">ImageNet-21k · 14 M</text><text x="550" y="234" text-anchor="middle">JFT-300M · 303 M</text>
+      <g class="p-orange"><path class="ps" d="M170,96 L360,78 L550,68" style="stroke-width:3"/><circle class="pd" cx="170" cy="96" r="5"/><circle class="pd" cx="360" cy="78" r="5"/><circle class="pd" cx="550" cy="68" r="5"/><text class="pt h" x="566" y="88">CNN (ResNet)</text></g>
+      <g class="p-blue"><path class="ps" d="M170,140 L360,82 L550,40" style="stroke-width:3"/><circle class="pd" cx="170" cy="140" r="5"/><circle class="pd" cx="360" cy="82" r="5"/><circle class="pd" cx="550" cy="40" r="5"/><text class="pt h" x="566" y="44">ViT</text></g>
+      <g class="f"><text x="186" y="166" class="ink">little data: built-in assumptions win</text><text x="400" y="130" class="ink">much data: learned patterns win</text></g>
+      <text x="96" y="20" class="sm">schematic: the shape of the result, not measured values</text>
+    </svg>
+    <figcaption><b>Figure.</b> On ImageNet alone, vision transformers trail convolutional networks of similar size. Pre-trained on 14 to 300 million images, they match and then beat them. Schematic, after the findings of Dosovitskiy et al. (2020).</figcaption>
+  </figure>
+  <p>A convolutional neural network (CNN) assumes that nearby pixels belong together (Section 9.1). A ViT must learn that from data.</p>
+  <p class="notes-only">A convolutional network has strong <dfn>inductive bias</dfn>: each filter looks at a small neighborhood, and the same filter is used at every position, which gives the translation equivariance of Section 9.1. These are good assumptions for photographs, so a CNN learns useful features from relatively few images. A vision transformer has almost none of this built in. Only the cutting into patches and the position embeddings know that the input is a 2-D grid. Attention lets any patch combine with any other from the first layer on, and the model has to discover from examples that neighboring patches usually matter most.</p>
+  <p class="notes-only">The original paper measured exactly this trade-off. Trained on ImageNet's 1.3 million images without strong regularization, ViTs were a few percentage points below residual networks (ResNets) of comparable size. Pre-trained on ImageNet-21k (14 million images) or on a private dataset of 303 million images (JFT-300M) and then fine-tuned, they matched or beat the best CNNs while needing less compute to train. The authors' summary: large-scale training beats inductive bias. That is why ViTs are almost always used pre-trained, and why CLIP, below, pairs them with hundreds of millions of image and text pairs.</p>
+  <div class="speaker">Connect to the bias–variance story of Section 4.12: built-in assumptions reduce variance and help with little data; with enough data, a flexible model with weaker assumptions wins.</div>
+</section>
+
+<section class="unit" data-id="c13-s01-clip" data-title="CLIP: two encoders, one space">
+  <h3 class="sub">CLIP: learn from captions, not from labels</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 720 350" role="img" aria-label="CLIP pre-training. Four captions go through a text encoder into vectors T1 to T4. Four images, a dog, a puppy, a car and a cup, go through an image encoder into vectors I1 to I4. A 4 by 4 grid holds the cosine similarity of every image with every caption. The diagonal, the true pairs, is highlighted and has the largest values.">
+      <defs><marker id="c13s01-ar5" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink-2)"/></marker></defs>
+      <!-- explanation block -->
+      <text x="10" y="30" class="h ink">A batch of B pairs</text>
+      <text x="10" y="54" class="ink">Every image is compared with every caption:</text>
+      <text x="10" y="74" class="ink">B × B cosine similarities.</text>
+      <g class="p-blue"><rect class="pf" x="10" y="92" width="16" height="16" rx="3" style="stroke-width:2.4"/><text x="32" y="105" class="ink">true pairs: pull together</text></g>
+      <rect x="10" y="116" width="16" height="16" rx="3" style="fill:var(--sunk);stroke:var(--line)"/><text x="32" y="129" class="ink">all others: push apart</text>
+      <!-- captions and text encoder -->
+      <g class="p-purple"><rect class="pf" x="260" y="8" width="88" height="26" rx="4"/><rect class="pf" x="352" y="8" width="88" height="26" rx="4"/><rect class="pf" x="444" y="8" width="88" height="26" rx="4"/><rect class="pf" x="536" y="8" width="88" height="26" rx="4"/></g>
+      <text x="304" y="25" text-anchor="middle" class="sm ink">a dog on grass</text><text x="396" y="25" text-anchor="middle" class="sm ink">a puppy on grass</text><text x="488" y="25" text-anchor="middle" class="sm ink">a red car</text><text x="580" y="25" text-anchor="middle" class="sm ink">a cup of coffee</text>
+      <g class="p-purple"><path class="pf" d="M256,42 L628,42 L604,78 L280,78 Z"/><text class="pt h" x="442" y="65" text-anchor="middle">Text encoder (a transformer)</text></g>
+      <path d="M304,78 V92 M396,78 V92 M488,78 V92 M580,78 V92" style="stroke:var(--ink-2);stroke-width:1.4"/>
+      <g class="p-purple"><rect class="pf" x="284" y="94" width="40" height="24" rx="4"/><rect class="pf" x="376" y="94" width="40" height="24" rx="4"/><rect class="pf" x="468" y="94" width="40" height="24" rx="4"/><rect class="pf" x="560" y="94" width="40" height="24" rx="4"/><text class="pt h" x="304" y="111" text-anchor="middle">T1</text><text class="pt h" x="396" y="111" text-anchor="middle">T2</text><text class="pt h" x="488" y="111" text-anchor="middle">T3</text><text class="pt h" x="580" y="111" text-anchor="middle">T4</text></g>
+      <!-- images -->
+      <g><rect x="10" y="154" width="40" height="40" rx="5" style="fill:var(--p-green-soft);stroke:var(--line)"/><circle cx="30" cy="176" r="11" style="fill:var(--p-orange)"/><path d="M20,170 l-4,-10 l9,5 z M40,170 l4,-10 l-9,5 z" style="fill:var(--p-orange)"/><circle cx="26" cy="174" r="1.8" style="fill:var(--ink)"/><circle cx="34" cy="174" r="1.8" style="fill:var(--ink)"/><circle cx="30" cy="180" r="2" style="fill:var(--ink)"/></g>
+      <g><rect x="10" y="202" width="40" height="40" rx="5" style="fill:var(--p-green-soft);stroke:var(--line)"/><circle cx="30" cy="226" r="8" style="fill:var(--p-gold)"/><path d="M23,221 l-3,-8 l7,4 z M37,221 l3,-8 l-7,4 z" style="fill:var(--p-gold)"/><circle cx="27" cy="225" r="1.5" style="fill:var(--ink)"/><circle cx="33" cy="225" r="1.5" style="fill:var(--ink)"/></g>
+      <g><rect x="10" y="250" width="40" height="40" rx="5" style="fill:var(--p-slate-soft);stroke:var(--line)"/><path d="M14,276 L16,268 L22,262 L36,262 L42,268 L46,270 L46,278 L14,278 Z" style="fill:var(--p-rose)"/><circle cx="21" cy="279" r="4" style="fill:var(--ink)"/><circle cx="39" cy="279" r="4" style="fill:var(--ink)"/></g>
+      <g><rect x="10" y="298" width="40" height="40" rx="5" style="fill:var(--p-gold-soft);stroke:var(--line)"/><path d="M18,312 H36 V328 Q36,333 31,333 H23 Q18,333 18,328 Z" style="fill:var(--p-teal)"/><path d="M36,316 Q43,316 43,321 Q43,326 36,326" style="fill:none;stroke:var(--p-teal);stroke-width:2.2"/><path d="M23,309 q-2,-4 0,-7 M29,309 q-2,-4 0,-7" style="fill:none;stroke:var(--ink-2);stroke-width:1.4"/></g>
+      <path d="M52,174 H66 M52,222 H66 M52,270 H66 M52,318 H66" style="stroke:var(--ink-2);stroke-width:1.4"/>
+      <g class="p-green"><path class="pf" d="M68,146 L120,170 L120,322 L68,346 Z"/><text class="pt h" x="98" y="246" text-anchor="middle" transform="rotate(-90 98 246)">Image encoder (a ViT)</text></g>
+      <path d="M120,174 H134 M120,222 H134 M120,270 H134 M120,318 H134" style="stroke:var(--ink-2);stroke-width:1.4"/>
+      <g class="p-green"><rect class="pf" x="136" y="162" width="40" height="24" rx="4"/><rect class="pf" x="136" y="210" width="40" height="24" rx="4"/><rect class="pf" x="136" y="258" width="40" height="24" rx="4"/><rect class="pf" x="136" y="306" width="40" height="24" rx="4"/><text class="pt h" x="156" y="179" text-anchor="middle">I1</text><text class="pt h" x="156" y="227" text-anchor="middle">I2</text><text class="pt h" x="156" y="275" text-anchor="middle">I3</text><text class="pt h" x="156" y="323" text-anchor="middle">I4</text></g>
+      <!-- matrix -->
+      <g class="f">
+        <g style="fill:var(--sunk);stroke:var(--line)">
+          <rect x="352" y="152" width="88" height="44" rx="4"/><rect x="444" y="152" width="88" height="44" rx="4"/><rect x="536" y="152" width="88" height="44" rx="4"/>
+          <rect x="260" y="200" width="88" height="44" rx="4"/><rect x="444" y="200" width="88" height="44" rx="4"/><rect x="536" y="200" width="88" height="44" rx="4"/>
+          <rect x="260" y="248" width="88" height="44" rx="4"/><rect x="352" y="248" width="88" height="44" rx="4"/><rect x="536" y="248" width="88" height="44" rx="4"/>
+          <rect x="260" y="296" width="88" height="44" rx="4"/><rect x="352" y="296" width="88" height="44" rx="4"/><rect x="444" y="296" width="88" height="44" rx="4"/>
+        </g>
+        <g class="p-blue"><rect class="pf" x="260" y="152" width="88" height="44" rx="4" style="stroke-width:2.6"/><rect class="pf" x="352" y="200" width="88" height="44" rx="4" style="stroke-width:2.6"/><rect class="pf" x="444" y="248" width="88" height="44" rx="4" style="stroke-width:2.6"/><rect class="pf" x="536" y="296" width="88" height="44" rx="4" style="stroke-width:2.6"/></g>
+        <g style="font:700 14px var(--mono)">
+          <text x="304" y="179" text-anchor="middle" class="ink">0.60</text><text x="396" y="179" text-anchor="middle">0.50</text><text x="488" y="179" text-anchor="middle">0.10</text><text x="580" y="179" text-anchor="middle">0.00</text>
+          <text x="304" y="227" text-anchor="middle">0.50</text><text x="396" y="227" text-anchor="middle" class="ink">0.70</text><text x="488" y="227" text-anchor="middle">0.10</text><text x="580" y="227" text-anchor="middle">0.10</text>
+          <text x="304" y="275" text-anchor="middle">0.00</text><text x="396" y="275" text-anchor="middle">0.10</text><text x="488" y="275" text-anchor="middle" class="ink">0.80</text><text x="580" y="275" text-anchor="middle">0.20</text>
+          <text x="304" y="323" text-anchor="middle">0.10</text><text x="396" y="323" text-anchor="middle">0.00</text><text x="488" y="323" text-anchor="middle">0.20</text><text x="580" y="323" text-anchor="middle" class="ink">0.70</text>
+        </g>
+        <text x="636" y="170" class="sm">cell (i, j):</text><text x="636" y="186" class="sm">cosine of</text><text x="636" y="202" class="sm">I_i and T_j</text>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> CLIP's pre-training. An image encoder and a text encoder embed a batch of pairs; training raises the similarity of the true pairs (diagonal) and lowers all the others. Recreated from Figure 1 of Radford et al. (2021), with example values.</figcaption>
+  </figure>
+  <p class="notes-only">Training a classifier the usual way needs a fixed list of classes and a person to label every image. CLIP (Contrastive Language–Image Pre-training), from Radford and colleagues at OpenAI, skips both. Its training data are 400 million (image, text) pairs collected from the internet, such as photos with their captions or alternative text, gathered with a list of 500,000 search queries. Captions are noisy and nobody checks them, but they describe far more than any fixed label list: objects, scenes, styles, text in the image, actions.</p>
+  <p class="notes-only">The model has two parts. An image encoder, a ResNet or a vision transformer, maps each image to a vector, and a text encoder, a transformer, maps each caption to a vector; a linear layer on each side brings both to the same length, and both vectors are scaled to length 1. The task during training is a matching game: given a batch of \(\class{sym-B}{B}\) images and their \(B\) captions, shuffled, find which caption goes with which image. This is <dfn>contrastive learning</dfn>: the model is not asked to write the caption, only to tell the right pairing from the wrong ones. In the authors' comparison, this matching task learned useful image features with much less compute than training the model to predict the caption's words.</p>
+  <p class="notes-only">Real batches are large. CLIP used \(B = 32{,}768\), so each step compares every image with 32,768 captions, one right and 32,767 wrong: a matrix of more than a billion similarities. The idea appeared at the same time in ALIGN (A Large-scale ImaGe and Noisy-text embedding) from Google, trained on over one billion noisy image and alt-text pairs with the same kind of dual encoder and contrastive loss.</p>
+  <div class="speaker">Click in the matrix. Read one row aloud: the dog image is most similar to "a dog on grass" (0.60) but the puppy caption is close (0.50). That near miss is what the loss on the next slide is about.</div>
+</section>
+
+<section class="unit" data-id="c13-s01-loss" data-title="The contrastive loss">
+  <h3 class="sub">The contrastive loss, row by row and column by column</h3>
+  <div class="eq f">$$ \mathcal{L}_{\text{img}\to\text{txt}} = -\frac{1}{\class{sym-B}{B}}\sum_{i=1}^{B} \ln \frac{e^{\class{sym-s}{s_{ii}}/\class{sym-tau}{\tau}}}{\sum_{j=1}^{B} e^{s_{ij}/\tau}} $$</div>
+  <p class="f">The same down each column gives \(\mathcal{L}_{\text{txt}\to\text{img}}\); CLIP minimizes the average of the two.</p>
+  <div class="example f" data-title="One row of the loss">
+    <div class="ex-prob"><p>Temperature \(\tau = 0.1\). The dog image has cosine similarity 0.6 with "a dog on grass" (its true caption), 0.5 with "a puppy on grass" and 0.1 with "a red car". Find the image → text probabilities and this row's loss.</p></div>
+    <div class="ex-sol">
+      <ol class="ex-steps">
+        <li><span>Divide by \(\tau\): scores 6, 5, 1.</span></li>
+        <li><span>Exponentiate: 403.4, 148.4, 2.7; sum 554.6.</span></li>
+        <li><span>Probabilities: 0.727, 0.268, 0.005. Loss: \(-\ln 0.727 = 0.318\).</span></li>
+      </ol>
+      <p class="ex-ans">The right caption gets 73 %; the puppy caption, a hard negative, takes most of the rest. Row loss 0.318 (random guessing: \(\ln 3 = 1.099\)).</p>
+    </div>
+  </div>
+  <p class="notes-only">Write \(\class{sym-Ii}{\mathbf{I}_i}\) and \(\class{sym-Tj}{\mathbf{T}_j}\) for the length-1 embeddings of image \(i\) and caption \(j\), and \(s_{ij} = \mathbf{I}_i \cdot \mathbf{T}_j\) for their cosine similarity. Row \(i\) of the matrix asks "which caption belongs to image \(i\)?" Dividing the row by the <dfn>temperature</dfn> \(\tau\) and applying the softmax of Section 6.4 gives a probability for each caption, and the loss is the cross-entropy with the right answer, \(-\ln\) of the probability on the diagonal. Averaging over rows gives \(\mathcal{L}_{\text{img}\to\text{txt}}\). The same is done down each column, "which image belongs to caption \(j\)?", giving \(\mathcal{L}_{\text{txt}\to\text{img}}\), and CLIP minimizes the average of the two. This loss is known as InfoNCE (from noise-contrastive estimation), after van den Oord and colleagues. In code it is a cross-entropy with labels 0, 1, …, B − 1, once along each axis, exactly as in the paper's Figure 3 pseudocode.</p>
+  <p class="notes-only">For the whole three-pair batch of the example (rows dog, puppy and car, with similarities 0.6, 0.5, 0.1; 0.5, 0.7, 0.1; and 0.0, 0.1, 0.8), the row losses are 0.318, 0.129 and 0.001, so \(\mathcal{L}_{\text{img}\to\text{txt}} = 0.150\); the columns give \(\mathcal{L}_{\text{txt}\to\text{img}} = 0.149\), and \(\mathcal{L} = 0.149\). The gradient of this loss raises \(s_{ii}\) and lowers the off-diagonal scores in proportion to the probability they took, so a hard negative such as the puppy caption gets pushed away hardest.</p>
+  <p class="notes-only">The temperature sets how sharp the softmax is. Cosines lie between −1 and 1, so without it the scores would differ by at most 2 and the probabilities could never get close to 1. CLIP learns \(\tau\) together with the weights, starting at 0.07 (a scale \(1/\tau\) of about 14.3), and caps the scale at 100, so \(\tau\) never goes below 0.01. The simulation on the next page shows what goes wrong when \(\tau\) is too large or too small.</p>
+  <div class="speaker">Do the example on the board with the class. Then ask: what would a temperature of 1 do to these probabilities? Scores 0.6, 0.5, 0.1 barely differ: the softmax would be nearly flat.</div>
+</section>
+
+<section class="unit" data-id="c13-s01-clipsim" data-title="Simulation: the contrastive matrix">
+  <h3 class="sub">Try it: training progress and temperature</h3>
+  <p class="slides-only">Fully trained, every diagonal cell is the largest in its row. You set τ = 1. Is the loss near 0, about 1, or above random? Vote, then try it.</p>
+  <div class="notes-only" data-widget="predict" data-answer="1" data-why="With τ = 1 the scores are the raw cosines, which differ by less than 1, so the softmax stays flat. The loss is 1.020, barely below random guessing (ln 4 = 1.386), even though every pair is ranked correctly.">
+    <p class="pq">The batch is fully trained: in every row and column the true pair has the largest cosine. You set the temperature to τ = 1. What happens to the loss?</p>
+    <ul><li>It is close to 0: every pair is ranked correctly</li><li>It stays near 1, not far below random guessing</li><li>It is larger than for random guessing</li></ul>
+  </div>
+  <div class="bench" data-widget="c13aclip" data-title="Playground · CLIP's batch matrix and loss"></div>
+  <p class="notes-only">The matrix holds a batch of four pairs; the first three are the worked example. "Training progress" blends the similarities from an untrained model, where all cosines are near 0.1, to a trained one. The view switch shows the raw cosines, the softmax across each row (image → text) or the softmax down each column (text → image); the tiles give the two directional losses and their average. "Train from the start" plays the blend.</p>
+  <p class="notes-only">Things to try. At τ = 0.1 the loss falls from 1.858 untrained to 0.116 trained. Now push τ to 1: even fully trained the loss stays at 1.020, because the softmax cannot separate scores that differ by a few tenths. Push τ down to 0.01 and the trained loss is essentially 0, but at the start it is 8.139, far worse than guessing (ln 4 = 1.386): a sharp softmax is confident even when it is wrong, and the gradients that follow are large and unstable. A learned temperature lets the model start soft and sharpen as its embeddings improve.</p>
+  <div class="speaker">Take the vote, then slide τ to 1 with progress at 100 %. Then progress to 0 and τ to 0.01. Two lessons: temperature controls confidence, and confidence without competence is expensive.</div>
+</section>
+
+<section class="unit" data-id="c13-s01-siglip" data-title="SigLIP: a sigmoid per pair">
+  <h3 class="sub">SigLIP (Sigmoid Loss for Language–Image Pre-training)</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 680 250" role="img" aria-label="Left: the softmax loss of CLIP. One row and one column of the 4 by 4 matrix are outlined: each cell competes with its whole row and column. Right: the sigmoid loss of SigLIP. Every cell carries its own label, plus 1 on the diagonal and minus 1 elsewhere, and is judged on its own.">
+      <text x="140" y="22" text-anchor="middle" class="h ink">Softmax (CLIP)</text>
+      <g style="fill:var(--sunk);stroke:var(--line)"><rect x="60" y="40" width="38" height="38"/><rect x="100" y="40" width="38" height="38"/><rect x="140" y="40" width="38" height="38"/><rect x="180" y="40" width="38" height="38"/><rect x="60" y="80" width="38" height="38"/><rect x="100" y="80" width="38" height="38"/><rect x="140" y="80" width="38" height="38"/><rect x="180" y="80" width="38" height="38"/><rect x="60" y="120" width="38" height="38"/><rect x="100" y="120" width="38" height="38"/><rect x="140" y="120" width="38" height="38"/><rect x="180" y="120" width="38" height="38"/><rect x="60" y="160" width="38" height="38"/><rect x="100" y="160" width="38" height="38"/><rect x="140" y="160" width="38" height="38"/><rect x="180" y="160" width="38" height="38"/></g>
+      <g class="p-blue"><rect class="pf" x="60" y="40" width="38" height="38"/><rect class="pf" x="100" y="80" width="38" height="38"/><rect class="pf" x="140" y="120" width="38" height="38"/><rect class="pf" x="180" y="160" width="38" height="38"/></g>
+      <g class="p-orange"><rect class="ps" x="57" y="77" width="164" height="44" rx="6" style="stroke-width:3"/><text class="pt" x="226" y="104">row sums to 1</text></g>
+      <g class="p-purple"><rect class="ps" x="97" y="37" width="44" height="164" rx="6" style="stroke-width:3"/><text class="pt" x="119" y="220" text-anchor="middle">column sums to 1</text></g>
+      <text x="140" y="244" text-anchor="middle" class="sm ink">each cell competes with its row and column</text>
+      <g class="f">
+        <text x="500" y="22" text-anchor="middle" class="h ink">Sigmoid (SigLIP)</text>
+        <g class="p-green"><rect class="pf" x="420" y="40" width="38" height="38"/><rect class="pf" x="460" y="80" width="38" height="38"/><rect class="pf" x="500" y="120" width="38" height="38"/><rect class="pf" x="540" y="160" width="38" height="38"/></g>
+        <g class="p-rose"><rect class="pf" x="460" y="40" width="38" height="38"/><rect class="pf" x="500" y="40" width="38" height="38"/><rect class="pf" x="540" y="40" width="38" height="38"/><rect class="pf" x="420" y="80" width="38" height="38"/><rect class="pf" x="500" y="80" width="38" height="38"/><rect class="pf" x="540" y="80" width="38" height="38"/><rect class="pf" x="420" y="120" width="38" height="38"/><rect class="pf" x="460" y="120" width="38" height="38"/><rect class="pf" x="540" y="120" width="38" height="38"/><rect class="pf" x="420" y="160" width="38" height="38"/><rect class="pf" x="460" y="160" width="38" height="38"/><rect class="pf" x="500" y="160" width="38" height="38"/></g>
+        <g style="font:700 13px var(--mono)"><text x="439" y="64" text-anchor="middle" class="ink">+1</text><text x="479" y="104" text-anchor="middle" class="ink">+1</text><text x="519" y="144" text-anchor="middle" class="ink">+1</text><text x="559" y="184" text-anchor="middle" class="ink">+1</text>
+          <text x="479" y="64" text-anchor="middle">−1</text><text x="519" y="64" text-anchor="middle">−1</text><text x="559" y="64" text-anchor="middle">−1</text><text x="439" y="104" text-anchor="middle">−1</text><text x="519" y="104" text-anchor="middle">−1</text><text x="559" y="104" text-anchor="middle">−1</text><text x="439" y="144" text-anchor="middle">−1</text><text x="479" y="144" text-anchor="middle">−1</text><text x="559" y="144" text-anchor="middle">−1</text><text x="439" y="184" text-anchor="middle">−1</text><text x="479" y="184" text-anchor="middle">−1</text><text x="519" y="184" text-anchor="middle">−1</text></g>
+        <text x="500" y="244" text-anchor="middle" class="sm ink">each cell: its own yes-or-no question</text>
+        <text x="596" y="96" class="sm">z = +1: match</text><text x="596" y="114" class="sm">z = −1: not</text>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> CLIP normalizes every row and column, so each score depends on the whole batch. SigLIP (Sigmoid Loss for Language–Image Pre-training) turns each cell into an independent binary question with label \(z_{ij} = \pm 1\). After Section 3 and Algorithm 1 of Zhai et al. (2023).</figcaption>
+  </figure>
+  <div class="eq f">$$ \mathcal{L} = -\frac{1}{\class{sym-B}{B}} \sum_{i=1}^{B}\sum_{j=1}^{B} \ln \class{sym-sigma}{\sigma}\!\big(\class{sym-z}{z_{ij}}\,(\class{sym-t}{t}\, s_{ij} + \class{sym-b}{b})\big) $$</div>
+  <p class="notes-only">SigLIP (Sigmoid Loss for Language–Image Pre-training), from Zhai and colleagues at Google, replaces the two softmaxes by the binary logistic loss of Section 4.3 applied to every cell on its own: label \(z_{ij} = +1\) for a true pair and \(-1\) for every other pair, a learned scale \(t\) playing the role of \(1/\tau\), and a learned bias \(b\). Because there are \(B - 1\) negatives for each positive, the bias starts at \(b = -10\) and the scale at \(t = 10\), so that at the start every pair is judged an unlikely match: a pair with cosine 0 gets \(\sigma(-10) \approx 0.0000454\). That keeps the flood of easy negatives from dominating the first steps.</p>
+  <p class="notes-only">Why bother? A softmax needs the whole row and column before it can normalize, so a batch split across many accelerator chips must first gather every embedding everywhere. The sigmoid loss is a plain sum over cells, so each chip can work on its own block and pass the rest along, which saves memory and lets the batch size be chosen freely. The paper reports that the sigmoid loss does clearly better than the softmax at small batch sizes, that the gap closes as the batch grows, and that a batch of about 32,000 is already enough: larger batches add little.</p>
+  <div class="speaker">Keep this short: same matrix, different question per cell. The practical win is engineering, not accuracy: no global normalization across chips.</div>
+</section>
+
+<section class="unit" data-id="c13-s01-zeroshot" data-title="Zero-shot classification">
+  <h3 class="sub">Zero-shot classification: write the classes as sentences</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 720 262" role="img" aria-label="Zero-shot classification with CLIP. The labels dog, cat, car and apple are put into the template a photo of a label, embedded by the text encoder into T1 to T4. A photo of a dog is embedded by the image encoder into I. The four cosine similarities are 0.29, 0.24, 0.15 and 0.11; with a scale of 100 the softmax gives 99.3 percent to a photo of a dog.">
+      <defs><marker id="c13s01-ar6" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink-2)"/></marker></defs>
+      <rect x="8" y="12" width="74" height="96" rx="6" style="fill:var(--surface);stroke:var(--line)"/>
+      <g style="font:600 13px var(--mono)"><text x="20" y="34" class="ink">dog</text><text x="20" y="56" class="ink">cat</text><text x="20" y="78" class="ink">car</text><text x="20" y="100" class="ink">apple</text></g>
+      <path d="M86,60 L112,60" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c13s01-ar6)"/>
+      <g class="p-gold"><rect class="pf" x="116" y="40" width="168" height="40" rx="8"/><text x="200" y="65" text-anchor="middle" class="ink" style="font:600 13px var(--mono)">a photo of a {label}.</text></g>
+      <path d="M288,60 L314,60" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c13s01-ar6)"/>
+      <g class="p-purple"><path class="pf" d="M318,24 L392,40 L392,80 L318,96 Z"/><text class="pt h" x="352" y="56" text-anchor="middle" style="font-size:12px">Text</text><text class="pt h" x="352" y="72" text-anchor="middle" style="font-size:12px">encoder</text></g>
+      <path d="M392,60 L408,60" style="stroke:var(--ink-2);stroke-width:1.4"/>
+      <g class="p-purple"><rect class="pf" x="414" y="44" width="66" height="32" rx="5"/><rect class="pf" x="490" y="44" width="66" height="32" rx="5"/><rect class="pf" x="566" y="44" width="66" height="32" rx="5"/><rect class="pf" x="642" y="44" width="66" height="32" rx="5"/><text class="pt h" x="447" y="65" text-anchor="middle">T1</text><text class="pt h" x="523" y="65" text-anchor="middle">T2</text><text class="pt h" x="599" y="65" text-anchor="middle">T3</text><text class="pt h" x="675" y="65" text-anchor="middle">T4</text></g>
+      <g style="font:500 11px var(--ui)"><text x="447" y="34" text-anchor="middle">dog</text><text x="523" y="34" text-anchor="middle">cat</text><text x="599" y="34" text-anchor="middle">car</text><text x="675" y="34" text-anchor="middle">apple</text></g>
+      <!-- image row -->
+      <g><rect x="8" y="140" width="74" height="74" rx="8" style="fill:var(--p-green-soft);stroke:var(--line)"/><circle cx="45" cy="181" r="20" style="fill:var(--p-orange)"/><path d="M27,170 l-7,-18 l16,9 z M63,170 l7,-18 l-16,9 z" style="fill:var(--p-orange)"/><circle cx="38" cy="177" r="3" style="fill:var(--ink)"/><circle cx="52" cy="177" r="3" style="fill:var(--ink)"/><circle cx="45" cy="188" r="3.5" style="fill:var(--ink)"/></g>
+      <path d="M86,177 L112,177" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c13s01-ar6)"/>
+      <g class="p-green"><path class="pf" d="M116,141 L190,157 L190,197 L116,213 Z"/><text class="pt h" x="150" y="173" text-anchor="middle" style="font-size:12px">Image</text><text class="pt h" x="150" y="189" text-anchor="middle" style="font-size:12px">encoder</text></g>
+      <path d="M190,177 L206,177" style="stroke:var(--ink-2);stroke-width:1.4"/>
+      <g class="p-green"><rect class="pf" x="210" y="161" width="44" height="32" rx="5"/><text class="pt h" x="232" y="182" text-anchor="middle">I</text></g>
+      <path d="M256,177 L406,177" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c13s01-ar6)"/>
+      <text x="330" y="168" text-anchor="middle" class="sm">dot with each T</text>
+      <path d="M447,78 V156 M523,78 V156 M599,78 V156 M675,78 V156" style="stroke:var(--ink-2);stroke-width:1.2;stroke-dasharray:4 3"/>
+      <g class="f">
+        <g class="p-blue"><rect class="pf" x="414" y="158" width="66" height="38" rx="5" style="stroke-width:2.6"/></g>
+        <g style="fill:var(--sunk);stroke:var(--line)"><rect x="490" y="158" width="66" height="38" rx="5"/><rect x="566" y="158" width="66" height="38" rx="5"/><rect x="642" y="158" width="66" height="38" rx="5"/></g>
+        <g style="font:700 14px var(--mono)"><text x="447" y="182" text-anchor="middle" class="ink">0.29</text><text x="523" y="182" text-anchor="middle">0.24</text><text x="599" y="182" text-anchor="middle">0.15</text><text x="675" y="182" text-anchor="middle">0.11</text></g>
+        <g style="font:600 12px var(--ui)"><text x="447" y="214" text-anchor="middle" class="ink">99.3 %</text><text x="523" y="214" text-anchor="middle">0.7 %</text><text x="599" y="214" text-anchor="middle">0.0 %</text><text x="675" y="214" text-anchor="middle">0.0 %</text></g>
+        <text x="400" y="214" text-anchor="end" class="sm">softmax of 100 × cosine:</text>
+        <g class="p-blue"><rect class="pd" x="364" y="228" width="168" height="28" rx="6"/><text x="448" y="247" text-anchor="middle" style="fill:var(--surface);font:700 13px var(--mono)">"a photo of a dog."</text></g>
+        <path d="M447,218 V226" style="stroke:var(--p-blue);stroke-width:2"/>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> The text encoder turns the list of class names into a classifier. The image goes to the label whose prompt is most similar. Recreated from Figure 1 (panels 2 and 3) of Radford et al. (2021); the cosines are example values.</figcaption>
+  </figure>
+  <p class="f">New classes cost one sentence each. No training, no labeled images.</p>
+  <p class="notes-only">Once trained, CLIP can classify into any set of labels you write down. Put each label into a <dfn>prompt template</dfn> such as "a photo of a {label}.", embed the prompts with the text encoder, embed the image with the image encoder, and pick the prompt with the highest cosine similarity; a softmax of the scaled similarities gives probabilities. This is <dfn>zero-shot classification</dfn>: the model was never trained on these classes as classes, and adding one costs a single text embedding. In effect the text encoder writes the weights of a linear classifier from the class names. Using this procedure, the best CLIP model matched the accuracy of the original ResNet-50 on ImageNet, 76.2 % top-1, without using any of ImageNet's 1.28 million labeled training images.</p>
+  <div class="tw notes-only"><table class="tbl">
+    <tr><th>Prompt choice</th><th>Why</th><th>Reported effect</th></tr>
+    <tr><td>"a photo of a {label}." instead of the bare label</td><td>Web captions are rarely a single word; the sentence looks like training text.</td><td>+1.3 points on ImageNet</td></tr>
+    <tr><td>Average the text embeddings of 80 templates</td><td>Smooths out quirks of any one phrasing; computed once per class.</td><td>+3.5 points more</td></tr>
+    <tr><td>"a photo of a {label}, a type of pet."</td><td>Context settles ambiguous words: a "boxer" is a dog breed here.</td><td>used for a pet dataset</td></tr>
+    <tr><td>"a satellite photo of a {label}."</td><td>Tells the model what kind of image to expect.</td><td>used for satellite images</td></tr>
+  </table></div>
+  <p class="notes-only">The table collects the prompt advice from the CLIP paper. Word senses are a real problem: ImageNet contains both construction cranes and the bird, and a bare "crane" cannot tell them apart. Prompt engineering for CLIP is the image counterpart of the prompting in Section 1.5.</p>
+  <div class="speaker">Stress the reversal: the classes are an input at test time, not a fixed output layer. Ask what it costs to add "forklift". One sentence.</div>
+</section>
+
+<section class="unit" data-id="c13-s01-zssim" data-title="Simulation: zero-shot in the shared space">
+  <h3 class="sub">Try it: move the image, change the labels</h3>
+  <div class="bench" data-widget="c13azero" data-title="Playground · Zero-shot classification in a shared space"></div>
+  <p class="notes-only">The circle is a two-dimensional cartoon of the shared space: each dashed arrow is the direction of one prompt "a photo of a {label}", and the black arrow is the image. Only directions matter, because cosine similarity ignores length. The bars give the softmax probability over the ticked labels and, after the dot, the cosine of the image with each prompt. Drag the image arrow, tick or untick labels, and change the temperature.</p>
+  <p class="notes-only">Things to try. "Dog or cat?" sits exactly between the two prompts, so the model splits 50/50: an honest answer for an ambiguous image. Untick "cat" and the same image becomes a confident dog, because a softmax only compares the labels it is given; a zero-shot classifier always picks one of your labels, even if none fits. Tick "banana" and see that it barely changes the dog's result: far-away prompts do not compete. Finally, "Apple with a note 'car'" moves the image toward the car prompt, the situation of the typographic attacks in the limitations below.</p>
+  <div class="speaker">Do the three moves live: dog or cat, untick cat, then the apple with the note. The middle one is the trap: closed label sets force an answer.</div>
+</section>
+
+<section class="unit" data-id="c13-s01-search" data-title="Search images with words">
+  <h3 class="sub">Search images with words</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 720 240" role="img" aria-label="Image search with a shared space. Ahead of time, every image in a collection is embedded once and stored. At query time, the text a red car is embedded, compared by cosine with every stored image vector, and the images are ranked: the car first, then the house, then the dog.">
+      <defs>
+        <marker id="c13s01-ar7" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink-2)"/></marker>
+        <g id="c13s01-scn7"><rect width="120" height="120" style="fill:var(--p-blue-soft)"/><circle cx="96" cy="24" r="11" style="fill:var(--p-gold)"/><path d="M0,82 Q36,60 74,79 Q102,70 120,77 L120,120 L0,120 Z" style="fill:var(--p-green);opacity:.45"/><rect y="96" width="120" height="24" style="fill:var(--p-green)"/><rect x="22" y="60" width="36" height="31" style="fill:var(--p-orange)"/><path d="M17,61 L40,41 L63,61 Z" style="fill:var(--p-rose)"/><rect x="35" y="74" width="8" height="17" style="fill:var(--p-slate)"/><rect x="84" y="67" width="5" height="27" style="fill:var(--p-slate)"/><circle cx="86" cy="60" r="12" style="fill:var(--p-teal)"/></g>
+        <g id="c13s01-car7"><rect width="40" height="40" rx="5" style="fill:var(--p-slate-soft);stroke:var(--line)"/><path d="M4,26 L6,18 L12,12 L26,12 L32,18 L36,20 L36,28 L4,28 Z" style="fill:var(--p-rose)"/><circle cx="11" cy="29" r="4" style="fill:var(--ink)"/><circle cx="29" cy="29" r="4" style="fill:var(--ink)"/></g>
+        <g id="c13s01-dog7"><rect width="40" height="40" rx="5" style="fill:var(--p-green-soft);stroke:var(--line)"/><circle cx="20" cy="22" r="11" style="fill:var(--p-orange)"/><path d="M10,16 l-4,-10 l9,5 z M30,16 l4,-10 l-9,5 z" style="fill:var(--p-orange)"/><circle cx="16" cy="20" r="1.8" style="fill:var(--ink)"/><circle cx="24" cy="20" r="1.8" style="fill:var(--ink)"/><circle cx="20" cy="26" r="2" style="fill:var(--ink)"/></g>
+        <g id="c13s01-cup7"><rect width="40" height="40" rx="5" style="fill:var(--p-gold-soft);stroke:var(--line)"/><path d="M8,14 H26 V30 Q26,35 21,35 H13 Q8,35 8,30 Z" style="fill:var(--p-teal)"/><path d="M26,18 Q33,18 33,23 Q33,28 26,28" style="fill:none;stroke:var(--p-teal);stroke-width:2.2"/></g>
+      </defs>
+      <!-- offline -->
+      <rect x="8" y="10" width="300" height="124" rx="10" style="fill:var(--surface);stroke:var(--line);stroke-dasharray:5 4"/>
+      <text x="18" y="30" class="h ink">Ahead of time, once</text>
+      <use href="#c13s01-dog7" x="20" y="44"/><use href="#c13s01-car7" x="66" y="44"/><use href="#c13s01-cup7" x="112" y="44"/>
+      <svg x="158" y="44" width="40" height="40" viewBox="0 0 120 120"><use href="#c13s01-scn7"/></svg>
+      <text x="20" y="104" class="sm">every image → image encoder</text><text x="20" y="122" class="sm">→ one stored vector each</text>
+      <g class="p-green"><rect class="pd" x="214" y="48" width="8" height="34"/><rect class="pd" x="228" y="48" width="8" height="34"/><rect class="pd" x="242" y="48" width="8" height="34"/><rect class="pd" x="256" y="48" width="8" height="34"/></g>
+      <!-- query -->
+      <g class="p-purple"><rect class="pf" x="8" y="160" width="160" height="40" rx="8"/><text class="pt h" x="88" y="185" text-anchor="middle">"a red car"</text></g>
+      <path d="M170,180 L196,180" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c13s01-ar7)"/>
+      <g class="p-purple"><path class="pf" d="M200,160 L250,168 L250,192 L200,200 Z"/></g>
+      <text x="226" y="218" text-anchor="middle" class="sm">text encoder</text>
+      <g class="p-purple"><rect class="pd" x="262" y="163" width="8" height="34"/></g>
+      <!-- compare -->
+      <g class="f">
+        <path d="M274,180 C330,180 340,130 372,124 M270,70 C330,70 340,110 372,118" style="fill:none;stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c13s01-ar7)"/>
+        <g class="p-blue"><rect class="pf" x="376" y="98" width="96" height="44" rx="8"/><text class="pt h" x="424" y="118" text-anchor="middle">cosine</text><text class="pt h" x="424" y="134" text-anchor="middle">with each</text></g>
+        <path d="M474,120 L500,120" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c13s01-ar7)"/>
+        <text x="510" y="28" class="h ink">Ranked results</text>
+        <text x="510" y="62" class="h ink">1</text><use href="#c13s01-car7" x="528" y="38"/><g class="p-blue"><rect class="pd" x="576" y="50" width="130" height="14" rx="3"/></g>
+        <text x="510" y="112" class="h ink">2</text><svg x="528" y="88" width="40" height="40" viewBox="0 0 120 120"><use href="#c13s01-scn7"/></svg><g class="p-blue"><rect class="pd" x="576" y="100" width="60" height="14" rx="3" style="opacity:.7"/></g>
+        <text x="510" y="162" class="h ink">3</text><use href="#c13s01-dog7" x="528" y="138"/><g class="p-blue"><rect class="pd" x="576" y="150" width="42" height="14" rx="3" style="opacity:.5"/></g>
+        <text x="510" y="206" class="sm">bars: cosine with the query</text>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> Text-to-image search. The collection is embedded once; each query costs one text embedding and one comparison per stored vector. The same works in reverse, image to text, or image to image.</figcaption>
+  </figure>
+  <p class="notes-only">A shared space turns search into geometry. Embed every image in a collection once with the image encoder and store the vectors. To search, embed the query sentence with the text encoder and rank the stored vectors by cosine similarity. The query can describe things nobody tagged: "a cracked weld seam", "a whiteboard with a circuit diagram". Because both encoders map into the same space, the same index also answers image-to-image queries (find photos like this one) and image-to-text queries (find the caption that fits). Comparing a query with millions of vectors one by one is slow; Section 13.3 covers the index structures that make it fast, and Section 13.4 uses the same idea to retrieve documents for a language model.</p>
+  <div class="speaker">Ask what the class would search for in their own photo archive. Point out that nobody labeled anything: the captions on the web did the work during training.</div>
+</section>
+
+<section class="unit" data-id="c13-s01-uses" data-title="What CLIP-style encoders power">
+  <h3 class="sub">What CLIP-style encoders power</h3>
+  <div class="ccards">
+    <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h7M4 12h7M4 18h7"/><path d="M15 9l3 3-3 3"/><circle cx="20" cy="12" r="1.5"/></svg><b>Zero-shot classifiers</b>Sort images into labels written as sentences, with no labeled training images.</div>
+    <div class="ccard p-teal f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="10" cy="10" r="6"/><path d="M14.5 14.5L20 20"/></svg><b>Search</b>Find images with words, or words with images, in one vector index (13.3).</div>
+    <div class="ccard p-orange f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M4 18l6-5 4 3 3-2 3 3"/><path d="M15 6l1 2 2 1-2 1-1 2-1-2-2-1 2-1z"/></svg><b>Image generation</b>DALL·E 2 first turns a caption into a CLIP image embedding, then decodes that embedding into a picture.</div>
+    <div class="ccard p-purple f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 12s4-6 10-6 10 6 10 6-4 6-10 6S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></svg><b>Eyes for chat models</b>LLaVA (Large Language and Vision Assistant) feeds the patch features of CLIP's ViT-L/14 into a language model (13.2).</div>
+  </div>
+  <p class="notes-only">A good shared space is a reusable part. The four cards show the main uses. Zero-shot classification and search use CLIP directly. Image generators use it to connect words and pictures: DALL·E 2 (Ramesh and colleagues, OpenAI) has a "prior" that maps a caption to a CLIP image embedding and a decoder that generates an image from that embedding; the chapter on generative models explains how such decoders work. Vision–language models such as LLaVA (Liu and colleagues) take CLIP's vision transformer, ViT-L/14, keep its grid of patch outputs, and pass them through a trainable projection into the token space of a large language model (LLM), which can then answer questions about the image. Section 13.2 takes this apart.</p>
+  <p class="notes-only">Because the vision encoder is trained on so many captioned images, its features are also a strong starting point for ordinary transfer learning (Section 9.1): freeze it and train a small classifier on its output for your own classes.</p>
+  <div class="speaker">The fourth card is the bridge to the next section. One encoder, trained once, reused in four very different systems.</div>
+</section>
+
+<section class="unit" data-id="c13-s01-limits" data-title="Limits of CLIP">
+  <h3 class="sub">Limits: what the shared space gets wrong</h3>
+  <div class="ccards">
+    <div class="ccard p-rose f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="8" r="3"/><circle cx="16" cy="8" r="3"/><path d="M3 20c0-3 2-5 5-5s5 2 5 5M11 20c0-3 2-5 5-5s5 2 5 5"/></svg><b>Bias from web data</b>It learns the stereotypes in its captions. The label list you choose changes how often photos of people land in offensive classes.</div>
+    <div class="ccard p-orange f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="12" rx="1.5"/><path d="M7 9h10M7 13h6"/><path d="M9 21l3-4 3 4"/></svg><b>Text in the image</b>A handwritten note in a photo can override what is in the picture: a <dfn>typographic attack</dfn>.</div>
+    <div class="ccard p-gold f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="7" r="2"/><circle cx="12" cy="7" r="2"/><circle cx="18" cy="7" r="2"/><circle cx="9" cy="14" r="2"/><circle cx="15" cy="14" r="2"/><path d="M8 20h8"/></svg><b>Counting and abstract tasks</b>Struggles with "how many?" and other systematic questions.</div>
+    <div class="ccard p-slate f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="4"/></svg><b>Unusual images</b>Weak far from web photos: 88 % on handwritten digits, below a simple classifier on raw pixels.</div>
+  </div>
+  <p class="notes-only"><b>Bias.</b> The training pairs come from the internet without filtering, so CLIP absorbs the associations in them. The CLIP authors audited this themselves on a dataset of face photos (FairFace): with one label set, 4.9 % of the images were put into non-human classes, and male photos were assigned crime-related labels more often than female ones. Adding the class "child" sharply reduced those errors for people under 20. Their conclusion is a warning for anyone building a zero-shot classifier: poor class design leads to poor real-world behavior, and the label list must be tested, not just written.</p>
+  <p class="notes-only"><b>Typographic attacks.</b> CLIP learned to read text in images, because captions often repeat the words shown in the picture. That skill is a weakness: researchers at OpenAI found that photographs of handwritten text can often fool the model, so an object with a paper label naming something else may be classified as the label (Goh and colleagues, 2021). The last preset of the simulation shows the effect in the cartoon space. Any system that classifies photos of the real world, where text is everywhere, should be tested for it.</p>
+  <p class="notes-only"><b>Counting, abstraction and unusual images.</b> The CLIP paper reports that zero-shot CLIP struggles with systematic tasks such as counting the objects in an image. It also generalizes poorly to images unlike its web training data: on the MNIST (Modified National Institute of Standards and Technology) handwritten digits it reaches 88 %, below a logistic regression trained on the raw pixels. For a narrow engineering domain, such as defect photos from one production line, check zero-shot accuracy on your own labeled sample before trusting it, and consider training a small classifier on CLIP's features instead.</p>
+  <div class="speaker">Use the typographic attack as the memorable one, then the bias audit as the serious one: the authors found that the label list itself changes who gets misclassified.</div>
+</section>
+
+<section class="unit" data-id="c13-s01-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c13-s01-q1" data-answer="2">
+    <p class="pq">A ViT-L/14 reads a 336 × 336 color image. How many tokens enter the transformer, counting the class token?</p>
+    <ul><li>441</li><li>576</li><li>577</li><li>24</li></ul>
+  </div>
+  <div class="speaker">Q1: 336/14 = 24 patches per side, 24² = 576, plus the class token: 577. 441 is the answer for 16-pixel patches; 24 forgets to square. Q2: C. One text embedding adds a class. D is wrong because CLIP does not generate words; it only compares.</div>
+</section>
+<section class="unit" data-id="c13-s01-check2" data-title="Check: zero-shot">
+  <h3 class="sub">Check: zero-shot</h3>
+  <div data-widget="poll" data-poll="c13-s01-q2" data-answer="2">
+    <p class="pq">You use a trained CLIP model as a zero-shot classifier and now also need to recognize forklifts, which are not in your label list. What is the least you must do?</p>
+    <ul><li>Fine-tune the image encoder on forklift photos</li><li>Retrain CLIP with forklift photos</li><li>Add the prompt "a photo of a forklift." to the labels</li><li>Nothing: CLIP names it by itself</li></ul>
+  </div>
+</section>
+
+<section class="unit" data-id="c13-s01-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Every modality can become a sequence of tokens; one transformer reads them all.</li>
+    <li class="f">A ViT cuts an image into \(N = HW/P^2\) patches, projects each to a token, adds positions and a class token. Attention cost grows with \((N+1)^2\).</li>
+    <li class="f">With little data CNNs win on built-in assumptions; with a lot, ViTs win.</li>
+    <li class="f">CLIP trains two encoders so true pairs score highest: a softmax over rows and columns, sharpened by a learned temperature.</li>
+    <li class="f">Zero-shot: classes are prompts. Watch for bias, text in the image and counting.</li>
+  </ul>
+  <div class="speaker">Next section: the patch features of these encoders go into a language model, and speech gets the same treatment.</div>
+</section>
+
+<section class="unit practice" data-id="c13-s01-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="num" data-answer="603136" data-tol="1" data-label="Parameters of \(E\) =">
+      <p>A ViT-L/14 (large size, 14-pixel patches, \(D = 1024\)) reads 336 × 336 color images. How many parameters does its patch-embedding matrix \(E\) hold, counting one bias for each of the \(D\) outputs?</p>
+      <div class="hint">The flattened patch has \(P^2 C\) numbers for 14-pixel patches, not the 768 of ViT-B/16 (that gives 787,456). Forgetting the \(D\) biases gives 602,112. The image size does not enter at all.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>One flattened patch: \(P^2 C = 14 \cdot 14 \cdot 3 = 588\) numbers.</span></li>
+          <li><span>\(E\) maps 588 numbers to \(D = 1024\): \(588 \cdot 1024 = 602{,}112\) weights.</span></li>
+          <li><span>Add one bias per output: \(602{,}112 + 1{,}024 = 603{,}136\).</span></li>
+          <li><span>The 336-pixel image only sets how many times \(E\) is used: \(24^2 = 576\) patches, each multiplied by the same \(E\).</span></li>
+        </ol>
+        <p class="ex-ans">603,136 parameters, whatever the image size. Larger images make the sequence longer, not \(E\) bigger.</p>
+      </div>
+      <script type="text/x-python" class="key">
+P, C, D = 14, 3, 1024
+answer = P * P * C * D + D
+</script>
+    </div>
+    <div class="pq" data-type="choice" data-answer="2">
+      <p>Temperature \(\tau = 0.1\). An image has cosine similarity 0.3 with its true caption and 0.2 and 0.1 with the two other captions of the batch. What is this row's image → text loss?</p>
+      <ol>
+        <li>0.665<span class="why">That is the softmax probability of the true caption. The loss is \(-\ln\) of it.</span></li>
+        <li>1.002<span class="why">That uses the raw cosines as scores. Divide them by \(\tau\) first; without it the softmax is nearly flat.</span></li>
+        <li>0.408<span class="why">Right. Scores 3, 2, 1 give probabilities 0.665, 0.245, 0.090, and \(-\ln 0.665 = 0.408\).</span></li>
+        <li>1.099<span class="why">That is \(\ln 3\), the loss of random guessing among three captions. This row ranks the true caption first, so its loss is lower.</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Divide by \(\tau\): scores 3, 2, 1.</span></li>
+          <li><span>Exponentiate: 20.09, 7.39, 2.72; sum 30.19.</span></li>
+          <li><span>Probability of the true caption: \(20.09 / 30.19 = 0.665\).</span></li>
+          <li><span>Row loss: \(-\ln 0.665 = 0.408\).</span></li>
+        </ol>
+        <p class="ex-ans">0.408. With \(\tau = 1\) the same cosines give 1.002, barely below guessing (1.099): the temperature, not the ranking, makes the difference.</p>
+      </div>
+      <script type="text/x-python" class="key">
+s = np.array([0.3, 0.2, 0.1]) / 0.1
+p = np.exp(s) / np.exp(s).sum()
+answer = -np.log(p[0])
+</script>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="0,2">
+      <p>A ViT is built <b>without</b> position embeddings. You feed it an image, then the same image with its patches shuffled into a random order. How do the two class-token outputs compare?</p>
+      <ol class="a"><li>They are the same</li><li>They differ, because the patches are in a new order</li><li>The second input gives an error</li></ol>
+      <ol class="r"><li>Attention weights are fixed after training, so they ignore the input</li><li>The class token remembers the original reading order</li><li>Nothing tells the tokens apart by place: attention treats its input as a set</li><li>The class token never attends to the patch tokens</li></ol>
+      <div class="why">Attention, layer normalization and the multilayer perceptron all treat each token the same way wherever it sits, so shuffling the patch tokens only shuffles their outputs. The class token, which attends to all of them, gets exactly the same result. That is why the ViT adds a learned position embedding to every token: without it the model sees a bag of patches. Attention weights are not fixed; they are computed from the input. And the class token does attend to the patches: that is how it summarizes the image.</div>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>Dividing CLIP's similarities by a <mark data-fix="smaller" data-alts="random|normalized">larger</mark> temperature makes the softmax over each row sharper.</p>
+      <div class="why">The temperature divides the scores, so a small \(\tau\) stretches the gaps between them and the softmax puts almost all probability on the largest. In the simulation, a fully trained batch still had loss 1.020 at \(\tau = 1\) and almost 0 at \(\tau = 0.01\). Too small is risky too: an untrained batch then has loss 8.139, far worse than guessing. CLIP learns \(\tau\), starting at 0.07.</div>
+    </div>
+    <div class="pq" data-type="sort" data-bins="ViT|CLIP|SigLIP">
+      <p>Which model, or which part of its training, does each card describe?</p>
+      <ul>
+        <li data-bin="0">Puts a learned class token in front of the patch tokens<span class="why">the class token's output is the ViT's summary of the image.</span></li>
+        <li data-bin="0">Adds a learned position vector to every token<span class="why">the ViT needs it to tell the top-left patch from the bottom-right one.</span></li>
+        <li data-bin="1">Applies a softmax across each row and each column of the similarity matrix<span class="why">CLIP's loss is a cross-entropy in both directions, image → text and text → image.</span></li>
+        <li data-bin="1">Was trained on 400 million image and caption pairs from the web<span class="why">CLIP learned from captions instead of a fixed list of labels.</span></li>
+        <li data-bin="2">Asks a separate yes-or-no question for every image–caption cell<span class="why">each cell gets a label \(z_{ij} = \pm 1\) and its own logistic loss, with no normalization over the batch.</span></li>
+        <li data-bin="2">Starts with a bias of −10 so every pair begins as an unlikely match<span class="why">most cells are negatives, so the bias keeps them from flooding the first steps.</span></li>
+      </ul>
+      <div class="why">The ViT is the image encoder: patches, a class token and position embeddings. CLIP trains an image encoder and a text encoder together with a softmax over rows and columns. SigLIP keeps the same matrix but scores each cell on its own, which spreads easily over many chips.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">I want to use CLIP to sort photos from our production line into "good part", "scratched part" and "dented part" without training anything. Will that work?</div>
+      <div class="reply"><span class="s">You can write each label as a prompt, such as "a photo of a scratched metal part.", and pick the prompt with the highest cosine similarity to the photo.</span> <span class="s bad">Because CLIP saw 400 million web images, it will be at least as accurate on your parts as on ImageNet.<span class="why">CLIP is weak far from web photos: it reaches only 88 % on handwritten digits. Measure its accuracy on a labeled sample of your own photos first.</span></span> <span class="s bad">If a photo shows none of the three cases, CLIP will tell you that no label fits.<span class="why">A softmax only compares the labels it is given, so a zero-shot classifier always picks one of them, even when none fits.</span></span> <span class="s bad">Stickers or handwritten notes on the parts do not matter, because CLIP looks at shapes, not text.<span class="why">CLIP learned to read text in images, and a written word can override what is in the picture: a typographic attack.</span></span> <span class="s">If zero-shot accuracy is too low, freeze CLIP's image encoder and train a small classifier on its features with a few labeled photos.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="unit py" data-id="c13-s01-patchpy" data-title="Patches in NumPy">
+  <h3 class="sub">Cut an image into patch tokens</h3>
+  <p class="notes-only">A vision transformer's first step is pure array bookkeeping. The cell builds a small color picture, cuts it into 8 × 8 patches with one <code>reshape</code> and one <code>transpose</code>, checks that a patch matches the block of pixels it came from, and draws the patches spread apart in reading order. It ends with the token counts for common model settings.</p>
+  <div class="cell" data-cell="c13-s01-patchify"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+def make_scene(size=48):
+    """A small RGB picture (values 0..1): sky, sun, grass and a house."""
+    yy, xx = np.mgrid[0:size, 0:size] / size
+    img = np.empty((size, size, 3)); img[:] = [0.78, 0.87, 1.0]          # sky
+    img[(xx - 0.8)**2 + (yy - 0.2)**2 < 0.01] = [1.0, 0.78, 0.2]        # sun
+    img[yy > 0.78] = [0.30, 0.62, 0.30]                                  # grass
+    img[(xx > 0.2) & (xx < 0.5) & (yy > 0.5) & (yy < 0.78)] = [0.92, 0.45, 0.2]   # house
+    img[(yy > 0.3) & (yy <= 0.5) & (np.abs(xx - 0.35) < (yy - 0.3) * 0.9)] = [0.8, 0.2, 0.4]  # roof
+    return img
+
+def to_patches(img, p):
+    """(H, W, C) image -> (N, p*p*C) array, patches in reading order."""
+    H, W, C = img.shape
+    x = img.reshape(H // p, p, W // p, p, C)      # split rows and columns into blocks
+    x = x.transpose(0, 2, 1, 3, 4)                # (block row, block col, pixel row, pixel col, color)
+    return x.reshape(-1, p * p * C)
+
+img, P = make_scene(48), 8
+tokens = to_patches(img, P)
+g = img.shape[0] // P
+print("image", img.shape, "->", tokens.shape[0], "tokens of", tokens.shape[1], "numbers")
+print("token 7 equals the pixels of block row 1, column 1:", np.allclose(tokens[7], img[8:16, 8:16].reshape(-1)))
+
+gap = 2
+sheet = np.ones((g * (P + gap), g * (P + gap), 3))
+for k in range(g * g):
+    r, c = divmod(k, g)
+    sheet[r*(P+gap):r*(P+gap)+P, c*(P+gap):c*(P+gap)+P] = tokens[k].reshape(P, P, 3)
+fig, axes = plt.subplots(1, 2, figsize=(8, 3.8))
+axes[0].imshow(img); axes[0].set_title("image (48, 48, 3)")
+axes[1].imshow(sheet); axes[1].set_title(f"{g*g} patches, {P*P*3} numbers each")
+for ax in axes: ax.set_xticks([]); ax.set_yticks([])
+plt.tight_layout(); plt.show()
+
+for side, p in [(224, 32), (224, 16), (224, 14), (336, 14), (448, 16)]:
+    n = (side // p) ** 2
+    print(f"{side} px, patch {p:2d}: {n:4d} patches + 1 = {n+1:4d} tokens, attention scores {(n+1)**2:8,d}")
+</script></div>
+</section>
+
+<section class="unit py" data-id="c13-s01-losspy" data-title="The contrastive loss in NumPy">
+  <h3 class="sub">The contrastive loss and the temperature</h3>
+  <p class="notes-only">The cell first recomputes the worked example, one row of the image → text loss. Then it builds a batch of 8 synthetic image and text embeddings in 64 dimensions that share a hidden "concept" vector, mixed with noise. The alignment \(a\) sets how much of each embedding is the shared concept: 0 is an untrained model, 1 a perfect one. It plots the image → text loss against the alignment for three temperatures, with \(\ln 8\), the loss of random guessing, as a reference. The exercise below asks for the full symmetric loss.</p>
+  <div class="cell" data-cell="c13-s01-infonce"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+def normalize(X):
+    return X / np.linalg.norm(X, axis=1, keepdims=True)
+
+def loss_image_to_text(S, tau):
+    """S: (B, B) cosine similarities, true pairs on the diagonal. Mean of -ln softmax(row)[i]."""
+    Z = S / tau
+    Z = Z - Z.max(axis=1, keepdims=True)                     # for numerical safety
+    logp = Z - np.log(np.exp(Z).sum(axis=1, keepdims=True))
+    return -np.mean(np.diag(logp))
+
+S = np.array([[0.6, 0.5, 0.1], [0.5, 0.7, 0.1], [0.0, 0.1, 0.8]])
+row = np.exp(S[0] / 0.1); print("worked example, row 1 probabilities:", np.round(row / row.sum(), 3))
+print("image -> text loss of the 3-pair batch at tau 0.1:", round(loss_image_to_text(S, 0.1), 3))
+
+rng = np.random.default_rng(0)
+B, d = 8, 64
+concept = rng.normal(size=(B, d))                            # what each pair is about
+noise_i, noise_t = rng.normal(size=(B, d)), rng.normal(size=(B, d))
+alignments = np.linspace(0, 1, 21)
+for tau in [0.01, 0.07, 1.0]:
+    losses = []
+    for a in alignments:
+        I = normalize(a * concept + (1 - a) * noise_i)
+        T = normalize(a * concept + (1 - a) * noise_t)
+        losses.append(loss_image_to_text(I @ T.T, tau))
+    plt.plot(alignments, losses, marker="o", ms=3, label=f"tau = {tau}")
+    print(f"tau {tau:4}: loss {losses[0]:6.2f} untrained, {losses[-1]:6.3f} perfectly aligned")
+plt.axhline(np.log(B), color="gray", ls="--", label="random guessing, ln 8")
+plt.xlabel("alignment a (0 = untrained, 1 = perfect)"); plt.ylabel("image -> text loss")
+plt.legend(); plt.title("Contrastive loss of a batch of 8 pairs"); plt.show()
+</script></div>
+</section>
+
+<section class="unit py" data-id="c13-s01-hf" data-title="CLIP with Hugging Face">
+  <h3 class="sub">Zero-shot classification with a real CLIP model</h3>
+  <p class="notes-only">This listing runs a real CLIP model released by OpenAI, the one with a ViT-B/32 image encoder, so a 224-pixel image becomes 7 × 7 = 49 patches plus the class token, and 512-number embeddings. It needs PyTorch and the Hugging Face <code>transformers</code> library, so it does not run in the browser. Replace the file name with any photo of your own.</p>
+  <div class="cell" data-cell="c13-s01-hfclip" data-static data-note="Needs PyTorch, transformers and Pillow, so it does not run in the browser. Copy it into Colab or your own Python; the first run downloads the model weights."><script type="text/x-python">
+import torch
+from PIL import Image
+from transformers import CLIPModel, CLIPProcessor
+
+model = CLIPModel.from_pretrained("openai/clip-vit-base-patch32")
+processor = CLIPProcessor.from_pretrained("openai/clip-vit-base-patch32")
+
+image = Image.open("my_photo.jpg")                       # any photo on your disk
+labels = ["dog", "cat", "car", "apple"]
+prompts = [f"a photo of a {label}." for label in labels]
+
+inputs = processor(text=prompts, images=image, return_tensors="pt", padding=True)
+with torch.inference_mode():
+    out = model(**inputs)
+
+probs = out.logits_per_image.softmax(dim=1)[0]           # this image against every prompt
+for label, p in zip(labels, probs):
+    print(f"{label:6s} {p.item():.3f}")
+print("embedding shapes:", tuple(out.image_embeds.shape), tuple(out.text_embeds.shape))
+print("learned scale 1/tau:", round(model.logit_scale.exp().item(), 1))
+</script></div>
+  <p class="notes-only"><code>logits_per_image</code> holds the cosine similarities multiplied by the learned scale \(1/\tau\), one row per image and one column per prompt; the softmax over each row gives the label probabilities, exactly as in the zero-shot figure. <code>image_embeds</code> and <code>text_embeds</code> are the length-1 vectors of the shared space; store the image ones to build the search index of the figure on searching. The library's default starting value for the log of the scale is 2.6592, which is \(\ln(1/0.07)\), CLIP's initial temperature.</p>
+</section>
+
+<section class="unit py" data-id="c13-s01-ex" data-title="Exercise: the CLIP loss">
+  <h3 class="sub">Exercise: write CLIP's symmetric loss</h3>
+  <div class="exercise" data-ex="c13-s01-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>clip_loss(img_emb, txt_emb, tau)</code>. The inputs are raw embeddings of shape \((B, d)\); row \(i\) of each is a matching pair. Scale every row to length 1, form the similarity matrix \(S = I\,T^\top\), divide by \(\tau\), and return \(\tfrac12(\mathcal{L}_{\text{img}\to\text{txt}} + \mathcal{L}_{\text{txt}\to\text{img}})\): the mean of \(-\ln\) of the diagonal entries of the softmax over each row, and of the softmax over each column. Make it safe for small \(\tau\) (subtract the maximum before exponentiating).</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def clip_loss(img_emb, txt_emb, tau=0.07):
+    """img_emb, txt_emb: (B, d) raw embeddings, row i of each is a matching pair."""
+    I = np.asarray(img_emb, dtype=float)     # TODO: scale each row to length 1
+    T = np.asarray(txt_emb, dtype=float)     # TODO: scale each row to length 1
+    Z = I @ T.T / tau                        # (B, B) scaled similarities
+    loss_i2t = 0.0                           # TODO: mean of -log softmax over each ROW, at the diagonal
+    loss_t2i = 0.0                           # TODO: mean of -log softmax over each COLUMN, at the diagonal
+    return (loss_i2t + loss_t2i) / 2
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _lsm(Z, axis):
+    m = Z.max(axis=axis, keepdims=True)
+    return Z - m - _np.log(_np.exp(Z - m).sum(axis=axis, keepdims=True))
+def _ref(I, T, tau=0.07):
+    I = I / _np.linalg.norm(I, axis=1, keepdims=True); T = T / _np.linalg.norm(T, axis=1, keepdims=True)
+    Z = I @ T.T / tau
+    return float((-_np.diag(_lsm(Z, 1)).mean() - _np.diag(_lsm(Z, 0)).mean()) / 2)
+_r = _np.random.default_rng(5)
+_I, _T = _r.normal(size=(6, 16)), _r.normal(size=(6, 16))
+_v = clip_loss(_I, _T, 0.5)
+check("returns one number", _np.ndim(_v) == 0 and _np.isfinite(float(_v)), "return a single float, the average of the two directions")
+_same = _np.tile(_r.normal(size=(1, 8)), (5, 1))
+check("identical embeddings give ln B", abs(float(clip_loss(_same, _same, 0.1)) - _np.log(5)) < 1e-6, "when every pair looks the same each softmax is uniform, so the loss is ln B = ln 5; check that you take -log of the diagonal")
+check("matches the reference on random embeddings", abs(float(_v) - _ref(_I, _T, 0.5)) < 1e-6, "softmax over each row for image -> text, over each column for text -> image, then average the two means")
+check("rows are scaled to length 1", abs(float(clip_loss(3 * _I, 0.2 * _T, 0.5)) - _ref(_I, _T, 0.5)) < 1e-6, "divide each row by np.linalg.norm(row): the loss must not change when an embedding is made longer")
+_A = _np.array([[1.0, 0.0, 0.0], [0.9, 0.44, 0.0], [0.0, 0.0, 1.0]]); _Bm = _np.array([[1.0, 0.0, 0.0], [0.0, 1.0, 0.0], [0.0, 0.3, 1.0]])
+check("both directions count (an asymmetric batch)", abs(float(clip_loss(_A, _Bm, 0.1)) - _ref(_A, _Bm, 0.1)) < 1e-6, "the column softmax divides by a sum over images (axis 0), not over captions; average it with the row term")
+_al = _r.normal(size=(8, 32))
+_v2 = float(clip_loss(_al * 50, _al * 50 + 0.01 * _r.normal(size=(8, 32)), 0.01))
+check("no overflow at a small temperature", _np.isfinite(_v2) and _v2 < 1e-3, "subtract the row (or column) maximum before np.exp, or use a log-sum-exp")
+_aligned = float(clip_loss(_al, _al + 0.1 * _r.normal(size=(8, 32)), 0.07)); _shuffled = float(clip_loss(_al, _al[::-1] + 0.1 * _r.normal(size=(8, 32)), 0.07))
+check("aligned pairs give a lower loss than shuffled ones", _aligned < 0.1 < _shuffled, "the true pairs must be on the diagonal: use np.diag of the log-probabilities")
+</script>
+    <script type="text/x-python" class="solution">
+def clip_loss(img_emb, txt_emb, tau=0.07):
+    I = np.asarray(img_emb, dtype=float)
+    T = np.asarray(txt_emb, dtype=float)
+    I = I / np.linalg.norm(I, axis=1, keepdims=True)
+    T = T / np.linalg.norm(T, axis=1, keepdims=True)
+    Z = I @ T.T / tau
+    Zr = Z - Z.max(axis=1, keepdims=True)
+    log_rows = Zr - np.log(np.exp(Zr).sum(axis=1, keepdims=True))
+    Zc = Z - Z.max(axis=0, keepdims=True)
+    log_cols = Zc - np.log(np.exp(Zc).sum(axis=0, keepdims=True))
+    loss_i2t = -np.mean(np.diag(log_rows))
+    loss_t2i = -np.mean(np.diag(log_cols))
+    return (loss_i2t + loss_t2i) / 2
+</script>
+  </div>
+  <div class="speaker">The usual mistakes: forgetting to normalize, using the row softmax twice, and overflow at small temperatures. The tests name each one.</div>
+</section>

@@ -1,0 +1,587 @@
+<!-- Section 11.3 · Multi-head attention (Chapter 11, Transformers and large language models) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "T": "T: the number of tokens in the input sequence.",
+    "d": "d: the embedding dimension, the length of each token's vector.",
+    "nh": "h: the number of attention heads in the layer.",
+    "r": "r: the index of a head, from 1 to h.",
+    "dk": "d_k: the length of the queries, keys and values inside one head. Usually d_k = d / h.",
+    "X": "X: the input matrix, T × d. Row i is the vector of token i.",
+    "WQr": "W_Q^(r): the query matrix of head r, d × d_k. Every head has its own.",
+    "WKr": "W_K^(r): the key matrix of head r, d × d_k.",
+    "WVr": "W_V^(r): the value matrix of head r, d × d_k.",
+    "WO": "W_O: the output matrix, d × d. It mixes the outputs of all heads and returns a vector of length d for each token.",
+    "headr": "head^(r): the output of head r, T × d_k: one row per token.",
+    "MHA": "MHA(X): the output of the multi-head attention layer, T × d, the same shape as its input."
+  },
+  "glossary": {
+    "multi-head attention": "A layer that runs several attention heads side by side, each with its own query, key and value matrices, concatenates their outputs and mixes them with an output matrix W_O.",
+    "attention head": "One scaled dot-product attention computed with its own learned matrices W_Q, W_K and W_V. A multi-head layer has h of them.",
+    "output projection": "The matrix W_O (d × d) applied to the concatenated head outputs. It mixes the heads and gives each token a vector of length d again.",
+    "induction head": "An attention head, found in trained transformers, that looks for an earlier occurrence of the current token and copies the token that followed it ([A][B] … [A] → [B]).",
+    "key-value cache": "The keys and values of all earlier tokens, stored during text generation so that they are not recomputed for every new token.",
+    "multi-query attention": "A variant of multi-head attention in which all query heads share one key head and one value head, which shrinks the key-value cache.",
+    "grouped-query attention": "A variant of multi-head attention in which the query heads are split into groups and each group shares one key head and one value head."
+  },
+  "references": [
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 12 (transformers), Section 12.1 (attention, including multi-head attention)." },
+    { "text": "D. Foster, Generative Deep Learning, 2nd ed., O'Reilly, 2023. Chapter 9 (transformers)." },
+    { "text": "A. Vaswani et al., Attention is all you need, NeurIPS 2017. Section 3.2.2 (multi-head attention), Table 3 (the number of heads).", "url": "https://arxiv.org/abs/1706.03762" },
+    { "text": "K. Clark, U. Khandelwal, O. Levy, C. D. Manning, What does BERT look at? An analysis of BERT's attention, BlackboxNLP 2019.", "url": "https://arxiv.org/abs/1906.04341" },
+    { "text": "E. Voita, D. Talbot, F. Moiseev, R. Sennrich, I. Titov, Analyzing multi-head self-attention: specialized heads do the heavy lifting, the rest can be pruned, ACL 2019.", "url": "https://arxiv.org/abs/1905.09418" },
+    { "text": "P. Michel, O. Levy, G. Neubig, Are sixteen heads really better than one?, NeurIPS 2019.", "url": "https://arxiv.org/abs/1905.10650" },
+    { "text": "C. Olsson et al., In-context learning and induction heads, Anthropic, 2022.", "url": "https://arxiv.org/abs/2209.11895" },
+    { "text": "N. Shazeer, Fast transformer decoding: one write-head is all you need, 2019 (multi-query attention).", "url": "https://arxiv.org/abs/1911.02150" },
+    { "text": "J. Ainslie et al., GQA: training generalized multi-query transformer models from multi-head checkpoints, EMNLP 2023.", "url": "https://arxiv.org/abs/2305.13245" },
+    { "text": "J. Vig, A multiscale visualization of attention in the transformer model, ACL 2019 (demo track).", "url": "https://arxiv.org/abs/1906.05714" },
+    { "text": "BertViz: an interactive tool for visualizing attention in transformer language models (open source).", "url": "https://github.com/jessevig/bertviz" },
+    { "text": "J. Devlin, M.-W. Chang, K. Lee, K. Toutanova, BERT: pre-training of deep bidirectional transformers for language understanding, NAACL 2019 (BERT-base: 12 layers, d = 768, 12 heads).", "url": "https://arxiv.org/abs/1810.04805" },
+    { "text": "T. B. Brown et al., Language models are few-shot learners, NeurIPS 2020. Table 2.1 (GPT-3 sizes).", "url": "https://arxiv.org/abs/2005.14165" },
+    { "text": "PyTorch documentation: torch.nn.MultiheadAttention.", "url": "https://pytorch.org/docs/stable/generated/torch.nn.MultiheadAttention.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c11-s03-head" data-title="Multi-head attention">
+  <h2>Multi-head attention</h2>
+  <p>In 11.2 one attention layer let the word "it" find "animal". But a word has more than one question to ask of its sentence: what it refers to, which words stand next to it, which verb goes with it. The fix is <dfn>multi-head attention</dfn>: it runs several small attention layers side by side, each called an <dfn>attention head</dfn>, so that each head can answer a different question, and then combines their answers.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>explain why one head blends what it finds and why several heads keep the answers apart,</li>
+      <li>compute multi-head attention: split into heads, attend in each, concatenate, multiply by \(W_O\),</li>
+      <li>give the shape of every matrix and show that the parameter count does not depend on the number of heads,</li>
+      <li>describe what heads in trained models do, and why large models share keys and values between heads.</li>
+    </ul>
+  </div>
+  <div class="speaker">Short recap of 11.2 first: one head, the formula softmax(QKᵀ/√d_k)V. Today: why one is not enough.</div>
+</section>
+
+<section class="unit" data-id="c11-s03-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+  <figure>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 11.3, Multi-head attention. Start here: why heads, with Several questions, One head blends, Kinds of relations. Build it: the layer, with Heads side by side, Split d into h, Concat and W_O, Two lines, By hand. Look inside: what heads do, with Which heads change?, Three heads, Trained heads, Induction heads. Scale it: cost, with Same parameters, More heads, Real models, Shared keys, values, What sharing saves, Practice."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="200" x2="216" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="192.8" y="133.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="6" y="36" width="210" height="126" rx="12" style="stroke-width:2"/><foreignObject x="18" y="43.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Why heads</div></foreignObject><svg class="licon" x="156" y="42" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="2.5" y="3.5" width="4.4" height="4.6" rx="1"/><rect class="i-s" x="7.9" y="3.5" width="4.4" height="4.6" rx="1"/><rect class="i-s" x="13.3" y="3.5" width="4.4" height="4.6" rx="1"/><rect class="i-d" x="18.7" y="3.5" width="3.2" height="4.6" rx="1"/><path d="M4.5 20.5h15"/><path d="M8 20.5v-7.5M12 20.5v-4.5M16 20.5v-2.4" style="stroke-width:2.6"/></svg></g><g class="p-slate"><foreignObject x="18" y="83.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s03-need"><span class="secno"></span>Several questions</span></div></foreignObject></g><g class="p-slate"><foreignObject x="18" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s03-blur"><span class="secno"></span>One head blends</span></div></foreignObject></g><g class="p-slate"><foreignObject x="18" y="129.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s03-rel"><span class="secno"></span>Kinds of relations</span></div></foreignObject></g></g><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="200" x2="424" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="311.4" y="129.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">build it</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="424" y="13" width="210" height="172" rx="12" style="stroke-width:2"/><foreignObject x="436" y="20.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">The layer</div></foreignObject><svg class="licon" x="574" y="19" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="9.3" y="4" width="5.4" height="16"/><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9h17M3.5 14.5h17M9.3 4v16M14.7 4v16"/></svg></g><g class="p-blue"><foreignObject x="436" y="60.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s03-idea"><span class="secno"></span>Heads side by side</span></div></foreignObject></g><g class="p-blue"><foreignObject x="436" y="83.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s03-split"><span class="secno"></span>Split d into h</span></div></foreignObject></g><g class="p-blue"><foreignObject x="436" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s03-concat"><span class="secno"></span>Concat and W_O</span></div></foreignObject></g><g class="p-blue"><foreignObject x="436" y="129.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s03-formula"><span class="secno"></span>Two lines</span></div></foreignObject></g><g class="p-blue"><foreignObject x="436" y="152.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s03-example"><span class="secno"></span>By hand</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="200" x2="216" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="196.4" y="243" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">look inside</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="226.5" width="210" height="149" rx="12" style="stroke-width:2"/><foreignObject x="18" y="233.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">What heads do</div></foreignObject><svg class="licon" x="156" y="232.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V4M4 20h16"/><path d="M4 20 16.5 9.5M4 20 10.5 6.5M4 20 18.5 16"/><circle class="i-f" cx="16.5" cy="9.5" r="1.5"/><circle class="i-f" cx="10.5" cy="6.5" r="1.5"/><circle class="i-f" cx="18.5" cy="16" r="1.5"/></svg></g><g class="p-gold"><foreignObject x="18" y="274.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s03-pred"><span class="secno"></span>Which heads change?</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="297.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s03-mhasim"><span class="secno"></span>Three heads</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="320.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s03-real"><span class="secno"></span>Trained heads</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="343.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s03-induction"><span class="secno"></span>Induction heads</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="200" x2="424" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="311.4" y="248.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">scale it</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="424" y="204" width="210" height="194" rx="12" style="stroke-width:2"/><foreignObject x="436" y="211.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Cost</div></foreignObject><svg class="licon" x="574" y="210" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20.5h16"/><rect class="i-s" x="5" y="11" width="3.4" height="9.5" rx=".6"/><rect class="i-s" x="10.3" y="5.5" width="3.4" height="15" rx=".6"/><rect class="i-s" x="15.6" y="13.5" width="3.4" height="7" rx=".6"/></svg></g><g class="p-purple"><foreignObject x="436" y="245.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s03-params"><span class="secno"></span>Same parameters</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="270.2" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s03-splitsim"><span class="secno"></span>More heads</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="294.6" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s03-models"><span class="secno"></span>Real models</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="319" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s03-kv"><span class="secno"></span>Shared keys, values</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="343.4" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s03-kvcost"><span class="secno"></span>What sharing saves</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="367.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s03-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="200" rx="70" ry="43.5" style="stroke-width:2.4"/><foreignObject x="90" y="168.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">11.3</div></foreignObject><foreignObject x="90" y="186.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Multi-head</div></foreignObject><foreignObject x="90" y="203.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">attention</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: why heads, the layer, what heads do and cost. Each entry shows its subsection number; click one to go there.</figcaption>
+  </figure>
+  <div class="speaker">The center shows first; each click adds one branch: start here, build it, look inside, scale it. One sentence per branch, then move on.</div>
+</section>
+
+<section class="unit" data-id="c11-s03-need" data-title="One word, several questions">
+  <h3 class="sub">One word, several questions</h3>
+  <svg class="fig big" viewBox="0 0 760 152" role="img" aria-label="The sentence The animal didn't cross the street because it was too tired. Three curved lines leave the word it: head 1 to animal with weight 0.71, head 2 to because with weight 0.90, head 3 to was with weight 0.90.">
+    <g class="p-blue f"><path class="ps" d="M535.0,112 C535.0,21.0 129.0,21.0 129.0,112" style="fill:none;stroke-width:5.2"/><text class="pt h" x="332.0" y="37.8" text-anchor="middle">head 1: 0.71</text></g><g class="p-teal f"><path class="ps" d="M535.0,112 C535.0,72.0 472.8,72.0 472.8,112" style="fill:none;stroke-width:6.4"/><text class="pt h" x="460.8" y="82.0" text-anchor="end">head 2: 0.90</text></g><g class="p-gold f"><path class="ps" d="M535.0,112 C535.0,72.0 578.8,72.0 578.8,112" style="fill:none;stroke-width:6.4"/><text class="pt h" x="590.8" y="82.0" text-anchor="start">head 3: 0.90</text></g><g class="p-slate"><rect class="pf" x="46.8" y="114" width="41.6" height="28" rx="6"/></g><text class="ink" x="67.6" y="133" text-anchor="middle">The</text><g class="p-blue"><rect class="pf" x="94.4" y="114" width="69.2" height="28" rx="6"/></g><text class="h" x="129.0" y="133" text-anchor="middle">animal</text><g class="p-slate"><rect class="pf" x="169.6" y="114" width="69.2" height="28" rx="6"/></g><text class="ink" x="204.2" y="133" text-anchor="middle">didn't</text><g class="p-slate"><rect class="pf" x="244.8" y="114" width="60.0" height="28" rx="6"/></g><text class="ink" x="274.8" y="133" text-anchor="middle">cross</text><g class="p-slate"><rect class="pf" x="310.8" y="114" width="41.6" height="28" rx="6"/></g><text class="ink" x="331.6" y="133" text-anchor="middle">the</text><g class="p-slate"><rect class="pf" x="358.4" y="114" width="69.2" height="28" rx="6"/></g><text class="ink" x="393.0" y="133" text-anchor="middle">street</text><g class="p-teal"><rect class="pf" x="433.6" y="114" width="78.4" height="28" rx="6"/></g><text class="h" x="472.8" y="133" text-anchor="middle">because</text><g class="p-maroon"><rect class="pf" x="518.0" y="114" width="34.0" height="28" rx="6"/></g><text class="h" x="535.0" y="133" text-anchor="middle">it</text><g class="p-gold"><rect class="pf" x="558.0" y="114" width="41.6" height="28" rx="6"/></g><text class="h" x="578.8" y="133" text-anchor="middle">was</text><g class="p-slate"><rect class="pf" x="605.6" y="114" width="41.6" height="28" rx="6"/></g><text class="ink" x="626.4" y="133" text-anchor="middle">too</text><g class="p-slate"><rect class="pf" x="653.2" y="114" width="60.0" height="28" rx="6"/></g><text class="ink" x="683.2" y="133" text-anchor="middle">tired</text>
+  </svg>
+  <p class="f">"It" needs three answers: what it refers to (<b>animal</b>), the word before (<b>because</b>), the word after (<b>was</b>).</p>
+  <p class="f">Heads 2 and 3 need to know where each word is. Here each vector carries its position; 11.4 shows how real models add it.</p>
+  <p class="notes-only">Each answer is useful later in the network. The referent tells the model that "it" is something alive that can be tired. The word before, "because", says that this part of the sentence is a reason. The word after, "was", says that "it" is the subject of a verb. These are three different relations, and the figure shows three hand-built heads, each of which finds one of them. Head 1 is exactly the head of 11.2: same queries, same keys, and the same weight of 0.71 on "animal".</p>
+  <p class="notes-only">Heads 2 and 3 look for "the word one position earlier" and "the word one position later". Attention on its own is blind to word order (11.2), so a head like this is only possible if position is part of each vector. For this section each vector simply gets its position appended as a one-hot block (a 1 in slot \(t\) for position \(t\)); 11.4 replaces this stand-in with the positional encodings that real transformers use.</p>
+  <div class="speaker">Reveal the arcs one by one. Ask the class: which of these three could the 11.2 head already do? (Only the first.)</div>
+</section>
+
+<section class="unit" data-id="c11-s03-blur" data-title="One head blends what it finds">
+  <h3 class="sub">One head blends what it finds</h3>
+  <svg class="fig big" viewBox="0 0 720 222" role="img" aria-label="Three rows. Two heads: head 1 gives animal 0.71, head 2 gives because 0.90, and the output keeps two separate slots. One head with scores 4.5 and 15: animal 0.05, because 0.84, the output is mostly because. One head with both scores 15: animal 0.47, because 0.47, the output is half of each in one slot.">
+    <text class="h" x="10" y="26">Two heads</text><text class="sm" x="10" y="44">a softmax each</text>
+    <text class="ink" x="246" y="21" text-anchor="end">head 1: animal</text><g class="p-blue"><rect class="pf" x="252" y="8" width="141.4" height="17" rx="4"/></g><text class="sm" x="399" y="21">0.71</text>
+    <text class="ink" x="246" y="45" text-anchor="end">head 2: because</text><g class="p-teal"><rect class="pf" x="252" y="32" width="180.4" height="17" rx="4"/></g><text class="sm" x="438" y="45">0.90</text>
+    <g class="p-blue"><rect class="pf" x="530" y="14" width="88" height="30" rx="6"/></g><text class="ink" x="574" y="34" text-anchor="middle">animal</text>
+    <g class="p-teal"><rect class="pf" x="622" y="14" width="88" height="30" rx="6"/></g><text class="ink" x="666" y="34" text-anchor="middle">because</text>
+    <g class="f">
+      <text class="h" x="10" y="100">One head</text><text class="sm" x="10" y="118">scores 4.5 and 15</text>
+      <text class="ink" x="246" y="95" text-anchor="end">animal</text><g class="p-blue"><rect class="pf" x="252" y="82" width="9" height="17" rx="4"/></g><text class="sm" x="267" y="95">0.05</text>
+      <text class="ink" x="246" y="119" text-anchor="end">because</text><g class="p-teal"><rect class="pf" x="252" y="106" width="167.4" height="17" rx="4"/></g><text class="sm" x="425" y="119">0.84</text>
+      <g class="p-slate"><rect class="pf" x="530" y="88" width="180" height="30" rx="6"/></g><text class="ink" x="620" y="108" text-anchor="middle">mostly because</text>
+    </g>
+    <g class="f">
+      <text class="h" x="10" y="174">One head</text><text class="sm" x="10" y="192">both scores 15</text>
+      <text class="ink" x="246" y="169" text-anchor="end">animal</text><g class="p-blue"><rect class="pf" x="252" y="156" width="93.4" height="17" rx="4"/></g><text class="sm" x="351" y="169">0.47</text>
+      <text class="ink" x="246" y="193" text-anchor="end">because</text><g class="p-teal"><rect class="pf" x="252" y="180" width="93.4" height="17" rx="4"/></g><text class="sm" x="351" y="193">0.47</text>
+      <g class="p-slate"><rect class="pf" x="530" y="162" width="180" height="30" rx="6"/></g><text class="ink" x="620" y="182" text-anchor="middle">half of each, one slot</text>
+    </g>
+    <text class="sm" x="530" y="214">output of "it"</text>
+  </svg>
+  <p class="f">One softmax: the two questions compete. The stronger match takes the weight, or both get half and are blended into one vector.</p>
+  <p class="notes-only">Try to make one head do the work of heads 1 and 2. Its query for "it" must ask for "an animate noun" and for "the previous position" at once, so we place the two queries side by side, and the two keys side by side (\(d_k = 2 + 11 = 13\)). The score of "it" on a word is then the sum of the two old scores: 4.5 for "animal" (from head 1) and 15 for "because" (from head 2). After dividing by \(\sqrt{13}\) and taking the softmax, "because" gets 0.84 and "animal" only 0.05. The referent is lost.</p>
+  <p class="notes-only">Scaling the first part up so that both scores are 15 does not really help: now each word gets 0.47, and the output is \(0.47\,v_{\text{animal}} + 0.47\,v_{\text{because}} + \dots\), one vector that is half of each. A single head can read several words, but it cannot keep what it read apart, and it cannot apply two different criteria separately. Two heads, each with its own softmax, give 0.71 and 0.90 and put the two answers in two separate parts of the output.</p>
+  <div class="speaker">The key sentence: one softmax means one weighted average. If you want two different averages, you need two heads.</div>
+</section>
+
+<section class="unit" data-id="c11-s03-rel" data-title="Many kinds of relations">
+  <h3 class="sub">Many kinds of relations</h3>
+  <div class="ccards">
+    <div class="ccard p-blue f"><b>Coreference</b>A pronoun and what it means: "it" → "animal".</div>
+    <div class="ccard p-teal f"><b>Position</b>The words just before and after: "it" → "because", "was".</div>
+    <div class="ccard p-gold f"><b>Syntax</b>A verb and its subject: "The <u>keys</u> to the cabinet <u>are</u> …".</div>
+    <div class="ccard p-purple f"><b>Meaning</b>Words about the same thing: "doctor" … "hospital" … "nurse".</div>
+  </div>
+  <p class="f">A sentence holds all of these at once. Each head can specialize in one.</p>
+  <p class="notes-only">The syntax example shows why this matters for predicting text: in "The keys to the cabinet are on the table", the verb must agree with "keys" (plural), not with the nearer word "cabinet". A head that links each verb to its subject gets this right; a head that looks at the previous word does not. Nobody tells a trained model which relations to look for. It is given \(h\) heads and learns their matrices from data, and the relations above are what researchers later find when they inspect the trained heads (11.3.12).</p>
+</section>
+
+<section class="unit" data-id="c11-s03-idea" data-title="Several heads side by side">
+  <h3 class="sub">Several heads side by side</h3>
+  <svg class="fig big" viewBox="0 0 720 236" role="img" aria-label="The input X, T by d, goes into three heads. Each head has its own matrices W_Q, W_K, W_V and computes attention, giving an output of T by d_k. The three outputs are placed side by side, T by d, and multiplied by W_O, giving the output, T by d.">
+    <g class="p-slate"><rect class="pf" x="8" y="88" width="78" height="60" rx="9"/></g><text class="h" x="47" y="114" text-anchor="middle">X</text><text class="sm" x="47" y="134" text-anchor="middle">T × d</text>
+    <g class="p-blue"><rect class="pf" x="150" y="14" width="210" height="58" rx="9"/><text class="pt h" x="255" y="37" text-anchor="middle">head 1</text></g><text class="sm" x="255" y="58" text-anchor="middle">own W<tspan dy="3" style="font-size:.74em">Q</tspan><tspan dy="-3"></tspan>, W<tspan dy="3" style="font-size:.74em">K</tspan><tspan dy="-3"></tspan>, W<tspan dy="3" style="font-size:.74em">V</tspan><tspan dy="-3"></tspan> → attention</text>
+    <g class="p-teal"><rect class="pf" x="150" y="89" width="210" height="58" rx="9"/><text class="pt h" x="255" y="112" text-anchor="middle">head 2</text></g><text class="sm" x="255" y="133" text-anchor="middle">own W<tspan dy="3" style="font-size:.74em">Q</tspan><tspan dy="-3"></tspan>, W<tspan dy="3" style="font-size:.74em">K</tspan><tspan dy="-3"></tspan>, W<tspan dy="3" style="font-size:.74em">V</tspan><tspan dy="-3"></tspan> → attention</text>
+    <g class="p-gold"><rect class="pf" x="150" y="164" width="210" height="58" rx="9"/><text class="pt h" x="255" y="187" text-anchor="middle">head 3</text></g><text class="sm" x="255" y="208" text-anchor="middle">own W<tspan dy="3" style="font-size:.74em">Q</tspan><tspan dy="-3"></tspan>, W<tspan dy="3" style="font-size:.74em">K</tspan><tspan dy="-3"></tspan>, W<tspan dy="3" style="font-size:.74em">V</tspan><tspan dy="-3"></tspan> → attention</text>
+    <g class="p-slate"><path class="ps" d="M86,118 L142,43 M86,118 L142,118 M86,118 L142,193" style="fill:none"/><path class="ps" d="M360,43 L418,100 M360,118 L418,118 M360,193 L418,136" style="fill:none"/></g>
+    <g class="f">
+      <g class="p-blue"><rect class="pf" x="420" y="80" width="30" height="76" rx="3"/></g><g class="p-teal"><rect class="pf" x="452" y="80" width="30" height="76" rx="3"/></g><g class="p-gold"><rect class="pf" x="484" y="80" width="30" height="76" rx="3"/></g>
+      <text class="sm" x="467" y="72" text-anchor="middle">concatenate</text><text class="sm" x="467" y="174" text-anchor="middle">T × d</text>
+    </g>
+    <g class="f">
+      <g class="p-slate"><path class="ps" d="M518,118 L548,118" style="fill:none"/></g>
+      <g class="p-purple"><rect class="pf" x="552" y="92" width="60" height="52" rx="8"/><text class="pt h" x="582" y="124" text-anchor="middle">× W<tspan dy="3" style="font-size:.74em">O</tspan><tspan dy="-3"></tspan></text></g>
+      <g class="p-slate"><path class="ps" d="M612,118 L636,118" style="fill:none"/><rect class="pf" x="640" y="88" width="74" height="60" rx="9"/></g><text class="h" x="677" y="114" text-anchor="middle">output</text><text class="sm" x="677" y="134" text-anchor="middle">T × d</text>
+    </g>
+  </svg>
+  <p class="f">Every head reads the same \(X\) with its own matrices. Their outputs are joined and mixed by \(\class{sym-WO}{W_O}\).</p>
+  <p class="notes-only">A multi-head layer with input \(\class{sym-X}{X}\) (\(\class{sym-T}{T}\) tokens, each a vector of length \(\class{sym-d}{d}\)) and \(\class{sym-nh}{h}\) heads holds \(h\) separate sets of matrices \(\class{sym-WQr}{W_Q^{(r)}}\), \(\class{sym-WKr}{W_K^{(r)}}\), \(\class{sym-WVr}{W_V^{(r)}}\), one for each head \(\class{sym-r}{r} = 1, \dots, h\). Head \(r\) computes ordinary scaled dot-product attention, exactly as in 11.2, with its own queries, keys and values. All heads run at the same time on the same input; none of them waits for another. Their outputs are placed side by side (concatenated) and multiplied by one more learned matrix, \(W_O\). Because the heads start from different random matrices and get different gradients, they learn different patterns.</p>
+  <div class="speaker">Build it in two clicks: heads first, then concatenate and W_O.</div>
+</section>
+
+<section class="unit" data-id="c11-s03-split" data-title="Split d into h slices">
+  <h3 class="sub">Split \(d\) into \(h\) slices</h3>
+  <svg class="fig big" viewBox="0 0 720 200" role="img" aria-label="The query matrix Q, five rows by sixteen columns, colored in four blocks of four columns: head 1, head 2, head 3, head 4. With d = 16 and h = 4, each head gets d_k = 4 columns. For BERT-base, 768 / 12 = 64.">
+    <g class="p-blue"><text class="pt h" x="103" y="24" text-anchor="middle">head 1</text></g><g class="p-teal"><text class="pt h" x="191" y="24" text-anchor="middle">head 2</text></g><g class="p-gold"><text class="pt h" x="279" y="24" text-anchor="middle">head 3</text></g><g class="p-purple"><text class="pt h" x="367" y="24" text-anchor="middle">head 4</text></g>
+    <g class="p-blue"><rect class="pf" x="60" y="34" width="86" height="108" rx="3"/></g><g class="p-teal"><rect class="pf" x="148" y="34" width="86" height="108" rx="3"/></g><g class="p-gold"><rect class="pf" x="236" y="34" width="86" height="108" rx="3"/></g><g class="p-purple"><rect class="pf" x="324" y="34" width="86" height="108" rx="3"/></g>
+    <g class="p-slate"><path class="ps" d="M60,55.6 H410 M60,77.2 H410 M60,98.8 H410 M60,120.4 H410 M81.5,34 V142 M103,34 V142 M124.5,34 V142 M169.5,34 V142 M191,34 V142 M212.5,34 V142 M257.5,34 V142 M279,34 V142 M300.5,34 V142 M345.5,34 V142 M367,34 V142 M388.5,34 V142" style="fill:none;stroke-width:.6;opacity:.6"/></g>
+    <text class="h" x="40" y="94" text-anchor="end">Q</text><text class="sm" x="235" y="162" text-anchor="middle">d = 16 columns: T rows, one per token</text>
+    <g class="p-blue"><path class="ps" d="M62,172 V178 H144 V172" style="fill:none"/></g><text class="sm" x="103" y="194" text-anchor="middle">d<tspan dy="3" style="font-size:.74em">k</tspan><tspan dy="-3"></tspan> = 4</text>
+    <text class="h" x="450" y="70">d<tspan dy="3" style="font-size:.74em">k</tspan><tspan dy="-3"></tspan> = d / h</text>
+    <text class="ink" x="450" y="100">16 / 4 = 4</text>
+    <text class="ink" x="450" y="128">BERT-base: 768 / 12 = 64</text>
+    <text class="ink" x="450" y="156">GPT-3: 12,288 / 96 = 128</text>
+  </svg>
+  <p class="f">In practice one big \(d \times d\) matrix makes all the queries; head \(r\) uses its own block of \(\class{sym-dk}{d_k} = d/h\) columns.</p>
+  <p class="notes-only">Writing \(h\) separate \(d \times d_k\) matrices \(W_Q^{(1)}, \dots, W_Q^{(h)}\) and placing them side by side gives one \(d \times d\) matrix \(W_Q\). So implementations compute \(Q = XW_Q\) with one fast matrix product and then cut its \(d\) columns into \(h\) blocks of \(d_k\) columns: block \(r\) is exactly \(XW_Q^{(r)}\). The same is done for \(K\) and \(V\). In NumPy or PyTorch the cut is a reshape, from \(T \times d\) to \(T \times h \times d_k\) (the code at the end of this section checks that the two ways agree).</p>
+  <p class="notes-only">The choice \(d_k = d/h\) is a convention, used by the original transformer, BERT (Bidirectional Encoder Representations from Transformers) and GPT (generative pre-trained transformer). It keeps the total width of the heads equal to \(d\), which keeps the cost and the number of parameters the same for any \(h\) (11.3.14). BERT-base has \(d = 768\) and 12 heads of 64; GPT-3 has \(d = 12{,}288\) and 96 heads of 128.</p>
+</section>
+
+<section class="unit" data-id="c11-s03-concat" data-title="Concatenate, then mix">
+  <h3 class="sub">Concatenate, then mix with \(W_O\)</h3>
+  <svg class="fig big" viewBox="0 0 720 170" role="img" aria-label="Four head outputs, each T by d_k, are placed side by side into one T by d matrix, which is multiplied by the d by d matrix W_O to give the output, T by d.">
+    <g class="p-blue"><rect class="pf" x="20" y="34" width="40" height="100" rx="3"/></g><g class="p-teal"><rect class="pf" x="68" y="34" width="40" height="100" rx="3"/></g><g class="p-gold"><rect class="pf" x="116" y="34" width="40" height="100" rx="3"/></g><g class="p-purple"><rect class="pf" x="164" y="34" width="40" height="100" rx="3"/></g>
+    <text class="sm" x="112" y="24" text-anchor="middle">head⁽¹⁾ … head⁽⁴⁾, each T × d<tspan dy="3" style="font-size:.74em">k</tspan><tspan dy="-3"></tspan></text>
+    <g class="p-slate"><path class="ps" d="M214,84 L244,84" style="fill:none"/><path class="pd" d="M251,84 l-8,-4.5 v9 z"/></g>
+    <g class="p-blue"><rect class="pf" x="258" y="34" width="40" height="100"/></g><g class="p-teal"><rect class="pf" x="298" y="34" width="40" height="100"/></g><g class="p-gold"><rect class="pf" x="338" y="34" width="40" height="100"/></g><g class="p-purple"><rect class="pf" x="378" y="34" width="40" height="100"/></g>
+    <text class="sm" x="338" y="24" text-anchor="middle">concatenated, T × d</text>
+    <text class="h" x="440" y="90" text-anchor="middle">×</text>
+    <g class="p-purple"><rect class="pf" x="462" y="34" width="100" height="100" rx="4"/><text class="pt h" x="512" y="90" text-anchor="middle">W<tspan dy="3" style="font-size:.74em">O</tspan><tspan dy="-3"></tspan></text></g><text class="sm" x="512" y="24" text-anchor="middle">d × d</text>
+    <text class="h" x="584" y="90" text-anchor="middle">=</text>
+    <g class="p-slate"><rect class="pf" x="606" y="34" width="100" height="100" rx="4"/></g><text class="ink" x="656" y="90" text-anchor="middle">output</text><text class="sm" x="656" y="24" text-anchor="middle">T × d</text>
+    <text class="sm" x="512" y="158" text-anchor="middle">each output entry mixes all heads</text>
+  </svg>
+  <p class="f">\(W_O\) mixes the heads and gives every token a vector of length \(d\) again, so layers can be stacked.</p>
+  <p class="notes-only">After concatenation, each token's row holds the answers of all heads in separate slots: the first \(d_k\) numbers come from head 1, the next \(d_k\) from head 2, and so on. Without \(W_O\), each slot would stay in its place forever. The <dfn>output projection</dfn> \(\class{sym-WO}{W_O}\) (\(d \times d\)) lets every output number combine information from every head, for example "the referent is animate" and "the next word is a verb". It also returns the result to width \(d\), the width of the input, which is what lets the next layer (and the residual connection of 11.5) treat it like any other token vector.</p>
+</section>
+
+<section class="unit" data-id="c11-s03-formula" data-title="Multi-head attention in two lines">
+  <h3 class="sub">Multi-head attention in two lines</h3>
+  <div class="eq">$$\class{sym-headr}{\text{head}^{(r)}} = \operatorname{Attention}\big(X\class{sym-WQr}{W_Q^{(r)}},\ X\class{sym-WKr}{W_K^{(r)}},\ X\class{sym-WVr}{W_V^{(r)}}\big), \qquad r = 1, \dots, h$$</div>
+  <div class="eq f">$$\class{sym-MHA}{\operatorname{MHA}(X)} = \operatorname{Concat}\big(\text{head}^{(1)}, \dots, \text{head}^{(h)}\big)\,\class{sym-WO}{W_O}$$</div>
+  <div class="tw f"><table class="tbl">
+    <tr><th>\(X\)</th><th>\(W_Q^{(r)}, W_K^{(r)}, W_V^{(r)}\)</th><th>\(\text{head}^{(r)}\)</th><th>Concat</th><th>\(W_O\)</th><th>\(\operatorname{MHA}(X)\)</th></tr>
+    <tr><td>\(T \times d\)</td><td>\(d \times d_k\)</td><td>\(T \times d_k\)</td><td>\(T \times d\)</td><td>\(d \times d\)</td><td>\(T \times d\)</td></tr>
+  </table></div>
+  <p class="notes-only">Attention is the function of 11.2, \(\operatorname{Attention}(Q, K, V) = \operatorname{softmax}(QK^\top/\sqrt{d_k})\,V\), so each head scales its scores by the square root of its own \(d_k\). These are the equations of multi-head attention (MHA) from Section 3.2.2 of Vaswani et al. (2017), in a slightly different notation. The layer's input and output have the same shape, \(T \times d\): multi-head attention changes what each token's vector contains, not how many tokens there are or how long their vectors are.</p>
+  <div class="speaker">Point at the table: the shapes in and out are the same. That is what makes a layer you can stack.</div>
+</section>
+
+<section class="unit" data-id="c11-s03-example" data-title="Worked example: two heads by hand">
+  <h3 class="sub">Worked example: two heads by hand</h3>
+  <div class="example" data-title="Two heads, d = 4, dₖ = 2">
+    <div class="ex-prob"><p>Three tokens, animal, street and it, have vectors (rows of \(X\)) \((1, 0, 1, 0)\), \((0, 1, 0, 1)\) and \((1, 0, 0, 1)\). There are \(h = 2\) heads. To keep the arithmetic short, every projection and \(W_O\) is the identity, so head 1 uses columns 1–2 of \(X\) as its queries, keys and values and head 2 uses columns 3–4. Find the weights of "it" in each head and its output.</p></div>
+    <div class="ex-sol">
+      <ol class="ex-steps">
+        <li><span>Head 1: \(q_{\text{it}} = (1, 0)\); keys \((1, 0), (0, 1), (1, 0)\). Scores \((1, 0, 1)\), scaled by \(\sqrt{2}\): \((0.707, 0, 0.707)\).</span></li>
+        <li><span>Exponentials \((2.028, 1, 2.028)\), sum 5.056, weights \((0.401, 0.198, 0.401)\): "it" reads animal and itself.</span></li>
+        <li><span>Head 1 output: \(0.401(1, 0) + 0.198(0, 1) + 0.401(1, 0) = (0.802, 0.198)\).</span></li>
+        <li><span>Head 2: \(q_{\text{it}} = (0, 1)\); keys \((1, 0), (0, 1), (0, 1)\). Scores \((0, 1, 1)\), weights \((0.198, 0.401, 0.401)\): "it" reads street and itself. Output \((0.198, 0.802)\).</span></li>
+        <li><span>Concatenate the two outputs; \(W_O = I\) leaves them as they are.</span></li>
+      </ol>
+      <p class="ex-ans">The output of "it" is \((0.802, 0.198, 0.198, 0.802)\). The same token attends to animal in head 1 and to street in head 2, and both answers survive, side by side.</p>
+    </div>
+  </div>
+  <p class="notes-only">With identity matrices the example only shows the mechanics: split, attend, concatenate. In a trained layer each head's \(W_Q^{(r)}\), \(W_K^{(r)}\) and \(W_V^{(r)}\) decide which features of the token that head compares and passes on, and \(W_O\) mixes the results. The code at the end of this section reproduces these numbers.</p>
+  <div class="speaker">Let the class do head 2 alone after you have done head 1 together.</div>
+</section>
+
+<section class="unit" data-id="c11-s03-pred" data-title="Predict: which heads change?">
+  <h3 class="sub">Predict: which heads change?</h3>
+  <p>The three heads of 11.3.2 read "The animal didn't cross the street because it was too <b>tired</b>". Now the last word becomes <b>wide</b>.</p>
+  <div data-widget="predict" data-answer="1" data-why="Only head 1 uses the meaning of the words, and the ending is part of the vector of 'it' (and of 'tired' or 'wide'). Heads 2 and 3 use positions only: the word before and after 'it' are still 'because' and 'was', so their weights do not move at all.">
+    <p class="pq">For the word "it", whose attention weights change?</p>
+    <ul><li>All three heads</li><li>Only head 1 (what "it" refers to)</li><li>Only heads 2 and 3 (the neighbors)</li></ul>
+  </div>
+  <p class="notes-only">Think about what each head compares. Head 1 compares meanings, and the ending changes the meaning of "it" (in this toy, the ending is already part of the vector of "it", as in 11.2). Heads 2 and 3 compare positions. Then check your answer with the simulation on the next slide.</p>
+</section>
+
+<section class="unit" data-id="c11-s03-mhasim" data-title="Simulation: three heads, three questions">
+  <h3 class="sub">Simulation: three heads, three questions</h3>
+  <div class="bench reveal-target" data-widget="c11mha" data-title="Explainer · Three heads, three questions"></div>
+  <p class="notes-only">Pick a word, then switch between the heads. Head 1 is the head of 11.2: only "it" and the last word have a query in it, so every other row is flat (\(1/11 \approx 0.09\) on each word). Heads 2 and 3 put 0.90 on the word before or after, whatever the word is; the first word has nothing before it and looks at itself, and so does the last word in head 3. Switch the ending: head 1 moves "it" from "animal" to "street", and heads 2 and 3 do not change.</p>
+  <div class="speaker">Choose "it", then "All three", then switch the ending. Then pick "was": only the positional heads have something to say.</div>
+</section>
+
+<section class="unit" data-id="c11-s03-real" data-title="What trained heads do">
+  <h3 class="sub">What trained heads do</h3>
+  <div class="ccards">
+    <div class="ccard p-teal f"><b>Position heads</b>Several heads in BERT (Bidirectional Encoder Representations from Transformers) look mostly at the previous or the next token (Clark et al., 2019).</div>
+    <div class="ccard p-gold f"><b>Syntax and coreference</b>Single heads link verbs to their objects, nouns to their determiners, pronouns to what they mean.</div>
+    <div class="ccard p-slate f"><b>Many are spare</b>Most heads can be removed after training with little loss (Voita et al.; Michel et al., 2019).</div>
+    <div class="ccard p-purple f"><b>Copying heads</b>Induction heads repeat a pattern seen earlier in the text (Olsson et al., 2022).</div>
+  </div>
+  <p class="f">You can look at the heads of real models yourself with <a href="https://github.com/jessevig/bertviz">BertViz</a>.</p>
+  <p class="notes-only">These are findings about trained models, not hand-built ones. Clark et al. (2019) inspected the 144 heads of BERT-base (12 layers × 12 heads) and found heads that attend to the previous or next token, heads that attend broadly, and individual heads that track particular syntactic relations, such as a verb and its direct object, and coreference. Voita et al. (2019) found that in a translation model a few specialized heads (positional, syntactic, and one that attends to rare words) do most of the work, and that most other heads can be pruned. Michel et al. (2019) removed heads from trained models at test time and found that a large share of them can go with little loss; some layers can even be reduced to a single head. Several heads are still useful during training, even if fewer are needed afterwards.</p>
+  <p class="notes-only">Do not over-read attention maps: a head's weights show where it reads from, not what it does with what it reads, and the same relation is often spread over several heads. BertViz draws the weights of every head of a model for a sentence you type; it runs in a Jupyter or Colab notebook.</p>
+</section>
+
+<section class="unit" data-id="c11-s03-induction" data-title="Two heads that copy: induction heads">
+  <h3 class="sub">Two heads that copy: induction heads</h3>
+  <svg class="fig big" viewBox="0 0 720 218" role="img" aria-label="The text: Her Aggie Ring shines. My Aggie, then a box for the next token. Layer 1, a previous-token head: Ring notes that it came after Aggie. Layer 2, an induction head: the second Aggie looks for the token that came after Aggie before, finds Ring, and the model predicts Ring.">
+    <g class="p-slate"><rect class="pf" x="140.2" y="116" width="41.6" height="28" rx="6"/><rect class="pf" x="316.6" y="116" width="69.2" height="28" rx="6"/><rect class="pf" x="394.0" y="116" width="34" height="28" rx="6"/><rect class="pf" x="436.0" y="116" width="34" height="28" rx="6"/></g>
+    <g class="p-gold"><rect class="pf" x="189.8" y="116" width="60" height="28" rx="6"/><rect class="pf" x="478.0" y="116" width="60" height="28" rx="6"/></g>
+    <g class="p-teal"><rect class="pf" x="257.8" y="116" width="50.8" height="28" rx="6"/></g>
+    <g class="p-slate"><rect class="pf" x="546.0" y="116" width="54" height="28" rx="6" style="stroke-dasharray:4 3"/></g>
+    <text class="ink" x="161.0" y="135" text-anchor="middle">Her</text><text class="h" x="219.8" y="135" text-anchor="middle">Aggie</text><text class="h" x="283.2" y="135" text-anchor="middle">Ring</text><text class="ink" x="351.2" y="135" text-anchor="middle">shines</text><text class="ink" x="411.0" y="135" text-anchor="middle">.</text><text class="ink" x="453.0" y="135" text-anchor="middle">My</text><text class="h" x="508.0" y="135" text-anchor="middle">Aggie</text>
+    <text class="sm" x="573" y="135" text-anchor="middle">next?</text>
+    <g class="p-teal f"><path class="ps" d="M283.2,146 C283.2,184 219.8,184 219.8,146" style="fill:none;stroke-width:4"/><text class="pt h" x="251.5" y="204" text-anchor="middle">layer 1, previous-token head: "Ring came after Aggie"</text></g>
+    <g class="p-purple f"><path class="ps" d="M508.0,114 C508.0,30 283.2,30 283.2,114" style="fill:none;stroke-width:4"/><text class="pt h" x="395.6" y="40" text-anchor="middle">layer 2, induction head: "what came after Aggie before?"</text></g>
+    <g class="p-purple f"><rect class="pf" x="546.0" y="116" width="54" height="28" rx="6"/><text class="pt h" x="573" y="135" text-anchor="middle">Ring</text><text class="pt" x="573" y="164" text-anchor="middle">copied</text></g>
+  </svg>
+  <p class="f">Two heads in two layers work together: one marks what came after each word, the next finds it and copies.</p>
+  <p class="notes-only">The pattern is \([A][B] \dots [A] \to [B]\): if "Aggie Ring" appeared earlier, the model expects "Ring" after the next "Aggie". In layer 1 a previous-token head (like head 2 of our simulation) writes into the vector of "Ring" that the token before it was "Aggie". In layer 2 the <dfn>induction head</dfn>'s query for the current token "Aggie" matches keys that say "my previous token was Aggie", so it attends to "Ring" and copies it into the prediction. This needs two layers stacked on top of each other (11.5): the second head uses what the first one wrote.</p>
+  <p class="notes-only">Olsson et al. (2022) found heads like this in many trained transformers and showed that they appear abruptly during training, at the same time as the model's ability to use examples given in the prompt (in-context learning) improves sharply. They are one of the best-understood mechanisms inside language models.</p>
+</section>
+
+<section class="unit" data-id="c11-s03-params" data-title="More heads, same parameters">
+  <h3 class="sub">More heads, same parameters</h3>
+  <div data-widget="predict" data-answer="2" data-why="Each head has d × d/h entries in each of its query, key and value matrices; h heads together have d × d per matrix, the same as one big head. The output matrix is d × d either way. So the layer has 4d² weights for any h.">
+    <p class="pq">A layer with \(d = 768\) goes from 1 head to 12 heads, with \(d_k = d/h\). Its number of parameters…</p>
+    <ul><li>grows 12 times</li><li>shrinks 12 times</li><li>stays the same</li></ul>
+  </div>
+  <div class="tw reveal-target"><table class="tbl">
+    <tr><th>\(h\)</th><th>1</th><th>2</th><th>4</th><th>8</th><th>12</th></tr>
+    <tr><td>\(d_k = 768/h\)</td><td>768</td><td>384</td><td>192</td><td>96</td><td>64</td></tr>
+    <tr><td>weights \(4d^2\)</td><td>2,359,296</td><td>2,359,296</td><td>2,359,296</td><td>2,359,296</td><td>2,359,296</td></tr>
+  </table></div>
+  <p class="notes-only">Count the entries. Head \(r\) has three matrices of size \(d \times d_k\), and \(h\) heads have \(3hd\,d_k = 3d^2\) entries when \(d_k = d/h\); \(W_O\) adds \(d^2\). That makes \(4d^2 = 4 \times 768^2 = 2{,}359{,}296\) weights for any \(h\), plus \(4d = 3{,}072\) biases if the layer has them (PyTorch's layer does, for 2,362,368 in total). This holds only because \(d_k\) shrinks as \(h\) grows; heads of a fixed size would add parameters.</p>
+  <p class="notes-only">The work is also the same. All scores together take \(h \cdot T^2 \cdot d_k = T^2 d\) multiply-adds: 768 million for \(T = 1{,}000\), whatever \(h\) is. One thing does grow: the number of attention weights, \(hT^2\), because every head has its own \(T \times T\) matrix (1 million for one head, 12 million for twelve heads at \(T = 1{,}000\)). Vaswani et al. (2017, Table 3) found that one head translated worse than eight, and that too many heads also hurt: the number of heads is a design choice, tuned like any other.</p>
+</section>
+
+<section class="unit" data-id="c11-s03-splitsim" data-title="Simulation: more heads, same layer">
+  <h3 class="sub">Simulation: more heads, same layer</h3>
+  <div class="bench" data-widget="c11split" data-title="Playground · More heads, same layer"></div>
+  <p class="notes-only">The weights are random, as at the start of training, and the six words are only labels. Move the slider: \(Q\) and \(K\) are cut into more and narrower blocks, and each block gives its own attention pattern. The parameter count and the score work stay fixed; with \(h = 12\) each head compares vectors of length \(d_k = 1\), which leaves it very little to work with. That is one reason the number of heads is not simply pushed as high as possible.</p>
+</section>
+
+<section class="unit" data-id="c11-s03-models" data-title="Heads in real models">
+  <h3 class="sub">Heads in real models</h3>
+  <div class="tw"><table class="tbl">
+    <tr><th>Model</th><th>\(d\)</th><th>heads \(h\)</th><th>\(d_k\)</th><th>layers</th><th>parameters in \(W_Q, W_K, W_V, W_O\), all layers</th></tr>
+    <tr class="f"><td>BERT-base</td><td>768</td><td>12</td><td>64</td><td>12</td><td>28.3 million (26 % of 110 million)</td></tr>
+    <tr class="f"><td>GPT-2 small</td><td>768</td><td>12</td><td>64</td><td>12</td><td>28.3 million</td></tr>
+    <tr class="f"><td>GPT-3</td><td>12,288</td><td>96</td><td>128</td><td>96</td><td>58.0 billion (33 % of 175 billion)</td></tr>
+  </table></div>
+  <p class="f">Attention holds about a quarter to a third of the parameters; the rest is mostly the feed-forward layers of 11.5.</p>
+  <p class="notes-only">Each count is \(4d^2\) per layer times the number of layers, without biases: \(4 \times 768^2 \times 12 = 28{,}311{,}552\) for BERT-base and GPT-2 small, and \(4 \times 12{,}288^2 \times 96 = 57{,}982{,}058{,}496\) for GPT-3. The model sizes come from the BERT paper (Devlin et al.: 12 layers, \(d = 768\), 12 heads, 110 million parameters), the GPT-3 paper (Brown et al., Table 2.1: 96 layers, \(d = 12{,}288\), 96 heads of 128) and the released GPT-2 configuration (12 layers, \(d = 768\), 12 heads). In all three \(d_k = d/h\).</p>
+</section>
+
+<section class="unit" data-id="c11-s03-kv" data-title="Sharing keys and values between heads">
+  <h3 class="sub">Sharing keys and values between heads</h3>
+  <svg class="fig big" viewBox="-26 0 746 196" role="img" aria-label="Three diagrams with eight query heads each. Multi-head: eight key-value heads, one per query head. Grouped-query: two key-value heads, each shared by four query heads. Multi-query: one key-value head shared by all eight query heads.">
+    <text class="h" x="120" y="20" text-anchor="middle">Multi-head</text><text class="h" x="360" y="20" text-anchor="middle">Grouped-query</text><text class="h" x="600" y="20" text-anchor="middle">Multi-query</text>
+    <g class="p-blue">
+      <rect class="pf" x="24" y="40" width="18" height="18" rx="3"/><rect class="pf" x="48" y="40" width="18" height="18" rx="3"/><rect class="pf" x="72" y="40" width="18" height="18" rx="3"/><rect class="pf" x="96" y="40" width="18" height="18" rx="3"/><rect class="pf" x="120" y="40" width="18" height="18" rx="3"/><rect class="pf" x="144" y="40" width="18" height="18" rx="3"/><rect class="pf" x="168" y="40" width="18" height="18" rx="3"/><rect class="pf" x="192" y="40" width="18" height="18" rx="3"/>
+      <rect class="pf" x="264" y="40" width="18" height="18" rx="3"/><rect class="pf" x="288" y="40" width="18" height="18" rx="3"/><rect class="pf" x="312" y="40" width="18" height="18" rx="3"/><rect class="pf" x="336" y="40" width="18" height="18" rx="3"/><rect class="pf" x="384" y="40" width="18" height="18" rx="3"/><rect class="pf" x="408" y="40" width="18" height="18" rx="3"/><rect class="pf" x="432" y="40" width="18" height="18" rx="3"/><rect class="pf" x="456" y="40" width="18" height="18" rx="3"/>
+      <rect class="pf" x="504" y="40" width="18" height="18" rx="3"/><rect class="pf" x="528" y="40" width="18" height="18" rx="3"/><rect class="pf" x="552" y="40" width="18" height="18" rx="3"/><rect class="pf" x="576" y="40" width="18" height="18" rx="3"/><rect class="pf" x="600" y="40" width="18" height="18" rx="3"/><rect class="pf" x="624" y="40" width="18" height="18" rx="3"/><rect class="pf" x="648" y="40" width="18" height="18" rx="3"/><rect class="pf" x="672" y="40" width="18" height="18" rx="3"/>
+    </g>
+    <g class="p-slate"><path class="ps" d="M33,58 V120 M57,58 V120 M81,58 V120 M105,58 V120 M129,58 V120 M153,58 V120 M177,58 V120 M201,58 V120 M273,58 L309,120 M297,58 L309,120 M321,58 L309,120 M345,58 L309,120 M393,58 L429,120 M417,58 L429,120 M441,58 L429,120 M465,58 L429,120 M513,58 L597,120 M537,58 L597,120 M561,58 L597,120 M585,58 L597,120 M609,58 L597,120 M633,58 L597,120 M657,58 L597,120 M681,58 L597,120" style="fill:none;stroke-width:1.2"/></g>
+    <g class="p-gold">
+      <rect class="pf" x="24" y="120" width="18" height="18" rx="3"/><rect class="pf" x="48" y="120" width="18" height="18" rx="3"/><rect class="pf" x="72" y="120" width="18" height="18" rx="3"/><rect class="pf" x="96" y="120" width="18" height="18" rx="3"/><rect class="pf" x="120" y="120" width="18" height="18" rx="3"/><rect class="pf" x="144" y="120" width="18" height="18" rx="3"/><rect class="pf" x="168" y="120" width="18" height="18" rx="3"/><rect class="pf" x="192" y="120" width="18" height="18" rx="3"/>
+      <rect class="pf" x="300" y="120" width="18" height="18" rx="3"/><rect class="pf" x="420" y="120" width="18" height="18" rx="3"/>
+      <rect class="pf" x="588" y="120" width="18" height="18" rx="3"/>
+    </g>
+    <text class="sm" x="12" y="54" text-anchor="end">Q</text><text class="sm" x="12" y="134" text-anchor="end">K, V</text>
+    <text class="ink" x="120" y="166" text-anchor="middle">8 key-value heads</text><text class="ink" x="360" y="166" text-anchor="middle">2 key-value heads</text><text class="ink" x="600" y="166" text-anchor="middle">1 key-value head</text>
+    <text class="sm" x="120" y="186" text-anchor="middle">Vaswani et al., 2017</text><text class="sm" x="360" y="186" text-anchor="middle">Ainslie et al., 2023</text><text class="sm" x="600" y="186" text-anchor="middle">Shazeer, 2019</text>
+  </svg>
+  <p class="f">Every head keeps its own queries; groups of heads share one key and one value matrix.</p>
+  <p class="notes-only">When a model writes text, it produces one token at a time. To avoid recomputing the keys and values of all earlier tokens at every step, it stores them: the <dfn>key-value cache</dfn> (11.10). With ordinary multi-head attention the cache holds one key vector and one value vector per head, per layer, per token, and for long texts it fills the memory of the accelerator. In <dfn>multi-query attention</dfn> all the query heads are kept, but they share a single key head and a single value head. In between sits <dfn>grouped-query attention</dfn>: the query heads are split into groups, and each group shares one key and one value head. Each head still has its own attention pattern, because its queries are its own.</p>
+</section>
+
+<section class="unit" data-id="c11-s03-kvcost" data-title="What sharing saves">
+  <h3 class="sub">What sharing saves</h3>
+  <div class="tw"><table class="tbl">
+    <tr><th></th><th>key-value heads</th><th>cache per token</th><th>cache for 4,096 tokens</th></tr>
+    <tr class="f"><td>multi-head</td><td>64</td><td>2.6 MB</td><td>10.7 GB</td></tr>
+    <tr class="f"><td>grouped-query (8 groups)</td><td>8</td><td>0.33 MB</td><td>1.3 GB</td></tr>
+    <tr class="f"><td>multi-query</td><td>1</td><td>0.04 MB</td><td>0.17 GB</td></tr>
+  </table></div>
+  <p class="f">A large model with 80 layers and 64 query heads of size 128, numbers stored in 16 bits.</p>
+  <p class="notes-only">Per token the cache holds a key and a value (2) for every layer (80) and every key-value head, each with 128 numbers of 2 bytes: \(2 \times 80 \times 64 \times 128 \times 2 = 2{,}621{,}440\) bytes with 64 key-value heads, 327,680 bytes with 8 and 40,960 bytes with 1. For a text of 4,096 tokens that is 10.74 GB, 1.34 GB and 0.17 GB, for every text being generated at the same time. Multi-query attention saves the most but can lose some quality; grouped-query attention keeps quality close to full multi-head attention at a fraction of the memory (Ainslie et al., 2023), and many recent open models use it, among them the larger Llama 2 models.</p>
+  <div class="speaker">The point: for long texts, memory, not arithmetic, is what limits generation.</div>
+</section>
+
+<section class="unit" data-id="c11-s03-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c11-s03-q1" data-answer="0">
+    <p class="pq">A multi-head layer has \(d = 512\) and \(h = 8\) heads with \(d_k = d/h\). What is \(d_k\), and how many weights do \(W_Q\), \(W_K\), \(W_V\) and \(W_O\) hold together (no biases)?</p>
+    <ul><li>64 and 1,048,576</li><li>64 and 8,388,608</li><li>512 and 8,388,608</li><li>64 and 131,072</li></ul>
+  </div>
+  <p class="notes-only">\(d_k = 512/8 = 64\). The weights are \(4d^2 = 4 \times 512^2 = 1{,}048{,}576\), the same as for a single head of size 512. The answer 8,388,608 counts \(4d^2\) once per head, which would be right only if every head had full-size matrices; 131,072 is one head's share of the four matrices, \(4 d\, d_k\), and forgets the other heads.</p>
+</section>
+
+<section class="unit" data-id="c11-s03-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">One head makes one weighted average: different questions compete, or get blended.</li>
+    <li class="f">Multi-head attention runs \(h\) heads side by side, each with its own \(W_Q, W_K, W_V\).</li>
+    <li class="f">Split \(d\) into \(h\) slices of \(d_k = d/h\), attend in each, concatenate, multiply by \(W_O\).</li>
+    <li class="f">Same parameters (\(4d^2\)) and same score work for any \(h\); trained heads specialize.</li>
+    <li class="f">Large models share keys and values between heads to shrink the key-value cache.</li>
+  </ul>
+</section>
+
+<section class="unit practice" data-id="c11-s03-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="choice" data-answer="1">
+      <p>As in the worked example, animal, street and it have the rows \((1, 0, 1, 0)\), \((0, 1, 0, 1)\) and \((1, 0, 0, 1)\), and every projection is the identity. Now there is <b>one</b> head with \(d_k = 4\) that uses all four columns. What weight does "it" put on itself?</p>
+      <ol>
+        <li>About 0.401<span class="why">That is the two-head answer: each head of \(d_k = 2\) compares only its own two columns.</span></li>
+        <li>About 0.452<span class="why">Right. The scores are \((1, 1, 2)\), divided by \(\sqrt4 = 2\): \((0.5, 0.5, 1)\), and the softmax gives 0.452 to "it".</span></li>
+        <li>About 0.503<span class="why">That divides by \(\sqrt2\), the head size of the two-head layer. This head has \(d_k = 4\), so it divides by 2.</span></li>
+        <li>About 0.576<span class="why">That leaves the scores unscaled. Every head divides by the square root of its own \(d_k\).</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>The query of "it" is its whole row, \((1, 0, 0, 1)\). Dot products with the rows of animal \((1, 0, 1, 0)\), street \((0, 1, 0, 1)\) and it: \((1, 1, 2)\).</span></li>
+          <li><span>Scale by \(\sqrt{d_k} = \sqrt4 = 2\): \((0.5, 0.5, 1)\).</span></li>
+          <li><span>Exponentials \((1.649, 1.649, 2.718)\), sum 6.016; weights \((0.274, 0.274, 0.452)\).</span></li>
+        </ol>
+        <p class="ex-ans">About 0.452 on itself and 0.274 each on animal and street. One head gives one blend; the two heads of the worked example kept "animal" (head 1) and "street" (head 2) apart.</p>
+      </div>
+      <script type="text/x-python" class="key">
+X = np.array([[1, 0, 1, 0], [0, 1, 0, 1], [1, 0, 0, 1]], dtype=float)
+z = X @ X[2] / np.sqrt(4)
+a = np.exp(z) / np.exp(z).sum()
+answer = a[2]
+</script>
+    </div>
+    <div class="pq" data-type="num" data-answer="1.0737" data-tol="0.03" data-label="Cache =" data-unit="GB">
+      <p>A model has 32 layers and 32 query heads of size 128. It uses grouped-query attention with 8 key-value heads and stores numbers in 16 bits. How large is its key-value cache for one text of 8,192 tokens? (1 GB = 10⁹ bytes.)</p>
+      <div class="hint">Per token and layer the cache holds a key and a value (a factor 2) for every <em>key-value</em> head, not every query head; with 32 heads you would get 4.29 GB. Each number is 2 bytes. The byte count is exactly \(2^{30}\), which is 1.07 GB in powers of ten, not 1.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Per token: a key and a value (2) × 32 layers × 8 key-value heads × 128 numbers × 2 bytes = 131,072 bytes.</span></li>
+          <li><span>For 8,192 tokens: \(131{,}072 \times 8{,}192 = 1{,}073{,}741{,}824\) bytes, about 1.07 GB.</span></li>
+          <li><span>With full multi-head attention (32 key-value heads) it would be 4 times as much, 4.29 GB, for every text being generated at the same time.</span></li>
+        </ol>
+        <p class="ex-ans">About 1.07 GB. Sharing each key-value head among 4 query heads cuts the cache by a factor of 4.</p>
+      </div>
+      <script type="text/x-python" class="key">
+layers, kv_heads, dk, nbytes, T = 32, 8, 128, 2, 8192
+answer = 2 * layers * kv_heads * dk * nbytes * T / 1e9
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="5">
+      <p>This multi-head attention runs without an error, but one line does not match the formula of this section. <code>T, d = X.shape</code> and <code>dk = d // h</code> are set, and <code>softmax</code> works row by row. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="One big product, then a cut into h blocks of dk columns: this is how libraries do it.">Q = (X @ WQ).reshape(T, h, dk)</li>
+        <li data-hint="Keys are cut the same way as the queries.">K = (X @ WK).reshape(T, h, dk)</li>
+        <li data-hint="Values are cut the same way as the queries.">V = (X @ WV).reshape(T, h, dk)</li>
+        <li data-hint="A list to collect the head outputs is fine.">heads = []</li>
+        <li data-hint="One pass per head is fine; look inside the loop.">for r in range(h):</li>
+        <li>    S = Q[:, r] @ K[:, r].T / np.sqrt(d)</li>
+        <li data-hint="Softmax per row, then mix the head's values: fine.">    heads.append(softmax(S) @ V[:, r])</li>
+        <li data-hint="Concatenate along the columns, then mix with WO: fine.">H = np.concatenate(heads, axis=1) @ WO</li>
+      </ol>
+      <div class="why">Each head is ordinary scaled dot-product attention on its own queries and keys of length \(d_k\), so it divides by \(\sqrt{d_k}\), not \(\sqrt{d}\). Dividing by \(\sqrt d\) shrinks every score by a further factor \(\sqrt h\) and makes every head's weights flatter than they should be. The fix: <code>np.sqrt(dk)</code>.</div>
+    </div>
+    <div class="pq" data-type="tf" data-answer="true">
+      <p>With \(d_k = d/h\), going from 1 head to 12 heads leaves the number of parameters the same but multiplies the number of attention weights by 12.</p>
+      <div class="why">The parameters are \(4d^2\) for any \(h\), because the heads share out the \(d\) columns between them, and the score work is \(h \cdot T^2 \cdot d_k = T^2 d\) either way. But every head has its own \(T \times T\) weight matrix, so there are \(hT^2\) weights: 12 million instead of 1 million at \(T = 1{,}000\).</div>
+    </div>
+    <div class="pq" data-type="sort" data-bins="Multi-head|Grouped-query|Multi-query">
+      <p>Which kind of attention does each card describe?</p>
+      <ul>
+        <li data-bin="0">Every query head has its own key head and value head<span class="why">this is the original layer: \(h\) full sets of \(W_Q, W_K, W_V\).</span></li>
+        <li data-bin="0">The largest key-value cache of the three<span class="why">one key and one value vector per head, per layer, per token.</span></li>
+        <li data-bin="1">64 query heads share 8 key-value heads<span class="why">the query heads are split into groups, one key-value head per group.</span></li>
+        <li data-bin="1">Quality close to multi-head at a fraction of the memory<span class="why">the middle way, used by many recent open models.</span></li>
+        <li data-bin="2">All query heads share one key head and one value head<span class="why">a single key-value head for the whole layer.</span></li>
+        <li data-bin="2">The smallest cache, but some loss of quality<span class="why">it saves the most memory, and pays for it.</span></li>
+      </ul>
+      <div class="why">In all three, every head keeps its own queries and so its own attention pattern. They differ only in how many key-value heads there are: \(h\), a few groups, or one. That number sets the size of the key-value cache.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">Why do transformers use several attention heads instead of one?</div>
+      <div class="reply"><span class="s">One head computes one softmax, so it gives each token one weighted average.</span> <span class="s bad">The heads run one after another, each refining the output of the head before it.<span class="why">All heads read the same input \(X\) at the same time, side by side. Information passes from one head to another only across layers, as with induction heads.</span></span> <span class="s">With several heads, one can track what a pronoun refers to while another looks at the previous word.</span> <span class="s bad">Before training, each head is assigned its relation, such as coreference or the previous word.<span class="why">Nobody assigns the relations. Each head starts from random matrices and learns from data; researchers find the relations afterwards by inspecting the trained heads.</span></span> <span class="s">\(W_O\) mixes the concatenated heads and gives each token a vector of length \(d\) again.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="unit py" data-id="c11-s03-code" data-title="Multi-head attention in NumPy">
+  <h3 class="sub">Multi-head attention in NumPy</h3>
+  <p>The split into heads is one reshape. This cell reproduces the worked example and the parameter count, and checks that one big projection cut into blocks equals separate per-head projections.</p>
+  <div class="cell" data-cell="c11-s03-np"><script type="text/x-python">
+import numpy as np
+
+def softmax(Z):
+    Z = Z - Z.max(axis=-1, keepdims=True)
+    E = np.exp(Z)
+    return E / E.sum(axis=-1, keepdims=True)
+
+def mha(X, WQ, WK, WV, WO, h):
+    T, d = X.shape
+    dk = d // h
+    split = lambda M: M.reshape(T, h, dk).transpose(1, 0, 2)    # T x d  ->  h x T x dk
+    Q, K, V = split(X @ WQ), split(X @ WK), split(X @ WV)
+    A = softmax(Q @ K.transpose(0, 2, 1) / np.sqrt(dk))         # h x T x T: one weight matrix per head
+    H = A @ V                                                    # h x T x dk
+    concat = H.transpose(1, 0, 2).reshape(T, d)                  # T x d: heads side by side
+    return concat @ WO, A
+
+# the worked example: animal, street, it; d = 4, h = 2, every matrix the identity
+X = np.array([[1., 0, 1, 0], [0, 1, 0, 1], [1, 0, 0, 1]])
+I = np.eye(4)
+out, A = mha(X, I, I, I, I, h=2)
+print("'it', head 1 weights:", np.round(A[0, 2], 3))
+print("'it', head 2 weights:", np.round(A[1, 2], 3))
+print("'it', output:        ", np.round(out[2], 3))
+
+# one big W_Q cut into blocks = separate small matrices
+rng = np.random.default_rng(0)
+Xr, WQ = rng.standard_normal((7, 16)), rng.standard_normal((16, 16))
+blocks = (Xr @ WQ).reshape(7, 4, 4).transpose(1, 0, 2)
+separate = np.stack([Xr @ WQ[:, 4 * r:4 * r + 4] for r in range(4)])
+print("reshape = separate heads:", np.allclose(blocks, separate))
+
+d = 768
+for h in (1, 4, 12):
+    print(f"h = {h:2d}: d_k = {d // h:3d}, weights in W_Q, W_K, W_V, W_O = {4 * d * d:,}")
+</script></div>
+</section>
+
+<section class="unit py" data-id="c11-s03-code2" data-title="Three heads on one sentence">
+  <h3 class="sub">Three heads on one sentence</h3>
+  <p>The three hand-built heads of the simulation: head 1 from 11.2, and two heads that use only the position one-hot.</p>
+  <div class="cell" data-cell="c11-s03-heads"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+words = ["The", "animal", "didn't", "cross", "the", "street", "because", "it", "was", "too", "tired"]
+T = len(words)
+
+def softmax(Z):
+    Z = Z - Z.max(axis=1, keepdims=True)
+    E = np.exp(Z)
+    return E / E.sum(axis=1, keepdims=True)
+
+# features: animate, place, pronoun, ending (+1 tired, mixed into "it"); position as a one-hot
+C = np.zeros((T, 4)); C[1, 0] = 1; C[5, 1] = 1; C[7, 2] = 1; C[7, 3] = 1; C[10, 3] = 1
+P = np.eye(T)
+WQ1 = np.array([[0, 0], [0, 0], [1.5, 1.5], [1.5, -1.5]])
+WK1 = np.array([[1.5, 0], [0, 1.5], [0, 0], [0, 0]])
+A1 = softmax((C @ WQ1) @ (C @ WK1).T / np.sqrt(2))              # head 1: the head of 11.2
+
+before = [max(t - 1, 0) for t in range(T)]                       # the first word looks at itself
+after = [min(t + 1, T - 1) for t in range(T)]                    # the last word looks at itself
+A2 = softmax(15 * P[before] @ P.T / np.sqrt(T))                  # head 2: query = 15 x one-hot of t - 1
+A3 = softmax(15 * P[after] @ P.T / np.sqrt(T))                   # head 3: query = 15 x one-hot of t + 1
+
+names = ["head 1: refers to", "head 2: word before", "head 3: word after"]
+fig, axs = plt.subplots(1, 3, figsize=(12, 4.4))
+for ax, A, name in zip(axs, (A1, A2, A3), names):
+    ax.imshow(A, cmap="Blues", vmin=0, vmax=1)
+    ax.set_title(name)
+    ax.set_xticks(range(T)); ax.set_xticklabels(words, rotation=90, fontsize=8)
+    ax.set_yticks(range(T)); ax.set_yticklabels(words, fontsize=8)
+plt.tight_layout()
+plt.show()
+for A, name in zip((A1, A2, A3), names):
+    j = A[7].argmax()
+    print(f"{name}: 'it' -> {words[j]} ({A[7, j]:.2f})")
+</script></div>
+</section>
+
+<section class="unit py" data-id="c11-s03-torch" data-title="Multi-head attention in PyTorch">
+  <h3 class="sub">Multi-head attention in PyTorch</h3>
+  <p>PyTorch has the whole layer as <code>nn.MultiheadAttention</code>. It needs PyTorch, so run it in Colab or on your own machine.</p>
+  <div class="cell" data-cell="c11-s03-pt" data-static data-note="Needs the torch package. Copy it into Colab or your own Python."><script type="text/x-python">
+import torch
+import torch.nn as nn
+
+torch.manual_seed(0)
+T, d, h = 6, 768, 12
+X = torch.randn(1, T, d)                                   # a batch with one sequence of six tokens
+layer = nn.MultiheadAttention(embed_dim=d, num_heads=h, batch_first=True)
+out, A = layer(X, X, X, average_attn_weights=False)        # self-attention: queries, keys and values from X
+print(out.shape)                                           # torch.Size([1, 6, 768]): same shape as X
+print(A.shape)                                             # torch.Size([1, 12, 6, 6]): one T x T matrix per head
+print(sum(p.numel() for p in layer.parameters()))          # 2362368 = 4 * 768 * 768 + 4 * 768
+</script></div>
+</section>
+
+<section class="unit py" data-id="c11-s03-ex" data-title="Exercise: write multi-head attention">
+  <h3 class="sub">Exercise: write multi-head attention</h3>
+  <div class="exercise" data-ex="c11-s03-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>mha(X, WQ, WK, WV, WO, h)</code>. <code>X</code> is <code>T × d</code> and all four matrices are <code>d × d</code>. Compute <code>Q = X WQ</code>, <code>K</code> and <code>V</code>; cut each into <code>h</code> heads of <code>d_k = d // h</code> columns (head <code>r</code> uses columns <code>r·d_k</code> to <code>(r+1)·d_k − 1</code>); run scaled dot-product attention in every head; put the head outputs side by side and multiply by <code>WO</code>. Return the <code>T × d</code> result.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def softmax(Z):
+    Z = Z - Z.max(axis=-1, keepdims=True)
+    E = np.exp(Z)
+    return E / E.sum(axis=-1, keepdims=True)
+
+def mha(X, WQ, WK, WV, WO, h):
+    T, d = X.shape
+    Q, K, V = X @ WQ, X @ WK, X @ WV
+    # TODO: split Q, K, V into h heads of d // h columns and attend in each head separately
+    A = softmax(Q @ K.T / np.sqrt(d))
+    H = A @ V
+    # TODO: put the head outputs side by side (here there is only one "head")
+    return H @ WO
+
+X = np.array([[1., 0, 1, 0], [0, 1, 0, 1], [1, 0, 0, 1]])
+I = np.eye(4)
+print(np.round(mha(X, I, I, I, I, h=2), 3))
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as np
+def _sm(Z):
+    Z = Z - Z.max(axis=-1, keepdims=True); E = np.exp(Z); return E / E.sum(axis=-1, keepdims=True)
+def _mha(X, WQ, WK, WV, WO, h):
+    T, d = X.shape; dk = d // h
+    outs = []
+    for r in range(h):
+        s = slice(r * dk, (r + 1) * dk)
+        Q, K, V = X @ WQ[:, s], X @ WK[:, s], X @ WV[:, s]
+        outs.append(_sm(Q @ K.T / np.sqrt(dk)) @ V)
+    return np.hstack(outs) @ WO
+_X = np.array([[1., 0, 1, 0], [0, 1, 0, 1], [1, 0, 0, 1]]); _I = np.eye(4)
+_r = np.random.default_rng(5)
+_X2 = _r.standard_normal((5, 8)); _W = [_r.standard_normal((8, 8)) for _ in range(4)]
+_o2 = mha(_X2, *_W, 4)
+check("the output is T × d", np.shape(_o2) == (5, 8), "return the concatenated heads (T × d) multiplied by WO (d × d)")
+check("with h = 1 it is ordinary attention followed by WO", np.allclose(mha(_X2, *_W, 1), _mha(_X2, *_W, 1)), "with one head, d_k = d: softmax(Q Kᵀ / √d) V, then @ WO")
+check("matches the worked example: 'it' -> (0.802, 0.198, 0.198, 0.802)", np.allclose(mha(_X, _I, _I, _I, _I, 2)[2], [0.802, 0.198, 0.198, 0.802], atol=1e-3), "head r must use only its own d_k columns of Q, K and V, and scale by √d_k (not √d)")
+check("matches the reference with h = 4 heads", np.allclose(_o2, _mha(_X2, *_W, 4)), "check the split (columns r·d_k to (r+1)·d_k), the √d_k scaling, the softmax over each row and the order of the heads in the concatenation")
+</script>
+    <script type="text/x-python" class="solution">
+def mha(X, WQ, WK, WV, WO, h):
+    T, d = X.shape
+    dk = d // h
+    split = lambda M: M.reshape(T, h, dk).transpose(1, 0, 2)
+    Q, K, V = split(X @ WQ), split(X @ WK), split(X @ WV)
+    A = softmax(Q @ K.transpose(0, 2, 1) / np.sqrt(dk))
+    H = (A @ V).transpose(1, 0, 2).reshape(T, d)
+    return H @ WO
+</script>
+  </div>
+</section>

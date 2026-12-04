@@ -28,7 +28,7 @@
   };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const sigmoid = z => 1 / (1 + Math.exp(-z));
-  const reduced = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const reduced = () => document.documentElement.classList.contains('printing') || !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);   // nothing starts to animate while printing
   // compact number format: fixed decimals, or exponent when very large / very small
   function fmt(v, d) {
     if (!isFinite(v)) return '∞';
@@ -426,7 +426,7 @@
       'Raise the degree until the curve chases the noise and test error shoots up, then add ridge λ to tame it.');
     const cv = ui.cv, f = x => Math.sin(2 * Math.PI * x), SD = 0.25, YR = 1.8;
     ui.vis.prepend(mk('div', 'mini', 'Fit<span class="sim-key" style="--k:var(--ink-blue)">polynomial</span>' +
-      '<span class="sim-key sim-dash" style="--k:var(--ink-2)">true sin(2πx)</span><span class="sim-key sim-dot" style="--k:var(--maroon-ink)">samples</span>'));
+      '<span class="sim-key sim-dash" style="--k:var(--ink-2)">true sin(2πx)</span><span class="sim-key sim-dot" style="--k:var(--p-teal)">training samples</span>'));
     cv.setAttribute('aria-label', 'Training samples, the true sine curve and the fitted polynomial');
     const rnd = mulberry32(5), g = gaussFrom(rnd);
     const tr = mulberry32(99), tg = gaussFrom(tr);
@@ -505,7 +505,7 @@
       curve(x => evalP(coef, x), t.b, 2.6);
       c.restore();
       const r = Math.max(4, A.fs * 0.33);
-      for (const [x, y] of train) dot(c, X(x), Y(y), r, t.a, t.surface);
+      for (const [x, y] of train) dot(c, X(x), Y(y), r, css('--p-teal'), t.surface);
     }
     // train / test MSE vs degree on a log axis
     function drawCurves(t) {
@@ -528,7 +528,7 @@
       [0, 5, 10, 15].forEach(d => { c.textAlign = d ? 'center' : 'left'; c.fillText(String(d), X(d), A.h - padB + 3); });
       c.strokeStyle = t.ink; c.setLineDash([3, 3]);
       c.beginPath(); c.moveTo(X(deg), padT); c.lineTo(X(deg), A.h - padB); c.stroke(); c.setLineDash([]);
-      [[curves.tr, t.a], [curves.te, t.b]].forEach(([arr, col]) => {
+      [[curves.tr, css('--p-teal')], [curves.te, css('--p-rose')]].forEach(([arr, col]) => {
         c.strokeStyle = col; c.lineWidth = 2; c.beginPath();
         arr.forEach((v, d) => d ? c.lineTo(X(d), Y(v)) : c.moveTo(X(d), Y(v)));
         c.stroke();
@@ -548,7 +548,7 @@
       i => { lamI = i; refit(); draw(); });
     buttons(ui, [['New sample', false, () => { sample(); refit(); draw(); }]]);
     const M = metrics(ui, ['Train MSE', 'Test MSE', '# Params']);
-    const cap = mk('div', 'mini', 'MSE vs. degree (log)<span class="sim-key" style="--k:var(--maroon-ink)">train</span><span class="sim-key" style="--k:var(--ink-blue)">test</span>');
+    const cap = mk('div', 'mini', 'MSE vs. degree (log)<span class="sim-key" style="--k:var(--p-teal)">train</span><span class="sim-key" style="--k:var(--p-rose)">test</span>');
     const cv2 = mk('canvas');
     cv2.id = ui.id('mse'); cv2.setAttribute('aria-label', 'Training and test mean squared error versus polynomial degree');
     const box = mk('div'); box.append(cap, cv2); ui.panel.append(box);
