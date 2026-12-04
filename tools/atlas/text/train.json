@@ -1,0 +1,633 @@
+{
+ "sgd": {
+  "aka": "SGD, mini-batch gradient descent",
+  "d": "Gradient descent that estimates the gradient from a small random subset of the training data (a mini-batch) at each step, instead of from the whole dataset.",
+  "x": "Computing the exact gradient over millions of examples for every step is slow. A mini-batch of, say, 32 to 512 examples gives a noisy but unbiased estimate at a fraction of the cost, so you take many more steps in the same time. One pass through the data is an epoch. The noise also helps the optimizer move off flat regions and saddle points. Larger batches reduce the noise (its standard deviation falls like one over the square root of the batch size) and use hardware better, but give fewer steps per epoch. Strictly, stochastic gradient descent uses one example per step; in deep learning the name usually means the mini-batch version.",
+  "ex": "With 60,000 training images and batch size 32, one epoch is 60,000 / 32 = 1,875 updates; full-batch gradient descent would make just 1 update in the same pass over the data. Quadrupling the batch to 128 halves the gradient noise.",
+  "f": "\\mathbf{w} \\leftarrow \\mathbf{w} - \\frac{\\eta}{B}\\sum_{i \\in \\mathcal{B}} \\nabla \\ell_i(\\mathbf{w})",
+  "fx": "\\(\\mathbf{w}\\): the weights; \\(\\eta\\): the learning rate; \\(\\mathcal{B}\\): a random mini-batch of \\(B\\) examples; \\(\\nabla \\ell_i\\): the gradient of example \\(i\\)'s loss.",
+  "rel": [
+   [
+    "backpropagation",
+    "uses",
+    "Each step needs the mini-batch gradient, which backpropagation computes."
+   ],
+   [
+    "online-learning",
+    "used-in",
+    "Updating on one example at a time is also how online learning adapts to a stream of data."
+   ],
+   [
+    "learning-curve",
+    "leads-to",
+    "Plotting the loss after each epoch gives the learning curves used to diagnose training."
+   ]
+  ],
+  "course": [
+   "minibatch-sgd"
+  ],
+  "books": [
+   "mlr",
+   "bb",
+   "gbc"
+  ],
+  "links": [
+   [
+    "PyTorch: SGD",
+    "https://docs.pytorch.org/docs/stable/generated/torch.optim.SGD.html"
+   ]
+  ]
+ },
+ "momentum": {
+  "aka": "heavy ball method, Nesterov momentum",
+  "d": "An optimizer tweak that keeps a running average of past gradients and moves along it, so steps build up speed in consistent directions and cancel out in zigzagging ones.",
+  "x": "Plain gradient descent in a long, narrow valley bounces between the steep walls while crawling along the floor. Momentum keeps a velocity: each step adds the new gradient to a decayed copy of the old velocity, then moves the weights by it. Along the valley floor the gradients agree and the velocity grows; across it they alternate in sign and largely cancel. A decay of β = 0.9 averages roughly the last 10 gradients. Nesterov momentum evaluates the gradient at the look-ahead point, which often reduces overshooting.",
+  "ex": "With β = 0.9 and a constant gradient g, the velocity approaches g / (1 - 0.9) = 10g, so steps become ten times longer than plain gradient descent's. If the gradient flips between +g and -g every step, the velocity settles at about ±g / 1.9 ≈ ±0.53g, so the zigzag is damped instead of amplified.",
+  "f": "\\mathbf{v} \\leftarrow \\beta\\,\\mathbf{v} + \\nabla L(\\mathbf{w}), \\quad \\mathbf{w} \\leftarrow \\mathbf{w} - \\eta\\,\\mathbf{v}",
+  "fx": "\\(\\mathbf{w}\\): the weights; \\(\\mathbf{v}\\): the velocity, a decaying sum of past gradients; \\(\\beta\\): the decay, often 0.9; \\(\\nabla L(\\mathbf{w})\\): the current gradient; \\(\\eta\\): the learning rate.",
+  "rel": [
+   [
+    "learning-rate-schedule",
+    "contrast",
+    "Momentum shapes each step from past gradients; a schedule changes the base step size over the course of training."
+   ],
+   [
+    "eigen",
+    "uses",
+    "How much momentum helps depends on the ratio of the largest to smallest Hessian eigenvalue, the condition number."
+   ]
+  ],
+  "course": [
+   "optimizers"
+  ],
+  "books": [
+   "mlr",
+   "bb",
+   "gbc"
+  ],
+  "links": [
+   [
+    "Distill: Why Momentum Really Works",
+    "https://distill.pub/2017/momentum/"
+   ]
+  ]
+ },
+ "adam": {
+  "aka": "AdamW, RMSProp",
+  "d": "A popular optimizer that combines momentum with a per-weight step size scaled by a running average of squared gradients, so each parameter gets its own effective learning rate.",
+  "x": "Adam (adaptive moment estimation) tracks two averages for every weight: m, a momentum-style mean of recent gradients, and v, a mean of their squares. The update divides m by the square root of v, so weights with consistently large gradients take smaller steps and rarely updated weights take relatively larger ones. Both averages are corrected for starting at zero. Its defaults (learning rate 0.001, β1 = 0.9, β2 = 0.999) work across many problems. RMSProp (root mean square propagation) is the same idea without momentum, and AdamW, Adam with decoupled weight decay, is the standard choice for training transformers.",
+  "ex": "On the first step the bias-corrected m divided by the square root of v equals the sign of the gradient, so every weight moves by about the learning rate, 0.001, whether its gradient is 0.001 or 100. Plain SGD (stochastic gradient descent) at the same rate would move them by 0.000001 and 0.1.",
+  "f": "\\mathbf{w} \\leftarrow \\mathbf{w} - \\eta\\,\\frac{\\hat{\\mathbf{m}}}{\\sqrt{\\hat{\\mathbf{v}}} + \\epsilon}",
+  "fx": "\\(\\mathbf{w}\\): the weights; \\(\\hat{\\mathbf{m}}\\), \\(\\hat{\\mathbf{v}}\\): bias-corrected running means of the gradients and of their squares, per weight; \\(\\eta\\): the learning rate; \\(\\epsilon\\): a tiny constant.",
+  "rel": [
+   [
+    "weight-decay",
+    "uses",
+    "AdamW applies weight decay directly to the weights instead of through the gradient, which works better with Adam's scaling."
+   ],
+   [
+    "sgd",
+    "alternative",
+    "Well-tuned SGD with momentum still matches or beats Adam on some vision tasks, while Adam needs less tuning."
+   ],
+   [
+    "transformer",
+    "used-in",
+    "Transformers are almost always trained with Adam or AdamW plus a warmup schedule."
+   ]
+  ],
+  "course": [
+   "optimizers"
+  ],
+  "books": [
+   "bb",
+   "gbc"
+  ],
+  "links": [
+   [
+    "Kingma and Ba, Adam (arXiv)",
+    "https://arxiv.org/abs/1412.6980"
+   ],
+   [
+    "PyTorch: Adam",
+    "https://docs.pytorch.org/docs/stable/generated/torch.optim.Adam.html"
+   ]
+  ]
+ },
+ "learning-rate-schedule": {
+  "aka": "learning-rate decay, warmup, cosine schedule",
+  "d": "A rule that changes the learning rate during training, usually starting small (warmup), staying high for most of training and then decaying toward zero.",
+  "x": "At the start, weights and optimizer statistics are poorly estimated, so a large step can blow training up; warmup ramps the rate up linearly over the first few hundred or thousand steps. A high rate then makes fast progress. Toward the end, a lower rate lets the noisy updates settle into a minimum instead of bouncing around it. Common decays are step (divide by 10 at set epochs), cosine (follow half a cosine curve down to zero) and linear. The learning rate is usually the most important hyperparameter, and its schedule matters nearly as much.",
+  "ex": "Peak rate 0.001, 500 warmup steps, cosine decay to zero at step 10,000: the rate is 0.0005 at step 250, peaks at 0.001 at step 500, is back to 0.0005 at step 5,250 (halfway through the decay) and reaches 0 at step 10,000.",
+  "f": "\\eta_t = \\tfrac{1}{2}\\,\\eta_{\\max}\\Big(1 + \\cos\\frac{\\pi\\,(t - W)}{T - W}\\Big), \\quad W \\le t \\le T",
+  "fx": "\\(\\eta_t\\): the learning rate at step \\(t\\); \\(\\eta_{\\max}\\): the peak rate; \\(W\\): the warmup steps, during which the rate rises linearly; \\(T\\): the total steps.",
+  "rel": [
+   [
+    "adam",
+    "used-in",
+    "Adam-trained transformers often diverge without warmup, partly because early estimates of gradient variance are noisy."
+   ],
+   [
+    "hyperparameter-tuning",
+    "part-of",
+    "The peak learning rate and its schedule are usually the first hyperparameters worth tuning."
+   ]
+  ],
+  "course": [
+   "lr-schedules"
+  ],
+  "books": [
+   "bb",
+   "gbc"
+  ],
+  "links": [
+   [
+    "PyTorch: torch.optim and learning-rate schedulers",
+    "https://docs.pytorch.org/docs/stable/optim.html"
+   ],
+   [
+    "Loshchilov and Hutter, SGDR (arXiv)",
+    "https://arxiv.org/abs/1608.03983"
+   ]
+  ]
+ },
+ "loss-landscape": {
+  "d": "The shape of the loss as a function of all of a network's weights: a surface in millions of dimensions with valleys, plateaus, ridges and saddle points.",
+  "x": "Training is a walk downhill on this surface. For deep networks it is not convex, so nothing guarantees reaching the global minimum, yet gradient methods usually find low-loss solutions in practice. In high dimensions, most points with zero gradient are saddle points, which curve up in some directions and down in others, rather than bad local minima. Researchers plot the landscape along one or two random directions; such plots suggest residual connections and wide layers make it smoother, and that flat minima, where the loss changes little nearby, tend to generalize better than sharp ones, though that link is still debated.",
+  "ex": "f(x, y) = x^2 - y^2 has zero gradient at (0, 0), but that point is a saddle, not a minimum: the Hessian has eigenvalues 2 and -2, so the loss rises along x and falls along y. A small push in the y direction lets gradient descent escape.",
+  "rel": [
+   [
+    "residual-connection",
+    "contrast",
+    "Plots of the landscape with and without skip connections show much smoother surfaces for residual networks."
+   ],
+   [
+    "jacobian-hessian",
+    "uses",
+    "The Hessian's eigenvalues describe local curvature: all positive at a minimum, mixed signs at a saddle."
+   ],
+   [
+    "double-descent",
+    "leads-to",
+    "Very large networks have many perfect-fit solutions, and which one training reaches shapes test error."
+   ]
+  ],
+  "books": [
+   "bb",
+   "gbc"
+  ],
+  "links": [
+   [
+    "Li et al., Visualizing the Loss Landscape of Neural Nets (arXiv)",
+    "https://arxiv.org/abs/1712.09913"
+   ]
+  ]
+ },
+ "weight-init": {
+  "aka": "Xavier (Glorot) initialization, He initialization",
+  "d": "Choosing the starting values of a network's weights so that signals and gradients keep a reasonable size as they pass through many layers.",
+  "x": "If all weights start equal, every neuron in a layer computes the same thing and they never become different, so weights start random. The scale matters: too large and activations blow up layer after layer, too small and they shrink to zero, and gradients do the same on the way back. Xavier (Glorot) initialization sets the variance to 2/(fan-in + fan-out), suited to tanh units; He initialization uses 2/fan-in for ReLU (rectified linear unit) layers, since ReLU zeroes about half its inputs. Fan-in is the number of inputs to a unit. Normalization layers and residual connections made deep networks less sensitive to this choice, but it still matters.",
+  "ex": "A ReLU layer with 512 inputs gets He weights with standard deviation sqrt(2/512) = 0.0625. With standard deviation 1 instead, each pre-activation would have a standard deviation of about sqrt(512) ≈ 22.6 for unit-variance inputs, and that growth compounds layer after layer.",
+  "f": "\\mathrm{Var}(w) = \\frac{2}{n_{\\text{in}}}",
+  "fx": "\\(w\\): one weight of the layer; \\(n_{\\text{in}}\\): the number of inputs to each unit (fan-in). This is He initialization for ReLU layers.",
+  "rel": [
+   [
+    "activation-function",
+    "uses",
+    "The right scale depends on the activation: Xavier suits tanh, He suits ReLU."
+   ],
+   [
+    "batch-norm",
+    "alternative",
+    "Normalization layers rescale activations during training, making networks far less sensitive to the starting scale."
+   ],
+   [
+    "transfer-learning",
+    "alternative",
+    "When a related model exists, starting from its pretrained weights beats any random initialization."
+   ]
+  ],
+  "course": [
+   "initialization"
+  ],
+  "books": [
+   "bb",
+   "gbc"
+  ],
+  "links": [
+   [
+    "He et al., Delving Deep into Rectifiers (arXiv)",
+    "https://arxiv.org/abs/1502.01852"
+   ],
+   [
+    "PyTorch: torch.nn.init",
+    "https://docs.pytorch.org/docs/stable/nn.init.html"
+   ]
+  ]
+ },
+ "vanishing-gradients": {
+  "aka": "exploding gradients",
+  "d": "The tendency of gradients to shrink toward zero, or blow up, as backpropagation multiplies them through many layers, which stalls or destabilizes the training of deep networks.",
+  "x": "The gradient that reaches an early layer is a product of one factor per layer above it. If those factors are mostly below 1, the product decays exponentially and early layers barely learn; if they are above 1, it grows exponentially and training diverges with huge updates. Sigmoid and tanh units saturate and have small slopes, which makes vanishing worse, and recurrent networks suffer badly because they reuse the same weights at every time step. Remedies include ReLU (rectified linear unit) activations, careful initialization, normalization layers, residual connections, gated units such as the LSTM (long short-term memory) and gradient clipping.",
+  "ex": "Multiplying per-layer factors over 50 layers: 0.9^50 ≈ 0.005 while 1.1^50 ≈ 117. A factor only 10 percent away from 1 either shrinks the gradient almost two-hundredfold or grows it more than a hundredfold.",
+  "rel": [
+   [
+    "eigen",
+    "uses",
+    "For a repeated weight matrix, whether gradients vanish or explode depends on whether its largest eigenvalue magnitude is below or above 1."
+   ],
+   [
+    "weight-init",
+    "leads-to",
+    "Initialization schemes are designed so each layer's factor stays close to 1 at the start of training."
+   ],
+   [
+    "deep-learning",
+    "leads-to",
+    "Taming vanishing gradients with ReLU, better initialization and normalization helped make very deep networks practical."
+   ]
+  ],
+  "course": [
+   "vanishing-gradients"
+  ],
+  "books": [
+   "bb",
+   "gbc"
+  ],
+  "links": [
+   [
+    "Pascanu et al., On the difficulty of training recurrent neural networks (arXiv)",
+    "https://arxiv.org/abs/1211.5063"
+   ]
+  ]
+ },
+ "batch-norm": {
+  "aka": "BatchNorm, BN",
+  "d": "A layer that normalizes each feature to zero mean and unit variance across the current mini-batch, then rescales it with two learned numbers, which helps deep networks train faster and more reliably.",
+  "x": "For each feature or channel, batch normalization subtracts the mini-batch mean, divides by the mini-batch standard deviation, then applies a learned scale γ and shift β so the layer can still output any range. This keeps activations well scaled, allows larger learning rates and reduces sensitivity to initialization. During training it uses batch statistics; at test time it switches to running averages collected during training, a common source of bugs. It works poorly with very small batches, and the original explanation (reducing internal covariate shift) is disputed, even though the method clearly helps.",
+  "ex": "A feature takes the values 2, 4, 6 and 8 in a batch of four: mean 5, variance 5, standard deviation 2.236. The normalized values are -1.342, -0.447, 0.447 and 1.342. With learned γ = 2 and β = 1 the outputs become -1.683, 0.106, 1.894 and 3.683.",
+  "f": "\\hat{x} = \\frac{x - \\mu_{\\mathcal{B}}}{\\sqrt{\\sigma_{\\mathcal{B}}^2 + \\epsilon}}, \\quad y = \\gamma\\,\\hat{x} + \\beta",
+  "fx": "\\(x\\): one feature value; \\(\\mu_{\\mathcal{B}}\\), \\(\\sigma_{\\mathcal{B}}^2\\): its mean and variance over the mini-batch; \\(\\epsilon\\): a small constant; \\(\\hat{x}\\): the normalized value; \\(\\gamma\\), \\(\\beta\\): learned scale and shift; \\(y\\): the output.",
+  "rel": [
+   [
+    "feature-scaling",
+    "extends",
+    "Batch norm applies the standardization you do to inputs to every hidden layer, inside the network."
+   ],
+   [
+    "cnn",
+    "used-in",
+    "Batch norm after convolution layers became standard in convolutional networks such as ResNet (residual network)."
+   ],
+   [
+    "dropout",
+    "contrast",
+    "The batch-to-batch noise in batch norm has a mild regularizing effect, which can make dropout less necessary."
+   ]
+  ],
+  "course": [
+   "initialization"
+  ],
+  "books": [
+   "bb",
+   "gbc"
+  ],
+  "links": [
+   [
+    "Ioffe and Szegedy, Batch Normalization (arXiv)",
+    "https://arxiv.org/abs/1502.03167"
+   ]
+  ]
+ },
+ "layer-norm": {
+  "aka": "LayerNorm, RMSNorm",
+  "d": "A normalization layer that standardizes the features of each single example, such as one token's vector, using that example's own mean and variance instead of statistics across the batch.",
+  "x": "Layer normalization computes the mean and standard deviation over the features of one example, normalizes, then applies a learned scale and shift per feature. Because it never looks across the batch, it behaves the same in training and at inference, works with batch size 1 and handles sequences of different lengths, which is why transformers use it instead of batch normalization. Many large language models use RMSNorm (root mean square normalization), a cheaper variant that skips subtracting the mean, and place the normalization before each sublayer (pre-norm) for more stable training.",
+  "ex": "A token vector (1, 2, 3, 6) has mean 3 and variance 3.5, so standard deviation 1.871. Layer norm maps it to (-1.069, -0.535, 0, 1.604), no matter which other examples are in the batch.",
+  "f": "\\mathrm{LN}(\\mathbf{x}) = \\boldsymbol{\\gamma} \\odot \\frac{\\mathbf{x} - \\mu}{\\sqrt{\\sigma^2 + \\epsilon}} + \\boldsymbol{\\beta}",
+  "fx": "\\(\\mathbf{x}\\): one example's feature vector; \\(\\mu\\), \\(\\sigma^2\\): the mean and variance of its entries; \\(\\epsilon\\): a small constant; \\(\\boldsymbol{\\gamma}\\), \\(\\boldsymbol{\\beta}\\): learned scale and shift per feature; \\(\\odot\\): elementwise product.",
+  "rel": [
+   [
+    "rnn",
+    "used-in",
+    "Layer norm was proposed partly for recurrent networks, where batch statistics would change at every time step."
+   ],
+   [
+    "large-language-model",
+    "used-in",
+    "Nearly every large language model normalizes each token's vector with layer norm or RMSNorm before its sublayers."
+   ]
+  ],
+  "course": [
+   "initialization",
+   "transformer-block"
+  ],
+  "books": [
+   "bb"
+  ],
+  "links": [
+   [
+    "Ba, Kiros and Hinton, Layer Normalization (arXiv)",
+    "https://arxiv.org/abs/1607.06450"
+   ]
+  ]
+ },
+ "residual-connection": {
+  "aka": "skip connection, shortcut connection",
+  "d": "A shortcut that adds a block's input to its output, y = x + F(x), so the block only has to learn a correction and gradients have a direct path back through the network.",
+  "x": "Before residual connections, making a plain network deeper than a few dozen layers often made even its training error worse. With a skip connection, a block that learns F(x) = 0 is simply the identity, so adding blocks should not hurt. During backpropagation the derivative of x + F(x) includes a term of 1, so gradients can flow back through the shortcuts without shrinking layer after layer. Introduced in ResNet (residual network) in 2015, skips now appear in nearly every deep architecture, including every transformer layer, which wraps both its attention and feed-forward sublayers in them.",
+  "ex": "Through 50 plain layers that each scale the gradient by 0.5, the signal shrinks to 0.5^50 ≈ 8.9 × 10^-16, effectively zero. With skips, each block's derivative is 1 + F'(x), and the path that runs only through the shortcuts carries the gradient back unchanged.",
+  "f": "\\mathbf{y} = \\mathbf{x} + F(\\mathbf{x})",
+  "fx": "\\(\\mathbf{x}\\): the block's input; \\(F\\): the block's layers, for example two convolutions or an attention sublayer; \\(\\mathbf{y}\\): the output, the same shape as \\(\\mathbf{x}\\).",
+  "rel": [
+   [
+    "lstm",
+    "contrast",
+    "LSTM (long short-term memory) networks carry gradients across time steps by addition; residual connections do it across layers."
+   ],
+   [
+    "boosting",
+    "contrast",
+    "Boosting adds corrections from separate models; a residual block adds a learned correction inside one network."
+   ],
+   [
+    "unet",
+    "contrast",
+    "U-Net's skips concatenate encoder features onto the decoder instead of adding them, to keep fine spatial detail."
+   ]
+  ],
+  "course": [
+   "vanishing-gradients",
+   "transformer-block"
+  ],
+  "books": [
+   "bb"
+  ]
+ },
+ "gradient-clipping": {
+  "d": "Capping the size of the gradient before each update, so that a rare, huge gradient cannot throw the weights far off course.",
+  "x": "Some losses have cliffs: regions where the gradient suddenly becomes enormous, common in recurrent networks and in large transformer runs. One such step can undo hours of training. Clipping by norm computes the length of the full gradient vector and, if it exceeds a threshold, scales the whole vector down to that length, keeping its direction. Clipping by value caps each component separately, which can change the direction. A threshold of 1.0 on the global norm is a common choice for language models.",
+  "ex": "Threshold 1.0 and gradient (3, 4), whose norm is 5: clipping by norm scales it by 1/5 to (0.6, 0.8), same direction, length 1. Clipping each value to [-1, 1] would give (1, 1), which points in a different direction.",
+  "f": "\\mathbf{g} \\leftarrow \\mathbf{g}\\cdot\\min\\!\\Big(1, \\frac{c}{\\lVert \\mathbf{g} \\rVert}\\Big)",
+  "fx": "\\(\\mathbf{g}\\): the gradient vector of all parameters; \\(\\lVert \\mathbf{g} \\rVert\\): its length (L2 norm); \\(c\\): the clipping threshold.",
+  "rel": [
+   [
+    "rnn",
+    "used-in",
+    "Clipping became standard for recurrent networks, whose gradients can explode over long sequences."
+   ],
+   [
+    "large-language-model",
+    "used-in",
+    "Large language model training runs clip the global gradient norm to survive occasional loss spikes."
+   ]
+  ],
+  "course": [
+   "vanishing-gradients"
+  ],
+  "books": [
+   "gbc"
+  ],
+  "links": [
+   [
+    "PyTorch: clip_grad_norm_",
+    "https://docs.pytorch.org/docs/stable/generated/torch.nn.utils.clip_grad_norm_.html"
+   ]
+  ]
+ },
+ "dropout": {
+  "d": "A regularization method that randomly switches off a fraction of neurons at each training step, so the network cannot rely on any single unit and generalizes better.",
+  "x": "During training, each unit's output is set to zero with probability p (often 0.1 to 0.5) and the survivors are scaled up by 1/(1 - p), so the expected total stays the same. Each step therefore trains a different thinned network, and the full network used at test time, with dropout off, behaves like an average of many of them. Units must learn features that are useful on their own rather than ones that only work with specific partners. Remember to switch the model to evaluation mode for inference, or its predictions stay random.",
+  "ex": "With p = 0.5, activations (2, 4, 6, 8) and a random mask (1, 0, 1, 0), the output is (4, 0, 12, 0): two units dropped, the survivors doubled. Each unit's expected value is unchanged, for example 0.5 × 4 + 0.5 × 0 = 2 for the first.",
+  "f": "\\tilde{h}_i = \\frac{m_i}{1 - p}\\,h_i, \\quad m_i \\sim \\mathrm{Bernoulli}(1 - p)",
+  "fx": "\\(h_i\\): a unit's output; \\(\\tilde{h}_i\\): the output after dropout; \\(m_i\\): a random mask, 1 with probability \\(1 - p\\) and 0 otherwise; \\(p\\): the drop rate. At test time nothing is dropped.",
+  "rel": [
+   [
+    "bagging",
+    "contrast",
+    "Bagging trains and averages separate models; dropout gets a similar averaging effect inside one network at almost no extra cost."
+   ],
+   [
+    "weight-decay",
+    "alternative",
+    "Weight decay limits weight size while dropout injects noise; both fight overfitting and are often combined."
+   ],
+   [
+    "uncertainty-quantification",
+    "used-in",
+    "Keeping dropout on at test time and averaging many predictions, called Monte Carlo dropout, gives a rough uncertainty estimate."
+   ]
+  ],
+  "course": [
+   "regularizing-networks"
+  ],
+  "books": [
+   "bb",
+   "gbc"
+  ],
+  "links": [
+   [
+    "Hinton et al., Improving neural networks by preventing co-adaptation (arXiv)",
+    "https://arxiv.org/abs/1207.0580"
+   ],
+   [
+    "PyTorch: Dropout",
+    "https://docs.pytorch.org/docs/stable/generated/torch.nn.Dropout.html"
+   ]
+  ]
+ },
+ "weight-decay": {
+  "aka": "L2 regularization, AdamW",
+  "d": "A regularizer that shrinks every weight a little toward zero at each training step, discouraging large weights and the overly complex fits that come with them.",
+  "x": "With plain SGD (stochastic gradient descent), weight decay is the same as adding an L2 penalty, (λ/2) times the sum of squared weights, to the loss: its gradient pulls each weight toward zero in proportion to its size, and a weight stays large only if the data keeps pushing back. With adaptive optimizers such as Adam the two are not equivalent, because Adam rescales the penalty's gradient per weight. AdamW instead decays the weights directly, outside the adaptive step, and usually generalizes better. Typical strengths run from about 0.0001 with SGD to 0.01 to 0.1 with AdamW.",
+  "ex": "A learning rate of 0.1 and decay λ = 0.01 multiply every weight by 1 - 0.1 × 0.01 = 0.999 at each step. With no push back from the data, a weight would fall to 0.999^1000 ≈ 0.37 of its value after 1,000 steps.",
+  "f": "\\mathbf{w} \\leftarrow (1 - \\eta\\lambda)\\,\\mathbf{w} - \\eta\\,\\nabla L(\\mathbf{w})",
+  "fx": "\\(\\mathbf{w}\\): the weights; \\(\\eta\\): the learning rate; \\(\\lambda\\): the decay strength; \\(\\nabla L(\\mathbf{w})\\): the gradient of the data loss.",
+  "rel": [
+   [
+    "ridge-regression",
+    "extends",
+    "Weight decay on a linear model is ridge regression; deep learning applies the same L2 shrinkage to every layer."
+   ],
+   [
+    "adam",
+    "used-in",
+    "AdamW, Adam with decoupled weight decay, is the standard optimizer for transformers."
+   ],
+   [
+    "map-estimation",
+    "uses",
+    "An L2 penalty is the same as MAP (maximum a posteriori) estimation with a zero-mean Gaussian prior on the weights."
+   ]
+  ],
+  "course": [
+   "regularizing-networks",
+   "optimizers"
+  ],
+  "books": [
+   "bb",
+   "gbc"
+  ],
+  "links": [
+   [
+    "Loshchilov and Hutter, Decoupled Weight Decay Regularization (arXiv)",
+    "https://arxiv.org/abs/1711.05101"
+   ]
+  ]
+ },
+ "early-stopping": {
+  "d": "Stopping training when the error on held-out validation data stops improving, and keeping the weights from the best point, before the model starts to overfit.",
+  "x": "Training loss usually keeps falling, but validation loss falls, flattens, then rises as the model starts to memorize the training set. Early stopping checks validation loss after each epoch, saves a checkpoint whenever it reaches a new best, and halts after a set number of epochs without improvement, called the patience. It is cheap, needs no change to the model, and acts as a regularizer, since fewer steps keep the weights closer to their small starting values. Because the validation set now helps choose a setting, final results must come from a separate test set.",
+  "ex": "Suppose validation loss bottoms out at 0.31 after epoch 12 and then rises. With a patience of 5, training stops after epoch 17, the fifth epoch in a row without a new best, and the epoch-12 weights are restored.",
+  "rel": [
+   [
+    "weight-decay",
+    "alternative",
+    "For linear models trained by gradient descent, stopping early has an effect similar to an L2 penalty."
+   ],
+   [
+    "gradient-boosting",
+    "used-in",
+    "Gradient-boosting libraries use early stopping on a validation set to choose the number of trees."
+   ]
+  ],
+  "course": [
+   "regularizing-networks",
+   "learning-curves"
+  ],
+  "books": [
+   "mlr",
+   "bb",
+   "gbc"
+  ]
+ },
+ "double-descent": {
+  "d": "The finding that test error can fall, rise to a peak, and then fall again as a model grows past the point where it can fit the training data exactly.",
+  "x": "The classical bias-variance picture predicts a U-shaped test error: too simple underfits, too complex overfits. Many modern models instead show a second descent. Error peaks near the interpolation threshold, where the model has just enough capacity to fit every training point, because the one fit that does so must chase the noise. Past the threshold, many perfect fits exist, and training tends to pick a smooth, small-norm one, so test error falls again, sometimes below the classical best. It appears in linear models, random features, tree ensembles and deep networks, as model size or training time grows.",
+  "ex": "Fit 50 noisy points by minimum-norm least squares using the first p of 400 random features (median of 200 runs). Test error is 1.22 at p = 10, spikes to about 96 at p = 50, where features equal data points, and falls to 0.88 at p = 400, lower than any smaller model tried.",
+  "rel": [
+   [
+    "overfitting",
+    "contrast",
+    "Past the interpolation threshold, more parameters can reduce overfitting instead of increasing it."
+   ],
+   [
+    "regularization",
+    "uses",
+    "Well-tuned regularization can flatten or remove the error peak at the interpolation threshold."
+   ],
+   [
+    "scaling-laws",
+    "leads-to",
+    "Scaling laws describe the steady gains of very large models, far past the second descent."
+   ]
+  ],
+  "course": [
+   "double-descent"
+  ],
+  "books": [
+   "bb"
+  ],
+  "links": [
+   [
+    "Belkin et al., Reconciling modern machine learning practice and the bias-variance trade-off (arXiv)",
+    "https://arxiv.org/abs/1812.11118"
+   ],
+   [
+    "Nakkiran et al., Deep Double Descent (arXiv)",
+    "https://arxiv.org/abs/1912.02292"
+   ]
+  ]
+ },
+ "gpu-acceleration": {
+  "aka": "GPU, TPU, AI accelerator",
+  "d": "Running neural network computations on GPUs (graphics processing units) or similar chips that do thousands of arithmetic operations in parallel, making training many times faster than on a CPU (central processing unit).",
+  "x": "Deep learning is dominated by large matrix multiplications, which split into many independent multiply-adds. A CPU has a few powerful cores; a GPU has thousands of simpler ones plus very fast memory, and recent models add tensor cores specialized for low-precision matrix math. Google's TPUs (tensor processing units) and other accelerators follow the same idea. Frameworks hide the details: in PyTorch you move a model and its data to the device with .to('cuda'). Memory, not only speed, often limits what you can train, and copying data between CPU and GPU is slow, so it is kept on the device.",
+  "ex": "Multiplying two 4096-by-4096 matrices takes 2 × 4096^3 ≈ 1.37 × 10^11 floating-point operations. A chip sustaining 100 trillion operations per second finishes in about 1.4 milliseconds; one sustaining 100 billion needs about 1.4 seconds, a thousand times longer.",
+  "rel": [
+   [
+    "cloud-compute",
+    "used-in",
+    "Most people rent GPUs by the hour from cloud providers rather than buying them."
+   ],
+   [
+    "dl-frameworks",
+    "used-in",
+    "PyTorch and JAX call vendor GPU libraries, so the same code runs on a CPU or a GPU."
+   ]
+  ],
+  "course": [
+   "tools"
+  ],
+  "books": [
+   "gbc"
+  ],
+  "links": [
+   [
+    "PyTorch: CUDA semantics",
+    "https://docs.pytorch.org/docs/stable/notes/cuda.html"
+   ]
+  ]
+ },
+ "mixed-precision": {
+  "aka": "float16, bfloat16, automatic mixed precision",
+  "d": "Training with 16-bit numbers for most calculations while keeping a 32-bit copy of the weights, which roughly halves memory traffic and speeds up the math on modern GPUs (graphics processing units).",
+  "x": "Standard 32-bit floats (float32) are more precise than training needs. In mixed precision, matrix multiplications and activations use a 16-bit format, float16 or bfloat16 (brain floating point), while a float32 master copy of the weights receives the updates, so tiny changes are not rounded away. float16 has a narrow range and small gradients can underflow to zero; loss scaling multiplies the loss by a large factor before backpropagation and divides the gradients afterward. bfloat16 keeps float32's exponent range with fewer mantissa bits and usually needs no scaling, which is why large-model training favors it.",
+  "ex": "A 7-billion-parameter model needs 28 gigabytes for float32 weights but 14 gigabytes in a 16-bit format. float16 has no normal numbers below about 6.1 × 10^-5 and nothing above 65,504, and a gradient of 10^-8 rounds to zero unless the loss is scaled up first.",
+  "rel": [
+   [
+    "quantization",
+    "contrast",
+    "Mixed precision lowers precision during training; quantization lowers it further, often to 8 or 4 bits, for inference."
+   ],
+   [
+    "distributed-training",
+    "used-in",
+    "Large distributed training runs combine mixed precision with sharding to fit models in GPU memory."
+   ]
+  ],
+  "links": [
+   [
+    "Micikevicius et al., Mixed Precision Training (arXiv)",
+    "https://arxiv.org/abs/1710.03740"
+   ],
+   [
+    "PyTorch: torch.amp",
+    "https://docs.pytorch.org/docs/stable/amp.html"
+   ]
+  ]
+ },
+ "distributed-training": {
+  "aka": "data parallelism, model parallelism",
+  "d": "Training one model across many GPUs (graphics processing units) or machines at once, by splitting the data, the model or both, so runs too big or slow for one device become possible.",
+  "x": "In data parallelism each device holds a full copy of the model, processes a different slice of each batch, and the gradients are averaged across devices (an all-reduce) before every update, so the result matches one big batch. When the model does not fit on one device it is split: tensor parallelism divides individual layers, pipeline parallelism gives groups of layers to different devices, and sharded methods such as ZeRO (Zero Redundancy Optimizer) and FSDP (fully sharded data parallel) spread weights, gradients and optimizer state across workers. Communication is the hard part: fast links between GPUs matter as much as the GPUs.",
+  "ex": "Eight GPUs each processing 32 examples give a global batch of 256. Training a 7-billion-parameter model with Adam in mixed precision takes about 16 bytes per parameter for weights, gradients and optimizer state, roughly 112 gigabytes, more than one 80-gigabyte GPU holds, so the state must be sharded.",
+  "rel": [
+   [
+    "federated-learning",
+    "contrast",
+    "Federated learning also trains across many machines, but on private data that never leaves each device."
+   ],
+   [
+    "large-language-model",
+    "used-in",
+    "Large language models are pretrained on thousands of accelerators using combined data, tensor and pipeline parallelism."
+   ],
+   [
+    "learning-rate-schedule",
+    "uses",
+    "Very large global batches usually need a scaled-up learning rate with warmup to train well."
+   ]
+  ],
+  "links": [
+   [
+    "PyTorch: Getting started with Distributed Data Parallel",
+    "https://docs.pytorch.org/tutorials/intermediate/ddp_tutorial.html"
+   ],
+   [
+    "Rajbhandari et al., ZeRO (arXiv)",
+    "https://arxiv.org/abs/1910.02054"
+   ]
+  ]
+ }
+}

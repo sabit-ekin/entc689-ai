@@ -1,0 +1,629 @@
+{
+ "convolution": {
+  "aka": "convolutional layer, filter, kernel",
+  "d": "An operation that slides a small grid of weights (a kernel or filter) across an input, computing a weighted sum at every position, so the same pattern detector is applied everywhere.",
+  "x": "At each location the kernel multiplies the patch beneath it elementwise and sums the result into one output value; sliding it over the whole image gives a feature map that lights up wherever the pattern appears. Because the same few weights are reused at every position, convolution needs far fewer parameters than a fully connected layer, and a pattern is detected wherever it is. Stride skips positions to shrink the output, and padding adds a border to keep the size. Strictly, deep learning libraries compute cross-correlation (the kernel is not flipped), but everyone calls it convolution.",
+  "ex": "A 3-by-3 kernel on a 5-by-5 image with no padding and stride 1 gives a 3-by-3 output (5 - 3 + 1 = 3); padding by 1 keeps it 5-by-5. In one dimension, sliding the kernel (1, 0, -1) over the signal (1, 2, 3, 4) gives 1 - 3 = -2 and 2 - 4 = -2: the same slope detected at each position.",
+  "f": "(I * K)(i, j) = \\sum_{m}\\sum_{n} I(i + m,\\, j + n)\\,K(m, n)",
+  "fx": "\\(I\\): the input image; \\(K\\): the kernel; \\((i, j)\\): the output position; \\(m\\), \\(n\\): offsets within the kernel. As in deep learning libraries, the kernel is not flipped.",
+  "rel": [
+   [
+    "attention",
+    "contrast",
+    "Convolution mixes a fixed local neighborhood with fixed weights; attention mixes any positions with weights computed from the input."
+   ],
+   [
+    "gnn",
+    "leads-to",
+    "Graph neural networks generalize convolution from pixel grids to arbitrary graphs of neighbors."
+   ],
+   [
+    "inductive-bias",
+    "uses",
+    "Convolution builds in locality and weight sharing, an inductive bias that matches images well."
+   ]
+  ],
+  "course": [
+   "cnn"
+  ],
+  "books": [
+   "bb",
+   "gbc"
+  ],
+  "links": [
+   [
+    "PyTorch: Conv2d",
+    "https://docs.pytorch.org/docs/stable/generated/torch.nn.Conv2d.html"
+   ]
+  ]
+ },
+ "cnn": {
+  "aka": "ConvNet",
+  "d": "A neural network built mainly from convolution layers, which learn small local pattern detectors, usually with pooling and a final classifier; the classic architecture for images.",
+  "x": "Early layers learn edges and color blobs, middle layers combine them into textures and parts, and deep layers respond to whole objects; each layer sees a larger region of the image (its receptive field) than the one before. Weight sharing keeps the parameter count small and lets the network respond to a feature wherever it appears. A typical design alternates convolution, ReLU (rectified linear unit) and downsampling, then ends with a classifier. CNNs drove the 2012 breakthrough in image recognition (AlexNet) and still power much of vision, audio and medical imaging, alongside vision transformers.",
+  "ex": "Connecting a 224-by-224 color image (150,528 values) to just 1,000 hidden units with a fully connected layer takes 150,528,000 weights. A convolution layer with 64 filters of size 3-by-3-by-3 needs 64 × 27 + 64 = 1,792 parameters, whatever the image size.",
+  "rel": [
+   [
+    "object-detection",
+    "used-in",
+    "Many object detectors run a CNN backbone and predict boxes from its feature maps."
+   ],
+   [
+    "data-augmentation",
+    "uses",
+    "Image CNNs are almost always trained with flips, crops and color changes to make up for limited data."
+   ]
+  ],
+  "course": [
+   "cnn"
+  ],
+  "books": [
+   "bb",
+   "gbc"
+  ],
+  "links": [
+   [
+    "Distill: Feature Visualization",
+    "https://distill.pub/2017/feature-visualization/"
+   ]
+  ]
+ },
+ "pooling": {
+  "aka": "max pooling, average pooling",
+  "d": "A downsampling step in a CNN (convolutional neural network) that summarizes each small window of a feature map by its maximum or average, shrinking the map and making it less sensitive to small shifts.",
+  "x": "Max pooling keeps the strongest response in each window, typically 2-by-2 with stride 2, so it halves width and height and discards three quarters of the values while keeping whether a feature was present. Average pooling takes the mean instead. Smaller maps cut computation and let later layers see larger parts of the image. Pooling has no learned weights. Global average pooling, which averages each whole channel to one number, often replaces the large fully connected layers at the end of modern CNNs; some designs drop pooling and use strided convolutions instead.",
+  "ex": "2-by-2 max pooling with stride 2 turns the 4-by-4 map with rows (1, 3, 2, 0), (4, 2, 1, 1), (0, 1, 5, 6), (2, 2, 7, 8) into the 2-by-2 map with rows (4, 2) and (2, 8). A 224-by-224 map becomes 112-by-112.",
+  "rel": [
+   [
+    "resnet",
+    "used-in",
+    "ResNet (residual network) ends with global average pooling instead of large fully connected layers."
+   ],
+   [
+    "convolution",
+    "contrast",
+    "Convolution has learned weights and detects patterns; pooling has none and only summarizes them."
+   ],
+   [
+    "unet",
+    "used-in",
+    "U-Net's encoder halves the resolution with max pooling at each level before the decoder upsamples back."
+   ]
+  ],
+  "course": [
+   "cnn"
+  ],
+  "books": [
+   "bb",
+   "gbc"
+  ],
+  "links": [
+   [
+    "PyTorch: MaxPool2d",
+    "https://docs.pytorch.org/docs/stable/generated/torch.nn.MaxPool2d.html"
+   ]
+  ]
+ },
+ "resnet": {
+  "aka": "residual network",
+  "d": "A family of very deep convolutional networks built from residual blocks with skip connections; it won the 2015 ImageNet competition and showed that networks with over a hundred layers can be trained.",
+  "x": "Each ResNet block computes a small change F(x) and adds it to its input. Stacking such blocks let the authors train networks of 50, 101 and 152 layers, while plain networks of similar depth trained worse. The deeper versions use a bottleneck block: a 1-by-1 convolution reduces the channels, a 3-by-3 convolution works on the thin version, and another 1-by-1 restores them. ResNet-50 remains a standard backbone and baseline in computer vision, and the residual idea spread to almost every later architecture.",
+  "ex": "At 256 channels, a bottleneck block (1-by-1 down to 64, 3-by-3 at 64, 1-by-1 back to 256) has 256 × 64 + 9 × 64 × 64 + 64 × 256 = 69,632 weights. Two plain 3-by-3 convolutions at 256 channels would need 2 × 9 × 256 × 256 = 1,179,648, about 17 times more.",
+  "rel": [
+   [
+    "transfer-learning",
+    "used-in",
+    "ImageNet-pretrained ResNets are a common starting point for fine-tuning on small image datasets."
+   ],
+   [
+    "batch-norm",
+    "uses",
+    "Every convolution in a ResNet is followed by batch normalization."
+   ],
+   [
+    "vision-transformer",
+    "alternative",
+    "Vision transformers rival ResNets when trained on very large datasets; ResNets stay strong on smaller ones."
+   ]
+  ],
+  "course": [
+   "cnn"
+  ],
+  "books": [
+   "bb"
+  ],
+  "links": [
+   [
+    "He et al., Deep Residual Learning for Image Recognition (arXiv)",
+    "https://arxiv.org/abs/1512.03385"
+   ]
+  ]
+ },
+ "unet": {
+  "d": "A convolutional network shaped like a U: an encoder shrinks the image to capture context, a decoder expands it back to full size, and skip connections carry fine detail across, giving one prediction per pixel.",
+  "x": "Designed in 2015 for segmenting biomedical images from very few annotated examples, U-Net downsamples several times to learn what is in the image, then upsamples to recover where it is. At each resolution the decoder concatenates the matching encoder feature maps, so sharp edges lost in downsampling come back. The output has the same height and width as the input, which suits any image-to-image task: segmentation, denoising, super-resolution. A U-Net is also the denoising network inside many diffusion models, including the original Stable Diffusion.",
+  "ex": "A U-Net on 256-by-256 images that halves the resolution four times works at 128, 64, 32 and finally 16-by-16 at the bottom, then doubles back up to 256. Its output assigns a class to each of the 256 × 256 = 65,536 pixels.",
+  "rel": [
+   [
+    "diffusion-model",
+    "used-in",
+    "Many diffusion models use a U-Net to predict the noise to remove at each step."
+   ],
+   [
+    "autoencoder",
+    "contrast",
+    "Like an autoencoder, U-Net compresses then expands, but its skips mean not everything must pass through the bottleneck."
+   ],
+   [
+    "medical-imaging",
+    "used-in",
+    "U-Net was built for biomedical segmentation and remains a standard tool for outlining organs and cells."
+   ]
+  ],
+  "books": [
+   "fos"
+  ],
+  "links": [
+   [
+    "Ronneberger et al., U-Net (arXiv)",
+    "https://arxiv.org/abs/1505.04597"
+   ]
+  ]
+ },
+ "rnn": {
+  "d": "A neural network for sequences that reads one element at a time and carries a hidden state forward, so each output can depend on everything seen so far.",
+  "x": "At each time step the RNN combines the new input with its previous hidden state through the same weights, then updates the state. Reusing the weights across steps lets it handle sequences of any length with a fixed number of parameters. Training unrolls the network over time and applies backpropagation through time. Plain RNNs struggle with long-range dependencies because gradients vanish or explode across many steps, which led to gated versions such as the LSTM (long short-term memory). Their step-by-step processing is also hard to parallelize, one reason transformers replaced them for most language tasks.",
+  "ex": "An RNN with 50 inputs and a 128-unit hidden state has 128 × 128 + 128 × 50 + 128 = 22,912 parameters in its recurrent layer, whether it reads a 10-word sentence or a 10,000-step sensor log.",
+  "f": "\\mathbf{h}_t = \\tanh(W\\mathbf{h}_{t-1} + U\\mathbf{x}_t + \\mathbf{b})",
+  "fx": "\\(\\mathbf{h}_t\\): the hidden state at step \\(t\\); \\(\\mathbf{x}_t\\): the input at step \\(t\\); \\(W\\), \\(U\\), \\(\\mathbf{b}\\): weights and bias shared across all steps.",
+  "rel": [
+   [
+    "hmm",
+    "contrast",
+    "A hidden Markov model also carries a hidden state through time, but with discrete states and fixed probabilities instead of learned vectors."
+   ],
+   [
+    "kalman-filter",
+    "contrast",
+    "A Kalman filter updates its hidden state with fixed linear equations; an RNN learns a nonlinear update from data."
+   ],
+   [
+    "vanishing-gradients",
+    "leads-to",
+    "Backpropagating through many time steps multiplies by the same weights again and again, so gradients vanish or explode."
+   ]
+  ],
+  "course": [
+   "rnn"
+  ],
+  "books": [
+   "bb",
+   "gbc",
+   "fos"
+  ],
+  "links": [
+   [
+    "PyTorch: RNN",
+    "https://docs.pytorch.org/docs/stable/generated/torch.nn.RNN.html"
+   ]
+  ]
+ },
+ "lstm": {
+  "aka": "long short-term memory, gated recurrent unit (GRU)",
+  "d": "Gated recurrent networks whose units decide what to remember, forget and output at each step, so they can keep information over hundreds of steps. LSTM means long short-term memory; the GRU (gated recurrent unit) is a simpler variant.",
+  "x": "An LSTM keeps a separate cell state next to its hidden state. Three gates, each a sigmoid layer with values between 0 and 1, control it: the forget gate scales down old memory, the input gate admits new information, and the output gate chooses what to reveal. Because the cell state is updated by addition rather than repeated multiplication, gradients can flow across many steps without vanishing. The GRU merges the cell and hidden states and uses two gates (update and reset), with fewer parameters and similar accuracy on many tasks. Before transformers, LSTMs powered speech recognition, translation and text generation.",
+  "ex": "With 50 inputs and 128 hidden units, a plain recurrent layer has 22,912 parameters. An LSTM has four such weight sets (three gates plus the candidate memory), 4 × 22,912 = 91,648, and a GRU has three, 68,736. PyTorch adds a second bias per set, so its counts are slightly higher.",
+  "f": "\\mathbf{c}_t = \\mathbf{f}_t \\odot \\mathbf{c}_{t-1} + \\mathbf{i}_t \\odot \\tilde{\\mathbf{c}}_t",
+  "fx": "\\(\\mathbf{c}_t\\): the cell state (memory); \\(\\mathbf{f}_t\\), \\(\\mathbf{i}_t\\): the forget and input gates, between 0 and 1; \\(\\tilde{\\mathbf{c}}_t\\): the candidate new memory; \\(\\odot\\): elementwise product.",
+  "rel": [
+   [
+    "residual-connection",
+    "contrast",
+    "The cell state carries memory across time steps by addition, while residual connections do the same across layers."
+   ],
+   [
+    "transformer",
+    "alternative",
+    "Transformers replaced LSTMs for most language tasks because attention reaches any earlier token directly and trains in parallel."
+   ],
+   [
+    "seq2seq",
+    "used-in",
+    "The first neural sequence-to-sequence translators used LSTM encoders and decoders."
+   ],
+   [
+    "speech-recognition",
+    "used-in",
+    "LSTMs were a workhorse of speech recognition before transformer models took over."
+   ]
+  ],
+  "course": [
+   "rnn"
+  ],
+  "books": [
+   "gbc",
+   "fos"
+  ],
+  "links": [
+   [
+    "PyTorch: LSTM",
+    "https://docs.pytorch.org/docs/stable/generated/torch.nn.LSTM.html"
+   ],
+   [
+    "Cho et al., Learning Phrase Representations using RNN Encoder-Decoder (arXiv; introduces the GRU)",
+    "https://arxiv.org/abs/1406.1078"
+   ]
+  ]
+ },
+ "seq2seq": {
+  "aka": "encoder-decoder model",
+  "d": "A model that maps an input sequence to an output sequence of possibly different length, using an encoder to read the input and a decoder to generate the output one token at a time.",
+  "x": "The encoder turns the input, such as an English sentence, into an internal representation; the decoder then produces the output, such as a French translation, feeding each generated token back in to predict the next. Early versions (2014) used recurrent encoders and decoders that passed one fixed-size vector between them, a bottleneck for long sentences; attention removed it by letting the decoder look back at every encoder state. The original transformer kept this encoder-decoder layout, and it is still used for translation, summarization and speech recognition.",
+  "ex": "To translate 'I like cats' into French, the encoder reads all three words first; then the decoder emits the tokens J', aime, les and chats plus an end token, each conditioned on the input and on the tokens already produced. In the 2014 recurrent design, the whole sentence had to fit in one vector of, say, 1,000 numbers.",
+  "rel": [
+   [
+    "autoregressive-model",
+    "uses",
+    "The decoder is autoregressive: each output token is predicted from the input and the tokens generated so far."
+   ],
+   [
+    "transformer",
+    "leads-to",
+    "The original transformer is an encoder-decoder model with attention in place of recurrence."
+   ],
+   [
+    "autoencoder",
+    "contrast",
+    "An autoencoder also encodes then decodes, but it rebuilds its own input instead of producing a different sequence."
+   ],
+   [
+    "speech-recognition",
+    "used-in",
+    "Many speech recognizers are encoder-decoder models that turn audio frames into text tokens."
+   ]
+  ],
+  "course": [
+   "rnn",
+   "encoder-decoder"
+  ],
+  "books": [
+   "gbc"
+  ],
+  "links": [
+   [
+    "Sutskever, Vinyals and Le, Sequence to Sequence Learning with Neural Networks (arXiv)",
+    "https://arxiv.org/abs/1409.3215"
+   ]
+  ]
+ },
+ "attention": {
+  "d": "A mechanism that lets a model, when producing each output, take a weighted average of a set of inputs, with weights that say how relevant each input is to the current step.",
+  "x": "The current step issues a query; each input offers a key and a value. Comparing the query with every key, often by a dot product, gives relevance scores; softmax turns them into weights that sum to 1; and the output is the weighted sum of the values. The weights are computed from the data, so the model decides where to look for every output. Attention was introduced in 2014 so translation decoders could look back at all encoder states instead of one compressed vector, and it became the core of transformers.",
+  "ex": "A decoder query scores three encoder states at 2, 1 and 0. Softmax gives weights 0.665, 0.245 and 0.090, so the output is 66.5 percent of the first value vector, 24.5 percent of the second and 9.0 percent of the third.",
+  "rel": [
+   [
+    "machine-translation",
+    "used-in",
+    "Attention was invented to fix long-sentence translation and sharply improved neural translation quality."
+   ],
+   [
+    "vector-database",
+    "contrast",
+    "A vector database returns the few items that best match a query; attention takes a soft weighted average over all of them."
+   ]
+  ],
+  "course": [
+   "rnn",
+   "self-attention"
+  ],
+  "books": [
+   "bb",
+   "fos"
+  ],
+  "links": [
+   [
+    "Bahdanau, Cho and Bengio, Neural Machine Translation by Jointly Learning to Align and Translate (arXiv)",
+    "https://arxiv.org/abs/1409.0473"
+   ],
+   [
+    "Distill: Attention and Augmented Recurrent Neural Networks",
+    "https://distill.pub/2016/augmented-rnns/"
+   ]
+  ]
+ },
+ "self-attention": {
+  "aka": "scaled dot-product attention",
+  "d": "Attention in which a sequence attends to itself: every token computes a query, key and value from its own vector, so each token's new representation mixes in information from all the others.",
+  "x": "Each token's vector is multiplied by three learned matrices to get a query, a key and a value. Every query is compared with every key, the scores are divided by the square root of the key size to keep softmax from saturating, and each token's output is the softmax-weighted sum of all values. Any token can draw on any other in one step, however far apart, and all positions are computed in parallel. The price is a cost that grows with the square of the sequence length. In decoders, a causal mask hides future tokens so the model cannot peek at what it must predict.",
+  "ex": "In 'The trophy did not fit in the suitcase because it was too big', self-attention lets 'it' put high weight on 'trophy'. With keys of size 64, scores are divided by 8. A 1,000-token input needs 1,000 × 1,000 = 1,000,000 scores per head in each layer.",
+  "f": "\\mathrm{Attention}(Q, K, V) = \\mathrm{softmax}\\!\\Big(\\frac{QK^\\top}{\\sqrt{d_k}}\\Big)V",
+  "fx": "\\(Q\\), \\(K\\), \\(V\\): matrices of queries, keys and values, one row per token; \\(d_k\\): the size of each key; softmax is applied to each row.",
+  "rel": [
+   [
+    "gnn",
+    "contrast",
+    "A GNN (graph neural network) passes messages only along given edges; self-attention passes them between all token pairs."
+   ],
+   [
+    "context-window",
+    "leads-to",
+    "The quadratic cost of self-attention is a main reason context windows are limited and expensive."
+   ]
+  ],
+  "course": [
+   "self-attention"
+  ],
+  "books": [
+   "bb",
+   "fos"
+  ]
+ },
+ "multi-head-attention": {
+  "d": "Running several self-attention operations in parallel, each with its own smaller queries, keys and values, then joining their outputs, so different heads can track different kinds of relationships.",
+  "x": "Instead of one attention over the full vector, the model splits it: with model width 512 and 8 heads, each head works in 64 dimensions with its own learned projections. Each head computes its own weighting, so one might follow the previous word, another link pronouns to nouns, another track syntax. The head outputs are concatenated and mixed by a final linear layer. Total compute is about the same as one full-width head. Variants such as grouped-query attention share keys and values among heads to shrink the memory needed for long contexts.",
+  "ex": "The base transformer of 2017 used width 512 and 8 heads of 64 dimensions. Its query, key, value and output projections are each 512-by-512, so one multi-head attention layer has 4 × 512 × 512 = 1,048,576 weights plus biases, the same as one full-width head.",
+  "f": "\\mathrm{MultiHead}(X) = [\\mathrm{head}_1; \\dots; \\mathrm{head}_h]\\,W^O",
+  "fx": "\\(X\\): the token vectors; \\(\\mathrm{head}_i\\): self-attention with that head's own query, key and value projections; \\([\\,;\\,]\\): concatenation; \\(h\\): the number of heads; \\(W^O\\): the output projection.",
+  "rel": [
+   [
+    "mechanistic-interpretability",
+    "used-in",
+    "Interpretability research often studies single heads, such as induction heads that copy earlier patterns."
+   ],
+   [
+    "kv-cache",
+    "leads-to",
+    "Sharing keys and values across heads, as in grouped-query attention, shrinks the key-value cache."
+   ],
+   [
+    "transformer",
+    "part-of",
+    "Each transformer layer has a multi-head attention sublayer."
+   ]
+  ],
+  "course": [
+   "multi-head-attention"
+  ],
+  "books": [
+   "bb"
+  ],
+  "links": [
+   [
+    "PyTorch: MultiheadAttention",
+    "https://docs.pytorch.org/docs/stable/generated/torch.nn.MultiheadAttention.html"
+   ]
+  ]
+ },
+ "positional-encoding": {
+  "aka": "position embedding, rotary position embedding (RoPE)",
+  "d": "Extra information added to token vectors that tells a transformer where each token sits in the sequence, since attention by itself ignores order.",
+  "x": "Self-attention treats its input as a set: shuffle the tokens and each one gets the same output, just shuffled. Positional encodings break that symmetry. The original transformer added fixed sine and cosine waves of different frequencies to each embedding, so every position gets a unique pattern. Other models learn one vector per position. Most current large language models use rotary position embeddings (RoPE), which rotate query and key vectors by an angle proportional to position, so attention scores depend on the distance between tokens; this also helps when stretching the context length.",
+  "ex": "Without position information, 'dog bites man' and 'man bites dog' look the same to attention. With sinusoidal encodings, position 1 gets sin(1) = 0.841 and cos(1) = 0.540 in its first two dimensions, while higher dimensions use slower waves that barely change from one position to the next.",
+  "f": "PE_{(p,\\,2i)} = \\sin\\!\\big(p / 10000^{2i/d}\\big), \\quad PE_{(p,\\,2i+1)} = \\cos\\!\\big(p / 10000^{2i/d}\\big)",
+  "fx": "\\(PE\\): the encoding added to the token at position \\(p\\); \\(i\\): the index of a pair of dimensions; \\(d\\): the embedding size. Each pair of dimensions is a wave of a different frequency.",
+  "rel": [
+   [
+    "context-window",
+    "used-in",
+    "How positions are encoded affects how far past its training length a model can read."
+   ],
+   [
+    "embedding",
+    "uses",
+    "Positional vectors are added to token embeddings, or applied to queries and keys, before attention."
+   ]
+  ],
+  "course": [
+   "positional-encoding"
+  ],
+  "books": [
+   "bb"
+  ],
+  "links": [
+   [
+    "Su et al., RoFormer: Rotary Position Embedding (arXiv)",
+    "https://arxiv.org/abs/2104.09864"
+   ]
+  ]
+ },
+ "transformer": {
+  "d": "A neural network architecture built from stacked blocks of self-attention and small feed-forward networks, with residual connections and layer normalization; the basis of today's language, vision and multimodal models.",
+  "x": "Input is split into tokens and embedded as vectors with position information. In each block, every token gathers information from the others through multi-head self-attention, then is processed on its own by a two-layer MLP (multilayer perceptron); residual connections and normalization wrap both steps. Introduced in 2017 for translation, it dropped recurrence, so whole sequences train in parallel on GPUs (graphics processing units). Encoder-only versions suit understanding tasks, decoder-only versions generate text, and the same blocks now process images, audio and proteins. Its main cost is attention's quadratic growth with sequence length.",
+  "ex": "The 2017 base model stacked 6 encoder and 6 decoder layers of width 512, with 8 heads and an inner feed-forward size of 2,048. In one encoder layer, attention holds 4 × 512 × 512 = 1,048,576 weights and the feed-forward network 2 × 512 × 2,048 = 2,097,152, so two thirds of the weights sit in the MLP.",
+  "rel": [
+   [
+    "gpu-acceleration",
+    "uses",
+    "Dropping recurrence let transformers process whole sequences at once, using GPUs far more efficiently."
+   ],
+   [
+    "rnn",
+    "alternative",
+    "Transformers replaced RNNs (recurrent neural networks) because attention links distant tokens directly and runs all positions in parallel."
+   ],
+   [
+    "adam",
+    "uses",
+    "Transformers are trained almost always with Adam or AdamW and a learning-rate warmup."
+   ]
+  ],
+  "course": [
+   "transformer-block",
+   "encoder-decoder"
+  ],
+  "books": [
+   "bb",
+   "fos"
+  ],
+  "links": [
+   [
+    "Vaswani et al., Attention Is All You Need (arXiv)",
+    "https://arxiv.org/abs/1706.03762"
+   ],
+   [
+    "PyTorch: Transformer",
+    "https://docs.pytorch.org/docs/stable/generated/torch.nn.Transformer.html"
+   ]
+  ]
+ },
+ "vision-transformer": {
+  "aka": "ViT",
+  "d": "A transformer applied to images by cutting each image into small square patches, flattening each patch into a vector, and treating the patches like words in a sentence.",
+  "x": "A ViT splits an image into a grid of patches, projects each patch to an embedding, adds position embeddings and usually a special classification token, then runs a standard transformer encoder. Unlike a CNN (convolutional neural network), it has no built-in notion of locality, so every patch can attend to every other from the first layer. That weaker inductive bias means ViTs need very large datasets or heavy augmentation to match CNNs, but they keep improving with more data and compute. ViT-style encoders now serve as the image side of many multimodal models such as CLIP (contrastive language-image pretraining).",
+  "ex": "A 224-by-224 color image cut into 16-by-16 patches gives a 14-by-14 grid of 196 patches, each holding 16 × 16 × 3 = 768 numbers. With one classification token added, the transformer processes a sequence of 197 tokens.",
+  "rel": [
+   [
+    "data-augmentation",
+    "uses",
+    "Without huge datasets, ViTs rely on heavy augmentation and regularization to train well."
+   ],
+   [
+    "inductive-bias",
+    "contrast",
+    "With little built-in bias toward locality, ViTs learn more from data and need more of it than CNNs."
+   ],
+   [
+    "image-classification",
+    "used-in",
+    "ViTs pretrained on large image collections match or beat CNNs on image classification benchmarks."
+   ]
+  ],
+  "links": [
+   [
+    "Dosovitskiy et al., An Image is Worth 16x16 Words (arXiv)",
+    "https://arxiv.org/abs/2010.11929"
+   ]
+  ]
+ },
+ "autoencoder": {
+  "d": "A network trained to reproduce its own input after squeezing it through a narrow middle layer, so it learns a compact code that captures the main structure of the data.",
+  "x": "The encoder maps an input to a short latent code and the decoder maps the code back; training minimizes the reconstruction error. Because the code is smaller than the input, the network must keep the most informative features and drop the rest. Uses include dimensionality reduction, denoising (rebuilding clean images from noisy ones), anomaly detection (unusual inputs reconstruct poorly) and pretraining. A plain autoencoder's latent space can have gaps, so it is a poor generator; the variational autoencoder (VAE) fixes that by making the codes follow a known distribution.",
+  "ex": "A 784-32-784 autoencoder compresses each 28-by-28 digit image to 32 numbers, 24.5 times fewer. If typical digits reconstruct with low error and a scribble reconstructs with much higher error, that error flags the scribble as an anomaly.",
+  "rel": [
+   [
+    "pca",
+    "extends",
+    "A linear autoencoder trained with squared error learns the same subspace as principal component analysis (PCA); nonlinear layers go further."
+   ],
+   [
+    "anomaly-detection",
+    "used-in",
+    "Inputs that reconstruct badly are unlike the training data, so reconstruction error is a common anomaly score."
+   ],
+   [
+    "self-supervised-learning",
+    "part-of",
+    "Reconstruction is a simple form of self-supervision: the input serves as its own label."
+   ]
+  ],
+  "course": [
+   "autoencoders-vae"
+  ],
+  "books": [
+   "bb",
+   "gbc",
+   "fos"
+  ]
+ },
+ "gnn": {
+  "aka": "message passing neural network, graph convolutional network (GCN)",
+  "d": "A neural network that works on graphs, such as molecules or social networks, by having each node repeatedly gather messages from its neighbors and update its own vector.",
+  "x": "Each layer runs one round of message passing: every node collects its neighbors' vectors, combines them with an order-independent operation such as a sum, mean or max, and passes the result together with its own vector through a small neural network. After k layers, a node's vector reflects its k-hop neighborhood. The same weights apply to every node, so the model handles graphs of any size and does not depend on how the nodes are numbered. GNNs classify nodes, predict links and score whole graphs, with uses in drug discovery, traffic forecasting, recommendation and physics simulation.",
+  "ex": "A node with feature 2 has three neighbors with features 1, 3 and 5. A mean-aggregation layer averages the neighbors to 3, then computes, say, ReLU(0.5 × 2 + 1.0 × 3) = 4 as the node's new feature, where ReLU (rectified linear unit) is max(0, z). Two such layers let information travel two hops.",
+  "f": "\\mathbf{h}_v' = \\varphi\\Big(W_1\\mathbf{h}_v + W_2\\,\\frac{1}{|N(v)|}\\sum_{u \\in N(v)} \\mathbf{h}_u\\Big)",
+  "fx": "\\(\\mathbf{h}_v\\): node \\(v\\)'s vector; \\(N(v)\\): its neighbors; \\(W_1\\), \\(W_2\\): learned weights shared by all nodes; \\(\\varphi\\): an activation; \\(\\mathbf{h}_v'\\): the updated vector.",
+  "rel": [
+   [
+    "knowledge-graph",
+    "used-in",
+    "GNNs learn from knowledge graphs to predict missing links between entities."
+   ],
+   [
+    "recommender-system",
+    "used-in",
+    "Recommenders treat users and items as a graph and use GNNs to spread preference signals along its edges."
+   ],
+   [
+    "spectral-clustering",
+    "contrast",
+    "Both use graph structure; spectral clustering uses fixed Laplacian eigenvectors, while GNNs learn features end to end."
+   ]
+  ],
+  "course": [
+   "gnn"
+  ],
+  "books": [
+   "bb"
+  ],
+  "links": [
+   [
+    "Distill: A Gentle Introduction to Graph Neural Networks",
+    "https://distill.pub/2021/gnn-intro/"
+   ],
+   [
+    "Kipf and Welling, Graph Convolutional Networks (arXiv)",
+    "https://arxiv.org/abs/1609.02907"
+   ]
+  ]
+ },
+ "mixture-of-experts": {
+  "aka": "sparse MoE",
+  "d": "A layer made of many parallel sub-networks (experts) plus a small router that sends each input to only a few of them, so a model can hold far more parameters without more compute per token.",
+  "x": "In a transformer, the feed-forward block of a layer is replaced by, say, 8 to 128 expert MLPs (multilayer perceptrons). For each token, a learned router scores the experts and activates only the top one or two, weighting their outputs by the router's scores. Total parameters grow with the number of experts, but compute per token stays close to that of the active experts alone. Training needs an extra loss to balance the load so a few experts are not overused, and all experts must still fit in memory. Several leading open-weight language models use this design.",
+  "ex": "A layer with 8 experts of 100 million weights each and top-2 routing stores 800 million expert weights but runs only 200 million of them per token: four times the capacity at the compute cost of two experts.",
+  "rel": [
+   [
+    "ensemble-learning",
+    "contrast",
+    "An ensemble runs every model on every input; a mixture of experts runs only the few experts the router picks."
+   ],
+   [
+    "large-language-model",
+    "used-in",
+    "Several large open-weight language models use expert layers to grow capacity without growing per-token compute."
+   ],
+   [
+    "scaling-laws",
+    "leads-to",
+    "Sparse experts let parameter count grow beyond what a dense model of the same compute budget could hold."
+   ]
+  ],
+  "links": [
+   [
+    "Shazeer et al., The Sparsely-Gated Mixture-of-Experts Layer (arXiv)",
+    "https://arxiv.org/abs/1701.06538"
+   ]
+  ]
+ },
+ "state-space-model": {
+  "aka": "SSM, Mamba, S4",
+  "d": "A sequence model that updates a fixed-size hidden state with linear recurrences, so its cost grows only linearly with sequence length; Mamba adds input-dependent updates that let it choose what to keep.",
+  "x": "Borrowing state-space models from control theory, these layers carry a hidden state forward with learned linear dynamics. Because the recurrence is linear, training can process a whole sequence in parallel, as a convolution or a parallel scan, while generation runs step by step like an RNN (recurrent neural network) with constant memory per token. Mamba (2023) makes the update depend on the current input, so the model can selectively remember or ignore tokens, which closed much of the quality gap with transformers on language. Hybrids that mix such layers with a few attention layers are an active area.",
+  "ex": "For a 100,000-token input, full self-attention scores 100,000 × 100,000 = 10 billion token pairs per layer, while a state-space layer makes 100,000 state updates. During generation a transformer's cached keys and values keep growing with the text; the state-space model's state stays the same size.",
+  "f": "\\mathbf{h}_t = \\bar{A}\\,\\mathbf{h}_{t-1} + \\bar{B}\\,x_t, \\quad y_t = C\\,\\mathbf{h}_t",
+  "fx": "\\(\\mathbf{h}_t\\): the hidden state; \\(x_t\\), \\(y_t\\): input and output at step \\(t\\); \\(\\bar{A}\\), \\(\\bar{B}\\), \\(C\\): learned matrices, which in Mamba depend on the current input.",
+  "rel": [
+   [
+    "kalman-filter",
+    "contrast",
+    "A Kalman filter uses the same kind of linear state update, but with known matrices and noise models instead of learned ones."
+   ],
+   [
+    "kv-cache",
+    "contrast",
+    "A transformer's key-value cache grows with every token; a state-space model keeps one fixed-size state."
+   ],
+   [
+    "context-window",
+    "used-in",
+    "Linear cost makes state-space layers attractive for very long inputs such as genomes and audio."
+   ]
+  ],
+  "links": [
+   [
+    "Gu and Dao, Mamba (arXiv)",
+    "https://arxiv.org/abs/2312.00752"
+   ]
+  ]
+ }
+}

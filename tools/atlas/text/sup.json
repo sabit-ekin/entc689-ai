@@ -1,0 +1,792 @@
+{
+ "linear-regression": {
+  "d": "A model that predicts a number as a weighted sum of the input features plus a constant, fitted so the predictions land as close as possible to the known answers.",
+  "x": "Each feature gets a weight that says how much the prediction moves when that feature goes up by one unit, and a bias sets the starting level. Training picks the weights that make the mean squared error between predictions and true values as small as possible. The model is fast, easy to read and often a strong baseline, and the same weighted sum sits inside logistic regression and every neuron of a neural network.",
+  "ex": "Five students studied 1 to 5 hours and scored 52, 55, 61, 64 and 68. The least-squares line is score = 47.7 + 4.1 x hours: each extra hour adds about 4.1 points. It predicts 72.3 for 6 hours, and its mean squared error on the five students is 0.38.",
+  "f": "\\hat{y} = w^\\top x + b",
+  "fx": "\\(\\hat{y}\\): the prediction; \\(x\\): the feature vector; \\(w\\): one weight per feature; \\(b\\): the bias (intercept).",
+  "rel": [
+   [
+    "gradient-descent",
+    "uses",
+    "For very large datasets the weights are found by gradient descent instead of a closed-form solve."
+   ],
+   [
+    "artificial-neuron",
+    "leads-to",
+    "An artificial neuron computes the same weighted sum and then passes it through a nonlinearity."
+   ],
+   [
+    "explainability",
+    "used-in",
+    "Each weight states how much one feature moves the prediction, which makes the model easy to explain."
+   ],
+   [
+    "baseline",
+    "used-in",
+    "A plain linear fit is the usual first baseline that any fancier regression model has to beat."
+   ]
+  ],
+  "course": [
+   "linear-regression"
+  ],
+  "books": [
+   "mlr",
+   "bb"
+  ],
+  "links": [
+   [
+    "scikit-learn: ordinary least squares",
+    "https://scikit-learn.org/stable/modules/linear_model.html#ordinary-least-squares"
+   ]
+  ]
+ },
+ "least-squares": {
+  "aka": "ordinary least squares (OLS), normal equations",
+  "d": "The method that fits a linear model by choosing the weights that minimize the sum of squared errors, which for linear models can be solved exactly with one matrix formula.",
+  "x": "Stack the inputs as rows of a matrix X (with a column of ones for the bias) and the targets in a vector y. Setting the gradient of the squared error to zero gives the normal equations, a small linear system whose solution is the best weight vector. In practice libraries solve it with a stable factorization such as QR or the singular value decomposition (SVD) rather than an explicit inverse. It is exact and needs no learning rate, but the cost grows with the cube of the number of features.",
+  "ex": "For hours 1 to 5 and scores 52, 55, 61, 64, 68, X^T X = [[5, 15], [15, 55]] and X^T y = [300, 941]. Solving the 2 x 2 system gives bias 47.7 and slope 4.1, the same line gradient descent would slowly converge to.",
+  "f": "w^\\ast = (X^\\top X)^{-1} X^\\top y",
+  "fx": "\\(w^\\ast\\): the best weights; \\(X\\): the data matrix, one row per example; \\(y\\): the vector of targets; \\(X^\\top\\): the transpose of \\(X\\).",
+  "rel": [
+   [
+    "svd",
+    "uses",
+    "Numerical solvers use the singular value decomposition to solve least squares stably, even when columns are nearly dependent."
+   ],
+   [
+    "mle",
+    "leads-to",
+    "Least squares is maximum likelihood estimation (MLE) under Gaussian noise; other noise models give other losses."
+   ],
+   [
+    "gradient-descent",
+    "alternative",
+    "Gradient descent reaches the same weights iteratively, which scales better when there are very many features."
+   ],
+   [
+    "ridge-regression",
+    "leads-to",
+    "Adding a multiple of the identity to X^T X gives ridge regression and fixes a singular system."
+   ]
+  ],
+  "course": [
+   "linear-regression"
+  ],
+  "books": [
+   "mlr",
+   "bb"
+  ],
+  "links": [
+   [
+    "NumPy: numpy.linalg.lstsq",
+    "https://numpy.org/doc/stable/reference/generated/numpy.linalg.lstsq.html"
+   ]
+  ]
+ },
+ "polynomial-regression": {
+  "d": "Linear regression on powers of the input (x, x squared, x cubed and so on), which lets a model that is linear in its weights fit a curve.",
+  "x": "You build new features from the old ones, such as x and x squared, and then run ordinary least squares on them. The model is still linear in the weights, so the same formula fits it, but the fitted function bends. The degree controls flexibility: too low and the curve misses the trend, too high and it threads through every noisy point and fails on new data. With several inputs the number of polynomial terms grows fast, so it is usually paired with regularization.",
+  "ex": "Fifteen noisy points from a smooth curve: a straight line misses the bend, a degree-4 polynomial follows the trend, and a degree-14 polynomial has 15 coefficients, enough to pass through all 15 points exactly and swing wildly between them. With 10 inputs, all terms up to degree 3 already make 286 features.",
+  "f": "\\hat{y} = w_0 + w_1 x + w_2 x^2 + \\dots + w_d x^d",
+  "fx": "\\(\\hat{y}\\): the prediction; \\(x\\): the input; \\(w_0, \\dots, w_d\\): the weights; \\(d\\): the degree of the polynomial.",
+  "rel": [
+   [
+    "overfitting",
+    "leads-to",
+    "Raising the degree is the textbook way to watch a model go from underfitting to overfitting."
+   ],
+   [
+    "feature-engineering",
+    "part-of",
+    "Polynomial terms are hand-made features: the learning algorithm itself stays linear."
+   ],
+   [
+    "kernel-trick",
+    "alternative",
+    "A polynomial kernel gives the same feature space implicitly, without writing out every term."
+   ],
+   [
+    "bias-variance",
+    "used-in",
+    "The degree is the standard knob for showing how bias falls and variance rises with model capacity."
+   ]
+  ],
+  "course": [
+   "generalization",
+   "regularization"
+  ],
+  "books": [
+   "mlr",
+   "bb"
+  ],
+  "links": [
+   [
+    "scikit-learn: polynomial features",
+    "https://scikit-learn.org/stable/modules/preprocessing.html#polynomial-features"
+   ]
+  ]
+ },
+ "ridge-regression": {
+  "aka": "L2-regularized regression, Tikhonov regularization",
+  "d": "Linear regression with an extra penalty on the sum of squared weights, which keeps the weights small and makes the fit less sensitive to noise.",
+  "x": "The training objective becomes squared error plus lambda times the squared length of the weight vector. A larger lambda pulls every weight toward zero, though none becomes exactly zero, which trades a little bias for much less variance. It still has a closed-form solution, and adding lambda to the diagonal of X^T X also fixes the case where features are strongly correlated or outnumber the examples. You choose lambda by cross-validation, and you should scale features first so the penalty treats them fairly.",
+  "ex": "One feature, no bias, x = 1, 2, 3 and y = 2, 4, 7. Plain least squares gives w = sum(xy) / sum(x^2) = 31/14 = 2.21. Ridge divides by sum(x^2) + lambda instead: lambda = 1 gives 31/15 = 2.07, and lambda = 10 gives 31/24 = 1.29.",
+  "f": "w^\\ast = (X^\\top X + \\lambda I)^{-1} X^\\top y",
+  "fx": "\\(w^\\ast\\): the fitted weights; \\(X\\): the data matrix; \\(y\\): the targets; \\(\\lambda\\): the penalty strength; \\(I\\): the identity matrix.",
+  "rel": [
+   [
+    "weight-decay",
+    "used-in",
+    "Neural networks use the same squared-weight penalty under the name weight decay."
+   ],
+   [
+    "map-estimation",
+    "leads-to",
+    "Ridge is the maximum a posteriori (MAP) estimate when each weight has a zero-mean Gaussian prior."
+   ],
+   [
+    "cross-validation",
+    "uses",
+    "The penalty strength lambda is normally chosen by cross-validation."
+   ],
+   [
+    "feature-scaling",
+    "uses",
+    "Features must be on comparable scales, or the penalty shrinks some weights far more than others."
+   ]
+  ],
+  "course": [
+   "regularization"
+  ],
+  "books": [
+   "mlr",
+   "bb",
+   "gbc"
+  ],
+  "links": [
+   [
+    "scikit-learn: ridge regression",
+    "https://scikit-learn.org/stable/modules/linear_model.html#ridge-regression-and-classification"
+   ]
+  ]
+ },
+ "lasso": {
+  "aka": "L1-regularized regression",
+  "d": "Linear regression with a penalty on the sum of absolute weights, which pushes many weights to exactly zero and so selects a few features.",
+  "x": "Lasso stands for least absolute shrinkage and selection operator. The absolute-value penalty has a corner at zero, so once a weight's usefulness falls below the penalty it is set to exactly zero instead of merely shrinking. The result is a sparse model that names the features that matter, which helps when you have many candidate inputs. There is no closed form; solvers use coordinate descent, and with correlated features lasso tends to keep one and drop the rest.",
+  "ex": "When features are uncorrelated and scaled, lasso soft-thresholds each least-squares weight: move it toward zero by the threshold and stop at zero. With threshold 0.5, weights 3.0, 0.4 and -1.2 become 2.5, 0 and -0.7. The second feature drops out of the model.",
+  "f": "\\min_w \\; \\tfrac{1}{2n}\\lVert y - Xw \\rVert^2 + \\lambda \\lVert w \\rVert_1",
+  "fx": "\\(w\\): the weights; \\(X\\): the data matrix; \\(y\\): the targets; \\(n\\): the number of examples; \\(\\lambda\\): the penalty strength; \\(\\lVert w \\rVert_1\\): the sum of absolute weights.",
+  "rel": [
+   [
+    "feature-importance",
+    "contrast",
+    "Lasso selects features as part of training, while importance scores rank them after a model is fitted."
+   ],
+   [
+    "map-estimation",
+    "leads-to",
+    "Lasso is the maximum a posteriori (MAP) estimate when each weight has a Laplace prior, sharply peaked at zero."
+   ],
+   [
+    "curse-of-dimensionality",
+    "used-in",
+    "With more features than examples, a sparse lasso fit is one of the few linear models that still works."
+   ],
+   [
+    "regularization",
+    "part-of",
+    "The L1 penalty is the sparsity-inducing member of the regularization family."
+   ]
+  ],
+  "course": [
+   "regularization"
+  ],
+  "books": [
+   "mlr"
+  ],
+  "links": [
+   [
+    "scikit-learn: lasso",
+    "https://scikit-learn.org/stable/modules/linear_model.html#lasso"
+   ]
+  ]
+ },
+ "logistic-regression": {
+  "d": "A classifier that turns a weighted sum of the features into a probability between 0 and 1 by passing it through the S-shaped sigmoid function.",
+  "x": "The weighted sum w^T x + b can be any number; the sigmoid squashes it into a probability for the positive class, and you predict that class when the probability is above a threshold such as 0.5. The decision boundary, where the sum is zero, is a straight line or flat plane. Training minimizes the log loss (cross-entropy), which punishes confident wrong answers heavily and is convex, so gradient descent finds the global best. It is fast, gives usable probabilities and is the standard first classifier.",
+  "ex": "Predict passing an exam from hours studied with w = 1.5 and b = -6. At 2 hours the sum is -3 and the probability is 0.047; at 4 hours it is 0 and the probability is 0.5; at 6 hours it is 3 and the probability is 0.953. Predicting 0.9 for a true pass costs log loss 0.105, predicting 0.1 costs 2.30.",
+  "f": "p(y=1 \\mid x) = \\sigma(w^\\top x + b) = \\frac{1}{1 + e^{-(w^\\top x + b)}}",
+  "fx": "\\(p(y=1 \\mid x)\\): the probability of the positive class; \\(\\sigma\\): the sigmoid function; \\(w\\): the weights; \\(x\\): the features; \\(b\\): the bias.",
+  "rel": [
+   [
+    "cross-entropy",
+    "uses",
+    "It is trained by minimizing cross-entropy, also called log loss."
+   ],
+   [
+    "perceptron",
+    "contrast",
+    "The perceptron uses a hard step instead of the sigmoid and gives no probabilities."
+   ],
+   [
+    "artificial-neuron",
+    "leads-to",
+    "A single neuron with a sigmoid activation is exactly logistic regression."
+   ],
+   [
+    "roc-auc",
+    "used-in",
+    "Sweeping its decision threshold from 0 to 1 traces the receiver operating characteristic (ROC) curve."
+   ]
+  ],
+  "course": [
+   "logistic-regression"
+  ],
+  "books": [
+   "mlr",
+   "bb",
+   "gbc"
+  ],
+  "links": [
+   [
+    "scikit-learn: logistic regression",
+    "https://scikit-learn.org/stable/modules/linear_model.html#logistic-regression"
+   ]
+  ]
+ },
+ "softmax-regression": {
+  "aka": "multinomial logistic regression, multiclass logistic regression",
+  "d": "The extension of logistic regression to more than two classes: one weighted sum per class, turned into probabilities that add to 1 by the softmax function.",
+  "x": "Each class k has its own weight vector and computes a score. Softmax exponentiates the scores and divides by their total, so larger scores get larger probabilities and all of them sum to one. Training minimizes the cross-entropy between these probabilities and the true class. The boundaries between classes are straight, and the same structure, a linear layer followed by softmax, is the output layer of almost every neural network classifier.",
+  "ex": "Three classes with scores 2.0, 1.0 and 0.1 get probabilities 0.659, 0.242 and 0.099. The model predicts the first class; if the true class is the second, the loss is -ln(0.242) = 1.42.",
+  "f": "p(y=k \\mid x) = \\frac{e^{w_k^\\top x}}{\\sum_{j=1}^{K} e^{w_j^\\top x}}",
+  "fx": "\\(p(y=k \\mid x)\\): the probability of class \\(k\\); \\(w_k\\): the weight vector of class \\(k\\); \\(x\\): the features (with a constant 1 for the bias); \\(K\\): the number of classes.",
+  "rel": [
+   [
+    "cross-entropy",
+    "uses",
+    "Trained by minimizing the cross-entropy between predicted probabilities and the one-hot true label."
+   ],
+   [
+    "mlp",
+    "part-of",
+    "A linear layer plus softmax is the output layer of a neural network classifier."
+   ],
+   [
+    "image-classification",
+    "used-in",
+    "Image classifiers end with a softmax over the classes, such as 1,000 for ImageNet."
+   ],
+   [
+    "naive-bayes",
+    "contrast",
+    "Naive Bayes models how features arise in each class; softmax regression models the class probabilities directly."
+   ]
+  ],
+  "course": [
+   "logistic-regression"
+  ],
+  "books": [
+   "mlr",
+   "bb",
+   "gbc"
+  ]
+ },
+ "naive-bayes": {
+  "d": "A fast probabilistic classifier that applies Bayes' theorem while assuming that, within each class, every feature is independent of the others.",
+  "x": "For each class it learns how common the class is and how likely each feature value is inside that class. To classify, it multiplies the class prior by the per-feature likelihoods and picks the class with the largest product. The independence assumption is rarely true, but the ranking of classes is often still right, so it works well for text with thousands of word features and trains in one pass over the data. Variants differ in the feature model: Gaussian for numbers, multinomial for word counts, Bernoulli for yes/no features.",
+  "ex": "40% of emails are spam. The word 'free' appears in 30% of spam and 3% of normal mail, and 'meeting' in 2% of spam and 10% of normal mail. For an email with both: spam scores 0.4 x 0.30 x 0.02 = 0.0024, normal scores 0.6 x 0.03 x 0.10 = 0.0018, so P(spam) = 0.0024 / 0.0042 = 0.57.",
+  "f": "\\hat{y} = \\arg\\max_k \\; P(k) \\prod_{j=1}^{d} P(x_j \\mid k)",
+  "fx": "\\(\\hat{y}\\): the predicted class; \\(P(k)\\): the prior probability of class \\(k\\); \\(P(x_j \\mid k)\\): the probability of feature \\(j\\) taking its value in class \\(k\\); \\(d\\): the number of features.",
+  "rel": [
+   [
+    "text-data",
+    "used-in",
+    "With word-count features it is a classic, strong baseline for spam filtering and document labeling."
+   ],
+   [
+    "generative-vs-discriminative",
+    "part-of",
+    "It is a generative classifier: it models how features arise in each class."
+   ],
+   [
+    "logistic-regression",
+    "contrast",
+    "Logistic regression models the class probability directly and usually wins once data is plentiful."
+   ],
+   [
+    "graphical-model",
+    "part-of",
+    "It is the simplest Bayesian network: the class node points to every feature node."
+   ]
+  ],
+  "course": [
+   "naive-bayes"
+  ],
+  "books": [
+   "mlr",
+   "bb"
+  ],
+  "links": [
+   [
+    "scikit-learn: naive Bayes",
+    "https://scikit-learn.org/stable/modules/naive_bayes.html"
+   ]
+  ]
+ },
+ "linear-discriminant": {
+  "d": "A classifier that models each class as a Gaussian bell with its own center but a shared spread, which makes the boundaries between classes straight.",
+  "x": "It estimates a mean vector per class and one covariance matrix pooled over all classes, then uses Bayes' theorem to pick the most probable class. Because the covariance is shared, the quadratic terms cancel and the boundaries are linear. Quadratic discriminant analysis (QDA) gives each class its own covariance and gets curved boundaries. The same math also gives a supervised projection: the directions that best separate the class means, useful for reducing data to at most one dimension fewer than the number of classes.",
+  "ex": "One feature, class A centered at 0 and class B at 4, both with standard deviation 1. With equal priors the boundary is at the midpoint, 2. If A is four times as common (priors 0.8 and 0.2), the boundary moves toward B to 2 + (1/4) ln 4 = 2.35.",
+  "f": "\\delta_k(x) = x^\\top \\Sigma^{-1}\\mu_k - \\tfrac{1}{2}\\mu_k^\\top \\Sigma^{-1}\\mu_k + \\ln \\pi_k",
+  "fx": "\\(\\delta_k(x)\\): the score of class \\(k\\) (pick the largest); \\(x\\): the features; \\(\\mu_k\\): the mean of class \\(k\\); \\(\\Sigma\\): the shared covariance matrix; \\(\\pi_k\\): the prior of class \\(k\\).",
+  "rel": [
+   [
+    "naive-bayes",
+    "contrast",
+    "Gaussian naive Bayes is like LDA with a diagonal covariance per class, ignoring correlations between features."
+   ],
+   [
+    "logistic-regression",
+    "alternative",
+    "Both give linear boundaries; LDA assumes Gaussian classes, logistic regression assumes nothing about the features."
+   ],
+   [
+    "pca",
+    "contrast",
+    "Principal component analysis keeps the directions of most variance, ignoring labels; LDA keeps those that best separate classes."
+   ],
+   [
+    "generative-vs-discriminative",
+    "part-of",
+    "LDA is a generative classifier: it models the features of each class, then applies Bayes' theorem."
+   ]
+  ],
+  "course": [
+   "model-comparison"
+  ],
+  "books": [
+   "bb"
+  ],
+  "links": [
+   [
+    "scikit-learn: linear and quadratic discriminant analysis",
+    "https://scikit-learn.org/stable/modules/lda_qda.html"
+   ]
+  ]
+ },
+ "knn": {
+  "d": "A method that predicts for a new point by finding the k most similar training examples and letting them vote (classification) or averaging their values (regression).",
+  "x": "There is no real training: the model is the stored dataset. At prediction time it measures the distance from the query to every training point, usually Euclidean, takes the k closest and combines their labels. Small k follows the data closely and can overfit; large k smooths the boundary and can underfit. It is simple and makes no assumption about the shape of the boundary, but prediction is slow on big datasets, features must be scaled, and it struggles in high dimensions where all points look equally far apart.",
+  "ex": "With k = 5, the five nearest neighbors of a new flower are three of species A and two of species B, so k-NN predicts A with a vote of 3 to 2. For regression, if the five nearest houses sold for 300, 320, 310, 290 and 330 thousand dollars, the prediction is their mean, 310 thousand.",
+  "rel": [
+   [
+    "feature-scaling",
+    "uses",
+    "Distances are dominated by large-valued features unless every feature is put on a similar scale first."
+   ],
+   [
+    "curse-of-dimensionality",
+    "contrast",
+    "In many dimensions nearest neighbors are barely nearer than anything else, so k-NN degrades."
+   ],
+   [
+    "vector-database",
+    "leads-to",
+    "Vector databases run fast approximate nearest-neighbor search, the same idea at the scale of millions of embeddings."
+   ],
+   [
+    "anomaly-detection",
+    "used-in",
+    "The distance to the k-th nearest neighbor is a simple and effective anomaly score."
+   ]
+  ],
+  "course": [
+   "knn"
+  ],
+  "books": [
+   "mlr",
+   "bb"
+  ],
+  "links": [
+   [
+    "scikit-learn: nearest neighbors",
+    "https://scikit-learn.org/stable/modules/neighbors.html"
+   ]
+  ]
+ },
+ "svm": {
+  "d": "A classifier that draws the boundary between two classes so that the gap, or margin, to the nearest training points on each side is as wide as possible.",
+  "x": "Many lines can separate two classes; the support vector machine picks the one farthest from the closest points, which tends to generalize best. Only those closest points, the support vectors, decide where the boundary goes. A soft margin lets some points sit inside the gap or on the wrong side, with a parameter C setting how much each violation costs; this is the same as minimizing the hinge loss plus an L2 penalty. With kernels, the same method draws curved boundaries.",
+  "ex": "If the boundary is 3 x1 + 4 x2 + b = 0, scaled so the nearest points satisfy |3 x1 + 4 x2 + b| = 1, the margin width is 2 / ||w|| = 2 / 5 = 0.4. Doubling the margin would require halving the length of w.",
+  "f": "\\min_{w,b} \\; \\tfrac{1}{2}\\lVert w \\rVert^2 + C \\sum_i \\max(0, 1 - y_i (w^\\top x_i + b))",
+  "fx": "\\(w, b\\): the boundary's weights and bias; \\(C\\): the cost of margin violations; \\(x_i\\): an example; \\(y_i\\): its label, +1 or -1; \\(\\max(0, \\cdot)\\): the hinge loss.",
+  "rel": [
+   [
+    "lagrange",
+    "uses",
+    "The dual form of the SVM comes from Lagrange multipliers, and only support vectors get nonzero multipliers."
+   ],
+   [
+    "convexity",
+    "uses",
+    "The training problem is convex, so there is one best boundary and solvers find it reliably."
+   ],
+   [
+    "regularization",
+    "part-of",
+    "The squared-length term is an L2 penalty; a smaller C means stronger regularization."
+   ],
+   [
+    "gaussian-process",
+    "contrast",
+    "Gaussian processes also use kernels but output a full predictive distribution instead of a margin-based decision."
+   ]
+  ],
+  "course": [
+   "svm"
+  ],
+  "books": [
+   "mlr",
+   "bb"
+  ],
+  "links": [
+   [
+    "scikit-learn: support vector machines",
+    "https://scikit-learn.org/stable/modules/svm.html"
+   ]
+  ]
+ },
+ "kernel-trick": {
+  "d": "A way to get the power of a huge feature space without ever computing its features: a kernel function returns the dot product in that space directly from the original inputs.",
+  "x": "Some algorithms, such as the support vector machine (SVM), touch the data only through dot products between pairs of examples. Replace each dot product with a kernel k(x, z) and the algorithm behaves as if every point had been mapped into a richer space, where a straight boundary becomes a curve back in the original space. The radial basis function (RBF) kernel corresponds to an infinite-dimensional space, yet costs one exponential to evaluate. The price is a kernel matrix that grows with the square of the number of examples.",
+  "ex": "For x = (1, 2) and z = (3, 4), the kernel (x . z)^2 = 11^2 = 121. The explicit map phi(v) = (v1^2, sqrt(2) v1 v2, v2^2) gives (1, 2.83, 4) and (9, 16.97, 16), whose dot product is 9 + 48 + 64 = 121. Same answer, without building phi.",
+  "f": "k(x, z) = \\phi(x)^\\top \\phi(z), \\quad k_{\\mathrm{RBF}}(x, z) = e^{-\\gamma \\lVert x - z \\rVert^2}",
+  "fx": "\\(k\\): the kernel; \\(x, z\\): two inputs; \\(\\phi\\): the implicit feature map; \\(\\gamma\\): the width parameter of the RBF kernel; \\(\\lVert x - z \\rVert\\): the distance between the inputs.",
+  "rel": [
+   [
+    "pca",
+    "used-in",
+    "Kernel principal component analysis (PCA) applies the same trick to find curved directions of variation."
+   ],
+   [
+    "dot-product-norm",
+    "uses",
+    "A kernel is a generalized dot product, and the RBF kernel is built from the squared distance."
+   ],
+   [
+    "polynomial-regression",
+    "alternative",
+    "Explicit polynomial features give the same space as a polynomial kernel, but their count explodes with degree."
+   ],
+   [
+    "spectral-clustering",
+    "used-in",
+    "Spectral clustering often builds its similarity graph with an RBF kernel."
+   ]
+  ],
+  "course": [
+   "svm"
+  ],
+  "books": [
+   "mlr",
+   "bb"
+  ],
+  "links": [
+   [
+    "scikit-learn: SVM kernel functions",
+    "https://scikit-learn.org/stable/modules/svm.html#kernel-functions"
+   ]
+  ]
+ },
+ "decision-tree": {
+  "d": "A model that predicts by asking a sequence of yes/no questions about the features, such as 'is income above 50,000?', until it reaches a leaf that gives the answer.",
+  "x": "Training grows the tree greedily: at each node it tries every feature and threshold and keeps the split that makes the two child groups purest, measured by Gini impurity or entropy for classes and by variance for numbers. Splitting stops at a depth limit or when groups get too small. Trees handle mixed feature types, need no scaling and are easy to read, but a deep tree memorizes noise and a small change in the data can change the whole tree. That instability is exactly what forests and boosting exploit.",
+  "ex": "A node holds 10 examples, 5 of each class: entropy 1 bit, Gini 0.5. A split into groups of (4, 1) and (1, 4) gives each child entropy 0.722 and Gini 0.32. The information gain is 1 - 0.722 = 0.278 bits, and the Gini drop is 0.18.",
+  "f": "\\mathrm{Gini} = 1 - \\sum_{k} p_k^2",
+  "fx": "\\(p_k\\): the fraction of the node's examples that belong to class \\(k\\); 0 means the node is pure.",
+  "rel": [
+   [
+    "feature-importance",
+    "leads-to",
+    "Summing how much each feature's splits reduce impurity gives the tree's built-in feature importance."
+   ],
+   [
+    "overfitting",
+    "contrast",
+    "An unlimited tree can reach zero training error by giving each example its own leaf."
+   ],
+   [
+    "tabular-data",
+    "used-in",
+    "Trees and their ensembles are the strongest default models for tables of mixed features."
+   ],
+   [
+    "explainability",
+    "used-in",
+    "A shallow tree can be printed and read as a set of rules, one reason it is popular when decisions must be explained."
+   ]
+  ],
+  "course": [
+   "decision-trees"
+  ],
+  "books": [
+   "mlr",
+   "bb"
+  ],
+  "links": [
+   [
+    "scikit-learn: decision trees",
+    "https://scikit-learn.org/stable/modules/tree.html"
+   ]
+  ]
+ },
+ "ensemble-learning": {
+  "d": "Combining the predictions of several models so the group is more accurate and more stable than any single member.",
+  "x": "Different models make different mistakes, and averaging or voting cancels part of them out, as long as the members are reasonably good and not all wrong in the same way. Bagging trains models on resampled data and averages them to cut variance; boosting trains models one after another, each fixing the errors left so far, to cut bias; stacking trains a final model to combine the others. Ensembles of trees dominate tabular-data competitions, at the cost of slower prediction and less readable models.",
+  "ex": "Five classifiers each right 70% of the time and making independent errors: a majority vote is right whenever at least three are, which happens 83.7% of the time. With 25 such classifiers it rises to 98.3%. Real models are correlated, so the gain is smaller, but the direction holds.",
+  "rel": [
+   [
+    "mixture-of-experts",
+    "contrast",
+    "A mixture of experts also combines models, but a router sends each input to only a few of them."
+   ],
+   [
+    "dropout",
+    "contrast",
+    "Dropout trains one network that acts like an average over many thinned sub-networks, an ensemble in disguise."
+   ],
+   [
+    "uncertainty-quantification",
+    "used-in",
+    "Disagreement among ensemble members, as in deep ensembles, is a practical uncertainty estimate."
+   ],
+   [
+    "tabular-data",
+    "used-in",
+    "Tree ensembles are the usual winners on structured, tabular datasets."
+   ]
+  ],
+  "course": [
+   "ensembles"
+  ],
+  "books": [
+   "mlr",
+   "bb"
+  ],
+  "links": [
+   [
+    "scikit-learn: ensemble methods",
+    "https://scikit-learn.org/stable/modules/ensemble.html"
+   ]
+  ]
+ },
+ "bagging": {
+  "aka": "bootstrap aggregating",
+  "d": "Training many copies of a model, each on a random resample of the training data drawn with replacement, and averaging their predictions.",
+  "x": "Each bootstrap sample is the same size as the original data, so some examples appear several times and others not at all. Models trained on these samples differ, and averaging them cancels much of the variance of an unstable learner such as a deep decision tree, while keeping its low bias. The examples a model never saw, its out-of-bag examples, give a free estimate of test error. Bagging helps little for stable models like linear regression.",
+  "ex": "A bootstrap sample of 1,000 examples drawn with replacement contains about 632 distinct examples, because each one is missed with probability (1 - 1/1000)^1000 = 0.368. The remaining 368 or so serve as that model's out-of-bag test set.",
+  "rel": [
+   [
+    "sampling-monte-carlo",
+    "uses",
+    "Bootstrap samples are random draws with replacement from the training set."
+   ],
+   [
+    "bias-variance",
+    "used-in",
+    "Bagging is the clearest example of reducing variance without raising bias."
+   ],
+   [
+    "boosting",
+    "contrast",
+    "Bagging trains models independently and in parallel; boosting trains them in sequence, each on the last one's errors."
+   ],
+   [
+    "cross-validation",
+    "alternative",
+    "Out-of-bag error gives a test-error estimate similar to cross-validation at no extra training cost."
+   ]
+  ],
+  "course": [
+   "ensembles"
+  ],
+  "books": [
+   "mlr",
+   "bb"
+  ],
+  "links": [
+   [
+    "scikit-learn: bagging meta-estimator",
+    "https://scikit-learn.org/stable/modules/ensemble.html#bagging-meta-estimator"
+   ]
+  ]
+ },
+ "random-forest": {
+  "d": "An ensemble of decision trees, each grown on a bootstrap sample and allowed to consider only a random subset of features at every split, with their predictions averaged or voted.",
+  "x": "Plain bagged trees tend to look alike because they all split first on the same strong features, so their errors are correlated and averaging helps less. Restricting each split to a random handful of features makes the trees more different, and averaging decorrelated trees removes more variance. Random forests need little tuning, handle hundreds of features, rarely overfit badly as trees are added and give feature importance scores, which makes them one of the best first models for tabular data.",
+  "ex": "With 100 features, the usual classification default (square root of the number of features) lets each split look at only 10 randomly chosen features. If 100 trees each have error variance 1 and pairwise correlation 0.3, their average has variance 0.3 + 0.7/100 = 0.307, so lowering the correlation matters more than adding trees.",
+  "rel": [
+   [
+    "feature-importance",
+    "leads-to",
+    "Impurity-based and permutation importances from random forests are among the most used feature rankings."
+   ],
+   [
+    "isolation-forest",
+    "contrast",
+    "An isolation forest also uses random trees, but to isolate anomalies rather than to predict labels."
+   ],
+   [
+    "gradient-boosting",
+    "alternative",
+    "Gradient-boosted trees often score a little higher, while random forests need less tuning."
+   ],
+   [
+    "tabular-data",
+    "used-in",
+    "A random forest is a strong, low-effort first model for most tabular problems."
+   ]
+  ],
+  "course": [
+   "ensembles"
+  ],
+  "books": [
+   "mlr",
+   "bb"
+  ],
+  "links": [
+   [
+    "scikit-learn: random forests",
+    "https://scikit-learn.org/stable/modules/ensemble.html#random-forests-and-other-randomized-tree-ensembles"
+   ]
+  ]
+ },
+ "boosting": {
+  "d": "Building a strong model from many weak ones by training them in sequence, each new model focusing on the examples the ensemble so far gets wrong.",
+  "x": "Start with a simple model, often a tree with one or a few splits. Look at where it fails, then train the next weak model to do better there, either by giving misclassified examples more weight (AdaBoost, short for adaptive boosting) or by fitting the remaining errors directly (gradient boosting). The final prediction is a weighted sum of all the weak models. Boosting mainly reduces bias, so it can turn models barely better than guessing into a very accurate one, but it can overfit noisy labels if run for too many rounds.",
+  "ex": "In AdaBoost, a weak model with weighted error 0.2 gets vote weight alpha = 0.5 ln(0.8 / 0.2) = 0.693. Before the next round, the examples it got wrong have their weights multiplied by e^0.693 = 2 and the ones it got right by 0.5, then all weights are renormalized.",
+  "f": "F_M(x) = \\sum_{m=1}^{M} \\alpha_m h_m(x)",
+  "fx": "\\(F_M(x)\\): the boosted prediction after \\(M\\) rounds; \\(h_m\\): the weak model of round \\(m\\); \\(\\alpha_m\\): its weight in the vote.",
+  "rel": [
+   [
+    "bagging",
+    "contrast",
+    "Bagging averages independent models to cut variance; boosting adds dependent models to cut bias."
+   ],
+   [
+    "bias-variance",
+    "used-in",
+    "Boosting is the standard example of an ensemble that lowers bias step by step."
+   ],
+   [
+    "early-stopping",
+    "uses",
+    "The number of rounds is usually set by stopping when validation error stops improving."
+   ],
+   [
+    "class-imbalance",
+    "contrast",
+    "Because boosting upweights hard examples, label noise and rare classes strongly affect what it learns."
+   ]
+  ],
+  "course": [
+   "ensembles"
+  ],
+  "books": [
+   "mlr",
+   "bb"
+  ],
+  "links": [
+   [
+    "scikit-learn: AdaBoost",
+    "https://scikit-learn.org/stable/modules/ensemble.html#adaboost"
+   ]
+  ]
+ },
+ "gradient-boosting": {
+  "aka": "gradient-boosted trees, GBM, XGBoost, LightGBM",
+  "d": "Boosting in which each new tree is fitted to the gradient of the loss, which for squared error is simply the leftover residuals of the current ensemble.",
+  "x": "Begin with a constant prediction, such as the mean. Compute how wrong each training example is, fit a small tree to those errors, and add a shrunken copy of it to the model, scaled by a learning rate. Repeat hundreds of times. Because any differentiable loss works, the same recipe handles regression, classification and ranking. Libraries such as XGBoost, LightGBM and CatBoost add regularization, fast histogram-based splits and missing-value handling; they are the usual winners on tabular data.",
+  "ex": "Predicting house prices, the first model predicts the mean, 300 thousand dollars, for every house. One house sold for 360 thousand, a residual of 60. The next tree puts it in a leaf whose average residual is 50; with learning rate 0.1 the house's prediction becomes 300 + 0.1 x 50 = 305 thousand, and the next tree works on what is still left.",
+  "f": "F_m(x) = F_{m-1}(x) + \\nu \\, h_m(x)",
+  "fx": "\\(F_m\\): the model after \\(m\\) trees; \\(h_m\\): a tree fitted to the negative gradient of the loss (the residuals for squared error); \\(\\nu\\): the learning rate, or shrinkage.",
+  "rel": [
+   [
+    "random-forest",
+    "alternative",
+    "Random forests average deep independent trees; gradient boosting adds shallow trees in sequence and usually needs more tuning."
+   ],
+   [
+    "early-stopping",
+    "uses",
+    "The number of trees is usually chosen by stopping when validation loss stops improving."
+   ],
+   [
+    "hyperparameter-tuning",
+    "uses",
+    "Learning rate, tree depth and number of trees interact and are tuned together."
+   ],
+   [
+    "tabular-data",
+    "used-in",
+    "Gradient-boosted trees remain the strongest general-purpose models for tabular data."
+   ]
+  ],
+  "course": [
+   "ensembles"
+  ],
+  "books": [
+   "mlr"
+  ],
+  "links": [
+   [
+    "scikit-learn: gradient-boosted trees",
+    "https://scikit-learn.org/stable/modules/ensemble.html#gradient-boosted-trees"
+   ],
+   [
+    "XGBoost documentation",
+    "https://xgboost.readthedocs.io/"
+   ]
+  ]
+ },
+ "stacking": {
+  "aka": "stacked generalization",
+  "d": "An ensemble in which several different models make predictions and a final model, the meta-learner, learns how best to combine them.",
+  "x": "Train a few diverse base models, for example a random forest, a k-nearest neighbors model and a logistic regression. Use cross-validation to get each model's predictions on examples it did not train on, then train the meta-learner on those predictions as inputs. Out-of-fold predictions are essential: if the meta-learner saw predictions on training data, it would trust the most overfit model. Stacking often adds a small gain and is a staple of competition-winning solutions, at the cost of more complexity.",
+  "ex": "With 5-fold cross-validation, each of three base models predicts every training example once, from a model that never saw it. That gives three new columns per example. A logistic regression trained on them might learn weights such as 0.6 for the forest, 0.3 for k-NN and 0.1 for the linear model.",
+  "rel": [
+   [
+    "data-leakage",
+    "contrast",
+    "Training the meta-learner on in-sample predictions leaks the labels and makes the stack look better than it is."
+   ],
+   [
+    "model-comparison",
+    "alternative",
+    "Instead of picking the single best model, stacking learns a weighted combination of several."
+   ],
+   [
+    "logistic-regression",
+    "used-in",
+    "A simple, regularized linear model is the usual meta-learner, which keeps the stack from overfitting."
+   ],
+   [
+    "mixture-of-experts",
+    "contrast",
+    "Stacking combines every model for every input; a mixture of experts routes each input to a few."
+   ]
+  ],
+  "course": [
+   "model-comparison"
+  ],
+  "links": [
+   [
+    "scikit-learn: stacked generalization",
+    "https://scikit-learn.org/stable/modules/ensemble.html#stacked-generalization"
+   ]
+  ]
+ }
+}

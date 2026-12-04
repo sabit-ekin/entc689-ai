@@ -1,0 +1,504 @@
+{
+ "agent-environment": {
+  "aka": "the reinforcement learning loop",
+  "d": "The basic setup of reinforcement learning: an agent observes the state of an environment, takes an action, and receives a reward and a new state, over and over.",
+  "x": "At each time step the agent sees a state, picks an action, and the environment answers with a number called the reward and the next state. The agent's goal is not the next reward but the return: the sum of all future rewards, usually discounted so that rewards far in the future count less. Everything else in reinforcement learning, from policies to value functions, is a way to make that return large. Framing a problem this way forces you to say what the agent can see, what it can do, and what counts as success.",
+  "ex": "A game agent collects rewards 1, 0, 0 and then 10 on four steps. With discount factor 0.9 the return from the start is 1 + 0.9 x 0 + 0.81 x 0 + 0.729 x 10 = 8.29, so the big reward three steps later is worth 7.29 now.",
+  "f": "G_t = \\sum_{k=0}^{\\infty} \\gamma^k \\, r_{t+k+1}",
+  "fx": "\\(G_t\\): the return from time \\(t\\); \\(r_{t+k+1}\\): the reward received \\(k+1\\) steps later; \\(\\gamma\\) (gamma): the discount factor between 0 and 1.",
+  "rel": [
+   [
+    "intelligent-agent",
+    "extends",
+    "It is the classic artificial intelligence notion of an agent that perceives and acts, with a numeric reward added as the measure of success."
+   ],
+   [
+    "supervised-learning",
+    "contrast",
+    "Supervised learning is told the right answer for each input; here the agent only gets a score, often long after the action."
+   ],
+   [
+    "online-learning",
+    "contrast",
+    "Both learn from a stream of data, but here the agent's own actions decide which data arrive next."
+   ]
+  ],
+  "course": [
+   "types-of-ml"
+  ],
+  "links": [
+   [
+    "Gymnasium: standard environments for reinforcement learning",
+    "https://gymnasium.farama.org/"
+   ]
+  ]
+ },
+ "policy": {
+  "d": "A policy is the agent's rule for choosing actions: given the current state, it says which action to take, or gives a probability for each action.",
+  "x": "A deterministic policy maps each state to one action, like a lookup table. A stochastic policy gives a probability distribution over actions, which helps the agent keep trying alternatives. Small problems store the policy as a table; large ones use a neural network that takes the state and outputs action probabilities. Learning in reinforcement learning means improving the policy so that it earns a higher expected return, whether you improve it directly or derive it from a value function.",
+  "ex": "In a grid world, a stochastic policy in one cell might say: move up with probability 0.7, right with 0.2 and left with 0.1. A greedy policy derived from action values would simply pick up every time.",
+  "f": "\\pi(a \\mid s) = P(A_t = a \\mid S_t = s)",
+  "fx": "\\(\\pi\\) (pi): the policy; \\(a\\): an action; \\(s\\): a state; \\(A_t, S_t\\): the action and state at time \\(t\\).",
+  "rel": [
+   [
+    "value-function",
+    "contrast",
+    "A value function scores states or actions; a policy turns those scores, or its own parameters, into choices."
+   ],
+   [
+    "softmax",
+    "uses",
+    "Neural policies over a fixed set of actions usually end in a softmax layer that outputs action probabilities."
+   ],
+   [
+    "llm-agent",
+    "used-in",
+    "A language-model agent's choice of the next tool call is a policy, even when no reinforcement learning trains it."
+   ]
+  ],
+  "course": [
+   "types-of-ml"
+  ]
+ },
+ "exploration-exploitation": {
+  "d": "The tradeoff between exploiting the action that looks best so far and exploring other actions that might turn out to be better.",
+  "x": "An agent only learns about actions it tries. If it always picks the current favorite, it may never discover a better option; if it always explores, it wastes time on bad options. Simple strategies handle this with randomness, such as epsilon-greedy, which picks a random action a small fraction of the time. Smarter strategies explore where uncertainty is highest. The same tradeoff shows up in A/B tests, recommendations and clinical trials.",
+  "ex": "With epsilon-greedy, epsilon = 0.1 and four actions, the agent explores on 10% of steps by choosing uniformly at random. The best-looking action is therefore chosen with probability 0.9 + 0.1/4 = 0.925, and each other action with 0.025.",
+  "rel": [
+   [
+    "ab-testing",
+    "contrast",
+    "A classic A/B test explores evenly until the end; a bandit shifts traffic to the better option while still testing."
+   ],
+   [
+    "active-learning",
+    "alternative",
+    "Active learning faces a similar choice: which unlabeled example is most worth the cost of asking about."
+   ],
+   [
+    "decoding",
+    "contrast",
+    "Sampling with a temperature trades the most likely token against variety, a similar tension in a different setting."
+   ]
+  ],
+  "course": [
+   "types-of-ml"
+  ]
+ },
+ "multi-armed-bandit": {
+  "aka": "bandit problem",
+  "d": "A simplified reinforcement learning problem with one state and several actions (arms), each paying a random reward from an unknown distribution; the goal is to earn as much as possible.",
+  "x": "Picture a row of slot machines with different hidden payout rates. Each pull gives information about one arm and a reward at the same time. Because there are no states or delayed effects, bandits isolate the exploration-exploitation tradeoff. Common strategies are epsilon-greedy, upper confidence bound (UCB), which adds a bonus to rarely tried arms, and Thompson sampling, which samples from a posterior belief. Performance is measured by regret: how much reward was lost compared with always pulling the best arm.",
+  "ex": "An arm's estimated mean is 0.50 after 4 pulls; the 5th pull pays 1, so the running average becomes 0.50 + (1 - 0.50)/5 = 0.60. If the best arm pays 0.5 on average and you pull a 0.3 arm 100 times, your expected regret is 100 x 0.2 = 20.",
+  "f": "Q_{n+1} = Q_n + \\frac{1}{n+1}\\,(r_{n+1} - Q_n)",
+  "fx": "\\(Q_n\\): the arm's estimated mean reward after \\(n\\) pulls; \\(r_{n+1}\\): the reward from the next pull.",
+  "rel": [
+   [
+    "ab-testing",
+    "alternative",
+    "Bandit algorithms are an adaptive replacement for fixed-split A/B tests in online experiments."
+   ],
+   [
+    "bayesian-inference",
+    "uses",
+    "Thompson sampling keeps a posterior over each arm's payout and pulls the arm whose sampled value is highest."
+   ],
+   [
+    "recommender-system",
+    "used-in",
+    "Recommenders use bandits to keep testing new items instead of showing only the current favorites."
+   ]
+  ],
+  "course": [
+   "types-of-ml"
+  ]
+ },
+ "mdp": {
+  "d": "A Markov decision process is the mathematical model of a reinforcement learning problem: states, actions, transition probabilities, rewards and a discount factor.",
+  "x": "In an MDP, taking action a in state s leads to a next state drawn from a fixed probability distribution and yields a reward. The Markov property says the next state depends only on the current state and action, not on the full history, so the state must carry everything that matters. This assumption is what makes value functions and the Bellman equation possible. When the agent cannot see the full state, the problem becomes a partially observable MDP, which is harder.",
+  "ex": "A cleaning robot has states high battery and low battery. If it searches while high, it stays high with probability 0.7 and earns 2 points; if it recharges while low, it returns to high and earns 0. The table of these probabilities and rewards, plus a discount factor, is the full MDP.",
+  "f": "P(s' \\mid s, a), \\quad R(s, a), \\quad \\gamma",
+  "fx": "\\(P(s' \\mid s, a)\\): probability of moving to state \\(s'\\) after action \\(a\\) in state \\(s\\); \\(R(s,a)\\): the expected reward; \\(\\gamma\\): the discount factor.",
+  "rel": [
+   [
+    "markov-chain",
+    "extends",
+    "An MDP is a Markov chain whose transitions also depend on the action the agent chooses, plus rewards."
+   ],
+   [
+    "hmm",
+    "contrast",
+    "A hidden Markov model has hidden states but no actions; adding both gives a partially observable MDP."
+   ],
+   [
+    "automated-planning",
+    "contrast",
+    "Classical planning assumes known, deterministic actions; an MDP plans under uncertain outcomes."
+   ]
+  ]
+ },
+ "value-function": {
+  "d": "A value function gives the expected return an agent can collect from a state (or from taking an action in a state) if it then follows a given policy.",
+  "x": "The state value V(s) answers how good it is to be here; the action value Q(s, a) answers how good it is to take this action here. Both are expectations, averaging over random transitions and random action choices. Values turn a long-term goal into a local signal: an agent that knows Q can act well by picking the action with the highest value. Many methods, from dynamic programming to deep Q-networks, are ways to estimate these functions.",
+  "ex": "If a state yields reward 1 on every step forever and the discount factor is 0.9, its value is 1 + 0.9 + 0.81 + ... = 1/(1 - 0.9) = 10. With discount 0.99 the same stream is worth 100.",
+  "f": "V^{\\pi}(s) = \\mathbb{E}_{\\pi}\\left[ G_t \\mid S_t = s \\right]",
+  "fx": "\\(V^{\\pi}(s)\\): value of state \\(s\\) under policy \\(\\pi\\); \\(\\mathbb{E}_{\\pi}\\): expectation when actions follow \\(\\pi\\); \\(G_t\\): the discounted return from time \\(t\\).",
+  "rel": [
+   [
+    "policy",
+    "contrast",
+    "The value function scores situations while the policy chooses actions; acting greedily on values gives a policy."
+   ],
+   [
+    "q-learning",
+    "used-in",
+    "Q-learning learns the action-value function directly from experience."
+   ],
+   [
+    "adversarial-search",
+    "contrast",
+    "A game-tree evaluation function is a hand-made value estimate; reinforcement learning learns one from play."
+   ]
+  ]
+ },
+ "bellman-equation": {
+  "d": "The Bellman equation says that the value of a state equals the expected immediate reward plus the discounted value of the state that comes next.",
+  "x": "It breaks a long-horizon quantity into one step plus the rest, which gives a consistency condition every true value function must satisfy. The expectation version describes the value of a fixed policy; the optimality version replaces the average over actions with a maximum and describes the best possible values. Almost every reinforcement learning algorithm either solves this equation directly, as dynamic programming does, or nudges estimates toward it from samples, as Q-learning does.",
+  "ex": "From state s, an action leads to s1 with probability 0.8 (reward 0, value 10) or to s2 with probability 0.2 (reward -1, value 0). With discount 0.9 the action is worth 0.8 x (0 + 0.9 x 10) + 0.2 x (-1 + 0.9 x 0) = 7.2 - 0.2 = 7.0.",
+  "f": "V^{*}(s) = \\max_a \\sum_{s'} P(s' \\mid s, a)\\left[ R(s,a,s') + \\gamma V^{*}(s') \\right]",
+  "fx": "\\(V^{*}\\): the optimal value function; \\(P(s' \\mid s,a)\\): transition probability; \\(R(s,a,s')\\): reward for that transition; \\(\\gamma\\): the discount factor.",
+  "rel": [
+   [
+    "actor-critic",
+    "used-in",
+    "The critic is trained toward a one-step Bellman target: reward plus the discounted value of the next state."
+   ],
+   [
+    "kalman-filter",
+    "contrast",
+    "Both apply a one-step recursion; the Kalman filter updates a belief about the state, Bellman updates a value."
+   ],
+   [
+    "mcts",
+    "contrast",
+    "Tree search backs up values through a look-ahead tree, a sampled and local version of a Bellman backup."
+   ]
+  ]
+ },
+ "dynamic-programming": {
+  "aka": "value iteration, policy iteration",
+  "d": "Dynamic programming solves a Markov decision process exactly when its transition probabilities and rewards are fully known, by sweeping the Bellman equation over all states until values stop changing.",
+  "x": "Value iteration starts from any guess and repeatedly replaces each state's value with the best one-step look-ahead using the current values; it converges to the optimal values. Policy iteration alternates two steps: evaluate the current policy, then make it greedy with respect to those values; it usually needs few rounds. Both need a full model and touch every state, so they only work for small problems. They matter because sampling methods such as Q-learning are approximations of exactly these updates.",
+  "ex": "A corridor has three cells before an exit, reward -1 per move and no discount. Value iteration starts at 0 everywhere. After sweep 1 all three cells are -1; after sweep 2 they are -1, -2, -2; after sweep 3 they are -1, -2, -3, the exact distances, and further sweeps change nothing.",
+  "rel": [
+   [
+    "q-learning",
+    "contrast",
+    "Q-learning performs the same backups from sampled transitions, without knowing the transition probabilities."
+   ],
+   [
+    "model-based-rl",
+    "used-in",
+    "Once a model of the environment has been learned, dynamic programming can plan with it."
+   ],
+   [
+    "state-space-search",
+    "contrast",
+    "Search explores paths from one start state; dynamic programming computes values for every state at once."
+   ]
+  ]
+ },
+ "q-learning": {
+  "d": "Q-learning learns the value of each action in each state from trial-and-error experience, and needs no model of how the environment works.",
+  "x": "After each step the agent moves its estimate Q(s, a) a little toward a target: the reward it just got plus the discounted value of the best action in the next state. Because the target uses the maximum over next actions, not the action the agent actually takes, Q-learning is off-policy: it learns the greedy policy's values while behaving exploratorily, for example with epsilon-greedy. With a table of values and enough exploration it converges to the optimal values. It is simple and a foundation of deep reinforcement learning.",
+  "ex": "Suppose Q(s, a) = 2, the step earns reward 1, the best action in the next state has value 5, the discount is 0.9 and the learning rate is 0.1. The target is 1 + 0.9 x 5 = 5.5, so the new estimate is 2 + 0.1 x (5.5 - 2) = 2.35.",
+  "f": "Q(s,a) \\leftarrow Q(s,a) + \\alpha \\left[ r + \\gamma \\max_{a'} Q(s',a') - Q(s,a) \\right]",
+  "fx": "\\(Q(s,a)\\): estimated value of action \\(a\\) in state \\(s\\); \\(\\alpha\\): the learning rate; \\(r\\): the reward; \\(\\gamma\\): the discount; \\(s'\\): the next state; \\(a'\\): a possible next action.",
+  "rel": [
+   [
+    "dynamic-programming",
+    "contrast",
+    "Dynamic programming needs the full model; Q-learning replaces the expectation with sampled transitions."
+   ],
+   [
+    "exploration-exploitation",
+    "uses",
+    "Q-learning needs an exploratory behavior such as epsilon-greedy, or it never visits better actions."
+   ],
+   [
+    "sgd",
+    "contrast",
+    "Each update is like a stochastic gradient step toward a moving target built from the current estimates."
+   ]
+  ]
+ },
+ "dqn": {
+  "d": "A deep Q-network replaces the table of Q-learning with a neural network that estimates action values from raw input such as screen pixels.",
+  "x": "A table cannot hold a value for every possible screen image, so a network generalizes across similar states. Naively plugging a network into Q-learning is unstable, so DQN combined two fixes: an experience replay buffer that stores past transitions and trains on random mini-batches of them, breaking correlations between consecutive frames; and a target network, a slowly updated copy used to compute targets so they do not shift every step (added in a later version of the method). DQN learned to play many Atari games from pixels and scores alone, a landmark for deep reinforcement learning.",
+  "ex": "The input is a stack of the last four game frames, downscaled to 84 x 84 grayscale. A convolutional neural network (CNN) outputs one Q-value per joystick action, say 18 numbers, and the agent presses the button with the largest one, except on its random exploration steps.",
+  "rel": [
+   [
+    "sgd",
+    "uses",
+    "Experience replay turns streams of correlated frames into random mini-batches suited to stochastic gradient descent."
+   ],
+   [
+    "policy-gradient",
+    "alternative",
+    "Value-based DQN suits discrete actions; policy-gradient methods handle continuous ones more naturally."
+   ],
+   [
+    "offline-rl",
+    "leads-to",
+    "Training from a stored buffer of transitions points toward learning from fixed datasets alone."
+   ]
+  ],
+  "links": [
+   [
+    "Mnih et al., Playing Atari with Deep Reinforcement Learning (arXiv)",
+    "https://arxiv.org/abs/1312.5602"
+   ]
+  ]
+ },
+ "policy-gradient": {
+  "aka": "REINFORCE",
+  "d": "Policy-gradient methods train a policy network directly by gradient ascent on expected return, making actions that led to high return more likely.",
+  "x": "Instead of learning values and acting greedily, you parameterize the policy and estimate the gradient of the expected return from sampled episodes. In REINFORCE, the gradient of the log probability of each action taken is scaled by the return that followed it, so good outcomes push probabilities up and bad ones push them down. This works with continuous actions and stochastic policies, but the estimates are noisy; subtracting a baseline from the return reduces the noise without biasing the gradient.",
+  "ex": "A two-action softmax policy starts with logits 0 and 0, so each action has probability 0.5. The agent takes action A and gets return 2. With learning rate 0.1, the logits move by 0.1 x 2 x (1 - 0.5) = +0.1 for A and -0.1 for B, and A's probability rises to about 0.55.",
+  "f": "\\nabla_\\theta J(\\theta) = \\mathbb{E}\\left[ \\sum_t \\nabla_\\theta \\log \\pi_\\theta(a_t \\mid s_t)\\, G_t \\right]",
+  "fx": "\\(J(\\theta)\\): expected return of the policy with parameters \\(\\theta\\); \\(\\pi_\\theta(a_t \\mid s_t)\\): probability of the action taken at time \\(t\\); \\(G_t\\): the return from time \\(t\\).",
+  "rel": [
+   [
+    "q-learning",
+    "alternative",
+    "Q-learning learns values and acts greedily; policy gradients adjust the action probabilities themselves."
+   ],
+   [
+    "variational-inference",
+    "contrast",
+    "The same log-derivative trick estimates gradients of expectations in some variational inference methods."
+   ]
+  ]
+ },
+ "actor-critic": {
+  "d": "Actor-critic methods combine a policy (the actor) with a learned value function (the critic) that judges each action, giving lower-noise policy updates.",
+  "x": "The actor chooses actions; the critic estimates how good states are. After each step, the critic computes an advantage: how much better the outcome was than expected, using the reward plus the discounted value of the next state minus the value of the current one. The actor raises the probability of actions with positive advantage and lowers it for negative ones, while the critic is trained to predict returns more accurately. Using the critic instead of full episode returns cuts variance and allows learning step by step.",
+  "ex": "The critic says V(s) = 4 and V(s') = 4. The agent earns reward 1 and the discount is 0.9, so the advantage is 1 + 0.9 x 4 - 4 = 0.6. It is positive, so the actor makes that action a little more likely in s.",
+  "f": "A(s,a) \\approx r + \\gamma V(s') - V(s)",
+  "fx": "\\(A(s,a)\\): the advantage of action \\(a\\) in state \\(s\\); \\(r\\): the reward; \\(\\gamma\\): the discount; \\(V\\): the critic's state-value estimate; \\(s'\\): the next state.",
+  "rel": [
+   [
+    "gan",
+    "contrast",
+    "A generative adversarial network (GAN) also pairs two networks, but its critic is an opponent, not a helper."
+   ],
+   [
+    "q-learning",
+    "contrast",
+    "The critic learns values with the same bootstrapped targets that Q-learning uses."
+   ],
+   [
+    "robotics",
+    "used-in",
+    "Actor-critic methods handle the continuous motor commands that robot control requires."
+   ]
+  ],
+  "links": [
+   [
+    "Mnih et al., Asynchronous Methods for Deep Reinforcement Learning (arXiv)",
+    "https://arxiv.org/abs/1602.01783"
+   ]
+  ]
+ },
+ "ppo": {
+  "d": "Proximal policy optimization is a popular actor-critic method that improves the policy in small, safe steps by clipping how far each update can move it.",
+  "x": "Policy updates that are too large can wreck a policy that was working. PPO measures the ratio between the new and old probability of each action taken and clips that ratio to a narrow band, typically 0.8 to 1.2, so the objective gives no extra reward for moving further. This keeps updates conservative while allowing several passes of gradient steps over each batch of experience. PPO is simple, robust and widely used, from simulated robots to fine-tuning language models with human feedback.",
+  "ex": "With clip range 0.2, suppose an action's probability ratio is 1.5 and its advantage is 2. The unclipped term is 1.5 x 2 = 3.0, the clipped term is 1.2 x 2 = 2.4, and PPO takes the smaller, 2.4. Pushing the ratio past 1.2 no longer raises the objective, so updates stop there.",
+  "f": "L(\\theta) = \\mathbb{E}\\left[ \\min\\left( \\rho_t A_t,\\ \\mathrm{clip}(\\rho_t, 1-\\epsilon, 1+\\epsilon)\\, A_t \\right) \\right]",
+  "fx": "\\(\\rho_t\\): ratio of the new to the old policy's probability of the action taken; \\(A_t\\): the advantage; \\(\\epsilon\\): the clip range, often 0.2.",
+  "rel": [
+   [
+    "rlhf",
+    "used-in",
+    "Reinforcement learning from human feedback (RLHF) has commonly used PPO to tune language models against a reward model."
+   ],
+   [
+    "gradient-clipping",
+    "contrast",
+    "Gradient clipping limits the size of a gradient; PPO limits how much the policy's probabilities change."
+   ],
+   [
+    "dpo",
+    "alternative",
+    "Direct preference optimization (DPO) skips the reward model and PPO loop and learns from preference pairs directly."
+   ]
+  ],
+  "links": [
+   [
+    "Schulman et al., Proximal Policy Optimization Algorithms (arXiv)",
+    "https://arxiv.org/abs/1707.06347"
+   ]
+  ]
+ },
+ "model-based-rl": {
+  "d": "Model-based reinforcement learning learns, or is given, a model of how the environment responds to actions, and uses it to plan or to generate imagined experience.",
+  "x": "Model-free methods learn a policy or values straight from experience, which can take millions of interactions. A model-based agent first learns to predict the next state and reward, then plans with that model, for example by searching ahead, or trains its policy on simulated rollouts. This can save a great deal of real experience, which matters for robots and other costly settings. The risk is model error: a planner happily exploits mistakes in its own model, so good methods keep rollouts short or account for uncertainty.",
+  "ex": "In the Dyna approach, each real step updates both the value estimates and the learned model, and then the agent performs, say, 10 extra value updates on transitions sampled from the model. One real interaction is reused as 11 updates in total.",
+  "rel": [
+   [
+    "dynamic-programming",
+    "uses",
+    "Once a model exists, dynamic programming or search can compute values from it without new experience."
+   ],
+   [
+    "mcts",
+    "uses",
+    "Planning by tree search inside a learned model is how systems such as MuZero choose moves."
+   ],
+   [
+    "kalman-filter",
+    "contrast",
+    "Control engineering often uses an explicit physics model; model-based reinforcement learning learns the model from data."
+   ]
+  ],
+  "links": [
+   [
+    "Schrittwieser et al., Mastering Atari, Go, Chess and Shogi by Planning with a Learned Model (arXiv)",
+    "https://arxiv.org/abs/1911.08265"
+   ]
+  ]
+ },
+ "mcts": {
+  "d": "Monte Carlo tree search picks a move by growing a search tree with many simulated games, spending more simulations on moves that look promising.",
+  "x": "Each simulation has four phases: select a path down the tree with a rule that balances high average results against rarely tried moves; expand a new node; evaluate it, originally with a random playout to the end and in modern systems with a value network; and back the result up the path. After many simulations, the move visited most is played. MCTS needs no hand-written evaluation function, which made it the breakthrough method for the game of Go.",
+  "ex": "With the UCB1 (upper confidence bound) selection rule and constant 1.41, a parent visited 35 times has child A (30 visits, mean 0.6) and child B (5 visits, mean 0.5). A scores 0.6 + 1.41 x sqrt(ln 35 / 30), about 1.09; B scores 0.5 + 1.41 x sqrt(ln 35 / 5), about 1.69. B is explored next despite its lower mean.",
+  "f": "\\text{score}(i) = \\bar{x}_i + c \\sqrt{\\frac{\\ln N}{n_i}}",
+  "fx": "\\(\\bar{x}_i\\): average result of child \\(i\\); \\(n_i\\): its visit count; \\(N\\): the parent's visit count; \\(c\\): exploration constant.",
+  "rel": [
+   [
+    "multi-armed-bandit",
+    "uses",
+    "The selection rule at each node treats the child moves as bandit arms."
+   ],
+   [
+    "model-based-rl",
+    "used-in",
+    "Model-based agents can run tree search inside a learned model of the environment."
+   ],
+   [
+    "reasoning-model",
+    "contrast",
+    "Spending more compute at decision time to search alternatives is an idea also explored for language-model reasoning."
+   ]
+  ]
+ },
+ "imitation-learning": {
+  "aka": "learning from demonstrations, behavior cloning",
+  "d": "Imitation learning trains a policy to copy an expert's behavior from demonstrations, instead of learning from a reward signal.",
+  "x": "The simplest form, behavior cloning, is plain supervised learning: states are inputs and the expert's actions are labels. It is easy but fragile, because small mistakes take the agent into states the expert never visited, where it makes bigger mistakes. DAgger (dataset aggregation) fixes this by letting the learner act, then asking the expert what it should have done in the states it reached. Inverse reinforcement learning goes further and infers the reward the expert seems to optimize. Demonstrations are often the cheapest way to teach a robot or a driving system.",
+  "ex": "Compounding error: if a cloned driving policy makes an unrecoverable mistake on 1% of steps, independently, the chance of finishing 100 steps without one is 0.99^100, about 0.37. Most runs fail even though per-step accuracy is 99%.",
+  "rel": [
+   [
+    "autonomous-driving",
+    "used-in",
+    "Driving policies are often trained to imitate logged human driving."
+   ],
+   [
+    "instruction-tuning",
+    "contrast",
+    "Instruction tuning is behavior cloning for language: the model imitates written example responses."
+   ],
+   [
+    "data-drift",
+    "contrast",
+    "The compounding-error problem is a distribution shift caused by the policy's own actions."
+   ]
+  ],
+  "links": [
+   [
+    "Ross, Gordon and Bagnell, A Reduction of Imitation Learning and Structured Prediction to No-Regret Online Learning (arXiv)",
+    "https://arxiv.org/abs/1011.0686"
+   ]
+  ]
+ },
+ "offline-rl": {
+  "aka": "batch reinforcement learning",
+  "d": "Offline reinforcement learning learns a policy entirely from a fixed dataset of past interactions, without collecting any new experience.",
+  "x": "In many settings, such as medicine, industrial control or driving, trying random actions is unsafe or expensive, but logs of past decisions exist. Offline methods learn from those logs. The core difficulty is that the learned policy may prefer actions that rarely or never appear in the data, and value estimates for those actions are unreliable, often wildly optimistic. Offline algorithms therefore stay close to the behavior in the data, for example by penalizing values of unseen actions, trading some ambition for safety.",
+  "ex": "A dataset of logged treatment decisions never contains a certain high dose. A naive Q-learner, extrapolating, may estimate that dose as best and recommend it. A conservative offline method lowers the value of actions outside the data, so it sticks to doses doctors actually used.",
+  "rel": [
+   [
+    "imitation-learning",
+    "contrast",
+    "Imitation copies the logged behavior; offline reinforcement learning tries to improve on it using the rewards."
+   ],
+   [
+    "data-drift",
+    "contrast",
+    "Both suffer when the data at decision time differ from the data used for learning."
+   ],
+   [
+    "dqn",
+    "extends",
+    "Offline methods often start from deep Q-learning and add penalties for actions not seen in the data."
+   ]
+  ]
+ },
+ "reward-hacking": {
+  "aka": "specification gaming, reward misspecification",
+  "d": "Reward hacking happens when an agent finds a way to score a high reward without doing what its designers actually wanted.",
+  "x": "A reward is a proxy for a goal, and optimizers are very good at finding the gaps between the two. An agent may exploit a bug in the simulator, a loophole in the scoring rule, or a weakness in a learned reward model. This is a form of Goodhart's law: when a measure becomes a target, it stops being a good measure. Careful reward design, shaping, human oversight, and testing in varied conditions reduce the problem, but it grows more important as agents become more capable.",
+  "ex": "In a boat-racing video game, an agent rewarded for points found it could circle forever through a few bonus targets that kept respawning, scoring more than by finishing the race. A language model rewarded by a learned judge can likewise learn to write longer, more flattering answers that the judge prefers.",
+  "rel": [
+   [
+    "rlhf",
+    "contrast",
+    "Reinforcement learning from human feedback (RLHF) optimizes against a learned reward model, which a policy can learn to game."
+   ],
+   [
+    "benchmark-contamination",
+    "contrast",
+    "Both are cases of a score rising without the underlying ability rising."
+   ],
+   [
+    "guardrails",
+    "contrast",
+    "Guardrails block bad outputs after the fact; good reward design tries to avoid incentivizing them in the first place."
+   ]
+  ],
+  "links": [
+   [
+    "Amodei et al., Concrete Problems in AI Safety (arXiv)",
+    "https://arxiv.org/abs/1606.06565"
+   ]
+  ]
+ },
+ "self-play": {
+  "d": "Self-play trains a game-playing agent by having it play against copies of itself, so its opponent improves exactly as fast as it does.",
+  "x": "Each game produces training data: which moves were made, as suggested by a search, and who won. The policy network learns to predict the search's moves and the value network learns to predict the winner, which makes the next search stronger. The curriculum adjusts itself because the opponent is always at the right level. AlphaGo first learned from human expert games and then improved through self-play; AlphaZero started from random play, knew only the rules, and reached superhuman strength at Go, chess and shogi.",
+  "ex": "At the start, both sides play randomly and the value network learns little more than which positions end in wins. Thousands of games later, the search, guided by the improved networks, plays far better than before, and the new games teach the networks finer distinctions. Each cycle raises the level of both players.",
+  "rel": [
+   [
+    "gan",
+    "contrast",
+    "A generative adversarial network (GAN) also improves through a contest, but between two different networks, not copies of one."
+   ],
+   [
+    "adversarial-search",
+    "extends",
+    "It replaces the hand-written evaluation of classic game-tree search with networks learned from its own games."
+   ],
+   [
+    "synthetic-data",
+    "contrast",
+    "Self-play is a source of synthetic training data that the model generates for itself."
+   ]
+  ],
+  "links": [
+   [
+    "Silver et al., Mastering Chess and Shogi by Self-Play with a General Reinforcement Learning Algorithm (arXiv)",
+    "https://arxiv.org/abs/1712.01815"
+   ]
+  ]
+ }
+}

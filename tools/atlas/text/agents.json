@@ -1,0 +1,413 @@
+{
+  "llm-api": {
+    "aka": "chat completions, inference API",
+    "d": "A model API (application programming interface) lets your program send text to a hosted language model over the internet and get a reply back, usually paying per token processed.",
+    "x": "Each request carries your key, the model name, a list of messages (system instructions, user turns, earlier replies) and settings such as temperature and maximum reply length. The response returns the text plus counts of input and output tokens. Providers price per million tokens, and output tokens usually cost several times more than input. The model keeps no memory between calls, so your code resends the conversation each time. Watch rate limits, latency and data-use terms, and keep keys out of public code.",
+    "ex": "At a made-up price of $3 per million input tokens and $15 per million output tokens, a call with 2,000 input and 500 output tokens costs $0.006 + $0.0075 = $0.0135. A class project making 10,000 such calls spends about $135.",
+    "f": "\\text{cost} = \\frac{n_{\\text{in}}\\, p_{\\text{in}} + n_{\\text{out}}\\, p_{\\text{out}}}{10^6}",
+    "fx": "\\(n_{\\text{in}}, n_{\\text{out}}\\): input and output tokens; \\(p_{\\text{in}}, p_{\\text{out}}\\): prices in dollars per million tokens.",
+    "rel": [
+      [
+        "local-llm",
+        "alternative",
+        "Running a model yourself trades per-token fees for hardware and setup work."
+      ],
+      [
+        "context-window",
+        "uses",
+        "Every call must fit the conversation and any documents into the model's window."
+      ],
+      [
+        "model-serving",
+        "uses",
+        "Behind the interface, a serving system batches many users' requests on accelerators."
+      ]
+    ],
+    "course": [
+      "building-apis"
+    ]
+  },
+  "open-weights": {
+    "aka": "open models, closed models",
+    "d": "An open-weight model publishes its trained parameters so anyone can download, run and fine-tune it; a closed model is reachable only through its maker's app or application programming interface (API).",
+    "x": "With open weights you control where data goes, can work offline, customize freely and pin an exact version. Closed models are often the most capable and need no hardware of your own, but the provider controls price, availability and data handling. Open weights are not always fully open source: training data and code are often withheld, and licenses range from permissive ones such as Apache 2.0 to custom terms that restrict some uses. Well-known open-weight families include Meta's Llama, Mistral, Qwen and DeepSeek.",
+    "ex": "A 7-billion-parameter open model takes about 14 GB at 16 bits per weight and about 3.5 GB at 4 bits, small enough for a laptop. You can download it from the Hugging Face Hub, read its model card and license, and fine-tune it on your own data, none of which a closed model allows.",
+    "rel": [
+      [
+        "hugging-face",
+        "uses",
+        "The Hugging Face Hub is the main place where open-weight models are shared."
+      ],
+      [
+        "model-cards",
+        "uses",
+        "A model card documents an open model's training data, limits and license."
+      ],
+      [
+        "llm-api",
+        "alternative",
+        "Closed models are used through a provider's interface instead of downloaded weights."
+      ]
+    ],
+    "course": [
+      "tools"
+    ]
+  },
+  "local-llm": {
+    "aka": "on-device models, self-hosting",
+    "d": "Running a model locally means loading an open-weight language model on your own computer, so prompts never leave the machine and there is no per-token fee.",
+    "x": "The limit is memory: the weights, plus room for the context, must fit in graphics-card memory or in the shared memory of Apple-silicon Macs. Quantizing from 16 bits to 8 or 4 bits shrinks a model two to four times with modest quality loss. Tools such as llama.cpp, Ollama and LM Studio download quantized models, run them on a central or graphics processor, and offer a chat window or a local application programming interface (API) that common clients can call. Local models suit private data, offline work and experiments; the largest models still need data-center hardware.",
+    "ex": "A model with 8 billion parameters needs about 16 GB at 16 bits, 8 GB at 8 bits and 4 GB at 4 bits, plus memory for the cache. On a laptop with 16 GB of memory the 4-bit version runs comfortably; a 70-billion-parameter model at 4 bits (about 35 GB) does not fit.",
+    "rel": [
+      [
+        "edge-ai",
+        "part-of",
+        "Running a language model on a laptop or phone is a case of on-device, or edge, artificial intelligence."
+      ],
+      [
+        "llm-api",
+        "alternative",
+        "A hosted model needs no hardware but sends your prompts to a provider."
+      ],
+      [
+        "kv-cache",
+        "uses",
+        "Long chats grow the key-value cache, which must also fit in memory."
+      ]
+    ],
+    "links": [
+      [
+        "Ollama",
+        "https://ollama.com/"
+      ]
+    ]
+  },
+  "structured-output": {
+    "aka": "JSON mode, JSON schema output",
+    "d": "Structured output makes a language model reply in a fixed, machine-readable format, usually JSON (JavaScript Object Notation) matching a schema you supply, so code can use the answer directly.",
+    "x": "Free text is hard for a program to parse. You describe the fields you need, their types and which are required, as a JSON Schema. Many model providers then guarantee valid output by constrained decoding, which blocks any token that would break the schema. Without that feature, ask clearly, show an example, validate the reply and retry on errors. A valid format does not mean correct content, so still check the values. Structured output underlies data extraction, classification at scale and tool calling.",
+    "ex": "Schema: name (string), date (string, YYYY-MM-DD), total (number). From an emailed receipt the model returns {\"name\": \"Corner Cafe\", \"date\": \"2026-03-14\", \"total\": 18.5}, which your code can store directly in a spreadsheet or database.",
+    "rel": [
+      [
+        "decoding",
+        "uses",
+        "Constrained decoding enforces the format by masking tokens that would break it."
+      ],
+      [
+        "named-entity-recognition",
+        "used-in",
+        "Pulling names, dates and amounts into fields is entity extraction done by prompting."
+      ],
+      [
+        "llm-api",
+        "uses",
+        "Most model interfaces offer a setting that enforces a schema on the reply."
+      ]
+    ],
+    "course": [
+      "building-apis"
+    ]
+  },
+  "vector-database": {
+    "aka": "semantic search, embedding index",
+    "d": "Embedding search finds items by meaning: every document becomes a vector, and a vector database returns the stored vectors nearest to the vector of your query.",
+    "x": "An embedding model turns each text chunk, image or product into a vector, so similar meanings land close together. At query time you embed the question and look up its nearest neighbors, usually by cosine similarity. Checking millions of vectors one by one is slow, so vector databases build approximate nearest-neighbor indexes, such as hierarchical navigable small world (HNSW) graphs, that answer in milliseconds while missing a few true neighbors. Many also store metadata for filtering. This search is the retrieval step of most retrieval-augmented generation (RAG) systems.",
+    "ex": "One million chunks stored as 768-number vectors at 4 bytes per number take 1,000,000 x 768 x 4 bytes, about 3.1 GB. A query (1, 2, 2) against a stored (2, 1, 2) has cosine similarity 8/9, about 0.89; against (2, -1, 0) it scores 0, unrelated.",
+    "f": "\\cos(\\mathbf{q}, \\mathbf{d}) = \\frac{\\mathbf{q} \\cdot \\mathbf{d}}{\\lVert \\mathbf{q} \\rVert\\, \\lVert \\mathbf{d} \\rVert}",
+    "fx": "\\(\\mathbf{q}\\): the query's embedding; \\(\\mathbf{d}\\): a document's embedding; \\(\\cdot\\): the dot product; \\(\\lVert\\cdot\\rVert\\): vector length. A score of 1 means the same direction, 0 unrelated.",
+    "rel": [
+      [
+        "knn",
+        "uses",
+        "The search is k-nearest neighbors in embedding space, made fast by approximate indexes."
+      ],
+      [
+        "dot-product-norm",
+        "uses",
+        "Cosine similarity is a dot product divided by the two vector lengths."
+      ],
+      [
+        "recommender-system",
+        "used-in",
+        "Recommenders find similar items with the same nearest-neighbor search."
+      ]
+    ],
+    "course": [
+      "rag"
+    ]
+  },
+  "rag": {
+    "d": "Retrieval-augmented generation (RAG) answers a question by first finding relevant passages in your documents, then giving them to a language model to read before it writes the answer.",
+    "x": "Ahead of time, documents are split into chunks, embedded and indexed. When a question arrives, the system retrieves the best-matching chunks, often combining embedding search with keyword search, and puts them in the prompt with an instruction to answer from them and cite sources. Knowledge stays current without retraining, private data stays in your store, and answers can be checked against the cited passages. Quality depends mostly on retrieval: if the right passage is not found, the model will guess. Lewis and colleagues named the approach in 2020.",
+    "ex": "An employee asks 'How many vacation days carry over?'. The system embeds the question, retrieves the two handbook paragraphs on leave, and sends them with the question. The model answers 'Up to 5 days carry over to the next year', citing the paragraph, instead of inventing a policy.",
+    "rel": [
+      [
+        "fine-tuning",
+        "alternative",
+        "Fine-tuning bakes behavior into the weights; retrieval supplies facts at question time."
+      ],
+      [
+        "context-window",
+        "uses",
+        "Retrieved passages must fit in the window alongside the question and instructions."
+      ],
+      [
+        "knowledge-graph",
+        "alternative",
+        "Some systems retrieve linked facts from a knowledge graph instead of text chunks."
+      ]
+    ],
+    "course": [
+      "rag"
+    ],
+    "links": [
+      [
+        "Lewis et al. (2020): RAG",
+        "https://arxiv.org/abs/2005.11401"
+      ]
+    ]
+  },
+  "chunking": {
+    "aka": "text splitting, reranking, cross-encoder",
+    "d": "Chunking splits documents into retrievable pieces for a retrieval-augmented generation (RAG) system; reranking then re-scores the retrieved pieces with a more careful model so the best ones reach the language model.",
+    "x": "Chunks that are too large dilute the match and waste context; chunks too small lose surrounding meaning. Common choices are a few hundred tokens with some overlap, or splits along headings, paragraphs and code blocks, often with the document title added to each chunk. Fast embedding search then fetches, say, 50 candidates, and a cross-encoder reranker reads the query and each candidate together to score relevance more accurately, keeping the top 5. This two-stage design balances speed and precision and often helps more than switching language models.",
+    "ex": "A 150,000-word manual is about 200,000 tokens at 0.75 words per token. With 500-token chunks overlapping by 50, each new chunk starts 450 tokens later, giving about 445 chunks. Retrieve 50 by embedding similarity, rerank them, and send the top 5 (about 2,500 tokens) to the model.",
+    "rel": [
+      [
+        "bert",
+        "uses",
+        "Cross-encoder rerankers are usually encoder models that read query and passage together."
+      ],
+      [
+        "context-window",
+        "uses",
+        "Chunk size and count decide how much of the window retrieved text takes."
+      ],
+      [
+        "app-evals",
+        "uses",
+        "Measuring how often the right chunk is retrieved on test questions guides chunk size."
+      ]
+    ],
+    "course": [
+      "rag"
+    ]
+  },
+  "tool-use": {
+    "aka": "function calling",
+    "d": "Tool use, or function calling, lets a language model ask your program to run a function, such as a search, a calculator or a database query, and then use the result in its reply.",
+    "x": "You describe each tool with a name, a plain-language purpose and a schema for its arguments. When the model decides a tool would help, it outputs a structured call instead of text, for example get_weather with city set to Paris. Your code runs the function, sends the result back as a new message, and the model continues. The model never executes anything itself: your code decides what is allowed. Tools give models fresh facts, exact arithmetic and the ability to act, which is the basis of agents.",
+    "ex": "User: 'What is 17.5 percent of 2,340?' The model calls calculator with the expression 0.175 * 2340. Your code returns 409.5, and the model replies 'It is 409.5.' Without the tool it might have produced a close but wrong number.",
+    "rel": [
+      [
+        "prompt-injection",
+        "leads-to",
+        "Tool results can carry injected instructions, so treat them as untrusted data."
+      ],
+      [
+        "llm-api",
+        "uses",
+        "Tool definitions and tool calls travel in the same request and response as the messages."
+      ],
+      [
+        "rag",
+        "used-in",
+        "Retrieval can be offered as a search tool the model calls when it needs facts."
+      ]
+    ],
+    "course": [
+      "agent-platforms",
+      "tools-mcp"
+    ]
+  },
+  "llm-agent": {
+    "aka": "AI agent, agent loop, ReAct",
+    "d": "A large language model (LLM) agent is a model running in a loop: it decides on an action, calls a tool, reads the result and repeats until the goal is reached or it stops.",
+    "x": "Each turn, the model sees the goal, the tools it may use and the history of actions and results, then either calls another tool or gives a final answer. The ReAct pattern (reasoning plus acting) interleaves short written reasoning with each tool call. Around the loop sit memory (notes or retrieved past context), a step limit, error handling and sometimes human approval for risky actions. Agents handle open-ended tasks a fixed script cannot, but errors compound over many steps, so narrow tools and clear stopping rules matter.",
+    "ex": "Goal: 'Find the three cheapest flights to Denver next Friday and put them in a table.' Turn 1: call search_flights. Turn 2: read 40 results and call sort_by_price. Turn 3: write the table and stop. If each step succeeds 95 percent of the time, a 10-step task succeeds only about 60 percent of the time (0.95^10 = 0.60).",
+    "rel": [
+      [
+        "agent-environment",
+        "contrast",
+        "Like a reinforcement-learning agent it acts in a loop, but it plans with a pretrained model instead of learning by trial."
+      ],
+      [
+        "automated-planning",
+        "alternative",
+        "Classical planners search over formally defined actions; these agents plan in natural language."
+      ],
+      [
+        "guardrails",
+        "leads-to",
+        "Agents that act on the world need limits and human approval for risky steps."
+      ]
+    ],
+    "course": [
+      "agent-platforms",
+      "agent-patterns"
+    ],
+    "links": [
+      [
+        "Yao et al. (2022): ReAct",
+        "https://arxiv.org/abs/2210.03629"
+      ]
+    ]
+  },
+  "mcp": {
+    "d": "The Model Context Protocol (MCP) is an open standard that lets an artificial intelligence (AI) app reach outside tools and data the same way everywhere: a connector built once as an MCP server works in every app that supports it.",
+    "x": "Without a standard, each app needs custom code for each integration. MCP defines a host (the AI application), one client per connection inside it, and servers offering three kinds of things: tools the model can call, resources such as files or database records it can read, and reusable prompt templates. Messages use JSON-RPC, a remote procedure call format built on JavaScript Object Notation (JSON), over standard input and output for local servers or over the web for remote ones. Anthropic released it in late 2024 and other major AI companies adopted it. A server gets real access, so install only trusted ones.",
+    "ex": "Add a file-system server and a calendar server once; any app that speaks MCP, such as a desktop assistant or a coding agent, can then list your files and check your schedule through the same two servers. The app sends tools/list to see what a server offers and tools/call to use one.",
+    "rel": [
+      [
+        "llm-agent",
+        "used-in",
+        "Agents use MCP servers to reach files, databases and services through one interface."
+      ],
+      [
+        "prompt-injection",
+        "leads-to",
+        "Text returned by a server can carry hidden instructions, so connect only servers you trust."
+      ],
+      [
+        "llm-api",
+        "contrast",
+        "A model interface connects your code to a model; MCP connects an AI application to tools and data."
+      ]
+    ],
+    "course": [
+      "agent-platforms"
+    ],
+    "links": [
+      [
+        "Model Context Protocol: introduction",
+        "https://modelcontextprotocol.io/docs/getting-started/intro"
+      ]
+    ]
+  },
+  "multi-agent": {
+    "aka": "agent teams, orchestrator-worker",
+    "d": "A multi-agent system splits a task among several language-model agents, each with its own role, instructions or tools, that pass work and messages to one another.",
+    "x": "Common patterns: an orchestrator breaks a job into parts, hands them to worker agents and combines the results; a pipeline passes work from a researcher to a writer to a reviewer; or agents debate while a judge decides. Splitting helps when subtasks need different tools, can run in parallel, or would overflow one context window. Costs grow quickly because every agent spends tokens, and an error by one agent can spread to the others, so start with a single agent and add more only when a test shows a clear gain.",
+    "ex": "A research assistant: the orchestrator splits 'Compare three battery chemistries' into three searches run by three workers in parallel, each returning a 300-word summary. A writer merges them into a report and a reviewer checks that every claim has a source. Five agents use several times the tokens of one.",
+    "rel": [
+      [
+        "llm-as-judge",
+        "uses",
+        "A judge agent that scores the other agents' work applies the model-as-judge idea."
+      ],
+      [
+        "context-window",
+        "uses",
+        "Giving each subtask its own agent keeps every context window small and focused."
+      ],
+      [
+        "ensemble-learning",
+        "contrast",
+        "Like an ensemble, several models can beat one, but here each does a different part of the job."
+      ]
+    ],
+    "course": [
+      "agent-platforms"
+    ]
+  },
+  "coding-agent": {
+    "aka": "AI coding assistant, agentic coding",
+    "d": "A coding agent is a language-model agent that works inside a software project: it reads files, edits code, runs commands and tests, and repeats until the task is done.",
+    "x": "Autocomplete suggests the next lines; a coding agent takes a goal such as 'add input validation and a test', explores the repository, plans, edits several files and runs the tests, reading errors and fixing them in a loop. Its tools are file reading and editing, a terminal, code search and often version control. Examples include Claude Code, OpenAI Codex, the agent mode of GitHub Copilot, and Cursor. Agents speed up routine work but can write plausible wrong code or run harmful commands, so review the changes, keep tests and limit permissions.",
+    "ex": "Task: 'median fails on even-length lists'. The agent opens the file, writes a test for [1, 2, 3, 4] expecting 2.5, sees the code return 3, changes it to average the two middle values, reruns the tests and reports the passing result with the diff.",
+    "rel": [
+      [
+        "benchmark",
+        "used-in",
+        "Benchmarks such as SWE-bench (software engineering benchmark) score agents on fixing real repository issues."
+      ],
+      [
+        "guardrails",
+        "uses",
+        "Permission prompts and sandboxes limit which commands the agent may run."
+      ],
+      [
+        "computer-use",
+        "contrast",
+        "Coding agents act through text tools; computer-use agents click and type on a screen."
+      ]
+    ],
+    "course": [
+      "vibe-coding",
+      "github"
+    ]
+  },
+  "computer-use": {
+    "aka": "browser agent, GUI agent",
+    "d": "A computer-use agent operates a computer the way a person does: it looks at screenshots, then moves the mouse, clicks and types; browser agents do the same inside a web browser.",
+    "x": "Each step, the agent receives a screenshot, sometimes with the page structure, picks an action such as 'click at (412, 230)' or 'type the order number', and sees the new screen. This lets it use any program or website, even one with no application programming interface (API). Anthropic's computer-use feature (2024) and OpenAI's Operator (2025) are early examples. It is slower and less reliable than calling tools directly, and the screen is untrusted input that can hide instructions aimed at the agent, so run it in a sandbox and ask the user before purchases, messages or deletions.",
+    "ex": "Task: 'download last month's invoice from the supplier portal'. Screenshot 1 shows the dashboard; click 'Billing'. Screenshot 2 shows a table; click the row for the right month. Screenshot 3: click 'Download'. Three screenshots and three actions, each a full round trip to the model.",
+    "rel": [
+      [
+        "prompt-injection",
+        "leads-to",
+        "Web pages and documents on screen can hide instructions meant to hijack the agent."
+      ],
+      [
+        "robotics",
+        "contrast",
+        "Like a robot it perceives and acts in a loop, but on a screen instead of in the physical world."
+      ],
+      [
+        "tool-use",
+        "alternative",
+        "Direct tool calls are faster and more reliable; use the screen only when no tool exists."
+      ]
+    ]
+  },
+  "app-evals": {
+    "aka": "evals, regression tests for prompts",
+    "d": "Evals are repeatable tests for a large language model (LLM) application: a set of realistic inputs with checks on the outputs, rerun whenever you change a prompt, a model or the pipeline.",
+    "x": "Start with a few dozen to a few hundred cases drawn from real use, including hard and adversarial ones. Score each output with a code check when you can (exact answer, valid format, tests pass), a model judge with a clear rubric when you cannot, and human review for a sample. Track the pass rate per version, like unit tests for behavior. Evals turn 'it seems better' into a number, catch regressions when a provider updates a model, and let you compare cheaper models fairly. Small sets are noisy, so report the uncertainty.",
+    "ex": "A support bot passes 172 of 200 cases, 86 percent. The 95 percent margin of error is about 4.8 points either way (1.96 x the square root of 0.86 x 0.14 / 200), so a new prompt scoring 88 percent is not clearly better.",
+    "rel": [
+      [
+        "llm-as-judge",
+        "uses",
+        "A model with a rubric scores open-ended answers that no code check can grade."
+      ],
+      [
+        "ab-testing",
+        "leads-to",
+        "After offline evals, a test with real users confirms whether a change helps."
+      ],
+      [
+        "hypothesis-testing",
+        "uses",
+        "A significance test tells whether two versions really differ or the gap is noise."
+      ]
+    ]
+  },
+  "guardrails": {
+    "d": "Guardrails are checks placed around a language model that block or fix unsafe, off-topic or malformed inputs and outputs before they reach the model, the user or another system.",
+    "x": "Input guardrails screen user messages and retrieved text for prompt injection, personal data or banned topics. Output guardrails check replies for harmful content, leaked secrets, wrong format or unsupported claims, then refuse, redact or retry. Action guardrails limit what an agent may do: allowed tools, spending caps and human approval for steps that cannot be undone. They can be simple rules, small classifier models or a second language model. No guardrail is perfect, so layer several and log what they catch.",
+    "ex": "A banking chatbot runs three checks: a pattern filter masks anything that looks like a card number in the user's message; a classifier flags requests unrelated to banking; and before the transfer tool runs, the app asks the customer to confirm the amount and recipient.",
+    "rel": [
+      [
+        "jailbreak",
+        "contrast",
+        "Jailbreaks are attempts to get past these defenses, so guardrails are tested against them."
+      ],
+      [
+        "red-teaming",
+        "uses",
+        "Red teams probe guardrails to find what gets through before users do."
+      ],
+      [
+        "privacy",
+        "uses",
+        "Redacting personal data in prompts and logs protects user privacy."
+      ],
+      [
+        "llm-agent",
+        "used-in",
+        "Agents need action limits and approvals because their mistakes act on the world."
+      ]
+    ]
+  }
+}

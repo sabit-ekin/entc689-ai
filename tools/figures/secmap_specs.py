@@ -11,7 +11,7 @@ S('ch01/01-what-is-ai', [
     ('p-blue', 'Four words', 'layers', 'name them', [('words', 'One picture'), ('nest', 'Nested circles'), ('terms', 'Ring by ring')]),
     ('p-teal', 'Rules or data', 'code', 'how it learns', [('rules', 'Written or learned'), ('ingredients', 'Three ingredients')]),
     ('p-purple', 'Three kinds', 'tree', 'sort them', [('kinds', 'Three kinds'), ('discgen', 'Two model types')]),
-    ('p-orange', 'Choosing', 'checklist', 'choose', [('estmap', 'Estimator map'), ('cheat', 'Step by step'), ('sort', 'Sort it'), ('practice', 'Practice')]),
+    ('p-orange', 'Choosing', 'checklist', 'choose', [('estmap', 'Estimator map'), ('cheat', 'Step by step'), ('atlas', 'The whole map'), ('sort', 'Sort it'), ('practice', 'Practice')]),
 ])
 S('ch01/02-history', [
     ('p-slate', 'The big picture', 'timeline', 'start here', [('timeline', 'The timeline')]),

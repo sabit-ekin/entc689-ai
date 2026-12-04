@@ -1,0 +1,827 @@
+{
+  "tokenization": {
+    "aka": "byte-pair encoding, subword tokenization",
+    "d": "Tokenization splits text into small pieces called tokens (whole words, parts of words or single characters) and maps each piece to an integer id that a model can process.",
+    "x": "A language model never sees letters, only a sequence of token ids. Byte-pair encoding (BPE), the most common method, starts from single characters or bytes and repeatedly merges the most frequent adjacent pair into a new token until the vocabulary reaches a set size, often tens of thousands of entries. Common words become one token and rare words split into pieces, so any string can be encoded. It matters because limits, prices and speed are all counted in tokens, and odd splits explain quirks such as trouble counting the letters in a word.",
+    "ex": "Split 'low', 'lower' and 'lowest' into letters. The pairs l+o and o+w each appear three times; merging l+o gives 'lo', then 'lo'+'w' gives 'low'. After two merges the words read low, low+e+r and low+e+s+t. In English, 100 tokens is roughly 75 words, a common rule of thumb.",
+    "rel": [
+      [
+        "context-window",
+        "used-in",
+        "Context limits are counted in tokens, so the tokenizer decides how much text fits."
+      ],
+      [
+        "multimodal-model",
+        "extends",
+        "Images can be cut into patches that act as tokens, so one model reads text and pictures alike."
+      ],
+      [
+        "embedding",
+        "leads-to",
+        "Each token id selects a row of an embedding table, which turns it into a vector the network can use."
+      ]
+    ],
+    "course": [
+      "tokens-embeddings",
+      "genai-today"
+    ],
+    "books": [
+      "bb"
+    ],
+    "links": [
+      [
+        "Hugging Face: tokenization algorithms",
+        "https://huggingface.co/docs/transformers/en/tokenizer_summary"
+      ],
+      [
+        "Sennrich et al. (2015): subword units",
+        "https://arxiv.org/abs/1508.07909"
+      ]
+    ]
+  },
+  "word-embedding": {
+    "aka": "word vectors, word2vec, GloVe",
+    "d": "A word embedding represents each word as a list of a few hundred numbers, placed so that words used in similar contexts end up close together.",
+    "x": "Word2vec, introduced by Mikolov and colleagues at Google in 2013, learns these vectors with a simple prediction task: from a word, guess the words around it (skip-gram), or from the surrounding words, guess the middle one (continuous bag of words). Words that appear in similar company get similar vectors, so meaning becomes geometry: distance tracks similarity, and some directions track relations such as gender or verb tense. These static embeddings give one vector per word whatever the context, a limit that later transformer models removed.",
+    "ex": "In the original word2vec vectors, king minus man plus woman lands nearest to queen. Similarity is usually measured with the cosine: vectors (1, 2, 2) and (2, 1, 2) have dot product 8 and lengths 3 and 3, so their cosine is 8/9, about 0.89.",
+    "f": "\\vec{v}_{\\text{king}} - \\vec{v}_{\\text{man}} + \\vec{v}_{\\text{woman}} \\approx \\vec{v}_{\\text{queen}}",
+    "fx": "\\(\\vec{v}_w\\): the learned vector of word \\(w\\); \\(\\approx\\): the nearest stored vector by cosine similarity, leaving out the three input words.",
+    "rel": [
+      [
+        "vector-database",
+        "leads-to",
+        "Search by meaning uses the same idea: embed items, then find the nearest vectors."
+      ],
+      [
+        "contrastive-learning",
+        "uses",
+        "Word2vec's negative sampling pulls true word pairs together and pushes random pairs apart, an early contrastive objective."
+      ],
+      [
+        "bert",
+        "leads-to",
+        "Contextual encoder models give each occurrence of a word its own vector, depending on the sentence around it."
+      ]
+    ],
+    "course": [
+      "tokens-embeddings"
+    ],
+    "books": [
+      "bb",
+      "gbc"
+    ],
+    "links": [
+      [
+        "Mikolov et al. (2013): word2vec",
+        "https://arxiv.org/abs/1301.3781"
+      ]
+    ]
+  },
+  "language-model": {
+    "d": "A language model assigns a probability to every possible next token given the text so far, and so to whole pieces of text.",
+    "x": "By the chain rule, the probability of any sentence splits into a product of next-token probabilities. Early models estimated these by counting n-grams, short runs of words, in a corpus; neural models learn them, first with recurrent networks and now with transformers. To generate text you sample a token, append it and repeat. The same model can also score text, which helps in spelling correction, speech recognition and ranking answers. Large language models are this simple idea trained with huge data and huge networks.",
+    "ex": "After 'The cat sat on the', a good model might give 'mat' 0.20, 'floor' 0.15 and 'sofa' 0.08, spreading the rest over thousands of other tokens. A trigram model just counts: if 'on the' is followed by 'mat' 20 times out of 1,000, it estimates p(mat | on the) = 0.02.",
+    "f": "p(w_1,\\dots,w_T) = \\prod_{t=1}^{T} p(w_t \\mid w_1,\\dots,w_{t-1})",
+    "fx": "\\(w_t\\): the token at position \\(t\\); \\(T\\): the length of the text; \\(p(w_t \\mid \\dots)\\): the probability of the next token given all earlier ones.",
+    "rel": [
+      [
+        "autoregressive-model",
+        "uses",
+        "It generates by the autoregressive rule: one token at a time, each conditioned on all the tokens before it."
+      ],
+      [
+        "markov-chain",
+        "contrast",
+        "An n-gram model is a Markov chain that sees only the last few words; neural models look much further back."
+      ],
+      [
+        "speech-recognition",
+        "used-in",
+        "Speech recognizers have long used a language model to choose between words that sound alike."
+      ]
+    ],
+    "course": [
+      "genai-today",
+      "pretraining"
+    ],
+    "books": [
+      "bb"
+    ]
+  },
+  "perplexity": {
+    "d": "Perplexity measures how surprised a language model is by real text; lower is better, and it reads as the number of equally likely choices the model is torn between at each token.",
+    "x": "Take the average negative log-probability the model gave to each actual token of a held-out text (its cross-entropy), then exponentiate. A model that always gives the true token probability 1/k has perplexity exactly k, and uniform guessing over a 50,000-token vocabulary scores 50,000. Perplexity is cheap and smooth, so it is the standard metric during pretraining. It only compares models that share a tokenizer, and a lower score does not guarantee more useful answers.",
+    "ex": "A model gives the four true tokens of a sentence probabilities 0.5, 0.25, 0.1 and 0.4. The mean negative natural log is about 1.32, so the perplexity is e to the 1.32, about 3.76: on this text the model is as unsure as if it were picking among about four options.",
+    "f": "\\mathrm{PPL} = \\exp\\Big(-\\frac{1}{N}\\sum_{i=1}^{N} \\ln p(w_i \\mid w_{<i})\\Big)",
+    "fx": "\\(N\\): the number of tokens in the test text; \\(p(w_i \\mid w_{<i})\\): the probability the model gave the true token \\(w_i\\) after the tokens before it; \\(\\ln\\): the natural log.",
+    "rel": [
+      [
+        "scaling-laws",
+        "used-in",
+        "Scaling laws are fitted to held-out loss, which is the log of perplexity, as models grow."
+      ],
+      [
+        "llm-evaluation",
+        "contrast",
+        "Perplexity measures fit to text; task benchmarks and human ratings measure usefulness, and the two can disagree."
+      ],
+      [
+        "tokenization",
+        "uses",
+        "Scores depend on how text is split, so compare perplexities only across models with the same tokenizer."
+      ]
+    ]
+  },
+  "large-language-model": {
+    "aka": "LLM",
+    "d": "A large language model (LLM) is a transformer with billions of parameters trained on vast amounts of text to predict the next token, which gives it broad skills in writing, coding and answering questions.",
+    "x": "Scale is the difference: with enough parameters, data and compute, next-token prediction picks up grammar, facts, translation and some reasoning as side effects. An assistant is built in stages: pretraining on raw text, then instruction tuning and preference training so it follows requests and declines harmful ones. You use it through a prompt, so everything it knows about your task must be in its weights or in its context window. Strengths are fluent text and broad knowledge; weaknesses include confident errors, a knowledge cutoff and cost.",
+    "ex": "OpenAI's GPT-3 (generative pretrained transformer 3, 2020) had 175 billion parameters. At 2 bytes per parameter that is 350 GB just to hold the weights, far more than one graphics card holds, so models this size are split across many cards.",
+    "rel": [
+      [
+        "scaling-laws",
+        "leads-to",
+        "Scaling laws explain why making the model and its data bigger kept improving it."
+      ],
+      [
+        "mixture-of-experts",
+        "uses",
+        "Many large models use mixture-of-experts layers, so each token runs through only part of the weights."
+      ],
+      [
+        "distributed-training",
+        "uses",
+        "Training a model this size takes thousands of accelerators working in parallel."
+      ],
+      [
+        "generative-ai",
+        "part-of",
+        "Large language models are the text side of generative artificial intelligence."
+      ]
+    ],
+    "course": [
+      "genai-today"
+    ],
+    "books": [
+      "bb"
+    ]
+  },
+  "pretraining": {
+    "d": "Pretraining is the first and most expensive stage of building a language model: it learns to predict the next token over trillions of tokens of raw text, with no human labels.",
+    "x": "The text itself supplies the answers: every position is a training example whose label is the token that actually comes next, which is why this counts as self-supervised learning. Minimizing cross-entropy over a huge, varied corpus forces the network to pick up spelling, grammar, facts and patterns of reasoning. The result is a base model that continues text well but does not yet follow instructions. Pretraining takes weeks on thousands of accelerators; the later stages are far cheaper and build on it.",
+    "ex": "If each word is one token, 'Paris is the capital of France' gives five training examples at once: predict 'is' after 'Paris', 'the' after 'Paris is', and so on. Meta's Llama 2 models were pretrained on about 2 trillion tokens.",
+    "f": "\\mathcal{L}(\\theta) = -\\sum_{t} \\log p_\\theta(x_t \\mid x_{<t})",
+    "fx": "\\(\\theta\\): the model weights; \\(x_t\\): the token at position \\(t\\); \\(x_{<t}\\): all tokens before it. The loss adds up how surprised the model is by each true next token.",
+    "rel": [
+      [
+        "web-scale-data",
+        "uses",
+        "Pretraining corpora are built by crawling, filtering and deduplicating huge parts of the web."
+      ],
+      [
+        "bert",
+        "contrast",
+        "Encoder models pretrain by filling in masked words instead of predicting the next one."
+      ],
+      [
+        "perplexity",
+        "uses",
+        "Training progress is tracked by held-out loss and perplexity."
+      ],
+      [
+        "benchmark-contamination",
+        "leads-to",
+        "Web-scale pretraining can swallow test sets, inflating later benchmark scores."
+      ]
+    ],
+    "course": [
+      "pretraining",
+      "genai-today"
+    ],
+    "books": [
+      "bb"
+    ]
+  },
+  "foundation-model": {
+    "d": "A foundation model is a large model pretrained on broad data that can be adapted to many different tasks, instead of being built for just one.",
+    "x": "The term was coined in 2021 by researchers at Stanford to name a shift: from one model trained per task to one big pretrained model reused everywhere. Adaptation can be a prompt, a fine-tune or a small task-specific layer added on top. The payoff is strong results with little task data. The risks are that flaws in the base model, such as biases or errors, pass to everything built on it, and that few organizations can afford to train one.",
+    "ex": "One pretrained text model can draft emails, translate, summarize contracts and write code, each with a different prompt or a small fine-tune. One vision-and-language model can classify photos, caption them and answer questions about them.",
+    "rel": [
+      [
+        "multimodal-model",
+        "leads-to",
+        "Many foundation models now take images and audio as well as text."
+      ],
+      [
+        "peft-lora",
+        "leads-to",
+        "Low-rank adapters make adapting a foundation model cheap enough for a single graphics card."
+      ],
+      [
+        "algorithmic-bias",
+        "leads-to",
+        "Biases learned from the pretraining data carry over into every downstream use."
+      ]
+    ],
+    "course": [
+      "genai-today"
+    ]
+  },
+  "bert": {
+    "aka": "encoder-only transformer",
+    "d": "BERT (Bidirectional Encoder Representations from Transformers) is a 2018 Google model that reads a whole sentence at once and turns each token into a context-aware vector, used to understand text rather than write it.",
+    "x": "BERT keeps only the transformer's encoder, so every token can attend to words on both sides. It was pretrained by hiding about 15 percent of the tokens and asking the model to recover them, plus predicting whether two sentences follow each other. To use it, you add a small output layer and fine-tune on labeled data for classification, named-entity tagging or extractive question answering. Encoder models remain workhorses for search, embeddings and classification because they are small and fast.",
+    "ex": "Input: 'The [MASK] barked at the mailman.' BERT should put high probability on 'dog'. BERT-base has 12 layers and about 110 million parameters; BERT-large has 24 layers and about 340 million.",
+    "rel": [
+      [
+        "gpt",
+        "contrast",
+        "Decoder models read left to right, which suits writing; BERT reads both ways, which suits understanding."
+      ],
+      [
+        "sentiment-analysis",
+        "used-in",
+        "A fine-tuned encoder is a strong, cheap sentiment classifier."
+      ],
+      [
+        "named-entity-recognition",
+        "used-in",
+        "Tagging each token as a person, place or organization is a classic fine-tuning task for encoders."
+      ],
+      [
+        "vector-database",
+        "used-in",
+        "Encoder models produce the sentence embeddings that semantic search indexes."
+      ]
+    ],
+    "course": [
+      "encoder-decoder"
+    ],
+    "books": [
+      "bb"
+    ],
+    "links": [
+      [
+        "Devlin et al. (2018): BERT",
+        "https://arxiv.org/abs/1810.04805"
+      ]
+    ]
+  },
+  "gpt": {
+    "aka": "decoder-only transformer, causal language model",
+    "d": "GPT (generative pretrained transformer) models are decoder-only transformers that read text left to right and generate it one token at a time; nearly all chat assistants use this design.",
+    "x": "A causal mask stops each position from attending to later ones, so the model learns to predict the next token from the past alone. That single objective scales smoothly with data and parameters, and the same network both reads the prompt and writes the reply. OpenAI's GPT (2018), GPT-2 (2019) and GPT-3 (2020) showed broader skills as size grew; GPT-3 could do new tasks from a few examples in the prompt. Most open models, such as Llama and Mistral, follow the same decoder-only plan.",
+    "ex": "GPT-2's largest version had 1.5 billion parameters; GPT-3 had 175 billion, over 100 times more. To generate 50 tokens, a decoder runs 50 steps, each adding one token to the input of the next.",
+    "rel": [
+      [
+        "bert",
+        "contrast",
+        "Encoder models see the whole sentence at once and are used for understanding, not open-ended writing."
+      ],
+      [
+        "kv-cache",
+        "leads-to",
+        "Because generation goes one token at a time, caching past keys and values saves repeated work."
+      ],
+      [
+        "in-context-learning",
+        "leads-to",
+        "GPT-3 made in-context learning famous: new tasks picked up from examples in the prompt."
+      ]
+    ],
+    "course": [
+      "encoder-decoder",
+      "pretraining"
+    ],
+    "books": [
+      "bb",
+      "fos"
+    ],
+    "links": [
+      [
+        "Brown et al. (2020): GPT-3",
+        "https://arxiv.org/abs/2005.14165"
+      ]
+    ]
+  },
+  "scaling-laws": {
+    "d": "Scaling laws are empirical rules showing that a language model's test loss falls smoothly and predictably as you increase its parameters, its training data and its compute.",
+    "x": "Plot loss against model size, dataset size or compute on log-log axes and the points fall close to straight lines over many orders of magnitude, so a few small runs can forecast a big one. Kaplan and colleagues at OpenAI described these power laws in 2020. In 2022 DeepMind's Chinchilla study found many models were undertrained for their size: for a fixed compute budget, parameters and training tokens should grow in roughly equal proportion. The laws predict loss, not specific skills, which can appear more abruptly.",
+    "ex": "Chinchilla has 70 billion parameters and was trained on 1.4 trillion tokens, 20 tokens per parameter. It beat the 280-billion-parameter Gopher, which used about the same compute but far fewer tokens per parameter.",
+    "f": "L(N, D) = E + \\frac{A}{N^{\\alpha}} + \\frac{B}{D^{\\beta}}",
+    "fx": "\\(L\\): test loss; \\(N\\): number of parameters; \\(D\\): number of training tokens; \\(E\\): the loss no model can beat; \\(A, B, \\alpha, \\beta\\): constants fitted to training runs.",
+    "rel": [
+      [
+        "energy-footprint",
+        "leads-to",
+        "Following the laws means ever larger training runs, with growing energy use and cost."
+      ],
+      [
+        "reasoning-model",
+        "leads-to",
+        "Spending more computation per answer opened a second axis of scaling, at test time."
+      ],
+      [
+        "perplexity",
+        "uses",
+        "The laws are fitted to held-out loss, the log of perplexity."
+      ]
+    ],
+    "course": [
+      "pretraining"
+    ],
+    "links": [
+      [
+        "Kaplan et al. (2020): scaling laws",
+        "https://arxiv.org/abs/2001.08361"
+      ],
+      [
+        "Hoffmann et al. (2022): Chinchilla",
+        "https://arxiv.org/abs/2203.15556"
+      ]
+    ]
+  },
+  "context-window": {
+    "aka": "context length",
+    "d": "The context window is the maximum number of tokens a language model can take into account at once, counting both your input and its reply.",
+    "x": "Everything the model uses for a reply has to fit: the system instructions, the conversation so far, any pasted documents and the tokens it writes. Text beyond the limit is cut or must be summarized, which is why long chats can forget early details. Windows have grown from about 2,000 tokens in early large models to hundreds of thousands or more. Longer inputs cost more, since attention work grows with length, and models often use facts in the middle of a long input less reliably than those at the start or end.",
+    "ex": "A window of 128,000 tokens holds about 96,000 English words at roughly 0.75 words per token, around 300 book pages. If you paste in 120,000 tokens of documents, only about 8,000 tokens are left for instructions and the answer.",
+    "rel": [
+      [
+        "rag",
+        "leads-to",
+        "Retrieval puts only the relevant passages in the window instead of whole document collections."
+      ],
+      [
+        "self-attention",
+        "uses",
+        "Attention compares every token with every other, so its cost grows with the square of the input length."
+      ],
+      [
+        "kv-cache",
+        "uses",
+        "The key-value cache grows with every token in the window, so long contexts need a lot of memory."
+      ]
+    ],
+    "course": [
+      "genai-today"
+    ]
+  },
+  "multimodal-model": {
+    "aka": "vision-language model",
+    "d": "A multimodal model takes in more than one kind of data, such as text and images and often audio, and reasons across them in one network.",
+    "x": "A common design turns an image into a sequence of patch vectors with a vision encoder, projects them into the same space as the word embeddings, and feeds them to a language model alongside the text tokens. Training on image-caption pairs and instruction data then teaches it to describe photos, read charts and screenshots, or answer questions about a diagram. Some models also produce images or speech. Multimodality matters because much real information lives in pictures, scanned documents, audio and video, not plain text.",
+    "ex": "Photograph a whiteboard and ask for the equations as typed text, or show a receipt and ask for the total. A vision transformer that cuts a 224 by 224 image into 16 by 16 patches produces 14 x 14 = 196 image tokens for the language model to read.",
+    "rel": [
+      [
+        "clip",
+        "uses",
+        "Contrastively trained image encoders often supply the image features the model reads."
+      ],
+      [
+        "image-data",
+        "uses",
+        "Images arrive as pixel grids that a vision encoder turns into token-like vectors."
+      ],
+      [
+        "text-to-image",
+        "contrast",
+        "Text-to-image models go the other way: they turn words into pictures."
+      ]
+    ],
+    "course": [
+      "vlm-audio"
+    ],
+    "books": [
+      "bb"
+    ]
+  },
+  "clip": {
+    "d": "CLIP (Contrastive Language-Image Pretraining) is a 2021 OpenAI model that learns a shared space for images and text, so a picture and a matching caption end up as nearby vectors.",
+    "x": "CLIP has two encoders, one for images and one for text. In each training batch it sees many image-caption pairs and learns to make each image most similar to its own caption and less similar to all the others, a contrastive objective. Trained on about 400 million pairs gathered from the web, it can sort images into categories it was never trained on: write each category as a caption, embed it, and pick the closest. Its embeddings also steer text-to-image models and power image search.",
+    "ex": "Zero-shot classification: embed a photo and the captions 'a photo of a dog', 'a photo of a cat' and 'a photo of a car'. If the cosine similarities are 0.31, 0.24 and 0.12, CLIP labels the photo a dog, with no training on those three labels.",
+    "f": "\\mathcal{L}_i = -\\log \\frac{\\exp(s_{ii}/\\tau)}{\\sum_{j=1}^{N} \\exp(s_{ij}/\\tau)}",
+    "fx": "\\(s_{ij}\\): cosine similarity between image \\(i\\) and caption \\(j\\) in a batch of \\(N\\) pairs; \\(\\tau\\): a temperature. The loss pulls each image toward its own caption; the full loss also does the reverse, caption to image.",
+    "rel": [
+      [
+        "vector-database",
+        "used-in",
+        "CLIP embeddings let you search a photo collection with a typed sentence."
+      ],
+      [
+        "word-embedding",
+        "extends",
+        "It extends the idea of word vectors to one shared space for images and sentences."
+      ],
+      [
+        "multimodal-model",
+        "used-in",
+        "CLIP-style image encoders feed many vision-language models."
+      ]
+    ],
+    "course": [
+      "vit-clip"
+    ],
+    "links": [
+      [
+        "Radford et al. (2021): CLIP",
+        "https://arxiv.org/abs/2103.00020"
+      ]
+    ]
+  },
+  "fine-tuning": {
+    "d": "Fine-tuning continues training a pretrained model on a smaller, task-specific dataset so it gets better at that task, domain or style.",
+    "x": "Instead of starting from random weights, you start from a model that already knows a lot and nudge its weights with a few thousand to a few million examples and a small learning rate. This takes far less data and compute than pretraining. You can update all the weights (full fine-tuning) or only small added pieces (parameter-efficient methods). Fine-tune when prompting is not enough: a strict output format, a specialized domain, or a small cheap model doing one job. The risks are overfitting a small dataset and forgetting general skills.",
+    "ex": "Take a small open model and fine-tune it on 5,000 support tickets labeled with the right department. It learns your 12 department names and your company's wording, which a general model could only guess from a prompt.",
+    "rel": [
+      [
+        "prompting",
+        "alternative",
+        "Prompting changes the input, not the weights; try it first because it is cheaper and quicker to change."
+      ],
+      [
+        "rag",
+        "alternative",
+        "Retrieval adds knowledge at question time; fine-tuning bakes in behavior and style."
+      ],
+      [
+        "early-stopping",
+        "uses",
+        "Fine-tuning runs are short and stopped on a validation set to avoid overfitting."
+      ]
+    ],
+    "course": [
+      "fine-tuning",
+      "genai-today"
+    ],
+    "books": [
+      "bb"
+    ]
+  },
+  "instruction-tuning": {
+    "aka": "supervised fine-tuning (SFT)",
+    "d": "Instruction tuning fine-tunes a pretrained language model on many examples of instructions paired with good responses, so it learns to follow requests instead of just continuing text.",
+    "x": "A base model asked 'Write a haiku about rain' may continue with more questions, because that pattern is common on the web. Training it on many (instruction, response) pairs across varied tasks teaches the shape of a helpful reply. Google's FLAN (Finetuned Language Net) work in 2021 showed that this also improves results on tasks the model never saw during tuning. Instruction tuning, also called supervised fine-tuning, is usually the first step after pretraining, before preference training.",
+    "ex": "A training pair: the instruction 'Summarize in one sentence: [article]' with a carefully written one-sentence summary as the target. The loss is usually computed only on the response tokens, so the model learns to answer, not to repeat the instruction.",
+    "rel": [
+      [
+        "chatbot",
+        "leads-to",
+        "Instruction-tuned models are the starting point for chat assistants."
+      ],
+      [
+        "synthetic-data",
+        "uses",
+        "Many instruction datasets are partly written or expanded by other models."
+      ],
+      [
+        "data-labeling",
+        "uses",
+        "Good instruction data needs careful human writing and review."
+      ]
+    ],
+    "course": [
+      "fine-tuning"
+    ],
+    "links": [
+      [
+        "Wei et al. (2021): FLAN",
+        "https://arxiv.org/abs/2109.01652"
+      ]
+    ]
+  },
+  "rlhf": {
+    "d": "Reinforcement learning from human feedback (RLHF) tunes a language model toward answers people prefer, using human comparisons of pairs of responses as the training signal.",
+    "x": "First, people compare two answers to the same prompt and pick the better one. Second, a reward model is trained to predict those choices, so it can score any answer. Third, the language model is optimized with reinforcement learning, often proximal policy optimization (PPO), to earn high reward, with a penalty for drifting far from its starting model so it stays fluent and does not exploit the reward model. OpenAI's InstructGPT (2022) used this recipe; it made assistants more helpful, though it can also reward flattery and wordiness.",
+    "ex": "In the InstructGPT study, labelers preferred answers from a tuned model with 1.3 billion parameters over those of the 175-billion-parameter base model, though it was over 100 times smaller.",
+    "f": "\\max_{\\pi} \\; \\mathbb{E}_{x,\\, y \\sim \\pi}\\big[r(x,y)\\big] - \\beta\\, \\mathrm{KL}\\big(\\pi \\,\\|\\, \\pi_{\\text{ref}}\\big)",
+    "fx": "\\(\\pi\\): the model being tuned; \\(x\\): a prompt; \\(y\\): its answer; \\(r\\): the learned reward model; \\(\\pi_{\\text{ref}}\\): the starting model; \\(\\beta\\): how strongly drift is penalized; \\(\\mathrm{KL}\\): the Kullback-Leibler divergence.",
+    "rel": [
+      [
+        "ppo",
+        "uses",
+        "Proximal policy optimization is the reinforcement-learning algorithm in the classic recipe."
+      ],
+      [
+        "reward-hacking",
+        "leads-to",
+        "A model can learn to please the reward model rather than people, a classic case of reward hacking."
+      ],
+      [
+        "ai-alignment",
+        "part-of",
+        "It is one of the main practical tools for aligning models with what people intend."
+      ],
+      [
+        "kl-divergence",
+        "uses",
+        "A Kullback-Leibler penalty keeps the tuned model close to where it started."
+      ]
+    ],
+    "course": [
+      "fine-tuning"
+    ],
+    "links": [
+      [
+        "Ouyang et al. (2022): InstructGPT",
+        "https://arxiv.org/abs/2203.02155"
+      ]
+    ]
+  },
+  "dpo": {
+    "d": "Direct preference optimization (DPO) trains a language model directly on pairs of preferred and rejected answers, reaching the aim of reinforcement learning from human feedback (RLHF) without a reward model.",
+    "x": "Rafailov and colleagues showed in 2023 that the RLHF objective, a reward minus a penalty for drifting from a reference model, has a closed-form best solution. Rewriting it gives a simple classification-style loss on the same preference data: raise the probability of the chosen answer and lower that of the rejected one, both measured relative to a frozen reference model. It still needs preference pairs and a reference model, but training is as stable and cheap as ordinary fine-tuning, so many open models use it or its variants.",
+    "ex": "For 'Explain recursion to a child', the chosen answer tells a story about nesting dolls and the rejected one is a dense definition. If the tuned model raises the chosen answer's log-probability 2 more than the reference does, and the rejected one's by 0, then with beta = 0.1 the loss is -log sigmoid(0.2), about 0.60.",
+    "f": "\\mathcal{L} = -\\log \\sigma\\Big(\\beta \\log \\frac{\\pi(y_w \\mid x)}{\\pi_{\\text{ref}}(y_w \\mid x)} - \\beta \\log \\frac{\\pi(y_l \\mid x)}{\\pi_{\\text{ref}}(y_l \\mid x)}\\Big)",
+    "fx": "\\(x\\): the prompt; \\(y_w, y_l\\): the preferred and rejected answers; \\(\\pi\\): the model being trained; \\(\\pi_{\\text{ref}}\\): the frozen starting model; \\(\\beta\\): how strongly drift from it is penalized; \\(\\sigma\\): the logistic sigmoid.",
+    "rel": [
+      [
+        "logistic-regression",
+        "uses",
+        "The loss is a logistic loss on the difference of two scores, just like binary classification."
+      ],
+      [
+        "instruction-tuning",
+        "uses",
+        "Training starts from an instruction-tuned model, which also serves as the frozen reference."
+      ],
+      [
+        "ai-alignment",
+        "part-of",
+        "It is a widely used, low-cost way to align open models with human preferences."
+      ]
+    ],
+    "links": [
+      [
+        "Rafailov et al. (2023): DPO",
+        "https://arxiv.org/abs/2305.18290"
+      ]
+    ]
+  },
+  "peft-lora": {
+    "aka": "LoRA, QLoRA, adapters",
+    "d": "Parameter-efficient fine-tuning adapts a large model by training only a small number of new weights; LoRA (low-rank adaptation), the most popular method, adds small low-rank matrices beside frozen weight matrices.",
+    "x": "LoRA keeps a pretrained weight matrix frozen and learns its change as the product of two thin matrices, B times A, with a small rank r such as 8 or 16. Only A and B get gradients, so the memory for gradients and optimizer state shrinks dramatically, and the result is a small file you can swap per task. After training, BA can be added into the frozen matrix, so inference costs nothing extra. Combined with 4-bit storage of the frozen weights (quantized LoRA, or QLoRA), it lets you fine-tune billion-parameter models on one graphics card.",
+    "ex": "For one 4,096 by 4,096 weight matrix, full fine-tuning updates 16,777,216 numbers. LoRA with rank 8 trains A (8 by 4,096) and B (4,096 by 8): 65,536 numbers, about 0.39 percent of the full count.",
+    "f": "W = W_0 + \\frac{\\alpha}{r} B A, \\quad B \\in \\mathbb{R}^{d \\times r},\\; A \\in \\mathbb{R}^{r \\times k}",
+    "fx": "\\(W_0\\): the frozen pretrained \\(d \\times k\\) matrix; \\(B, A\\): the trained low-rank factors; \\(r\\): the rank, much smaller than \\(d\\) and \\(k\\); \\(\\alpha\\): a scaling constant.",
+    "rel": [
+      [
+        "svd",
+        "uses",
+        "It rests on low rank: as in a truncated singular value decomposition, a few directions capture most of the change."
+      ],
+      [
+        "quantization",
+        "uses",
+        "QLoRA stores the frozen weights in 4 bits, cutting memory further."
+      ],
+      [
+        "local-llm",
+        "leads-to",
+        "Small adapters make it practical to customize a model you run on your own machine."
+      ]
+    ],
+    "links": [
+      [
+        "Hu et al. (2021): LoRA",
+        "https://arxiv.org/abs/2106.09685"
+      ],
+      [
+        "Hugging Face PEFT library",
+        "https://huggingface.co/docs/peft/index"
+      ]
+    ]
+  },
+  "distillation": {
+    "aka": "teacher-student training",
+    "d": "Knowledge distillation trains a small student model to imitate a large teacher model's outputs, keeping much of the teacher's accuracy at a fraction of the size and cost.",
+    "x": "Instead of learning only from hard labels, the student learns from the teacher's full probability distribution, which carries extra information, such as that a handwritten 2 looks a bit like a 7. Softening both distributions with a temperature above 1 brings out these small probabilities. Hinton, Vinyals and Dean popularized the method in 2015. For language models, distillation also means training a small model on text written by a big one. Distilled models are faster, cheaper and can run on phones.",
+    "ex": "DistilBERT, a distilled version of the BERT (Bidirectional Encoder Representations from Transformers) encoder, has 40 percent fewer parameters and runs 60 percent faster while keeping about 97 percent of its language-understanding score, as its authors reported in 2019.",
+    "f": "\\mathcal{L} = (1-\\lambda)\\,\\mathrm{CE}(y, p_s) + \\lambda\\, T^2\\, \\mathrm{KL}\\big(p_t^{(T)} \\,\\|\\, p_s^{(T)}\\big)",
+    "fx": "\\(y\\): the true label; \\(p_s, p_t\\): student and teacher probabilities; \\(T\\): the temperature; \\(p^{(T)}\\): softmax of logits divided by \\(T\\); \\(\\lambda\\): mixing weight; \\(\\mathrm{CE}\\): cross-entropy; \\(\\mathrm{KL}\\): Kullback-Leibler divergence.",
+    "rel": [
+      [
+        "edge-ai",
+        "used-in",
+        "Distilled models are small enough to run on phones and embedded devices."
+      ],
+      [
+        "quantization",
+        "alternative",
+        "Quantization shrinks the same model's numbers; distillation trains a different, smaller model."
+      ],
+      [
+        "softmax",
+        "uses",
+        "A softmax with temperature softens the teacher's outputs into informative targets."
+      ]
+    ],
+    "links": [
+      [
+        "Hinton et al. (2015): distillation",
+        "https://arxiv.org/abs/1503.02531"
+      ]
+    ]
+  },
+  "prompting": {
+    "aka": "prompt design",
+    "d": "Prompt engineering is the practice of writing the input to a language model so it reliably produces what you want: a clear task, the needed context, examples and the output format.",
+    "x": "The model has nothing but the prompt and its training, so missing context gets filled with guesses. Good prompts state the audience or role, the exact task, the relevant material, constraints, a few examples and the shape of the answer. Asking for steps, splitting a big task into smaller ones and saying what to do when unsure all help. Treat prompts like code: test them on several inputs, compare versions and keep what works. Prompting is the cheapest way to adapt a model, so try it before fine-tuning.",
+    "ex": "Weak: 'Summarize this.' Better: 'You are writing for busy managers. Summarize the report below in three bullet points of at most 20 words each, then one line on risks. If a number is missing, say so instead of estimating.'",
+    "rel": [
+      [
+        "fine-tuning",
+        "alternative",
+        "Fine-tuning changes the weights when a better prompt is not enough."
+      ],
+      [
+        "llm-as-judge",
+        "used-in",
+        "A model judge is steered entirely by a carefully written grading prompt."
+      ],
+      [
+        "app-evals",
+        "leads-to",
+        "Evals let you check a prompt change on many cases instead of one."
+      ]
+    ],
+    "course": [
+      "prompting"
+    ]
+  },
+  "in-context-learning": {
+    "aka": "few-shot prompting, zero-shot prompting",
+    "d": "In-context learning is a language model's ability to pick up a new task from instructions or a few examples placed in the prompt, with no change to its weights.",
+    "x": "Show the model three input-output pairs and a fourth input, and it often continues the pattern correctly. Zero-shot means instructions only; few-shot adds examples. Nothing is trained: the learning happens inside a single forward pass, as attention links the new input to the examples. The ability grows with model size and was the headline of OpenAI's 2020 paper 'Language Models are Few-Shot Learners'. The choice, order and format of examples all affect results, so test a few variants.",
+    "ex": "Prompt: 'great movie -> positive / waste of time -> negative / loved the ending -> positive / fell asleep halfway ->'. The model answers 'negative'. Swap the labels for 'yes' and 'no' and it follows the new format just as easily.",
+    "rel": [
+      [
+        "fine-tuning",
+        "alternative",
+        "Fine-tuning learns from examples by changing weights; in-context learning leaves them alone and fits only this prompt."
+      ],
+      [
+        "context-window",
+        "uses",
+        "The number of examples you can show is limited by the context window."
+      ],
+      [
+        "knn",
+        "contrast",
+        "Like k-nearest neighbors, it uses stored examples at prediction time instead of a trained summary."
+      ]
+    ],
+    "course": [
+      "prompting"
+    ],
+    "links": [
+      [
+        "Brown et al. (2020): few-shot learners",
+        "https://arxiv.org/abs/2005.14165"
+      ]
+    ]
+  },
+  "chain-of-thought": {
+    "aka": "step-by-step prompting",
+    "d": "Chain-of-thought prompting asks a language model to write out intermediate reasoning steps before its final answer, which improves accuracy on math, logic and other multi-step problems.",
+    "x": "A model spends a fixed amount of computation on each token, so a hard problem answered in a single token gets little thought. Writing steps lets later tokens build on earlier ones, using the text as scratch paper. Wei and colleagues at Google showed in 2022 that a few worked examples with steps sharply raised large models' math scores; simply adding 'Let's think step by step' also helps. The written steps are not always a faithful account of how the model reached its answer, so check the result.",
+    "ex": "Question: 'A pen costs $3 and a notebook costs twice as much. What do 2 pens and 3 notebooks cost?' Without steps a model may blurt a wrong total. With steps: a notebook is $6; 2 pens are $6; 3 notebooks are $18; total $24.",
+    "rel": [
+      [
+        "tool-use",
+        "contrast",
+        "For exact arithmetic, calling a calculator tool is more reliable than reasoning in text."
+      ],
+      [
+        "llm-agent",
+        "used-in",
+        "Agents interleave short written reasoning with tool calls, the reasoning-plus-acting pattern."
+      ],
+      [
+        "explainability",
+        "contrast",
+        "Written steps look like an explanation but may not match the model's actual computation."
+      ]
+    ],
+    "course": [
+      "prompting"
+    ],
+    "links": [
+      [
+        "Wei et al. (2022): chain-of-thought",
+        "https://arxiv.org/abs/2201.11903"
+      ]
+    ]
+  },
+  "decoding": {
+    "aka": "sampling, temperature, nucleus sampling",
+    "d": "Decoding is how a language model turns next-token probabilities into actual text: always take the top token (greedy), search several paths (beam search), or sample with settings such as temperature and top-p.",
+    "x": "Greedy decoding is fast and repeatable but can loop or sound flat. Beam search keeps the few best partial sequences and suits tasks with one right answer, such as translation. Sampling draws from the distribution: temperature divides the logits before the softmax, so values below 1 sharpen the choice and values above 1 flatten it; top-k keeps only the k most likely tokens; top-p (nucleus sampling) keeps the smallest set whose probabilities add to at least p. Low temperature suits code and facts; higher suits brainstorming.",
+    "ex": "Logits 2, 1, 0 give probabilities 0.665, 0.245, 0.090 at temperature 1; 0.867, 0.117, 0.016 at 0.5; and 0.506, 0.307, 0.186 at 2. With four tokens at 0.644, 0.237, 0.087, 0.032, top-p 0.9 keeps the first three (sum 0.968) and renormalizes them.",
+    "f": "p_i = \\frac{\\exp(z_i / T)}{\\sum_j \\exp(z_j / T)}",
+    "fx": "\\(z_i\\): the model's score (logit) for token \\(i\\); \\(T\\): the temperature; \\(p_i\\): the probability used for sampling. As \\(T \\to 0\\) this approaches greedy decoding.",
+    "rel": [
+      [
+        "hallucination",
+        "leads-to",
+        "Higher temperature adds variety but also raises the chance of made-up details."
+      ],
+      [
+        "sampling-monte-carlo",
+        "uses",
+        "Generating text is repeated sampling from a categorical distribution over tokens."
+      ],
+      [
+        "structured-output",
+        "used-in",
+        "Constrained decoding masks any token that would break a required format such as a schema."
+      ]
+    ],
+    "course": [
+      "decoding",
+      "genai-today"
+    ],
+    "links": [
+      [
+        "Hugging Face: generation strategies",
+        "https://huggingface.co/docs/transformers/en/generation_strategies"
+      ]
+    ]
+  },
+  "hallucination": {
+    "aka": "confabulation",
+    "d": "A hallucination is a fluent, confident statement from an artificial intelligence (AI) model that is false or made up, such as a fake citation, a wrong date or a function that does not exist.",
+    "x": "A language model is trained to produce likely text, not true text. When it lacks a fact, the most likely continuation can still look like a real answer, and the model rarely signals doubt unless trained to. Rare facts, exact numbers, quotes, references and recent events are the riskiest. Remedies reduce but do not remove the problem: ground answers in retrieved sources, ask for citations you can check, allow the model to say it does not know, lower the temperature, and verify anything that matters.",
+    "ex": "Asked for papers on a niche topic, a model may list a real-sounding title, plausible authors and a journal, none of which exist. In 2023 a federal court in New York sanctioned lawyers who filed a brief citing court cases a chatbot had invented.",
+    "rel": [
+      [
+        "rag",
+        "leads-to",
+        "Grounding answers in retrieved documents is the main practical defense."
+      ],
+      [
+        "calibration",
+        "contrast",
+        "A well-calibrated model would signal low confidence; language models are often overconfident instead."
+      ],
+      [
+        "app-evals",
+        "leads-to",
+        "Evals with known answers measure how often an application makes things up."
+      ]
+    ],
+    "course": [
+      "responsible-ai",
+      "genai-today"
+    ]
+  },
+  "reasoning-model": {
+    "aka": "thinking model, test-time compute",
+    "d": "A reasoning model is a language model trained to think at length, writing a long chain of reasoning before it answers, so that spending more computation per question buys more accuracy.",
+    "x": "Ordinary chat models are trained mainly to give good final answers. Reasoning models are further trained with reinforcement learning on problems whose answers can be checked automatically, such as math with known results or code with tests, so they learn to plan, try approaches, notice mistakes and backtrack. Accuracy rises as they are allowed more thinking tokens, a trade called test-time compute. OpenAI's o1 (2024) and DeepSeek-R1 (2025) are well-known examples. They are slower and cost more per answer, so they pay off on hard problems.",
+    "ex": "On a competition math problem, a chat model might answer in 200 tokens and be wrong, while a reasoning model spends 8,000 thinking tokens checking cases and gets it right. That is 40 times as many output tokens, and roughly 40 times the output cost, for one question.",
+    "rel": [
+      [
+        "scaling-laws",
+        "extends",
+        "It adds a second scaling axis: computation spent at answer time, not only during training."
+      ],
+      [
+        "mcts",
+        "contrast",
+        "Tree search is another way to spend more computation at decision time, used by game-playing systems."
+      ],
+      [
+        "coding-agent",
+        "used-in",
+        "Long reasoning helps coding agents plan and debug changes across many files."
+      ]
+    ]
+  },
+  "kv-cache": {
+    "aka": "key-value cache",
+    "d": "The key-value (KV) cache stores the attention keys and values of tokens already processed, so a model generating text one token at a time does not recompute them at every step.",
+    "x": "In a decoder, each new token attends to all earlier tokens through their keys and values. These never change once computed, so the model saves them for every layer and computes only the new token's. Generation becomes one small step per token instead of a full pass over the whole text, a large speedup. The cost is memory, which grows linearly with context length and batch size and can exceed the weights for long inputs. Grouped-query attention, which shares keys and values across heads, and lower-precision caches shrink it.",
+    "ex": "A model with 32 layers and width 4,096 (like Llama 2 7B) stores 2 x 32 x 4,096 numbers per token; at 2 bytes each that is 524,288 bytes, or 0.5 MiB. A 4,096-token context then needs 2 GiB of cache for a single sequence.",
+    "f": "\\text{bytes} = 2 \\times n_{\\text{layers}} \\times n_{\\text{tokens}} \\times d \\times b",
+    "fx": "\\(2\\): one key and one value; \\(n_{\\text{layers}}\\): number of layers; \\(n_{\\text{tokens}}\\): tokens in the context; \\(d\\): width of the keys and values in each layer; \\(b\\): bytes per number.",
+    "rel": [
+      [
+        "context-window",
+        "used-in",
+        "Cache memory is what makes very long context windows expensive to serve."
+      ],
+      [
+        "model-serving",
+        "used-in",
+        "Serving systems manage cache memory carefully to batch many users at once."
+      ],
+      [
+        "multi-head-attention",
+        "uses",
+        "Each head has its own keys and values; sharing them across heads shrinks the cache."
+      ]
+    ]
+  }
+}

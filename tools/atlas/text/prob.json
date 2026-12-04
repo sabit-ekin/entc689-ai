@@ -1,0 +1,328 @@
+{
+ "bayesian-inference": {
+  "aka": "Bayesian statistics; prior and posterior",
+  "d": "Treating unknown quantities, such as a model's parameters, as uncertain and describing them with probability distributions that are updated as data arrives.",
+  "x": "You start with a prior distribution that expresses what you believe before seeing data. Bayes' theorem combines it with the likelihood of the data to give the posterior distribution, your updated belief. Instead of one best parameter value you get a whole distribution, so predictions come with a measure of how sure the model is. With lots of data the posterior narrows and the prior matters little; with scarce data the prior keeps estimates sensible. The catch is computation: the posterior is rarely available in closed form, which is why approximate methods such as Markov chain Monte Carlo (MCMC) and variational inference exist.",
+  "ex": "To estimate a coin's heads probability, start with a uniform Beta(1, 1) prior. After 7 heads in 10 flips the posterior is Beta(8, 4), with mean 8/12 ≈ 0.667, a little closer to 0.5 than the raw fraction 0.7, and with a spread that shows how uncertain 10 flips leave you.",
+  "f": "p(\\theta \\mid \\mathcal{D}) = \\frac{p(\\mathcal{D} \\mid \\theta)\\,p(\\theta)}{p(\\mathcal{D})}",
+  "fx": "\\(\\theta\\) (theta): the unknown parameters; \\(\\mathcal{D}\\): the observed data; \\(p(\\theta)\\): the prior; \\(p(\\mathcal{D} \\mid \\theta)\\): the likelihood; \\(p(\\mathcal{D})\\): the evidence, a normalizing constant; \\(p(\\theta \\mid \\mathcal{D})\\): the posterior.",
+  "rel": [
+   [
+    "map-estimation",
+    "contrast",
+    "MAP estimation keeps only the peak of the posterior instead of the whole distribution."
+   ],
+   [
+    "mle",
+    "contrast",
+    "Maximum likelihood ignores any prior and returns a single best value."
+   ],
+   [
+    "bayesian-optimization",
+    "used-in",
+    "Bayesian optimization keeps a posterior over the objective to choose which settings to try next."
+   ],
+   [
+    "mcmc",
+    "leads-to",
+    "Markov chain Monte Carlo draws samples from posteriors that cannot be computed exactly."
+   ]
+  ],
+  "books": [
+   "bb",
+   "gbc"
+  ]
+ },
+ "bayesian-linear-regression": {
+  "d": "Linear regression that keeps a probability distribution over the weights instead of one best set, so every prediction comes with an error bar.",
+  "x": "Put a Gaussian prior on the weights and assume Gaussian noise on the targets. Then the posterior over the weights is also Gaussian and can be written in closed form: its mean is a regularized least-squares fit and its covariance says how well the data pins down each weight. Predictions average over all plausible weight vectors, giving a mean and a variance. The variance is small near the training data and grows as you move away from it, which is exactly the honest behavior you want from a model.",
+  "ex": "With a prior precision α = 1 on the weights and noise standard deviation 0.2 (precision β = 1/0.04 = 25), the posterior mean equals the ridge-regression solution with penalty λ = α/β = 0.04. Fit it to points between x = 0 and 1 and the error bars widen sharply beyond x = 1.",
+  "f": "S_N^{-1} = \\alpha I + \\beta X^{\\top} X, \\qquad \\mathbf{m}_N = \\beta\\, S_N X^{\\top} \\mathbf{y}",
+  "fx": "\\(X\\): the matrix of inputs (one row per example); \\(\\mathbf{y}\\): the targets; \\(\\alpha\\): the prior precision of the weights; \\(\\beta\\): the noise precision; \\(\\mathbf{m}_N\\), \\(S_N\\): the posterior mean and covariance of the weights.",
+  "rel": [
+   [
+    "ridge-regression",
+    "contrast",
+    "The posterior mean equals the ridge solution; the Bayesian version adds a covariance and error bars."
+   ],
+   [
+    "gaussian-process",
+    "leads-to",
+    "A Gaussian process is Bayesian linear regression with infinitely many basis functions, handled through a kernel."
+   ],
+   [
+    "least-squares",
+    "extends",
+    "It extends least squares by averaging over all plausible weight vectors instead of choosing one."
+   ],
+   [
+    "active-learning",
+    "used-in",
+    "Its predictive variance shows where new labeled data would reduce uncertainty most."
+   ]
+  ],
+  "links": [
+   [
+    "scikit-learn: Bayesian regression",
+    "https://scikit-learn.org/stable/modules/linear_model.html#bayesian-regression"
+   ]
+  ]
+ },
+ "gaussian-process": {
+  "aka": "GP; kriging",
+  "d": "A way to put a probability distribution over whole functions. Fit to data, it predicts a smooth curve together with an uncertainty band that widens away from the observations.",
+  "x": "A Gaussian process says that function values at any set of inputs are jointly Gaussian, with correlations given by a kernel: nearby inputs get similar values. Conditioning on observed points gives, in closed form, a predictive mean and variance at every new input. The kernel's settings, such as its length scale, control how wiggly the function can be and are fitted from the data. Gaussian processes give excellent uncertainty estimates on small datasets and drive Bayesian optimization, but exact fitting costs grow with the cube of the number of points, so plain versions handle only a few thousand.",
+  "ex": "With a radial basis function (RBF) kernel of length scale 1, inputs 1 apart have correlation exp(-0.5) ≈ 0.61, while inputs 3 apart have exp(-4.5) ≈ 0.011, almost independent. Doubling the data from 1,000 to 2,000 points makes exact fitting about 8 times slower.",
+  "f": "k(x, x') = \\exp\\!\\left(-\\frac{(x - x')^2}{2\\ell^2}\\right)",
+  "fx": "\\(k(x, x')\\): the kernel, the correlation between function values at inputs \\(x\\) and \\(x'\\) (here the common RBF kernel); \\(\\ell\\) (ell): the length scale, how far apart inputs can be and still be strongly related.",
+  "rel": [
+   [
+    "bayesian-linear-regression",
+    "extends",
+    "A Gaussian process generalizes Bayesian linear regression to infinitely many basis functions."
+   ],
+   [
+    "svm",
+    "contrast",
+    "Support vector machines also use kernels but give a single decision function with no predictive uncertainty."
+   ],
+   [
+    "hyperparameter-tuning",
+    "used-in",
+    "Gaussian-process surrogates guide many automatic hyperparameter-tuning tools."
+   ],
+   [
+    "time-series-forecasting",
+    "used-in",
+    "Periodic and trend kernels let Gaussian processes forecast with calibrated uncertainty bands."
+   ]
+  ],
+  "links": [
+   [
+    "scikit-learn: Gaussian processes",
+    "https://scikit-learn.org/stable/modules/gaussian_process.html"
+   ],
+   [
+    "Distill: A visual exploration of Gaussian processes",
+    "https://distill.pub/2019/visual-exploration-gaussian-processes/"
+   ]
+  ]
+ },
+ "uncertainty-quantification": {
+  "aka": "UQ; predictive uncertainty",
+  "d": "Methods that make a model say how sure it is, so a prediction comes with a probability, an interval or a warning that the input is unfamiliar.",
+  "x": "There are two kinds of uncertainty. Aleatoric uncertainty is noise in the data itself and does not shrink with more data. Epistemic uncertainty comes from the model's limited knowledge and shrinks as data grows; it is high on inputs unlike the training set. Common tools are Bayesian models, deep ensembles (train several networks and measure how much they disagree), Monte Carlo dropout, and conformal prediction, which wraps any model to give prediction sets with a guaranteed coverage rate. Uncertainty matters wherever errors are costly, such as medicine and driving, so a system can defer to a person when unsure.",
+  "ex": "Five networks give a scan these probabilities of disease: 0.90, 0.88, 0.91, 0.87, 0.85. The mean is 0.882 with standard deviation about 0.02, a confident agreement. If one had said 0.12 instead of 0.87, the mean would drop to 0.732 and the standard deviation would jump to about 0.31: a signal to ask a doctor.",
+  "rel": [
+   [
+    "ensemble-learning",
+    "uses",
+    "Deep ensembles estimate uncertainty from how much independently trained models disagree."
+   ],
+   [
+    "dropout",
+    "uses",
+    "Monte Carlo dropout keeps dropout on at test time and treats the spread of outputs as uncertainty."
+   ],
+   [
+    "hallucination",
+    "used-in",
+    "Estimating a language model's uncertainty helps flag answers that are likely to be made up."
+   ],
+   [
+    "medical-imaging",
+    "used-in",
+    "Medical models use uncertainty to route hard or unusual cases to a specialist."
+   ]
+  ]
+ },
+ "markov-chain": {
+  "d": "A random process that moves between states in steps, where the chance of the next state depends only on the current state, not on how it got there.",
+  "x": "A Markov chain is described by a transition matrix: entry (i, j) is the probability of moving from state i to state j. This 'memoryless' property makes long sequences easy to analyze. Many chains settle into a stationary distribution, the long-run share of time spent in each state, whatever the starting point. Markov chains model weather, text (early language models predicted the next word from the previous one or two), and web surfing: Google's PageRank ranks pages by the stationary distribution of a random surfer. They are also the engine of Markov chain Monte Carlo (MCMC) sampling.",
+  "ex": "Weather has two states. A sunny day is followed by sun with probability 0.9; a rainy day is followed by sun with probability 0.5. In the long run the chain is sunny 0.5 / (0.1 + 0.5) ≈ 83 percent of days and rainy about 17 percent, whatever the first day was.",
+  "f": "\\boldsymbol{\\pi} = \\boldsymbol{\\pi} P",
+  "fx": "\\(P\\): the transition matrix, \\(P_{ij}\\) = probability of moving from state \\(i\\) to state \\(j\\); \\(\\boldsymbol{\\pi}\\) (pi): the stationary distribution, a row vector of long-run state probabilities that sum to 1.",
+  "rel": [
+   [
+    "eigen",
+    "uses",
+    "The stationary distribution is a left eigenvector of the transition matrix with eigenvalue 1."
+   ],
+   [
+    "mdp",
+    "extends",
+    "A Markov decision process adds actions and rewards to a Markov chain."
+   ],
+   [
+    "language-model",
+    "contrast",
+    "Early n-gram language models were Markov chains over words; transformers condition on far longer contexts."
+   ],
+   [
+    "diffusion-model",
+    "uses",
+    "The noising process of a diffusion model is a Markov chain that gradually turns data into noise."
+   ]
+  ],
+  "books": [
+   "gbc",
+   "bb"
+  ]
+ },
+ "graphical-model": {
+  "aka": "Bayesian network; Markov random field; probabilistic graphical model",
+  "d": "A way to describe a joint probability distribution over many variables with a graph: nodes are variables and edges show which ones directly influence each other.",
+  "x": "In a Bayesian network the graph is directed and has no cycles. Each node stores a probability table for its value given its parents, and the joint distribution is the product of those tables. Missing edges encode independence assumptions, which cut the number of parameters enormously and make the model readable. Undirected versions, Markov random fields, suit symmetric relations such as neighboring pixels. Inference answers questions like 'how likely is the cause given this symptom?' Hidden Markov models, Kalman filters, naive Bayes and variational autoencoders can all be drawn as graphical models.",
+  "ex": "A full table over 10 yes-or-no variables needs 2¹⁰ - 1 = 1,023 numbers. If the variables form a chain where each depends only on the one before, the network needs only 1 + 9 × 2 = 19 numbers.",
+  "f": "p(x_1, \\dots, x_n) = \\prod_{i=1}^{n} p\\big(x_i \\mid \\mathrm{parents}(x_i)\\big)",
+  "fx": "\\(x_1, \\dots, x_n\\): the variables; \\(\\mathrm{parents}(x_i)\\): the variables with an arrow into \\(x_i\\); \\(p(x_i \\mid \\mathrm{parents}(x_i))\\): the probability table stored at node \\(i\\).",
+  "rel": [
+   [
+    "naive-bayes",
+    "used-in",
+    "Naive Bayes is a simple Bayesian network: the class points to every feature, and features are not linked."
+   ],
+   [
+    "kalman-filter",
+    "used-in",
+    "A Kalman filter is a graphical model in which a chain of hidden states emits noisy measurements."
+   ],
+   [
+    "latent-variable-model",
+    "used-in",
+    "Latent variable models are graphical models in which some nodes are never observed."
+   ],
+   [
+    "explainability",
+    "used-in",
+    "Because each edge has a meaning, graphical models are easier to inspect than black-box networks."
+   ]
+  ],
+  "books": [
+   "gbc",
+   "bb"
+  ]
+ },
+ "hmm": {
+  "aka": "hidden Markov model",
+  "d": "A model of sequences in which a hidden state changes over time as a Markov chain, and at each step the state produces an observation you can see.",
+  "x": "An HMM has three parts: starting probabilities for the hidden states, transition probabilities between states, and emission probabilities for each observation given the state. Efficient dynamic-programming algorithms answer the key questions: the forward algorithm gives the probability of an observed sequence, the Viterbi algorithm finds the most likely hidden path, and the Baum-Welch algorithm (a form of expectation maximization) learns the probabilities from data. HMMs dominated speech recognition for decades and were standard for part-of-speech tagging and gene finding before neural sequence models took over.",
+  "ex": "With 3 hidden states and a sequence of 20 observations, there are 3²⁰ ≈ 3.5 billion possible hidden paths. The Viterbi algorithm finds the best one with about 20 × 3² = 180 basic steps, by keeping only the best path into each state at each time.",
+  "f": "p(\\mathbf{x}, \\mathbf{z}) = p(z_1) \\prod_{t=2}^{T} p(z_t \\mid z_{t-1}) \\prod_{t=1}^{T} p(x_t \\mid z_t)",
+  "fx": "\\(z_t\\): the hidden state at time \\(t\\); \\(x_t\\): the observation at time \\(t\\); \\(T\\): the sequence length; \\(p(z_t \\mid z_{t-1})\\): transition probabilities; \\(p(x_t \\mid z_t)\\): emission probabilities.",
+  "rel": [
+   [
+    "speech-recognition",
+    "used-in",
+    "Hidden Markov models were the backbone of speech recognition until neural networks replaced them."
+   ],
+   [
+    "dynamic-programming",
+    "uses",
+    "The forward and Viterbi algorithms are dynamic programs over time steps and states."
+   ],
+   [
+    "em-algorithm",
+    "uses",
+    "The Baum-Welch algorithm trains an HMM with expectation maximization when hidden states are unknown."
+   ],
+   [
+    "rnn",
+    "contrast",
+    "Recurrent networks also carry a hidden state through a sequence, but it is a learned vector, not a discrete label."
+   ]
+  ]
+ },
+ "kalman-filter": {
+  "d": "An algorithm that tracks a changing quantity, such as a vehicle's position, by blending predictions from a motion model with noisy measurements, weighted by how much each can be trusted.",
+  "x": "The filter alternates two steps. Predict: use a model of how the state evolves to move the estimate forward, which adds uncertainty. Update: compare with a new measurement and shift the estimate toward it by a gain that depends on the relative uncertainties. When the dynamics are linear and the noise is Gaussian, this gives the best possible estimate and needs only a mean and a covariance. It guided the Apollo spacecraft and is used in GPS (global positioning system) receivers, robots and phones. Extended and unscented versions handle nonlinear systems approximately.",
+  "ex": "Your position estimate is 10 m with variance 4, and a sensor reads 12 m with variance 1. The gain is 4 / (4 + 1) = 0.8, so the new estimate is 10 + 0.8 × 2 = 11.6 m, and the variance drops to (1 - 0.8) × 4 = 0.8, lower than either source alone.",
+  "f": "K = \\frac{P}{P + R}, \\quad \\hat{x} \\leftarrow \\hat{x} + K\\,(z - \\hat{x}), \\quad P \\leftarrow (1 - K)\\,P",
+  "fx": "Scalar case: \\(\\hat{x}\\): the current estimate; \\(P\\): its variance; \\(z\\): the new measurement; \\(R\\): the measurement noise variance; \\(K\\): the Kalman gain, the weight on the measurement.",
+  "rel": [
+   [
+    "autonomous-driving",
+    "used-in",
+    "Self-driving cars fuse radar, lidar and camera tracks of other vehicles with Kalman-type filters."
+   ],
+   [
+    "hmm",
+    "contrast",
+    "An HMM has a discrete hidden state; the Kalman filter has a continuous one with Gaussian uncertainty."
+   ],
+   [
+    "robotics",
+    "used-in",
+    "Robots use Kalman filters to estimate their position from wheel odometry and sensor readings."
+   ],
+   [
+    "time-series-forecasting",
+    "used-in",
+    "State-space forecasting models use the Kalman filter to update forecasts as each new observation arrives."
+   ]
+  ]
+ },
+ "mcmc": {
+  "aka": "Markov chain Monte Carlo; Metropolis-Hastings; Gibbs sampling",
+  "d": "A family of methods for drawing samples from a complicated probability distribution by running a random walk whose long-run behavior matches that distribution.",
+  "x": "Many posteriors can be evaluated up to a constant but not sampled directly. MCMC builds a Markov chain whose stationary distribution is the target. In Metropolis-Hastings, you propose a random move and accept it with a probability that favors higher-density points but sometimes allows downhill moves, so the walk explores the whole distribution. After a burn-in period, the visited points are samples you can average, as in any Monte Carlo estimate. Gibbs sampling updates one variable at a time from its conditional distribution, and Hamiltonian Monte Carlo uses gradients to take long, efficient steps. The Metropolis algorithm dates from 1953.",
+  "ex": "With a symmetric proposal, if the current point has density 0.2 and the proposed point 0.1, accept the move with probability 0.1 / 0.2 = 0.5. A move to density 0.3 is always accepted. Successive samples are correlated, so 10,000 steps may be worth far fewer independent draws.",
+  "f": "a = \\min\\!\\left(1, \\frac{p(x')}{p(x)}\\right)",
+  "fx": "\\(x\\): the current point; \\(x'\\): the proposed point; \\(p\\): the target density, which only needs to be known up to a constant; \\(a\\): the acceptance probability (for a symmetric proposal).",
+  "rel": [
+   [
+    "bayesian-inference",
+    "used-in",
+    "MCMC is the standard way to draw samples from Bayesian posteriors without a closed form."
+   ],
+   [
+    "variational-inference",
+    "alternative",
+    "Variational inference trades MCMC's accuracy guarantees for speed by fitting a simple approximate distribution."
+   ],
+   [
+    "diffusion-model",
+    "contrast",
+    "Diffusion models also generate samples through many small random steps, but the steps are learned rather than accept-or-reject moves."
+   ]
+  ],
+  "books": [
+   "gbc",
+   "bb"
+  ]
+ },
+ "variational-inference": {
+  "aka": "variational Bayes; ELBO",
+  "d": "A fast way to approximate a hard probability distribution, such as a Bayesian posterior, by choosing the closest member of a simpler family of distributions.",
+  "x": "Pick a family that is easy to work with, for example independent Gaussians, and adjust its parameters to make it as close as possible to the true posterior, measured by Kullback-Leibler (KL) divergence. That divergence cannot be computed directly, but minimizing it is equivalent to maximizing the evidence lower bound (ELBO), which can. Inference thus becomes an optimization problem that gradient methods and mini-batches can handle at scale. The price is bias: the approximation tends to underestimate uncertainty. Variational autoencoders use the same ELBO to train an encoder and decoder together.",
+  "ex": "If a model's log-evidence for some data is -100 nats and the current approximation gives an ELBO of -103, the KL gap between the approximation and the true posterior is 3 nats. Training raises the ELBO, closing the gap.",
+  "f": "\\log p(\\mathbf{x}) = \\underbrace{\\mathbb{E}_{q}\\big[\\log p(\\mathbf{x}, \\mathbf{z}) - \\log q(\\mathbf{z})\\big]}_{\\text{ELBO}} + D_{\\mathrm{KL}}\\big(q \\,\\|\\, p(\\mathbf{z} \\mid \\mathbf{x})\\big)",
+  "fx": "\\(\\mathbf{x}\\): the data; \\(\\mathbf{z}\\): the hidden variables; \\(q\\): the simple approximation; \\(p(\\mathbf{z} \\mid \\mathbf{x})\\): the true posterior; the KL term is never negative, so the ELBO is a lower bound on \\(\\log p(\\mathbf{x})\\).",
+  "rel": [
+   [
+    "vae",
+    "used-in",
+    "A variational autoencoder trains its encoder and decoder by maximizing the ELBO."
+   ],
+   [
+    "mcmc",
+    "alternative",
+    "MCMC is slower but asymptotically exact; variational inference is faster but biased."
+   ],
+   [
+    "em-algorithm",
+    "extends",
+    "Variational inference generalizes EM to cases where the exact posterior over hidden variables is out of reach."
+   ],
+   [
+    "diffusion-model",
+    "used-in",
+    "Diffusion models are trained with a variational bound on the data likelihood."
+   ]
+  ],
+  "books": [
+   "gbc",
+   "bb"
+  ]
+ }
+}

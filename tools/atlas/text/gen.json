@@ -1,0 +1,411 @@
+{
+  "generative-vs-discriminative": {
+    "d": "A discriminative model learns to predict a label from the data; a generative model learns how the data itself is distributed, so it can also create new examples.",
+    "x": "A discriminative classifier models p(y | x) directly: given this email, how likely is spam. A generative model learns p(x), or p(x | y) and p(y): what emails of each kind look like. Bayes' rule turns that into a classifier, and sampling from it produces new data. Generative modeling is harder because it must capture every detail of the data, but it can handle missing inputs, flag unusual examples and power image and text generation. With plenty of labels, discriminative models usually predict better.",
+    "ex": "Spam filtering: logistic regression is discriminative, drawing a boundary between spam and normal word patterns. Naive Bayes is generative: it learns how often each word appears in spam and in normal mail, then combines them with Bayes' rule. An image generator goes further and models every pixel.",
+    "f": "p(y \\mid x) = \\frac{p(x \\mid y)\\, p(y)}{p(x)}",
+    "fx": "\\(x\\): the data (an email, an image); \\(y\\): the label; \\(p(y \\mid x)\\): what a discriminative model learns; \\(p(x \\mid y)\\) and \\(p(y)\\): what a generative classifier learns, combined by Bayes' rule.",
+    "rel": [
+      [
+        "naive-bayes",
+        "leads-to",
+        "Naive Bayes is a classic generative classifier."
+      ],
+      [
+        "logistic-regression",
+        "contrast",
+        "Logistic regression is the classic discriminative counterpart of naive Bayes."
+      ],
+      [
+        "density-estimation",
+        "uses",
+        "Generative modeling is density estimation at scale: learn p(x), then sample from it."
+      ]
+    ],
+    "course": [
+      "what-is-ai"
+    ],
+    "books": [
+      "bb",
+      "fos"
+    ]
+  },
+  "latent-variable-model": {
+    "d": "A latent-variable model explains data through hidden variables that are never observed directly, such as the writing style of a handwritten digit or the topic of a document.",
+    "x": "You assume each example was made in two steps: draw a hidden code z from a simple distribution, then generate the data x from z. Learning means finding a mapping from z to x that makes the real data likely. The code captures the main factors of variation in a few numbers, and new data comes from sampling a fresh z and decoding it. Gaussian mixtures, factor analysis, hidden Markov models, variational autoencoders and diffusion models all follow this pattern; the hard part is the integral over z, which rarely has an exact solution.",
+    "ex": "A Gaussian mixture is the simplest case: z picks one of K clusters, then x is drawn from that cluster's bell curve. With two clusters of weight 0.3 and 0.7, the density of x is 0.3 times the first bell curve plus 0.7 times the second, a sum over the two values of z.",
+    "f": "p(x) = \\int p(x \\mid z)\\, p(z)\\, dz",
+    "fx": "\\(x\\): an observed example; \\(z\\): the hidden code; \\(p(z)\\): a simple prior such as a standard Gaussian; \\(p(x \\mid z)\\): the decoder that generates data from a code.",
+    "rel": [
+      [
+        "gmm",
+        "leads-to",
+        "A Gaussian mixture is the simplest latent-variable model, with z a cluster label."
+      ],
+      [
+        "em-algorithm",
+        "uses",
+        "Expectation-maximization fits such models when the hidden variables can be inferred exactly."
+      ],
+      [
+        "variational-inference",
+        "uses",
+        "When the integral over z cannot be computed, variational inference approximates it."
+      ]
+    ],
+    "course": [
+      "autoencoders-vae",
+      "gmm"
+    ],
+    "books": [
+      "bb",
+      "gbc"
+    ]
+  },
+  "autoregressive-model": {
+    "d": "An autoregressive model generates data one piece at a time, each piece predicted from all the pieces before it: the next word, the next pixel or the next audio sample.",
+    "x": "The chain rule of probability writes any joint distribution as a product of conditionals, so modeling p(x) becomes a series of next-step predictions, each an ordinary classification or regression. Training is simple and the likelihood is exact. Generation is sequential and therefore slow, since step t must wait for step t - 1. Chat language models are autoregressive over tokens; WaveNet did the same for audio samples and PixelCNN for pixels. The name comes from time series, where a value is regressed on its own recent past.",
+    "ex": "To write 'cat', the model gives p(c) = 0.05 at the start, then p(a | c) = 0.30, then p(t | ca) = 0.60. The probability of the whole word is 0.05 x 0.30 x 0.60 = 0.009.",
+    "f": "p(x_1, \\dots, x_n) = \\prod_{i=1}^{n} p(x_i \\mid x_1, \\dots, x_{i-1})",
+    "fx": "\\(x_i\\): the \\(i\\)-th piece (a token, pixel or sample); \\(n\\): the number of pieces. Each factor is the probability of the next piece given all earlier ones.",
+    "rel": [
+      [
+        "language-model",
+        "used-in",
+        "Every left-to-right language model is an autoregressive model over tokens."
+      ],
+      [
+        "time-series-forecasting",
+        "used-in",
+        "Classic forecasting models predict the next value from recent past values."
+      ],
+      [
+        "diffusion-model",
+        "alternative",
+        "Diffusion generates all pixels together by repeated refinement instead of one at a time."
+      ]
+    ],
+    "course": [
+      "genai-today"
+    ],
+    "books": [
+      "fos",
+      "gbc"
+    ]
+  },
+  "vae": {
+    "d": "A variational autoencoder (VAE) is a generative model that compresses data into a smooth space of codes and learns to decode random codes from that space into new, realistic examples.",
+    "x": "The encoder maps an input to a Gaussian over codes (a mean and a spread), not a single point; the decoder maps a sample from it back to data. Training maximizes the evidence lower bound (ELBO): reconstruct the input well, while a Kullback-Leibler (KL) term keeps each encoded Gaussian close to a standard normal. That term makes the code space continuous, so walking between two codes blends their outputs. The reparameterization trick, z = mean + spread x noise, lets gradients flow through sampling. Kingma and Welling introduced it in 2013.",
+    "ex": "Train on handwritten digits with a 2-number code: each 784-pixel image becomes a point in a plane, and a point between the 1 and 7 clusters decodes into a digit halfway between. Stable Diffusion's autoencoder shrinks a 512 by 512 by 3 image to a 64 by 64 by 4 code, 48 times smaller.",
+    "f": "\\mathcal{L}(x) = \\mathbb{E}_{q(z \\mid x)}\\big[\\log p(x \\mid z)\\big] - \\mathrm{KL}\\big(q(z \\mid x)\\,\\|\\,p(z)\\big)",
+    "fx": "\\(q(z \\mid x)\\): the encoder's Gaussian over codes; \\(p(x \\mid z)\\): the decoder; \\(p(z)\\): a standard normal prior. The first term rewards good reconstruction; the second penalizes codes that drift from the prior.",
+    "rel": [
+      [
+        "variational-inference",
+        "uses",
+        "The encoder is an amortized variational approximation to the true posterior over codes."
+      ],
+      [
+        "gan",
+        "alternative",
+        "Adversarial networks give sharper images but no encoder and less stable training; this model trains stably but blurs more."
+      ],
+      [
+        "anomaly-detection",
+        "used-in",
+        "Inputs a VAE reconstructs poorly can be flagged as unusual."
+      ]
+    ],
+    "course": [
+      "autoencoders-vae"
+    ],
+    "books": [
+      "fos",
+      "bb",
+      "gbc"
+    ],
+    "links": [
+      [
+        "Kingma and Welling (2013): VAE",
+        "https://arxiv.org/abs/1312.6114"
+      ]
+    ]
+  },
+  "gan": {
+    "d": "A generative adversarial network (GAN) trains two networks against each other: a generator that turns random noise into fake samples, and a discriminator that tries to tell fakes from real data.",
+    "x": "The discriminator is trained to label real images 1 and fakes 0; the generator is trained to fool it. As each improves, the generated samples become harder to tell from real ones. Ian Goodfellow and colleagues proposed GANs in 2014, and successors such as StyleGAN produced photorealistic faces. A GAN generates in one fast pass, but training is unstable: the two players can oscillate, or the generator can collapse onto a few outputs (mode collapse). Diffusion models have since overtaken GANs for most image generation.",
+    "ex": "At the ideal end point the generator matches the data distribution, and the best discriminator outputs 0.5 for every image: it can do no better than a coin flip. A common sign of mode collapse is a face generator that returns nearly the same face for every noise input.",
+    "f": "\\min_G \\max_D \\; \\mathbb{E}_{x \\sim p_{\\text{data}}}[\\log D(x)] + \\mathbb{E}_{z \\sim p(z)}[\\log(1 - D(G(z)))]",
+    "fx": "\\(G\\): the generator; \\(D\\): the discriminator, which outputs the probability that its input is real; \\(x\\): a real example; \\(z\\): random noise; \\(G(z)\\): a generated sample.",
+    "rel": [
+      [
+        "deepfakes",
+        "used-in",
+        "GANs made the first convincing fake faces and face swaps."
+      ],
+      [
+        "diffusion-model",
+        "alternative",
+        "Diffusion trades one-step speed for stable training and better coverage of the data."
+      ],
+      [
+        "adversarial-example",
+        "contrast",
+        "Despite the name, GANs are unrelated to adversarial examples, inputs crafted to fool a classifier."
+      ]
+    ],
+    "course": [
+      "gans"
+    ],
+    "books": [
+      "fos",
+      "bb",
+      "gbc"
+    ],
+    "links": [
+      [
+        "Goodfellow et al. (2014): GAN",
+        "https://arxiv.org/abs/1406.2661"
+      ]
+    ]
+  },
+  "normalizing-flow": {
+    "d": "A normalizing flow turns simple random noise into complex data through a chain of invertible transformations, which lets it compute the exact probability of any example.",
+    "x": "Because each step can be undone, every data point maps to exactly one noise point, and the change-of-variables rule gives its exact likelihood: the noise density times how much the transformation stretches or squeezes space, measured by a Jacobian determinant. Layers are designed so this determinant is cheap, for example coupling layers that transform half the variables using the other half. Flows offer exact likelihoods and fast sampling, but invertibility limits the architecture. Flow ideas live on in flow matching, used to train some recent image generators.",
+    "ex": "A one-dimensional flow: z is standard normal and x = 2z + 1, so x is normal with mean 1 and standard deviation 2. At x = 1, z = 0 has density 0.399, and stretching by 2 halves it: p(x) = 0.399 / 2, about 0.199.",
+    "f": "\\log p_X(x) = \\log p_Z\\big(f(x)\\big) + \\log \\left| \\det \\frac{\\partial f(x)}{\\partial x} \\right|",
+    "fx": "\\(f\\): the invertible map from data to noise; \\(p_Z\\): the simple noise density; \\(\\partial f / \\partial x\\): the Jacobian of \\(f\\), whose determinant measures how it changes volume.",
+    "rel": [
+      [
+        "density-estimation",
+        "used-in",
+        "Exact likelihoods make flows natural density estimators."
+      ],
+      [
+        "vae",
+        "contrast",
+        "Variational autoencoders bound the likelihood from below; flows compute it exactly at the cost of invertible layers."
+      ],
+      [
+        "diffusion-model",
+        "leads-to",
+        "Continuous-time flows and flow matching tie flows closely to diffusion-style generators."
+      ]
+    ],
+    "books": [
+      "fos",
+      "bb"
+    ],
+    "links": [
+      [
+        "Rezende and Mohamed (2015): normalizing flows",
+        "https://arxiv.org/abs/1505.05770"
+      ],
+      [
+        "Dinh et al. (2016): Real NVP",
+        "https://arxiv.org/abs/1605.08803"
+      ]
+    ]
+  },
+  "diffusion-model": {
+    "aka": "denoising diffusion, score-based model",
+    "d": "A diffusion model generates data by starting from pure noise and removing noise step by step with a trained network, until a clean image, sound or other sample appears.",
+    "x": "Training uses a fixed forward process that gradually adds Gaussian noise to real data until only noise is left. A neural network, often a U-Net or a transformer, learns the reverse: given a noisy sample and the step number, predict the noise that was added. Training is stable, just regression on noise. Generation runs the network many times starting from random noise, slower than one pass, though better samplers cut hundreds of steps to tens. Ho and colleagues' 2020 paper on denoising diffusion probabilistic models (DDPM) made the approach practical.",
+    "ex": "When the remaining signal level alpha-bar is 0.5, a noisy image is 0.707 times the clean image plus 0.707 times fresh noise, since both weights are the square root of 0.5. The original DDPM used 1,000 noising steps; later samplers make good images in 20 to 50.",
+    "f": "x_t = \\sqrt{\\bar\\alpha_t}\\, x_0 + \\sqrt{1 - \\bar\\alpha_t}\\, \\epsilon, \\quad \\epsilon \\sim \\mathcal{N}(0, I)",
+    "fx": "\\(x_0\\): a clean example; \\(x_t\\): its noisy version at step \\(t\\); \\(\\bar\\alpha_t\\): how much signal is left, falling from 1 to near 0; \\(\\epsilon\\): the Gaussian noise the network learns to predict.",
+    "rel": [
+      [
+        "unet",
+        "uses",
+        "The classic denoiser is a U-Net that sees the noisy image at several scales."
+      ],
+      [
+        "markov-chain",
+        "uses",
+        "The forward noising is a Markov chain: each step depends only on the one before."
+      ],
+      [
+        "synthetic-data",
+        "used-in",
+        "Diffusion models can create extra training images, for example of rare cases."
+      ]
+    ],
+    "course": [
+      "diffusion"
+    ],
+    "books": [
+      "fos",
+      "bb"
+    ],
+    "links": [
+      [
+        "Ho et al. (2020): DDPM",
+        "https://arxiv.org/abs/2006.11239"
+      ]
+    ]
+  },
+  "latent-diffusion": {
+    "aka": "Stable Diffusion",
+    "d": "Latent diffusion runs the diffusion process in a compressed code space learned by an autoencoder instead of on raw pixels, which makes high-resolution generation far cheaper; Stable Diffusion is the best-known example.",
+    "x": "An autoencoder first learns to squeeze images into a small latent grid and decode them back with little visible loss. The diffusion model then learns to denoise these latents, not pixels, so each step handles far fewer numbers. The prompt's text embeddings enter the denoiser through cross-attention and steer every step. At the end, the decoder turns the final latent into a full image. Rombach and colleagues introduced the method in late 2021, and the openly released Stable Diffusion weights (2022) brought high-quality image generation to consumer graphics cards.",
+    "ex": "Stable Diffusion's autoencoder turns a 512 by 512 color image (786,432 numbers) into a 64 by 64 by 4 latent (16,384 numbers), 48 times fewer. Every denoising step works on that small grid; only the final decode touches full resolution.",
+    "rel": [
+      [
+        "attention",
+        "uses",
+        "Cross-attention lets the denoiser look at the prompt's token embeddings at every step."
+      ],
+      [
+        "open-weights",
+        "leads-to",
+        "Released weights let anyone run and fine-tune the model, unlike earlier closed image generators."
+      ],
+      [
+        "peft-lora",
+        "used-in",
+        "Small low-rank adapters are widely used to teach Stable Diffusion new styles or subjects."
+      ]
+    ],
+    "course": [
+      "diffusion"
+    ],
+    "books": [
+      "fos"
+    ],
+    "links": [
+      [
+        "Rombach et al. (2021): latent diffusion",
+        "https://arxiv.org/abs/2112.10752"
+      ]
+    ]
+  },
+  "conditional-generation": {
+    "aka": "classifier-free guidance",
+    "d": "Conditioning gives a generator extra input, such as a class label, a text prompt or a sketch, so it makes what you ask for; guidance strengthens how closely it follows that input.",
+    "x": "A conditional model learns p(x | c) instead of p(x), with the condition c fed into the network, for example through cross-attention to text embeddings. Followed weakly, the prompt can be partly ignored. Classifier-free guidance, proposed by Ho and Salimans, trains one network both with the condition and with it dropped, then at each sampling step pushes the prediction away from the unconditional one and toward the conditional one. A higher guidance scale follows the prompt more closely but reduces variety and can oversaturate colors.",
+    "ex": "With guidance scale w = 7.5, each step uses the unconditional noise prediction plus 7.5 times the difference between the conditional and unconditional predictions. At w = 1 there is no extra push; at w = 0 the prompt is ignored. A value of 7.5 is a common default for Stable Diffusion.",
+    "f": "\\hat\\epsilon = \\epsilon_\\theta(x_t, \\varnothing) + w\\,\\big(\\epsilon_\\theta(x_t, c) - \\epsilon_\\theta(x_t, \\varnothing)\\big)",
+    "fx": "\\(x_t\\): the noisy sample; \\(c\\): the condition, such as a prompt; \\(\\varnothing\\): no condition; \\(\\epsilon_\\theta\\): the network's noise prediction; \\(w\\): the guidance scale, where \\(w = 1\\) means plain conditioning.",
+    "rel": [
+      [
+        "gan",
+        "used-in",
+        "Conditional adversarial networks feed a label to both generator and discriminator, the same idea in another family."
+      ],
+      [
+        "text-to-image",
+        "used-in",
+        "Guidance is what makes text-to-image outputs follow the prompt closely."
+      ],
+      [
+        "attention",
+        "uses",
+        "Text conditions usually enter the denoiser through cross-attention layers."
+      ]
+    ],
+    "course": [
+      "diffusion"
+    ],
+    "books": [
+      "bb",
+      "fos"
+    ],
+    "links": [
+      [
+        "Ho and Salimans (2022): classifier-free guidance",
+        "https://arxiv.org/abs/2207.12598"
+      ]
+    ]
+  },
+  "text-to-image": {
+    "d": "Text-to-image generation creates a picture from a written description, using a model that links language to images, most often a latent diffusion model steered by a text encoder.",
+    "x": "A text encoder, often from a contrastive image-text model such as CLIP (Contrastive Language-Image Pretraining) or from a language model, turns the prompt into vectors. A diffusion model conditioned on them, and pushed by guidance, denoises random latents into an image that matches, and a decoder renders it. DALL-E 2, Imagen, Midjourney and Stable Diffusion all appeared in 2022. Prompts work best when they name subject, style, lighting and composition. Exact counts, spatial relations and legible text have been weak spots, and outputs raise copyright and deepfake concerns.",
+    "ex": "Prompt: 'a red fox reading a newspaper in a cafe, watercolor, soft morning light'. The same prompt with a different random seed gives a different image, and the same seed with the same settings reproduces it. Raising the guidance scale usually tightens prompt adherence but makes colors harsher.",
+    "rel": [
+      [
+        "deepfakes",
+        "leads-to",
+        "Realistic generated images can be used to fake events or people."
+      ],
+      [
+        "copyright-data",
+        "leads-to",
+        "Models trained on scraped images raise questions about artists' rights and consent."
+      ],
+      [
+        "multimodal-model",
+        "contrast",
+        "Vision-language models read images and write text; text-to-image goes the other way."
+      ]
+    ],
+    "course": [
+      "diffusion",
+      "text-to-image"
+    ],
+    "books": [
+      "fos"
+    ]
+  },
+  "video-generation": {
+    "d": "Video and audio generation extends generative models to data that unfolds in time, producing clips, speech or music from a text prompt, an image or a melody.",
+    "x": "Video adds a time axis: objects, lighting and motion must stay consistent from frame to frame. Many systems run diffusion over compressed spacetime latents, cutting video into patches across space and time and denoising them with a transformer, the approach OpenAI described for Sora in 2024. Audio is either turned into discrete tokens by a neural codec and generated autoregressively like text, or produced by diffusion over spectrograms or waveforms. Compute costs are very high, and fake video and voice cloning make provenance and consent central concerns.",
+    "ex": "A 5-second clip at 24 frames per second has 120 frames; at 512 by 512 pixels in 3 colors that is 120 x 786,432, about 94 million numbers. Compressing 8 times in each spatial direction and 4 times in time, with 4 latent channels, leaves 30 x 64 x 64 x 4 = 491,520.",
+    "rel": [
+      [
+        "latent-diffusion",
+        "extends",
+        "Most video models extend latent diffusion with a time axis."
+      ],
+      [
+        "text-to-speech",
+        "used-in",
+        "Modern speech synthesis is built from the same generative models."
+      ],
+      [
+        "deepfakes",
+        "leads-to",
+        "Realistic fake video and cloned voices are the most visible misuse."
+      ],
+      [
+        "vision-transformer",
+        "uses",
+        "Spacetime patches are the video version of a vision transformer's image patches."
+      ]
+    ]
+  },
+  "generative-evaluation": {
+    "aka": "FID, Fréchet inception distance",
+    "d": "Evaluating a generator means judging both the quality and the variety of what it makes, using automatic scores such as the Fréchet inception distance (FID) together with human ratings.",
+    "x": "There is no single right output to compare against, so you compare distributions. FID passes real and generated images through a pretrained image network, fits a Gaussian to each set of features and measures the distance between the two; lower is better, and 0 means identical statistics. Precision and recall variants separate realism from coverage, and image-text similarity scores check the match to a prompt. Automatic scores miss some flaws and can be gamed, so serious comparisons add human side-by-side preference ratings on many prompts.",
+    "ex": "FID uses 2,048 features from the Inception-v3 network. If the covariances match and the means differ by 1 in each of the 2,048 features, FID is just the squared distance between means: 2,048. Scores depend on sample size; 50,000 generated images is a common choice.",
+    "f": "\\mathrm{FID} = \\lVert \\mu_r - \\mu_g \\rVert^2 + \\mathrm{Tr}\\big(\\Sigma_r + \\Sigma_g - 2(\\Sigma_r \\Sigma_g)^{1/2}\\big)",
+    "fx": "\\(\\mu_r, \\Sigma_r\\): mean and covariance of the features of real images; \\(\\mu_g, \\Sigma_g\\): the same for generated images; \\(\\mathrm{Tr}\\): the trace, the sum of the diagonal.",
+    "rel": [
+      [
+        "llm-as-judge",
+        "alternative",
+        "A model judge can rate generated outputs against a rubric, cheaper than human raters."
+      ],
+      [
+        "ab-testing",
+        "uses",
+        "Human preference studies compare two systems side by side, like an A/B test."
+      ],
+      [
+        "precision-recall",
+        "uses",
+        "Precision and recall for generators separate realism from coverage of the real data."
+      ]
+    ],
+    "course": [
+      "evaluating-generative"
+    ],
+    "links": [
+      [
+        "Heusel et al. (2017): FID",
+        "https://arxiv.org/abs/1706.08500"
+      ]
+    ]
+  }
+}
