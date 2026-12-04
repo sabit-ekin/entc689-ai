@@ -19,7 +19,7 @@ window.COURSE_PLAN = {
     { n: 1, w: [1, 1], title: 'Foundations of AI, ML, generative AI and tools',
       topics: 'AI vs ML vs DL vs generative AI · responsible AI · prompt engineering · Hugging Face · leaderboards · AI model APIs (OpenAI, Claude, Gemini, Grok, OpenRouter) · agent-building platforms · coding agents · GitHub repositories, code and data',
       desc: 'What AI, machine learning, deep learning and generative AI are, how we got here, and the tools you will use all semester, from prompts and APIs to agents.',
-      scripts: ['js/widgets-ch01.js', 'js/widgets-ch01b.js', 'js/widgets-ch01c.js'],
+      scripts: ['js/widgets-ch01.js', 'js/widgets-ch01b.js', 'js/widgets-ch01c.js', 'js/widgets-ch01d.js'],
       sections: [
         { slug: 'what-is-ai', title: 'AI, machine learning, deep learning and generative AI', short: 'What is AI' },
         { slug: 'history', title: 'A short history of AI', short: 'History of AI' },
