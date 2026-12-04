@@ -1,0 +1,497 @@
+{
+ "accuracy": {
+  "d": "The fraction of predictions a classifier gets right: correct predictions divided by all predictions.",
+  "x": "Accuracy is the first number most people look at because it is easy to explain. It treats every mistake as equally bad and ignores which class was confused with which. That makes it misleading when classes are imbalanced, since always predicting the common class can score high, and when some mistakes cost far more than others, as in missing a disease. Always compare it with a baseline and look at the confusion matrix behind it.",
+  "ex": "A model that labels 92 of 100 test emails correctly has 92% accuracy. But if 95 of the 100 were not spam, the rule \"never spam\" would score 95% and beat it.",
+  "f": "\\text{accuracy} = \\frac{TP + TN}{TP + TN + FP + FN}",
+  "fx": "\\(TP\\), \\(TN\\): true positives and true negatives, the correct predictions; \\(FP\\), \\(FN\\): false positives and false negatives, the mistakes.",
+  "rel": [
+   [
+    "class-imbalance",
+    "contrast",
+    "On imbalanced data a useless model can reach high accuracy by always predicting the common class."
+   ],
+   [
+    "precision-recall",
+    "alternative",
+    "Precision and recall separate the two kinds of mistake that accuracy lumps together."
+   ],
+   [
+    "baseline",
+    "uses",
+    "An accuracy figure only means something next to the accuracy of a trivial baseline."
+   ]
+  ],
+  "course": [
+   "classification-metrics"
+  ],
+  "books": [
+   "mlr"
+  ]
+ },
+ "confusion-matrix": {
+  "d": "A table that counts a classifier's predictions against the true classes, showing exactly which kinds of mistakes it makes.",
+  "x": "For two classes it has four cells: true positives (TP, positives correctly flagged), false positives (FP, negatives wrongly flagged), false negatives (FN, positives missed) and true negatives (TN). Accuracy, precision, recall and many other metrics are all ratios of these four counts. With more classes, the table has one row and column per class, and the off-diagonal cells show which classes get confused with which. The counts change when you move the decision threshold.",
+  "ex": "Of 100 patients, 10 are sick. The model flags 12, of whom 8 are sick. So true positives = 8, false positives = 4, false negatives = 2 and true negatives = 86, and accuracy is (8 + 86) / 100 = 94%.",
+  "rel": [
+   [
+    "roc-auc",
+    "leads-to",
+    "The ROC (receiver operating characteristic) curve traces two confusion-matrix rates as the threshold moves."
+   ],
+   [
+    "class-imbalance",
+    "used-in",
+    "The confusion matrix exposes a model that ignores a rare class, which accuracy hides."
+   ],
+   [
+    "logistic-regression",
+    "used-in",
+    "Thresholding a logistic regression's probabilities turns them into the counts of a confusion matrix."
+   ]
+  ],
+  "course": [
+   "classification-metrics"
+  ],
+  "books": [
+   "mlr"
+  ]
+ },
+ "precision-recall": {
+  "d": "Precision is the share of flagged cases that are truly positive; recall is the share of true positives that get flagged; F1 combines the two into one score.",
+  "x": "Precision answers: when the model says yes, how often is it right? It divides the true positives (TP) by everything flagged, TP plus false positives (FP). Recall answers: of all the real positives, how many did it find? It divides TP by TP plus false negatives (FN). Raising the decision threshold usually increases precision and lowers recall, so there is a tradeoff, shown by the precision-recall curve. Which matters more depends on costs: a cancer screen wants high recall, a spam filter high precision. F1, the harmonic mean, is high only when both are high.",
+  "ex": "With 8 true positives, 4 false positives and 2 false negatives, precision = 8 / 12 = 0.67, recall = 8 / 10 = 0.80, and F1 = 2 x 0.67 x 0.80 / (0.67 + 0.80) = 0.73.",
+  "f": "P = \\frac{TP}{TP+FP}, \\quad R = \\frac{TP}{TP+FN}, \\quad F_1 = \\frac{2PR}{P+R}",
+  "fx": "\\(TP\\): true positives; \\(FP\\): false positives; \\(FN\\): false negatives; \\(P\\): precision; \\(R\\): recall; \\(F_1\\): their harmonic mean.",
+  "rel": [
+   [
+    "class-imbalance",
+    "used-in",
+    "With a rare positive class, precision and recall show what accuracy hides."
+   ],
+   [
+    "accuracy",
+    "contrast",
+    "Accuracy counts all errors alike; precision and recall separate false alarms from misses."
+   ],
+   [
+    "fairness-metrics",
+    "used-in",
+    "Many fairness checks compare recall or precision across groups of people."
+   ]
+  ],
+  "course": [
+   "classification-metrics"
+  ],
+  "books": [
+   "gbc"
+  ],
+  "links": [
+   [
+    "scikit-learn: metrics and scoring",
+    "https://scikit-learn.org/stable/modules/model_evaluation.html"
+   ]
+  ]
+ },
+ "roc-auc": {
+  "aka": "AUROC",
+  "d": "The ROC (receiver operating characteristic) curve plots the true positive rate against the false positive rate at every threshold; the AUC (area under the curve) sums it up in one number.",
+  "x": "A classifier that outputs scores can be turned into yes/no decisions at any threshold. Sweeping the threshold from high to low traces the ROC curve from (0, 0) to (1, 1). A random guesser follows the diagonal, with AUC 0.5; a perfect ranker has AUC 1. The AUC equals the chance that a randomly chosen positive gets a higher score than a randomly chosen negative, so it measures ranking quality regardless of threshold. With rare positives, the precision-recall curve is often more telling.",
+  "ex": "Positives score 0.9, 0.8 and 0.4; negatives score 0.7, 0.3 and 0.2. Of the 9 positive-negative pairs, the positive wins 8 (only 0.4 versus 0.7 fails), so AUC = 8 / 9 = 0.89.",
+  "rel": [
+   [
+    "confusion-matrix",
+    "uses",
+    "Each point on the ROC curve is one confusion matrix, at one threshold."
+   ],
+   [
+    "calibration",
+    "contrast",
+    "AUC only checks ranking; a model can rank perfectly yet give badly calibrated probabilities."
+   ],
+   [
+    "class-imbalance",
+    "contrast",
+    "With very rare positives the ROC curve can look good while precision is poor."
+   ]
+  ],
+  "course": [
+   "classification-metrics"
+  ],
+  "links": [
+   [
+    "scikit-learn: metrics and scoring",
+    "https://scikit-learn.org/stable/modules/model_evaluation.html"
+   ]
+  ]
+ },
+ "regression-metrics": {
+  "d": "Scores for models that predict numbers: mean squared error (MSE), mean absolute error (MAE) and R squared, the share of the label's variation the model explains.",
+  "x": "Mean squared error averages the squared misses, so large errors dominate; its square root (RMSE) is in the label's own units. Mean absolute error averages the size of the misses and is less swayed by outliers. R squared compares the model's squared error with that of always predicting the mean: 1 is perfect, 0 is no better than the mean, and it can be negative for a model worse than the mean. Pick the metric whose penalty matches what a miss costs.",
+  "ex": "Labels 3, 5, 8 and predictions 2, 5, 10 give errors -1, 0, 2. MSE = 5 / 3 = 1.67, RMSE = 1.29, MAE = 1.0. The labels' squared spread around their mean is 12.67, so R squared = 1 - 5 / 12.67 = 0.61.",
+  "f": "R^2 = 1 - \\frac{\\sum_i (y_i - \\hat{y}_i)^2}{\\sum_i (y_i - \\bar{y})^2}",
+  "fx": "\\(y_i\\): the true value; \\(\\hat{y}_i\\): the prediction; \\(\\bar{y}\\): the mean of the true values; the sums run over the test examples.",
+  "rel": [
+   [
+    "loss-function",
+    "contrast",
+    "Training minimizes a loss; these metrics report performance, and squared error often plays both roles."
+   ],
+   [
+    "baseline",
+    "uses",
+    "R squared is built in a baseline comparison: the model against always predicting the mean."
+   ],
+   [
+    "time-series-forecasting",
+    "used-in",
+    "Forecasts are scored with the same error measures, computed on future periods."
+   ]
+  ],
+  "course": [
+   "linear-regression",
+   "losses"
+  ],
+  "books": [
+   "mlr"
+  ]
+ },
+ "calibration": {
+  "d": "Whether a model's predicted probabilities can be taken at face value: among all cases given 70%, about 70% should turn out positive.",
+  "x": "Many decisions use the probability itself, not just the ranking: a doctor weighing risk, or a system deciding when to ask a human. A model can be accurate yet overconfident, saying 99% when it is right 80% of the time; modern deep networks often are. You check calibration with a reliability diagram that bins predictions and plots predicted against observed frequency. Fixes fitted on held-out data include Platt scaling, isotonic regression and temperature scaling.",
+  "ex": "A weather model said \"30% chance of rain\" on 200 days. If it rained on about 60 of them, the model is well calibrated at 30%. If it rained on 120, it was badly underconfident there, even if its rankings were good.",
+  "rel": [
+   [
+    "roc-auc",
+    "contrast",
+    "The area under the curve (AUC) only checks whether positives score higher; it says nothing about whether the probabilities are honest."
+   ],
+   [
+    "softmax",
+    "uses",
+    "Temperature scaling recalibrates a network by dividing the logits by one number before the softmax."
+   ],
+   [
+    "llm-evaluation",
+    "used-in",
+    "Checking whether a language model's confidence matches its accuracy is part of evaluating it."
+   ]
+  ],
+  "links": [
+   [
+    "scikit-learn: probability calibration",
+    "https://scikit-learn.org/stable/modules/calibration.html"
+   ]
+  ]
+ },
+ "baseline": {
+  "d": "A deliberately simple reference model, such as always predicting the most common class or the average value, that any real model must beat to be worth using.",
+  "x": "A score means little on its own: 85% accuracy is impressive if the classes are balanced and worthless if 85% of examples are one class. Baselines anchor the scale. Common ones are the majority class, the training mean, the last observed value for time series, a hand-written rule, and a plain linear or logistic regression. Build a baseline first; it also catches bugs, because a fancy model that cannot beat it is usually broken or leaking.",
+  "ex": "If 85% of loans in the data are repaid, \"always predict repaid\" scores 85% accuracy. A model at 86% adds almost nothing, while one at 93% removes more than half of the remaining errors (from 15% to 7%).",
+  "rel": [
+   [
+    "accuracy",
+    "used-in",
+    "An accuracy figure is only meaningful next to the baseline's accuracy."
+   ],
+   [
+    "logistic-regression",
+    "used-in",
+    "Logistic regression is a strong, quick baseline for classification."
+   ],
+   [
+    "model-comparison",
+    "part-of",
+    "Every fair comparison of models should include a simple baseline."
+   ]
+  ],
+  "course": [
+   "pipeline",
+   "baselines-evaluation",
+   "scoping"
+  ],
+  "books": [
+   "gbc"
+  ]
+ },
+ "cross-validation": {
+  "aka": "k-fold cross-validation",
+  "d": "Estimating how well a model will do on new data by splitting the data into k parts, training on k - 1 of them and testing on the remaining one, rotating until each part has been the test part once.",
+  "x": "A single train-validation split gives a noisy score that depends on which examples landed where. Cross-validation uses every example for validation exactly once and averages the k scores, giving a steadier estimate and a spread that shows how much it varies. It is the standard way to choose hyperparameters and compare models when data is limited. Use stratified folds for imbalanced classes, grouped folds when one person has several rows, and forward-in-time splits for time series. Preprocessing must be refit inside each fold.",
+  "ex": "With 1,000 examples and 5 folds, each round trains on 800 and validates on 200. Fold accuracies of 0.81, 0.84, 0.79, 0.83 and 0.82 give a mean of 0.818 with a standard deviation of about 0.019.",
+  "rel": [
+   [
+    "data-leakage",
+    "contrast",
+    "Scaling or selecting features before splitting into folds leaks validation data into training."
+   ],
+   [
+    "learning-curve",
+    "uses",
+    "Learning curves are usually computed with cross-validation at each training-set size."
+   ],
+   [
+    "time-series-data",
+    "contrast",
+    "Shuffled folds break time order, so time series need splits that train on the past only."
+   ]
+  ],
+  "course": [
+   "cross-validation"
+  ],
+  "books": [
+   "mlr",
+   "gbc",
+   "bb"
+  ],
+  "links": [
+   [
+    "scikit-learn: cross-validation",
+    "https://scikit-learn.org/stable/modules/cross_validation.html"
+   ]
+  ]
+ },
+ "hyperparameter-tuning": {
+  "aka": "hyperparameter search, model selection",
+  "d": "Searching for the settings that are not learned during training, such as learning rate, tree depth or regularization strength, by comparing models on validation data.",
+  "x": "Each candidate setting is trained and scored, usually by cross-validation, and the best is kept. Grid search tries every combination from lists of values; random search samples combinations and often finds good settings faster, because only a few hyperparameters usually matter. Smarter methods, such as Bayesian optimization and early stopping of poor runs, spend the budget more wisely. After tuning, the validation score is optimistic, so report the final score on an untouched test set, or use nested cross-validation.",
+  "ex": "A grid of 4 learning rates by 3 tree depths has 12 combinations. With 5-fold cross-validation that is 12 x 5 = 60 training runs before one final fit on all the training data.",
+  "rel": [
+   [
+    "regularization",
+    "used-in",
+    "The regularization strength is one of the most commonly tuned hyperparameters."
+   ],
+   [
+    "learning-rate-schedule",
+    "used-in",
+    "The learning rate and its schedule are usually the first hyperparameters to tune for a network."
+   ],
+   [
+    "data-splits",
+    "uses",
+    "Tuning uses validation data, so the test set must stay untouched for the final score."
+   ]
+  ],
+  "course": [
+   "cross-validation",
+   "lr-schedules"
+  ],
+  "books": [
+   "gbc"
+  ],
+  "links": [
+   [
+    "scikit-learn: tuning the hyper-parameters of an estimator",
+    "https://scikit-learn.org/stable/modules/grid_search.html"
+   ]
+  ]
+ },
+ "bayesian-optimization": {
+  "d": "A strategy for tuning expensive settings that fits a probabilistic model of how the score depends on them and uses it to choose the most promising setting to try next.",
+  "x": "When each trial costs hours, you cannot afford a big grid. Bayesian optimization keeps a surrogate model, often a Gaussian process, that predicts the score for any setting together with its uncertainty. An acquisition function, such as expected improvement, balances trying settings predicted to be good against settings that are very uncertain. After each trial the surrogate is updated. It shines for a handful of continuous hyperparameters and a small budget; it scales poorly to many dimensions.",
+  "ex": "Tuning a learning rate and a dropout rate when each training run takes one hour: after 5 random trials, the surrogate suggests the next setting, and after 30 trials in total it often matches what a 100-run grid would find.",
+  "rel": [
+   [
+    "exploration-exploitation",
+    "uses",
+    "The acquisition function trades exploring uncertain settings against exploiting ones predicted to be good."
+   ],
+   [
+    "active-learning",
+    "alternative",
+    "Active learning also uses a model's uncertainty to pick the next, most informative query."
+   ],
+   [
+    "bayesian-inference",
+    "uses",
+    "The surrogate's beliefs about the score are updated after each trial by Bayesian reasoning."
+   ]
+  ]
+ },
+ "learning-curve": {
+  "d": "A plot of training and validation error against the amount of training data (or training time), used to diagnose whether a model needs more data, more capacity or more regularization.",
+  "x": "With more data the training error usually rises a little and the validation error falls. If both end high and close together, the model has high bias: more data will not help, so use a richer model or better features. If training error is low but validation error stays much higher, the model has high variance: more data, regularization or a simpler model will help. Curves of error against training epochs are read the same way and show when to stop.",
+  "ex": "At 10,000 examples a model has 2% training error and 15% validation error, and the gap is still shrinking: get more data or regularize. Another has 20% on both, flat since 2,000 examples: more data is wasted, add capacity.",
+  "rel": [
+   [
+    "bias-variance",
+    "uses",
+    "The shape of the two curves tells you whether bias or variance dominates the error."
+   ],
+   [
+    "cross-validation",
+    "uses",
+    "Each point on a learning curve is usually a cross-validated score."
+   ],
+   [
+    "scaling-laws",
+    "extends",
+    "Scaling laws are learning curves for large models, fitted as smooth power laws in data and compute."
+   ]
+  ],
+  "course": [
+   "learning-curves",
+   "bias-variance"
+  ],
+  "links": [
+   [
+    "scikit-learn: validation and learning curves",
+    "https://scikit-learn.org/stable/modules/learning_curve.html"
+   ]
+  ]
+ },
+ "model-comparison": {
+  "d": "Deciding honestly whether one model is really better than another, using the same data, the same splits and a check that the difference is larger than random noise.",
+  "x": "Small differences in score are often noise from which examples landed in the test set. A fair comparison gives every model the same folds or test set, the same tuning effort and the same preprocessing; reports the spread, not just the mean; and uses a paired test, such as comparing per-fold scores or McNemar's test on the same test examples. Also weigh cost, speed and interpretability: a slightly better model may not be worth ten times the compute.",
+  "ex": "On 1,000 test examples, a model at 85% accuracy has a standard error of about sqrt(0.85 x 0.15 / 1000) = 1.1 points. A rival at 86% is within that noise; you would need a paired test or more data to call it better.",
+  "rel": [
+   [
+    "no-free-lunch",
+    "uses",
+    "Because no model wins on every problem, candidates must be compared on your own data."
+   ],
+   [
+    "baseline",
+    "uses",
+    "Any comparison should include a trivial baseline to anchor the scale."
+   ],
+   [
+    "ab-testing",
+    "alternative",
+    "A/B testing compares models on live users instead of a fixed test set."
+   ]
+  ],
+  "course": [
+   "model-comparison",
+   "cross-validation"
+  ]
+ },
+ "ab-testing": {
+  "aka": "online controlled experiment, split test",
+  "d": "Comparing two versions of a product, such as two models or two web pages, by showing each to a random half of users and measuring which does better on a chosen outcome.",
+  "x": "Offline scores do not always predict real-world impact, so deployed systems are compared live. Users are randomly assigned to version A (the current one) or B (the new one); random assignment makes the groups alike in everything except the version. After enough traffic, a statistical test checks whether the difference in outcome, such as click or purchase rate, is larger than chance would produce. Decide the metric and sample size before starting, and do not stop the test as soon as the result looks good.",
+  "ex": "A: 100 of 1,000 users buy (10%). B: 120 of 1,000 buy (12%). A two-proportion z-test gives z = 1.43 and p = 0.15, not convincing. The same rates with 5,000 users per group give z = 3.20 and p = 0.0014.",
+  "rel": [
+   [
+    "model-comparison",
+    "alternative",
+    "Offline comparison uses a fixed test set; A/B testing measures effect on real users."
+   ],
+   [
+    "model-serving",
+    "uses",
+    "Running an A/B test means serving two models side by side and routing traffic between them."
+   ],
+   [
+    "multi-armed-bandit",
+    "alternative",
+    "Bandit methods shift traffic toward the better version during the test instead of splitting it evenly."
+   ]
+  ]
+ },
+ "benchmark": {
+  "d": "A shared dataset, task and scoring rule that many teams use to compare their models on equal terms; a leaderboard ranks the results.",
+  "x": "Benchmarks turn \"my model is good\" into a number others can check, and they have driven much of the field's progress: ImageNet, with its 1,000 image classes, did this for vision. They have limits. Teams can overfit a benchmark by tuning against it repeatedly; scores saturate near the ceiling; test questions can leak into training data; and a high score on a narrow benchmark may not mean the model is useful for your task. Read the task, the metric and the error bars before trusting a ranking.",
+  "ex": "If two models score 88.0% and 88.4% on a 1,000-question multiple-choice benchmark, the 0.4-point gap is 4 questions, well within run-to-run noise, even though the leaderboard puts one above the other.",
+  "rel": [
+   [
+    "data-splits",
+    "uses",
+    "A benchmark is a fixed, shared test set, so its integrity depends on never training on it."
+   ],
+   [
+    "model-comparison",
+    "used-in",
+    "Benchmarks give many teams the same test conditions for comparing models."
+   ],
+   [
+    "image-classification",
+    "used-in",
+    "Image classification benchmarks drove the early progress of deep learning."
+   ]
+  ],
+  "course": [
+   "leaderboards"
+  ]
+ },
+ "llm-evaluation": {
+  "d": "Measuring how good a large language model (LLM) is, through question benchmarks, tests that run its code, human preference votes and checks for safety, truthfulness and cost.",
+  "x": "Open-ended text is hard to score automatically, so evaluation mixes several methods. Multiple-choice and short-answer benchmarks test knowledge and reasoning. Task benchmarks run the model's output, such as checking generated code against hidden unit tests. Arenas collect blind human votes between two answers and turn them into ratings. Model judges grade answers against rubrics. Each method has blind spots, so serious evaluations combine them and add tests built from your own use case.",
+  "ex": "On 100 coding problems, the model's first attempt passes the hidden unit tests on 62, a pass@1 score of 62%. In an arena, the same model might win 55% of blind head-to-head votes against a rival.",
+  "rel": [
+   [
+    "perplexity",
+    "contrast",
+    "Perplexity measures next-token prediction, which tracks but does not equal usefulness on real tasks."
+   ],
+   [
+    "hallucination",
+    "used-in",
+    "Tests of factual accuracy check how often a model states false things confidently."
+   ],
+   [
+    "red-teaming",
+    "part-of",
+    "Red-teaming probes for unsafe behavior, a part of evaluation that benchmarks miss."
+   ]
+  ],
+  "course": [
+   "leaderboards"
+  ]
+ },
+ "llm-as-judge": {
+  "d": "Using a strong language model to grade or compare the answers of other models, often with a written rubric, as a cheaper and faster stand-in for human raters.",
+  "x": "The judge model reads the question, one or two answers and a rubric, then gives a score or picks the better answer, often with a short explanation. It scales to thousands of answers at low cost. Judges have known biases: favoring the answer shown first, favoring longer answers, and favoring text in their own style. Good practice is to swap the answer order and average, use a clear rubric with examples, and check a sample of the judge's verdicts against human ratings.",
+  "ex": "To compare answers A and B, ask the judge twice, once as A-then-B and once as B-then-A. If it picks A both times, count a win for A; if its choice flips with the order, count a tie, since position, not quality, decided it.",
+  "rel": [
+   [
+    "prompting",
+    "uses",
+    "The judge is steered by a carefully written grading prompt and rubric."
+   ],
+   [
+    "app-evals",
+    "used-in",
+    "Teams use model judges to grade their app's outputs automatically on every change."
+   ],
+   [
+    "rlhf",
+    "alternative",
+    "Human preference labels are the expensive signal that model judges try to approximate."
+   ]
+  ],
+  "links": [
+   [
+    "Zheng et al., Judging LLM-as-a-Judge with MT-Bench and Chatbot Arena (arXiv)",
+    "https://arxiv.org/abs/2306.05685"
+   ]
+  ]
+ },
+ "benchmark-contamination": {
+  "aka": "test-set contamination",
+  "d": "When benchmark questions or their answers appear in a model's training data, so a high score may reflect memory rather than ability.",
+  "x": "Language models train on huge web crawls, and popular benchmarks are posted, discussed and copied all over the web. A model that saw the test items can recall answers, inflating its score. Contamination is hard to rule out because training data is often undisclosed. Defenses include searching training data for overlapping text, hiding unique marker strings in test sets so their presence can be detected, keeping test sets private, and building fresh questions after a model's training cutoff.",
+  "ex": "Suppose a model scores 90% on a public math benchmark but 70% on newly written problems of the same type and difficulty. The 20-point drop suggests that part of its public score came from having seen the questions.",
+  "rel": [
+   [
+    "web-scale-data",
+    "uses",
+    "Contamination happens because training crawls of the web sweep up published test sets."
+   ],
+   [
+    "benchmark",
+    "part-of",
+    "Contamination undermines the shared test set that makes a benchmark meaningful."
+   ],
+   [
+    "overfitting",
+    "contrast",
+    "Contamination is like overfitting to the test set: the score stops measuring generalization."
+   ]
+  ],
+  "course": [
+   "leaderboards"
+  ]
+ }
+}

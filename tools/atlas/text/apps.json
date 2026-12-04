@@ -1,0 +1,440 @@
+{
+ "image-classification": {
+  "d": "Image classification assigns one label from a fixed list to a whole image, such as cat, dog or airplane.",
+  "x": "A model, usually a convolutional neural network (CNN) or a vision transformer, turns the pixels into a feature vector and ends in a softmax layer with one probability per class. It is trained on labeled images with cross-entropy loss. The ImageNet benchmark, with 1,000 classes and about 1.2 million training images, drove much of the progress in deep learning after 2012. Classification is also the starting point for harder vision tasks: detection and segmentation models usually reuse a backbone first trained to classify.",
+  "ex": "A photo of a cat goes into a network trained on ImageNet. The output is 1,000 probabilities that sum to 1, for example tabby cat 0.82, tiger cat 0.11, Egyptian cat 0.04 and small values for everything else. Top-1 accuracy counts the image as correct if tabby cat is the true label; top-5 accuracy if the true label is among the five highest.",
+  "rel": [
+   [
+    "vision-transformer",
+    "uses",
+    "A vision transformer (ViT) classifies images by applying attention to patches instead of convolutions."
+   ],
+   [
+    "transfer-learning",
+    "leads-to",
+    "Networks pretrained for classification are reused as starting points for many other vision tasks."
+   ],
+   [
+    "data-augmentation",
+    "uses",
+    "Random crops, flips and color changes are standard ways to make classifiers generalize."
+   ]
+  ],
+  "course": [
+   "cnn"
+  ],
+  "books": [
+   "bb",
+   "gbc"
+  ]
+ },
+ "object-detection": {
+  "d": "Object detection finds each object in an image, drawing a bounding box around it and naming its class.",
+  "x": "Unlike classification, the output is a variable-length list of boxes, each with a class and a confidence score. Two-stage detectors first propose candidate regions and then classify them; one-stage detectors such as YOLO (You Only Look Once) predict boxes and classes in a single pass, which is fast enough for video. A predicted box counts as correct when it overlaps a true box enough, measured by intersection over union (IoU). Detection underlies self-driving perception, retail analytics, wildlife counts and many robot tasks.",
+  "ex": "A true box spans (0, 0) to (10, 10) and a prediction spans (2, 2) to (12, 12). They overlap in an 8 x 8 square of area 64; the union is 100 + 100 - 64 = 136, so the IoU is 64/136, about 0.47. At the common threshold of 0.5 this prediction would count as a miss.",
+  "f": "\\mathrm{IoU}(A, B) = \\frac{|A \\cap B|}{|A \\cup B|}",
+  "fx": "\\(A\\), \\(B\\): the predicted and true boxes; \\(|A \\cap B|\\): area of their overlap; \\(|A \\cup B|\\): area covered by either box.",
+  "rel": [
+   [
+    "image-segmentation",
+    "contrast",
+    "Detection draws a box around each object; segmentation labels every pixel."
+   ],
+   [
+    "precision-recall",
+    "uses",
+    "Detectors are scored by mean average precision, built from precision-recall curves at an overlap threshold."
+   ],
+   [
+    "edge-ai",
+    "used-in",
+    "Fast one-stage detectors run on phones, cameras and drones."
+   ]
+  ],
+  "books": [
+   "bb"
+  ],
+  "links": [
+   [
+    "Redmon et al., You Only Look Once: Unified, Real-Time Object Detection (arXiv)",
+    "https://arxiv.org/abs/1506.02640"
+   ]
+  ]
+ },
+ "image-segmentation": {
+  "d": "Image segmentation labels every pixel of an image, outlining exactly which pixels belong to which object or region.",
+  "x": "Semantic segmentation gives each pixel a class, such as road, sky or person, without separating individual objects. Instance segmentation also tells apart each person or car. Panoptic segmentation combines both. Most models use an encoder that shrinks the image into features and a decoder that grows them back to full resolution, often with skip connections as in U-Net. Recent promptable models can segment almost any object you point to with a click or a box.",
+  "ex": "A 512 x 512 street image has 262,144 pixels, and a semantic model outputs one class per pixel, for example 41% road, 22% building and 3% pedestrian. Quality is measured by IoU (intersection over union) per class: overlap of predicted and true pixels divided by their union.",
+  "rel": [
+   [
+    "object-detection",
+    "contrast",
+    "Detection gives a box per object; segmentation gives the exact pixel outline."
+   ],
+   [
+    "autonomous-driving",
+    "used-in",
+    "Driving systems segment the road, lanes and free space around the vehicle."
+   ],
+   [
+    "diffusion-model",
+    "contrast",
+    "Diffusion models often use the same U-Net shape, but to generate images rather than label them."
+   ]
+  ],
+  "books": [
+   "bb"
+  ],
+  "links": [
+   [
+    "Kirillov et al., Segment Anything (arXiv)",
+    "https://arxiv.org/abs/2304.02643"
+   ]
+  ]
+ },
+ "medical-imaging": {
+  "d": "Medical imaging AI (artificial intelligence) analyzes scans such as X-rays, computed tomography (CT), magnetic resonance imaging (MRI), retinal photos and pathology slides to flag disease, measure structures or help triage cases.",
+  "x": "Typical tasks are classification (is there a nodule?), detection (where is it?) and segmentation (outline the tumor so its volume can be tracked). The data are scarce, expensive to label, and vary between hospitals and scanners, so models trained at one site can drop in accuracy at another. Errors have real costs, and rare conditions make even a good test produce many false alarms. Regulators review such tools as medical devices, and most deployed systems assist a clinician rather than decide alone.",
+  "ex": "A screening model with 90% sensitivity and 95% specificity reads 1,000 scans where 5 patients have cancer. It finds 4.5 of them on average, but also flags 5% of the 995 healthy patients, about 49.75. Only 4.5 / 54.25, about 8%, of flagged scans are true cancers.",
+  "rel": [
+   [
+    "precision-recall",
+    "uses",
+    "Sensitivity is recall; with rare diseases, precision falls even for accurate models, as the example shows."
+   ],
+   [
+    "data-drift",
+    "contrast",
+    "A new scanner or patient population shifts the input data and can quietly reduce accuracy."
+   ],
+   [
+    "explainability",
+    "uses",
+    "Clinicians want to see which image regions drove a finding before trusting it."
+   ],
+   [
+    "federated-learning",
+    "uses",
+    "Federated learning lets hospitals train jointly without moving patient scans off site."
+   ]
+  ]
+ },
+ "sentiment-analysis": {
+  "d": "Sentiment analysis decides whether a piece of text expresses a positive, negative or neutral opinion.",
+  "x": "Classic systems turn text into word counts and train a linear classifier such as logistic regression, learning a positive or negative weight for each word. These fail on negation (not good), sarcasm and context. Modern systems fine-tune a pretrained transformer such as BERT (Bidirectional Encoder Representations from Transformers), or simply ask a large language model. Businesses use sentiment to track reviews, support tickets and social media; aspect-based versions tell you that customers love the battery but hate the screen.",
+  "ex": "A logistic model has weights great = +1.5, boring = -2.0 and bias +0.2. The review great but boring scores 1.5 - 2.0 + 0.2 = -0.3, and the sigmoid gives 1/(1 + e^0.3), about 0.43 probability of positive, so it is labeled negative.",
+  "rel": [
+   [
+    "naive-bayes",
+    "uses",
+    "Naive Bayes on word counts is a fast, classic baseline for sentiment classification."
+   ],
+   [
+    "bert",
+    "uses",
+    "Fine-tuned encoder models such as BERT (Bidirectional Encoder Representations from Transformers) became the standard way to classify sentiment."
+   ],
+   [
+    "word-embedding",
+    "uses",
+    "Embeddings let a model see that excellent and great carry similar sentiment."
+   ]
+  ]
+ },
+ "named-entity-recognition": {
+  "d": "Named-entity recognition finds names of people, organizations, places, dates and similar items in text and labels each with its type.",
+  "x": "NER is usually framed as token classification: every token gets a tag. The BIO (begin, inside, outside) scheme marks the first token of an entity (B), tokens inside it (I) and tokens outside any entity (O), so multiword names stay together. Older systems used conditional random fields over hand-made features; modern ones fine-tune a transformer encoder and add a classification layer per token. NER feeds search, knowledge graphs, redaction of personal data and the extraction of facts from documents.",
+  "ex": "Ada Lovelace worked with Charles Babbage in London is tagged Ada B-PER, Lovelace I-PER, worked O, with O, Charles B-PER, Babbage I-PER, in O, London B-LOC, where PER means person and LOC location. The model outputs one of these tags for each of the eight words.",
+  "rel": [
+   [
+    "knowledge-graph",
+    "used-in",
+    "Entities found in text become nodes when building or updating a knowledge graph."
+   ],
+   [
+    "bert",
+    "uses",
+    "Encoder models like BERT (Bidirectional Encoder Representations from Transformers) give each token a context-aware vector that a tagging layer classifies."
+   ],
+   [
+    "structured-output",
+    "alternative",
+    "A language model can instead be asked to return entities as JSON (JavaScript Object Notation), trading speed for flexibility."
+   ],
+   [
+    "privacy",
+    "used-in",
+    "Automatic redaction of names and addresses relies on recognizing personal entities."
+   ]
+  ]
+ },
+ "machine-translation": {
+  "d": "Machine translation automatically converts text from one language to another, for example English to Spanish.",
+  "x": "Early systems used hand-written rules, then statistical phrase tables learned from parallel text. Neural translation uses an encoder that reads the source sentence and a decoder that writes the target one token at a time; attention lets the decoder look back at the relevant source words. The transformer was introduced in 2017 for exactly this task. Quality is measured by automatic scores such as BLEU (bilingual evaluation understudy), which counts overlapping word sequences with reference translations, and by human ratings.",
+  "ex": "The source The cat sleeps is encoded into vectors. The decoder writes Le, then chat, then dort, then an end token, and when it writes chat its attention weight is highest on cat. In the original transformer paper, a large model scored 28.4 BLEU on a standard English-to-German test set.",
+  "rel": [
+   [
+    "attention",
+    "uses",
+    "Attention was introduced to let the decoder align each output word with the right source words."
+   ],
+   [
+    "transformer",
+    "leads-to",
+    "The transformer architecture was first designed and tested on translation benchmarks."
+   ],
+   [
+    "decoding",
+    "uses",
+    "Translation systems commonly use beam search to pick a likely full sentence."
+   ]
+  ],
+  "books": [
+   "gbc",
+   "bb"
+  ],
+  "links": [
+   [
+    "Bahdanau, Cho and Bengio, Neural Machine Translation by Jointly Learning to Align and Translate (arXiv)",
+    "https://arxiv.org/abs/1409.0473"
+   ],
+   [
+    "Vaswani et al., Attention Is All You Need (arXiv)",
+    "https://arxiv.org/abs/1706.03762"
+   ]
+  ]
+ },
+ "chatbot": {
+  "aka": "AI assistant, conversational agent",
+  "d": "A chatbot is a program you talk to in natural language; modern ones are built on large language models tuned to follow instructions and hold a conversation.",
+  "x": "Under the hood, each turn sends the whole conversation so far, plus hidden instructions called a system prompt, to the model, which continues the text as the assistant's reply. The model has no memory between calls beyond what is resent. Instruction tuning and preference training turn a raw next-token predictor into a helpful assistant. Many assistants add tools such as web search, code execution or retrieval over documents, which reduce but do not remove made-up answers.",
+  "ex": "In a five-turn chat where each exchange adds 200 tokens, the model reads 200 tokens on turn 1, 400 on turn 2, and so on up to 1,000 on turn 5: 3,000 input tokens in total, not 1,000. This is why long chats get slower and cost more.",
+  "rel": [
+   [
+    "instruction-tuning",
+    "uses",
+    "Training on instruction-and-response examples is what turns a base model into an assistant."
+   ],
+   [
+    "context-window",
+    "uses",
+    "The whole conversation must fit in the context window, which limits how long a chat can be remembered."
+   ],
+   [
+    "hallucination",
+    "contrast",
+    "Fluent assistants can state false things confidently, so their answers need checking."
+   ],
+   [
+    "turing-test",
+    "contrast",
+    "Modern chatbots can pass casual conversation tests, which shows the test measures fluency more than understanding."
+   ]
+  ],
+  "course": [
+   "genai-today"
+  ]
+ },
+ "speech-recognition": {
+  "d": "Automatic speech recognition (ASR) converts spoken audio into written text.",
+  "x": "Audio is first turned into a spectrogram, a picture of which frequencies are present over time. Older systems chained an acoustic model, a pronunciation dictionary and a language model, often with hidden Markov models. Modern systems are end-to-end neural networks, often transformers, that map spectrogram frames straight to text tokens. Trained on hundreds of thousands of hours of audio, they handle accents and noise far better than before. Accuracy is measured by word error rate (WER): substitutions, deletions and insertions divided by the number of reference words.",
+  "ex": "The reference has 10 words. The system swaps one word for another and drops one, so WER = (1 + 1 + 0)/10 = 20%. The Whisper model was trained on about 680,000 hours of audio, which helps it cope with accents and background noise.",
+  "f": "\\mathrm{WER} = \\frac{S + D + I}{N}",
+  "fx": "\\(S\\): substituted words; \\(D\\): deleted words; \\(I\\): inserted words; \\(N\\): number of words in the reference transcript.",
+  "rel": [
+   [
+    "hmm",
+    "contrast",
+    "Hidden Markov models were the backbone of speech recognition before end-to-end neural models."
+   ],
+   [
+    "text-to-speech",
+    "contrast",
+    "Recognition maps audio to text; text-to-speech runs the other way."
+   ],
+   [
+    "multimodal-model",
+    "used-in",
+    "Voice assistants feed recognized speech, or audio directly, into multimodal models."
+   ]
+  ],
+  "books": [
+   "gbc"
+  ],
+  "links": [
+   [
+    "Radford et al., Robust Speech Recognition via Large-Scale Weak Supervision (arXiv)",
+    "https://arxiv.org/abs/2212.04356"
+   ]
+  ]
+ },
+ "text-to-speech": {
+  "aka": "speech synthesis",
+  "d": "Text-to-speech (TTS) turns written text into natural-sounding spoken audio.",
+  "x": "A common pipeline first converts text into phonemes and predicts a spectrogram, including timing and pitch, and then a vocoder network turns the spectrogram into a waveform. WaveNet showed in 2016 that generating audio one sample at a time with a neural network sounds far more natural than older methods. Newer systems generate compressed audio tokens with transformers or diffusion models and can imitate a voice from a short sample, which powers accessibility tools and assistants but also enables voice-cloning fraud.",
+  "ex": "Audio at 24 kHz has 24,000 samples per second, so a 3-second sentence is 72,000 numbers. Generating them one at a time, as the first WaveNet did, is slow; modern vocoders produce many samples in parallel.",
+  "rel": [
+   [
+    "speech-recognition",
+    "contrast",
+    "Speech recognition maps audio to text; text-to-speech maps text to audio."
+   ],
+   [
+    "deepfakes",
+    "leads-to",
+    "Voice cloning from short samples enables convincing audio deepfakes."
+   ],
+   [
+    "video-generation",
+    "contrast",
+    "Generating audio and video share techniques such as compressed tokens and diffusion."
+   ]
+  ],
+  "links": [
+   [
+    "van den Oord et al., WaveNet: A Generative Model for Raw Audio (arXiv)",
+    "https://arxiv.org/abs/1609.03499"
+   ]
+  ]
+ },
+ "time-series-forecasting": {
+  "d": "Time-series forecasting predicts future values of a quantity measured over time, such as sales, electricity demand, traffic or temperature.",
+  "x": "Forecasting models use past values, calendar effects such as day of week, and outside signals such as weather. Classic methods include exponential smoothing and autoregressive models; machine learning adds gradient-boosted trees on lag features, recurrent networks and transformers. The key rule is to evaluate honestly: train on the past and test on the future, never shuffle time. Always compare against simple baselines like repeating last week's value, which are surprisingly hard to beat.",
+  "ex": "An autoregressive model y_t = 0.8 y_(t-1) + 2 with today's value 20 forecasts 0.8 x 20 + 2 = 18 tomorrow, then 0.8 x 18 + 2 = 16.4 the day after, drifting toward its long-run mean of 2/(1 - 0.8) = 10.",
+  "rel": [
+   [
+    "rnn",
+    "uses",
+    "Recurrent networks read a sequence step by step and are a standard neural forecaster."
+   ],
+   [
+    "data-leakage",
+    "contrast",
+    "Random train-test splits leak future information into training; time-ordered splits avoid it."
+   ],
+   [
+    "baseline",
+    "uses",
+    "Naive forecasts such as last value or same day last week are the baseline every model must beat."
+   ],
+   [
+    "kalman-filter",
+    "uses",
+    "State-space methods like the Kalman filter forecast by tracking a hidden state over time."
+   ]
+  ]
+ },
+ "recommender-system": {
+  "d": "A recommender system suggests items a user is likely to want, such as movies, products, songs or posts, based on past behavior.",
+  "x": "Collaborative filtering uses the pattern that similar users like similar items, often by learning a short vector for every user and item so that their dot product predicts a rating or click. Content-based methods use item features such as genre or text. Large platforms combine both in deep networks that first retrieve hundreds of candidates and then rank them. Recommenders shape what millions of people see, so feedback loops, popularity bias and filter bubbles are real concerns.",
+  "ex": "With an average rating of 3.5, a user vector (0.9, 0.2) and a movie vector (1.0, -0.5), the predicted rating is 3.5 + 0.9 x 1.0 + 0.2 x (-0.5) = 4.3 stars. The Netflix Prize offered 1 million dollars for a 10% improvement in rating-prediction error, and matrix factorization was central to the winning entries.",
+  "rel": [
+   [
+    "embedding",
+    "uses",
+    "Users and items are represented as learned embedding vectors whose similarity drives suggestions."
+   ],
+   [
+    "multi-armed-bandit",
+    "uses",
+    "Bandit methods let recommenders keep exploring new items instead of only showing known favorites."
+   ],
+   [
+    "algorithmic-bias",
+    "leads-to",
+    "Recommendations can amplify popular items and narrow what users are shown."
+   ],
+   [
+    "vector-database",
+    "uses",
+    "Fast nearest-neighbor search over item vectors retrieves candidates at scale."
+   ]
+  ],
+  "books": [
+   "gbc"
+  ]
+ },
+ "robotics": {
+  "d": "Robotics and control apply machine learning to machines that sense and act in the physical world, such as arms, legged robots and drones.",
+  "x": "A robot must turn camera and sensor readings into motor commands, many times per second, in a world that is noisy and only partly known. Learning helps with perception, grasping and walking, through reinforcement learning in simulation, imitation of human demonstrations, and increasingly large vision-language-action models pretrained on web data. Training in simulation is cheap, but the gap between simulation and reality is a constant challenge, often narrowed by randomizing the simulator so the policy learns to cope with variety.",
+  "ex": "A control loop running at 100 Hz leaves 10 milliseconds per decision for sensing, inference and sending the command. A robot arm trained in simulation with randomized friction, lighting and object weights is more likely to work on the real arm than one trained on a single fixed simulator.",
+  "rel": [
+   [
+    "kalman-filter",
+    "uses",
+    "Robots estimate their own position and velocity from noisy sensors with filters like the Kalman filter."
+   ],
+   [
+    "actor-critic",
+    "uses",
+    "Actor-critic methods handle the continuous actions robot joints require."
+   ],
+   [
+    "edge-ai",
+    "uses",
+    "Robots run models on board because a round trip to a data center is too slow for control."
+   ],
+   [
+    "multimodal-model",
+    "uses",
+    "Vision-language-action models extend multimodal models to output robot actions."
+   ]
+  ],
+  "course": [
+   "applications"
+  ]
+ },
+ "autonomous-driving": {
+  "aka": "self-driving cars",
+  "d": "Autonomous driving uses sensors and learned models to let a vehicle perceive the road, predict other road users and plan a safe path, with little or no human input.",
+  "x": "A typical stack has perception (detect and track cars, people, lanes and signs from cameras, radar and often lidar), prediction (where will each one move in the next few seconds), and planning and control (choose a safe, comfortable trajectory). Some companies replace parts of this chain with end-to-end networks. The hard part is the long tail: rare situations such as unusual vehicles, construction zones or odd behavior. Systems are graded by levels of automation from 0 (none) to 5 (full), and showing that a system is safe takes enormous amounts of real and simulated driving.",
+  "ex": "At 30 meters per second (108 km/h, about 67 mph), every 100 milliseconds of perception and planning delay means the car travels 3 more meters before reacting. Reducing latency directly shortens stopping distance.",
+  "rel": [
+   [
+    "image-segmentation",
+    "uses",
+    "Driving systems segment drivable space, lanes and obstacles pixel by pixel."
+   ],
+   [
+    "imitation-learning",
+    "uses",
+    "Driving policies are often trained to imitate logged human driving."
+   ],
+   [
+    "uncertainty-quantification",
+    "uses",
+    "A planner needs to know when perception or prediction is unsure, so it can slow down."
+   ],
+   [
+    "synthetic-data",
+    "uses",
+    "Simulated scenes supply rare and dangerous situations that are hard to collect on real roads."
+   ]
+  ]
+ },
+ "ai-for-science": {
+  "d": "AI for science uses machine learning to speed up discovery, for example predicting how proteins fold, forecasting weather or proposing new materials and drugs.",
+  "x": "Scientific data often have strong structure, such as molecules as graphs, sequences of amino acids, or fields over the globe, and models built for that structure can learn from decades of experiments. AlphaFold 2 predicted protein shapes from amino-acid sequences at accuracy close to experiment in the 2020 CASP (Critical Assessment of Structure Prediction) competition, work later recognized with a share of the 2024 Nobel Prize in Chemistry. Learned weather models now rival traditional forecasts. Predictions still need experimental checks, so the common pattern is to propose with a model and verify in the lab.",
+  "ex": "A protein is a chain of amino acids drawn from 20 types; a chain of 300 residues has 20^300 possible sequences, and each chain folds into a specific 3D shape. AlphaFold predicts that shape from the sequence in minutes to hours, and its public database holds predicted structures for over 200 million proteins.",
+  "rel": [
+   [
+    "graph-data",
+    "uses",
+    "Molecules and materials are naturally graphs of atoms and bonds."
+   ],
+   [
+    "diffusion-model",
+    "uses",
+    "Diffusion models generate new protein structures and molecules for design."
+   ],
+   [
+    "uncertainty-quantification",
+    "uses",
+    "Scientists need confidence estimates to decide which predictions are worth testing in the lab."
+   ]
+  ],
+  "course": [
+   "applications"
+  ]
+ }
+}

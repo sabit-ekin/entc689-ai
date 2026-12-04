@@ -1,0 +1,669 @@
+{
+ "clustering": {
+  "aka": "cluster analysis",
+  "d": "Grouping data points so that points in the same group are similar to each other and different from points in other groups, without any labels to say what the groups should be.",
+  "x": "You choose a notion of similarity, usually a distance between feature vectors, and an algorithm finds groups under that notion. Methods differ in what a cluster means: a compact ball around a center (k-means), a dense region of any shape (DBSCAN, short for density-based spatial clustering of applications with noise), a branch of a tree (hierarchical) or a probability bump (Gaussian mixtures). There is no single right answer, so results depend on feature scaling and on the method, and a human still has to judge whether the groups mean anything.",
+  "ex": "An online store describes each customer by yearly spending and number of visits. Clustering might return four groups: frequent big spenders, frequent small spenders, rare big spenders and rare small spenders. The algorithm only finds the groups; the marketing team gives them names and decides what to do with each.",
+  "rel": [
+   [
+    "embedding",
+    "uses",
+    "Clustering learned embeddings of text or images groups items by meaning rather than by raw pixels or words."
+   ],
+   [
+    "anomaly-detection",
+    "contrast",
+    "Clustering describes where most points live; anomaly detection looks for the few that fit no group."
+   ],
+   [
+    "eda",
+    "used-in",
+    "Clustering is a common exploratory step to see whether data falls into natural groups."
+   ],
+   [
+    "supervised-learning",
+    "contrast",
+    "Classification learns groups from given labels; clustering has to invent the groups itself."
+   ]
+  ],
+  "course": [
+   "kmeans"
+  ],
+  "books": [
+   "mlr",
+   "bb"
+  ],
+  "links": [
+   [
+    "scikit-learn: clustering",
+    "https://scikit-learn.org/stable/modules/clustering.html"
+   ]
+  ]
+ },
+ "kmeans": {
+  "aka": "Lloyd's algorithm",
+  "d": "A clustering method that splits the data into k groups, each represented by its center (the mean of its points), so that every point is close to its own center.",
+  "x": "Pick k starting centers, then repeat two steps: assign every point to its nearest center, and move each center to the mean of the points assigned to it. Each step can only lower the total squared distance from points to their centers, so the procedure stops after a finite number of rounds, though possibly in a poor local minimum; k-means++ starts and several restarts help. It is fast and simple, but you must choose k, scale the features, and accept that it finds round, similar-sized clusters.",
+  "ex": "Points 1, 2, 3, 10, 11, 12 with k = 2 and starting centers 1 and 10. Assign: {1, 2, 3} and {10, 11, 12}. Update: the centers move to 2 and 11. The total squared distance is 1 + 0 + 1 + 1 + 0 + 1 = 4, and the next assignment changes nothing, so the algorithm stops.",
+  "f": "J = \\sum_{i=1}^{n} \\lVert x_i - \\mu_{c(i)} \\rVert^2",
+  "fx": "\\(J\\): the within-cluster sum of squares (inertia); \\(x_i\\): a data point; \\(c(i)\\): the cluster it is assigned to; \\(\\mu_{c(i)}\\): that cluster's center; \\(n\\): the number of points.",
+  "rel": [
+   [
+    "em-algorithm",
+    "contrast",
+    "k-means is a hard-assignment version of expectation-maximization (EM): each point belongs fully to one cluster."
+   ],
+   [
+    "vector-database",
+    "used-in",
+    "Many vector indexes use k-means to split embeddings into cells, then search only the nearest cells."
+   ],
+   [
+    "feature-scaling",
+    "uses",
+    "Distances mix units, so features must be scaled or one feature decides the clusters."
+   ],
+   [
+    "image-data",
+    "used-in",
+    "Clustering pixel colors with k-means compresses an image to a palette of k colors."
+   ]
+  ],
+  "course": [
+   "kmeans"
+  ],
+  "books": [
+   "mlr",
+   "bb"
+  ],
+  "links": [
+   [
+    "scikit-learn: k-means",
+    "https://scikit-learn.org/stable/modules/clustering.html#k-means"
+   ]
+  ]
+ },
+ "hierarchical-clustering": {
+  "aka": "agglomerative clustering, dendrogram",
+  "d": "A clustering method that builds a whole tree of nested groups, usually by starting with every point alone and repeatedly merging the two closest groups.",
+  "x": "The result is a dendrogram: a tree whose height at each merge shows how far apart the merged groups were. You do not choose the number of clusters in advance; you cut the tree at a height afterward. The linkage rule defines the distance between groups: single (closest pair), complete (farthest pair), average, or Ward (smallest increase in within-group variance). It reveals structure at several scales, but the basic algorithm needs all pairwise distances, so it suits thousands of points rather than millions.",
+  "ex": "Points 1, 2, 6, 7 and 15 with single linkage: merge {1, 2} at distance 1, then {6, 7} at 1, then those two groups at 4 (the gap from 2 to 6), and finally 15 at 8. Cutting the tree at height 5 gives two clusters, {1, 2, 6, 7} and {15}; cutting at 2 gives three.",
+  "rel": [
+   [
+    "kmeans",
+    "alternative",
+    "k-means needs k in advance and gives one flat partition; the tree gives every number of clusters at once."
+   ],
+   [
+    "dbscan",
+    "contrast",
+    "Single-linkage trees and DBSCAN both chain nearby points together, so both can follow long, thin clusters."
+   ],
+   [
+    "eda",
+    "used-in",
+    "Dendrograms are a common way to explore how samples, genes or documents group at different scales."
+   ],
+   [
+    "dot-product-norm",
+    "uses",
+    "Every merge decision rests on a distance between points, usually the Euclidean norm of their difference."
+   ]
+  ],
+  "course": [
+   "hierarchical"
+  ],
+  "books": [
+   "mlr"
+  ],
+  "links": [
+   [
+    "scikit-learn: hierarchical clustering",
+    "https://scikit-learn.org/stable/modules/clustering.html#hierarchical-clustering"
+   ]
+  ]
+ },
+ "dbscan": {
+  "aka": "density-based spatial clustering of applications with noise",
+  "d": "A clustering method that grows clusters from dense regions of points, finds clusters of any shape and labels isolated points as noise.",
+  "x": "Two settings define density: a radius eps and a minimum count minPts. A point with at least minPts points (itself included) within eps is a core point; core points within eps of each other join the same cluster, and points near a core point but not dense themselves become border points. Everything else is noise. You do not choose the number of clusters, and odd shapes such as rings or crescents are fine, but a single eps struggles when clusters have very different densities.",
+  "ex": "Points 1, 2, 3, 4, 10, 11, 20 with eps = 1.5 and minPts = 3. Points 2 and 3 each have three points within 1.5, so they are core; 1 and 4 are border points of the same cluster {1, 2, 3, 4}. Points 10 and 11 have only two each and 20 has one, so all three are noise.",
+  "rel": [
+   [
+    "anomaly-detection",
+    "used-in",
+    "The points DBSCAN labels as noise are a ready-made list of outliers."
+   ],
+   [
+    "kmeans",
+    "contrast",
+    "k-means forces round clusters and assigns every point; DBSCAN follows any shape and may leave points out."
+   ],
+   [
+    "density-estimation",
+    "contrast",
+    "DBSCAN uses a crude local density count; density estimation models the density itself."
+   ],
+   [
+    "spectral-clustering",
+    "alternative",
+    "Both handle non-convex shapes such as rings; spectral clustering does it through a similarity graph."
+   ]
+  ],
+  "course": [
+   "dbscan"
+  ],
+  "links": [
+   [
+    "scikit-learn: DBSCAN",
+    "https://scikit-learn.org/stable/modules/clustering.html#dbscan"
+   ]
+  ]
+ },
+ "gmm": {
+  "aka": "mixture of Gaussians",
+  "d": "A model that describes data as coming from several Gaussian bell-shaped clusters, each with its own center, shape and share of the points, and gives each point a probability of belonging to each cluster.",
+  "x": "Each component has a mean, a covariance matrix that sets its spread and tilt, and a mixing weight. Unlike k-means, membership is soft: a point halfway between two clusters gets about half of each. The parameters are fitted with the expectation-maximization (EM) algorithm, and the number of components can be picked with criteria such as the Bayesian information criterion (BIC). Because it is a full probability model, it also gives a density, so it can score how unusual a point is or generate new samples.",
+  "ex": "Two components with means 0 and 4, standard deviation 1 and equal weights. A point at 1.5 belongs to the first with probability 0.88, a point at 2 is split 0.5 and 0.5, and a point at 2.5 belongs to the first with probability only 0.12.",
+  "f": "p(x) = \\sum_{k=1}^{K} \\pi_k \\, \\mathcal{N}(x \\mid \\mu_k, \\Sigma_k)",
+  "fx": "\\(p(x)\\): the density at \\(x\\); \\(K\\): the number of components; \\(\\pi_k\\): the mixing weight of component \\(k\\) (they sum to 1); \\(\\mathcal{N}(x \\mid \\mu_k, \\Sigma_k)\\): a Gaussian with mean \\(\\mu_k\\) and covariance \\(\\Sigma_k\\).",
+  "rel": [
+   [
+    "latent-variable-model",
+    "part-of",
+    "The hidden cluster label of each point is the latent variable of the model."
+   ],
+   [
+    "density-estimation",
+    "used-in",
+    "A Gaussian mixture is a flexible density estimate, not only a clustering method."
+   ],
+   [
+    "anomaly-detection",
+    "used-in",
+    "Points with very low mixture density are natural anomaly candidates."
+   ],
+   [
+    "linear-discriminant",
+    "contrast",
+    "Linear discriminant analysis also fits one Gaussian per class, but with the labels known in advance."
+   ]
+  ],
+  "course": [
+   "gmm"
+  ],
+  "books": [
+   "mlr",
+   "bb"
+  ],
+  "links": [
+   [
+    "scikit-learn: Gaussian mixture models",
+    "https://scikit-learn.org/stable/modules/mixture.html"
+   ]
+  ]
+ },
+ "em-algorithm": {
+  "aka": "EM",
+  "d": "An iterative method for fitting models with hidden variables: guess the hidden parts given the current parameters, then refit the parameters given those guesses, and repeat.",
+  "x": "In the E-step you compute, for each data point, the probability of each value of the hidden variable, such as which cluster produced it. In the M-step you re-estimate the parameters as weighted averages using those probabilities. Each round never decreases the likelihood of the data, so EM climbs steadily, but it can stop at a local maximum, so several starts are common. It fits Gaussian mixtures, hidden Markov models and models with missing data.",
+  "ex": "M-step of a two-cluster fit: points 1, 2, 6, 7 have responsibilities 0.9, 0.8, 0.2, 0.1 for cluster 1. Its new mean is (0.9x1 + 0.8x2 + 0.2x6 + 0.1x7) / 2.0 = 2.2, cluster 2's mean is 5.8, and cluster 1's weight is 2.0 / 4 = 0.5.",
+  "rel": [
+   [
+    "kmeans",
+    "contrast",
+    "k-means is EM with hard 0-or-1 assignments and equal round clusters."
+   ],
+   [
+    "hmm",
+    "used-in",
+    "Hidden Markov models are trained with an EM procedure known as the Baum-Welch algorithm."
+   ],
+   [
+    "variational-inference",
+    "extends",
+    "Variational inference generalizes the E-step to cases where the exact hidden-variable posterior is intractable."
+   ],
+   [
+    "latent-variable-model",
+    "used-in",
+    "EM is the classic training method for latent-variable models with tractable posteriors."
+   ]
+  ],
+  "course": [
+   "gmm"
+  ],
+  "books": [
+   "bb"
+  ]
+ },
+ "spectral-clustering": {
+  "d": "A clustering method that builds a graph connecting similar points, then uses the eigenvectors of that graph's Laplacian matrix to find groups, even when clusters have tangled shapes.",
+  "x": "First connect each point to its near neighbors, with edge weights for similarity. The graph Laplacian has one zero eigenvalue per disconnected piece, and its eigenvectors with the smallest eigenvalues place strongly connected points close together. Run k-means on those few eigenvector coordinates and clusters that wrap around each other, like two rings, become easy to separate. It is powerful for non-convex shapes but needs a good similarity graph and an eigen-decomposition that is costly for very large datasets.",
+  "ex": "Four points forming two separate pairs, a-b and c-d, give the Laplacian [[1, -1, 0, 0], [-1, 1, 0, 0], [0, 0, 1, -1], [0, 0, -1, 1]] with eigenvalues 0, 0, 2, 2. Two zero eigenvalues mean two clusters. On two concentric rings, k-means cuts both rings in half, while spectral clustering returns each ring as one cluster.",
+  "f": "L = D - W",
+  "fx": "\\(L\\): the graph Laplacian; \\(W\\): the matrix of edge weights (similarities); \\(D\\): the diagonal matrix of each point's total edge weight (its degree).",
+  "rel": [
+   [
+    "kmeans",
+    "uses",
+    "The final step runs k-means on the points' coordinates in the leading eigenvectors."
+   ],
+   [
+    "kernel-trick",
+    "uses",
+    "The similarity graph is often built with a radial basis function kernel."
+   ],
+   [
+    "graph-data",
+    "used-in",
+    "The same Laplacian method splits social or road networks into communities."
+   ],
+   [
+    "gnn",
+    "contrast",
+    "Graph neural networks learn from graph structure with trained weights; spectral clustering uses fixed eigenvectors."
+   ]
+  ],
+  "books": [
+   "mlr"
+  ],
+  "links": [
+   [
+    "scikit-learn: spectral clustering",
+    "https://scikit-learn.org/stable/modules/clustering.html#spectral-clustering"
+   ]
+  ]
+ },
+ "dimensionality-reduction": {
+  "d": "Turning data with many features into data with far fewer, while keeping as much of the useful structure as possible.",
+  "x": "Many features are redundant or noisy, and high-dimensional data is hard to visualize, slow to process and easy to overfit. Linear methods such as principal component analysis (PCA) project onto a few well-chosen directions; nonlinear methods such as t-SNE and UMAP preserve neighborhoods for plots; autoencoders learn a compressed code with a neural network. Feature selection is the simpler cousin: keep some original features and drop the rest. Reduced data is used for visualization, compression, denoising and as input to other models.",
+  "ex": "A handwritten digit image of 28 x 28 pixels has 784 features. Projecting onto 2 dimensions lets you plot thousands of digits on one page and see that the 0s and 1s fall into separate groups; keeping about 50 dimensions often preserves enough to classify the digits with little loss of accuracy.",
+  "rel": [
+   [
+    "autoencoder",
+    "alternative",
+    "An autoencoder learns a nonlinear compression with a neural network instead of a fixed projection."
+   ],
+   [
+    "lasso",
+    "contrast",
+    "Lasso keeps a subset of the original features; dimensionality reduction builds new combined features."
+   ],
+   [
+    "eda",
+    "used-in",
+    "Two-dimensional projections are a standard way to look at high-dimensional data before modeling."
+   ],
+   [
+    "embedding",
+    "contrast",
+    "Embeddings are learned low-dimensional representations, often the input to further reduction for plots."
+   ]
+  ],
+  "course": [
+   "pca",
+   "manifold"
+  ],
+  "books": [
+   "mlr",
+   "bb"
+  ],
+  "links": [
+   [
+    "scikit-learn: unsupervised dimensionality reduction",
+    "https://scikit-learn.org/stable/modules/unsupervised_reduction.html"
+   ]
+  ]
+ },
+ "pca": {
+  "d": "A linear method that finds the directions along which the data varies most and re-describes each point by its coordinates along the first few of them.",
+  "x": "Center the data, compute its covariance matrix and find its eigenvectors. The eigenvector with the largest eigenvalue is the first principal component, the direction of greatest spread; the next is the greatest spread at right angles to it, and so on. Each eigenvalue is the variance along its direction, so the share of total variance tells you how many components to keep. In practice PCA is computed with the singular value decomposition (SVD). It is fast and exact but only captures linear structure, and features in different units must be standardized first.",
+  "ex": "Two features with covariance matrix [[2, 1], [1, 2]] have eigenvalues 3 and 1, with directions (1, 1)/sqrt(2) and (1, -1)/sqrt(2). The first component explains 3 / (3 + 1) = 75% of the variance, so projecting onto that single diagonal direction keeps three quarters of the spread.",
+  "f": "\\Sigma v_k = \\lambda_k v_k",
+  "fx": "\\(\\Sigma\\): the covariance matrix of the centered data; \\(v_k\\): the \\(k\\)-th principal direction (an eigenvector); \\(\\lambda_k\\): the variance along it (its eigenvalue).",
+  "rel": [
+   [
+    "svd",
+    "uses",
+    "Software computes PCA from the singular value decomposition of the centered data matrix."
+   ],
+   [
+    "autoencoder",
+    "contrast",
+    "A linear autoencoder trained with squared error learns the same subspace as PCA; nonlinear ones go further."
+   ],
+   [
+    "feature-scaling",
+    "uses",
+    "Features in different units must be standardized, or the largest-valued one dominates the first component."
+   ],
+   [
+    "linear-discriminant",
+    "contrast",
+    "Linear discriminant analysis uses labels to find directions that separate classes, not those of largest variance."
+   ]
+  ],
+  "course": [
+   "pca"
+  ],
+  "books": [
+   "mlr",
+   "bb",
+   "gbc"
+  ],
+  "links": [
+   [
+    "scikit-learn: principal component analysis",
+    "https://scikit-learn.org/stable/modules/decomposition.html#principal-component-analysis-pca"
+   ]
+  ]
+ },
+ "matrix-factorization": {
+  "aka": "low-rank factorization",
+  "d": "Writing a large table of numbers as the product of two thin tables, so that every row and every column gets a short vector of hidden factors.",
+  "x": "A ratings table with users as rows and items as columns is mostly empty. Matrix factorization learns a k-dimensional vector for each user and each item so that their dot product matches the known ratings; the same dot product then fills in the blanks. Training minimizes the squared error on known entries plus a penalty on the vectors, often by stochastic gradient descent or alternating least squares. Variants such as non-negative matrix factorization (NMF) keep every factor non-negative, which makes the factors read like parts or topics.",
+  "ex": "1,000 users and 500 movies make a table of 500,000 cells, most of them empty. With k = 20 factors, the model stores (1,000 + 500) x 20 = 30,000 numbers. A user's predicted rating for a movie is the dot product of the user's 20 numbers with the movie's 20 numbers.",
+  "f": "R \\approx U V^\\top",
+  "fx": "\\(R\\): the users-by-items table; \\(U\\): one row of \\(k\\) factors per user; \\(V\\): one row of \\(k\\) factors per item; \\(k\\): the number of hidden factors, much smaller than either dimension.",
+  "rel": [
+   [
+    "embedding",
+    "part-of",
+    "The learned user and item vectors are embeddings: similar users end up with similar vectors."
+   ],
+   [
+    "sgd",
+    "uses",
+    "Factorizations of huge, sparse tables are usually fitted with stochastic gradient descent."
+   ],
+   [
+    "topic-modeling",
+    "alternative",
+    "Non-negative factorization of a word-count table gives topics, an alternative to probabilistic topic models."
+   ],
+   [
+    "peft-lora",
+    "contrast",
+    "LoRA (low-rank adaptation) uses the same low-rank product to represent a cheap update to a large model's weights."
+   ]
+  ],
+  "books": [
+   "mlr"
+  ],
+  "links": [
+   [
+    "scikit-learn: non-negative matrix factorization",
+    "https://scikit-learn.org/stable/modules/decomposition.html#non-negative-matrix-factorization-nmf-or-nnmf"
+   ]
+  ]
+ },
+ "tsne": {
+  "aka": "t-distributed stochastic neighbor embedding",
+  "d": "A nonlinear method for drawing high-dimensional data as a 2-D or 3-D map in which points that were neighbors in the original space stay neighbors on the map.",
+  "x": "t-SNE turns distances into probabilities that two points are neighbors, once in the original space and once on the map, and moves the map points to make the two sets of probabilities match by minimizing their Kullback-Leibler (KL) divergence. On the map it uses a heavy-tailed Student t distribution, which lets moderately distant points spread apart and gives clear clusters. The perplexity setting is roughly the number of neighbors each point considers. The picture is for looking only: cluster sizes and gaps between clusters do not mean much, and different runs can differ.",
+  "ex": "Mapping 70,000 handwritten digit images (784 pixels each) to 2-D with t-SNE gives ten well-separated islands, one per digit, while principal component analysis (PCA) on the same data gives overlapping blobs. scikit-learn's default perplexity is 30; values from about 5 to 50 are typical.",
+  "rel": [
+   [
+    "pca",
+    "contrast",
+    "PCA keeps large-scale distances with a linear map; t-SNE keeps local neighborhoods and distorts the rest."
+   ],
+   [
+    "embedding",
+    "used-in",
+    "t-SNE is a common way to look at word, image or sentence embeddings in two dimensions."
+   ],
+   [
+    "clustering",
+    "contrast",
+    "Islands on a t-SNE map suggest clusters, but their sizes and distances should not be read as real."
+   ],
+   [
+    "perplexity",
+    "contrast",
+    "Its perplexity setting and a language model's perplexity are both two to the power of an entropy."
+   ]
+  ],
+  "course": [
+   "manifold"
+  ],
+  "books": [
+   "bb"
+  ],
+  "links": [
+   [
+    "scikit-learn: t-SNE",
+    "https://scikit-learn.org/stable/modules/manifold.html#t-sne"
+   ],
+   [
+    "Distill: How to use t-SNE effectively",
+    "https://distill.pub/2016/misread-tsne/"
+   ]
+  ]
+ },
+ "umap": {
+  "aka": "uniform manifold approximation and projection",
+  "d": "A nonlinear dimensionality-reduction method, similar in purpose to t-SNE, that builds a graph of nearest neighbors and lays it out in a few dimensions so that neighbors stay close.",
+  "x": "UMAP first links each point to its nearest neighbors in the original space, with fuzzy edge weights, then searches for a low-dimensional layout whose own neighbor graph matches. Two main settings control it: the number of neighbors (local versus global structure) and a minimum distance (how tightly points pack). Compared with t-SNE it is usually faster, often keeps more of the global arrangement, and can map new points into an existing layout, which makes it useful beyond plots. The same caution applies: distances on the map are only roughly meaningful.",
+  "ex": "Embedding 100,000 document vectors of 768 numbers each into 2-D for a plot, or into 10 dimensions before clustering. With a small number of neighbors, such as 5, UMAP emphasizes fine local groups; with a large number, such as 100, it shows the broader shape of the data.",
+  "rel": [
+   [
+    "knn",
+    "uses",
+    "Its first step is a k-nearest-neighbor graph of the data."
+   ],
+   [
+    "pca",
+    "alternative",
+    "Principal component analysis is faster and linear; UMAP keeps curved, local structure."
+   ],
+   [
+    "embedding",
+    "used-in",
+    "UMAP is widely used to visualize embeddings from language and vision models."
+   ],
+   [
+    "clustering",
+    "used-in",
+    "Reducing embeddings with UMAP before clustering often gives cleaner groups than clustering the raw vectors."
+   ]
+  ],
+  "course": [
+   "manifold"
+  ],
+  "links": [
+   [
+    "UMAP documentation",
+    "https://umap-learn.readthedocs.io/"
+   ],
+   [
+    "arXiv: UMAP (original paper)",
+    "https://arxiv.org/abs/1802.03426"
+   ]
+  ]
+ },
+ "anomaly-detection": {
+  "aka": "outlier detection, novelty detection",
+  "d": "Finding the rare data points that do not look like the rest, such as a fraudulent card payment or a failing machine sensor.",
+  "x": "Most methods learn what normal data looks like and flag points that fit poorly: a z-score far from the mean, a large distance to the nearest neighbors, low density, short isolation paths in random trees, or a large reconstruction error from an autoencoder. Labels are rare or missing, so it is usually unsupervised or trained on normal data only. The hard part is the threshold: anomalies are rare, so even a tiny false-alarm rate can bury the real ones, and you judge a detector with precision and recall rather than accuracy.",
+  "ex": "Flagging transactions more than 3 standard deviations from the mean catches big outliers, but if normal data were Gaussian, 0.27% of it would still be flagged: about 2,700 false alarms per million normal transactions. That is why thresholds are set by looking at precision on the flagged cases.",
+  "rel": [
+   [
+    "autoencoder",
+    "uses",
+    "An autoencoder trained on normal data reconstructs anomalies badly, so its reconstruction error is an anomaly score."
+   ],
+   [
+    "class-imbalance",
+    "contrast",
+    "With some labeled anomalies it becomes an extremely imbalanced classification problem instead."
+   ],
+   [
+    "data-drift",
+    "contrast",
+    "Anomalies are rare single points; drift is a gradual change in the whole data distribution."
+   ],
+   [
+    "precision-recall",
+    "uses",
+    "Because anomalies are rare, detectors are judged by precision and recall, not accuracy."
+   ]
+  ],
+  "course": [
+   "anomaly-detection"
+  ],
+  "books": [
+   "mlr"
+  ],
+  "links": [
+   [
+    "scikit-learn: novelty and outlier detection",
+    "https://scikit-learn.org/stable/modules/outlier_detection.html"
+   ]
+  ]
+ },
+ "isolation-forest": {
+  "d": "An anomaly detector that builds random trees which split the data at random, and flags points that get isolated after only a few splits.",
+  "x": "Each tree picks a random feature and a random threshold between its minimum and maximum, again and again, until every point sits alone. An unusual point lies far from the crowd, so random cuts separate it quickly and its path from the root is short. Averaging path lengths over many trees, each built on a small subsample, gives a score near 1 for clear anomalies and well below 0.5 for normal points. It is fast, needs no distances and handles many features.",
+  "ex": "With subsamples of 256 points (scikit-learn's default when data is larger), the average path length of a normal point is about 10.24. A point isolated in 4 splits on average scores 2^(-4 / 10.24) = 0.76, a likely anomaly; a point needing 12 splits scores 0.44, normal.",
+  "f": "s(x) = 2^{-E[h(x)] / c(n)}",
+  "fx": "\\(s(x)\\): the anomaly score; \\(E[h(x)]\\): the average path length of \\(x\\) over the trees; \\(c(n)\\): the average path length for a subsample of \\(n\\) points, used to normalize.",
+  "rel": [
+   [
+    "random-forest",
+    "contrast",
+    "A random forest picks the best split for prediction; an isolation forest splits at random to isolate points."
+   ],
+   [
+    "knn",
+    "alternative",
+    "The distance to the k-th nearest neighbor is a simpler anomaly score, but it gets slow on large data."
+   ],
+   [
+    "tabular-data",
+    "used-in",
+    "Isolation forests are a common first detector for fraud and sensor tables with many numeric columns."
+   ],
+   [
+    "ensemble-learning",
+    "uses",
+    "One random tree is noisy; averaging path lengths over many trees gives a stable score."
+   ]
+  ],
+  "course": [
+   "anomaly-detection"
+  ],
+  "links": [
+   [
+    "scikit-learn: isolation forest",
+    "https://scikit-learn.org/stable/modules/outlier_detection.html#isolation-forest"
+   ]
+  ]
+ },
+ "association-rules": {
+  "aka": "market basket analysis, frequent itemset mining",
+  "d": "Rules of the form 'customers who buy A also tend to buy B', found by counting which items occur together often in transaction data.",
+  "x": "First find frequent itemsets, groups of items that appear together in at least a minimum share of transactions; the Apriori algorithm prunes the search by noting that every subset of a frequent itemset must also be frequent. Then turn them into rules and keep those with high confidence. Support says how common a rule is, confidence how often B follows A, and lift how much more often than chance. Rules are easy to read and act on, but they show co-occurrence, not cause.",
+  "ex": "Of 1,000 baskets, 200 contain bread, 100 contain butter and 80 contain both. For the rule bread -> butter: support = 80/1000 = 0.08, confidence = 80/200 = 0.40, and lift = 0.40 / (100/1000) = 4.0, so bread buyers are four times as likely as an average shopper to buy butter.",
+  "f": "\\mathrm{lift}(A \\Rightarrow B) = \\frac{P(A \\cap B)}{P(A)\\,P(B)}",
+  "fx": "\\(P(A \\cap B)\\): the share of transactions containing both \\(A\\) and \\(B\\) (the support); \\(P(A)\\), \\(P(B)\\): the shares containing each one; lift above 1 means they occur together more than chance.",
+  "rel": [
+   [
+    "recommender-system",
+    "used-in",
+    "Frequently-bought-together suggestions are one of the earliest and simplest recommender techniques."
+   ],
+   [
+    "probability-basics",
+    "uses",
+    "Confidence is a conditional probability and lift compares it with independence."
+   ],
+   [
+    "clustering",
+    "contrast",
+    "Clustering groups whole transactions or customers; association rules link individual items."
+   ],
+   [
+    "eda",
+    "used-in",
+    "Rule mining is a quick way to surface co-occurrence patterns in retail or log data."
+   ]
+  ],
+  "course": [
+   "association-rules"
+  ]
+ },
+ "density-estimation": {
+  "aka": "kernel density estimation (KDE)",
+  "d": "Estimating the probability density that generated a dataset, so you can say how likely any value is; kernel density estimation does it by placing a small bump on every data point.",
+  "x": "A histogram is the crudest density estimate. Kernel density estimation (KDE) replaces each data point with a smooth bump, usually a Gaussian of width h, and adds the bumps up. The bandwidth h controls everything: too small and the estimate is spiky, too large and real structure is smoothed away. KDE needs no assumption about the shape of the distribution, but it gets unreliable in many dimensions. Parametric alternatives such as Gaussian mixtures, and deep models such as normalizing flows, also estimate densities.",
+  "ex": "Data points 1, 2, 3 and 7 with Gaussian bumps of bandwidth 1. The estimated density is 0.221 at 2 (inside the cluster), 0.028 at 5 (the empty gap) and 0.100 at 7 (a lone point). A new value near 5 would look unusual.",
+  "f": "\\hat{p}(x) = \\frac{1}{n h} \\sum_{i=1}^{n} K\\!\\left(\\frac{x - x_i}{h}\\right)",
+  "fx": "\\(\\hat{p}(x)\\): the estimated density at \\(x\\); \\(n\\): the number of data points \\(x_i\\); \\(h\\): the bandwidth; \\(K\\): the kernel, a bump that integrates to 1, such as a standard Gaussian.",
+  "rel": [
+   [
+    "gmm",
+    "alternative",
+    "A Gaussian mixture uses a few fitted bumps instead of one bump per data point."
+   ],
+   [
+    "anomaly-detection",
+    "used-in",
+    "Points in regions of very low estimated density are flagged as anomalies."
+   ],
+   [
+    "normalizing-flow",
+    "leads-to",
+    "Normalizing flows are deep density estimators that also give exact likelihoods in high dimensions."
+   ],
+   [
+    "bias-variance",
+    "uses",
+    "The bandwidth is a bias-variance knob: wide bumps add bias, narrow bumps add variance."
+   ]
+  ],
+  "books": [
+   "bb"
+  ],
+  "links": [
+   [
+    "scikit-learn: density estimation",
+    "https://scikit-learn.org/stable/modules/density.html"
+   ]
+  ]
+ },
+ "topic-modeling": {
+  "d": "Discovering the themes that run through a collection of documents, where each theme is a group of words that tend to appear together and each document is a mix of themes.",
+  "x": "The classic model, latent Dirichlet allocation (LDA), imagines that each document picks a mix of topics and each word is drawn by first picking a topic from that mix, then a word from that topic. Fitting the model in reverse, with variational inference or sampling, recovers the topics and each document's mix from word counts alone. You choose the number of topics and then read the top words of each to name it. Newer approaches cluster sentence embeddings instead, which captures meaning beyond shared words.",
+  "ex": "Run on 10,000 news articles with 20 topics, one topic might put high weight on game, team, season and coach, another on market, shares, profit and investors. An article about a sports club's finances could come out as 60% sports and 40% business.",
+  "rel": [
+   [
+    "latent-variable-model",
+    "part-of",
+    "Each word's hidden topic is a latent variable, and the topic mix of a document is another."
+   ],
+   [
+    "matrix-factorization",
+    "alternative",
+    "Non-negative factorization of a document-word count table finds similar topics without a probabilistic model."
+   ],
+   [
+    "variational-inference",
+    "uses",
+    "Latent Dirichlet allocation is usually fitted by variational inference or Gibbs sampling."
+   ],
+   [
+    "clustering",
+    "contrast",
+    "Clustering puts each document in one group; a topic model lets a document mix several topics."
+   ]
+  ],
+  "links": [
+   [
+    "scikit-learn: latent Dirichlet allocation",
+    "https://scikit-learn.org/stable/modules/decomposition.html#latent-dirichlet-allocation-lda"
+   ]
+  ]
+ }
+}

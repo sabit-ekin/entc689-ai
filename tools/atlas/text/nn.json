@@ -1,0 +1,439 @@
+{
+ "artificial-neuron": {
+  "aka": "unit, node",
+  "d": "The basic unit of a neural network: it multiplies each input by a weight, adds the results and a bias, and passes the sum through an activation function.",
+  "x": "A neuron computes a weighted sum z = w·x + b, which measures how well the input lines up with its weight vector, then applies a nonlinear function such as ReLU (rectified linear unit) or the sigmoid. The weights and bias are learned from data. One neuron alone can only draw a single flat boundary through the input space; its power comes from wiring many of them into layers. The name borrows loosely from biology, but the math is just a dot product followed by a simple function.",
+  "ex": "Inputs x = (1, 2, 0.5), weights w = (0.5, -1, 2), bias b = 0.1. The weighted sum is 0.5 - 2 + 1 + 0.1 = -0.4. A sigmoid neuron outputs 1/(1 + e^0.4) ≈ 0.401; a ReLU neuron outputs max(0, -0.4) = 0.",
+  "f": "y = \\varphi(\\mathbf{w}^\\top \\mathbf{x} + b)",
+  "fx": "\\(\\mathbf{x}\\): the input vector; \\(\\mathbf{w}\\): the weights; \\(b\\): the bias; \\(\\varphi\\): the activation function; \\(y\\): the neuron's output.",
+  "rel": [
+   [
+    "logistic-regression",
+    "contrast",
+    "A single sigmoid neuron trained with cross-entropy loss is exactly logistic regression; networks stack many of them."
+   ],
+   [
+    "linear-regression",
+    "contrast",
+    "With no activation function, a neuron trained with squared error is just linear regression."
+   ],
+   [
+    "svm",
+    "contrast",
+    "Like a linear support vector machine, one neuron draws a flat boundary; they differ in the loss used to place it."
+   ]
+  ],
+  "course": [
+   "perceptron"
+  ],
+  "books": [
+   "mlr",
+   "bb",
+   "gbc"
+  ]
+ },
+ "perceptron": {
+  "d": "The earliest learning neural unit: a neuron with a hard threshold that outputs 1 or 0, plus a simple rule that nudges its weights after each mistake.",
+  "x": "Frank Rosenblatt introduced it in the late 1950s. For each training example the perceptron predicts with a step function; if it is wrong, it adds the input (times a learning rate) to the weights for a missed positive, or subtracts it for a missed negative. If the two classes can be split by a straight line, this rule is guaranteed to find such a line after a finite number of mistakes. It cannot learn XOR, which no single line separates, a limitation that helped motivate multilayer networks.",
+  "ex": "Logical AND with weights (1, 1) and bias -1.5: input (1, 1) gives 1 + 1 - 1.5 = 0.5 > 0, so output 1; inputs (0, 1) and (1, 0) give -0.5 and (0, 0) gives -1.5, all output 0. For XOR, no choice of weights and bias works.",
+  "f": "\\mathbf{w} \\leftarrow \\mathbf{w} + \\eta\\,(y - \\hat{y})\\,\\mathbf{x}",
+  "fx": "\\(\\mathbf{w}\\): the weights; \\(\\eta\\): the learning rate; \\(y\\): the true label (0 or 1); \\(\\hat{y}\\): the predicted label; \\(\\mathbf{x}\\): the input. Nothing changes when the prediction is right.",
+  "rel": [
+   [
+    "svm",
+    "contrast",
+    "Both find a separating line; the SVM (support vector machine) picks the widest-margin one, the perceptron stops at any line that works."
+   ],
+   [
+    "sgd",
+    "leads-to",
+    "The perceptron rule is an early case of stochastic gradient descent: one example, one small correction."
+   ],
+   [
+    "logistic-regression",
+    "alternative",
+    "Logistic regression replaces the hard step with a smooth sigmoid, so it gives probabilities and a usable gradient everywhere."
+   ]
+  ],
+  "course": [
+   "perceptron"
+  ],
+  "books": [
+   "mlr",
+   "bb"
+  ]
+ },
+ "activation-function": {
+  "d": "The nonlinear function a neuron applies to its weighted sum, such as ReLU, sigmoid or tanh. Without it, a stack of layers collapses into a single linear map.",
+  "x": "Composing linear layers gives another linear layer, so a deep network with no activations could only draw straight boundaries. The activation bends the output. The sigmoid squashes values to (0, 1) and tanh to (-1, 1), but both flatten for large inputs, so their gradients shrink. ReLU (rectified linear unit), max(0, z), is cheap and keeps a slope of 1 for positive inputs, which made deep networks much easier to train; variants such as leaky ReLU and GELU (Gaussian error linear unit) adjust or smooth it. The output layer uses whatever fits the task, such as softmax for classes.",
+  "ex": "At z = 2: sigmoid gives 0.881, tanh gives 0.964 and ReLU gives 2. At z = -3, ReLU gives 0. The sigmoid's slope is at most 0.25 (at z = 0), so ten sigmoid slopes multiplied together are at most 0.25^10, about one millionth.",
+  "rel": [
+   [
+    "universal-approximation",
+    "leads-to",
+    "Universal approximation needs a nonlinear activation; a network of purely linear layers can only represent linear maps."
+   ],
+   [
+    "logistic-regression",
+    "used-in",
+    "Logistic regression is a sigmoid applied to a linear score, the same function used as a neuron activation."
+   ]
+  ],
+  "course": [
+   "activations"
+  ],
+  "books": [
+   "mlr",
+   "bb",
+   "gbc"
+  ],
+  "links": [
+   [
+    "TensorFlow Playground",
+    "https://playground.tensorflow.org/"
+   ]
+  ]
+ },
+ "softmax": {
+  "d": "A function that turns a list of raw scores into probabilities that are positive and sum to 1, with larger scores getting a larger share.",
+  "x": "Softmax exponentiates each score (logit) and divides by the total. The exponential makes gaps matter: adding 1 to one score multiplies its unnormalized weight by e ≈ 2.72. It is the standard last layer for multiclass classification and the weighting step inside attention. Adding the same constant to every score changes nothing, which libraries use to avoid overflow by subtracting the largest score first. Dividing the scores by a temperature before softmax makes the result sharper (low temperature) or flatter (high).",
+  "ex": "Scores (2, 1, 0.1) give e^2 = 7.39, e^1 = 2.72 and e^0.1 = 1.11, total 11.21, so the probabilities are 0.659, 0.242 and 0.099. The top class gets about two thirds even though its score is only twice the next one.",
+  "f": "\\mathrm{softmax}(\\mathbf{z})_i = \\frac{e^{z_i}}{\\sum_{j=1}^{K} e^{z_j}}",
+  "fx": "\\(\\mathbf{z}\\): the vector of scores (logits); \\(z_i\\): the score of class \\(i\\); \\(K\\): the number of classes.",
+  "rel": [
+   [
+    "logistic-regression",
+    "extends",
+    "With two classes, softmax reduces to the sigmoid that logistic regression uses."
+   ],
+   [
+    "calibration",
+    "leads-to",
+    "Softmax outputs look like probabilities but are often overconfident, so they may need calibration."
+   ],
+   [
+    "nn-loss",
+    "used-in",
+    "Classification networks score softmax outputs with cross-entropy, whose gradient is simply predicted minus true probabilities."
+   ]
+  ],
+  "course": [
+   "activations",
+   "losses"
+  ],
+  "books": [
+   "bb",
+   "gbc"
+  ],
+  "links": [
+   [
+    "PyTorch: Softmax",
+    "https://docs.pytorch.org/docs/stable/generated/torch.nn.Softmax.html"
+   ]
+  ]
+ },
+ "mlp": {
+  "aka": "feed-forward network, fully connected network",
+  "d": "A neural network made of fully connected layers of neurons stacked in sequence, where every unit in one layer feeds every unit in the next.",
+  "x": "Inputs pass through one or more hidden layers, each a matrix multiplication plus a bias followed by an activation, then through an output layer. The hidden layers build intermediate features automatically, so an MLP can learn curved decision boundaries that a single neuron cannot. It is trained with backpropagation and gradient descent. MLPs work well on fixed-size inputs and sit inside nearly every modern architecture, for example as the feed-forward block of each transformer layer. Their weakness is that they ignore structure such as the layout of pixels or the order of words.",
+  "ex": "A 784-128-10 MLP for 28-by-28 digit images has 784 × 128 + 128 = 100,480 parameters in the hidden layer and 128 × 10 + 10 = 1,290 in the output layer: 101,770 in total.",
+  "rel": [
+   [
+    "transformer",
+    "part-of",
+    "Every transformer block contains a two-layer MLP applied to each token separately."
+   ],
+   [
+    "deep-learning",
+    "leads-to",
+    "An MLP with many hidden layers is the simplest deep network."
+   ],
+   [
+    "gradient-boosting",
+    "alternative",
+    "On tabular data, gradient-boosted trees often match or beat MLPs with less tuning."
+   ]
+  ],
+  "course": [
+   "mlp"
+  ],
+  "books": [
+   "mlr",
+   "bb",
+   "gbc"
+  ],
+  "links": [
+   [
+    "TensorFlow Playground",
+    "https://playground.tensorflow.org/"
+   ]
+  ]
+ },
+ "universal-approximation": {
+  "d": "The theorem that a network with one hidden layer and enough units can approximate any continuous function on a bounded region as closely as you like.",
+  "x": "Each hidden unit with a nonlinear activation contributes a bend or a bump; with enough of them and the right weights, the network can trace any continuous curve to any tolerance. Classic proofs from around 1989 covered sigmoid units, and later results extended them to ReLU (rectified linear unit) and other activations. The theorem says a good network exists. It does not say how many units are needed, that gradient descent will find the weights, or that the result will generalize. In practice deep networks often represent functions with far fewer units than shallow ones.",
+  "ex": "A one-hidden-layer ReLU network can produce any piecewise-linear curve. Joining sin(x) on [0, π] at 4 equally spaced points (3 pieces) gives a maximum error of 0.134; joining it at 11 points (10 pieces) cuts the error to 0.012. More units, smaller error.",
+  "rel": [
+   [
+    "inductive-bias",
+    "contrast",
+    "Being able to fit anything says nothing about which function a network prefers; that preference is its inductive bias."
+   ],
+   [
+    "overfitting",
+    "contrast",
+    "A network flexible enough to approximate any function can also memorize noise, so its capacity must be controlled."
+   ],
+   [
+    "deep-learning",
+    "leads-to",
+    "Depth can represent some functions with far fewer units than one wide layer, one reason deep networks beat wide ones."
+   ]
+  ],
+  "course": [
+   "mlp"
+  ],
+  "books": [
+   "bb",
+   "gbc"
+  ]
+ },
+ "forward-pass": {
+  "aka": "forward propagation, inference",
+  "d": "The computation that runs an input through a network layer by layer, from inputs to output, to produce a prediction.",
+  "x": "Each layer multiplies its input by a weight matrix, adds a bias and applies an activation; the result becomes the next layer's input. Processing a batch at once turns these steps into matrix-matrix products, which GPUs (graphics processing units) compute very fast. During training the forward pass also stores each layer's intermediate values, because backpropagation needs them to compute gradients. At prediction time, called inference, only the forward pass runs.",
+  "ex": "Input x = (1, 2), hidden weight rows (1, -1) and (0.5, 0.5), biases (0, -1): the pre-activations are -1 and 0.5, and ReLU (rectified linear unit) gives h = (0, 0.5). Output weights (2, 3) and bias 0.5 give y = 2 × 0 + 3 × 0.5 + 0.5 = 2.0.",
+  "f": "\\mathbf{h}^{(l)} = \\varphi\\big(W^{(l)}\\mathbf{h}^{(l-1)} + \\mathbf{b}^{(l)}\\big)",
+  "fx": "\\(\\mathbf{h}^{(l)}\\): the output of layer \\(l\\), with \\(\\mathbf{h}^{(0)}\\) the input; \\(W^{(l)}\\), \\(\\mathbf{b}^{(l)}\\): that layer's weights and bias; \\(\\varphi\\): the activation.",
+  "rel": [
+   [
+    "model-serving",
+    "used-in",
+    "Serving a model in production means running only the forward pass, so its speed sets latency and cost."
+   ],
+   [
+    "gpu-acceleration",
+    "uses",
+    "Batched forward passes are chains of matrix multiplications, the workload GPUs are built to accelerate."
+   ],
+   [
+    "kv-cache",
+    "used-in",
+    "Language models cache attention keys and values from earlier forward passes so each new token costs less."
+   ]
+  ],
+  "course": [
+   "mlp"
+  ],
+  "books": [
+   "bb",
+   "gbc"
+  ]
+ },
+ "nn-loss": {
+  "d": "The number a network is trained to make small: it scores how far the outputs are from the targets, and its gradient tells every weight how to change.",
+  "x": "The choice follows the output. Regression usually uses mean squared error (MSE) on a linear output. Classification uses cross-entropy on softmax or sigmoid outputs, which punishes confident wrong answers heavily and gives clean gradients; MSE on probabilities trains slowly because a saturated sigmoid shrinks its gradient. Both losses come from maximum likelihood under Gaussian or categorical noise. The loss must be differentiable almost everywhere so backpropagation can use it, which is why you train on cross-entropy but report accuracy.",
+  "ex": "If the true class gets probability 0.7, the cross-entropy loss is -ln 0.7 = 0.357. At 0.1 it is 2.303, and at 0.01 it is 4.605: each tenfold drop in the right answer's probability adds the same 2.303.",
+  "rel": [
+   [
+    "mle",
+    "uses",
+    "Minimizing squared error or cross-entropy is maximum likelihood under Gaussian or categorical output noise."
+   ],
+   [
+    "accuracy",
+    "contrast",
+    "Accuracy is what you report, but it has no useful gradient, so networks are trained on a smooth loss instead."
+   ],
+   [
+    "regression-metrics",
+    "contrast",
+    "Mean squared error doubles as a training loss and a regression metric; mean absolute error is less sensitive to outliers."
+   ]
+  ],
+  "course": [
+   "losses"
+  ],
+  "books": [
+   "bb",
+   "gbc"
+  ],
+  "links": [
+   [
+    "PyTorch: CrossEntropyLoss",
+    "https://docs.pytorch.org/docs/stable/generated/torch.nn.CrossEntropyLoss.html"
+   ]
+  ]
+ },
+ "backpropagation": {
+  "aka": "backprop, reverse-mode differentiation",
+  "d": "The algorithm that computes the gradient of the loss with respect to every weight in a network by applying the chain rule backward, from the output layer toward the input.",
+  "x": "After a forward pass, backpropagation starts from the derivative of the loss at the output and passes it back one layer at a time. At each layer it multiplies by that layer's local derivative, which gives both the gradient for the layer's weights and the signal to send further back. Because it reuses these intermediate results, it gets every gradient for a small constant multiple of the cost of the forward pass, whether the network has a thousand weights or a billion. Popularized for neural networks in 1986 by Rumelhart, Hinton and Williams, it is what makes training deep networks practical.",
+  "ex": "Take h = w1·x, y = w2·h and loss L = (y - t)^2 with x = 1, w1 = 2, w2 = 3, t = 5. Forward: h = 2, y = 6, L = 1. Backward: dL/dy = 2(6 - 5) = 2, so dL/dw2 = 2·h = 4, dL/dh = 2·w2 = 6 and dL/dw1 = 6·x = 6.",
+  "f": "\\boldsymbol{\\delta}^{(l-1)} = \\big(W^{(l)\\top}\\boldsymbol{\\delta}^{(l)}\\big) \\odot \\varphi'\\big(\\mathbf{z}^{(l-1)}\\big)",
+  "fx": "\\(\\boldsymbol{\\delta}^{(l)}\\): gradient of the loss with respect to layer \\(l\\)'s pre-activations \\(\\mathbf{z}^{(l)}\\); \\(W^{(l)}\\): its weights; \\(\\varphi'\\): the activation's slope; \\(\\odot\\): elementwise product.",
+  "rel": [
+   [
+    "gradient-descent",
+    "used-in",
+    "Backpropagation only computes gradients; gradient descent or another optimizer uses them to update the weights."
+   ],
+   [
+    "jacobian-hessian",
+    "uses",
+    "Each backward step multiplies by a layer's Jacobian, done efficiently as a vector-Jacobian product."
+   ],
+   [
+    "dl-frameworks",
+    "used-in",
+    "PyTorch, JAX and TensorFlow run backpropagation automatically, so you write only the forward pass."
+   ]
+  ],
+  "course": [
+   "backpropagation"
+  ],
+  "books": [
+   "mlr",
+   "bb",
+   "gbc"
+  ]
+ },
+ "autodiff": {
+  "aka": "autodiff, AD, autograd",
+  "d": "A technique that computes exact derivatives of a program built from basic operations, by recording those operations and applying the chain rule to them automatically.",
+  "x": "Automatic differentiation is neither symbolic algebra nor finite differences. It breaks a computation into elementary steps (add, multiply, sin, matrix product), each with a known derivative, and chains them. Forward mode carries derivatives along with the values and needs one pass per input variable. Reverse mode records the computation, then sweeps backward once to get the derivative with respect to every input. Reverse mode is backpropagation generalized to any program, and frameworks such as PyTorch, JAX and TensorFlow are built on it, which is why you only write the forward computation.",
+  "ex": "For f(x, y) = x·y + sin(x) at (2, 3): f = 6 + 0.909 = 6.909. One reverse sweep gives both derivatives: df/dx = y + cos(x) = 3 - 0.416 = 2.584 and df/dy = x = 2. Forward mode would need two passes, one per input.",
+  "rel": [
+   [
+    "derivative",
+    "contrast",
+    "Unlike finite differences, automatic differentiation gives exact derivatives with no step size to tune."
+   ],
+   [
+    "jacobian-hessian",
+    "uses",
+    "Reverse mode computes vector-Jacobian products, and nesting it gives Hessian-vector products without forming the Hessian."
+   ]
+  ],
+  "course": [
+   "backpropagation"
+  ],
+  "books": [
+   "mlr",
+   "bb",
+   "gbc"
+  ],
+  "links": [
+   [
+    "PyTorch: a gentle introduction to autograd",
+    "https://docs.pytorch.org/tutorials/beginner/blitz/autograd_tutorial.html"
+   ]
+  ]
+ },
+ "representation-learning": {
+  "aka": "feature learning",
+  "d": "Learning useful features from raw data automatically, instead of designing them by hand, so that the final task becomes easy.",
+  "x": "Classic machine learning relied on hand-made features such as edge counts or word lists. A deep network learns its own: each layer re-describes the input in terms that make the next step simpler, and the last hidden layer is often a space where classes can be separated by a straight line. Features learned on one large task often transfer to others, the basis of pretraining and fine-tuning. Self-supervised methods learn representations without labels by predicting hidden parts of the data.",
+  "ex": "XOR cannot be split by one line in the (x1, x2) plane. Map each point to h1 = ReLU(x1 + x2) and h2 = ReLU(x1 + x2 - 1), where ReLU (rectified linear unit) is max(0, z): the four inputs land at (0, 0), (1, 0), (1, 0) and (2, 1), and the linear rule h1 - 2·h2 gives 0, 1, 1, 0, exactly XOR.",
+  "rel": [
+   [
+    "feature-engineering",
+    "alternative",
+    "Representation learning replaces hand-built features with features the network learns from data."
+   ],
+   [
+    "transfer-learning",
+    "leads-to",
+    "Features learned on a large task can be reused for a new one, which is why pretrained networks transfer."
+   ],
+   [
+    "self-supervised-learning",
+    "leads-to",
+    "Self-supervised learning makes labels from the data itself, so networks can learn representations from unlabeled text and images."
+   ]
+  ],
+  "books": [
+   "bb",
+   "gbc"
+  ],
+  "links": [
+   [
+    "Bengio et al., Representation Learning: A Review (arXiv)",
+    "https://arxiv.org/abs/1206.5538"
+   ],
+   [
+    "Distill: Feature Visualization",
+    "https://distill.pub/2017/feature-visualization/"
+   ]
+  ]
+ },
+ "embedding": {
+  "d": "A learned list of numbers (a vector) that represents a discrete item such as a word, product or user, placed so that similar items end up close together.",
+  "x": "An embedding layer is a lookup table: item number i selects row i of a trainable matrix. The rows start random and are adjusted during training, so items used in similar ways drift toward each other. Distance or cosine similarity between vectors then measures relatedness. Embeddings feed language models (one vector per token), recommender systems (users and items) and search, where documents and queries are embedded in the same space and compared.",
+  "ex": "With toy 3-number embeddings cat = (0.9, 0.8, 0.1), dog = (0.8, 0.9, 0.2) and car = (0.1, 0.2, 0.9), the cosine similarity of cat and dog is 0.99 and of cat and car is 0.30. A real table for a 50,000-token vocabulary at 300 dimensions holds 15 million learned numbers.",
+  "rel": [
+   [
+    "tsne",
+    "used-in",
+    "Maps made with t-SNE (t-distributed stochastic neighbor embedding) show which embedded items cluster together."
+   ],
+   [
+    "recommender-system",
+    "used-in",
+    "Recommenders embed users and items in one space and suggest items whose vectors score high against the user's."
+   ],
+   [
+    "categorical-encoding",
+    "alternative",
+    "An embedding is a dense, learned alternative to one-hot encoding for categories with many values."
+   ]
+  ],
+  "course": [
+   "tokens-embeddings"
+  ],
+  "books": [
+   "bb"
+  ],
+  "links": [
+   [
+    "PyTorch: Embedding",
+    "https://docs.pytorch.org/docs/stable/generated/torch.nn.Embedding.html"
+   ]
+  ]
+ },
+ "latent-space": {
+  "aka": "latent code, code space",
+  "d": "The internal space of compressed codes a model learns, where each point stands for a possible input and nearby points stand for similar inputs.",
+  "x": "Models such as autoencoders, VAEs (variational autoencoders) and latent diffusion models squeeze data through a small set of numbers, the latent code. Training pushes the code to keep what matters and drop the rest, so directions in latent space often line up with meaningful changes such as pose, color or style. You can move through this space to interpolate between examples, edit attributes, or sample new points and decode them into new data. That only works if the space is smooth, which is why a VAE adds a penalty that keeps it filled in.",
+  "ex": "An autoencoder can compress a 28-by-28 digit image (784 pixel values) to a 2-number code, a 392-fold reduction. Plotting the codes of thousands of images shows the ten digits forming largely separate clusters, and decoding points along a line from a 1 to a 7 gives images that morph between them.",
+  "rel": [
+   [
+    "vae",
+    "uses",
+    "A VAE shapes its latent space into a smooth Gaussian cloud, so random points decode into realistic samples."
+   ],
+   [
+    "latent-diffusion",
+    "uses",
+    "Latent diffusion runs the expensive denoising in a small latent space instead of on full-size pixels."
+   ],
+   [
+    "pca",
+    "alternative",
+    "Principal component analysis (PCA) finds a flat, linear latent space; neural autoencoders can find curved ones."
+   ],
+   [
+    "embedding",
+    "contrast",
+    "Embeddings are looked up for discrete items; latent codes are computed from inputs by an encoder."
+   ]
+  ],
+  "course": [
+   "autoencoders-vae"
+  ],
+  "books": [
+   "bb",
+   "fos"
+  ]
+ }
+}
