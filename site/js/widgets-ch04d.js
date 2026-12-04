@@ -778,17 +778,18 @@ html.slides .bench[data-widget=c4nbwalk] .c4d-msg { font-size: .8em; }
     return { redraw: draw, onSlide: play, destroy() { stop(); seen && seen.disconnect(); } };
   };
   /* ---------- c4bagwalk: draw a bootstrap sample of N = 10 rows one draw at a time. Repeats are counted, the rows never
-     drawn become out-of-bag. "New sample" draws again and keeps a running average of the share of distinct rows. ---------- */
+     drawn become out-of-bag. "New sample" draws again and keeps a running average of the share of distinct rows; the strip
+     at the bottom (samples -> trees -> vote) grows by one column per sample. Fixed canvas aspect, so a fixed height. ---------- */
   function mulberry(a) { return function () { a |= 0; a = a + 0x6D2B79F5 | 0; let t = Math.imul(a ^ a >>> 15, 1 | a); t = t + Math.imul(t ^ t >>> 7, 61 | t) ^ t; return ((t ^ t >>> 14) >>> 0) / 4294967296; }; }
   function bootDraws(n, s) { const r = mulberry(1009 + 7919 * s); return Array.from({ length: n }, () => Math.floor(r() * n)); }
   W.c4bagwalk = function (el) {
-    const N = 10, EXP = 1 - Math.pow(1 - 1 / N, N);
+    const N = 10;
     let sample = 0, draws = bootDraws(N, 0), f = N, timer = 0, seen = null;
     const hist = [new Set(draws).size];
     el.innerHTML = `
       <div class="bench-h"><b>${(el.dataset.title || 'Animation').replace(/</g, '&lt;')}</b><span class="mini">every draw can pick any of the ${N} rows</span></div>
       <div class="bench-b">
-        <div class="panel"><canvas class="c4d-cv" aria-label="Ten numbered training rows on top and the ten slots of a bootstrap sample below. Each draw picks one row at random, with replacement, and copies it into the next slot. Rows drawn more than once get a count; rows never drawn are marked out-of-bag."></canvas></div>
+        <div class="panel"><canvas class="c4d-cv" aria-label="Ten numbered training rows on top and the ten slots of a bootstrap sample below. Each draw picks one row at random, with replacement, and copies it into the next slot. Rows drawn more than once get a count; rows never drawn are marked out-of-bag. A strip at the bottom shows every sample drawn so far, the tree grown on it, and the vote or average that combines the trees."></canvas></div>
         <div class="panel">
           <div class="btns"><button class="btn primary" data-a="play">Replay</button><button class="btn" data-a="step">Step</button><button class="btn" data-a="new">New sample</button></div>
           <div class="metrics"><div><b data-m="d">-</b><span>draws</span></div><div><b data-m="u">-</b><span>distinct rows</span></div><div><b data-m="a">-</b><span data-m="al">average</span></div></div>
@@ -797,19 +798,39 @@ html.slides .bench[data-widget=c4nbwalk] .c4d-msg { font-size: .8em; }
       </div>`;
     const cv = el.querySelector('canvas'), $ = s => el.querySelector(s);
     function rr(ctx, x, y, w, h, r) { ctx.beginPath(); ctx.moveTo(x + r, y); ctx.arcTo(x + w, y, x + w, y + h, r); ctx.arcTo(x + w, y + h, x, y + h, r); ctx.arcTo(x, y + h, x, y, r); ctx.arcTo(x, y, x + w, y, r); ctx.closePath(); }
+    function arrowTo(ctx, x1, y1, x2, y2, col, lw) {
+      const a = Math.atan2(y2 - y1, x2 - x1), hl = 5 + lw * 1.5;
+      ctx.strokeStyle = col; ctx.fillStyle = col; ctx.lineWidth = lw;
+      ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x2 - hl * 0.8 * Math.cos(a), y2 - hl * 0.8 * Math.sin(a)); ctx.stroke();
+      ctx.beginPath(); ctx.moveTo(x2, y2); ctx.lineTo(x2 - hl * Math.cos(a - 0.45), y2 - hl * Math.sin(a - 0.45)); ctx.lineTo(x2 - hl * Math.cos(a + 0.45), y2 - hl * Math.sin(a + 0.45)); ctx.closePath(); ctx.fill();
+    }
+    function tree(ctx, x, y, s, col, faded) {   // a small tree glyph: root, two children, four leaves (y = top)
+      const L = [[x, y], [x - s * 0.5, y + s * 0.55], [x + s * 0.5, y + s * 0.55]];
+      const leaves = [[x - s * 0.78, y + s * 1.1], [x - s * 0.22, y + s * 1.1], [x + s * 0.22, y + s * 1.1], [x + s * 0.78, y + s * 1.1]];
+      ctx.globalAlpha = faded ? 0.35 : 1; ctx.strokeStyle = col; ctx.lineWidth = 1.4; if (faded) ctx.setLineDash([3, 3]);
+      ctx.beginPath();
+      ctx.moveTo(L[0][0], L[0][1]); ctx.lineTo(L[1][0], L[1][1]); ctx.moveTo(L[0][0], L[0][1]); ctx.lineTo(L[2][0], L[2][1]);
+      ctx.moveTo(L[1][0], L[1][1]); ctx.lineTo(leaves[0][0], leaves[0][1]); ctx.moveTo(L[1][0], L[1][1]); ctx.lineTo(leaves[1][0], leaves[1][1]);
+      ctx.moveTo(L[2][0], L[2][1]); ctx.lineTo(leaves[2][0], leaves[2][1]); ctx.moveTo(L[2][0], L[2][1]); ctx.lineTo(leaves[3][0], leaves[3][1]);
+      ctx.stroke(); ctx.setLineDash([]);
+      ctx.fillStyle = col;
+      for (const [px, py] of L.concat(leaves)) { ctx.beginPath(); ctx.arc(px, py, Math.max(2, s * 0.13), 0, 2 * Math.PI); ctx.fill(); }
+      ctx.globalAlpha = 1;
+    }
     function draw() {
       if (!cv.offsetParent) return;
-      const g = G(), { ctx, w, h } = g.fit(cv, 1.42), ink = tok('--ink'), ink2 = tok('--ink-2'), line = tok('--line'), font = tok('--ui') || 'sans-serif';
-      const BL = tok('--p-blue'), BLs = tok('--p-blue-soft'), GO = tok('--p-gold'), SL = tok('--p-slate');
+      const g = G(), { ctx, w, h } = g.fit(cv, 1.7), ink = tok('--ink'), ink2 = tok('--ink-2'), line = tok('--line'), font = tok('--ui') || 'sans-serif';
+      const BL = tok('--p-blue'), BLs = tok('--p-blue-soft'), GO = tok('--p-gold'), GOs = tok('--p-gold-soft'), SL = tok('--p-slate'), GR = tok('--p-green');
       ctx.clearRect(0, 0, w, h);
-      const cell = w / (N + 0.4), sz = Math.min(cell * 0.84, h * 0.2), x0 = (w - N * cell) / 2, fs = Math.max(11, Math.min(17, sz * 0.4));
-      const yT = h * 0.1, yB = h * 0.56, cx = i => x0 + (i + 0.5) * cell;
+      const cell = w / (N + 0.4), sz = Math.min(cell * 0.84, h * 0.17), x0 = (w - N * cell) / 2, fs = Math.max(11, Math.min(16, sz * 0.38));
+      // rows stacked from the top in units of the box size: training rows, the sample, then the strip
+      const yT = fs * 1.3, yB = yT + sz * 1.2 + fs * 3.5, cx = i => x0 + (i + 0.5) * cell;
       const cnt = new Array(N).fill(0); for (let j = 0; j < f; j++) cnt[draws[j]]++;
       const cur = f > 0 && f < N + 1 ? f - 1 : -1, done = f >= N;
       // the line from the current row to its slot
       if (cur >= 0 && !done) {
         ctx.strokeStyle = GO; ctx.lineWidth = 2.2; ctx.setLineDash([5, 4]);
-        ctx.beginPath(); ctx.moveTo(cx(draws[cur]), yT + sz * 1.08); ctx.lineTo(cx(cur), yB + sz * 0.38); ctx.stroke(); ctx.setLineDash([]);
+        ctx.beginPath(); ctx.moveTo(cx(draws[cur]), yT + sz * 1.08); ctx.lineTo(cx(cur), yB + sz * 0.3); ctx.stroke(); ctx.setLineDash([]);
       }
       ctx.textBaseline = 'middle'; ctx.textAlign = 'left'; ctx.font = `${fs}px ${font}`;
       for (const [t, y] of [['training set: 10 rows', yT - sz * 0.15 - fs * 0.2], ['bootstrap sample: 10 draws with replacement', yB - sz * 0.15 - fs * 0.2]]) {
@@ -834,12 +855,32 @@ html.slides .bench[data-widget=c4nbwalk] .c4d-msg { font-size: .8em; }
         ctx.lineWidth = j === cur && !done ? 3 : 1.2; ctx.strokeStyle = j === cur && !done ? GO : filled ? BL : line; ctx.stroke();
         if (filled) { ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.font = `700 ${fs}px ${font}`; ctx.fillText(String(draws[j] + 1), cx(j), y + sz * 0.36); }
       }
-      // summary strip
-      const u = cnt.filter(c => c > 0).length;
-      if (done) {
-        ctx.textAlign = 'center'; ctx.font = `700 ${fs}px ${font}`; ctx.fillStyle = BL;
-        ctx.fillText(`${u} distinct rows in the sample, ${N - u} out-of-bag`, w / 2, h * 0.93);
+      // the strip: every sample drawn so far -> its tree -> one vote (it grows by one column per New sample)
+      const ySep = yB + sz * 1.02 + fs * 0.5, yS = ySep + fs * 0.6, sh = Math.max(18, fs * 1.75), sfs = Math.max(10, fs * 0.9);
+      const vw = Math.min(w * 0.2, 118), vx = w - vw - 2, xL = x0, room = vx - xL - 14, colW = Math.min(cell * 1.45, room / 6), maxC = Math.max(1, Math.floor(room / colW));
+      const yTr = yS + sh + fs * 1.0, ts = Math.max(8, Math.min(colW * 0.52, (h - yTr - fs * 1.4) / 1.12)), yTb = yTr + ts * 1.1, yBus = Math.min(h - 3, yTb + fs * 0.9);
+      ctx.strokeStyle = line; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(x0, ySep); ctx.lineTo(w - 2, ySep); ctx.stroke();
+      const nS = hist.length, first = nS > maxC ? nS - maxC + 1 : 0, off = first ? 1 : 0, lab = colW >= 64, nT = done ? nS : nS - 1;
+      if (nT > 0) {   // the bus that carries every grown tree's prediction to the vote
+        const xa = xL + (Math.max(first, 0) - first + off + 0.5) * colW - (first ? colW * 0.5 : 0);
+        ctx.strokeStyle = SL; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(xa, yBus); ctx.lineTo(vx - 6, yBus); ctx.stroke();
+        arrowTo(ctx, vx - 14, yBus, vx - 1, yBus, SL, 1.3);
       }
+      for (let k = first; k < nS; k++) {
+        const c = xL + (k - first + off + 0.5) * colW, isCur = k === nS - 1, grown = !isCur || done, bw = colW * 0.88;
+        rr(ctx, c - bw / 2, yS, bw, sh, 5); ctx.fillStyle = BLs; ctx.fill(); ctx.lineWidth = isCur && !done ? 2.2 : 1.2; ctx.strokeStyle = isCur && !done ? GO : BL; ctx.stroke();
+        ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.font = `700 ${sfs}px ${font}`; ctx.fillText(lab ? `sample ${k + 1}` : `#${k + 1}`, c, yS + sh / 2 + 1);
+        arrowTo(ctx, c, yS + sh + 2, c, yTr - Math.max(2, ts * 0.13) - 2, grown ? SL : line, 1.3);
+        tree(ctx, c, yTr, ts, GR, !grown);
+        if (grown) { ctx.strokeStyle = SL; ctx.lineWidth = 1.3; ctx.beginPath(); ctx.moveTo(c, yTb + ts * 0.2); ctx.lineTo(c, yBus); ctx.stroke(); }
+      }
+      if (first > 0) { ctx.fillStyle = ink2; ctx.textAlign = 'center'; ctx.font = `700 ${sfs}px ${font}`; ctx.fillText(`+${first}`, xL + colW / 2, yS + sh / 2 + 1); ctx.font = `${sfs}px ${font}`; ctx.fillText('earlier', xL + colW / 2, yTr + ts * 0.55); }
+      const vh = Math.max(sh * 2.1, sfs * 3.2), vy = Math.min(yBus, h - vh / 2 - 2);
+      rr(ctx, vx, vy - vh / 2, vw, vh, 7); ctx.fillStyle = GOs; ctx.fill(); ctx.strokeStyle = GO; ctx.lineWidth = 1.6; ctx.stroke();
+      ctx.fillStyle = ink; ctx.textAlign = 'center'; ctx.font = `700 ${sfs}px ${font}`;
+      ctx.fillText('vote or average', vx + vw / 2, vy - sfs * 0.65);
+      ctx.font = `${sfs}px ${font}`; ctx.fillText(nT === 1 ? 'of 1 tree' : `of ${nT} trees`, vx + vw / 2, vy + sfs * 0.75);
+      const u = cnt.filter(c => c > 0).length;
       $('[data-m=d]').textContent = `${Math.min(f, N)} / ${N}`;
       $('[data-m=u]').textContent = f ? String(u) : '-';
       const avg = hist.reduce((a, b) => a + b, 0) / hist.length / N;
@@ -848,7 +889,7 @@ html.slides .bench[data-widget=c4nbwalk] .c4d-msg { font-size: .8em; }
       const dj = cur >= 0 && !done ? draws[cur] : -1, before = dj >= 0 ? draws.slice(0, cur).filter(v => v === dj).length : 0;
       $('[data-m=msg]').textContent = f === 0 ? `Ten rows in the training set. The bootstrap draws ${N} times, and every draw can pick any row again.`
         : !done ? `Draw ${f}: row ${dj + 1}${before ? `, drawn ${before === 1 ? 'once' : before + ' times'} before. Repeats are allowed.` : ', new to this sample.'}`
-        : `${u} of ${N} rows made it into the sample; ${N - u} never did. Those are this tree's out-of-bag rows. On average ${Math.round(EXP * 1000) / 10}% of ${N} rows are drawn, and 63.2% when n is large.`;
+        : `Rows never drawn are this tree's out-of-bag rows. New sample adds one more tree to the strip.`;
     }
     function stop() { clearTimeout(timer); timer = 0; }
     function tick() { if (!cv.offsetParent) { stop(); return; } if (f >= N) { stop(); return; } f++; draw(); timer = setTimeout(tick, f >= N ? 0 : 750); }

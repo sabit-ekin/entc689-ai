@@ -21,13 +21,13 @@ def fill(s):
     assert '@@' not in s
     return s
 
-HEAD = r'''<section class="unit section-head" data-id="c04-s13-head" data-title="Comparing models">
-  <h2>Comparing models</h2>
-  <p>This chapter introduced seven kinds of model. They see the same data and draw different boundaries, because each one brings its own assumptions. This section puts them side by side and gives a procedure for choosing among them honestly.</p>
+HEAD = r'''<section class="unit section-head" data-id="c04-s13-head" data-title="Comparing models, and other supervised models">
+  <h2>Comparing models, and other supervised models</h2>
+  <p>This chapter introduced seven kinds of model, each with its own assumptions. This section compares them, gives an honest procedure for choosing one, and names other well-known supervised models.</p>
   <div class="goals f"><b>After this section you can</b>
-    <ul><li>predict the shape of the decision boundary each model draws,</li><li>compare the models on scaling, readability, cost and hyperparameters,</li><li>pick a sensible first model for a new problem,</li><li>run a fair comparison that does not leak the test set, and judge whether a difference in scores is real.</li></ul>
+    <ul><li>predict the shape of the decision boundary each model draws,</li><li>compare the models on scaling, readability, cost and hyperparameters,</li><li>pick a sensible first model for a new problem,</li><li>run a fair comparison that does not leak the test set, and judge whether a difference in scores is real,</li><li>recognize other well-known supervised models and know when people use them.</li></ul>
   </div>
-  <div class="speaker">This is the review section of the chapter. Everything here refers back to 4.1 to 4.11.</div>
+  <div class="speaker">This is the review section of the chapter. Everything here refers back to 4.1 to 4.11; the last two slides name the models beyond it.</div>
 </section>'''
 
 OPINION = r'''<section class="unit" data-id="c04-s13-bias" data-title="Every model has an opinion">
@@ -162,30 +162,35 @@ WINNER = r'''<section class="unit" data-id="c04-s13-winner" data-title="Choosing
   <div class="speaker">This is the picture behind the fifth bullet of the fair comparison. The test score is honest only if it did not take part in the choice.</div>
 </section>'''
 
-IDEAS = r'''<section class="unit" data-id="c04-s13-beyond" data-title="Beyond this chapter">
-  <h3 class="sub">Beyond this chapter: six ideas</h3>
-  <figure>@@ideas@@</figure>
-  <p class="notes-only">Most other supervised models are variations, extensions or combinations of a few ideas you now know. Linear discriminant analysis (LDA) and quadratic discriminant analysis (QDA) model each class as a Gaussian with a full covariance matrix, shared between the classes (LDA, whose boundary is a straight line, so it is also a weighted sum) or separate (QDA): naive Bayes without the independence assumption. AdaBoost, XGBoost, LightGBM and CatBoost are members of the boosting family (4.9). Gaussian processes (GPs) are kernel methods that also report how uncertain each prediction is. Bayesian linear and logistic regression put a probability distribution on the weights instead of a single best value. Neural networks, from multilayer perceptrons (MLPs) to convolutional (CNNs) and recurrent (RNNs) networks and transformers, learn the features as well as the boundary (Chapters 6, 9 and 11). Stacking trains a small model on the outputs of several others.</p>
-  <p class="notes-only">When you meet a new method, ask which of these ideas it builds on and what it assumes about the data.</p>
-  <div class="speaker">No details here. The point is that the map of the field is smaller than the list of names suggests.</div>
+IDEAS = r'''<section class="unit" data-id="c04-s13-beyond" data-title="Other supervised models">
+  <h3 class="sub">Other well-known supervised models</h3>
+  <div class="ccards">
+    ''' + card('p-green', 'table', 'Tree ensembles', '<ul><li>gradient boosting machines (GBMs)</li><li>AdaBoost (adaptive boosting)</li><li>LightGBM</li><li>CatBoost</li></ul>', f=False) + r'''
+    ''' + card('p-rose', 'net', 'Neural networks', '<ul><li>multilayer perceptrons (MLPs)</li><li>convolutional neural networks (CNNs)</li><li>recurrent neural networks (RNNs): long short-term memory (LSTM), gated recurrent units (GRUs)</li><li>transformers</li></ul>') + r'''
+    ''' + card('p-orange', 'bell', 'Probabilistic and Bayesian', '<ul><li>linear discriminant analysis (LDA)</li><li>quadratic discriminant analysis (QDA)</li><li>Gaussian processes (GPs)</li><li>Bayesian linear and logistic regression</li></ul>') + r'''
+  </div>
+  <p class="notes-only">Most of these are variations, extensions or combinations of ideas you now know. Gradient boosting machines, AdaBoost, LightGBM and CatBoost belong to the boosting family of 4.9; they differ in how each new tree is fitted and in their engineering. The neural networks learn the features as well as the boundary: MLPs on tables of numbers, CNNs on images, RNNs and their LSTM and GRU variants on sequences, and transformers on text and almost everything else (Chapters 6, 9 and 11). LDA and QDA model each class as a Gaussian with a full covariance matrix, shared between the classes (LDA, whose boundary is a straight line, so it is also a weighted sum) or separate (QDA): naive Bayes without the independence assumption. Gaussian processes are kernel methods that also report how uncertain each prediction is. Bayesian linear and logistic regression put a probability distribution on the weights instead of a single best value.</p>
+  <figure class="notes-only">@@ideas@@
+    <figcaption><b>Figure.</b> The same models placed on six ideas from this chapter. When you meet a new method, ask which of these ideas it builds on and what it assumes about the data. Stacking trains a small model on the outputs of several others.</figcaption>
+  </figure>
+  <div class="speaker">No details here. One card per family; the point is that the map of the field is smaller than the list of names suggests (the six-idea map is in the notes).</div>
 </section>'''
 
-FAMILIES = r'''<section class="unit" data-id="c04-s13-families" data-title="Who uses what">
-  <h3 class="sub">Who uses what</h3>
-  <div class="ccards">
-    ''' + card('p-green', 'table', 'Ensembles', 'Many weak models combined into a strong one. The default for tables of data in industry.') + r'''
-    ''' + card('p-rose', 'net', 'Deep learning', 'Learns its own features. Dominant in vision, speech and language.') + r'''
-    ''' + card('p-orange', 'scale', 'Probabilistic', 'Models uncertainty explicitly. Use it when confidence estimates matter.') + r'''
-    ''' + card('p-purple', 'copy', 'Hybrids', 'Bagging, boosting and stacking, built on top of simpler base models.') + r'''
+LG = lambda items, n: ('<div class="logo-grid compact" data-widget="logos" style="margin:.4em 0 0' + (f';grid-template-columns:repeat({n},minmax(0,1fr))' if n > 1 else '') + '">'
+                       + ''.join(f'<a href="{u}" data-logo="{k}"><b>{t}</b></a>' for k, t, u in items) + '</div>')
+SK = ('scikitlearn', 'scikit-learn', 'https://scikit-learn.org/')
+FAMILIES = r'''<section class="unit" data-id="c04-s13-families" data-title="The big picture">
+  <h3 class="sub">How these fit in the big picture</h3>
+  <div class="ccards" style="margin:.4em 0 .6em">
+    ''' + card('p-green', 'table', 'Ensembles', 'Many weak models, one strong one. The default for tables.' + LG([('xgboost', 'XGBoost', 'https://xgboost.ai/'), ('lightgbm', 'LightGBM', 'https://lightgbm.readthedocs.io/'), ('catboost', 'CatBoost', 'https://catboost.ai/')], 3)) + r'''
+    ''' + card('p-rose', 'net', 'Deep learning', 'Learns its own features: vision, speech, language.' + LG([('pytorch', 'PyTorch', 'https://pytorch.org/')], 1)) + r'''
+    ''' + card('p-orange', 'bell', 'Probabilistic', 'Models uncertainty, for when confidence matters.' + LG([SK], 1)) + r'''
+    ''' + card('p-purple', 'copy', 'Hybrids', 'Bagging, boosting, stacking on simpler base models.' + LG([SK], 1)) + r'''
   </div>
-  <div class="logo-grid compact f" data-widget="logos">
-    <a href="https://scikit-learn.org/" data-logo="scikitlearn"><b>scikit-learn</b></a>
-    <a href="https://xgboost.ai/" data-logo="xgboost"><b>XGBoost</b></a>
-    <a href="https://lightgbm.readthedocs.io/" data-logo="lightgbm"><b>LightGBM</b></a>
-    <a href="https://catboost.ai/" data-logo="catboost"><b>CatBoost</b></a>
-  </div>
-  <p class="notes-only">You do not need to know all of these models now. You should recognize their names and know when people reach for them. For a table of data, the usual toolkit is scikit-learn for everything in this chapter plus one of the three gradient-boosting libraries above; all four are free and open source, and all four follow the same fit-then-predict pattern as the code at the end of this section.</p>
-  <div class="speaker">Four cards, one sentence each. The logos are the libraries students will actually install.</div>
+  <figure class="f" style="margin:0">@@chips@@</figure>
+  <p class="f" style="margin:.4em 0 0"><em>"You do not need to know all of these now, but you should recognize their names and know when people use them."</em></p>
+  <p class="notes-only">Most supervised models are variations, extensions or combinations of a few core ideas: linear models, trees, distances, kernels and neural networks. For a table of data, the usual toolkit is scikit-learn for everything in this chapter plus one of the three gradient-boosting libraries; deep learning is usually done in PyTorch (Chapter 6 onward). All of them are free and open source, and the tabular libraries follow the same fit-then-predict pattern as the code at the end of this section.</p>
+  <div class="speaker">Four cards, one sentence each. The logos are the libraries students will actually install. End on the quote.</div>
 </section>'''
 
 g = lambda k: U.get(P + k)

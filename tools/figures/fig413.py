@@ -11,7 +11,8 @@ own content.
   fair      the three-way split as a pipeline: fit on training, choose on validation, test once
   noise     measured validation accuracy of two models (true 90% and 91%) on 200 and 2,000 examples, exact binomial
   winner    the best of ten equally good models on a 200-example test set, exact distribution of the maximum
-  ideas     six core ideas and the named models built on them (deck slides 193-194)
+  ideas     six core ideas and the named models built on them (deck slides 193-194; in the notes)
+  chips     the deck's key takeaway as a row of five chips: the core ideas most models build on (slide 194)
 Every number is computed here.
     cd tools/figures && uv run --no-project --python 3.12 --with numpy==1.26.4 python fig413.py
 Writes fig413.json and prints the numbers quoted in the section text."""
@@ -353,8 +354,8 @@ def ibox(x, y, w, h, col, title, lines, sec):
     s += T(x + w - 10, y + 24, sec, 'pt', 'end', 12) + '</g>'
     for k, ln in enumerate(lines): s += T(x + 12, y + 46 + k * 18, ln, '', None, 13.5)
     return s
-g = ['<svg class="fig big xl c4-h20" viewBox="0 0 760 360" role="img" aria-label="A map of supervised learning. In the center, supervised models. Around it six ideas, each with the models built on it. Weighted sums: linear and logistic regression, linear discriminant analysis, Bayesian linear regression. Distances: k-nearest neighbors. Splits: decision trees, random forests, gradient boosting such as XGBoost, LightGBM, CatBoost and AdaBoost. Kernels and margins: support vector machines, Gaussian processes. Probabilities: naive Bayes, linear and quadratic discriminant analysis, Bayesian logistic regression. Learned features: neural networks, multilayer perceptrons, convolutional and recurrent networks, transformers. Along the bottom: combine any of them by bagging, boosting or stacking.">']
-BXS = [(8, 10, 'p-blue', 'Weighted sums', ['linear, logistic regression', 'LDA', 'Bayesian linear regression'], '4.1, 4.3'),
+g = ['<svg class="fig big xl c4-h20" viewBox="0 0 760 360" role="img" aria-label="A map of supervised learning. In the center, supervised models. Around it six ideas, each with the models built on it. Weighted sums: linear and logistic regression, ridge and lasso, Bayesian linear regression. Distances: k-nearest neighbors. Splits: decision trees, random forests, gradient boosting such as XGBoost, LightGBM, CatBoost and AdaBoost. Kernels and margins: support vector machines, Gaussian processes. Probabilities: naive Bayes, linear and quadratic discriminant analysis, Bayesian logistic regression. Learned features: neural networks, multilayer perceptrons, convolutional and recurrent networks, transformers. Along the bottom: combine any of them by bagging, boosting or stacking.">']
+BXS = [(8, 10, 'p-blue', 'Weighted sums', ['linear, logistic regression', 'ridge and lasso', 'Bayesian linear regression'], '4.1, 4.3, 4.6'),
        (262, 10, 'p-teal', 'Distances', ['k-NN', 'any method built on', '"the closest examples"'], '4.7'),
        (516, 10, 'p-green', 'Splits', ['trees, random forests', 'boosting: XGBoost, LightGBM,', 'CatBoost, AdaBoost'], '4.8, 4.9'),
        (8, 206, 'p-purple', 'Kernels, margins', ['SVM', 'Gaussian processes', 'kernel ridge regression'], '4.10'),
@@ -368,6 +369,19 @@ g.append(f'<g class="p-maroon"><ellipse class="pf" cx="380" cy="160" rx="96" ry=
 g.append(f'<rect x="8" y="320" width="744" height="34" rx="8" style="fill:var(--sunk);stroke:var(--line);stroke-dasharray:5 4"/>'
          + T(380, 342, 'Combine any of them: bagging, boosting, stacking', 'h', 'middle', 15))
 g.append('</svg>'); out['ideas'] = ''.join(g)
+
+# ---------------------------------------------------------------- chips: the five core ideas (slide 194 takeaway)
+CHIPS = [('p-blue', 'linear models'), ('p-green', 'trees'), ('p-teal', 'distances'), ('p-purple', 'kernels'), ('p-rose', 'neural networks')]
+LEAD = 'Most models build on a few core ideas:'
+cw = [len(t) * 8.6 + 34 for _, t in CHIPS]; lw = len(LEAD) * 7.4 + 14
+W_ = lw + sum(cw) + 10 * (len(CHIPS) - 1)
+g = [f'<svg class="fig c4-h9" viewBox="0 0 {f(W_ + 8)} 44" role="img" aria-label="Most supervised models build on a few core ideas: linear models, trees, distances, kernels and neural networks.">']
+g.append(T(4, 27, LEAD, 'h', None, 14))
+x = 4 + lw
+for (col, t_), w in zip(CHIPS, cw):
+    g.append(f'<g class="{col}"><rect class="pf" x="{f(x)}" y="6" width="{f(w)}" height="30" rx="15" style="stroke-width:1.6"/>' + T(x + w / 2, 26, t_, 'pt h', 'middle', 15) + '</g>')
+    x += w + 10
+g.append('</svg>'); out['chips'] = ''.join(g)
 
 r1 = lambda v: f'{100 * v:.0f}'
 out.update(se200=f'{nums["se200"]:.3f}', se2000=f'{nums["se2000"]:.4f}', pge200=r1(nums['pge200']), pge2000=r1(nums['pge2000']),

@@ -802,7 +802,7 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
     const cv = canvas('The true curve, one fitted polynomial per training set, and the average of the fits');
     const cv2 = canvas('Squared bias, variance, noise and their sum for every polynomial degree');
     ui.vis.append(mk('div', 'mini', 'Fits' + key('one fit per training set', '--maroon-ink') + key('newest', '--ink-blue') + key('truth', '--ink-2', 'dash')), cv,
-      mk('div', 'mini', 'Against degree' + key('bias²', '--maroon-ink') + key('variance', '--ink-blue') + key('noise', '--ink-2', 'dash') + key('sum', '--ink')), cv2);
+      mk('div', 'mini', 'Against degree' + key('bias²', '--p-gold') + key('variance', '--p-purple') + key('noise', '--ink-2', 'dash') + key('sum', '--p-teal')), cv2);
     const gridX = C9.grid(80), gT = Array.from(gridX, C9.truth), MAXD = 10;
     const S = { deg: clamp(Math.round(+el.dataset.degree || 1), 0, MAXD), n: 25, sigma: 0.3, seeds: [], fits: [], stats: null, ref: [], next: 1 };
     slider(ui, 'd', 'Polynomial degree', { min: 0, max: MAXD, step: 1, value: S.deg, fmt: v => v + ' (' + (v + 1) + ' parameters)' }, v => { S.deg = v; refit(); draw(); });
@@ -829,7 +829,7 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
     function drawBars(t) {
       const A = fit(cvB, 4.4, 4.2);
       if (!A) return;
-      const c = A.c, fs = A.fs, st = S.stats, rows = [['bias²', st.bias2, t.a], ['variance', st.variance, t.b], ['noise σ²', st.noise, t.ink2]];
+      const c = A.c, fs = A.fs, st = S.stats, rows = [['bias²', st.bias2, css('--p-gold')], ['variance', st.variance, css('--p-purple')], ['noise σ²', st.noise, t.ink2]];
       const x0 = fs * 4.6, x1 = A.w - fs * 3.6, top = 0.5, rh = A.h / 3;
       rows.forEach(([lab, v, col], i) => {
         const y = rh * (i + 0.5);
@@ -869,15 +869,15 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
         const c = B.c, ds = S.ref.map((_, d) => d);
         vline(c, F.X(S.deg), F.y0, F.y1, t.ink, 1, [3, 3]);
         line(c, F, ds, S.ref.map(r => r.noise), t.ink2, 1.4, [5, 4]);
-        line(c, F, ds, S.ref.map(r => r.bias2), t.a, 2.2);
-        line(c, F, ds, S.ref.map(r => r.variance), t.b, 2.2);
-        line(c, F, ds, S.ref.map(r => r.total), t.ink, 2.6);
+        line(c, F, ds, S.ref.map(r => r.bias2), css('--p-gold'), 2.2);
+        line(c, F, ds, S.ref.map(r => r.variance), css('--p-purple'), 2.2);
+        line(c, F, ds, S.ref.map(r => r.total), css('--p-teal'), 2.6);
         let best = 0;
         S.ref.forEach((r, d) => { if (r.total < S.ref[best].total) best = d; });
-        dot(c, F.X(best), F.Y(S.ref[best].total), Math.max(3, B.fs * 0.26), t.surface, t.ink);
+        dot(c, F.X(best), F.Y(S.ref[best].total), Math.max(3, B.fs * 0.26), t.surface, css('--p-teal'));
         text(B, t, 'lowest sum: degree ' + best, F.x1 - B.fs * 0.3, F.y0 + B.fs * 0.5, t.ink2, 'right', 0.58, 600);
         const r = S.ref[S.deg];
-        [[r.bias2, t.a], [r.variance, t.b], [r.total, t.ink]].forEach(([v, col]) => dot(c, F.X(S.deg), F.Y(v), Math.max(2.4, B.fs * 0.2), col));
+        [[r.bias2, css('--p-gold')], [r.variance, css('--p-purple')], [r.total, css('--p-teal')]].forEach(([v, col]) => dot(c, F.X(S.deg), F.Y(v), Math.max(2.4, B.fs * 0.2), col));
       }
     }
     const T = ticker(el, 40, () => { add(2); draw(); return --T.left > 0; });
@@ -899,15 +899,15 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
     const ui = shell(el, 'lc', 'Learning curves against training-set size',
       'Average training and validation error of two models as the training set grows. The dashed line is the noise floor σ²: no model can average below it on new data.');
     const cv = canvas('Two plots of training and validation error against training-set size: a straight line on the left, a high-degree polynomial on the right');
-    ui.vis.append(mk('div', 'mini', 'Error against n' + key('training', '--maroon-ink') + key('validation', '--ink-blue') + key('noise floor', '--ink-2', 'dash')), cv);
+    ui.vis.append(mk('div', 'mini', 'Error against n' + key('training', '--p-blue') + key('validation', '--p-rose') + key('noise floor', '--ink-2', 'dash')), cv);
     const NS = [12, 15, 20, 25, 30, 40, 50, 65, 80, 100, 130, 160, 200, 250, 320];
-    const S = { i: 2, sigma: 0.3, deg: 8, seed: 1, R: null, d: null, fits: null };
+    const S = { i: 2, sigma: 0.3, deg: 9, seed: 1, R: null, d: null, fits: null };
     const sN = slider(ui, 'n', 'Training-set size n', { min: 0, max: NS.length - 1, step: 1, value: S.i, fmt: v => String(NS[v]) }, v => { T.stop(); S.i = v; sampleFit(); draw(); });
     slider(ui, 'd', 'Degree of the complex model', { min: 4, max: 10, step: 1, value: S.deg, fmt: v => String(v) }, v => { S.deg = v; compute(); draw(); });
     slider(ui, 's', 'Noise σ', { min: 0.05, max: 0.6, step: 0.05, value: S.sigma, fmt: v => num(v, 2) }, v => { S.sigma = v; compute(); draw(); });
     const [bPlay] = buttons(ui, [['Grow the training set', true, () => play()], ['New data', false, () => { S.seed++; compute(); draw(); }]]);
     const cvF = canvas('One training set of the chosen size with the straight-line fit and the polynomial fit');
-    ui.vis.append(mk('div', 'mini', 'One training set of this size' + key('line', '--ink-blue') + key('polynomial', '--maroon-ink') + key('truth', '--ink-2', 'dash')), cvF);
+    ui.vis.append(mk('div', 'mini', 'One training set of this size' + key('line', '--p-teal') + key('polynomial', '--p-purple') + key('truth', '--ink-2', 'dash')), cvF);
     const Mx = metrics(ui, ['Gap, line', 'Gap, polynomial', 'Noise floor']);
     const note = noteBox(ui);
     function sampleFit() {
@@ -925,25 +925,24 @@ table.c4c-t td.c4c-zero { color: var(--maroon-ink); font-weight: 700; }
       note.innerHTML = `<b>Line, n = ${n}:</b> training ${sci(R[0].train[S.i])}, validation ${sci(R[0].val[S.i])}, both about ${sci(hi)} above the noise floor. High bias: more data does not fix it.<br>` +
         `<b>Degree ${S.deg}:</b> training ${sci(R[1].train[S.i])}, validation ${sci(R[1].val[S.i])}. ` +
         (gap[1] > s2 ? 'A wide gap: high variance. Watch it close as n grows.' : gap[1] > 0.25 * s2 ? 'The gap is closing: more data is curing the variance.' : 'The two curves have met near the noise floor.');
-      const t = theme();
-      const A = fit(cv, 2.2, onSlides() ? 8.6 : 10.5);
+      const t = theme(), cTr = css('--p-blue'), cVa = css('--p-rose'), cLine = css('--p-teal'), cPoly = css('--p-purple');   // training blue, validation rose, as in the static figure
+      const A = fit(cv, 2, onSlides() ? 10 : 11.5);
       if (A) {
         const c = A.c, w2 = A.w / 2;
         [['Straight line (2 parameters)', R[0]], ['Degree ' + S.deg + ' (' + (S.deg + 1) + ' parameters)', R[1]]].forEach(([title, r], k) => {
-          const F = frame(A, t, { x: k * w2, y: 0, w: w2, h: A.h }, { title, x: [NS[0], NS[NS.length - 1]], y: [0, 0.6], logx: true, yt: [0, 0.2, 0.4, 0.6], xt: [12, 30, 80, 320], left: 2 });
+          const F = frame(A, t, { x: k * w2, y: 0, w: w2, h: A.h }, { title, right: 'n, log scale', x: [NS[0], NS[NS.length - 1]], y: [0, 0.6], logx: true, yt: [0, 0.2, 0.4, 0.6], xt: [12, 30, 80, 320], left: 2 });
           hline(c, F.x0, F.x1, F.Y(s2), t.ink2, 1.4, [5, 4]);
           vline(c, F.X(n), F.y0, F.y1, t.ink, 1, [3, 3]);
-          line(c, F, NS, r.train, t.a, 2.4); line(c, F, NS, r.val, t.b, 2.4);
-          dot(c, F.X(n), F.Y(r.train[S.i]), Math.max(2.6, A.fs * 0.22), t.a); dot(c, F.X(n), F.Y(r.val[S.i]), Math.max(2.6, A.fs * 0.22), t.b);
-          if (r.val[S.i] > 0.6) text(A, t, 'validation ' + sci(r.val[S.i]) + ' ↑', F.X(n) + A.fs * 0.4, F.y0 + A.fs * 0.5, t.b, 'left', 0.58, 700);
-          text(A, t, 'n (log scale)', F.x1, F.y1 - A.fs * 0.55, t.ink2, 'right', 0.54, 500);
+          line(c, F, NS, r.train, cTr, 2.6); line(c, F, NS, r.val, cVa, 2.6);
+          dot(c, F.X(n), F.Y(r.train[S.i]), Math.max(2.6, A.fs * 0.22), cTr); dot(c, F.X(n), F.Y(r.val[S.i]), Math.max(2.6, A.fs * 0.22), cVa);
+          if (r.val[S.i] > 0.6) text(A, t, 'validation ' + sci(r.val[S.i]) + ' ↑', F.X(n) + A.fs * 0.4, F.y0 + A.fs * 0.5, cVa, 'left', 0.58, 700);
         });
         vline(c, w2, A.fs * 0.3, A.h - A.fs * 0.3, t.line, 1);
       }
-      const B = fit(cvF, 3.6, onSlides() ? 4.8 : 6);
+      const B = fit(cvF, 4, onSlides() ? 3.6 : 5.4);
       if (B) {
         const F = frame(B, t, { x: 0, y: 0, w: B.w, h: B.h }, { x: [0, 1], y: [-2, 2], yt: [-1, 0, 1], left: 1.8 });
-        drawData(B, t, F, { curves: [{ y: S.fits[0], color: t.b }, { y: S.fits[1], color: t.a }], points: [{ x: S.d.x, y: S.d.y, fill: rgba(t.ink, 0.7), r: Math.max(1.6, B.fs * (n > 100 ? 0.09 : 0.16)) }] });
+        drawData(B, t, F, { curves: [{ y: S.fits[0], color: cLine }, { y: S.fits[1], color: cPoly }], points: [{ x: S.d.x, y: S.d.y, fill: rgba(t.ink, 0.7), r: Math.max(1.6, B.fs * (n > 100 ? 0.09 : 0.16)) }] });
       }
     }
     const T = ticker(el, 320, () => { if (S.i >= NS.length - 1) return false; S.i++; sN.set(S.i); sampleFit(); draw(); return S.i < NS.length - 1; });

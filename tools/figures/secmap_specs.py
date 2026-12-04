@@ -215,7 +215,7 @@ S('ch04/08-decision-trees', [
 S('ch04/09-ensembles', [
     ('p-slate', 'Many trees', 'people', 'start here', [('whynot', 'Why not one tree?')]),
     ('p-blue', 'Forests', 'folds', 'average', [('crowd', 'Why averaging helps'), ('vote', 'A forest votes'), ('bagging', 'Bootstrap samples'), ('random', 'Rows and columns')]),
-    ('p-green', 'At work', 'icon:forest', 'measure', [('forest', 'The algorithm'), ('forestpred', 'Tree vs. forest'), ('biasvar', 'Why it works'), ('importance', 'Importance')]),
+    ('p-green', 'At work', 'icon:forest', 'measure', [('forest', 'The algorithm'), ('forestpred', 'Tree vs. forest'), ('biasvar', 'Why it works'), ('impscores', 'Importance')]),
     ('p-orange', 'Boosting', 'arrows', 'fix errors', [('seq', 'Parallel or in turn'), ('boosting', 'Fit what is left'), ('boostpred', 'Stage by stage'), ('gb', 'Gradient boosting')]),
     ('p-purple', 'Choosing', 'balance', 'choose', [('hyper', 'Settings'), ('whenrf', 'When to use a forest'), ('xgb', 'Why XGBoost'), ('compare', 'Forest or boosting?')]),
 ])
@@ -223,7 +223,7 @@ S('ch04/10-svm', [
     ('p-slate', 'An SVM', 'margin', 'start here', [('what', 'Hyperplane, margin')]),
     ('p-blue', 'Max margin', 'thresh', 'widest band', [('idea', 'Which line?'), ('geom', 'Margin geometry'), ('problem', 'Hard margin'), ('solve', 'How it is solved')]),
     ('p-teal', 'Soft margin', 'outlier', 'allow errors', [('soft', 'Slack variables'), ('cvals', 'The role of C'), ('hinge', 'Hinge loss'), ('whyhinge', 'Why the hinge?')]),
-    ('p-gold', 'Kernels', 'rings', 'lift', [('lift', 'Lift to 3D'), ('kernels', 'Kernel trick'), ('kernelex', 'Kernels by hand'), ('rbf', 'RBF bumps')]),
+    ('p-gold', 'Kernels', 'rings', 'lift', [('lift', 'Lift to 3D'), ('kernels', 'Kernel trick'), ('decision', 'Decision function'), ('kernelex', 'Kernels by hand'), ('rbf', 'RBF bumps')]),
     ('p-purple', 'In practice', 'checklist', 'use it', [('whichk', 'Which kernel?'), ('practice', 'Scale and tune'), ('uses', 'Where it is used'), ('vslog', 'SVM or logistic?')]),
 ])
 S('ch04/11-naive-bayes', [
@@ -236,7 +236,7 @@ S('ch04/11-naive-bayes', [
 S('ch04/13-model-comparison', [
     ('p-blue', 'Assumptions', 'clusters', 'start here', [('bias', 'Every model assumes'), ('galpred', 'Who fails on XOR?'), ('gallery', 'Six models'), ('scores', 'Scoreboard')]),
     ('p-teal', 'Compare', 'grid', 'side by side', [('nfl', 'No free lunch'), ('table1', 'What each assumes'), ('table2', 'Cost, tuning')]),
-    ('p-gold', 'First choice', 'checklist', 'pick', [('recipe', 'A first model'), ('beyond', 'Six ideas'), ('families', 'Who uses what')]),
+    ('p-gold', 'First choice', 'checklist', 'pick', [('recipe', 'A first model'), ('beyond', 'Other models'), ('families', 'Big picture')]),
     ('p-purple', 'Fair tests', 'balance', 'test fairly', [('fair', 'Fair comparison'), ('noise', '91% or 90%?'), ('winner', 'Test-set choice')]),
 ])
 
@@ -375,7 +375,7 @@ S('ch04/12-bias-variance', [
     ('p-blue', 'Many draws', 'scatter', 'start here', [('draws', 'One draw'), ('sim', 'Many fits')]),
     ('p-teal', 'Decomposition', 'bars', 'split error', [('decomp', 'The decomposition'), ('meaning', 'Each term'), ('underfit', 'High bias'), ('overfit', 'High variance')]),
     ('p-gold', 'Tradeoff', 'ucurve', 'balance', [('moves', 'More data'), ('ucurve', 'The U-curve'), ('capacity', 'Capacity'), ('curse', 'The curse')]),
-    ('p-purple', 'One run', 'twocurves', 'diagnose', [('two', 'Two numbers'), ('fix', 'What to do'), ('lc', 'Learning curves'), ('lcsim', 'Try it')]),
+    ('p-purple', 'One run', 'twocurves', 'diagnose', [('grid', 'Three fits'), ('two', 'Two numbers'), ('fix', 'What to do'), ('lc', 'Learning curves'), ('lcsim', 'Try it')]),
 ])
 S('ch08/02-double-descent', [
     ('p-blue', 'The puzzle', 'qmark', 'start here', [('puzzle', 'The puzzle')]),

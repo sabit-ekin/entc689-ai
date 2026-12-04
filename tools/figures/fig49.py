@@ -1,12 +1,14 @@
 """Section 4.9 figures (Chapter 1 layout). The pictures come from the Supervised Machine Learning deck, slides 124-140
 (random forests and XGBoost), recreated with the section's own data:
   avg       variance of an average of n models against n, for four correlations (slides 129, 131)
-  vote      five trees grown on bootstrap samples of the same points, each voting on one query (slides 125-128, 132)
+  vote      five trees grown on bootstrap samples of the same points, each voting on one query, with the deck's three
+            stage labels and a tile for the rest of the B trees (slides 125-128, 132)
   random    the two sources of randomness: rows drawn with replacement, a few columns at each split (slide 133)
-  flow      the training procedure as a flowchart with a loop (slide 130)
+  flow      the training procedure as a vertical flowchart, steps 1-3 in a loop, beside the two prediction rules (slides 130-131)
   biasvar   bias and variance of one deep tree, bagged trees and a random forest, measured over 30 training sets (slide 134)
-  imp       impurity and permutation importance of five features, two of them copies and two pure noise (slide 136)
-  seq       bagging builds models side by side, boosting one after another (slide 138)
+  imp       Gini (impurity) and permutation importance of five features, both computed from one forest (slide 136)
+  seq       bagging builds models side by side, boosting one after another, drawn as two symmetric halves (slide 138)
+  rfchips   when to use a forest: the deck's checklist as five icon chips (slide 137)
   boost     the four-point boosting example, stage 0, 1 and 2 (the section's own example)
 Every number is computed here, with a small decision tree written in NumPy.
     cd tools/figures && uv run --no-project --python 3.12 --with numpy==1.26.4 python fig49.py
@@ -152,28 +154,46 @@ def panel(x0, y0, w, h, nodes, pts, cls, qpt, mult=None, r=3.4):
     if qpt is not None:
         s.append(f'<g class="p-gold"><circle cx="{f(X_(qpt[0]))}" cy="{f(Y_(qpt[1]))}" r="6.5" style="fill:none;stroke:var(--surface);stroke-width:4.5"/><circle class="ps" cx="{f(X_(qpt[0]))}" cy="{f(Y_(qpt[1]))}" r="6.5" style="fill:none;stroke-width:2.6"/></g>')
     return ''.join(s)
-g = ['<svg class="fig big xl c4-h22" viewBox="0 0 640 330" role="img" aria-label="Sixty training points of two classes are resampled five times. A deep tree is grown on each bootstrap sample; its regions are shaded. Each tree classifies the same query point, circled in gold. Three trees say class A, two say class B, and the majority vote says class A.">']
-g.append(panel(250, 4, 140, 84, None, XV, yV, q))
-g.append(text(320, 102, 'training set: 60 points', 'sm', 'middle'))
-PWv, PHv, GAP = 112, 70, 12
-xs0 = (640 - 5 * PWv - 4 * GAP) / 2
-grp = ['<g class="f">']
+VW, VH = 1160, 430
+LX0 = 118                                            # the stage labels live left of this
+PWv, PHv, GAP = 178, 111, 12                         # tree panels, 1.6x the old 112 x 70 in the same units
+xs0 = LX0
+TB = xs0 + 5 * (PWv + GAP) + 4                       # the "... tree B" tile
+CX = xs0 + (5 * PWv + 4 * GAP) / 2                    # center of the five drawn trees
+g = [f'<svg class="fig big xl c4-h22" viewBox="0 0 {VW} {VH}" role="img" aria-label="Three stages. Bootstrap sampling: sixty training points of two classes are resampled, once per tree. Growing the trees: a deep tree is grown on each bootstrap sample; its regions are shaded; five trees are drawn and a dashed tile stands for the rest, up to tree B. Aggregating: each tree classifies the same query point, circled in gold. Three of the five drawn trees say class A, two say class B, and their majority vote is class A.">']
+TW, TH = 210, 126
+g.append(panel(CX - TW / 2, 4, TW, TH, None, XV, yV, q, r=4.4))
+g.append(text(CX, 150, 'training set: 60 points', 'sm', 'middle', ' style="font-size:13px"'))
+def stage(y, n, a_, b_, col):
+    return (f'<g class="{col}"><rect class="pf" x="2" y="{f(y - 26)}" width="{LX0 - 14}" height="52" rx="8" style="stroke-width:1.4"/>'
+            + text(10, y - 4, f'{n} · {a_}', 'pt h', 'start', ' style="font-size:14px"') + text(10, y + 15, b_, 'pt', 'start', ' style="font-size:12.5px"') + '</g>')
+YT = 182                                             # top of the tree panels
+g.append(stage(158, 1, 'Bootstrap', 'resample rows', 'p-blue'))
+grp = ['<g class="f">', stage(YT + PHv / 2, 2, 'Grow', 'a deep tree', 'p-green')]
 for k in range(5):
     x0 = xs0 + k * (PWv + GAP)
-    grp.append(f'<line x1="320" y1="108" x2="{f(x0 + PWv / 2)}" y2="132" style="stroke:var(--ink-2);stroke-width:1.2"/>')
+    grp.append(f'<line x1="{f(CX)}" y1="158" x2="{f(x0 + PWv / 2)}" y2="{YT - 4}" style="stroke:var(--ink-2);stroke-width:1.2"/>')
     b = BV[k]; uq, ct = np.unique(b, return_counts=True)
-    grp.append(panel(x0, 136, PWv, PHv, TV[k], XV[uq], yV[uq], q, mult=ct, r=2.6))
-    grp.append(text(x0 + PWv / 2, 222, f'tree {k + 1}', 'sm', 'middle'))
+    grp.append(panel(x0, YT, PWv, PHv, TV[k], XV[uq], yV[uq], q, mult=ct, r=3.6))
+    grp.append(text(x0 + PWv / 2, YT + PHv + 18, f'tree {k + 1}', 'h', 'middle', ' style="font-size:14px"'))
+grp.append(f'<line x1="{f(CX)}" y1="158" x2="{f(TB + 40)}" y2="{YT - 4}" style="stroke:var(--ink-2);stroke-width:1.2;stroke-dasharray:4 4"/>')
+grp.append(f'<rect x="{TB}" y="{YT}" width="80" height="{PHv}" rx="6" style="fill:none;stroke:var(--ink-2);stroke-width:1.4;stroke-dasharray:5 4"/>')
+grp.append(text(TB + 40, YT + PHv / 2 + 8, '…', 'h', 'middle', ' style="font-size:26px"'))
+grp.append(text(TB + 40, YT + PHv + 18, '… tree B', 'h', 'middle', ' style="font-size:14px"'))
 grp.append('</g>'); g += grp
-grp = ['<g class="f">']
+YV, YM = YT + PHv + 46, VH - 26                      # vote boxes and the majority box
+grp = ['<g class="f">', stage((YV + YM) / 2, 3, 'Aggregate', 'vote or average', 'p-gold')]
 for k in range(5):
     x0 = xs0 + k * (PWv + GAP); v = qv[k]
-    grp.append(box(x0 + PWv / 2, 246, 70, 24, CB if v else CA, 'class B' if v else 'class A', 13))
-    grp.append(f'<line x1="{f(x0 + PWv / 2)}" y1="258" x2="320" y2="290" style="stroke:var(--ink-2);stroke-width:1.2"/>')
-grp.append(box(320, 306, 260, 34, CA if qA > qB else CB, f'majority vote: {qA} A, {qB} B  →  class {"A" if qA > qB else "B"}', 14))
+    grp.append(box(x0 + PWv / 2, YV, 92, 28, CB if v else CA, 'class B' if v else 'class A', 14))
+    grp.append(f'<line x1="{f(x0 + PWv / 2)}" y1="{YV + 14}" x2="{f(CX)}" y2="{YM - 18}" style="stroke:var(--ink-2);stroke-width:1.2"/>')
+grp.append(f'<line x1="{f(TB + 40)}" y1="{YV + 14}" x2="{f(CX)}" y2="{YM - 18}" style="stroke:var(--ink-2);stroke-width:1.2;stroke-dasharray:4 4"/>')
+grp.append(box(TB + 40, YV, 60, 28, 'p-slate', '…', 14))
+grp.append(box(CX, YM, 380, 38, CA if qA > qB else CB, f'majority vote: {qA} A, {qB} B  →  class {"A" if qA > qB else "B"}', 16))
 grp.append('</g>'); g += grp
-g.append(mark(560, 14, 0) + text(568, 18, 'class A', 'sm', 'start') + mark(560, 32, 1) + text(568, 36, 'class B', 'sm', 'start'))
-g.append(f'<g class="p-gold"><circle class="ps" cx="561" cy="52" r="5" style="fill:none;stroke-width:2.2"/></g>' + text(568, 56, 'query', 'sm', 'start'))
+LGX = VW - 120
+g.append(mark(LGX, 16, 0, 5) + text(LGX + 11, 21, 'class A', 'sm', 'start', ' style="font-size:13px"') + mark(LGX, 38, 1, 5) + text(LGX + 11, 43, 'class B', 'sm', 'start', ' style="font-size:13px"'))
+g.append(f'<g class="p-gold"><circle class="ps" cx="{LGX + 1}" cy="60" r="6" style="fill:none;stroke-width:2.4"/></g>' + text(LGX + 11, 65, 'query', 'sm', 'start', ' style="font-size:13px"'))
 g.append('</svg>'); out['vote'] = ''.join(g)
 uniq = [int(len(np.unique(b))) for b in BV]
 nums['vote'] = dict(query=[round(float(v), 3) for v in q], votes=qv, unique=uniq, leaves=[sum('j' not in nd for nd in t) for t in TV])
@@ -224,16 +244,43 @@ g.append(text(485, 278, 'm = 2 of d = 6 features, a new draw at every split', 's
 g.append('</svg>'); out['random'] = ''.join(g)
 nums['random'] = dict(draw=(draw + 1).tolist(), drawn=int((cnt > 0).sum()), splits=[(c + 1).tolist() for c in SPL])
 
-# =============== D. the training procedure (slide 130) ===============
-g = ['<svg class="fig big" viewBox="0 0 640 170" role="img" aria-label="The random forest procedure: from the training data draw a bootstrap sample, grow a deep tree on it choosing among m random features at every split, store the tree, and repeat B times. To predict, every tree votes (classification) or the predictions are averaged (regression).">']
-steps = [('p-slate', 'training data', 'n rows, d features'), ('p-blue', 'bootstrap sample', 'n rows, with replacement'),
-         ('p-green', 'grow a deep tree', 'm random features per split'), ('p-teal', 'store tree b', 'no pruning')]
-XS = [70, 222, 384, 536]
-for k, ((col, a, b), x) in enumerate(zip(steps, XS)):
-    g.append((f'<g class="f">' if k else '<g>') + box(x, 50, 136 if k != 2 else 156, 50, col, a, 14, sub=b) + (garrow(XS[k - 1] + (68 if k != 3 else 78), 50, x - (78 if k == 2 else 68) - 2, 50) if k else '') + '</g>')
-g.append('<g class="f"><g class="p-purple">' + '<path class="ps" d="M536,75 V104 H222 V82" style="fill:none;stroke-width:1.8;stroke-dasharray:5 4"/>'
-         + '<path class="pd" d="M222,77 L217,86 L227,86 z"/>' + text(379, 99, 'repeat for b = 1, …, B', 'pt h', 'middle', f' style="font-size:13px;{HALO}"') + '</g></g>')
-g.append('<g class="f">' + box(320, 142, 380, 36, 'p-gold', 'predict: every tree votes (classes) or the trees are averaged (numbers)', 13) + garrow(536, 75, 470, 122, 'p-gold') + '</g>')
+# =============== D. the training procedure (slide 130), steps 1-3 in a loop, the two prediction rules beside it ===============
+def fo(x, y, w, h, html, fs, cls='fo ink', align='left'):
+    return (f'<foreignObject x="{f(x)}" y="{f(y)}" width="{f(w)}" height="{f(h)}"><div xmlns="http://www.w3.org/1999/xhtml" class="{cls}" '
+            f'style="font-size:{fs}px;text-align:{align};white-space:normal">{html}</div></foreignObject>')
+def nbox(x, y, w, h, col, num, a_, b_):
+    s = f'<g class="{col}"><rect class="pf" x="{f(x - w / 2)}" y="{f(y - h / 2)}" width="{f(w)}" height="{f(h)}" rx="9" style="stroke-width:1.8"/>'
+    tx = x - w / 2 + 16
+    if num:
+        s += f'<circle class="pd" cx="{f(x - w / 2 + 26)}" cy="{f(y)}" r="15"/>' + text(x - w / 2 + 26, y + 6, str(num), 'h', 'middle', ' style="font-size:17px;fill:var(--surface)"')
+        tx = x - w / 2 + 52
+    s += text(tx, y - 4, a_, 'pt h', 'start', ' style="font-size:17px"') + text(tx, y + 16, b_, 'sm', 'start', ' style="font-size:13.5px"') + '</g>'
+    return s
+FX, FW, FH = 190, 320, 58
+FY = [36, 124, 212, 300]
+g = ['<svg class="fig big xl c4-h22" viewBox="0 0 1000 440" role="img" aria-label="Left, the random forest procedure as a flowchart: from the training data, step 1 draws a bootstrap sample, step 2 grows a tree on it choosing among m random features at every split, step 3 grows it deep without pruning and stores it as tree b. A loop repeats steps 1 to 3 for b = 1 to B. After B trees, predict by voting or averaging. Right, the two prediction rules: each tree outputs a class from 1 to K; classification takes the class with the most votes, regression averages the B predictions.">']
+g.append(nbox(FX, FY[0], FW, FH, 'p-slate', None, 'training data', 'n rows, d features'))
+STEPS = [('p-blue', 1, 'bootstrap sample', 'n rows, drawn with replacement'), ('p-green', 2, 'grow a tree', 'each split: best of m random features'),
+         ('p-teal', 3, 'grow it deep, store tree b', 'no pruning')]
+for k, (col, n_, a_, b_) in enumerate(STEPS):
+    g.append(f'<g class="f">' + garrow(FX, FY[k] + FH / 2, FX, FY[k + 1] - FH / 2 - 1) + nbox(FX, FY[k + 1], FW, FH, col, n_, a_, b_) + '</g>')
+XL = FX + FW / 2
+g.append('<g class="f"><g class="p-purple">' + f'<path class="ps" d="M{XL},{FY[3]} H{XL + 34} V{FY[1]} H{XL + 9}" style="fill:none;stroke-width:2;stroke-dasharray:6 4"/>'
+         + f'<path class="pd" d="M{XL + 1},{FY[1]} L{XL + 11},{FY[1] - 5.5} L{XL + 11},{FY[1] + 5.5} z"/>'
+         + text(XL + 44, (FY[1] + FY[3]) / 2 - 6, 'repeat for', 'pt h', 'start', ' style="font-size:15px"')
+         + text(XL + 44, (FY[1] + FY[3]) / 2 + 14, 'b = 1, …, B', 'pt h', 'start', ' style="font-size:15px"') + '</g></g>')
+YP = 400
+g.append('<g class="f">' + garrow(FX, FY[3] + FH / 2, FX, YP - 24, 'p-gold', 2) + '<g class="p-gold">' + text(FX + 10, (FY[3] + FH / 2 + YP - 24) / 2 + 5, 'after B trees', 'pt h', 'start', ' style="font-size:14px"') + '</g>'
+         + box(FX, YP, FW, 44, 'p-gold', 'predict: vote or average', 17) + '</g>')
+g.append(f'<line x1="476" y1="14" x2="476" y2="426" style="stroke:var(--line)"/>')
+RX = 494
+g.append('<g class="f">' + fo(RX, 14, 504, 40, r'Each tree outputs a class: \(\hat y^{(b)}(\mathbf{x}) \in \{1, \dots, K\}\)', 19, 'fo ink'))
+g.append('<g class="p-gold">' + text(RX, 92, 'Classification: majority vote', 'pt h', 'start', ' style="font-size:17px"') + '</g>')
+g.append(fo(RX, 102, 504, 96, r'\(\displaystyle \hat y_{\text{RF}}(\mathbf{x}) = \arg\max_{k}\ \sum_{b=1}^{\class{sym-B}{B}} \mathbf{1}\bigl\{\class{sym-yb}{\hat y^{(b)}}(\mathbf{x}) = k\bigr\}\)', 25, 'fo ink', 'center'))
+g.append(fo(RX, 204, 504, 30, r'\(\mathbf{1}\{\cdot\}\) is 1 when tree \(b\) votes for class \(k\), else 0: the sum counts the votes.', 14, 'fo') + '</g>')
+g.append('<g class="f"><g class="p-gold">' + text(RX, 284, 'Regression: average', 'pt h', 'start', ' style="font-size:17px"') + '</g>')
+g.append(fo(RX, 294, 504, 96, r'\(\displaystyle \hat y_{\text{RF}}(\mathbf{x}) = \frac{1}{\class{sym-B}{B}} \sum_{b=1}^{B} \class{sym-yb}{\hat y^{(b)}}(\mathbf{x})\)', 25, 'fo ink', 'center'))
+g.append(fo(RX, 396, 504, 30, r'Here each tree outputs a number, and the forest averages the \(B\) numbers.', 14, 'fo') + '</g>')
 g.append('</svg>'); out['flow'] = ''.join(g)
 
 # =============== E. bias and variance: tree, bagging, forest (slide 134) ===============
@@ -279,7 +326,12 @@ def impdata(n):
     Xi = np.c_[x1, x2, x3, x4, x5]; yi = ((x1 + 0.6 * x3 + rng.normal(0, 0.6, n)) > 0).astype(float)
     return Xi, yi
 Xi, yi = impdata(400); Xh, yh = impdata(2000)
-impv = np.zeros(5); Ti, _ = forest(Xi, yi, 100, 2, np.random.default_rng(9), 'cls', 1, impv)
+# One forest of 100 trees (m = 2 of 5 features per split) on the 400 training rows, and both scores from it:
+# Gini (impurity) importance: while the trees grow, every split on feature j adds its weighted Gini decrease
+#   n_t G_t - n_L G_L - n_R G_R  (G = 2p(1 - p), n = training rows reaching the node) to gini[j]; summed over all splits
+#   in all trees and normalized to sum to 1. This is the grow(..., imp=) hook above.
+# Permutation importance: shuffle column j of 2000 held-out rows (5 shuffles) and average the drop in the forest's accuracy.
+gini = np.zeros(5); Ti, _ = forest(Xi, yi, 100, 2, np.random.default_rng(9), 'cls', 1, gini)
 def facc(X):
     v = np.mean([predict(t, X) for t in Ti], 0); return float(np.mean((v >= 0.5) == yh))
 base = facc(Xh); pimp = []
@@ -288,53 +340,66 @@ for j in range(5):
     for rep in range(5):
         Xp = Xh.copy(); Xp[:, j] = np.random.default_rng(100 + 10 * j + rep).permutation(Xp[:, j]); d_.append(base - facc(Xp))
     pimp.append(float(np.mean(d_)))
-impn = impv / impv.sum()
-nums['imp'] = dict(base_acc=round(base, 3), impurity=[round(float(v), 3) for v in impn], permutation=[round(v, 3) for v in pimp])
+impn = gini / gini.sum()
+nums['imp'] = dict(base_acc=round(base, 3), gini_raw=[round(float(v), 2) for v in gini], gini=[round(float(v), 3) for v in impn], permutation=[round(v, 3) for v in pimp])
 NAMES = ['x₁ (drives y)', 'x₂ (copy of x₁ + noise)', 'x₃ (drives y, weaker)', 'x₄ (pure noise, numbers)', 'x₅ (pure noise, 0 or 1)']
-g = ['<svg class="fig big c4-h16" viewBox="0 0 640 260" role="img" aria-label="Impurity importance and permutation importance of five features in a random forest. The label depends on x1 and x3; x2 is a noisy copy of x1; x4 and x5 are noise. Impurity importance splits credit between x1 and x2 and gives the numeric noise feature a clear share; permutation importance on held-out data gives both noise features almost nothing.">']
-LX, W1, W2 = 200, 190, 190
-mx1 = max(impn); mx2 = max(pimp)
-g.append(text(LX + W1 / 2, 18, 'impurity importance (training)', 'h', 'middle', ' style="font-size:13px"'))
-g.append(text(LX + W1 + 30 + W2 / 2, 18, 'permutation importance (held-out)', 'h', 'middle', ' style="font-size:13px"'))
+g = ['<svg class="fig big c4-h16" viewBox="0 0 760 262" role="img" aria-label="Gini (impurity) importance and permutation importance of five features in one random forest. The label depends on x1 and x3; x2 is a noisy copy of x1; x4 and x5 are noise. Gini importance splits credit between x1 and x2 and gives the numeric noise feature a clear share; permutation importance on held-out data gives both noise features almost nothing.">']
+LX, W1, W2, GP = 236, 236, 236, 34
+mx1 = max(impn); mx2 = max(pimp); X2 = LX + W1 + GP
+g.append('<g class="p-teal">' + text(LX + W1 / 2, 20, 'Gini (impurity) importance', 'pt h', 'middle', ' style="font-size:16px"') + '</g>')
+g.append('<g class="p-purple">' + text(X2 + W2 / 2, 20, 'permutation importance', 'pt h', 'middle', ' style="font-size:16px"') + '</g>')
+g.append(text(LX + W1 / 2, 38, 'training data · share of the total Gini decrease', 'sm', 'middle', ' style="font-size:12.5px"'))
+g.append(text(X2 + W2 / 2, 38, f'held-out data · drop in accuracy (from {base:.3f})', 'sm', 'middle', ' style="font-size:12.5px"'))
 for k in range(5):
-    y0 = 34 + k * 42; s = [(f'<g class="f">' if k else '<g>'), text(LX - 10, y0 + 18, NAMES[k], 'sm' if k > 2 else 'h', 'end', ' style="font-size:13px"')]
-    w1 = impn[k] / mx1 * (W1 - 46); w2 = max(pimp[k], 0) / mx2 * (W2 - 46)
-    s.append(f'<g class="p-teal"><rect class="pf" x="{LX}" y="{y0 + 4}" width="{f(max(w1, 1))}" height="22" style="stroke-width:1.2"/>' + text(LX + w1 + 6, y0 + 20, f'{impn[k]:.2f}', 'pt', 'start', ' style="font-size:12px"') + '</g>')
-    x2_ = LX + W1 + 30
-    s.append(f'<g class="p-purple"><rect class="pf" x="{x2_}" y="{y0 + 4}" width="{f(max(w2, 1))}" height="22" style="stroke-width:1.2"/>' + text(x2_ + w2 + 6, y0 + 20, f'{pimp[k]:.3f}', 'pt', 'start', ' style="font-size:12px"') + '</g>')
-    s.append('</g>'); g.append(''.join(s))
-g.append(text(LX + W1 + 30 + W2 / 2, 250, f'accuracy drop (from {base:.3f})', 'sm', 'middle'))
-g.append(text(LX + W1 / 2, 250, 'share of the Gini decrease', 'sm', 'middle'))
+    y0 = 46 + k * 43; s_ = [(f'<g class="f">' if k else '<g>'), text(LX - 12, y0 + 22, NAMES[k], 'sm' if k > 2 else 'h', 'end', ' style="font-size:14px"')]
+    w1 = impn[k] / mx1 * (W1 - 50); w2 = max(pimp[k], 0) / mx2 * (W2 - 56)
+    s_.append(f'<g class="p-teal"><rect class="pf" x="{LX}" y="{y0 + 4}" width="{f(max(w1, 1.5))}" height="28" style="stroke-width:1.4"/>' + text(LX + max(w1, 1.5) + 6, y0 + 23, f'{impn[k]:.2f}', 'pt h', 'start', ' style="font-size:14px"') + '</g>')
+    s_.append(f'<g class="p-purple"><rect class="pf" x="{X2}" y="{y0 + 4}" width="{f(max(w2, 1.5))}" height="28" style="stroke-width:1.4"/>' + text(X2 + max(w2, 1.5) + 6, y0 + 23, f'{pimp[k]:.3f}', 'pt h', 'start', ' style="font-size:14px"') + '</g>')
+    s_.append('</g>'); g.append(''.join(s_))
 g.append('</svg>'); out['imp'] = ''.join(g)
 
-# =============== G. parallel vs sequential (slide 138) ===============
-g = ['<svg class="fig big" viewBox="0 0 640 270" role="img" aria-label="Left, bagging: the data is resampled three times, three deep trees are trained side by side, and they vote. Right, boosting: a small tree is trained, its errors define what the next small tree must fit, and so on; the trees are added up.">']
-g.append(text(160, 18, 'Bagging and random forests: in parallel', 'h', 'middle', ' style="font-size:14px"'))
-g.append(text(480, 18, 'Boosting: one after another', 'h', 'middle', ' style="font-size:14px"'))
-g.append(f'<line x1="320" y1="8" x2="320" y2="262" style="stroke:var(--line)"/>')
-L = ['<g>', box(160, 48, 120, 30, 'p-slate', 'training data', 13)]
-for k, x in enumerate((70, 160, 250)):
-    L.append(f'<line x1="160" y1="63" x2="{x}" y2="92" style="stroke:var(--ink-2);stroke-width:1.2"/>')
-    L.append(box(x, 106, 76, 28, 'p-blue', f'sample {k + 1}', 12))
-    L.append(garrow(x, 120, x, 140, 'p-slate'))
-    L.append(box(x, 160, 76, 34, 'p-green', f'deep tree {k + 1}', 12))
-    L.append(f'<line x1="{x}" y1="177" x2="160" y2="210" style="stroke:var(--ink-2);stroke-width:1.2"/>')
-L.append(box(160, 226, 150, 32, 'p-gold', 'vote or average', 13)); L.append('</g>'); g += L
-R = ['<g class="f">', box(400, 48, 120, 30, 'p-slate', 'training data', 13)]
-YS = [100, 160, 220]
-for k, y in enumerate(YS):
-    R.append(box(400, y, 96, 32, 'p-orange', f'small tree {k + 1}', 12))
-    if k: R.append(garrow(400, YS[k - 1] + 16, 400, y - 17, 'p-orange'))
-    else: R.append(garrow(400, 63, 400, y - 17, 'p-slate'))
-    R.append(f'<line x1="448" y1="{y}" x2="520" y2="{y}" style="stroke:var(--ink-2);stroke-width:1.2;stroke-dasharray:3 3"/>')
-for k, y in enumerate(YS[:2]):
-    R.append(text(408, y + 38, 'its errors →', 'sm', 'start', f' style="{HALO}"'))
-R.append(box(580, 160, 92, 150, 'p-gold', '', 13))
-R.append(text(580, 150, 'add them', 'h', 'middle', ' style="font-size:13px"'))
-R.append(text(580, 168, 'up, each', 'h', 'middle', ' style="font-size:13px"'))
-R.append(text(580, 186, 'scaled by ν', 'h', 'middle', ' style="font-size:13px"'))
-R.append('</g>'); g += R
+# =============== G. parallel vs sequential (slide 138): two symmetric halves ===============
+g = ['<svg class="fig big c4-h16" viewBox="0 0 760 278" role="img" aria-label="Left, bagging and random forests, in parallel, lowering variance: the data is resampled three times, three deep trees are trained side by side, and they vote or are averaged. Right, boosting, in sequence, lowering bias (and variance with shrinkage and subsampling): small tree 1 is trained on the data, its errors are what small tree 2 must fit, whose errors small tree 3 must fit; the result is a weighted sum of the trees.">']
+g.append(f'<line x1="380" y1="8" x2="380" y2="272" style="stroke:var(--line)"/>')
+L = ['<g>', text(190, 20, 'Bagging and random forests', 'h', 'middle', ' style="font-size:16px"'),
+     '<g class="p-green">' + text(190, 40, 'parallel · variance ↓', 'pt h', 'middle', ' style="font-size:14px"') + '</g>',
+     box(190, 76, 130, 30, 'p-slate', 'training data', 14)]
+XSL = (75, 190, 305)
+for k, x in enumerate(XSL):
+    L.append(f'<line x1="190" y1="91" x2="{x}" y2="118" style="stroke:var(--ink-2);stroke-width:1.2"/>')
+    L.append(box(x, 132, 90, 28, 'p-blue', f'sample {k + 1}', 13))
+    L.append(garrow(x, 146, x, 165, 'p-slate'))
+    L.append(box(x, 184, 90, 34, 'p-green', f'deep tree {k + 1}', 13))
+    L.append(f'<line x1="{x}" y1="201" x2="190" y2="236" style="stroke:var(--ink-2);stroke-width:1.2"/>')
+L.append(box(190, 254, 210, 36, 'p-gold', 'vote or average', 15)); L.append('</g>'); g += L
+R = ['<g class="f">', text(570, 20, 'Boosting', 'h', 'middle', ' style="font-size:16px"'),
+     '<g class="p-orange">' + text(570, 40, 'sequential · bias ↓', 'pt h', 'middle', ' style="font-size:14px"')
+     + text(570, 56, '(variance ↓ with shrinkage and subsampling)', 'pt', 'middle', ' style="font-size:12px"') + '</g>',
+     box(570, 86, 130, 30, 'p-slate', 'training data', 14)]
+XSR = (455, 570, 685)
+for k, x in enumerate(XSR):
+    R.append(f'<line x1="570" y1="101" x2="{x}" y2="166" style="stroke:var(--ink-2);stroke-width:1.2"/>')
+    R.append(box(x, 184, 84, 34, 'p-orange', f'small tree {k + 1}', 13))
+    R.append(f'<line x1="{x}" y1="201" x2="570" y2="236" style="stroke:var(--ink-2);stroke-width:1.2"/>')
+for k in range(2):
+    x1_, x2_ = XSR[k] + 42, XSR[k + 1] - 42
+    R.append(f'<g class="p-rose">{arrow(x1_ + 1, 184, x2_ - 1, 184, "ps", 2.2, 8)}' + text((x1_ + x2_) / 2, 160, 'errors', 'pt h', 'middle', f' style="font-size:12.5px;{HALO}"') + '</g>')
+R.append(box(570, 254, 230, 36, 'p-gold', 'weighted sum of the trees', 15)); R.append('</g>'); g += R
 g.append('</svg>'); out['seq'] = ''.join(g)
+
+# =============== W. when to use a forest: the deck's checklist as five icon chips (slide 137) ===============
+from units import IC
+CHK = [('p-blue', 'table', 'tabular data'), ('p-purple', 'wave', 'nonlinear patterns'), ('p-green', 'target', 'a strong baseline'),
+       ('p-teal', 'bars', 'feature importance'), ('p-orange', 'gear', 'little feature engineering')]
+cw = [len(t) * 8.1 + 54 for _, _, t in CHK]; WW = sum(cw) + 10 * (len(CHK) - 1)
+g = [f'<svg class="fig c4-h9" viewBox="0 0 {f(WW + 4)} 46" role="img" aria-label="Use a random forest for: tabular data, nonlinear patterns, a strong baseline, feature importance, little feature engineering.">']
+x = 2
+for (col, icn, t_), w in zip(CHK, cw):
+    g.append(f'<g class="{col}"><rect class="pf" x="{f(x)}" y="4" width="{f(w)}" height="38" rx="19" style="stroke-width:1.6"/>'
+             f'<svg x="{f(x + 12)}" y="11" width="24" height="24" viewBox="0 0 24 24" style="fill:none;stroke:var(--pc);stroke-width:1.9;stroke-linecap:round;stroke-linejoin:round">{IC[icn]}</svg>'
+             + text(x + 42, 29, t_, 'pt h', 'start', ' style="font-size:15px"') + '</g>')
+    x += w + 10
+g.append('</svg>'); out['rfchips'] = ''.join(g)
 
 # =============== H. the four-point boosting example ===============
 xb = np.array([1., 2, 3, 4]); yb = np.array([1., 3, 8, 10]); nu = 0.5

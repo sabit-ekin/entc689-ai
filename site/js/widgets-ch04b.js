@@ -904,12 +904,20 @@ html.slides .c4b-tbl.wide th,html.slides .c4b-tbl.wide td{padding:.28em .5em}
     const id = nid();
     const S = { kernel: el.dataset.kernel === 'rbf' ? 'rbf' : 'linear', set: el.dataset.set || 'sep', logC: el.dataset.kernel === 'rbf' ? 1 : 2, logG: 0, drag: -1 };
     let P;                                             // { X, y } with y in {0, 1}
+    // "Separable" holds the 30 points of the section's figures (tools/figures/fig410.py, X1), in their own coordinates
+    // and view, so the simulation opens on the same boundary and margin as the figures before it.
+    const SEP = [[2.11,4.57,0],[3.85,5.19,0],[1.37,4.7,0],[2.13,4.81,0],[1.39,4.88,0],[2.78,5.88,0],[2.84,5.08,0],[1.48,6.39,0],[1.16,5.53,0],[2.35,4.04,0],[2.11,4.2,0],[2.89,4.62,0],[3.71,3.33,0],[2.6,4.03,0],[3.18,3.11,0],[6.34,2.46,1],[5.49,3.04,1],[6.73,3.06,1],[7.32,1.57,1],[6,2.15,1],[7.16,2.94,1],[6.07,1.84,1],[6,1.86,1],[6.42,2.2,1],[8.14,1.92,1],[6.38,2.64,1],[5.89,2.02,1],[6.61,2.88,1],[5.61,3.33,1],[6.34,2.43,1]];
+    const SEPV = { x0: 0.6, x1: 8.7, y0: 0.94, y1: 7.015 };       // 4:3, like C.VIEW
+    const view = () => (S.set === 'sep' ? SEPV : C.VIEW);
     function preset(name) {
       if (name === 'ring') return C.make('circles', 36, 8, 0.9);
       if (name === 'overlap') return C.make('linear', 36, 5, 1.3);
-      const d = C.make('linear', 30, 6, 0.62);        // separable: push the two blobs apart
-      d.X = d.X.map((p, i) => [clamp(p[0] + (d.y[i] ? 0.55 : -0.55), -2.9, 2.9), p[1]]);
-      return d;
+      return { X: SEP.map(p => [p[0], p[1]]), y: SEP.map(p => p[2]) };
+    }
+    function gridV(fn) {                               // gridOf, on this widget's current view
+      const v = view(), g = new Float32Array(NX * NY);
+      for (let j = 0; j < NY; j++) for (let i = 0; i < NX; i++) g[j * NX + i] = fn([v.x0 + (i / (NX - 1)) * (v.x1 - v.x0), v.y1 - (j / (NY - 1)) * (v.y1 - v.y0)]);
+      return g;
     }
     el.innerHTML = `
       <div class="bench-h"><b>${el.dataset.title || 'Support vector machine'}</b><span class="stable ok"></span></div>
@@ -919,7 +927,7 @@ html.slides .c4b-tbl.wide th,html.slides .c4b-tbl.wide td{padding:.28em .5em}
         <div class="panel">
           ${seg('kernel', [['linear', 'Linear'], ['rbf', 'RBF kernel']], S.kernel)}
           ${ctl(id + 'c', 'Penalty C', -2, 3, 0.25, S.logC)}
-          ${ctl(id + 'g', 'RBF width γ', -1, 1.25, 0.125, S.logG)}
+          ${ctl(id + 'g', 'RBF width <i style="font-family:var(--read)">γ</i>', -1, 1.25, 0.125, S.logG)}
           <div class="mini">Starting points</div>
           ${seg('set', [['sep', 'Separable'], ['overlap', 'Overlapping'], ['ring', 'Ring']], S.set)}
           <div class="metrics"><div><span>Support vectors</span><b class="nsv">–</b></div><div><span>Margin width</span><b class="mw">–</b></div><div><span>Training errors</span><b class="err">–</b></div></div>
@@ -931,7 +939,7 @@ html.slides .c4b-tbl.wide th,html.slides .c4b-tbl.wide td{padding:.28em .5em}
     function solve() {
       const Cc = Math.pow(10, S.logC), gam = Math.pow(10, S.logG);
       model = C.smo(P.X, P.y.map(v => 2 * v - 1), Cc, C.kernel(S.kernel, gam), { maxIter: 20000 });
-      grid = gridOf(x => C.svmF(model, x));
+      grid = gridV(x => C.svmF(model, x));
     }
     function draw() {
       const Cc = Math.pow(10, S.logC), gam = Math.pow(10, S.logG);
@@ -943,9 +951,9 @@ html.slides .c4b-tbl.wide th,html.slides .c4b-tbl.wide td{padding:.28em .5em}
       $('.nsv').textContent = `${model.sv.length} of ${P.X.length}`;
       $('.mw').textContent = S.kernel === 'linear' && nw > 1e-9 ? (2 / nw).toFixed(2) : '–';
       $('.err').textContent = errs;
-      $('.stable').textContent = S.kernel === 'linear' ? `f(x) = ${w[0].toFixed(2)}·x₁ + ${w[1].toFixed(2)}·x₂ ${model.b < 0 ? '−' : '+'} ${Math.abs(model.b).toFixed(2)}` : `RBF kernel, γ = ${gam.toFixed(2)}`;
+      $('.stable').innerHTML = S.kernel === 'linear' ? `f(x) = ${w[0].toFixed(2)}·x₁ ${w[1] < 0 ? '−' : '+'} ${Math.abs(w[1]).toFixed(2)}·x₂ ${model.b < 0 ? '−' : '+'} ${Math.abs(model.b).toFixed(2)}` : `RBF kernel, <i style="font-family:var(--read)">γ</i> = ${gam.toFixed(2)}`;
       if (!cv.offsetParent) return;
-      const t = theme(), A = fit(cv, 4 / 3, 19, 15.4), m = mapper(C.VIEW, A.w, A.h);
+      const t = theme(), A = fit(cv, 4 / 3, 19, 15.4), m = mapper(view(), A.w, A.h);
       const g01 = Float32Array.from(grid, v => (v > 0 ? 1 : 0));
       shade(A, t, g01);
       segments(A, C.contour(grid, NX, NY, -1), t.c0, 1.5, [6, 4]); segments(A, C.contour(grid, NX, NY, 1), t.c1, 1.5, [6, 4]);
@@ -955,7 +963,7 @@ html.slides .c4b-tbl.wide th,html.slides .c4b-tbl.wide td{padding:.28em .5em}
       dots(A, t, m, P.X, P.y, { r });
     }
     function reset() { P = preset(S.set); solve(); draw(); }
-    function at(e) { const r = cv.getBoundingClientRect(), m = mapper(C.VIEW, r.width, r.height); return { px: e.clientX - r.left, py: e.clientY - r.top, m }; }
+    function at(e) { const r = cv.getBoundingClientRect(), m = mapper(view(), r.width, r.height); return { px: e.clientX - r.left, py: e.clientY - r.top, m }; }
     cv.addEventListener('pointerdown', e => {
       if (inkBusy()) return;
       const q = at(e); let best = -1, bd = 22 * 22;
@@ -966,7 +974,8 @@ html.slides .c4b-tbl.wide th,html.slides .c4b-tbl.wide td{padding:.28em .5em}
     cv.addEventListener('pointermove', e => {
       if (S.drag < 0) return;
       const q = at(e);
-      P.X[S.drag] = [clamp(q.m.ix(q.px), -2.9, 2.9), clamp(q.m.iy(q.py), -2.15, 2.15)];
+      const v = view(), px = 0.017 * (v.x1 - v.x0);
+      P.X[S.drag] = [clamp(q.m.ix(q.px), v.x0 + px, v.x1 - px), clamp(q.m.iy(q.py), v.y0 + px, v.y1 - px)];
       solve(); draw();
     });
     ['pointerup', 'pointercancel'].forEach(n => cv.addEventListener(n, () => { S.drag = -1; cv.style.cursor = ''; }));

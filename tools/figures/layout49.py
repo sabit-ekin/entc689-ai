@@ -59,19 +59,21 @@ CROWD = r'''<section class="unit" data-id="c04-s09-crowd" data-title="Why averag
 VOTE = r'''<section class="unit" data-id="c04-s09-vote" data-title="A forest votes">
   <h3 class="sub">A forest: many trees, one vote</h3>
   <figure>@@vote@@
-    <figcaption><b>Figure.</b> Five deep trees, each grown on a different resample of the same sixty points, classify the same query (gold circle). Shaded: the class each tree predicts in each region. Their votes are counted.</figcaption>
+    <figcaption><b>Figure.</b> The three stages of a random forest. Five deep trees, each grown on a different resample of the same sixty points, classify the same query (gold circle); the dashed tile stands for the rest of the \(B\) trees. Shaded: the class each tree predicts in each region.</figcaption>
   </figure>
-  <p class="notes-only">Each tree sees a different sample of the data (here @@vu@@ distinct points of the sixty; larger marks were drawn more than once), and at every split it may look at only one of the two features, chosen at random. So the five trees differ: they have @@vleaves@@ leaves, their regions disagree near the boundary, and on the query @@vqA@@ say class A and @@vqB@@ say class B. The forest returns the majority, class A. For regression the trees' numbers are averaged instead of counted.</p>
-  <div class="speaker">The training set shows first, then the five trees, then their votes. Ask why tree 1 disagrees: its sample missed some of the points near the query.</div>
+  <p class="f">Classes: majority vote. Numbers: average of the trees.</p>
+  <p class="notes-only">Each tree sees a different sample of the data (here @@vu@@ distinct points of the sixty; larger marks were drawn more than once), and at every split it may look at only one of the two features, chosen at random. So the five trees differ: they have @@vleaves@@ leaves, their regions disagree near the boundary, and on the query @@vqA@@ say class A and @@vqB@@ say class B. Their majority is class A. A real forest has hundreds of trees, and all of them vote. For regression the trees' numbers are averaged instead of counted.</p>
+  <div class="speaker">The training set shows first, then the trees, then their votes. Name the three stages on the left: bootstrap, grow, aggregate. Ask why tree 1 disagrees: its sample missed some of the points near the query.</div>
 </section>'''
 
-BAGGING = r'''<section class="unit" data-id="c04-s09-bagging" data-title="Bootstrap samples">
-  <h3 class="sub">Bootstrap: many training sets from one</h3>
+BAGGING = r'''<section class="unit" data-id="c04-s09-bagging" data-title="Bagging">
+  <h3 class="sub">Bagging: bootstrap samples, one tree each</h3>
   <div class="bench" data-widget="c4bagwalk" data-title="Explainer · Drawing a bootstrap sample"></div>
-  <p class="notes-only">We have one training set, not fifty. A <dfn>bootstrap sample</dfn> fakes a new one: draw \(n\) points from the \(n\) training points <em>with replacement</em>. Some points are drawn twice or more, others not at all. <dfn>Bagging</dfn> is short for bootstrap aggregating: train one model per bootstrap sample, then let the models vote (classification) or average them (regression).</p>
-  <p class="notes-only">How many distinct points does a sample hold? The chance that a given point is missed by all \(n\) draws is \((1 - 1/n)^n\). For \(n = 10\) that is 0.349, so on average 65.1% of the rows are drawn; as \(n\) grows it tends to \(e^{-1} \approx 0.368\), so about 63.2% of the points appear at least once. For \(n = 100\) the exact value is 0.634. The rows a tree never saw are its <dfn>out-of-bag</dfn> rows, about 37% of the data, and they come back on the settings page.</p>
+  <p class="f"><dfn>Bagging</dfn> = bootstrap aggregating. About 63.2% of the rows are drawn; the rest are <dfn>out-of-bag</dfn>.</p>
+  <p class="notes-only">We have one training set, not fifty. A <dfn>bootstrap sample</dfn> fakes a new one: draw \(n\) points from the \(n\) training points <em>with replacement</em>. Some points are drawn twice or more, others not at all. Bagging trains one model per bootstrap sample, then lets the models vote (classification) or averages them (regression). The strip at the bottom of the animation grows by one sample, one tree, every time you press New sample.</p>
+  <p class="notes-only">How many distinct points does a sample hold? The chance that a given point is missed by all \(n\) draws is \((1 - 1/n)^n\). For \(n = 10\) that is 0.349, so on average 65.1% of the rows are drawn; as \(n\) grows it tends to \(e^{-1} \approx 0.368\), so about 63.2% of the points appear at least once. For \(n = 100\) the exact value is 0.634. The rows a tree never saw are its out-of-bag rows, about 37% of the data, and they come back on the settings page.</p>
   <p class="notes-only">The trees in a bagged ensemble are grown deep and are not pruned. Each one overfits its own sample, and the vote averages the overfitting away.</p>
-  <div class="speaker">Let the animation run once. Then press New sample a few times and watch the average settle near 65%. Ask: which rows can be used to test this tree for free?</div>
+  <div class="speaker">Let the animation run once. Then press New sample a few times: each press adds a sample and its tree to the strip, and the average settles near 65%. Ask: which rows can be used to test this tree for free?</div>
 </section>'''
 
 RANDOM = r'''<section class="unit" data-id="c04-s09-random" data-title="Two sources of randomness">
@@ -87,12 +89,11 @@ RANDOM = r'''<section class="unit" data-id="c04-s09-random" data-title="Two sour
 FOREST = r'''<section class="unit" data-id="c04-s09-forest" data-title="The random forest algorithm">
   <h3 class="sub">The random forest algorithm</h3>
   <figure>@@flow@@</figure>
-  <div class="eq f">$$ \text{regression: } \hat y_{\text{RF}}(\mathbf{x}) = \frac{1}{\class{sym-B}{B}}\sum_{b=1}^{B} \class{sym-yb}{\hat y^{(b)}}(\mathbf{x}) \qquad \text{classification: } \hat y_{\text{RF}}(\mathbf{x}) = \arg\max_{k} \sum_{b=1}^{B} \mathbb{1}\bigl[\hat y^{(b)}(\mathbf{x}) = k\bigr] $$</div>
   <div class="box def notes-only"><b>Definition · Random forest</b>
-    <p>For \(b = 1,\dots,B\): draw a bootstrap sample and grow a deep tree on it, but at <em>every split</em> choose the best split among only \(m\) features picked at random. Predict by majority vote (classification) or by averaging (regression).</p>
+    <p>(1) Draw a bootstrap sample of the \(n\) training rows. (2) Grow a decision tree on it, but at <em>every split</em> choose the best split among only \(m\) features picked at random. (3) Grow the tree deep, without pruning, and store it. Repeat for \(b = 1,\dots,B\). Predict by majority vote (classification) or by averaging (regression).</p>
   </div>
-  <p class="notes-only">Here \(\hat y^{(b)}(\mathbf{x})\) is the prediction of tree \(b\), and \(\mathbb{1}[\cdot]\) is 1 when the condition holds and 0 otherwise, so the sum counts the trees that vote for class \(k\). The trees are grown independently of each other, so they can be trained in parallel on many processor cores. Growing them deep (no pruning) keeps each tree's bias low; the averaging takes care of the variance.</p>
-  <div class="speaker">Walk through the flowchart once, then point at the loop: the only thing that changes from tree to tree is the random sample of rows and the random features at each split.</div>
+  <p class="notes-only">Here \(\hat y^{(b)}(\mathbf{x})\) is the prediction of tree \(b\): one of the \(K\) classes \(1, \dots, K\) for classification, a number for regression. The indicator \(\mathbf{1}\{\cdot\}\) is 1 when the condition inside holds and 0 otherwise, so the sum counts the trees that vote for class \(k\), and \(\arg\max_k\) picks the class with the most votes. Prediction comes only after all \(B\) trees are grown. The trees are grown independently of each other, so they can be trained in parallel on many processor cores. Growing them deep (no pruning) keeps each tree's bias low; the averaging takes care of the variance.</p>
+  <div class="speaker">Walk through steps 1 to 3, then point at the loop: the only thing that changes from tree to tree is the random sample of rows and the random features at each split. Then the two rules on the right, classification first.</div>
 </section>'''
 
 FORESTPRED = r'''<section class="unit" data-id="c04-s09-forestpred" data-title="Predict: one tree vs a forest">
@@ -125,47 +126,59 @@ BIASVAR = r'''<section class="unit" data-id="c04-s09-biasvar" data-title="Why fo
 HYPER = r'''<section class="unit" data-id="c04-s09-hyper" data-title="Settings that matter">
   <h3 class="sub">The settings that matter</h3>
   <div class="ccards">
-    ''' + card('p-green', 'bars', 'Number of trees B', 'more is better until accuracy levels off; it does not overfit<br><code>n_estimators</code>') + r'''
+    ''' + card('p-green', 'bars', 'Number of trees B', 'more helps until accuracy levels off<br><code>n_estimators</code>') + r'''
     ''' + card('p-blue', 'filter', 'Features per split m', 'smaller: more diverse, weaker trees<br><code>max_features</code>') + r'''
     ''' + card('p-gold', 'ruler', 'Tree size', 'limits on depth and leaf size<br><code>max_depth</code>, <code>min_samples_leaf</code>') + r'''
-    ''' + card('p-purple', 'copy', 'Bootstrap', 'on: bagging, plus an out-of-bag score for free<br><code>bootstrap</code>, <code>oob_score</code>') + r'''
+    ''' + card('p-purple', 'copy', 'Bootstrap', 'bagging, with a free out-of-bag score<br><code>bootstrap</code>, <code>oob_score</code>') + r'''
   </div>
   <p class="f">A forest is kept from overfitting by limits on its trees, not by a penalty term in a loss.</p>
-  <p class="notes-only">The names on the cards are scikit-learn's. Each tree leaves out about 37% of the training points, so every training point has many trees that never saw it. Scoring each point with those trees only gives the <dfn>out-of-bag error</dfn>: it behaves like a validation score without setting any data aside. The number of trees is the easiest setting: more trees cost time and memory but do not hurt accuracy. The number of features per split matters most for accuracy; the limits on tree size matter most on small or noisy datasets.</p>
+  <p class="notes-only">The names on the cards are scikit-learn's. Each tree leaves out about 37% of the training points, so every training point has many trees that never saw it. Scoring each point with those trees only gives the <dfn>out-of-bag error</dfn>: it behaves like a validation score without setting any data aside. The number of trees is the easiest setting: more trees cost time and memory but do not hurt accuracy, so a forest does not overfit by having too many trees. The number of features per split matters most for accuracy; the limits on tree size matter most on small or noisy datasets.</p>
   <div class="speaker">One card per click. Ask which setting you could simply set large and forget (the number of trees).</div>
+</section>'''
+
+IMPSCORES = r'''<section class="unit" data-id="c04-s09-impscores" data-title="Feature importance: two scores">
+  <h3 class="sub">Feature importance: two scores</h3>
+  <div class="ccards">
+    ''' + card('p-teal', 'bars', '1. Gini (impurity) importance', 'Add up the impurity removed by every split on feature \\(j\\), in every tree:<div class="eq">$$ \\text{Imp}(j) = \\sum_{\\text{splits on } j} \\Delta\\,\\text{impurity} $$</div>Built in, computed on the training data.', f=False) + r'''
+    ''' + card('p-purple', 'cycle', '2. Permutation importance', '<ol><li>shuffle column \\(j\\) of held-out data</li><li>measure the drop in accuracy</li></ol>A big drop: the model relies on \\(j\\).') + r'''
+  </div>
+  <p class="notes-only">A forest is no longer readable like one tree, but it can still report a <dfn>feature importance</dfn> for each input column. The <b>Gini importance</b> (also called impurity importance or mean decrease in impurity) comes for free while the trees grow. Each split on feature \(j\) lowers the Gini impurity \(G\) of 4.8; weighted by the number of training rows \(n\) that reach the node and its two children, the decrease is \(\Delta\,\text{impurity} = n_t G_t - n_L G_L - n_R G_R\). Summing these decreases over every split on \(j\) in every tree, and dividing by the total over all features, gives scores that add up to 1.</p>
+  <p class="notes-only"><dfn>Permutation importance</dfn> asks the model directly. Shuffle one column of held-out data, which breaks its link to the label while keeping its values, and measure how much the accuracy drops. Average over a few shuffles. A feature the model ignores costs nothing when shuffled.</p>
+  <div class="speaker">Two definitions, one per card. The next slide computes both on the same forest and shows where they disagree.</div>
 </section>'''
 
 IMPORTANCE = r'''<section class="unit" data-id="c04-s09-importance" data-title="Feature importance">
   <h3 class="sub">Which features matter? Importance and its caveats</h3>
   <figure>@@imp@@
-    <figcaption><b>Figure.</b> Two importance scores from one forest of 100 trees. The label depends on \(x_1\) and \(x_3\); \(x_2\) is a noisy copy of \(x_1\); \(x_4\) and \(x_5\) are pure noise.</figcaption>
+    <figcaption><b>Figure.</b> Both scores, computed from one forest of 100 trees. The label depends on \(x_1\) and \(x_3\); \(x_2\) is a noisy copy of \(x_1\); \(x_4\) and \(x_5\) are pure noise.</figcaption>
   </figure>
-  <p class="f">Impurity importance gives the noise \(x_4\) a share and splits \(x_1\)'s credit with its copy. Shuffling columns of held-out data (<dfn>permutation importance</dfn>) does not reward noise.</p>
-  <p class="notes-only">A forest is no longer readable like one tree, but it can still report a <dfn>feature importance</dfn>. <b>Impurity importance</b> adds up the impurity removed by every split on a feature, over all trees, and normalizes the totals to sum to 1: here @@i1@@, @@i2@@, @@i3@@, @@i4@@ and @@i5@@. It is computed on training data, so a noise feature with many distinct values (\(x_4\)) still collects credit from splits that only fit noise, while a 0/1 noise feature (\(x_5\)) has few splits to offer. <b>Permutation importance</b> shuffles one column of held-out data, which breaks its link to the label, and measures the drop in accuracy (from @@i_base@@): @@p1@@, @@p2@@, @@p3@@, @@p4@@ and @@p5@@. The noise features drop to almost nothing.</p>
+  <p class="f">Gini importance rewards the noise \(x_4\) and splits credit between copies; permutation importance does not.</p>
+  <p class="notes-only">The Gini importances are @@i1@@, @@i2@@, @@i3@@, @@i4@@ and @@i5@@. They are computed on training data, so a noise feature with many distinct values (\(x_4\)) still collects credit from splits that only fit noise, while a 0/1 noise feature (\(x_5\)) has few splits to offer. Shuffling each column of 2,000 held-out rows lowers the accuracy (from @@i_base@@) by @@p1@@, @@p2@@, @@p3@@, @@p4@@ and @@p5@@: the noise features drop to almost nothing.</p>
   <div class="box pit notes-only"><b>Pitfall · Importance is not explanation</b>
     <p>Two correlated features share their importance, so each can look weaker than it is: shuffle \(x_2\) and the forest simply uses \(x_1\). Neither score says anything about cause and effect. Read them as "how much does this model rely on this column", not "how much does this quantity influence the outcome".</p>
   </div>
-  <div class="speaker">Point at x4: pure noise, yet a tenth of the impurity importance. Example for the pitfall: height in centimeters and height in inches as two features.</div>
+  <div class="speaker">Point at x4: pure noise, yet a tenth of the Gini importance. Example for the pitfall: height in centimeters and height in inches as two features.</div>
 </section>'''
 
 WHENRF = r'''<section class="unit" data-id="c04-s09-whenrf" data-title="When to use a forest">
   <h3 class="sub">When to use a random forest</h3>
   <div class="ccards">
-    ''' + card('p-green', 'target', 'Strengths', '<ul><li>strong results with default settings</li><li>handles nonlinear patterns and interactions</li><li>robust to noise; little preprocessing, no scaling</li><li>works with mixed feature types</li></ul>', f=False) + r'''
-    ''' + card('p-rose', 'warn', 'Weaknesses', '<ul><li>harder to interpret than one tree</li><li>slower to predict than a linear model</li><li>large in memory: hundreds of deep trees</li></ul>') + r'''
+    ''' + card('p-green', 'check', 'Strengths', '<ul><li>strong results with default settings</li><li>nonlinear patterns and interactions</li><li>robust to noise; no scaling needed</li></ul>', f=False) + r'''
+    ''' + card('p-rose', 'warn', 'Weaknesses', '<ul><li>harder to interpret than one tree</li><li>slower to train and predict than one tree</li><li>large in memory: hundreds of deep trees</li></ul>') + r'''
   </div>
-  <p class="f">Use one when the data is a table, the patterns are nonlinear, and you want a strong first model with feature importances. It is the baseline to beat.</p>
-  <p class="notes-only">A forest inherits the comforts of trees: units and monotone rescaling of a feature do not matter, numeric and categorical features can sit side by side, and interactions are found automatically. Its costs are the ones of having many trees: the model cannot be drawn as one flowchart, every prediction runs through all \(B\) trees, and the stored trees can take a lot of memory. Typical uses are credit scoring, fraud detection, medical risk scores and churn prediction, wherever the data comes as rows and columns.</p>
+  <figure class="f" style="margin:0">@@rfchips@@</figure>
+  <div class="ccards f" style="margin:.6em 0 0">''' + card('p-gold', None, 'If in doubt, try a random forest.', '', f=False) + r'''</div>
+  <p class="notes-only">Use a forest when the data is a table, the patterns are nonlinear, you want a strong first model with feature importances, and you have little time for feature engineering. A forest inherits the comforts of trees: units and monotone rescaling of a feature do not matter, numeric and categorical features can sit side by side, and interactions are found automatically. Its costs are the ones of having many trees: the model cannot be drawn as one flowchart, training and every prediction run through all \(B\) trees, and the stored trees can take a lot of memory. Typical uses are credit scoring, fraud detection, medical risk scores and churn prediction, wherever the data comes as rows and columns.</p>
   <div class="speaker">For tabular project data, a forest is the first baseline to report.</div>
 </section>'''
 
 SEQ = r'''<section class="unit" data-id="c04-s09-seq" data-title="Parallel or sequential">
   <h3 class="sub">Parallel or sequential: bagging and boosting</h3>
   <figure>@@seq@@
-    <figcaption><b>Figure.</b> Bagging grows deep trees side by side and averages them. Boosting grows small trees one after another; each one is trained on what the sum so far still gets wrong.</figcaption>
+    <figcaption><b>Figure.</b> Bagging grows deep trees side by side and votes or averages. Boosting grows small trees one after another; each one is trained on the errors of the sum so far, and the result is a weighted sum of the trees.</figcaption>
   </figure>
-  <p class="f">Bagging lowers the variance of strong trees. <dfn>Boosting</dfn> lowers the bias of weak ones.</p>
-  <p class="notes-only">The two families differ in almost every respect. Forest trees are deep, independent and equally important; any one of them is a reasonable model. Boosted trees are shallow (often a few levels), each depends on all the ones before it, and no single one is a good model: the sum is. Because they are built in sequence, boosted trees cannot be trained in parallel, but each is small and fast.</p>
+  <p class="f">Bagging: deep trees side by side. <dfn>Boosting</dfn>: small trees in turn, each fitted to the errors so far.</p>
+  <p class="notes-only">The two families differ in almost every respect. Forest trees are deep, independent and equally important; any one of them is a reasonable model, and averaging them lowers the variance. Boosted trees are shallow (often a few levels), each depends on all the ones before it, and no single one is a good model: the sum is. Each new tree removes part of the remaining error, so boosting lowers the bias first. Each tree's contribution is scaled down by a <em>learning rate</em> and trained on a random subsample of the rows, and these two choices lower the variance as well. Because they are built in sequence, boosted trees cannot be trained in parallel, but each is small and fast.</p>
   <div class="speaker">Bagging shows first, then boosting. Ask: which of the two could you train on 100 machines at once?</div>
 </section>'''
 
@@ -213,16 +226,16 @@ GB = r'''<section class="unit" data-id="c04-s09-gb" data-title="Gradient boostin
   <div class="speaker">One line on each part of the objective: the loss of the old model plus the new tree, and the price of the new tree. Details of the split score are beyond this course.</div>
 </section>'''
 
-XGB = r'''<section class="unit" data-id="c04-s09-xgb" data-title="Why XGBoost is popular">
-  <h3 class="sub">Why XGBoost is popular</h3>
+XGB = r'''<section class="unit" data-id="c04-s09-xgb" data-title="XGBoost">
+  <h3 class="sub">XGBoost: extreme gradient boosting</h3>
+  <p>A gradient boosting library: boosted decision trees, built one after another, each fixing the errors of the ones before.</p>
   <div class="ccards">
-    ''' + card('p-green', 'target', 'Accurate', 'often the best model on tables of data') + r'''
-    ''' + card('p-blue', 'scale', 'Regularized', 'penalties on leaves and leaf values, shrinkage, subsampling') + r'''
-    ''' + card('p-gold', 'clock', 'Fast and scalable', 'parallel split search, missing values handled natively') + r'''
-    ''' + card('p-purple', 'star', 'Proven', 'a long record of winning machine learning competitions on tabular data') + r'''
+    ''' + card('p-blue', 'scale', 'Regularized', '\\(\\gamma\\) per leaf, \\(\\lambda\\) on the leaf values, shrinkage, subsampling of rows and columns') + r'''
+    ''' + card('p-gold', 'clock', 'Fast', 'histogram split search, parallel threads, missing values handled natively, early stopping') + r'''
+    ''' + card('p-purple', 'star', 'Proven', 'a long record of winning Kaggle competitions on tabular data') + r'''
   </div>
-  <div class="logo-grid compact f" data-widget="logos"><a href="https://xgboost.readthedocs.io/" data-logo="xgboost"><b>XGBoost</b></a><a href="https://scikit-learn.org/stable/modules/ensemble.html" data-logo="scikitlearn"><b>scikit-learn</b></a></div>
-  <p class="notes-only">In one sentence: XGBoost is gradient boosting plus regularization plus careful engineering. LightGBM and CatBoost are widely used alternatives built on the same ideas, and scikit-learn has its own <code>HistGradientBoostingClassifier</code>. The code at the end of this section shows typical XGBoost settings.</p>
+  <div class="logo-grid compact f" data-widget="logos"><a href="https://xgboost.readthedocs.io/" data-logo="xgboost"><b>XGBoost</b></a><a href="https://www.kaggle.com/" data-logo="kaggle"><b>Kaggle</b></a><a href="https://scikit-learn.org/stable/modules/ensemble.html" data-logo="scikitlearn"><b>scikit-learn</b></a></div>
+  <p class="notes-only">In one sentence: XGBoost is gradient boosting plus regularization plus careful engineering. The penalties are the \(\gamma\) and \(\lambda\) of the objective on the previous slide; shrinkage is the learning rate. Histogram split search groups each feature's values into a few hundred bins, so the best split is found by scanning the bins instead of every value. Kaggle, a platform for machine learning competitions, is where its reputation was made. LightGBM and CatBoost are widely used alternatives built on the same ideas, and scikit-learn has its own <code>HistGradientBoostingClassifier</code>. The code at the end of this section shows typical XGBoost settings.</p>
   <div class="speaker">One card per click. Mention that boosting libraries also subsample rows and columns: the forest's trick, borrowed.</div>
 </section>'''
 
@@ -256,7 +269,7 @@ SUM = r'''<section class="unit" data-id="c04-s09-sum" data-title="Take-aways">
 </section>'''
 
 g = lambda k: U.get(P + k)
-teaching = [HEAD, g('glance'), WHYNOT, CROWD, VOTE, BAGGING, RANDOM, FOREST, FORESTPRED, FORESTSIM, BIASVAR, HYPER, IMPORTANCE, WHENRF,
+teaching = [HEAD, g('glance'), WHYNOT, CROWD, VOTE, BAGGING, RANDOM, FOREST, FORESTPRED, FORESTSIM, BIASVAR, HYPER, IMPSCORES, IMPORTANCE, WHENRF,
             SEQ, BOOSTING, BOOSTPRED, BOOSTSIM, GB, XGB, COMPARE, g('check'), SUM]
 a = U.span(P + 'head')[0]; b = U.span(P + 'sum')[1]
 U.s = U.s[:a] + '\n'.join(fill(t) if '@@' in t else t for t in teaching) + U.s[b:]
