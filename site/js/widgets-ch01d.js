@@ -561,14 +561,19 @@ html.slides .c1d-bar .btns .btn { font-size: .78em; }
     wholeMap();
     let touched = false;                     // the reader already used the map: do not start the build path over it
     el.addEventListener('pointerdown', () => { touched = true; }, true); el.addEventListener('keydown', () => { touched = true; }, true);
-    seen = whenSeen(el, () => { if (!reduced() && !touched) { tour = 0; showStep(-1); play(); } });
+    // First show the whole map for a few seconds, then play the build path (unless the reader has used the map by then).
+    let inView = !('IntersectionObserver' in root), hold = 0;
+    seen = whenSeen(el, () => {
+      if (reduced() || touched) return;
+      hold = setTimeout(() => { hold = 0; if (!touched && inView && el.offsetParent && !document.hidden) { tour = 0; showStep(-1); play(); } }, 5000);
+    });
     if ('IntersectionObserver' in root) {     // pause a playing path when it scrolls out of view
-      vis = new IntersectionObserver(es => { if (timer && !es.some(e => e.isIntersecting)) stop(); }, { threshold: 0 });
+      vis = new IntersectionObserver(es => { inView = es.some(e => e.isIntersecting); if (timer && !inView) stop(); }, { threshold: 0 });
       vis.observe(el);
     }
     return {
       redraw() { fitSteps(); }, onSlide() { fitSteps(); },
-      destroy() { stop(); cancelAnimationFrame(camRaf); seen && seen.disconnect(); vis && vis.disconnect(); }
+      destroy() { stop(); clearTimeout(hold); cancelAnimationFrame(camRaf); seen && seen.disconnect(); vis && vis.disconnect(); }
     };
   };
 })();
