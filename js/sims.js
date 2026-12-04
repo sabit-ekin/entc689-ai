@@ -28,7 +28,7 @@
   };
   const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
   const sigmoid = z => 1 / (1 + Math.exp(-z));
-  const reduced = () => !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);
+  const reduced = () => document.documentElement.classList.contains('printing') || !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);   // nothing starts to animate while printing
   // compact number format: fixed decimals, or exponent when very large / very small
   function fmt(v, d) {
     if (!isFinite(v)) return '∞';
