@@ -34,6 +34,7 @@
   const LEVEL = ['', 'Start here', 'Core', 'Advanced'];
   const KIND = { uses: 'Uses', extends: 'Extends', alternative: 'Alternative to', 'part-of': 'Part of', 'used-in': 'Used in', contrast: 'Contrast with', 'leads-to': 'Leads to' };
   const KIND_IN = { uses: 'Used by', extends: 'Extended by', alternative: 'Alternative to', 'part-of': 'Includes', 'used-in': 'Uses', contrast: 'Contrast with', 'leads-to': 'Comes after' };
+  const BOOKS_SHORT = { mlr: 'Machine Learning Refined', bb: 'Bishop & Bishop', gbc: 'Goodfellow et al.', fos: 'Foster' };
   const BOOKS = {
     mlr: 'J. Watt, R. Borhani and A. Katsaggelos, Machine Learning Refined, 2nd ed.',
     bb: 'C. Bishop and H. Bishop, Deep Learning: Foundations and Concepts, 2024',
@@ -61,6 +62,8 @@
   const save = (k, v) => { try { localStorage.setItem(k, JSON.stringify(v)); } catch (e) { /* storage unavailable */ } };
   const known = new Set((load(KKEY, []) || []).filter(id => C[id]));
   let level = +load(LKEY, 0) || 0;
+  const MKEY = 'entc689-atlas-more', RELMAX = 6;
+  let moreOpen = !!load(MKEY, false);
   function toggleKnown(id) {
     if (known.has(id)) known.delete(id); else known.add(id);
     save(KKEY, [...known]);
@@ -68,9 +71,9 @@
   }
 
   // ---------- small builders ----------
-  function chip(id, cls) {
+  function chip(id, cls, tip) {
     const c = C[id];
-    return `<a class="cc${known.has(id) ? ' known' : ''}${cls ? ' ' + cls : ''}" href="#/c/${id}" data-id="${id}" style="${pal(colorOf(id))}" title="${esc(c.d || c.n)}"><span class="lv" aria-hidden="true">${dots(c.l)}</span><span>${esc(c.n)}</span><span class="sr">, ${LEVEL[c.l]}${known.has(id) ? ', known' : ''}</span></a>`;
+    return `<a class="cc${known.has(id) ? ' known' : ''}${cls ? ' ' + cls : ''}" href="#/c/${id}" data-id="${id}" style="${pal(colorOf(id))}" title="${esc(tip || c.d || c.n)}"><span class="lv" aria-hidden="true">${dots(c.l)}</span><span>${esc(c.n)}</span><span class="sr">, ${LEVEL[c.l]}${known.has(id) ? ', known' : ''}</span></a>`;
   }
   function secInfo(slug) {
     const plan = window.COURSE_PLAN;
@@ -128,15 +131,26 @@
     h += `<h2 id="pt">${esc(c.n)}</h2>`;
     if (c.aka) h += `<p class="aka">Also called ${esc(c.aka)}</p>`;
     if (c.d) h += `<p class="def">${esc(c.d)}</p>`; else h += `<p class="soon">The description of this concept is still being written.</p>`;
-    if (c.x) h += `<p class="x">${esc(c.x)}</p>`;
+    if (c.x) h += `<details class="more"${moreOpen ? ' open' : ''}><summary>How it works</summary><p class="x">${esc(c.x)}</p></details>`;
     if (c.f) h += `<div class="fm"><div class="tex">\\[${esc(c.f)}\\]</div>${c.fx ? `<small class="fx">${esc(c.fx)}</small>` : ''}</div>`;
     if (c.ex) h += `<h4>Example</h4><div class="ex">${esc(c.ex)}</div>`;
     h += `<h4>Where it sits</h4><div class="flow"><div class="col l"><small>Builds on</small>${col(needs, 'l')}</div><div class="me">${esc(c.n)}</div><div class="col r"><small>Leads to</small>${col(leads, 'r')}</div><svg aria-hidden="true"></svg></div>`;
     if (needs.length) h += `<p class="prog">You know ${k} of its ${needs.length} prerequisite${needs.length > 1 ? 's' : ''}.${k < needs.length ? ` <a href="#/goal/${id}">Show me a path here</a>` : ''}</p>`;
-    if (rels.length) h += `<h4>Related</h4><ul class="rels">${rels.map(r => `<li><span class="k">${esc(r[1])}</span>${chip(r[0])}<span class="why">${esc(r[2])}</span></li>`).join('')}</ul>`;
+    if (rels.length) {
+      // short view: chips grouped by kind of link (the card's own links first), at most RELMAX;
+      // the button swaps in the full list with the one-sentence reason for each link
+      const groups = [];
+      rels.slice(0, RELMAX).forEach(r => { let g = groups.find(x => x[0] === r[1]); if (!g) groups.push(g = [r[1], []]); g[1].push(r); });
+      const more = rels.length - RELMAX;
+      h += `<h4>Related</h4><div class="relbox"><div class="relg">${groups.map(g => `<div class="rg"><small>${esc(g[0])}</small><span>${g[1].map(r => chip(r[0], '', r[2])).join('')}</span></div>`).join('')}</div>`;
+      h += `<ul class="rels">${rels.map(r => `<li><span class="k">${esc(r[1])}</span>${chip(r[0])}<span class="why">${esc(r[2])}</span></li>`).join('')}</ul>`;
+      h += `<button class="relx" type="button" data-act="relx" aria-expanded="false" data-short="${more > 0 ? `+${more} more, with reasons` : 'Why these links'}">${more > 0 ? `+${more} more, with reasons` : 'Why these links'}</button></div>`;
+    }
     if (secs.length) h += `<h4>In this course</h4><ul class="links">${secs.map(s => s.ready ? `<li><a href="${s.href}">${s.num} ${esc(s.title)}</a></li>` : `<li class="soonx">${s.num} ${esc(s.title)} (coming soon)</li>`).join('')}</ul>`;
     if (books.length || links.length) {
-      h += `<h4>Read more</h4><ul class="links">${links.map(l => `<li><a href="${esc(l[1])}" target="_blank" rel="noopener">${esc(l[0])}</a></li>`).join('')}${books.map(b => `<li>${esc(BOOKS[b])}</li>`).join('')}</ul>`;
+      h += `<h4>Read more</h4>`;
+      if (links.length) h += `<ul class="links">${links.map(l => `<li><a href="${esc(l[1])}" target="_blank" rel="noopener">${esc(l[0])}</a></li>`).join('')}</ul>`;
+      if (books.length) h += `<p class="bks"><span>Books:</span> ${books.map(b => `<span class="bk" title="${esc(BOOKS[b])}">${esc(BOOKS_SHORT[b])}</span>`).join(' · ')}</p>`;
     }
     return h;
   }
@@ -524,7 +538,14 @@
     else if (act === 'tnext') { stopPlay(); location.replace('#/time/' + Math.min(EV.length - 1, tIndex + 1)); }
     else if (act === 'tplay') togglePlay();
     else if (act === 'print') window.print();
+    else if (act === 'relx') {
+      const box = b.closest('.relbox'), open = box.classList.toggle('open');
+      b.setAttribute('aria-expanded', open);
+      b.textContent = open ? 'Fewer' : b.dataset.short;
+    }
   });
+  // "How it works" stays open (or closed) from one concept to the next
+  document.addEventListener('toggle', e => { if (e.target.matches && e.target.matches('details.more')) { moreOpen = e.target.open; save(MKEY, moreOpen); } }, true);
   document.addEventListener('change', e => { const b = e.target.closest('input[data-act="kbox"]'); if (b) toggleKnown(b.dataset.id); });
   $('lvSeg').addEventListener('click', e => { const b = e.target.closest('button[data-lv]'); if (!b) return; level = +b.dataset.lv; save(LKEY, level); applyLevel(); });
   document.addEventListener('keydown', e => {
