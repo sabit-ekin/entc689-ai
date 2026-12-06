@@ -210,7 +210,7 @@
       }
       return nb.reduce((s, t) => s + y[t.i], 0) / nb.length;
     };
-    const m = { kind: 'knn', method: 'knn', k, weights, n, neighbors, predict, df: n / k,
+    const m = { kind: 'knn', method: 'knn', k, weights, n, neighbors, predict, df: n / k, ybar: y.reduce((s, v) => s + v, 0) / n,
       explain: x0 => { const nb = neighbors(x0), zero = nb.some(t => t.d === 0); return { neighbors: nb.map(t => ({ i: t.i, d: t.d, y: y[t.i], w: weights === 'distance' ? (zero ? (t.d === 0 ? 1 : 0) : 1 / t.d) : 1 })), yhat: predict(x0) }; } };
     m.fitted = x.map(predict); m.resid = y.map((v, i) => v - m.fitted[i]); m.rss = m.resid.reduce((s, v) => s + v * v, 0);
     return m;
@@ -244,7 +244,7 @@
     const path = x0 => { const out = [root]; let t = root; while (t.left) { t = x0 <= t.threshold ? t.left : t.right; out.push(t); } return out; };
     const leaves = []; (function walk(t) { if (t.left) { walk(t.left); walk(t.right); } else leaves.push(t); })(root);
     const predict = x0 => { const pth = path(x0); return pth[pth.length - 1].value; };
-    const m = { kind: 'tree', method: 'tree', root, leaves, path, predict, maxDepth, minLeaf, df: leaves.length, explain: x0 => ({ path: path(x0), yhat: predict(x0) }) };
+    const m = { kind: 'tree', method: 'tree', root, leaves, path, predict, maxDepth, minLeaf, df: leaves.length, depth: Math.max(...leaves.map(l => l.depth)), explain: x0 => ({ path: path(x0), yhat: predict(x0) }) };
     m.leafOf = x0 => { const pth = path(x0); return pth[pth.length - 1]; };
     m.members = leaf => x.map((xi, i) => i).filter(i => m.leafOf(x[i]) === leaf);
     m.fitted = x.map(predict); m.resid = y.map((v, i) => v - m.fitted[i]); m.rss = m.resid.reduce((s, v) => s + v * v, 0);
@@ -326,5 +326,52 @@
     return { spec, rows };
   }
 
-  return { PRESETS, trueF, noiseSd, xRange, makeData, featureMap, standardize, lstsq, quadR, cdSolve, huberSolve, huberObjective, bestSigma, fitLinear, fitKNN, fitTree, METHODS, fit, mse, LAM_RANGE, lambdaGrid, coefPath, biasVariance, complexitySpec, folds, cvMSE, complexityCurve };
+  /* ---------- the explain modes: the prediction as a sum, influence, the gap between two models, a guess ---------- */
+  // parts(m, x0, top): ŷ(x0) = base.v + Σ items[].v, the "evidence adds up" view of every method.
+  //   linear: b + Σ β_j z_j(x0), the `top` largest terms first and the rest together (id 'wo');
+  //   k-NN:   ȳ + Σ w_i (y_i − ȳ) / Σw over the k neighbors, nearest first (the rest together, id 'nbo');
+  //   tree:   the root mean plus, for each cut on the path, the child's mean minus its parent's mean.
+  // rows: the number of item rows this fitted model can ever need (it does not depend on x0, so a panel built
+  // from it keeps its height while x0 moves).
+  function parts(m, x0, top) {
+    top = top || 6;
+    const lump = (its, id) => { if (its.length <= top) return its; const rest = its.slice(top); return its.slice(0, top).concat([{ id, v: rest.reduce((s, t) => s + t.v, 0), n: rest.length, rest }]); };
+    if (m.kind === 'linear') {
+      const t = m.terms(x0).sort((a, b) => Math.abs(b.term) - Math.abs(a.term) || a.j - b.j);
+      return { kind: 'linear', base: { id: 'b', v: m.b0 }, items: lump(t.map(r => ({ id: 'w' + r.j, j: r.j, phi: r.phi, z: r.z, beta: r.beta, v: r.term })), 'wo'), total: m.predict(x0), rows: Math.min(m.p, top) + (m.p > top ? 1 : 0) };
+    }
+    if (m.kind === 'knn') {
+      const e = m.explain(x0), sw = e.neighbors.reduce((s, t) => s + t.w, 0);
+      const its = e.neighbors.map((t, r) => ({ id: 'nb' + r, r, i: t.i, d: t.d, y: t.y, share: t.w / sw, v: t.w * (t.y - m.ybar) / sw }));
+      return { kind: 'knn', base: { id: 'mean', v: m.ybar }, items: lump(its, 'nbo'), total: m.predict(x0), sw, rows: Math.min(m.k, top) + (m.k > top ? 1 : 0) };
+    }
+    const p = m.path(x0), items = [];
+    for (let t = 1; t < p.length; t++) items.push({ id: 'n' + p[t].id, node: p[t], parent: p[t - 1], yes: p[t] === p[t - 1].left, v: p[t].value - p[t - 1].value });
+    return { kind: 'tree', base: { id: 'n' + m.root.id, v: m.root.value }, items, total: p[p.length - 1].value, path: p, rows: m.depth };
+  }
+  // influence of each training point: refit without it and measure how far the fitted values move,
+  //   I_i = (1/n) Σ_j (ŷ(x_j) − ŷ_(−i)(x_j))².  For least squares this is Cook's distance times p·s²/n.
+  function influence(x, y, p) {
+    const n = x.length, m = fit(x, y, p), out = [];
+    for (let i = 0; i < n; i++) {
+      const xo = x.filter((_, j) => j !== i), yo = y.filter((_, j) => j !== i);
+      let s = NaN;
+      try { const mo = fit(xo, yo, p); s = 0; for (let j = 0; j < n; j++) s += (m.fitted[j] - mo.predict(x[j])) ** 2; s /= n; } catch (e) { /* not fittable without it */ }
+      out.push(s);
+    }
+    return out;
+  }
+  // how far apart two fitted curves are on [-1, 1]: the mean and the largest |ŷ_A − ŷ_B| on G evenly spaced places
+  function gap(mA, mB, G) {
+    G = G || 201; let s = 0, mx = -1, at = 0;
+    for (let i = 0; i < G; i++) { const x = -1 + 2 * i / (G - 1), d = Math.abs(mA.predict(x) - mB.predict(x)); s += d; if (d > mx) { mx = d; at = x; } }
+    return { mean: s / G, max: mx, at };
+  }
+  // a guess g of ŷ counts as right when it is within a tenth of the spread of the training targets (at least 0.05)
+  function guessScore(yhat, g, ys) {
+    const tol = Math.max(0.05, 0.1 * (Math.max(...ys) - Math.min(...ys))), err = Math.abs(g - yhat);
+    return { err, tol, ok: err <= tol };
+  }
+
+  return { PRESETS, trueF, noiseSd, xRange, makeData, featureMap, standardize, lstsq, quadR, cdSolve, huberSolve, huberObjective, bestSigma, fitLinear, fitKNN, fitTree, METHODS, fit, mse, LAM_RANGE, lambdaGrid, coefPath, biasVariance, complexitySpec, folds, cvMSE, complexityCurve, parts, influence, gap, guessScore };
 });

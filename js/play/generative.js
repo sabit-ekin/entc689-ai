@@ -14,6 +14,32 @@
   const SCORE = { oracle: 'exact oracle', smooth: 'smoothed oracle', net: 'trained network' };
   const vec = (v, d) => `(${F(v[0], d == null ? 3 : d)}, ${F(v[1], d == null ? 3 : d)})`;
   const tv = (v, d) => T.vec(v, d == null ? 3 : d);
+  // the explain modes (tabs above the lab): [key, label, what it shows (also the tab's tooltip)]
+  const MIXES = [
+    ['classic', 'Classic', 'The lab as it was: five methods, the plane, two linked panels and the Inspector.'],
+    ['detective', 'Detective', 'Diffusion: the block diagram of one denoising step for the particle you pick, with the real numbers of the noise schedule, and how the step adds up.'],
+    ['story', 'Step by step', 'Diffusion: replay the process one box at a time, then the next step; the diagram and the plane move together.'],
+    ['showdown', 'Showdown', 'Diffusion: two runs from the same starting noise (another sampler, step count or score) and where their samples end up apart.'],
+    ['guess', 'Guess first', 'Diffusion: guess where a noisy particle will land before the reverse process shows it.']
+  ];
+  const HINT = {
+    detective: 'Click a particle on the plane to follow it. The diagram is one reverse step for it at the current t, with the real numbers; drag the step slider to change t. Click any box or bar for its math.',
+    story: 'Play walks through one step box by box (about one second each), then moves to the next step. The plane draws each piece as its box lights up. Click a particle to follow another one.',
+    showdown: 'Both panels start from the same noise and use the same random numbers; only one setting differs. Purple lines join the two endpoints of each pair that ends far apart.',
+    guess: 'Four lettered places are marked on the plane. One is where the ringed particle will be at t = 0. Guess, then press Generate to watch it travel.'
+  };
+  const SAMPLES = [
+    { id: 'iris', name: 'Iris flowers', file: 'data/samples/iris.csv', about: '150 flowers: petal length against petal width', spec: { kind: 'points', label: -1, x: 2, y: 3 },
+      cite: 'Fisher, R. (1936). Iris. UCI Machine Learning Repository, <a href="https://doi.org/10.24432/C56C76" target="_blank" rel="noopener">doi:10.24432/C56C76</a>, CC BY 4.0; the copy bundled with scikit-learn, column names lightly edited.' },
+    { id: 'wine', name: 'Wine cultivars', file: 'data/samples/wine.csv', about: '178 wines, 13 chemical measurements, as two principal components', spec: { kind: 'points', label: -1, x: 'pca' },
+      cite: 'Aeberhard, S. and Forina, M. (1992). Wine. UCI Machine Learning Repository, <a href="https://doi.org/10.24432/C5PC7J" target="_blank" rel="noopener">doi:10.24432/C5PC7J</a>, CC BY 4.0; the copy bundled with scikit-learn, column names lightly edited.' },
+    { id: 'cancer', name: 'Breast cancer cells', file: 'data/samples/breast-cancer.csv', about: '569 tumors: worst radius against worst concave points', spec: { kind: 'points', label: -1, x: 20, y: 27 },
+      cite: 'Wolberg, W., Mangasarian, O., Street, N. and Street, W. (1993). Breast Cancer Wisconsin (Diagnostic). UCI Machine Learning Repository, <a href="https://doi.org/10.24432/C5DW2B" target="_blank" rel="noopener">doi:10.24432/C5DW2B</a>, CC BY 4.0; the copy bundled with scikit-learn, column names lightly edited.' }
+  ];
+  const TABLE_SCALE = 2;   // a table's points come in the box [-0.9, 0.9]^2; the lab's shapes span about [-1.8, 1.8]^2
+  const hasData = () => !!(PG.data && window.PGA && window.PGA.data);
+  const isExt = t => t === 'own' || SAMPLES.some(s => s.id === t);
+  const GUESS_AT = [['0', 'Pure noise'], ['50', 'Halfway'], ['75', 'Three quarters']];
 
   if (!document.getElementById('generative-style')) {
     const s = document.createElement('style'); s.id = 'generative-style';
@@ -21,7 +47,17 @@
       + '.gn-stage .gn-main{grid-row:1/3}.gn-bar{display:inline-block;height:.6em;background:var(--c);border-radius:2px;vertical-align:middle;margin-right:.3em}'
       + '.gn-sw{display:inline-block;width:.75em;height:.75em;border-radius:50%;background:var(--c);vertical-align:-.05em;margin-right:.25em}'
       + '.gn-warn{color:var(--p-rose);font-weight:700}'
-      + '@media (max-width:760px){.pg-stage.gn-stage{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto}.gn-stage .gn-main{grid-row:auto}.pg-stage .pg-cv.gn-side{min-height:56vw}.pg-stage .pg-cv.gn-chart{min-height:44vw}}';
+      // the explain modes: two canvases in a row of fixed height, the panel under them grows with its content
+      + '.gn-panel{display:none}.pg-stage.gn-stage.gn-mx{grid-template-columns:minmax(0,1.35fr) minmax(0,1fr);grid-template-rows:24em auto;align-content:start}'
+      + '.gn-mx .gn-main{grid-row:auto}.gn-mx .gn-chart{display:none}.gn-mx .gn-panel{display:block;grid-column:1/-1}'
+      + '.gn-panel .pg-dh{white-space:nowrap;overflow:hidden;text-overflow:ellipsis}.gn-hint{margin:0 0 .4em;color:var(--ink-2);line-height:1.4;min-height:2.8em}'
+      + '.gn-bar2{display:flex;gap:.4em;align-items:center;margin:.1em 0 .4em;font-size:.92em;color:var(--ink-2);white-space:nowrap;overflow:hidden}.gn-bar2 .btn{flex:none}'
+      + '.gn-wb{cursor:pointer}.gn-wb rect{fill:var(--c);fill-opacity:.62;stroke:var(--c);stroke-width:1}.gn-wb:hover rect{fill-opacity:.9}.gn-wb.on rect{stroke:var(--ink);stroke-width:2.2}'
+      + '.gn-sdt{border-collapse:collapse;width:100%;font-size:.92em;margin:.2em 0 .5em}.gn-sdt th,.gn-sdt td{padding:.2em .5em;border-bottom:1px solid var(--line);text-align:left;white-space:nowrap}.gn-sdt td{font-family:var(--mono)}.gn-sdt .a{color:var(--p-blue)}.gn-sdt .b{color:var(--p-orange)}'
+      + '.gn-gw{min-height:12.5em}.gn-ans{min-height:12.5em}.gn-ans .pg-verdict{min-height:4.3em}.gn-sep{border-top:1px solid var(--line);margin:.6em 0 .3em}'
+      + '.gn-src{font-size:.86em;line-height:1.4;padding:.5em .6em;border:1px solid var(--line);border-radius:8px;background:var(--sunk);display:flex;flex-direction:column;gap:.3em}.gn-src[hidden]{display:none}.gn-cite{font-size:.9em;color:var(--ink-2)}'
+      + '@media (max-width:760px){.pg-stage.gn-stage{grid-template-columns:minmax(0,1fr);grid-template-rows:auto auto auto}.gn-stage .gn-main{grid-row:auto}.pg-stage .pg-cv.gn-side{min-height:56vw}.pg-stage .pg-cv.gn-chart{min-height:44vw}'
+      + '.pg-stage.gn-stage.gn-mx{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}.gn-mx .gn-panel{grid-column:auto}.gn-bar2{flex-wrap:wrap;white-space:normal}.gn-bar2 span{flex-basis:100%}.gn-sdt th,.gn-sdt td{white-space:normal;overflow-wrap:anywhere}}';
     document.head.appendChild(s);
   }
 
@@ -30,16 +66,22 @@
     const num = (v, d, lo, hi) => { const x = parseFloat(v); return v != null && v !== '' && isFinite(x) ? Math.min(hi, Math.max(lo, x)) : d; };
     const pick = (v, list, d) => (list.includes(v) ? v : d);
     const st = {
-      target: pick(P.t, Object.keys(A.TARGETS).concat(['draw']), 'ring'), n: Math.round(num(P.n, 300, 40, 600)), seed: Math.round(num(P.seed, 1, 1, 9999)),
+      target: pick(P.t, Object.keys(A.TARGETS).concat(['draw'], hasData() ? ['own'].concat(SAMPLES.map(s => s.id)) : []), 'ring'), n: Math.round(num(P.n, 300, 40, 600)), seed: Math.round(num(P.seed, 1, 1, 9999)),
       method: pick(P.m, METHODS.map(m => m[0]), 'diff'), mode: 'inspect',
       K: Math.round(num(P.K, 8, 1, 16)), h: num(P.h, 0.1, 0.01, 0.8),
       lrD: num(P.lrd, 1e-3, 1e-4, 1e-2), lrG: num(P.lrg, 1e-3, 1e-4, 1e-2), kD: Math.round(num(P.kd, 1, 1, 5)), loss: pick(P.loss, ['ns', 'mm'], 'ns'), arrows: P.arr !== '0',
       beta: num(P.beta, 1, 0.01, 10), dnoise: P.dn !== '0',
       proc: pick(P.proc, ['rev', 'fwd'], 'rev'), T: pick(+P.T, TSTEPS, 200), sched: pick(P.sc, ['linear', 'cosine'], 'cosine'), S: Math.round(num(P.S, 200, 1, 200)),
       score: pick(P.sm, ['oracle', 'smooth', 'net'], 'oracle'), bw: num(P.bw, 0.12, 0.02, 0.5), sampler: pick(P.sp, ['ddpm', 'ddim'], 'ddpm'),
-      cmp: pick(P.cmp, ['off', 'sampler', 'steps'], 'off'), S2: Math.round(num(P.s2, 10, 1, 200)), field: P.fld === '1', k: 0
+      cmp: pick(P.cmp, ['off', 'sampler', 'steps'], 'off'), S2: Math.round(num(P.s2, 10, 1, 200)), field: P.fld === '1', k: 0,
+      // the explain mode, its focus particle (or training point in the forward process), the replay box, the guess and score
+      mx: pick(P.mx, MIXES.map(x => x[0]), 'classic'), f: Math.round(num(P.f, 0, 0, 599)), rev: -1, rk: -1, guess: null, gkey: '', gopt: null, tally: [0, 0],
+      gq: pick(P.gq, GUESS_AT.map(x => x[0]), '50'), sd: pick(P.sd, ['sampler', 'steps', 'score'], 'sampler'), round: 0
     };
     st.S = Math.min(st.S, st.T); st.S2 = Math.min(st.S2, st.T);
+    if (st.mx !== 'classic') { st.method = 'diff'; if (st.mx === 'showdown' || st.mx === 'guess') st.proc = 'rev'; }
+    // a table: link settings for a sample's columns (dx, dy, ds); your own table comes from this browser's storage only
+    if (isExt(st.target) && st.target !== 'own' && P.dx != null) st.spec = { kind: 'points', label: -1, x: P.dx === 'pca' ? 'pca' : +P.dx, y: +P.dy, scale: P.ds || undefined };
 
     /* ---------- state of the data and the models ---------- */
     let X = [], Xe = [], Eref = NaN, baseCopy = NaN, dataVer = 0;
@@ -48,22 +90,36 @@
     let sch = A.schedule(st.T, st.sched), res = null, resB = null, gen = [], metCache = null;
     let dead = false, zRound = 0, xRound = 0, netTrain = 0, netCap = 0, netFrames = 0, latentPick = null, ptDrag = false, lastPaint = null;
     const paintR = M.rng(4242);
+    // EXT: a table in use { X (in the lab's units), built (data-algo.js), meta { name, text, spec, sample } }
+    let EXT = null, extMsg = '', loading = '';
 
     /* ---------- layout ---------- */
     const L = PG.layout(body);
+    const grow = PG.grow(body, { stick: st.mx === 'classic' });   // no scrolling inside; in a mode the lab grows with the panel
     L.stage.classList.add('gn-stage');
+    if (st.mx !== 'classic') L.stage.classList.add('gn-mx');
     const cvMain = PG.canvas(L.stage, { label: 'The plane: the target samples (faint) and the generated samples on top', drag: true, cls: 'gn-main' });
     const cvTop = PG.canvas(L.stage, { label: 'A linked view for the chosen method', caption: ' ', cls: 'gn-side' });
     const cvBot = PG.canvas(L.stage, { label: 'Training curves or the noise schedule', caption: ' ', focus: false, cls: 'gn-chart' });
     const capTop = cvTop.wrap.querySelector('.pg-cap'), capBot = cvBot.wrap.querySelector('.pg-cap');
+    // the explain panel of a mode (hidden in Classic): block diagrams, the sum, the replay bar, the guess
+    const panel = PG.dpanel(L.stage, { onBox: id => onBox(id), onHover: id => onBoxHover(id) });
+    panel.classList.add('gn-panel');
+    const modeBar = PG.modes(body, MIXES, st.mx, v => setMix(v));
 
     const gData = PG.ui.group(L.rail, 'Target');
-    PG.ui.select(gData, { label: 'Shape', value: st.target, options: Object.entries(A.TARGETS).concat([['draw', 'Draw your own (paint points)']]), onChange: v => { st.target = v; newData(true); syncRail(); } });
+    const selT = PG.ui.select(gData, { label: 'Shape', value: st.target, options: [], onChange: v => pickTarget(v) });
+    selT.input.innerHTML = `<optgroup label="Made-up shapes">${Object.entries(A.TARGETS).map(([k, t]) => `<option value="${k}">${PG.esc(t)}</option>`).join('')}<option value="draw">Draw your own (paint points)</option></optgroup>`
+      + (hasData() ? `<optgroup label="Real data">${SAMPLES.map(s => `<option value="${s.id}">${PG.esc(s.name)}</option>`).join('')}</optgroup><optgroup label="Yours"><option value="own">Your data (paste or upload)…</option></optgroup>` : '');
+    selT.input.value = st.target;
+    const srcCard = PG.el(gData, 'div', 'gn-src'); srcCard.hidden = true;
+    if (hasData()) PG.ui.buttons(gData, [{ label: 'Your data…', primary: true, title: 'Paste or upload a table, or open a real dataset: the lab learns the shape of its points', onClick: () => openData() }]);
     const sN = PG.ui.slider(gData, { label: 'Training points', min: 40, max: 600, step: 20, value: st.n, onChange: v => { st.n = v; newData(false); } });
     const bNew = PG.ui.buttons(gData, [{ label: 'New sample', onClick: () => { st.seed++; newData(false); } }, { label: 'Clear', onClick: () => { X = []; dataChanged(false); } }]);
     const segMode = PG.ui.seg(gData, { label: 'Clicking the plane', value: 'inspect', options: [['inspect', 'Inspect', 'Click to explain'], ['paint', 'Paint', 'Drag to paint training points'], ['erase', 'Erase', 'Drag to erase training points']], onChange: v => { st.mode = v; } });
     const gMeth = PG.ui.group(L.rail, 'Method');
-    PG.ui.seg(gMeth, { value: st.method, options: METHODS.map(([k, t]) => [k, t, NAME[k]]), onChange: v => { setMethod(v); } });
+    const segMeth = PG.ui.seg(gMeth, { value: st.method, options: METHODS.map(([k, t]) => [k, t, NAME[k]]), onChange: v => { setMethod(v); } });
+    const methNote = PG.ui.note(gMeth, 'The explain modes take diffusion apart. Choose Classic (the tab above) to compare all five methods.');
     const gOpt = PG.ui.group(L.rail, 'Settings');
     const gRun = PG.ui.group(L.rail, 'Run');
     const runOpts = { step: () => stepMethod(), reset: () => resetMethod(), draw: () => frameDraw(), toEnd: () => toEnd(), speeds: [['Slow', 1], ['Normal', 4], ['Fast', 12]], speed: 1, visible: () => cvMain.visible(), done: () => afterRun() };
@@ -80,10 +136,73 @@
     const metNote = PG.ui.note(gMet, '');
 
     function syncRail() {
+      const ext = isExt(st.target);
       bNew.btns[1].hidden = st.target !== 'draw';
-      segMode.el.hidden = st.target !== 'draw';
-      sN.el.hidden = st.target === 'draw';
-      if (st.target !== 'draw') { st.mode = 'inspect'; segMode.set('inspect', true); }
+      bNew.btns[0].hidden = ext; bNew.el.hidden = ext;
+      segMode.el.hidden = st.target !== 'draw' || mixOn();
+      sN.el.hidden = st.target === 'draw' || ext;
+      if (st.target !== 'draw' || mixOn()) { st.mode = 'inspect'; segMode.set('inspect', true); }
+      segMeth.el.hidden = mixOn(); methNote.hidden = !mixOn();
+    }
+    const mixOn = () => st.mx !== 'classic';
+
+    /* ---------- a table as the training points ("Your data", kind 'points': no answer column) ---------- */
+    function pickTarget(v) {
+      loading = ''; extMsg = '';
+      if (v === 'own' && !(EXT && !EXT.meta.sample) && !PG.data.recall('generative')) { selT.input.value = st.target; openData(); return; }
+      st.target = v; st.spec = null; newData(true); syncRail();
+    }
+    function loadExt() {
+      const want = st.target, s = SAMPLES.find(x => x.id === want);
+      if (!s) {
+        const m = PG.data.recall('generative');
+        if (m && m.text) { const b = PGA.data.build(PGA.data.parse(m.text), Object.assign({}, m.spec, { kind: 'points' })); if (!b.error) { useExt(b, m); return; } }
+        extMsg = 'Your own table is not part of the link and was not remembered in this browser, so the lab opened the ring. Choose “Your data…” to open it again.';
+        st.target = 'ring'; selT.input.value = 'ring'; newData(true); syncRail(); return;
+      }
+      loading = s.name;
+      PG.data.sample(s).then(text => {
+        if (dead || st.target !== want) return;
+        loading = '';
+        const spec = Object.assign({ maxRows: 300, seed: 1 }, st.spec || s.spec, { kind: 'points' }), b = PGA.data.build(PGA.data.parse(text), spec);
+        if (b.error) { extMsg = b.error; st.spec = null; st.target = 'ring'; selT.input.value = 'ring'; newData(true); syncRail(); return; }
+        useExt(b, { name: s.name, text, spec, sample: s.id });
+      }, () => { if (dead) return; loading = ''; extMsg = `${s.name} could not be loaded. Check the connection and try again.`; st.target = 'ring'; selT.input.value = 'ring'; newData(true); syncRail(); });
+    }
+    function useExt(b, meta) {
+      EXT = { built: b, meta, X: b.X.map(p => [TABLE_SCALE * p[0], TABLE_SCALE * p[1]]) };
+      st.target = meta.sample || 'own'; st.spec = meta.spec; selT.input.value = st.target;
+      newData(true); syncRail();
+    }
+    function openData(file) {
+      if (!hasData()) return;
+      PG.data.open({
+        host: body, kind: 'points', title: 'The lab learns the shape of your points: choose two number columns, or the principal components of many. No answer column is needed.',
+        samples: SAMPLES, maxRows: 300, file,
+        current: EXT && !file ? Object.assign({ remembered: !EXT.meta.sample && !!PG.data.recall('generative') }, EXT.meta) : null,
+        onUse: (b, meta) => {
+          if (!meta.sample) { if (meta.remembered) { if (!PG.data.remember('generative', meta)) extMsg = 'This browser would not store the table (too large or private mode); it stays until you leave the page.'; } else PG.data.forget('generative'); }
+          useExt(b, meta);
+        }
+      });
+    }
+    function paintSrc() {
+      if (!EXT) { srcCard.hidden = !(extMsg || loading); srcCard.innerHTML = loading ? `<p class="pg-note">Loading ${PG.esc(loading)}…</p>` : extMsg ? `<p class="pg-note">${PG.esc(extMsg)}</p>` : ''; return; }
+      const b = EXT.built;
+      srcCard.hidden = false;
+      srcCard.innerHTML = `<div><b>${PG.esc(EXT.meta.name)}</b> <span class="pg-note">· ${b.X.length} of ${b.report.rows} rows</span></div><div class="pg-note">x₁: ${PG.esc(b.axes[0].name)}<br>x₂: ${PG.esc(b.axes[1].name)}</div>` + (extMsg ? `<p class="pg-note">${PG.esc(extMsg)}</p>` : '');
+    }
+    // a place in the lab's units, written in the table's own columns
+    const inTable = x => EXT ? EXT.built.axes.map((ax, j) => `${PG.esc(ax.name)} ≈ ${+PGA.data.unscale(ax, x[j] / TABLE_SCALE).toPrecision(4)}`).join(', ') : '';
+    function extAbout() {
+      if (!EXT) return '';
+      const b = EXT.built, ax = b.axes, s = SAMPLES.find(x => x.id === EXT.meta.sample);
+      const sig = v => { const t = +v.toPrecision(4); return Math.abs(t) >= 1e5 || (t !== 0 && Math.abs(t) < 1e-3) ? T.n(t, 4) : String(t); };
+      const lin = j => `\\(x_${j + 1}=${sig(TABLE_SCALE * ax[j].a)}\\,v_${j + 1}${ax[j].b < 0 ? '-' : '+'}${sig(Math.abs(TABLE_SCALE * ax[j].b))}\\)`;
+      let h = `<p><b>Your data.</b> ${PG.esc(EXT.meta.name)}: x₁ is ${PG.esc(ax[0].name)} and x₂ is ${PG.esc(ax[1].name)}, each rescaled to fit the plane: ${lin(0)} and ${lin(1)}, where \\(v_1, v_2\\) are the values in the table. Each method learns the shape of these ${X.length} points; quality is measured against the same points.</p>`;
+      if (b.notes.length) h += `<p>${b.notes.map(PG.esc).join(' ')}</p>`;
+      if (s) h += `<p class="gn-cite">${s.cite}</p>`;
+      return h;
     }
 
     /* ---------- settings of each method ---------- */
@@ -111,7 +230,7 @@
         PG.ui.check(gOpt, { label: 'Add decoder noise σₓ = 0.1 to samples', value: st.dnoise, onChange: v => { st.dnoise = v; computeGen(); update(true); } });
         PG.ui.note(gOpt, 'Click the latent view (right) to decode any z.');
       } else {
-        PG.ui.seg(gOpt, { label: 'Process', value: st.proc, options: [['rev', 'Reverse (generate)'], ['fwd', 'Forward (add noise)']], onChange: v => { st.proc = v; st.k = 0; kf = 0; insp.pin(null); buildOptions(); update(true); } });
+        if (st.mx !== 'showdown' && st.mx !== 'guess') PG.ui.seg(gOpt, { label: 'Process', value: st.proc, options: [['rev', 'Reverse (generate)'], ['fwd', 'Forward (add noise)']], onChange: v => { stopStory(); st.proc = v; st.k = 0; kf = 0; st.f = 0; st.rev = -1; insp.pin(null); buildOptions(); update(true); } });
         PG.ui.select(gOpt, { label: 'Diffusion steps T', value: String(st.T), options: TSTEPS.map(t => [String(t), String(t)]), onChange: v => { st.T = +v; st.S = Math.min(st.S, st.T); st.S2 = Math.min(st.S2, st.T); newSchedule(); buildOptions(); } });
         PG.ui.seg(gOpt, { label: 'Noise schedule', value: st.sched, options: [['linear', 'Linear'], ['cosine', 'Cosine']], onChange: v => { st.sched = v; newSchedule(); } });
         if (st.proc === 'rev') {
@@ -122,14 +241,25 @@
         if (st.score === 'smooth') logSlider(gOpt, { label: 'Smoothing bandwidth', lo: 0.02, hi: 0.5, value: st.bw, fmt: v => v.toFixed(3), onChange: v => { st.bw = v; resample(); update(true); } });
         if (st.score === 'net') PG.ui.buttons(gOpt, [{ label: netTrain ? 'Pause training' : 'Train network', primary: true, onClick: () => { netTrain ? stopNet() : startNet(); buildOptions(); } }, { label: 'New network', onClick: () => { stopNet(); netM = A.epsNet({ seed: st.seed }); resample(); buildOptions(); update(true); } }]);
         PG.ui.check(gOpt, { label: 'Score field (arrows)', value: st.field, onChange: v => { st.field = v; save(); draw(); } });
-        if (st.proc === 'rev') {
+        if (st.proc === 'rev' && st.mx === 'classic') {
           PG.ui.seg(gOpt, { label: 'Compare (right panel)', value: st.cmp, options: [['off', 'Off'], ['sampler', 'Other sampler'], ['steps', 'Other step count']], onChange: v => { st.cmp = v; resample(); buildOptions(); update(true); } });
           if (st.cmp === 'steps') PG.ui.slider(gOpt, { label: 'Steps in the right panel', min: 1, max: Math.min(200, st.T), value: st.S2, onChange: v => { st.S2 = v; resample(); update(true); } });
         }
+        if (st.mx === 'showdown') {
+          // the rival run B (right panel): the same start x_T and the same noise z, one setting changed
+          PG.ui.seg(gOpt, { label: 'Showdown: run B changes', value: st.sd, options: [['sampler', 'Sampler', 'B uses the other sampler (DDPM or DDIM)'], ['steps', 'Steps', 'B takes a different number of steps'], ['score', 'Score', 'B uses the other score: exact oracle against smoothed oracle']], onChange: v => { st.sd = v; resample(); buildOptions(); update(true); } });
+          if (st.sd === 'steps') PG.ui.slider(gOpt, { label: 'Steps of run B', min: 1, max: Math.min(200, st.T), value: st.S2, onChange: v => { st.S2 = v; resample(); update(true); } });
+          if (st.sd === 'score' && st.score !== 'smooth') logSlider(gOpt, { label: 'Smoothing bandwidth (run B)', lo: 0.02, hi: 0.5, value: st.bw, fmt: v => v.toFixed(3), onChange: v => { st.bw = v; resample(); update(true); } });
+        }
+        if (st.mx === 'guess') {
+          PG.ui.seg(gOpt, { label: 'Guess from', value: st.gq, options: GUESS_AT.map(([k, t]) => [k, t, k === '0' ? 'Guess at t = T, before the first step' : `Guess after ${k}% of the steps`]), onChange: v => { st.gq = v; newQuestion(false); } });
+          PG.ui.buttons(gOpt, [{ label: 'Next particle', primary: true, title: 'A new particle to guess about', onClick: () => newQuestion(true) }]);
+        }
         const nk = Math.max(1, A.timesteps(st.T, st.S).length - 1);
-        sScrub = PG.ui.slider(gExtra, { label: st.proc === 'rev' ? 'Reverse process: step' : 'Forward process: step', min: 0, max: st.proc === 'rev' ? nk : st.T, value: st.k, fmt: v => 't = ' + curT(v), onInput: v => { runner.stop(); st.k = v; kf = v; update(true); } });
+        sScrub = PG.ui.slider(gExtra, { label: st.proc === 'rev' ? 'Reverse process: step' : 'Forward process: step', min: 0, max: st.proc === 'rev' ? nk : st.T, value: st.k, fmt: v => 't = ' + curT(v), onInput: v => { runner.stop(); stopStory(); st.k = v; kf = v; update(true); } });
         PG.ui.buttons(gExtra, [{ label: 'New noise', title: 'Draw new starting noise x_T and new DDPM noise z', onClick: () => { xRound++; zRound = 0; resample(); update(true); } }].concat(st.proc === 'rev' ? [{ label: 'New z only', title: 'Keep the starting noise x_T; draw new noise z for the DDPM steps', onClick: () => { zRound++; resample(); update(true); } }] : []));
       }
+      metNote.style.minHeight = m === 'diff' ? '7.2em' : '';
       // the runner's meaning changes with the method
       runner.el.hidden = m === 'kde';
       runOpts.playLabel = m === 'diff' ? (st.proc === 'rev' ? 'Generate' : 'Add noise') : m === 'gmm' ? 'Run EM' : 'Train';
@@ -147,16 +277,25 @@
     }
 
     /* ---------- data ---------- */
+    // the training points are given (drawn or from a table), not sampled from a known shape
+    const given = () => st.target === 'draw' || isExt(st.target);
     function newData(resetNets) {
-      if (st.target === 'draw') { if (resetNets) X = []; }
-      else X = A.target(st.target, st.n, st.seed);
+      if (isExt(st.target)) {
+        if (EXT && (EXT.meta.sample || 'own') === st.target) { X = EXT.X.map(p => p.slice()); }
+        else { EXT = null; X = []; if (hasData()) loadExt(); }
+      } else {
+        EXT = null;
+        if (st.target === 'draw') { if (resetNets) X = []; }
+        else X = A.target(st.target, st.n, st.seed);
+      }
+      paintSrc();
       dataChanged(resetNets);
     }
     function dataChanged(resetNets) {
       dataVer++;
-      Xe = st.target === 'draw' ? X : A.target(st.target, 400, 9000 + st.seed);
-      Eref = st.target === 'draw' ? NaN : A.energy(A.target(st.target, NG, 7000 + st.seed), Xe);
-      baseCopy = st.target === 'draw' || !X.length ? NaN : A.copies(A.target(st.target, NG, 5000 + st.seed), X);
+      Xe = given() ? X : A.target(st.target, 400, 9000 + st.seed);
+      Eref = given() ? NaN : A.energy(A.target(st.target, NG, 7000 + st.seed), Xe);
+      baseCopy = given() || !X.length ? NaN : A.copies(A.target(st.target, NG, 5000 + st.seed), X);
       bank = A.noiseBank(NG, 1000 + st.seed); bank2 = A.noiseBank(NG, 2000 + st.seed);
       fwdEps = A.noiseBank(Math.max(1, X.length), 3000 + st.seed).map(b => b.z);
       if (resetNets) { stopNet(); ganM = vaeM = netM = null; latentPick = null; }
@@ -176,7 +315,9 @@
       if (st.method === 'kde') o.h = st.h;
       if (st.method === 'gan') Object.assign(o, { lrd: st.lrD, lrg: st.lrG, kd: st.kD, loss: st.loss, arr: st.arrows ? '' : 0 });
       if (st.method === 'vae') Object.assign(o, { beta: st.beta, dn: st.dnoise ? '' : 0 });
-      if (st.method === 'diff') Object.assign(o, { proc: st.proc, T: st.T, sc: st.sched, S: st.S, sm: st.score, bw: st.score === 'smooth' ? st.bw : '', sp: st.sampler, cmp: st.cmp === 'off' ? '' : st.cmp, s2: st.cmp === 'steps' ? st.S2 : '', fld: st.field ? 1 : '' });
+      if (st.method === 'diff') Object.assign(o, { proc: st.proc, T: st.T, sc: st.sched, S: st.S, sm: st.score, bw: st.score === 'smooth' || (st.mx === 'showdown' && st.sd === 'score') ? st.bw : '', sp: st.sampler, cmp: st.cmp === 'off' ? '' : st.cmp, s2: st.cmp === 'steps' || (st.mx === 'showdown' && st.sd === 'steps') ? st.S2 : '', fld: st.field ? 1 : '' });
+      if (isExt(st.target)) { o.n = ''; if (st.target !== 'own' && st.spec) Object.assign(o, { dx: st.spec.x, dy: st.spec.x === 'pca' ? '' : st.spec.y, ds: st.spec.scale || '' }); }
+      if (st.mx !== 'classic') Object.assign(o, { mx: st.mx, f: st.f || '', sd: st.mx === 'showdown' ? st.sd : '', gq: st.mx === 'guess' ? st.gq : '' });
       api.save(o);
     }
 
@@ -202,9 +343,16 @@
       if (!X.length || (st.score === 'net' && !netM)) return;
       const mdl = scoreModel(), seed = 31 * st.seed + 7 + 104729 * xRound, zseed = 977 * st.seed + 7919 * zRound + 13;
       res = A.sample({ sch, steps: st.S, N: NG, seed, zseed, sampler: st.sampler, model: mdl });
-      if (st.cmp !== 'off') resB = A.sample({ sch, steps: st.cmp === 'steps' ? st.S2 : st.S, N: NG, seed, zseed, sampler: st.cmp === 'sampler' ? (st.sampler === 'ddpm' ? 'ddim' : 'ddpm') : st.sampler, model: mdl, xT: res.path[0] });
-      if (st.proc === 'rev') { const end = res.ts.length - 1; st.k = wasEnd ? end : Math.min(st.k, end); kf = runner.playing() ? Math.min(kf, end) : st.k; }
+      const ck = cmpKind();
+      if (ck !== 'off') resB = A.sample({ sch, steps: ck === 'steps' ? st.S2 : st.S, N: NG, seed, zseed, sampler: ck === 'sampler' ? (st.sampler === 'ddpm' ? 'ddim' : 'ddpm') : st.sampler, model: ck === 'score' ? A.scoreModel(scoreB(), { X, h: st.bw, net: netM }) : mdl, xT: res.path[0] });
+      runVer++; sdCache = null; netAtRun = netM ? netM.it : -1;
+      if (st.proc === 'rev') { const end = res.ts.length - 1; st.k = st.mx === 'guess' ? Math.min(st.k, end) : wasEnd ? end : Math.min(st.k, end); kf = runner.playing() ? Math.min(kf, end) : st.k; }
+      if (st.f >= NG) st.f = 0;
     }
+    // what the right panel compares: Classic's Compare setting, Showdown's rival run, or nothing (the other modes)
+    const cmpKind = () => (st.method !== 'diff' || st.proc !== 'rev' ? 'off' : st.mx === 'classic' ? st.cmp : st.mx === 'showdown' ? st.sd : 'off');
+    const scoreB = () => (st.score === 'oracle' ? 'smooth' : 'oracle');
+    let runVer = 0, sdCache = null, netAtRun = -1;
     // the generated samples of the current method, each { x, ... } (what the Inspector explains)
     function computeGen() {
       const m = st.method;
@@ -257,7 +405,9 @@
       const playing = runner.playing();
       if (!playing || frames % 12 === 0) metrics();
       const now = performance.now(); if (!playing || now - lastInsp > 250) { lastInsp = now; insp.refresh(); }
+      if (mixOn() && st.k !== lastPanelK && (!playing || now - lastPanel > 150)) { lastPanel = now; renderPanel(); }
     }
+    let lastPanel = 0, lastPanelK = -1;
     function runInfo() {
       const m = st.method;
       const txt = m === 'gmm' ? `EM iteration ${gmmIt}` : m === 'gan' ? `D steps ${ganM ? ganM.it : 0} · G steps ${ganM ? ganM.optG.t : 0}` : m === 'vae' ? `step ${vaeM ? vaeM.it : 0}` : m === 'diff' ? `t = ${curT(st.k)} of ${st.T}` : '';
@@ -276,7 +426,8 @@
         if (!cvMain.visible()) { stopNet(); return; }
         for (let i = 0; i < 6; i++) netM.step(X, sch);
         netFrames++;
-        if (netFrames % 45 === 0 && st.method === 'diff' && st.score === 'net') { resample(); computeGen(); metrics(); insp.refresh(); }
+        // new samples from the improving network (not while a guess is open or a replay runs: they would change under it)
+        if (netFrames % 45 === 0 && st.method === 'diff' && st.score === 'net' && st.mx !== 'guess' && !storyT) { resample(); computeGen(); metrics(); insp.refresh(); renderPanel(); }
         if (st.method === 'diff') { drawChart(); runInfo(); if (netFrames % 45 === 0) draw(); }
         if (netM.it >= netCap) { stopNet(); if (st.method === 'diff') buildOptions(); return; }
         netRaf = requestAnimationFrame(loop);
@@ -288,7 +439,7 @@
       if (was && !dead && st.method === 'diff' && st.score === 'net') { resample(); computeGen(); update(true); }
     }
     function setMethod(v) {
-      runner.stop(); st.method = v; latentPick = null;
+      runner.stop(); st.method = v; latentPick = null; segMeth.set(v, true);
       ensureNets(); computeGen(); insp.pin(null); buildOptions(); save(); update(true);
       if ((v === 'gan' && ganM.it === 0) || (v === 'vae' && vaeM.it === 0)) { if (X.length) runner.play(); }
       if (v === 'diff' && st.score === 'net' && netM.it === 0) startNet();
@@ -305,11 +456,11 @@
       const c = metCache, m = st.method;
       const third = m === 'gmm' ? (gmm ? F(gmmLL[gmmLL.length - 1], 3) : '–') : m === 'kde' ? F(st.h, 3) : m === 'gan' ? String(ganM.optG.t) : m === 'vae' ? (vaeM.hist.length ? F(ema(vaeM.hist.map(h => h.elbo)), 2) : '–') : (st.proc === 'rev' && isFinite(c.cp) ? (100 * c.cp).toFixed(0) + '%' : '–');
       met.set(F(c.E, 4), c.rm ? `${c.rm.covered} / 8` : 'n/a', third);
-      let note = isFinite(Eref) ? `A fresh sample from the target scores about ${F(Eref, 4)}. ` : (st.target === 'draw' ? 'Drawn data: scored against your points. ' : '');
+      let note = isFinite(Eref) ? `A fresh sample from the target scores about ${F(Eref, 4)}. ` : (st.target === 'draw' ? 'Drawn data: scored against your points. ' : EXT ? 'A table: scored against its own points. ' : '');
       if (c.rm) note += `${(100 * c.rm.quality).toFixed(0)}% of the samples land within 3σ of a ring center. `;
       if (m === 'diff' && st.proc === 'rev' && isFinite(c.cp)) note += `Copies: ${(100 * c.cp).toFixed(0)}% of the samples lie within 0.01 of a training point${isFinite(baseCopy) ? ` (a fresh target sample: ${(100 * baseCopy).toFixed(0)}%)` : ''}${isFinite(baseCopy) && c.cp > 2 * baseCopy + 0.05 ? ': the model is copying its training data.' : '.'}`;
       if (m === 'diff' && st.proc === 'rev' && st.k < (res ? res.ts.length - 1 : 0)) note += ' (Scores the particles at the scrubbed step.)';
-      if (!X.length) note = 'No training points yet: choose Paint and drag on the plane.';
+      if (!X.length) note = loading ? `Loading ${loading}…` : isExt(st.target) ? 'No table yet: choose “Your data…”.' : 'No training points yet: choose Paint and drag on the plane.';
       metNote.textContent = note;
     }
     const ema = a => { let s = a[0]; for (let i = 1; i < a.length; i++) s = 0.97 * s + 0.03 * a[i]; return s; };
@@ -377,6 +528,7 @@
         });
       }
       if (m === 'diff' && st.field && X.length && curAb() < 1) drawField(ctx, v, C);
+      if (st.mx === 'showdown') drawPairs(ctx, v, C);
       // generated samples
       if (m === 'gan' && st.arrows && X.length) gen.forEach((g, i) => { if (i % 2) return; const e = ganM.genGrad(g.x), s = 0.6 / Math.max(0.05, Math.hypot(e.grad[0], e.grad[1]) ** 0.5); const d = [-e.grad[0] * s * 0.25, -e.grad[1] * s * 0.25]; if (Math.hypot(d[0], d[1]) * v.sx < 3) return; PG.arrow(ctx, v.X(g.x[0]), v.Y(g.x[1]), v.X(g.x[0] + d[0]), v.Y(g.x[1] + d[1]), { color: PG.rgba(C.ink, 0.55), lw: 1.1, head: 4.5 }); });
       gen.forEach(g => {
@@ -384,13 +536,14 @@
         dot(ctx, v, g.x, 3.1, col, PG.rgba(C.surface, 0.85));
       });
       // the selection
-      if (sel) drawSelection(ctx, v, C, sel);
+      if (sel && !mixOn()) drawSelection(ctx, v, C, sel);
+      if (mixOn()) drawFocus(ctx, v, C);
       if (latentPick && (m === 'vae' || m === 'gan')) { const x = m === 'vae' ? vaeM.decode(latentPick) : ganM.gen(latentPick); dot(ctx, v, x, 6, zcolor(latentPick, C), C.ink); PG.text(ctx, 'decoded z', v.X(x[0]) + 9, v.Y(x[1]) - 9, { C, size: 11, halo: true }); }
       // labels
       const lab = m === 'diff' ? `${st.proc === 'rev' ? 'Reverse' : 'Forward'} · t = ${curT(st.k)} / ${st.T} · √ᾱ = ${F(Math.sqrt(curAb()), 3)}` : m === 'gan' ? 'Background: D(x) (teal: "real", rose: "fake")' : m === 'kde' ? `KDE density, h = ${F(st.h, 3)}` : m === 'gmm' ? `K = ${gmm ? gmm.means.length : 0}, EM iteration ${gmmIt}` : `VAE samples${st.dnoise ? ' (decoder mean + noise)' : ' (decoder means)'}`;
       PG.text(ctx, lab, 10, 14, { C, size: 12, bold: true, halo: true });
       if (m === 'diff' && st.score === 'oracle' && st.proc === 'rev') PG.text(ctx, 'Exact oracle: the score of the training points themselves', 10, 31, { C, size: 11, halo: true, color: C.rose });
-      if (!X.length) PG.text(ctx, st.target === 'draw' ? 'Choose Paint, then drag here to draw training points' : 'No training points', f.w / 2, f.h / 2, { C, align: 'center', size: 13, halo: true, color: C.ink2 });
+      if (!X.length) PG.text(ctx, loading ? `Loading ${loading}…` : st.target === 'draw' ? 'Choose Paint, then drag here to draw training points' : 'No training points', f.w / 2, f.h / 2, { C, align: 'center', size: 13, halo: true, color: C.ink2 });
       drawTop(); drawChart();
     }
     function drawField(ctx, v, C) {
@@ -444,7 +597,7 @@
     /* ---------- the linked view (top right) ---------- */
     function drawTop() {
       if (!cvTop.visible()) return;
-      const C = PG.col(), m = st.method, sel = insp.active();
+      const C = PG.col(), m = st.method, sel = mixOn() ? focusSel() : insp.active();
       const latent = m === 'gan' || m === 'vae';
       const { f, v } = box(cvTop, latent ? ZBOX : BOX), ctx = f.ctx;
       ctx.fillStyle = C.surface; ctx.fillRect(0, 0, f.w, f.h);
@@ -482,7 +635,8 @@
         frame(ctx, v, C);
         if (st.proc === 'rev' && resB) {
           const kb = Math.round(st.k / Math.max(1, res.path.length - 1) * (resB.path.length - 1));
-          cap = st.cmp === 'sampler' ? `${resB.sampler === 'ddim' ? 'DDIM' : 'DDPM'}, same start` : `${resB.ts.length - 1} steps, same start`;
+          const ck = cmpKind();
+          cap = (st.mx === 'showdown' ? 'Run B: ' : '') + (ck === 'sampler' ? `${resB.sampler === 'ddim' ? 'DDIM' : 'DDPM'}, same start` : ck === 'score' ? `${SCORE[scoreB()]}, same start` : `${resB.ts.length - 1} steps, same start`);
           X.forEach(x => dot(ctx, v, x, 1.8, PG.rgba(C.slate, 0.4)));
           resB.path[kb].forEach(x => dot(ctx, v, x, 2.6, C.orange, PG.rgba(C.surface, 0.8)));
           if (sel && sel.kind === 'part') drawPath(ctx, v, C, resB, sel.id, C.orange);
@@ -584,17 +738,18 @@
     }
     const offs = [];
     offs.push(PG.pointer(cvMain.el, {
-      down: p => { if (st.mode === 'inspect' || st.target !== 'draw') return false; runner.stop(); ptDrag = true; lastPaint = null; paintAt(p); return true; },
+      down: p => { if (mixOn() || st.mode === 'inspect' || st.target !== 'draw') return false; runner.stop(); ptDrag = true; lastPaint = null; paintAt(p); return true; },
       drag: p => { if (ptDrag) paintAt(p); },
       up: () => { if (ptDrag) { ptDrag = false; dataChanged(false); } },
       click: p => {
+        if (mixOn()) { const i = hitFocus(p); if (i != null) setFocus(i); return; }   // in a mode a click picks the particle to follow
         if (st.mode !== 'inspect' && st.target === 'draw') return;
         const h = hitMain(p), x = toData(cvMain, p);
         if (h) insp.toggle(h); else if (inBox(x, BOX)) insp.toggle({ kind: 'q', id: x.map(a => a.toFixed(3)).join(','), x });
         draw();
       },
-      hover: p => { if (st.mode !== 'inspect' && st.target === 'draw') { cvMain.el.style.cursor = 'crosshair'; return; } const h = hitMain(p), x = toData(cvMain, p); cvMain.el.style.cursor = h ? 'pointer' : 'crosshair'; insp.hover(h || (inBox(x, BOX) ? { kind: 'q', id: x.map(a => a.toFixed(2)).join(','), x } : null)); if (!insp.pinned) drawSoon(); },
-      leave: () => { insp.hover(null); drawSoon(); }
+      hover: p => { if (mixOn()) { cvMain.el.style.cursor = hitFocus(p) != null ? 'pointer' : 'default'; return; } if (st.mode !== 'inspect' && st.target === 'draw') { cvMain.el.style.cursor = 'crosshair'; return; } const h = hitMain(p), x = toData(cvMain, p); cvMain.el.style.cursor = h ? 'pointer' : 'crosshair'; insp.hover(h || (inBox(x, BOX) ? { kind: 'q', id: x.map(a => a.toFixed(2)).join(','), x } : null)); if (!insp.pinned) drawSoon(); },
+      leave: () => { if (!mixOn()) { insp.hover(null); drawSoon(); } }
     }));
     const hitTop = p => {
       const m = st.method;
@@ -606,17 +761,405 @@
       return { kind: m === 'diff' ? (st.proc === 'rev' ? 'part' : 'data') : 'data', id: best };
     };
     offs.push(PG.pointer(cvTop.el, {
-      click: p => { const h = hitTop(p); if (h && h.kind === 'z') { latentPick = h.z; insp.pin(h); } else if (h) insp.toggle(h); draw(); },
-      hover: p => { const h = hitTop(p); cvTop.el.style.cursor = h ? 'pointer' : 'default'; insp.hover(h); if (!insp.pinned) drawSoon(); },
-      leave: () => { insp.hover(null); drawSoon(); }
+      click: p => { const h = hitTop(p); if (mixOn()) { if (h && h.id != null && st.method === 'diff') setFocus(h.id); return; } if (h && h.kind === 'z') { latentPick = h.z; insp.pin(h); } else if (h) insp.toggle(h); draw(); },
+      hover: p => { const h = hitTop(p); cvTop.el.style.cursor = h ? 'pointer' : 'default'; if (mixOn()) return; insp.hover(h); if (!insp.pinned) drawSoon(); },
+      leave: () => { if (!mixOn()) { insp.hover(null); drawSoon(); } }
     }));
     cvMain.el.addEventListener('keydown', e => {
-      if (st.method === 'diff' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); runner.stop(); const end = st.proc === 'rev' ? (res ? res.ts.length - 1 : 0) : st.T; st.k = M.clamp(st.k + (e.key === 'ArrowRight' ? 1 : -1), 0, end); kf = st.k; if (sScrub) sScrub.set(st.k, true); update(true); }
-      else if (e.key === 'Enter' && gen.length) { e.preventDefault(); insp.pin({ kind: st.method === 'diff' ? (st.proc === 'rev' ? 'part' : 'data') : 'gen', id: 0 }); draw(); }
+      if (hidden()) return;   // a guess is open: the step stays where the question is
+      if (st.method === 'diff' && (e.key === 'ArrowLeft' || e.key === 'ArrowRight')) { e.preventDefault(); runner.stop(); stopStory(); const end = st.proc === 'rev' ? (res ? res.ts.length - 1 : 0) : st.T; st.k = M.clamp(st.k + (e.key === 'ArrowRight' ? 1 : -1), 0, end); kf = st.k; if (sScrub) sScrub.set(st.k, true); update(true); }
+      else if (e.key === 'Enter' && gen.length && !mixOn()) { e.preventDefault(); insp.pin({ kind: st.method === 'diff' ? (st.proc === 'rev' ? 'part' : 'data') : 'gen', id: 0 }); draw(); }
     });
     let dsoon = 0;
     const drawSoon = () => { cancelAnimationFrame(dsoon); dsoon = requestAnimationFrame(draw); };
-    function update(refresh) { computeGen(); metrics(); draw(); runInfo(); save(); if (refresh) insp.refresh(); }
+    function update(refresh) { computeGen(); metrics(); draw(); runInfo(); save(); renderPanel(); if (refresh) insp.refresh(); }
+
+    /* ---------- explain modes: Detective, Step by step, Showdown, Guess first (all about diffusion) ---------- */
+    // The focus is the particle the student follows (reverse process) or the training point being noised (forward).
+    // It lives in st.f, apart from the Inspector's pin, which holds the diagram box being explained.
+    const hidden = () => st.mx === 'guess' && st.guess == null;
+    const focusSel = () => (hidden() || st.method !== 'diff' ? null : { kind: st.proc === 'rev' ? 'part' : 'data', id: st.f });
+    const lastIx = () => (res ? res.path.length - 1 : 0);
+    function hitFocus(p) {
+      if (st.method !== 'diff') return null;
+      const { v } = box(cvMain); let best = null, bd = 14;
+      gen.forEach((g, i) => { const d = Math.hypot(v.X(g.x[0]) - p.x, v.Y(g.x[1]) - p.y); if (d < bd) { bd = d; best = i; } });
+      return best;
+    }
+    function setFocus(i) {
+      stopStory(); st.f = i; st.rev = -1;
+      if (st.mx === 'guess') { runner.stop(); setK(guessStep()); st.gkey = ''; }
+      insp.pin(null); save(); renderPanel(); draw(); insp.refresh();
+    }
+    function setK(k) { st.k = k; kf = k; if (sScrub) sScrub.set(k, true); computeGen(); metrics(); runInfo(); save(); }
+    // the step shown for run R: the current step of run A, or the matching step of run B; at t = 0 the last step taken
+    function stepK(R) {
+      const k = R === res ? st.k : Math.round(st.k / Math.max(1, lastIx()) * (R.path.length - 1));
+      return Math.max(0, Math.min(k, R.path.length - 2));
+    }
+    function stepInfo(R, i) {
+      if (!R || R.path.length < 2 || !R.path[0][i]) return null;
+      const k = stepK(R), c = R.coef[k], x = R.path[k][i], e = R.eps[k][i], z = R.zs[k][i];
+      return Object.assign({ R, k, i, c, x, e, z, nx: R.path[k + 1][i], sampler: R.sampler, score: R === resB && cmpKind() === 'score' ? scoreB() : st.score }, A.stepParts(R.sampler, c, x, e, z));
+    }
+    function fwdInfo(i) {
+      const x0 = X[i]; if (!x0) return null;
+      const t = curT(st.k), ab = sch.abar[t], ep = fwdEps[i] || [0, 0], p = A.fwdParts(x0, ep, ab);
+      const eh = ab < 1 ? scoreModel().eps(p.sum, ab) : null;
+      const x0h = eh ? [(p.sum[0] - p.b * eh[0]) / p.a, (p.sum[1] - p.b * eh[1]) / p.a] : x0.slice();
+      return Object.assign({ i, t, ab, x0, ep, eh, x0h, loss: eh ? (eh[0] - ep[0]) ** 2 + (eh[1] - ep[1]) ** 2 : NaN }, p);
+    }
+    // the boxes in the order the computation runs (the replay walks through them)
+    const seq = () => (st.proc === 'fwd' ? ['f_x0', 'f_sch', 'f_sig', 'f_eps', 'f_noi', 'f_xt', 'f_net', 'f_x0h', 'f_loss']
+      : res && res.sampler === 'ddim' ? ['xt', 'net', 'eps', 'x0', 'sch', 'mean', 'next'] : ['xt', 'net', 'eps', 'x0', 'sch', 'mean', 'noise', 'next']);
+    // in a replay, the boxes not reached yet are faint (and their pieces are not drawn on the plane)
+    const reached = id => st.mx !== 'story' || seq().indexOf(id) <= st.rev;
+
+    /* the plane in a mode: the focus particle's path and the pieces of the current step */
+    function drawFocus(ctx, v, C) {
+      if (st.method !== 'diff' || !X.length) return;
+      const i = st.f, lbl = (s, x, col) => PG.text(ctx, s, v.X(x[0]) + 9, v.Y(x[1]) - 10, { C, size: 11, bold: true, halo: true, color: col });
+      if (st.proc === 'fwd') {
+        const I = fwdInfo(i); if (!I) return;
+        if (reached('f_x0')) { dot(ctx, v, I.x0, 4, C.ink); lbl('x₀', I.x0, C.ink); }
+        if (reached('f_sig')) { ctx.setLineDash([4, 3]); PG.arrow(ctx, v.X(I.x0[0]), v.Y(I.x0[1]), v.X(I.signal[0]), v.Y(I.signal[1]), { color: C.blue, lw: 1.6, head: 6 }); ctx.setLineDash([]); dot(ctx, v, I.signal, 3.5, C.blue); }
+        if (reached('f_noi')) PG.arrow(ctx, v.X(I.signal[0]), v.Y(I.signal[1]), v.X(I.sum[0]), v.Y(I.sum[1]), { color: C.orange, lw: 2, head: 7 });
+        if (reached('f_xt')) { ring(ctx, v, I.sum, 7.5, C.ink); lbl('xₜ', I.sum, C.ink); }
+        if (reached('f_x0h') && I.eh && Math.abs(I.x0h[0]) < 4 && Math.abs(I.x0h[1]) < 4) { dot(ctx, v, I.x0h, 4.5, C.green, C.ink); lbl('x̂₀', I.x0h, C.green); }
+        return;
+      }
+      if (!res || !res.path[0][i]) return;
+      const last = lastIx(), k = Math.min(st.k, last), hid = hidden();
+      const line = (a, b, col, lw, dash) => { ctx.beginPath(); for (let j = a; j <= b; j++) { const x = res.path[j][i]; j === a ? ctx.moveTo(v.X(x[0]), v.Y(x[1])) : ctx.lineTo(v.X(x[0]), v.Y(x[1])); } ctx.strokeStyle = col; ctx.lineWidth = lw; ctx.setLineDash(dash || []); ctx.stroke(); ctx.setLineDash([]); };
+      // the path so far; the rest faint (not in a replay, and never while a guess is open)
+      if (!hid && st.mx !== 'story' && k < last) line(k, last, PG.rgba(C.ink, 0.35), 1.2, [4, 3]);
+      line(0, k, PG.rgba(C.ink, 0.8), 1.8);
+      dot(ctx, v, res.path[0][i], 3.5, null, C.ink2);
+      if (st.mx === 'guess') {
+        const g = st.gopt;
+        if (g) g.opts.forEach((x, j) => { const col = C[GCOL[j]]; ctx.beginPath(); ctx.arc(v.X(x[0]), v.Y(x[1]), 10, 0, 7); ctx.fillStyle = PG.rgba(C.surface, 0.85); ctx.fill(); ctx.strokeStyle = col; ctx.lineWidth = 2.4; ctx.stroke(); PG.text(ctx, 'ABCD'[j], v.X(x[0]), v.Y(x[1]) + 0.5, { C, bold: true, size: 11, align: 'center', color: col }); });
+        if (!hid) { ring(ctx, v, res.final[i], 13, C.ink); }
+        ring(ctx, v, res.path[k][i], 7.5, C.ink); lbl('#' + i, res.path[k][i], C.ink);
+        return;
+      }
+      const I = stepInfo(res, i); if (!I) return;
+      if (reached('xt')) { ring(ctx, v, I.x, 7.5, C.ink); lbl('xₜ', I.x, C.ink); }
+      if (reached('eps')) { const q = Math.sqrt(1 - I.c.abT), to = [I.x[0] - q * I.e[0], I.x[1] - q * I.e[1]]; PG.arrow(ctx, v.X(I.x[0]), v.Y(I.x[1]), v.X(to[0]), v.Y(to[1]), { color: C.teal, lw: 2, head: 7 }); }
+      if (reached('x0') && Math.abs(I.x0[0]) < 4 && Math.abs(I.x0[1]) < 4) { ctx.setLineDash([3, 3]); ctx.beginPath(); ctx.moveTo(v.X(I.x[0]), v.Y(I.x[1])); ctx.lineTo(v.X(I.x0[0]), v.Y(I.x0[1])); ctx.strokeStyle = PG.rgba(C.green, 0.8); ctx.lineWidth = 1.2; ctx.stroke(); ctx.setLineDash([]); dot(ctx, v, I.x0, 4.5, C.green, C.ink); lbl('x̂₀', I.x0, C.green); }
+      if (reached('mean')) { dot(ctx, v, I.mean, 4, C.purple, C.ink); lbl('μ', I.mean, C.purple); }
+      if (reached('noise') && I.sigma > 0) PG.arrow(ctx, v.X(I.mean[0]), v.Y(I.mean[1]), v.X(I.sum[0]), v.Y(I.sum[1]), { color: C.orange, lw: 2, head: 6 });
+      if (reached('next')) ring(ctx, v, I.sum, 6, C.blue);
+    }
+    const GCOL = ['purple', 'orange', 'teal', 'rose'];
+    // Showdown at t = 0: purple lines join the two endpoints of each pair (same x_T) that ends more than 0.25 apart
+    function drawPairs(ctx, v, C) {
+      if (!res || !resB || st.k < lastIx()) return;
+      const s = sdStats(); if (!s) return;
+      ctx.strokeStyle = PG.rgba(C.purple, 0.55); ctx.lineWidth = 1.2; ctx.beginPath();
+      s.ps.d.forEach((d, i) => { if (d <= s.ps.thr) return; const a = res.final[i], b = resB.final[i]; ctx.moveTo(v.X(a[0]), v.Y(a[1])); ctx.lineTo(v.X(b[0]), v.Y(b[1])); });
+      ctx.stroke();
+      resB.final.forEach((b, i) => { if (s.ps.d[i] > s.ps.thr) dot(ctx, v, b, 2.2, PG.rgba(C.orange, 0.8)); });
+    }
+    function sdStats() {
+      if (!res || !resB) return null;
+      if (!sdCache) {
+        const ring8 = st.target === 'ring';
+        sdCache = { eA: Xe.length ? A.energy(res.final, Xe) : NaN, eB: Xe.length ? A.energy(resB.final, Xe) : NaN, cA: A.copies(res.final, X), cB: A.copies(resB.final, X),
+          rA: ring8 ? A.ringModes(res.final) : null, rB: ring8 ? A.ringModes(resB.final) : null, ps: A.pairStats(res.final, resB.final, 0.25) };
+      }
+      return sdCache;
+    }
+
+    /* the block diagrams: one height for all, so stepping never changes the panel's height */
+    const DH = 270, COL = [8, 164, 320, 490], CW = [136, 136, 150, 142], RY = [12, 84, 156], BH = 44;
+    function strip(D, t, s) {   // the noise schedule along the bottom: √ᾱ (blue) and √(1 − ᾱ) (orange), the current step marked
+      const x0 = 70, x1 = 630, yb = 258, yt = 220, px = u => x0 + (x1 - x0) * u / st.T, py = q => yb - (yb - yt) * q, n = Math.min(st.T, 160);
+      let a = '', b = '';
+      for (let j = 0; j <= n; j++) { const u = Math.round(j * st.T / n); a += `${j ? 'L' : 'M'}${px(u).toFixed(1)} ${py(Math.sqrt(sch.abar[u])).toFixed(1)}`; b += `${j ? 'L' : 'M'}${px(u).toFixed(1)} ${py(Math.sqrt(1 - sch.abar[u])).toFixed(1)}`; }
+      return D.lab(4, 232, 'Schedule', 'h', 'start') + D.lab(4, 248, st.sched, 's', 'start')
+        + `<path d="M${x0} ${yb}H${x1}" style="stroke:var(--line);fill:none"/><path d="${a}" style="fill:none;stroke:var(--p-blue);stroke-width:1.7"/><path d="${b}" style="fill:none;stroke:var(--p-orange);stroke-width:1.7"/>`
+        + (s != null && s !== t ? `<path d="M${px(s).toFixed(1)} ${yt - 2}V${yb}" style="stroke:var(--ink-2);stroke-width:1;stroke-dasharray:3 2;fill:none"/>` : '')
+        + `<path d="M${px(t).toFixed(1)} ${yt - 4}V${yb}" style="stroke:var(--ink);stroke-width:1.6;fill:none"/>`
+        + D.lab(x0, 268, '0', 's', 'start') + D.lab(x1, 268, `T = ${st.T}`, 's', 'end') + D.lab(px(t) + (t > st.T / 2 ? -4 : 4), yt - 6, `t = ${t}`, 's', t > st.T / 2 ? 'end' : 'start')
+        + D.lab(x1, yt - 6, '√ᾱ', 's', 'end', 'blue') + D.lab(x1 - 34, yt - 6, '√(1−ᾱ)', 's', 'end', 'orange');
+    }
+    const bx = (D, id, c, r, w, color, t1, t2) => D.node(id, COL[c], RY[r], w || CW[c], BH, color, t1, t2);
+    function diagRev(I, o) {
+      const D = PG.dg({ sel: o.sel, dim: o.dim, prefix: o.prefix || '' }), c = I.c, ddim = I.sampler === 'ddim', sk = c.t - c.s > 1, p = sk ? '′' : '';
+      const SC = { oracle: 'exact oracle', smooth: 'smoothed oracle', net: 'trained network' }[I.score];
+      const midR = RY[1] + BH / 2, botR = RY[2] + BH / 2;
+      let b = D.edge(144, midR, 164, RY[0] + 22) + D.edge(300, RY[0] + 22, 320, RY[0] + 22) + D.edge(470, RY[0] + 22, 490, RY[0] + 22)
+        + D.edge(144, midR, 320, midR) + `<path class="pg-e" d="M395 ${RY[0] + BH}V${RY[1]}"/>` + D.edge(490, RY[0] + 36, 470, RY[1] + 10)
+        + D.edge(300, botR, 320, RY[1] + 36) + D.edge(470, midR, 490, midR) + (ddim ? '' : D.edge(300, botR, 320, botR) + D.edge(470, botR, 490, RY[1] + 36));
+      b += bx(D, 'xt', 0, 1, 0, 'slate', `x at t = ${c.t}`, vec(I.x, 3))
+        + bx(D, 'net', 1, 0, 0, 'purple', 'Denoiser', SC)
+        + bx(D, 'eps', 2, 0, 0, 'teal', 'Noise guess ε̂', vec(I.e, 3))
+        + bx(D, 'x0', 3, 0, 0, 'green', 'Clean guess x̂₀', vec(I.x0, 3))
+        + D.node('sch', 8, RY[2], 292, BH, 'gold', `t = ${c.t} → ${c.s}:  β${p} = ${F(c.beta, 4)},  α${p} = ${F(c.alpha, 4)}`, `ᾱ ${F(c.abT, 4)} → ${F(c.abS, 4)}${ddim ? '' : ` · σ = ${F(I.sigma, 4)}`}`)
+        + bx(D, 'mean', 2, 1, 0, 'blue', ddim ? 'Move to t = ' + c.s : 'Mean μ', vec(I.mean, 3))
+        + (ddim ? D.node('noise', COL[2], RY[2], CW[2], BH, 'slate', 'No fresh noise', 'DDIM: η = 0, σ = 0') : bx(D, 'noise', 2, 2, 0, 'orange', `Fresh noise σz`, I.sigma > 0 ? vec(I.noise, 3) : 'σ = 0 on the last step'))
+        + bx(D, 'next', 3, 1, 0, 'blue', `x at t = ${c.s}`, vec(I.sum, 3));
+      if (!ddim) b += D.lab(480, botR - 18, '+', '', 'middle');
+      return D.svg(DH, b + strip(D, c.t, c.s), `${ddim ? 'DDIM' : 'DDPM'} step of particle ${I.i} from t = ${c.t} to ${c.s}`);
+    }
+    function diagFwd(I, o) {
+      const D = PG.dg({ sel: o.sel, dim: o.dim, prefix: o.prefix || '' }), midR = RY[1] + BH / 2;
+      let b = D.edge(144, RY[0] + 22, 164, RY[0] + 22) + D.edge(300, RY[0] + 22, 320, midR - 8) + D.edge(300, RY[2] + 22, 320, midR + 8) + D.edge(144, RY[2] + 22, 164, RY[2] + 22)
+        + `<path class="pg-e" d="M232 ${RY[1]}V${RY[0] + BH}M232 ${RY[1] + BH}V${RY[2]}"/>` + D.edge(470, midR, 490, midR) + `<path class="pg-e" d="M561 ${RY[1] + BH}V${RY[2]}"/>` + D.edge(490, RY[1] + 36, 470, RY[2] + 14)
+        + `<path class="pg-e" d="M76 ${RY[2] + BH}V${RY[2] + BH + 6}H395V${RY[2] + BH}"/>`;
+      b += bx(D, 'f_x0', 0, 0, 0, 'slate', `Training point #${I.i}`, vec(I.x0, 3))
+        + bx(D, 'f_sig', 1, 0, 0, 'blue', 'Signal √ᾱ x₀', vec(I.signal, 3))
+        + D.node('f_sch', 8, RY[1], 292, BH, 'gold', `t = ${I.t}:  ᾱ = ${F(I.ab, 4)}`, `√ᾱ = ${F(I.a, 4)} · √(1−ᾱ) = ${F(I.b, 4)}`)
+        + bx(D, 'f_eps', 0, 2, 0, 'orange', 'Noise ε ~ N(0, I)', vec(I.ep, 3))
+        + bx(D, 'f_noi', 1, 2, 0, 'orange', 'Noise √(1−ᾱ) ε', vec(I.noise, 3))
+        + bx(D, 'f_xt', 2, 1, 0, 'slate', `Noisy x at t = ${I.t}`, vec(I.sum, 3))
+        + bx(D, 'f_net', 3, 1, 0, 'purple', 'Denoiser ε̂', I.eh ? vec(I.eh, 3) : 'no noise at t = 0')
+        + bx(D, 'f_x0h', 3, 2, 0, 'green', 'Clean guess x̂₀', vec(I.x0h, 3))
+        + bx(D, 'f_loss', 2, 2, 0, 'rose', 'Loss ‖ε − ε̂‖²', isFinite(I.loss) ? F(I.loss, 4) : '–');
+      return D.svg(DH, b + strip(D, I.t), `Forward noising of training point ${I.i} at t = ${I.t}`);
+    }
+    // the "adds up" view: for each coordinate, the terms as a waterfall and their total (one height for all)
+    function sumView(rows, o) {   // rows: [[id, label, vector, palette color]], the last one the total
+      const P = o.prefix || '', R = Math.max(1e-9, ...[0, 1].flatMap(j => { let s = 0; return rows.slice(0, -1).map(r => Math.abs((s += r[2][j]))).concat([Math.abs(rows[rows.length - 1][2][j])]); })) * 1.08;
+      let b = '';
+      [0, 1].forEach(j => {
+        const ox = j * 328, cx = ox + 222, half = 88, X_ = u => cx + u / R * half;
+        b += `<text class="pg-lb h" x="${ox + 2}" y="12">${j ? 'x₂ (vertical)' : 'x₁ (horizontal)'}</text><path d="M${cx} 18V126" style="stroke:var(--line);fill:none"/>`;
+        let s = 0;
+        rows.forEach((r, n) => {
+          const tot = n === rows.length - 1, a = tot ? 0 : s, e = tot ? r[2][j] : s + r[2][j], y = 22 + n * 26;
+          if (!tot) s = e;
+          const on = o.sel === P + r[0], dim = o.dim && o.dim.has(r[0]);
+          b += `<g class="gn-wb pg-c-${r[3]}${on ? ' on' : ''}" data-id="${P + r[0]}"${dim ? ' style="opacity:.18"' : ''}><rect x="${Math.min(X_(a), X_(e)).toFixed(1)}" y="${y}" width="${Math.max(1.5, Math.abs(X_(e) - X_(a))).toFixed(1)}" height="18" rx="2"/><text class="pg-lb${tot ? '' : ' s'}" x="${ox + 2}" y="${y + 13}">${r[1]}</text><text class="pg-lb s" x="${ox + 128}" y="${y + 13}" text-anchor="end">${F(r[2][j], 3)}</text></g>`;
+        });
+      });
+      return `<svg class="pg-svg" viewBox="0 0 640 130" role="img" aria-label="${PG.esc(o.label || 'The parts and their sum')}">${b}</svg>`;
+    }
+    const sumRev = (I, o) => sumView([['w_keep', I.sampler === 'ddim' ? 'keep: k₁ xₜ' : 'keep: c₁ xₜ', I.keep, 'slate'], ['w_rem', I.sampler === 'ddim' ? 'noise: k₂ ε̂' : 'remove: −c₁c₂ ε̂', I.remove, 'teal'], ['w_noise', 'fresh: σ z', I.noise, 'orange'], ['w_sum', `= x at t = ${I.c.s}`, I.sum, 'blue']], Object.assign({ label: 'The step as a sum of three parts' }, o));
+    const sumFwd = (I, o) => sumView([['w_sig', 'signal: √ᾱ x₀', I.signal, 'blue'], ['w_noi', 'noise: √(1−ᾱ) ε', I.noise, 'orange'], ['w_xt', `= x at t = ${I.t}`, I.sum, 'slate']], Object.assign({ label: 'The noisy point as signal plus noise' }, o));
+    // in a replay, the parts of the sum light up with the boxes that make them
+    const sumDim = () => { if (st.mx !== 'story') return null; const d = new Set(), r = id => reached(id); if (st.proc === 'fwd') { if (!r('f_sig')) d.add('w_sig'); if (!r('f_noi')) d.add('w_noi'); if (!r('f_xt')) d.add('w_xt'); } else { if (!r('mean')) { d.add('w_keep'); d.add('w_rem'); } if (!r('noise') && !r('next')) d.add('w_noise'); if (!r('next')) d.add('w_sum'); } return d; };
+
+    /* the replay (Step by step): one box at a time, then the next step */
+    let storyT = 0;
+    function stopStory() { if (storyT) { clearInterval(storyT); storyT = 0; } }
+    function story(act) {
+      const s = seq(), endK = st.proc === 'rev' ? lastIx() : st.T, lastStep = st.proc === 'rev' ? endK - 1 : endK;
+      const show = () => { st.rk = st.k; if (st.rev >= 0) insp.pin({ kind: 'box', slot: 'A', id: s[st.rev] }); else insp.pin(null); renderPanel(); draw(); };
+      const fwd1 = () => {
+        if (st.rev < s.length - 1) { st.rev++; return true; }
+        if (st.k < lastStep) { setK(st.k + 1); st.rev = 0; return true; }
+        if (st.k < endK) { setK(endK); return false; }   // the last step is done: the particles stand at t = 0
+        return false;
+      };
+      if (act === 'play') {
+        if (storyT) { stopStory(); renderPanel(); return; }
+        runner.stop();
+        if (st.rev >= s.length - 1 && st.k >= lastStep) { setK(0); st.rev = -1; }
+        if (PG.reduced()) { setK(endK); st.rev = s.length - 1; show(); return; }   // reduced motion: the end at once
+        fwd1(); show();
+        storyT = setInterval(() => {
+          if (dead || !cvMain.visible()) { stopStory(); return; }
+          const more = fwd1(); show();
+          if (!more) { stopStory(); renderPanel(); }
+        }, 900);
+        renderPanel(); return;
+      }
+      stopStory(); runner.stop();
+      if (act === 'reset') { setK(0); st.rev = -1; }
+      if (act === 'fwd') fwd1();
+      if (act === 'back') { const pk = Math.min(st.k, lastStep) - 1; if (st.rev > 0) st.rev--; else if (pk >= 0) { setK(pk); st.rev = s.length - 1; } else st.rev = -1; }
+      show();
+    }
+
+    /* Guess first: where will the ringed particle be at t = 0? */
+    const guessStep = () => { const last = lastIx(); return Math.max(0, Math.min(last - 1, Math.round(last * (+st.gq) / 100))); };
+    // the question belongs to one run and one particle: it is built once, so its options stay put (and a new run asks anew)
+    function syncGuess() {
+      if (st.mx !== 'guess' || !res) return;
+      const key = `${runVer}|${st.f}|${st.round}`;
+      if (st.gkey !== key) {
+        // a new run (new noise, another sampler...) asks again from the chosen guessing step, never from where the last answer showed
+        const oldRun = st.gkey ? st.gkey.split('|')[0] : null;
+        if (oldRun != null && oldRun !== String(runVer) && st.k !== guessStep()) { runner.stop(); setK(guessStep()); drawSoon(); }
+        st.gkey = key; st.guess = null; st.gk = st.k; st.gopt = A.guessOptions(res.final, st.f, 7 + 131 * st.round + 17 * st.f + runVer, 0.5); }
+    }
+    function newQuestion(next) {
+      runner.stop(); stopStory();
+      if (next) { st.round++; st.f = M.rng(9001 + 17 * st.round + st.seed).int(NG); }
+      if (st.score === 'net' && netM && netM.it !== netAtRun) { resample(); computeGen(); }   // the network trained since the last run: ask about it as it is now
+      setK(guessStep()); st.guess = null; st.gkey = ''; insp.pin(null); save(); update(true);
+    }
+    // while a guess is open, nothing may move the particles toward the answer
+    function lockRail() {
+      const lock = hidden();
+      runner.el.querySelectorAll('button').forEach((b, j) => { if (j < 2) b.disabled = lock; });
+      if (sScrub) sScrub.input.disabled = lock;
+    }
+    function guessAnswerHTML(ok) {
+      const g = st.gopt, i = st.f, fin = res.final[i], k0 = Math.min(st.gk, lastIx() - 1), xh = res.x0s[k0][i], dh = Math.hypot(xh[0] - fin[0], xh[1] - fin[1]);
+      const pct = Math.round(100 * k0 / Math.max(1, lastIx()));
+      const C = PG.col();
+      return `<div class="pg-verdict" style="--c:${ok ? C.green : C.rose}">${ok ? 'Right' : 'Not this time'}: particle #${i} lands at ${'ABCD'[g.answer]}, ${vec(fin, 2)}. Score ${st.tally[0]} of ${st.tally[1]}. Press Generate to watch it travel.</div>`
+        + `<table class="gn-sdt"><tr><th>You guessed at</th><td>t = ${res.ts[k0]} (${pct}% of the steps done)</td></tr><tr><th>Its clean guess x̂₀ then</th><td>${Math.abs(xh[0]) < 1e3 && Math.abs(xh[1]) < 1e3 ? vec(xh, 2) : 'far off the plane'}, ${F(dh, 2)} from where it landed</td></tr>`
+        + `<tr><th>Sampler</th><td>${res.sampler === 'ddim' ? 'DDIM: the same start always lands here' : 'DDPM: fresh noise, so “New z only” can send it elsewhere'}</td></tr></table>`;
+    }
+
+    /* the panel */
+    const head = (t, extra) => `<p class="pg-dh">${t}${extra ? ` <span>· ${extra}</span>` : ''}</p>`;
+    const NAMES = { ddpm: 'DDPM', ddim: 'DDIM' };
+    function renderPanel() {
+      lastPanelK = st.k;
+      lockRail();
+      if (!mixOn()) { if (panel.innerHTML) panel.innerHTML = ''; return; }
+      if (st.mx === 'story' && st.rk !== st.k && !storyT) st.rev = -1;   // the step moved by other means: the replay starts that step afresh
+      syncGuess();
+      const pinned = insp.pinned, sel = pinned && pinned.kind === 'box' ? (pinned.slot === 'B' ? 'B|' : '') + pinned.id : null;
+      let h = `<p class="gn-hint">${HINT[st.mx]}</p>`;
+      if (!X.length || (st.proc === 'rev' && !res)) { panel.innerHTML = h + `<p class="pg-note">${loading ? `Loading ${PG.esc(loading)}…` : 'Add training points first.'}</p>`; return; }
+      const dim = st.mx === 'story' ? new Set(seq().slice(st.rev + 1)) : null;
+      if (st.proc === 'fwd') {
+        const I = fwdInfo(st.f); if (!I) { st.f = 0; panel.innerHTML = h; return; }
+        if (st.mx === 'story') h += storyBar();
+        h += head(`Forward noising · training point #${I.i} · t = ${I.t}`, 'click any box') + diagFwd(I, { sel, dim })
+          + head('The noisy point adds up', 'signal plus noise, each coordinate') + sumFwd(I, { sel, dim: sumDim() });
+        panel.innerHTML = h; return;
+      }
+      const I = stepInfo(res, st.f); if (!I) { panel.innerHTML = h; return; }
+      const title = R => `${NAMES[R.sampler]} step · ${R.ts.length - 1} steps`;
+      if (st.mx === 'detective' || st.mx === 'story') {
+        if (st.mx === 'story') h += storyBar();
+        h += head(`${title(res)} · particle #${I.i} · t = ${I.c.t} → ${I.c.s}`, 'click any box') + diagRev(I, { sel, dim })
+          + head('The step adds up', 'three parts, each coordinate') + sumRev(I, { sel, dim: sumDim() });
+      } else if (st.mx === 'showdown') {
+        const s = sdStats(), J = resB ? stepInfo(resB, st.f) : null;
+        if (!s || !J) { panel.innerHTML = h + '<p class="pg-note">Run B is not ready.</p>'; return; }
+        const what = { sampler: 'the sampler', steps: 'the number of steps', score: 'the score' }[st.sd], better = s.eA < s.eB ? 'A' : 'B', C = PG.col();
+        const sc = R => SCORE[R === resB && st.sd === 'score' ? scoreB() : st.score] + (st.sd === 'score' && (R === resB ? scoreB() : st.score) === 'smooth' ? ` (h = ${F(st.bw, 2)})` : '');
+        h += `<div class="pg-verdict" style="--c:${C.purple}">Same start x_T, one change (${what}). ${(100 * s.ps.far).toFixed(0)}% of the ${NG} pairs end more than ${s.ps.thr} apart; on average ${F(s.ps.mean, 3)} apart. Run ${better} matches the ${given() ? 'training points' : 'target'} better (lower energy distance).</div>`;
+        h += `<table class="gn-sdt"><tr><th></th><th class="a">Run A (left)</th><th class="b">Run B (right)</th></tr>`
+          + [['Sampler', NAMES[res.sampler], NAMES[resB.sampler]], ['Steps', res.ts.length - 1, resB.ts.length - 1], ['Score', sc(res), sc(resB)], ['Energy distance at t = 0', F(s.eA, 4), F(s.eB, 4)], ['Copies of training points', (100 * s.cA).toFixed(0) + '%', (100 * s.cB).toFixed(0) + '%']]
+            .concat(s.rA ? [['Ring modes covered', `${s.rA.covered} / 8`, `${s.rB.covered} / 8`]] : [])
+            .concat([[`Particle #${st.f} lands at`, vec(res.final[st.f], 2), vec(resB.final[st.f], 2)]])
+            .map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td><td>${r[2]}</td></tr>`).join('') + '</table>';
+        h += head(`A · ${title(res)} · t = ${I.c.t} → ${I.c.s}`, 'click any box') + diagRev(I, { sel }) + `<div class="gn-sep"></div>`
+          + head(`B · ${title(resB)} · t = ${J.c.t} → ${J.c.s}`, 'the matching step of run B') + diagRev(J, { sel, prefix: 'B|' });
+      } else if (st.mx === 'guess') {
+        const g = st.gopt;
+        if (!g) { panel.innerHTML = h; return; }
+        const card = PG.guessCard({ question: `Where will particle #${st.f} be at t = 0? It is ringed at t = ${curT(st.k)} on the plane.`, options: g.opts.map((_, j) => [String(j), `${'ABCD'[j]}`, GCOL[j]]), score: st.tally });
+        h += st.guess == null ? `<div class="pg-gwrap gn-gw"><div class="pg-ghide gn-ans" aria-hidden="true" inert>${guessAnswerHTML(false)}</div>${card}</div>` : `<div class="gn-ans">${guessAnswerHTML(st.guess === g.answer)}</div>`;
+        h += head(`The current step · ${title(res)} · t = ${I.c.t} → ${I.c.s}`, st.guess == null ? 'guess first' : 'click any box') + diagRev(I, { sel });
+      }
+      panel.innerHTML = h;
+    }
+    function storyBar() {
+      const s = seq(), endK = st.proc === 'rev' ? lastIx() : st.T, done = st.rev >= s.length - 1 && st.k >= (st.proc === 'rev' ? endK - 1 : endK);
+      return `<div class="gn-bar2"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : done ? 'Replay' : 'Play'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset">Reset</button><span>box ${Math.max(0, st.rev + 1)} of ${s.length} · t = ${curT(st.k)}</span></div>`;
+    }
+    panel.addEventListener('click', e => {
+      const a = e.target.closest('[data-act]'), gs = e.target.closest('[data-guess]');
+      if (gs && st.gopt && st.guess == null) { st.guess = +gs.dataset.guess; st.tally[1]++; if (st.guess === st.gopt.answer) st.tally[0]++; renderPanel(); draw(); insp.refresh(); return; }
+      if (a) story(a.dataset.act);
+    });
+    function onBox(id) {
+      if (hidden()) return;
+      const b = id.startsWith('B|'), sel = { kind: 'box', slot: b ? 'B' : 'A', id: b ? id.slice(2) : id };
+      if (st.mx === 'story') { stopStory(); const i = seq().indexOf(sel.id); if (i >= 0) { st.rev = i; st.rk = st.k; } }
+      insp.toggle(sel); renderPanel(); draw();
+    }
+    function onBoxHover(id) {
+      if (hidden() || !mixOn()) return;
+      if (!id) { insp.hover(null); return; }
+      const b = id.startsWith('B|'); insp.hover({ kind: 'box', slot: b ? 'B' : 'A', id: b ? id.slice(2) : id });
+    }
+    function setMix(v) {
+      stopStory(); runner.stop();
+      if (v !== 'classic' && st.mx === 'classic') st.m0 = st.method;
+      st.mx = v; st.rev = -1; st.guess = null; st.gkey = '';
+      modeBar.set(v); grow.stick(v === 'classic'); L.stage.classList.toggle('gn-mx', v !== 'classic');
+      insp.pin(null); insp.hover(null);
+      if (v === 'classic') {
+        syncRail(); resample(); buildOptions();
+        if (st.m0 && st.m0 !== st.method) { setMethod(st.m0); return; }   // back to the method you had before the modes
+        update(true); return;
+      }
+      st.method = 'diff'; segMeth.set('diff', true); latentPick = null;
+      if (v === 'showdown' || v === 'guess') st.proc = 'rev';
+      if (st.proc === 'fwd' ? st.f >= X.length : st.f >= NG) st.f = 0;
+      ensureNets(); syncRail(); resample(); computeGen(); buildOptions();
+      if (v === 'story') setK(0);   // the replay starts from pure noise (or the clean data, forward)
+      if (v === 'guess') newQuestion(false); else update(true);
+      if (st.score === 'net' && netM.it === 0) startNet();
+    }
+
+    /* the Inspector cards of the diagram boxes and the parts of the sum */
+    function boxCard(sel) {
+      const C = PG.col();
+      if (st.proc === 'fwd') { const I = fwdInfo(st.f); return I ? cardFwdBox(I, sel.id, C) : null; }
+      const R = sel.slot === 'B' ? resB : res, I = stepInfo(R, st.f);
+      if (!I) return null;
+      const c = cardRevBox(I, sel.id, C);
+      if (c) c.kicker = (st.mx === 'showdown' ? (sel.slot === 'B' ? 'Run B · ' : 'Run A · ') : '') + `${NAMES[I.sampler]} · particle #${I.i} · t = ${I.c.t} → ${I.c.s}`;
+      return c;
+    }
+    function cardRevBox(I, id, C) {
+      const c = I.c, ddim = I.sampler === 'ddim', sk = c.t - c.s > 1, q = Math.sqrt(1 - c.abT), r = Math.sqrt(c.abT);
+      const sc = [-I.e[0] / q, -I.e[1] / q];
+      const sumTex = ddim ? `x_{${c.s}}=k_1x_t+k_2\\hat\\varepsilon=${tv(I.keep)}+${tv(I.remove)}=${tv(I.sum)}` : `x_{${c.s}}=c_1x_t-c_1c_2\\hat\\varepsilon+\\sigma z=${tv(I.keep)}+${tv(I.remove)}+${tv(I.noise)}=${tv(I.sum)}`;
+      const coefTex = ddim ? `k_1=\\sqrt{\\bar\\alpha_{${c.s}}/\\bar\\alpha_{${c.t}}}=${T.n(I.k1, 4)},\\quad k_2=\\sqrt{1-\\bar\\alpha_{${c.s}}}-\\sqrt{\\bar\\alpha_{${c.s}}}\\,\\tfrac{\\sqrt{1-\\bar\\alpha_{${c.t}}}}{\\sqrt{\\bar\\alpha_{${c.t}}}}=${T.n(I.k2, 4)}` : `c_1=\\tfrac{1}{\\sqrt{\\alpha}}=${T.n(c.c1, 4)},\\quad c_2=\\tfrac{\\beta}{\\sqrt{1-\\bar\\alpha_t}}=${T.n(c.c2, 4)},\\quad \\sigma=${T.n(I.sigma, 4)}`;
+      if (id === 'xt') return { color: C.slate, title: `Where particle #${I.i} is at t = ${c.t}`, body: `<p>It started as pure noise x<sub>T</sub> ~ N(0, I) at t = ${st.T}${I.k ? ` and has taken ${I.k} of ${I.R.ts.length - 1} steps` : ''}. At this noise level a point is √ᾱ<sub>t</sub> parts signal and √(1−ᾱ<sub>t</sub>) parts noise.</p>`, tex: `x_{${c.t}}=${tv(I.x)}`, rows: [['signal level √ᾱₜ', F(r, 4)], ['noise level √(1−ᾱₜ)', F(q, 4)]] };
+      if (id === 'net') {
+        if (I.score === 'net') return { color: C.purple, title: 'A small network predicts the noise', body: `<p>The noise predictor ε<sub>θ</sub> is a multilayer perceptron (two hidden layers of 64) trained live to predict the noise that was added. Its input is x<sub>t</sub> and seven features of the noise level u = √(1−ᾱ<sub>t</sub>), so it knows how noisy x<sub>t</sub> is.</p>`, tex: [`\\hat\\varepsilon=\\varepsilon_\\theta\\big(x_t,\\ u\\big),\\quad u=\\sqrt{1-\\bar\\alpha_t}=${T.n(q, 4)}`, 'L(\\theta)=\\mathbb E\\big\\lVert\\varepsilon-\\varepsilon_\\theta(\\sqrt{\\bar\\alpha_t}x_0+\\sqrt{1-\\bar\\alpha_t}\\,\\varepsilon,\\,t)\\big\\rVert^2'], rows: [['training steps so far', String(netM ? netM.it : 0)]] };
+        const h = I.score === 'smooth' ? st.bw : 0, m = A.mixScore(X, c.abT, h, I.x);
+        return { color: C.purple, title: I.score === 'oracle' ? 'The exact oracle' : 'The smoothed oracle', body: `<p>${I.score === 'oracle' ? 'Noising the training points gives a mixture of Gaussians, one per point. Its score is known exactly, so no training is needed. It is the best possible denoiser for the training set, which is why it copies it.' : `Each training point is first blurred by a Gaussian of width h = ${F(h, 3)}, as a network that cannot fit every point would do. Its samples land between the training points.`} The noise guess is minus the score, times √(1−ᾱ<sub>t</sub>).</p>`, tex: [`p_t(x)=\\frac1N\\sum_i\\mathcal N\\big(x;\\sqrt{\\bar\\alpha_t}x_i,\\ (\\bar\\alpha_th^2+1-\\bar\\alpha_t)I\\big),\\ h=${T.n(h, 3)}`, `\\hat\\varepsilon=-\\sqrt{1-\\bar\\alpha_t}\\,\\nabla\\log p_t(x_t)=${tv(I.e)}`], rows: [['log pₜ(xₜ)', F(m.logp, 3)], ['strongest training point', `#${m.top}, weight ${F(m.maxW, 3)}`], ['its weighted mean of training points', vec(m.mean0)]] };
+      }
+      if (id === 'eps') return { color: C.teal, title: `ε̂ = ${vec(I.e)}`, body: '<p>The predicted noise. Minus it, divided by √(1−ᾱ<sub>t</sub>), is the score: the direction in which noised data gets denser. The teal arrow on the plane removes all of it at once: x<sub>t</sub> − √(1−ᾱ<sub>t</sub>) ε̂ = √ᾱ<sub>t</sub> x̂₀.</p>', tex: [`\\hat\\varepsilon=${tv(I.e)},\\quad \\nabla\\log p_t(x_t)=-\\frac{\\hat\\varepsilon}{\\sqrt{1-\\bar\\alpha_t}}=-\\frac{${tv(I.e, 3)}}{${T.n(q, 4)}}=${tv(sc)}`] };
+      if (id === 'x0') return { color: C.green, title: 'The clean guess x̂₀', body: `<p>If the noise guess were exact, the particle would come from here. Early (large t) it is a blurry average of many training points; late it is sharp. ${ddim ? 'DDIM moves to the next noise level by re-noising this guess with the same ε̂.' : 'DDPM does not use it directly, but its mean is the same as the mean of the true reverse step from x̂₀ (the Mean box).'}</p>`, tex: `\\hat x_0=\\frac{x_t-\\sqrt{1-\\bar\\alpha_t}\\,\\hat\\varepsilon}{\\sqrt{\\bar\\alpha_t}}=\\frac{${tv(I.x, 3)}-${T.n(q, 4)}${tv(I.e, 3)}}{${T.n(r, 4)}}=${tv(I.x0)}` };
+      if (id === 'sch') {
+        const rows = [['schedule', `${st.sched}, T = ${st.T}`], ['ᾱ at t = ' + c.t, F(c.abT, 5)], ['ᾱ at t = ' + c.s, F(c.abS, 5)]];
+        if (!sk) rows.push([`β at t = ${c.t} (from the schedule)`, F(sch.beta[c.t], 5)]);
+        return { color: C.gold, title: sk ? `A skip from t = ${c.t} to ${c.s}` : `One step of the ${st.sched} schedule`, body: `<p>${st.sched === 'cosine' ? 'The cosine schedule sets ᾱ<sub>t</sub> = f(t)/f(0) with f(t) = cos²(((t/T + 0.008)/1.008)·π/2), so the signal fades slowly at first.' : `The linear schedule raises β from ${F(1e-4 * 1000 / st.T, 5)} to ${F(0.02 * 1000 / st.T, 4)} in equal steps.`} ᾱ<sub>t</sub> is the product of all (1 − β) so far.${sk ? ` The sampler skips ${c.t - c.s} steps at once, so it uses the respaced α′ = ᾱ<sub>t</sub>/ᾱ<sub>s</sub> and β′ = 1 − α′.` : ''}</p>`,
+          tex: [`\\alpha${sk ? "'" : ''}=\\frac{\\bar\\alpha_{${c.t}}}{\\bar\\alpha_{${c.s}}}=\\frac{${T.n(c.abT, 5)}}{${T.n(c.abS, 5)}}=${T.n(c.alpha, 5)},\\quad \\beta${sk ? "'" : ''}=1-\\alpha${sk ? "'" : ''}=${T.n(c.beta, 5)}`].concat(ddim ? [coefTex] : [`\\sigma^2=\\frac{1-\\bar\\alpha_{${c.s}}}{1-\\bar\\alpha_{${c.t}}}\\,\\beta${sk ? "'" : ''}=${T.n(I.sigma * I.sigma, 5)}`, coefTex]), rows };
+      }
+      if (id === 'mean') {
+        if (ddim) return { color: C.blue, title: `Re-noise to t = ${c.s}`, body: '<p>DDIM (η = 0) puts the clean guess back at the next noise level with the same noise guess. Nothing random is added, so this is the whole step: a step of the probability-flow ordinary differential equation (ODE).</p>', tex: [`x_{${c.s}}=\\sqrt{\\bar\\alpha_{${c.s}}}\\,\\hat x_0+\\sqrt{1-\\bar\\alpha_{${c.s}}}\\,\\hat\\varepsilon=${T.n(Math.sqrt(c.abS), 4)}${tv(I.x0, 3)}+${T.n(Math.sqrt(1 - c.abS), 4)}${tv(I.e, 3)}=${tv(I.mean)}`] };
+        return { color: C.blue, title: `The mean μ = ${vec(I.mean)}`, body: '<p>Remove the scaled noise guess, then rescale. The same μ is the mean of the true reverse step q(x<sub>s</sub> | x<sub>t</sub>, x₀) with x̂₀ in place of x₀: a blend of the clean guess and where the particle is now.</p>', tex: [`\\mu=c_1\\big(x_t-c_2\\hat\\varepsilon\\big)=${T.n(c.c1, 4)}\\Big(${tv(I.x, 3)}-${T.n(c.c2, 4)}${tv(I.e, 3)}\\Big)=${tv(I.mean)}`, `\\mu=a\\,\\hat x_0+b\\,x_t=${T.n(I.post.a, 4)}${tv(I.x0, 3)}+${T.n(I.post.b, 4)}${tv(I.x, 3)}`], rows: [['a = √ᾱₛ β / (1 − ᾱₜ)', F(I.post.a, 4)], ['b = √α (1 − ᾱₛ) / (1 − ᾱₜ)', F(I.post.b, 4)]] };
+      }
+      if (id === 'noise') {
+        if (ddim) return { color: C.slate, title: 'No fresh noise', body: '<p>DDIM with η = 0 adds nothing random: the same starting noise x<sub>T</sub> always gives the same sample. Showdown with “Sampler” compares this with DDPM from the same start.</p>', tex: '\\sigma=0' };
+        return { color: C.orange, title: I.sigma > 0 ? `Fresh noise σz, σ = ${F(I.sigma, 4)}` : 'No noise on the last step', body: `<p>${I.sigma > 0 ? 'DDPM adds a little new Gaussian noise every step, with σ² the variance of the true reverse step. It keeps the samples spread out; it is why the same x<sub>T</sub> can end in different places (try “New z only”).' : 'On the step to t = 0 the variance is zero, so the last step only moves to the mean.'}</p>`, tex: `\\sigma z=${T.n(I.sigma, 4)}${tv(I.z, 3)}=${tv(I.noise)}` };
+      }
+      if (id === 'next') return { color: C.blue, title: `x at t = ${c.s}: ${vec(I.sum)}`, body: `<p>The particle's next position; the next step starts here. ${c.s === 0 ? 'This is t = 0: the particle is now a sample.' : ''}</p>`, tex: [ddim ? `x_{${c.s}}=${tv(I.mean)}` : `x_{${c.s}}=\\mu+\\sigma z=${tv(I.mean)}+${tv(I.noise)}=${tv(I.sum)}`], rows: [['the sampler stored', vec(I.nx)]] };
+      if (id.startsWith('w_')) {
+        const nm = { w_keep: 'keep part of where it is', w_rem: ddim ? 'add back the scaled noise guess' : 'remove part of the noise guess', w_noise: 'add fresh noise', w_sum: 'the total: the next position' }[id];
+        return { color: { w_keep: C.slate, w_rem: C.teal, w_noise: C.orange, w_sum: C.blue }[id], title: `The step adds up: ${nm}`, body: `<p>Every reverse step is a sum of three vectors. The bars show each coordinate: start at 0, add the parts one after another, and you reach the next position. ${ddim ? 'DDIM has no random part, so its third bar is 0.' : ''}</p>`, tex: [coefTex, sumTex], rows: [['keep', vec(I.keep)], [ddim ? 'noise guess part' : 'remove', vec(I.remove)], ['fresh noise', vec(I.noise)], ['sum', vec(I.sum)]] };
+      }
+      return null;
+    }
+    function cardFwdBox(I, id, C) {
+      const k = `Forward noising · training point #${I.i} · t = ${I.t}`;
+      const base = { kicker: k };
+      if (id === 'f_x0') return Object.assign(base, { color: C.slate, title: `Training point #${I.i}`, body: '<p>The forward process starts from a real data point x₀ and blends it with noise. It needs no learning: it is fixed in advance.</p>', tex: `x_0=${tv(I.x0)}` });
+      if (id === 'f_sch') return Object.assign(base, { color: C.gold, title: `ᾱ at t = ${I.t}: ${F(I.ab, 4)}`, body: `<p>ᾱ<sub>t</sub> is the product of (1 − β) over the first t steps of the ${st.sched} schedule. The forward process can jump straight to any t: the signal keeps the share √ᾱ<sub>t</sub> and the noise gets √(1−ᾱ<sub>t</sub>). Their squares add to 1, so the total variance stays about the same.</p>`, tex: [`\\bar\\alpha_{${I.t}}=\\prod_{s\\le ${I.t}}(1-\\beta_s)=${T.n(I.ab, 5)}`, `\\sqrt{\\bar\\alpha_t}=${T.n(I.a, 4)},\\quad\\sqrt{1-\\bar\\alpha_t}=${T.n(I.b, 4)},\\quad ${T.n(I.a, 4)}^2+${T.n(I.b, 4)}^2=1`] });
+      if (id === 'f_sig' || id === 'w_sig') return Object.assign(base, { color: C.blue, title: 'The signal shrinks', body: '<p>The point is pulled toward the origin by the factor √ᾱ<sub>t</sub>. At t = T almost nothing of it is left.</p>', tex: `\\sqrt{\\bar\\alpha_t}\\,x_0=${T.n(I.a, 4)}${tv(I.x0, 3)}=${tv(I.signal)}` });
+      if (id === 'f_eps') return Object.assign(base, { color: C.orange, title: 'Its own noise ε', body: '<p>Each training point gets a fixed standard normal draw ε in this lab, so you can follow it as t changes. In training, a new ε is drawn every time.</p>', tex: `\\varepsilon=${tv(I.ep)}\\sim\\mathcal N(0,I)` });
+      if (id === 'f_noi' || id === 'w_noi') return Object.assign(base, { color: C.orange, title: 'The noise grows', body: '<p>The noise is scaled by √(1−ᾱ<sub>t</sub>), which grows from 0 at t = 0 to about 1 at t = T.</p>', tex: `\\sqrt{1-\\bar\\alpha_t}\\,\\varepsilon=${T.n(I.b, 4)}${tv(I.ep, 3)}=${tv(I.noise)}` });
+      if (id === 'f_xt' || id === 'w_xt') return Object.assign(base, { color: C.slate, title: `The noisy point at t = ${I.t}`, body: '<p>Signal plus noise. This x<sub>t</sub> is what the denoiser sees during training.</p>', tex: [`x_t=\\sqrt{\\bar\\alpha_t}\\,x_0+\\sqrt{1-\\bar\\alpha_t}\\,\\varepsilon=${tv(I.signal)}+${tv(I.noise)}=${tv(I.sum)}`] });
+      if (id === 'f_net') return Object.assign(base, { color: C.purple, title: 'The denoiser guesses the noise', body: `<p>Given only x<sub>t</sub> and t, the ${SCORE[st.score]} guesses which noise was added. Training makes this guess as good as possible on average over all points, steps and noises.</p>`, tex: I.eh ? `\\hat\\varepsilon=${tv(I.eh)}\\quad(\\text{true }\\varepsilon=${tv(I.ep)})` : '\\text{At } t=0 \\text{ there is no noise to guess.}' });
+      if (id === 'f_x0h') return Object.assign(base, { color: C.green, title: 'The clean guess x̂₀', body: '<p>Undo the noising with the guessed noise. Early in the forward process the guess is close to the training point; at large t it is a blurry average.</p>', tex: I.eh ? `\\hat x_0=\\frac{x_t-\\sqrt{1-\\bar\\alpha_t}\\,\\hat\\varepsilon}{\\sqrt{\\bar\\alpha_t}}=${tv(I.x0h)},\\quad \\lVert\\hat x_0-x_0\\rVert=${T.n(Math.hypot(I.x0h[0] - I.x0[0], I.x0h[1] - I.x0[1]), 3)}` : `\\hat x_0=x_0=${tv(I.x0)}` });
+      if (id === 'f_loss') return Object.assign(base, { color: C.rose, title: 'The training loss for this point', body: '<p>Training a diffusion model is just this: noise a training point, ask for the noise, and penalize the squared error. Averaged over points, steps and noises, it is the whole objective. A guess of 0 scores 2 on average (the variance of two coordinates).</p>', tex: I.eh ? `\\lVert\\varepsilon-\\hat\\varepsilon\\rVert^2=\\lVert${tv(I.ep, 3)}-${tv(I.eh, 3)}\\rVert^2=${T.n(I.loss, 4)}` : '\\text{no loss at } t=0' });
+      return null;
+    }
+    // a mode with no box chosen: the step of the focus particle (or the guess prompt)
+    function modeIdle() {
+      if (!X.length) return { kicker: 'Diffusion', title: 'No training points', body: `<p>${loading ? `Loading ${PG.esc(loading)}…` : 'Add training points first.'}</p>` };
+      if (hidden()) return { kicker: 'Guess first', title: 'Make your guess', body: '<p>The Inspector opens after you guess. Pick A, B, C or D in the panel under the plane. Hint: the particle has to end on the data, and the smaller t is, the less it can still move.</p>' };
+      const c = st.proc === 'fwd' ? cardDiff({ kind: 'data', id: st.f }, PG.col()) : cardDiff({ kind: 'part', id: st.f }, PG.col());
+      if (!c) return { kicker: 'Diffusion', title: 'Pick a particle', body: '<p>Click a particle on the plane.</p>' };
+      c.foot = 'Click any box in the diagram (or any bar of the sum) to see its math. Click another particle on the plane to follow it.' + extAbout();
+      return c;
+    }
 
     /* ---------- Inspector ---------- */
     const sw = c => `<span class="gn-sw" style="--c:${c}"></span>`;
@@ -726,16 +1269,22 @@
       }
       return null;
     }
+    // where a selection sits, for the table units under its card
+    const selPos = sel => (sel.kind === 'data' ? X[sel.id] : sel.kind === 'q' ? sel.x : sel.kind === 'gen' ? gen[sel.id] && gen[sel.id].x : sel.kind === 'part' && res ? res.path[Math.min(st.k, res.path.length - 1)][sel.id] : null);
     const insp = PG.inspector(L.insp, {
-      same: (a, b) => a && b && a.kind === b.kind && a.id === b.id,
-      idle: () => { const c = IDLE[st.method](); c.kicker = NAME[st.method]; c.title = 'How it generates'; c.foot = METRIC_FOOT; return c; },
+      same: (a, b) => a && b && a.kind === b.kind && a.id === b.id && (a.slot || 'A') === (b.slot || 'A'),
+      idle: () => {
+        if (mixOn()) return modeIdle();
+        const c = IDLE[st.method](); c.kicker = NAME[st.method]; c.title = 'How it generates'; c.foot = METRIC_FOOT + extAbout(); return c;
+      },
       explain: sel => {
+        if (mixOn()) return sel.kind === 'box' && !hidden() ? boxCard(sel) || modeIdle() : modeIdle();   // a hover or pin left over from Classic shows the mode's card
+        if (sel.kind === 'box') return null;
         const C = PG.col(), m = st.method;
-        if (m === 'gmm') return cardGMM(sel, C);
-        if (m === 'kde') return cardKDE(sel, C);
-        if (m === 'gan') return ganM ? cardGAN(sel, C) : null;
-        if (m === 'vae') return vaeM ? cardVAE(sel, C) : null;
-        return cardDiff(sel, C);
+        const c = m === 'gmm' ? cardGMM(sel, C) : m === 'kde' ? cardKDE(sel, C) : m === 'gan' ? (ganM ? cardGAN(sel, C) : null) : m === 'vae' ? (vaeM ? cardVAE(sel, C) : null) : cardDiff(sel, C);
+        const x = EXT && c ? selPos(sel) : null;
+        if (x) c.foot = (c.foot ? c.foot + ' ' : '') + `<b>In the table's units${sel.kind === 'data' && EXT.built.rows ? `, data row ${EXT.built.rows[sel.id] + 1}` : ''}:</b> ${inTable(x)}.`;
+        return c;
       },
       onPin: () => draw()
     });
@@ -748,13 +1297,19 @@
     update(true);
     if (st.method === 'gan' || st.method === 'vae') { if (X.length) runner.play(); }
     if (st.method === 'diff' && st.score === 'net') startNet();
-    const offR = PG.onResize(L.stage, () => { for (const k in heatCache) delete heatCache[k]; draw(); }), offT = PG.onTheme(() => draw());
+    if (st.mx === 'guess') newQuestion(false);
+    runner.el.addEventListener('click', e => { if (e.target.closest('button')) stopStory(); }, true);   // the runner and the replay never run together
+    L.stage.style.position = 'relative';
+    const offDrop = hasData() ? PG.data.dropTarget(L.stage, f => openData(f)) : () => {};
+    const offR = PG.onResize(L.stage, () => { for (const k in heatCache) delete heatCache[k]; draw(); }), offT = PG.onTheme(() => { draw(); renderPanel(); });
     api.about(`<h2>How to use this lab</h2>
 <ul><li><b>Pick a target and a method:</b> a Gaussian mixture, a kernel density estimate (KDE), a generative adversarial network (GAN), a variational autoencoder (VAE) or a diffusion model. The faint dots are the training points; the colored dots are ${NG} generated samples. The same target works for all five methods, so you can compare them on equal terms. "Draw your own" lets you paint the training points (Paint, then drag; Erase removes them).</li>
 <li><b>Inspect.</b> Hover anything to preview, click to pin: a generated sample, a training point, a mixture component (its center cross), a latent point (right panel, for the GAN and the VAE), a diffusion particle, or an empty place. The Inspector shows the formula with this point's numbers. Esc clears the pin.</li>
 <li><b>Run.</b> The run controls step expectation-maximization (EM) for the mixture, train the GAN and the VAE live, and play the diffusion timeline. The GAN also has single discriminator and generator steps.</li>
 <li><b>Diffusion.</b> Two samplers: DDPM (denoising diffusion probabilistic model, stochastic) and DDIM (denoising diffusion implicit model, deterministic: a step of the probability-flow ordinary differential equation, ODE). Drag the step slider (or use the arrow keys on the plane) to scrub time. Pin a particle to see its whole path with the score arrows along it. Compare two samplers or two step counts in the right panel, from the same starting noise.</li>
-<li><b>Quality.</b> Energy distance compares the generated samples with a fresh sample of the target (lower is better; the note gives the score of a fresh sample for scale). On the ring, the lab also counts how many of the 8 modes are covered.</li></ul>
+<li><b>Quality.</b> Energy distance compares the generated samples with a fresh sample of the target (lower is better; the note gives the score of a fresh sample for scale). On the ring, the lab also counts how many of the 8 modes are covered.</li>
+<li><b>Explain modes.</b> The tabs above the lab take diffusion apart; "Classic" is the lab with all five methods. Click a particle on the plane to follow it. <i>Detective</i> draws one denoising step as a block diagram with the real numbers of the noise schedule (β, α, ᾱ), and shows how the step adds up: keep part of x<sub>t</sub>, remove part of the predicted noise, add fresh noise. <i>Step by step</i> replays the process one box at a time while the plane draws each piece. <i>Showdown</i> runs a rival from the same starting noise with one change (the sampler, the number of steps, or the exact against the smoothed score) and joins the endpoints that end far apart. <i>Guess first</i> asks where a noisy particle will land before it gets there. Click any box or bar for its math in the Inspector. The forward process works in Detective and Step by step too.</li>
+${hasData() ? `<li><b>Your data.</b> “Your data…” opens a table: choose a .csv file, drop it on the plane, paste it, or start from real data (iris flowers, wine, breast cancer cells). Pick two number columns, or let principal component analysis (PCA) squeeze many columns into two; no answer column is needed. The points are rescaled to fit the plane and every method learns their shape. The table is read in your browser and never uploaded.</li>` : ''}</ul>
 <h2>Things to try</h2>
 <ul><li><b>Memorization.</b> Diffusion with the exact oracle (the defaults: T = 200, cosine schedule, 200 steps). Read the Copies tile and pin a particle near the end: why do so many samples land on training points? Then switch to Smoothed: what does the bandwidth trade?</li>
 <li><b>Deterministic versus stochastic.</b> Diffusion with the smoothed score, Compare: other sampler. Both panels start from the same noise \\(x_T\\). Press "New z only" a few times: which panel changes, and why? Then set 5 sampling steps: which sampler degrades less?</li>
@@ -762,10 +1317,12 @@
 <li><b>Saturation.</b> GAN with the Minimax generator loss: pin a fake point where D is near 0 and compare \\(\\partial L_G/\\partial a\\) with the non-saturating loss.</li>
 <li><b>The KL trade-off.</b> VAE on two moons with β = 0.02, then β = 5. Watch the latent view and the samples: when does the encoder ignore the prior, and when does it ignore the data?</li>
 <li><b>Choosing h.</b> KDE on the Swiss roll: find the bandwidth with the lowest energy distance on the chart, then compare h = 0.01 (copies) and h = 0.5 (blur).</li>
-<li><b>EM step by step.</b> Mixture with K = 8 on the ring: press Reset, then EM step a few times and watch the soft assignments sharpen. Try K = 3: which modes get merged?</li></ul>
+<li><b>EM step by step.</b> Mixture with K = 8 on the ring: press Reset, then EM step a few times and watch the soft assignments sharpen. Try K = 3: which modes get merged?</li>
+<li><b>When does a particle decide?</b> Guess first on the ring, from Pure noise, then Halfway, then Three quarters. How does your score change, and how far was the clean guess x̂₀ from the landing place each time?</li>
+<li><b>Same start, other score.</b> Showdown with Score: run A uses the exact oracle, run B the smoothed one. Compare the Copies row, then follow one particle in both panels.</li></ul>
 <p>Everything here is computed in your browser and checked against closed forms, NumPy, SciPy and scikit-learn (EM against GaussianMixture, kernel density against KernelDensity, the oracle score against finite differences, the samplers against their update formulas).</p>`);
     return {
-      destroy() { dead = true; runner.destroy(); stopNet(); offs.forEach(f => f()); offR(); offT(); insp.destroy(); cancelAnimationFrame(dsoon); }
+      destroy() { dead = true; stopStory(); runner.destroy(); stopNet(); offs.forEach(f => f()); offR(); offT(); offDrop(); insp.destroy(); modeBar.destroy(); cancelAnimationFrame(dsoon); }
     };
   });
 })();

@@ -303,5 +303,103 @@
     return { terms: t.sort((p, q) => Math.abs(q.prod) - Math.abs(p.prod)), sum, g: sum / M };
   }
 
-  return { outSize, padAmount, pad2d, at, conv2d, convAt, conv2dMulti, convAtMulti, correlate, relu2d, map2d, pool2d, poolAt, rfSteps, rfSize, rfBox, KERNELS, IMAGES, STROKES, makeImage, gray, BANK1, bank2, pipeline, layersTo, feeders, pipelineAt, learnSet, learnInit, lossGrad, learnStep, gradTerms, absMax, grid, N };
+  /* ---------- the explain modes: one output pixel, stage by stage ---------- */
+  // X: the channels, Ks: one kernel per channel, o: { stride, pad, dilation, bias }, (i, j): the output pixel,
+  // cfg: { relu, pool: 'none' | 'max' | 'avg' } (pooling 2×2 with stride 2, on the activated map).
+  // groups split the sum: one per kernel row (one channel) or one per channel (several), each with the running sum after it.
+  function explainPixel(X, Ks, o, i, j, cfg) {
+    cfg = cfg || {};
+    const e = convAtMulti(X, Ks, o, i, j), multi = X.length > 1, k = Ks[0].length, groups = [];
+    let cum = 0;
+    const add = (key, sel, extra) => { const s = e.terms.filter(sel).reduce((a, t) => a + t.prod, 0); cum += s; groups.push(Object.assign({ key, sum: s, cum }, extra)); };
+    if (multi) X.forEach((_, c) => add('c' + c, t => t.ch === c, { ch: c }));
+    else for (let a = 0; a < k; a++) add('r' + a, t => t.a === a, { a });
+    const act = cfg.relu ? Math.max(0, e.total) : e.total;
+    let pool = null;
+    if (cfg.pool === 'max' || cfg.pool === 'avg') {
+      const pre = conv2dMulti(X, Ks, o), m = cfg.relu ? relu2d(pre) : pre, [mh, mw] = shape(m), I = Math.floor(i / 2), J = Math.floor(j / 2);
+      const ph = outSize(mh, 2, 2, 0, 1), pw = outSize(mw, 2, 2, 0, 1);
+      if (I < ph && J < pw) {
+        const q = poolAt(m, { size: 2, stride: 2, type: cfg.pool }, I, J);
+        pool = { type: cfg.pool, I, J, ph, pw, cells: q.cells, win: q.win, value: q.value, sum: q.sum, isWin: q.win >= 0 && q.cells[q.win].r === i && q.cells[q.win].c === j };
+      } else pool = { type: cfg.pool, dropped: true, ph, pw };
+    }
+    return { terms: e.terms, perChannel: e.perChannel, groups, dot: e.dot, bias: e.bias, total: e.total, act, pool, value: pool && !pool.dropped ? pool.value : act, multi, k };
+  }
+  // the evidence that adds up: the n largest products (by size), the rest in one bar, then the bias. The bars add up to the total.
+  function waterfall(terms, bias, n) {
+    const idx = terms.map((_, q) => q).sort((p, q) => Math.abs(terms[q].prod) - Math.abs(terms[p].prod) || p - q);
+    const bars = idx.slice(0, n).map(q => ({ q, v: terms[q].prod })), rest = idx.slice(n);
+    if (rest.length) bars.push({ rest: rest.length, v: rest.reduce((s, q) => s + terms[q].prod, 0) });
+    bars.push({ bias: true, v: bias || 0 });
+    let cum = 0;
+    bars.forEach(b => { b.from = cum; cum += b.v; b.to = cum; });
+    return { bars, total: cum };
+  }
+  // a k×k kernel set in the middle of an n×n grid of zeros (n ≥ k, both odd), so two kernels share one window size
+  function embed(K, n) {
+    const k = K.length, o = grid(n, n), off = (n - k) >> 1;
+    K.forEach((r, a) => r.forEach((v, b) => (o[a + off][b + off] = v)));
+    return o;
+  }
+  const matchSize = (KA, KB) => { const n = Math.max(KA.length, KB.length); return [embed(KA, n), embed(KB, n)]; };
+  // where two maps of one shape "fire": above frac × their own largest value. 3 both, 1 A only, 2 B only, 0 neither
+  function fireMap(yA, yB, frac) {
+    frac = frac == null ? 0.5 : frac;
+    const mx = y => { let m = 0; for (const r of y) for (const v of r) if (v > m) m = v; return m; };
+    const tA = frac * mx(yA), tB = frac * mx(yB), cnt = [0, 0, 0, 0];
+    const cls = yA.map((r, i) => r.map((v, j) => { const c = (tA > 0 && v > tA ? 1 : 0) + (tB > 0 && yB[i][j] > tB ? 2 : 0); cnt[c]++; return c; }));
+    return { cls, tA, tB, none: cnt[0], onlyA: cnt[1], onlyB: cnt[2], both: cnt[3] };
+  }
+
+  /* ---------- guess first: which map does this kernel make? ---------- */
+  const FAMILIES = [
+    { key: 'blur', what: 'Blur: an average of the nearby pixels', ks: ['box', 'gauss', 'box5', 'gauss5'] },
+    { key: 'vedge', what: 'Vertical edges: changes from left to right', ks: ['sobelx', 'prewitt'] },
+    { key: 'hedge', what: 'Horizontal edges: changes from top to bottom', ks: ['sobely'] },
+    { key: 'spot', what: 'Spots, thin lines and outlines in every direction', ks: ['laplace', 'outline'] },
+    { key: 'sharp', what: 'Sharpening: the picture with crisper edges', ks: ['sharpen'] },
+    { key: 'emboss', what: 'Diagonal relief, as if lit from the top left', ks: ['emboss'] }
+  ];
+  const normMap = y => { const m = absMax(y) || 1; return y.map(r => r.map(v => v / m)); };
+  // a seeded round: three kernels from three different families, their "same" maps on x, and which option is right.
+  // Families are redrawn when two maps look alike (largest difference of the scaled maps below 0.05).
+  function guessRound(x, seed) {
+    const R = rng((seed || 1) * 7919 + 17), flat = absMax(x) === 0;
+    const shuffle = a => { for (let q = a.length - 1; q > 0; q--) { const r = Math.floor(R() * (q + 1)); [a[q], a[r]] = [a[r], a[q]]; } return a; };
+    let best = null;
+    for (let tries = 0; tries < 30; tries++) {
+      const fam = shuffle(FAMILIES.map((_, q) => q)).slice(0, 3);
+      const opts = fam.map(f => { const ks = FAMILIES[f].ks, key = ks[Math.floor(R() * ks.length)]; return { family: FAMILIES[f].key, what: FAMILIES[f].what, kernel: key, map: correlate(x, KERNELS[key].k, 'same') }; });
+      const answerKernel = opts[0].kernel, order = shuffle([0, 1, 2]), options = order.map(q => opts[q]);
+      let gap = Infinity;
+      for (let p = 0; p < 3; p++) for (let q = p + 1; q < 3; q++) { const a = normMap(options[p].map), b = normMap(options[q].map); let d = 0; a.forEach((r, i) => r.forEach((v, j) => { d = Math.max(d, Math.abs(v - b[i][j])); })); gap = Math.min(gap, d); }
+      best = { options, answer: options.findIndex(o => o.kernel === answerKernel), gap, flat };
+      if (flat || gap >= 0.05) break;
+    }
+    return best;
+  }
+
+  /* ---------- your image: an S×S RGBA picture (drawn by the browser, S a multiple of n) to n×n ---------- */
+  // each output pixel is the mean of its (S/n)×(S/n) block, alpha composited over black, values in [0, 1].
+  // The picture stays in color when its channels differ (mean of max − min above o.chroma, default 0.08); else gray.
+  function fromRGBA(data, S, n, o) {
+    o = o || {};
+    const b = S / n, Rc = grid(n, n), Gc = grid(n, n), Bc = grid(n, n);
+    let chroma = 0;
+    for (let r = 0; r < S; r++) for (let c = 0; c < S; c++) {
+      const k = 4 * (r * S + c), al = data[k + 3] / 255, rr = data[k] * al / 255, gg = data[k + 1] * al / 255, bb = data[k + 2] * al / 255, i = Math.floor(r / b), j = Math.floor(c / b);
+      Rc[i][j] += rr; Gc[i][j] += gg; Bc[i][j] += bb;
+      chroma += Math.max(rr, gg, bb) - Math.min(rr, gg, bb);
+    }
+    const A2 = b * b;
+    [Rc, Gc, Bc].forEach(m => m.forEach(r => r.forEach((_, j) => (r[j] /= A2))));
+    chroma /= S * S;
+    const color = chroma > (o.chroma == null ? 0.08 : o.chroma);
+    return color ? { ch: [Rc, Gc, Bc], color: true, chroma } : { ch: [Rc.map((r, i) => r.map((v, j) => 0.299 * v + 0.587 * Gc[i][j] + 0.114 * Bc[i][j]))], color: false, chroma };
+  }
+  const invert = img => ({ ch: img.ch.map(m => m.map(r => r.map(v => 1 - v))), color: img.color });
+
+  return { outSize, padAmount, pad2d, at, conv2d, convAt, conv2dMulti, convAtMulti, correlate, relu2d, map2d, pool2d, poolAt, rfSteps, rfSize, rfBox, KERNELS, IMAGES, STROKES, makeImage, gray, BANK1, bank2, pipeline, layersTo, feeders, pipelineAt, learnSet, learnInit, lossGrad, learnStep, gradTerms, absMax, grid, N,
+    explainPixel, waterfall, embed, matchSize, fireMap, FAMILIES, guessRound, fromRGBA, invert };
 });
