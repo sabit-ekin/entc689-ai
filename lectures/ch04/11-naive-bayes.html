@@ -305,7 +305,7 @@
 
 <section class="unit practice" data-id="c04-s11-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.160" data-tol="0.01" data-label="\(P(\text{faulty}\mid\text{reading})\) =">
       <p>The section's sensor model (priors 0.9 normal, 0.1 faulty) gets a reading of 70 °C and 3.0 mm/s. Temperature densities: 0.0108 normal, 0.0410 faulty. Vibration densities: 0.2420 normal, 0.1093 faulty. What is \(P(\text{faulty}\mid\text{reading})\)?</p>
@@ -386,6 +386,48 @@ answer = 2 ** 20 - 1
     <div class="pq" data-type="critique">
       <div class="ask">Why is naive Bayes called naive, and does that make it a bad classifier?</div>
       <div class="reply"><span class="s">It assumes that the features are independent of each other within each class, which is rarely true.</span> <span class="s bad">So whenever features are correlated, its predicted class is usually wrong.<span class="why">The decision only needs the right class to get the highest score, and scores can be off while their order is right. Even on the correlated stripes it scored 90.8% on held-out points.</span></span> <span class="s">Its probabilities, though, tend to be overconfident, pushed toward 0 and 1.</span> <span class="s bad">Laplace smoothing fixes this by making the features independent.<span class="why">Smoothing adds \(\alpha\) to every count so that no probability is zero. It does nothing about dependence between features.</span></span> <span class="s bad">Training runs gradient descent on the log loss, like logistic regression.<span class="why">Training is counting: class shares, word counts, or means and variances. Nothing is optimized.</span></span> <span class="s">It is fast and needs little data, which makes it a good first baseline for text.</span></div>
+    </div>
+    <div class="pq" data-type="choice" data-answer="0">
+      <p>30% of the emails are spam. The word "prize" appears in 20% of spam emails and in 2% of the others. What is \(P(\text{spam}\mid\text{prize})\)?</p>
+      <ol>
+        <li>0.811<span class="why">Right. Likelihood times prior, \(0.2 \times 0.3 = 0.06\), divided by the evidence \(0.06 + 0.02 \times 0.7 = 0.074\).</span></li>
+        <li>0.200<span class="why">That is the likelihood \(P(\text{prize}\mid\text{spam})\), the conditional the wrong way around.</span></li>
+        <li>0.060<span class="why">That is likelihood times prior, \(0.2 \times 0.3\). Divide by the evidence \(P(\text{prize})\) to get a probability.</span></li>
+        <li>0.074<span class="why">That is the evidence \(P(\text{prize})\), the share of all emails that contain the word.</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Prior and likelihood for spam: \(P(\text{spam}) = 0.3\), \(P(\text{prize}\mid\text{spam}) = 0.2\); product 0.06.</span></li>
+          <li><span>For the other emails: \(0.7 \times 0.02 = 0.014\).</span></li>
+          <li><span>Evidence: \(P(\text{prize}) = 0.06 + 0.014 = 0.074\).</span></li>
+          <li><span>Posterior: \(0.06 / 0.074 = 0.811\).</span></li>
+        </ol>
+        <p class="ex-ans">0.811. The word is ten times more common in spam, and that outweighs a prior that favors the other emails seven to three.</p>
+      </div>
+      <script type="text/x-python" class="key">
+prior, lik_spam, lik_ham = 0.3, 0.2, 0.02
+answer = lik_spam * prior / (lik_spam * prior + lik_ham * (1 - prior))
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>In log space, multinomial naive Bayes draws a <mark data-fix="linear" data-alts="circular|staircase">curved</mark> boundary in the word-count features.</p>
+      <div class="why">The log score of a class is \(\log P(c) + \sum_w n_w \log\theta_{wc}\): a constant plus a weighted sum of the counts \(n_w\). The difference of two such scores is linear in the counts, so the boundary is a hyperplane, as for logistic regression. Only the way the weights are found differs: by counting here.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of a multinomial naive Bayes spam filter in order, from training to a prediction.</p>
+      <ol>
+        <li>Count the messages and the words of each class.</li>
+        <li>Smooth: \(\theta_{wc} = (N_{wc} + \alpha)/(N_c + \alpha V)\).</li>
+        <li>Score each class: \(\log P(c) + \sum_w n_w \log\theta_{wc}\).</li>
+        <li>Predict the class with the larger log score.</li>
+      </ol>
+      <ul class="trap"><li>Multiply the word probabilities, then take the log.<span class="why">for a long message the product underflows to exactly 0.0 before the log is taken. Add the logs instead.</span></li></ul>
+      <div class="why">Training is counting and smoothing; nothing is optimized. Prediction adds logarithms, which never underflow, and because the log is increasing the class with the largest log score is the same class that has the largest product.</div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: why does Gaussian naive Bayes draw a straight boundary when both classes share each feature's variance, and a curved one when they do not?</p>
+      <div class="model">In the log score, each feature adds \(-(x_j - \mu_{jc})^2 / (2\sigma^2_{jc})\) plus a constant. If both classes share \(\sigma_j\), the \(x_j^2\) terms are identical and cancel in the difference of the two scores, which is then linear in \(\mathbf{x}\): a straight line. With different variances the squares do not cancel, the difference is quadratic, and the boundary curves around the tighter class.</div>
+      <ul class="ideas"><li>Take logs: each feature adds a squared term divided by its variance</li><li>Shared variances: the \(x_j^2\) terms cancel in the score difference, leaving a linear function</li><li>Different variances: a quadratic remains, so the boundary is curved</li></ul>
     </div>
   </div>
 </section>

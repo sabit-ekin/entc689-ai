@@ -324,7 +324,7 @@
 
 <section class="unit practice" data-id="c11-s10-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Seven questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The five computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="7.864" data-tol="0.05" data-unit="GB" data-label="KV cache =">
       <p>Llama 3 8B has \(L = 32\) layers, \(h_{kv} = 8\) key-value heads and \(d_h = 128\). A server stores its KV cache in 8 bits and serves 6 sequences of 20,000 tokens each. How large is the cache in all, in GB (\(10^9\) bytes)?</p>
@@ -421,6 +421,38 @@ answer = int(np.sum(np.round(w / s) == 0))
       <ol class="a"><li>About the same</li><li>About twice as many</li><li>About half as many</li></ol>
       <ol class="r"><li>Each token needs \(2P\) operations, so twice the arithmetic gives twice the speed</li><li>Each weight read is used for one multiply and one add, so the chip mostly waits for memory</li><li>Faster arithmetic fills the KV cache faster, which slows every later step</li><li>Decoding time is dominated by the prefill of the prompt</li></ol>
       <div class="why">Decoding one sequence is memory-bound: the limit is bandwidth divided by the bytes read per token, and neither changed. Faster arithmetic does help the prefill of a long prompt, where every weight read serves many tokens, so the first token would arrive sooner.</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="2310" data-tol="0" data-label="Positions computed =">
+      <p>A decoder reads a 100-token prompt and then runs 20 decoding steps, each adding one token, <b>without</b> a key-value (KV) cache, recomputing every key and value at each step. How many token positions' keys and values does it compute in all?</p>
+      <div class="hint">The prefill computes the 100 prompt positions once. Decoding step \(t\) recomputes all \(100 + t\) positions so far, for \(t = 1, \dots, 20\). With a cache the count would be only \(100 + 20 = 120\).</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Prefill: 100 positions.</span></li>
+          <li><span>Decoding: \(\sum_{t=1}^{20} (100 + t) = 20 \cdot 100 + \frac{20 \cdot 21}{2} = 2{,}000 + 210 = 2{,}210\).</span></li>
+          <li><span>Total: \(100 + 2{,}210 = 2{,}310\), the formula \(n_p(n_s + 1) + n_s(n_s + 1)/2\) with \(n_p = 100\), \(n_s = 20\).</span></li>
+        </ol>
+        <p class="ex-ans">2,310 positions without a cache, against 120 with one: about 19 times the work, and the gap grows with the square of the length.</p>
+      </div>
+      <script type="text/x-python" class="key">
+n_p, n_s = 100, 20
+answer = n_p + sum(n_p + t for t in range(1, n_s + 1))
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="2">
+      <p>This code should quantize four weights to 4 bits with one symmetric absmax scale, so every \(q\) lies between −7 and 7. It gives \(q = (3, -9, 1, 15)\). Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="Four weights to quantize: fine.">w = np.array([0.42, -1.27, 0.08, 2.10])</li>
+        <li data-hint="4 bits is the setting asked for.">bits = 4</li>
+        <li>qmax = 2 ** bits - 1</li>
+        <li data-hint="The largest magnitude maps to qmax: the right idea, given the right qmax.">s = np.abs(w).max() / qmax</li>
+        <li data-hint="Dividing by the scale and rounding is right.">q = np.round(w / s)</li>
+      </ol>
+      <div class="why">With a sign, \(b\) bits hold whole numbers up to \(2^{b-1} - 1\): <code>qmax = 2 ** (bits - 1) - 1</code>, which is 7 for 4 bits. \(2^b - 1 = 15\) needs 5 bits with a sign, so the step is half as large as it should be and the values do not fit in 4 bits. With qmax = 7, \(s = 0.30\) and \(q = (1, -4, 0, 7)\).</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>The prefill reads the whole prompt in one pass, so it is limited by the chip's <b class="gap">arithmetic</b>. Decoding makes one pass per token and is limited by <b class="gap">memory bandwidth</b>. A long prompt mostly raises the <b class="gap">time to first token</b>. Batching raises the <b class="gap">total</b> tokens per second, not each user's.</p>
+      <div class="bank"><span>KV cache size</span><span>time per output token</span><span>each user's</span></div>
+      <div class="why">The prefill does a lot of arithmetic on every weight it reads, because it processes all prompt tokens at once. A decoding pass uses each weight for one multiply and one add, so the chip waits for memory. A longer prompt means a longer prefill before the first token. One read of the weights serves every sequence in a batch, so the total rises while each sequence gets a little slower.</div>
     </div>
   </div>
 </section>

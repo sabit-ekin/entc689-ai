@@ -227,7 +227,7 @@
 </section>
 <section class="unit practice" data-id="c07-s05-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.0707" data-tol="0.001" data-label="Standard deviation =">
       <p>A tanh layer has \(n_\text{in} = 300\) inputs and \(n_\text{out} = 100\) neurons. With Xavier initialization, what standard deviation \(\sigma_w\) do you pass to <code>rng.normal</code>?</p>
@@ -304,6 +304,36 @@ answer = gamma * z_hat[-1] + beta
         <li>The mean and variance of the whole test set<span class="why">Statistics come from training only. Computing them on test data leaks information about it into the model, as with standardizing the inputs.</span></li>
         <li>The mean and variance across the units of that one example<span class="why">That is layer normalization, a different layer. Batch normalization takes the statistics of one unit over the examples.</span></li>
       </ol>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="34359738368" data-min="5" data-max="15" data-log>
+      <p>Estimate: ten layers of 256 rectified linear units (ReLU), weights drawn with \(\sigma_w = 1\). By the variance rule each layer multiplies the spread by about \(\sqrt{n_\text{in}\,\sigma_w^2/2}\). About how many times larger is the spread after ten layers?</p>
+      <div class="why">One layer multiplies the spread by \(\sqrt{256/2} = \sqrt{128} \approx 11.3\); ten layers multiply it by \(11.3^{10}\).</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>ReLU keeps half of \(z^2\), so the variance is multiplied by \(\tfrac12 n_\text{in}\sigma_w^2 = \tfrac12 \cdot 256 \cdot 1 = 128\) per layer.</span></li>
+          <li><span>The spread (standard deviation) is multiplied by \(\sqrt{128} \approx 11.3\) per layer.</span></li>
+          <li><span>Ten layers: \(\sqrt{128}^{\,10} = 128^5 \approx 3.4 \times 10^{10}\).</span></li>
+        </ol>
+        <p class="ex-ans">About \(3 \times 10^{10}\). He initialization, \(\sigma_w = \sqrt{2/256} \approx 0.088\), makes the factor exactly 1.</p>
+      </div>
+      <script type="text/x-python" class="key">
+n_in, sigma_w, layers = 256, 1.0, 10
+answer = np.sqrt(n_in * sigma_w ** 2 / 2) ** layers
+</script>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,2">
+      <p>Your model must train with batches of only 2 examples and must predict on single examples as they arrive. Which normalization layer suits it better?</p>
+      <ol class="a"><li>Batch normalization</li><li>Layer normalization</li></ol>
+      <ol class="r"><li>It uses running averages, so small batches are harmless during training</li><li>It has no learned scale and shift, so it is faster</li><li>It standardizes each example across the units of the layer, so it never depends on the batch</li></ol>
+      <div class="why">Batch normalization standardizes each unit over the mini-batch. With two examples those statistics are very noisy, and the layer does more harm than good; running averages only help at test time. Layer normalization takes the mean and variance across the units of one example, so training and test behave the same and a batch of one works. Both layers have a learned \(\gamma\) and \(\beta\).</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">How should I scale the inputs of my network?</div>
+      <div class="reply"><span class="s">Standardize each feature: subtract its mean and divide by its standard deviation.</span> <span class="s bad">Compute the mean and standard deviation over all your data, test set included, so the estimates are more accurate.<span class="why">Use the training set only. Statistics from the test set leak information about it into the model.</span></span> <span class="s">Then apply the same training-set mean and standard deviation to the validation and test data.</span> <span class="s bad">Once the inputs are standardized, the scale of the initial weights no longer matters.<span class="why">Standardized inputs are what the Xavier and He rules assume. With \(\sigma_w = 0.01\) or \(\sigma_w = 1\), the signal still fades or explodes layer by layer.</span></span></div>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>In a layer followed by batch normalization, the layer's bias \(\mathbf{b}\) <mark data-fix="has no effect" data-alts="doubles the shift β|sets the scale γ">sets the mean of the normalized output</mark>.</p>
+      <div class="why">Batch normalization subtracts the batch mean \(\mu_B\), which cancels any constant added to \(z\), the bias included. The learned shift \(\beta\) takes over the bias's job, so such layers are usually built without one.</div>
     </div>
   </div>
 </section>

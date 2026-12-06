@@ -338,7 +338,7 @@
 
 <section class="unit practice" data-id="c04-s03-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="1.3575" data-tol="0.01" data-label="Boundary \(x\) =">
       <p>A one-feature model has \(w = 1.5\) and \(b = -3\), so its boundary is at \(x = 2\). Train it on a single example, \(x = 1\) with label \(y = 1\): one gradient-descent step with \(\eta = 0.5\). Where is the decision boundary \(x = -b/w\) after the step?</p>
@@ -400,6 +400,50 @@ answer = -np.log(p[1])
     <div class="pq" data-type="critique">
       <div class="ask">Why does logistic regression use log loss instead of squared error?</div>
       <div class="reply"><span class="s">Log loss is the negative log-likelihood divided by \(n\), so minimizing it picks the most likely \(\mathbf w\) and \(b\).</span> <span class="s bad">With a sigmoid inside, squared error is still convex in the weights, so both losses are equally easy to minimize.<span class="why">With a sigmoid inside, \((p - y)^2\) is no longer a convex function of the weights, and gradient descent can stall on its flat stretches. The log loss is convex.</span></span> <span class="s bad">Squared error also pushes hardest when the model is confidently wrong.<span class="why">It does the opposite. For a positive example with \(z = -6\), the slope of the squared error with respect to \(z\) is about \(-0.0049\), against \(-0.9975\) for the log loss: the squared-error gradient nearly vanishes.</span></span> <span class="s">For a positive example with \(p = 0.01\) the log loss is 4.605, while the squared error is below 1.</span></div>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.8789" data-tol="0.005" data-label="Distance =">
+      <p>A two-feature logistic regression has \(\mathbf w = (3, 4)\) and \(b = 1\). How far apart are the line where \(p = 0.1\) and the line where \(p = 0.9\)?</p>
+      <div class="hint">Find the two scores first: \(z = \ln\frac{p}{1-p}\) gives \(\mp\ln 9\). Moving one unit along \(\mathbf w\) raises the score by \(\lVert\mathbf w\rVert = 5\), not by \(3 + 4 = 7\) (that gives 0.628). The band spans from \(-\ln 9\) to \(+\ln 9\): using \(\ln 9\) alone gives 0.439.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Scores of the two lines: \(p = 0.9\) at \(z = \ln(0.9/0.1) = \ln 9 = 2.197\), and \(p = 0.1\) at \(z = -\ln 9 = -2.197\).</span></li>
+          <li><span>Both lines are perpendicular to \(\mathbf w\). One unit of distance along \(\mathbf w\) changes the score by \(\lVert\mathbf w\rVert = \sqrt{3^2 + 4^2} = 5\).</span></li>
+          <li><span>Distance: \(2\ln 9 / 5 = 4.394/5 = 0.879\). The bias \(b\) only shifts both lines together, so it does not change the gap.</span></li>
+        </ol>
+        <p class="ex-ans">About 0.879. Doubling \(\mathbf w\) would halve the band and make the model more confident.</p>
+      </div>
+      <script type="text/x-python" class="key">
+w = np.array([3.0, 4.0])
+answer = 2 * np.log(0.9 / 0.1) / np.linalg.norm(w)
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="2">
+      <p>Softmax regression in matrix form: \(X\) is \(n \times d\), \(W\) is \(d \times K\), and the rows of \(Y\) are one-hot labels. The rows of <code>P</code> do not add up to 1. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="All n × K scores at once: fine.">Z = X @ W + b</li>
+        <li data-hint="Exponentiating is the first step of the softmax.">E = np.exp(Z)</li>
+        <li>P = E / E.sum(axis=0)</li>
+        <li data-hint="This is the gradient of the matrix form, prediction minus truth.">G = X.T @ (P - Y) / n</li>
+        <li data-hint="Stepping against the gradient is right.">W = W - eta * G</li>
+      </ol>
+      <div class="why">The softmax divides each example's \(K\) exponentials by their own sum, so the sum runs along a row: <code>E.sum(axis=1, keepdims=True)</code>. With <code>axis=0</code> it sums over the examples, and each column of <code>P</code> adds up to 1 instead of each row.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of training logistic regression by gradient descent in order. One piece is a trap.</p>
+      <ol>
+        <li>Start from \(\mathbf w = \mathbf 0\) and \(b = 0\)</li>
+        <li>Predict: \(p_i = \sigma(\mathbf w^\top\mathbf x_i + b)\) for every example</li>
+        <li>Compare: form the errors \(p_i - y_i\)</li>
+        <li>Gradient: average the error times the input over the examples</li>
+        <li>Update: step \(\mathbf w\) and \(b\) against the gradient, then predict again</li>
+      </ol>
+      <ul class="trap"><li>Round each \(p_i\) to 0 or 1 before forming the errors<span class="why">that throws away how confident the model is. A hard step has zero slope, which is why the smooth sigmoid replaced the perceptron's step.</span></li></ul>
+      <div class="why">Predict, compare, gradient, update: the same four steps train every model in this course. The errors use the probabilities themselves, so a confident mistake pulls hard and a confident correct answer barely moves the weights.</div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: why does softmax regression code the classes sunny, cloudy and rainy as one-hot vectors instead of the integers 0, 1 and 2?</p>
+      <div class="model">Integer codes invent an order and distances that the classes do not have: "rainy minus sunny equals 2" means nothing. A one-hot vector has one entry per class, the same length as the probability vector \(\mathbf p\), so the two can be compared entry by entry. The cross-entropy \(-\sum_k y_k \ln p_k\) then keeps only \(-\ln p_c\), and the gradient uses \(\mathbf p - \mathbf y\), prediction minus truth.</div>
+      <ul class="ideas"><li>Integer codes invent an order and distances between classes</li><li>A one-hot vector has one entry per class, like \(\mathbf p\)</li><li>Cross-entropy keeps only the true class: \(-\ln p_c\)</li><li>The gradient is \(\mathbf p - \mathbf y\), prediction minus truth</li></ul>
     </div>
   </div>
 </section>

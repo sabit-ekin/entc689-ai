@@ -337,7 +337,7 @@
 
 <section class="unit practice" data-id="c05-s02-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="4.5" data-tol="0.01" data-label="Height \(h\) =">
       <p>Points A = 0, B = 2, C = 5, D = 6 and E = 11 lie on a line. Build the tree with average linkage. At what height \(h\) is the third merge?</p>
@@ -429,6 +429,30 @@ answer = 8 - (np.argmax(np.diff(h)) + 1)
     <div class="pq" data-type="critique">
       <div class="ask">I have 2 million customer records. Should I use hierarchical clustering to find segments?</div>
       <div class="reply"><span class="s">Hierarchical clustering needs no \(k\) up front, which is handy for exploring.</span> <span class="s bad">Its memory grows linearly with the number of points, so 2 million rows are no problem.<span class="why">It stores a distance for every pair: about \(2 \times 10^{12}\) numbers, or 16 TB at 8 bytes each. Memory grows as \(n^2\).</span></span> <span class="s bad">Run it with a few random seeds and keep the best tree.<span class="why">There is no random start: the algorithm builds the same tree every time, apart from ties.</span></span> <span class="s">A practical route is to cluster a random sample, or to build the tree on a few hundred k-means centroids.</span> <span class="s bad">Then call <code>predict</code> to put new customers into the segments.<span class="why">A dendrogram describes only the points it was built on. scikit-learn's <code>AgglomerativeClustering</code> has no <code>predict</code>; use your own rule, such as the nearest cluster mean.</span></span></div>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="3.59988" data-min="-1" data-max="4" data-log data-unit="GB">
+      <p>Estimate: agglomerative clustering on 30,000 points stores the distance between every pair once, at 8 bytes each. About how many gigabytes (GB) is that?</p>
+      <div class="why">There are \(n(n-1)/2\) pairs, about 450 million for \(n = 30{,}000\), and each takes 8 bytes.</div>
+      <div class="sol"><ol class="ex-steps"><li><span>Pairs: \(30{,}000 \times 29{,}999 / 2 = 449{,}985{,}000\).</span></li><li><span>Bytes: \(449{,}985{,}000 \times 8 \approx 3.6 \times 10^{9}\), about 3.6 GB.</span></li></ol><p class="ex-ans">About 3.6 GB, while the data itself, with 10 features, is only 2.4 megabytes. Ten times more points would need 100 times more memory.</p></div>
+      <script type="text/x-python" class="key">
+n = 30_000
+answer = n * (n - 1) / 2 * 8 / 1e9
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>Of the five linkages in this section, only <mark data-fix="centroid linkage" data-alts="single linkage|complete linkage">Ward's method</mark> can produce an inversion, a merge drawn lower than the merge before it.</p>
+      <div class="why">With centroid linkage the mean of a new cluster can sit closer to a third cluster than either part did, so the next merge can be lower. Single, complete, average and Ward linkage never do this: their merge heights only grow, so every horizontal cut gives a clean set of clusters.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,2">
+      <p>In a dendrogram, leaves A and B are drawn side by side at the bottom, and leaf C at the far right. Is A more similar to B than to C?</p>
+      <ol class="a"><li>Yes: neighbors along the bottom are the most similar</li><li>Not necessarily: look at the merge heights</li><li>No: leaves drawn apart are always more similar</li></ol>
+      <ol class="r"><li>The leaves are sorted by their distance to the first leaf</li><li>The leaves are sorted by cluster size</li><li>Any merge can be flipped without changing the tree, so the left-to-right order carries little meaning</li><li>Single linkage always puts the closest pair at the left</li></ol>
+      <div class="why">Each merge can be drawn either way round, so the same tree has many leaf orders. How similar two leaves are is read from the height of the bar where their branches first join: the lower that bar, the closer they are. A and B may join only at the top, while A and C join low down.</div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: Ward's cost is \(\Delta(A, B) = \tfrac{n_A n_B}{n_A + n_B} \lVert \mu_A - \mu_B \rVert^2\). Why does Ward tend to build balanced trees?</p>
+      <div class="model">The factor \(\tfrac{n_A n_B}{n_A + n_B}\) grows with the cluster sizes: it is 0.5 for two single points and 5 for two clusters of 10. So at the same distance between the means, merging two large clusters costs much more than merging small ones, and Ward joins small clusters first. Clusters therefore grow at similar rates, the tree comes out balanced, and its top merges are tall.</div>
+      <ul class="ideas"><li>The size factor grows as the clusters grow</li><li>At equal distance between means, large clusters cost more to merge</li><li>So small clusters merge first and the tree stays balanced</li></ul>
     </div>
   </div>
 </section>

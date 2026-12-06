@@ -330,7 +330,7 @@
 
 <section class="unit practice" data-id="c11-s07-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="1.534" data-tol="0.005" data-label="Perplexity =">
       <p>In the toy language of this section, the sentence "the cat sat on the mat ." has true next-token probabilities \(1, 0.4, 0.5, 1, 1, 0.25, 1\). What is its perplexity \(e^{\mathcal{L}}\)?</p>
@@ -404,6 +404,44 @@ answer = np.sqrt(C / 120) / 1e9
     <div class="pq" data-type="critique">
       <div class="ask">My model has perplexity 20 on my test set; GPT-2 has 30 on its test set. Is mine better? And what does perplexity mean?</div>
       <div class="reply"><span class="s">Perplexity is \(e\) to the mean loss per token: the number of equally likely tokens that would be just as uncertain.</span> <span class="s bad">So yes, yours is better: a lower perplexity always means a better model.<span class="why">Perplexities are comparable only with the same tokenizer and the same test text. Score both models on one text with one tokenizer first.</span></span> <span class="s">A model that has learned nothing, with all logits equal, has perplexity \(V\), the vocabulary size.</span> <span class="s bad">If your loss is in bits, the perplexity is still \(e\) to the loss.<span class="why">With a loss in bits the perplexity is \(2\) to the loss. The value is the same, since \(2^{\text{bits}} = e^{\text{nats}}\), but the base must match the unit.</span></span> <span class="s">No model can get below the perplexity set by the entropy of the text.</span></div>
+    </div>
+    <div class="pq" data-type="num" data-answer="1.937" data-tol="0.005" data-label="New loss =">
+      <p>A large model has test loss 3.0 and is limited only by its data. By the data law of Kaplan et al., \(L(D) = (D_c/D)^{0.095}\), what is the loss with 100 times more training tokens? Give three decimals.</p>
+      <div class="hint">The constant \(D_c\) cancels: the loss is multiplied by \(100^{-0.095}\). Ten times more data multiplies it by 0.804; 100 times is two such steps, not one.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Ratio of losses: \(L(100D)/L(D) = (D/100D)^{0.095} = 100^{-0.095} = 10^{-0.19}\).</span></li>
+          <li><span>\(10^{-0.19} = 0.646\), the same as \(0.804^2\): two steps of ten times more data.</span></li>
+          <li><span>New loss: \(3.0 \times 0.646 = 1.937\).</span></li>
+        </ol>
+        <p class="ex-ans">About 1.937 nats per token. A power law with a small exponent: 100 times the data lowers the loss by about a third.</p>
+      </div>
+      <script type="text/x-python" class="key">
+L0, alpha_D, factor = 3.0, 0.095, 100
+answer = L0 * factor ** (-alpha_D)
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="2">
+      <p>This code should print the mean loss per token and the perplexity of "the bird ran to the road .". It prints a perplexity of 80. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="These are the true next-token probabilities of the toy language.">p = np.array([1, 0.2, 0.25, 1, 1, 0.25, 1])</li>
+        <li data-hint="−ln p is the surprisal of each token, in nats: fine.">loss = -np.log(p)</li>
+        <li>L = loss.sum()</li>
+        <li data-hint="Perplexity is e to the loss: fine, if the loss is right.">ppl = np.exp(L)</li>
+        <li data-hint="Printing is fine.">print(round(L, 3), round(ppl, 3))</li>
+      </ol>
+      <div class="why">The loss \(\mathcal{L}\) is the <b>mean</b> surprisal over the \(T = 7\) tokens, not the sum. The sum, 4.382, is \(-\ln\) of the whole sentence's probability, and \(e^{4.382} = 80 = 1/0.0125\). With <code>L = loss.mean()</code> the loss is 0.626 nats per token and the perplexity 1.870.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,3">
+      <p>Llama 3 8B was trained on about 1,875 tokens per parameter, far past the compute-optimal 20. Was that compute wasted?</p>
+      <ol class="a"><li>Yes</li><li>No</li></ol>
+      <ol class="r"><li>Past the optimum the loss stops falling</li><li>A model trained longer than optimal memorizes its data and gets worse</li><li>The scaling laws say only the number of parameters matters</li><li>A small model is cheaper every time it is used, and its loss keeps falling slowly</li></ol>
+      <div class="why">"Compute-optimal" counts only training. A model that will answer many requests is cheaper to serve when it is small, so it pays to train it much longer: its loss keeps falling, slowly, and every token it later generates costs less. The Llama 3 paper says its smaller models were trained "much longer than is compute-optimal" for exactly this reason.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>Pretraining is <b class="gap">self-supervised</b>: the label at each position is the <b class="gap">next token</b> of the text itself. Training minimizes the mean <b class="gap">surprisal</b> \(-\ln p\) over all positions. A model whose logits are all equal starts at a loss of <b class="gap">ln V</b> nats per token.</p>
+      <div class="bank"><span>supervised by people</span><span>previous token</span><span>perplexity</span><span>0</span></div>
+      <div class="why">No one labels anything: every position of every text is an example whose label is the token that follows. The loss of one token is its surprisal, and the pretraining loss is their mean. Equal logits give every token probability \(1/V\), so every token costs \(\ln V\): 2.773 for the toy language, 10.82 for GPT-2.</div>
     </div>
   </div>
 </section>

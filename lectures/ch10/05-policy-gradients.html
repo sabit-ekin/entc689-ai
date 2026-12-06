@@ -307,7 +307,7 @@
 
 <section class="unit practice" data-id="c10-s05-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.2327" data-tol="0.005" data-label="New \(\pi(1)\) =">
       <p>A softmax policy over three actions has \(h = (0, 0, 0)\). The agent takes action 1 and receives \(R = 3\); the baseline is \(b = 4\). After one REINFORCE step with \(\alpha = 0.5\), what is \(\pi(1)\)?</p>
@@ -393,6 +393,44 @@ answer = alpha * adv * (a - mu) / sigma ** 2
       </ol>
       <ul class="trap"><li>    h = h - alpha * (R - b) * (np.eye(4)[a] - p)<span class="why">the minus sign is gradient descent: it would make better-than-usual actions less likely. Policy gradients climb \(J(\theta)\).</span></li></ul>
       <div class="why">Sample an action from the current policy, pull the arm, step along \((R - b)\,\nabla \log \pi(a)\), and only then fold \(R\) into the average. Updating \(b\) last means the baseline uses past rewards only, so it does not depend on the current action. <code>np.eye(4)[a] - p</code> is the softmax gradient of \(\log \pi(a)\) with respect to \(h\).</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,0">
+      <p>The short corridor with switched actions: every step costs −1, and the agent sees the same thing in all three cells. Which policy earns the most?</p>
+      <ol class="a"><li>Always right</li><li>Right with probability about 0.59</li><li>Always left</li></ol>
+      <ol class="r"><li>It must act the same in every cell, and only a random choice gets through the switched cell</li><li>Random policies explore more, so they learn faster</li><li>Moving right is closer to the goal in two of the three cells</li></ol>
+      <div class="why">Always right is sent back from the switched cell forever, and always left never leaves the start. The best policy flips a biased coin, \(p = 2 - \sqrt{2} \approx 0.586\), worth about −11.66. A value method with epsilon-greedy exploration can only reach "mostly right" or "mostly left"; a policy-gradient method can learn the probability itself.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="4">
+      <p>One step of a tabular actor–critic on the grid world. One line updates the wrong entry. Click it.</p>
+      <ol class="code">
+        <li data-hint="The softmax of the cell's preferences is the policy. Fine.">p = softmax(H[s])</li>
+        <li data-hint="Sampling the action from the policy is fine: that is the exploration.">a = rng.choice(4, p=p)</li>
+        <li data-hint="Taking the step is fine.">s2, r, done = step(s, a)</li>
+        <li data-hint="This is the temporal-difference (TD) error, with 0 after a terminal state. Fine.">delta = r + (0 if done else gamma * V[s2]) - V[s]</li>
+        <li>V[s2] += alpha_v * delta</li>
+        <li data-hint="The actor step along delta times the softmax gradient is right.">H[s] += alpha_pi * delta * (np.eye(4)[a] - p)</li>
+        <li data-hint="Moving on is fine.">s = s2</li>
+      </ol>
+      <div class="why">\(\delta\) measures how wrong the estimate \(V(s)\) was, so the critic must update the state it just left: <code>V[s] += alpha_v * delta</code>. Updating \(V(s')\) with that error pushes the wrong cell's value around.</div>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="320" data-min="0" data-max="4" data-log>
+      <p>Estimate: Stable-Baselines3's proximal policy optimization (PPO) defaults are batches of 2,048 steps, mini-batches of 64 and 10 epochs. How many gradient steps does one batch of experience feed?</p>
+      <div class="why">\(2{,}048 / 64 = 32\) mini-batches per epoch, times 10 epochs: 320 gradient steps from one batch. Plain REINFORCE would take one step and throw the batch away; the clip is what makes this much reuse safe.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>One epoch splits the 2,048 steps into \(2{,}048 / 64 = 32\) mini-batches, one gradient step each.</span></li>
+          <li><span>Ten epochs: \(32 \times 10 = 320\) gradient steps.</span></li>
+        </ol>
+        <p class="ex-ans">320 gradient steps per batch, each of the 2,048 steps used 10 times.</p>
+      </div>
+      <script type="text/x-python" class="key">
+batch, minibatch, epochs = 2048, 64, 10
+answer = batch // minibatch * epochs
+</script>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">How is a chatbot fine-tuned with reinforcement learning from human feedback (RLHF)?</div>
+      <div class="reply"><span class="s">The state is the prompt and the text so far, and each action is one token.</span> <span class="s bad">People give every answer a score, and that score is the reward that proximal policy optimization (PPO) maximizes.<span class="why">People rank several answers to the same prompt. A reward model is trained on those rankings, and its score is the reward.</span></span> <span class="s">PPO then raises the expected score of the reward model.</span> <span class="s bad">A Kullback–Leibler (KL) penalty keeps the policy close to the reward model.<span class="why">The penalty keeps the policy close to a frozen copy of the starting language model, so it cannot drift into odd answers that exploit the reward model's blind spots.</span></span></div>
     </div>
   </div>
 </section>

@@ -304,7 +304,7 @@
 
 <section class="unit practice" data-id="c10-s01-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.6288" data-tol="0.005" data-label="\(G_0\) =">
       <p>From the start, the agent goes up to \((0, 1)\), bumps into the wall twice by moving right, then goes up once and right three times into the goal: seven moves, six rewards of −1, then +10. With \(\gamma = 0.9\), what is the return \(G_0\)?</p>
@@ -368,6 +368,45 @@ answer = 0.8 ** 5
       <ol class="a"><li>Yes: every hour matters equally</li><li>No: use a \(\gamma\) below 1</li></ol>
       <ol class="r"><li>With \(\gamma = 1\) the agent would care only about the next reward</li><li>With no end, the sum of rewards can grow without limit, so returns cannot be compared</li><li>The Markov property only holds when \(\gamma \lt 1\)</li><li>A continuing task has no rewards to discount</li></ol>
       <div class="why">This is a continuing task. Undiscounted, almost every policy collects an endless sum of −1s, and "minus infinity" cannot tell a good policy from a bad one. With \(\gamma \lt 1\) every return stays below \(R_{\max}/(1 - \gamma)\) in size; an agent that collects −1 forever at \(\gamma = 0.9\) gets exactly −10. The short-sighted agent is the one with \(\gamma = 0\), and \(\gamma = 1\) is fine only when episodes are sure to end.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="1">
+      <p>One step of the slippery grid world. Actions are numbered 0 up, 1 right, 2 down, 3 left. The agent sometimes slides backward, which should never happen. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="The signature is fine.">def step(s, a, rng):</li>
+        <li>    d = rng.choice([a, (a+1) % 4, (a+2) % 4], p=[.8, .1, .1])</li>
+        <li data-hint="move handles walls and edges: a bump leaves the agent in place. Fine.">    n = move(s, d)</li>
+        <li data-hint="The reward depends only on the cell entered. Fine.">    r = reward(n)</li>
+        <li data-hint="The goal and the pit end the episode. Fine.">    done = n in (GOAL, PIT)</li>
+        <li data-hint="Returning the next state, reward and flag is fine.">    return n, r, done</li>
+      </ol>
+      <div class="why">A slip goes in one of the two perpendicular directions, \((a + 1) \bmod 4\) and \((a + 3) \bmod 4\), each with probability 0.1. \((a + 2) \bmod 4\) is the opposite of the intended move. The fix is <code>[a, (a+1) % 4, (a+3) % 4]</code>.</div>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="459" data-min="0" data-max="4" data-log>
+      <p>Estimate: with \(\gamma = 0.99\), how many steps ahead must a reward be before its weight \(\gamma^k\) in the return drops below 0.01?</p>
+      <div class="why">\(k \gt \ln 0.01 / \ln 0.99 = 458.2\), so 459 steps. The horizon \(1/(1 - \gamma) = 100\) is only a rule of thumb: at 100 steps a reward still counts \(0.99^{100} \approx 0.37\).</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Solve \(0.99^k \lt 0.01\). Take logarithms: \(k \ln 0.99 \lt \ln 0.01\).</span></li>
+          <li><span>\(\ln 0.99 \lt 0\), so dividing flips the inequality: \(k \gt \ln 0.01 / \ln 0.99 = (-4.605)/(-0.01005) = 458.2\).</span></li>
+          <li><span>Check: \(0.99^{458} = 0.01002\) is still above 0.01, and \(0.99^{459} = 0.00992\) is below.</span></li>
+        </ol>
+        <p class="ex-ans">459 steps.</p>
+      </div>
+      <script type="text/x-python" class="key">
+k = 0
+while 0.99 ** k >= 0.01:
+    k += 1
+answer = k
+</script>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">How should I set up a robot vacuum as a Markov decision process (MDP)?</div>
+      <div class="reply"><span class="s">The state needs the robot's position, its map and the battery level.</span> <span class="s">Reward the result: dirt removed, minus the energy used.</span> <span class="s bad">Also give it a bonus for being near dust, so it learns where to go.<span class="why">That rewards a method, not the result. The agent maximizes exactly what you wrote, and it may learn to hover near dust without cleaning it.</span></span> <span class="s bad">Its camera view is a Markov state, so the robot needs no memory.<span class="why">A camera sees only what is in front of the robot. The problem is partially observable; a map or a memory of what was seen has to be part of the state.</span></span> <span class="s">Each cleaning run ends when it docks, so it is an episodic task.</span></div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: an agent that plays an Atari game gets the last four frames as its state, not just the current one. Why?</p>
+      <div class="model">A single frame shows where things are but not where they are moving, so it is not a Markov state: the same frame can be followed by different outcomes. Stacking recent frames makes the motion visible, because velocity can be read from the differences. With that memory added, the state is close enough to Markov for value-based methods to work.</div>
+      <ul class="ideas"><li>One frame hides velocity: it is not Markov</li><li>The problem is partially observable</li><li>Recent frames (memory) make the motion visible</li><li>The methods of the chapter rely on a Markov state</li></ul>
     </div>
   </div>
 </section>

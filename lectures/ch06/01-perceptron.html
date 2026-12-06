@@ -212,7 +212,7 @@
 </section>
 <section class="unit practice" data-id="c06-s01-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="-1" data-tol="0.01" data-label="New score \(z\) =">
       <p>A perceptron has \(\mathbf{w} = (2, -1)\) and \(b = -1\). It visits the point \(\mathbf{x} = (1, 0)\) with label \(y = -1\). Apply the learning rule \(\mathbf{w} \leftarrow \mathbf{w} + y\,\mathbf{x}\), \(b \leftarrow b + y\) if the point is a mistake. What is the score \(z = \mathbf{w}\cdot\mathbf{x} + b\) of the same point <b>after</b> this step?</p>
@@ -296,6 +296,47 @@ u = np.array([1.0, 1.0, -0.5])
 u = u / np.linalg.norm(u)
 gamma = np.min(y * (X @ u))
 answer = np.max(np.sum(X ** 2, axis=1)) / gamma ** 2
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="3">
+      <p>On separable data this training loop runs all 100 passes and returns \(\mathbf{w} = \mathbf{0}\), \(b = 0\). Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="Starting from zero weights and zero bias is what the rule prescribes.">w, b = np.zeros(2), 0.0</li>
+        <li data-hint="Repeating passes over the data is fine.">for epoch in range(100):</li>
+        <li data-hint="Visiting the examples one at a time, in order, is fine.">    for xi, yi in zip(X, y):</li>
+        <li>        if yi * (w @ xi + b) &lt; 0:</li>
+        <li data-hint="Adding y times x is the learning rule. Ask why this line never runs.">            w = w + yi * xi</li>
+        <li data-hint="Adding y to the bias is the learning rule. Ask why this line never runs.">            b = b + yi</li>
+      </ol>
+      <div class="why">With zero weights every score is exactly 0, so \(y_i z_i = 0\) and the strict test <code>&lt; 0</code> never fires: no update ever happens. The rule treats a point on the boundary as a mistake. Write <code>&lt;= 0</code>.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>The convergence theorem needs data that are linearly <b class="gap">separable</b>. It bounds the number of updates by \((R/\gamma)^2\), so a wider <b class="gap">margin</b> means <b class="gap">fewer</b> updates. On exclusive or (XOR) the rule <b class="gap">never stops</b>.</p>
+      <div class="bank"><span>standardized</span><span>learning rate</span><span>more</span><span>stops after one pass</span></div>
+      <div class="why">The bound \((R/\gamma)^2\) shrinks as the margin \(\gamma\) grows. Without a separating line there is no margin, and some point is always misclassified, so the updates go on forever. The rule has no learning rate, and nothing in the theorem asks for standardized inputs.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">My perceptron has \(\mathbf{w} = (3, -1)\) and \(b = 2\). What changes if I multiply \(\mathbf{w}\) and \(b\) by 10?</div>
+      <div class="reply"><span class="s">Every score \(z = \mathbf{w}\cdot\mathbf{x} + b\) becomes ten times larger.</span> <span class="s bad">The decision boundary moves ten times closer to the origin.<span class="why">The boundary is where \(z = 0\), and \(10z = 0\) holds at exactly the same points. The line does not move at all.</span></span> <span class="s">Every prediction stays the same, because no score changes sign.</span> <span class="s bad">Each point's distance to the boundary also grows tenfold.<span class="why">The distance is \(z/\lVert\mathbf{w}\rVert\). Both the score and the length of \(\mathbf{w}\) grow tenfold, so the distance is unchanged.</span></span></div>
+    </div>
+    <div class="pq" data-type="num" data-answer="-5" data-tol="0.01" data-label="Score \(z\) =">
+      <p>Start at \(\mathbf{w} = \mathbf{0}\), \(b = 0\). Visit \((2, 1)\) with \(y = +1\), then \((1, 3)\) with \(y = -1\), updating whenever \(y\,z \le 0\). What is the score of \((1, 3)\) after these two visits?</p>
+      <div class="hint">The first visit is a mistake because its score is exactly 0. Recompute the score of \((1, 3)\) with the new weights before deciding on the second update, and remember to update \(b\) both times.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Visit \((2, 1)\): \(z = 0\), so \(y\,z = 0 \le 0\), a mistake. \(\mathbf{w} \leftarrow (2, 1)\), \(b \leftarrow 1\).</span></li>
+          <li><span>Visit \((1, 3)\): \(z = 2 + 3 + 1 = 6\) and \(y\,z = -6 \le 0\), a mistake. \(\mathbf{w} \leftarrow (2, 1) - (1, 3) = (1, -2)\), \(b \leftarrow 1 - 1 = 0\).</span></li>
+          <li><span>New score of \((1, 3)\): \(z = 1 - 6 + 0 = -5\).</span></li>
+        </ol>
+        <p class="ex-ans">\(z = -5\): the point is now on the correct side. But \((2, 1)\) has score \(2 - 2 + 0 = 0\) again, so the next pass will update once more.</p>
+      </div>
+      <script type="text/x-python" class="key">
+w, b = np.zeros(2), 0.0
+for x, y in [((2.0, 1.0), 1), ((1.0, 3.0), -1)]:
+    x = np.array(x)
+    if y * (w @ x + b) <= 0:
+        w, b = w + y * x, b + y
+answer = w @ np.array([1.0, 3.0]) + b
 </script>
     </div>
   </div>

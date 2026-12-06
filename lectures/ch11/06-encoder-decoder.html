@@ -335,7 +335,7 @@
 
 <section class="unit practice" data-id="c11-s06-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.155" data-tol="0.005" data-label="Weight on token 1 =">
       <p>A decoder reads four tokens. Query 3 has the scaled scores \((0, 1, 1, 4)\) for keys 1 to 4. After the causal mask and the softmax, what weight does it put on token 1?</p>
@@ -396,6 +396,62 @@ answer = T_out * (T_out + 1) // 2 + T_out * T_in
     <div class="pq" data-type="critique">
       <div class="ask">How does the causal mask work, and how is a decoder trained and used?</div>
       <div class="reply"><span class="s">A decoder adds \(-\infty\) to every score above the diagonal before the softmax, so token \(t\) attends only to tokens 1 to \(t\).</span> <span class="s bad">The mask is learned in training, so each model finds its own pattern of allowed positions.<span class="why">The mask is a fixed matrix with no parameters. An encoder block and a decoder-only block have exactly the same weights.</span></span> <span class="s bad">Zeroing the weights above the diagonal after the softmax would work just as well.<span class="why">Then the rows would sum to less than 1. Adding \(-\infty\) before the softmax spreads all the weight over the allowed tokens.</span></span> <span class="s">In training, the input is the true text shifted right by one, so one pass gives a next-token prediction at every position.</span> <span class="s bad">For the same reason, generating 100 new tokens also takes a single forward pass.<span class="why">When generating, the next token is not known in advance: each new token must be fed back in, one pass per token.</span></span> <span class="s">Earlier rows never see later tokens, so their keys and values can be stored and reused when a token is appended.</span></div>
+    </div>
+    <div class="pq" data-type="choice" data-answer="2">
+      <p>The 2017 big model has \(d = 1{,}024\), biases everywhere and post-norm layer norms. How many more parameters does one of its decoder blocks hold than one of its encoder blocks?</p>
+      <ol>
+        <li>4,194,304<span class="why">That is \(4d^2\), the four weight matrices of the cross-attention alone. It also has \(4d\) biases, and the extra sublayer brings its own layer norm.</span></li>
+        <li>16,796,672<span class="why">That is the whole decoder block. The question asks for the difference from an encoder block.</span></li>
+        <li>4,200,448<span class="why">Right. The extra cross-attention sublayer adds \(4d^2 + 4d\) and its layer norm \(2d\).</span></li>
+        <li>8,396,800<span class="why">That counts two attention sublayers. The encoder block already has one self-attention; only the cross-attention is extra.</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>The decoder block has one sublayer more than the encoder block: cross-attention, with its own Add &amp; Norm.</span></li>
+          <li><span>Cross-attention: \(4 \cdot 1{,}024^2 + 4 \cdot 1{,}024 = 4{,}194{,}304 + 4{,}096 = 4{,}198{,}400\).</span></li>
+          <li><span>Its layer norm: \(2 \cdot 1{,}024 = 2{,}048\). Together: \(4{,}198{,}400 + 2{,}048 = 4{,}200{,}448\).</span></li>
+          <li><span>Check: an encoder block holds 12,596,224 and a decoder block 16,796,672; the difference is 4,200,448.</span></li>
+        </ol>
+        <p class="ex-ans">4,200,448 parameters, about a third more than an encoder block.</p>
+      </div>
+      <script type="text/x-python" class="key">
+d, d_ff = 1024, 4096
+attn = 4 * d * d + 4 * d
+ffn = 2 * d * d_ff + d_ff + d
+norm = 2 * d
+enc = attn + ffn + 2 * norm
+dec = 2 * attn + ffn + 3 * norm
+answer = dec - enc
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="2">
+      <p>This should be causal attention: token \(i\) may attend only to tokens \(j \le i\). Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="Scaled dot-product scores: fine.">S = Q @ K.T / np.sqrt(K.shape[1])</li>
+        <li data-hint="T is the number of tokens: fine.">T = S.shape[0]</li>
+        <li>S = S + np.tril(np.full((T, T), -np.inf), k=-1)</li>
+        <li data-hint="Subtracting the row maximum only keeps the exponentials safe.">E = np.exp(S - S.max(axis=1, keepdims=True))</li>
+        <li data-hint="Each row is divided by its own sum: fine.">P = E / E.sum(axis=1, keepdims=True)</li>
+      </ol>
+      <div class="why"><code>np.tril(..., k=-1)</code> puts \(-\infty\) <b>below</b> the diagonal, so every token sees itself and the tokens after it, the opposite of causal. The mask belongs above the diagonal: <code>np.triu(np.full((T, T), -np.inf), k=1)</code>.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>BERT (Bidirectional Encoder Representations from Transformers) is trained by masked language modeling. It picks <b class="gap">15 %</b> of the tokens; of those, 80 % become the <b class="gap">[MASK]</b> token, 10 % a random token and 10 % stay unchanged. The model predicts each original token from the words on <b class="gap">both sides</b>, so its attention has <b class="gap">no mask</b>.</p>
+      <div class="bank"><span>50 %</span><span>[CLS]</span><span>the left only</span><span>a causal mask</span></div>
+      <div class="why">An encoder sees the whole text, so it cannot be asked for the next word. Instead 15 % of the tokens are hidden and predicted from the rest, using context on both sides: "the cat [MASK] on the mat" needs "the mat" as much as "the cat". The random and unchanged 10 % keep the model from counting on seeing [MASK].</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of an encoder–decoder translating one sentence in order.</p>
+      <ol>
+        <li>The encoder reads all the source tokens once and produces \(Z\)</li>
+        <li>The decoder starts from the start token &lt;s&gt;</li>
+        <li>Masked self-attention looks at the output tokens written so far</li>
+        <li>Cross-attention gathers what it needs from \(Z\)</li>
+        <li>The output layer picks the next token</li>
+        <li>Append it to the decoder's input; repeat until &lt;/s&gt;</li>
+      </ol>
+      <ul class="trap"><li>The encoder reads the source again after each new token<span class="why">the source does not change, so \(Z\) is computed once and every decoder step reuses it.</span></li></ul>
+      <div class="why">The encoder runs once; the decoder runs once per output token. In each decoder block, causal self-attention reads the translation so far and cross-attention reads the encoder's output; the chosen token is fed back in until the end token appears.</div>
     </div>
   </div>
 </section>

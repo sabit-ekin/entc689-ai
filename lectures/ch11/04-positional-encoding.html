@@ -290,7 +290,7 @@
 
 <section class="unit practice" data-id="c11-s04-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="-0.416" data-tol="0.005" data-label="\(\text{PE}(20, 3)\) =">
       <p>A model uses the sinusoidal encoding with \(d = 8\). What is entry 3 of the position vector of \(t = 20\), that is, \(\text{PE}(20, 3)\)? Dimensions are counted from 0.</p>
@@ -369,6 +369,47 @@ answer = np.cos(omega * (10 - 7)).sum()
     <div class="pq" data-type="critique">
       <div class="ask">Why does a transformer need positional encodings, and how do the main kinds work?</div>
       <div class="reply"><span class="s">Self-attention treats its input as a set: shuffle the words and each word gets the same output, only in a new place.</span> <span class="s bad">So the transformer appends the position number as one extra dimension to every token vector.<span class="why">The 2017 transformer adds a position vector of the same length \(d\), \(z_t = x_t + p_t\), so the width of the model does not change. A raw position number would also grow without limit.</span></span> <span class="s">In the sinusoidal code, pair \(i\) holds \(\sin(\omega_i t)\) and \(\cos(\omega_i t)\), with speeds from fast to very slow.</span> <span class="s bad">Because these values grow with \(t\), the vector of position 900 drowns out the word vector.<span class="why">Every entry lies between −1 and 1, and every \(p_t\) has the same length \(\sqrt{d/2}\). Bounded values are one of the reasons for using sines and cosines.</span></span> <span class="s">GPT-3 uses a learned table instead, so it cannot take more than 2,048 tokens.</span> <span class="s bad">RoPE works like the sinusoids: it adds a rotation vector to each token embedding once, at the input.<span class="why">RoPE adds nothing. It turns the queries and keys, pair by pair, inside every attention layer, so that the score depends only on the distance \(n - m\).</span></span></div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="1">
+      <p>This code should build the sinusoidal encoding, with speeds from 1 down to about 1/10000. Instead its last pair turns about 9,647 radians per position. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="Positions 0 to T − 1 as a column: fine.">t = np.arange(T)[:, None]</li>
+        <li>omega = 10000.0 ** (np.arange(0, d, 2) / d)</li>
+        <li data-hint="An empty T × d array: fine.">P = np.zeros((T, d))</li>
+        <li data-hint="Sines in the even columns, as the formula says.">P[:, 0::2] = np.sin(t * omega)</li>
+        <li data-hint="Cosines in the odd columns, as the formula says.">P[:, 1::2] = np.cos(t * omega)</li>
+        <li data-hint="Adding the position vectors to the token embeddings is right.">Z = X + P</li>
+      </ol>
+      <div class="why">\(\omega_i = 1/10000^{2i/d} = 10000^{-2i/d}\): the exponent needs a minus sign. Without it the speeds grow from 1 to almost 10,000, so every pair after the first turns faster than pair 0, and there is no slow pair left to tell far positions apart. Fix: <code>omega = 10000.0 ** (-np.arange(0, d, 2) / d)</code>.</div>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="60611.5" data-min="1" data-max="7" data-log>
+      <p>Estimate: in the sinusoidal encoding with \(d = 512\), how many positions does the slowest pair (\(i = 255\)) take to go once round its circle?</p>
+      <div class="why">The wavelength is \(2\pi/\omega_i = 2\pi \cdot 10000^{2i/d}\); with \(2i/d = 510/512\) that is just under \(2\pi \cdot 10000\).</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>The last pair has \(i = d/2 - 1 = 255\), so \(2i/d = 510/512 = 0.996\).</span></li>
+          <li><span>Speed: \(\omega_{255} = 10000^{-0.996} = 1/9{,}647 \approx 0.000104\) radians per position.</span></li>
+          <li><span>One full turn: \(2\pi / \omega_{255} = 2\pi \times 9{,}647 \approx 60{,}611\) positions.</span></li>
+        </ol>
+        <p class="ex-ans">About 60,600 positions: far longer than any sentence, which is why the base 10000 was chosen.</p>
+      </div>
+      <script type="text/x-python" class="key">
+d = 512
+i = d // 2 - 1
+omega = 10000.0 ** (-2 * i / d)
+answer = round(2 * np.pi / omega, 1)
+</script>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,2">
+      <p>Sinusoidal encoding: from the dot product \(p_t \cdot p_{t+k}\) alone, can you tell whether the second word comes <b>after</b> the first or <b>before</b> it?</p>
+      <ol class="a"><li>Yes, the sign of the dot product shows it</li><li>No</li><li>Only for large \(d\)</li></ol>
+      <ol class="r"><li>The dot product grows with \(t\)</li><li>Each pair adds \(\sin(\omega_i k)\), which changes sign with \(k\)</li><li>Each pair adds \(\cos(\omega_i k)\), and \(\cos(-x) = \cos x\)</li><li>Slow pairs hardly move, so they hide the direction</li></ol>
+      <div class="why">\(p_t \cdot p_{t+k} = \sum_i \cos(\omega_i k)\), and the cosine is the same for \(k\) and \(-k\): three words ahead and three words back give the same number, whatever \(d\) is. The full vectors do carry the direction, because a shift by \(k\) is a rotation \(M_k\), and \(M_k\) and \(M_{-k}\) turn opposite ways.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>Rotary position embedding (RoPE) adds nothing to the token vectors. It turns each <b class="gap">query</b> by \(m\theta\) and each <b class="gap">key</b> by \(n\theta\), and leaves the <b class="gap">values</b> unchanged. The score then depends on the two positions only through their <b class="gap">distance</b>, and the turn is applied in <b class="gap">every attention layer</b>.</p>
+      <div class="bank"><span>embedding</span><span>sum</span><span>the first layer only</span></div>
+      <div class="why">RoPE rotates queries and keys before the dot product; because \(R(a)^\top R(b) = R(b - a)\), the score \(q_m \cdot k_n = q \cdot R((n - m)\theta)\,k\) depends only on \(n - m\). The values are not rotated, and the rotation happens inside every attention layer, not once at the input as with \(z_t = x_t + p_t\).</div>
     </div>
   </div>
 </section>

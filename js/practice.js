@@ -13,7 +13,7 @@
    Types (data-type): choice (data-confidence for "how sure are you?"), twotier, tf, cloze, num, order, bug, sort,
    critique, explain, estimate. The authoring rules are in CLAUDE.md; tools/check_lecture.py checks every item.
    A card stack: one question at a time, every option explained, retries (full credit first try, half after),
-   the detailed solution in a panel over the card, a summary, "retry the ones I missed" and a "quiz me" prompt.
+   the detailed solution in a panel over the card, a summary, "retry the ones I missed", and a panel that builds a prompt for making new problems in the student's own chatbot.
    All cards share one grid cell, so the block keeps the height of its tallest card (no jump on Next).
    window.Practice.parse / .build are reused by the part review page (#review-N, js/app.js). */
 (function () {
@@ -416,7 +416,7 @@
         const tot = idx.reduce((s, _, k) => s + (sc[k] || 0), 0), missed = idx.filter((_, k) => (sc[k] || 0) < 1);
         const mark = k => (sc[k] === 1 ? '<span class="pz-m r">✓</span>' : sc[k] > 0 ? '<span class="pz-m h">½</span>' : sc[k] === 0 ? '<span class="pz-m w">✗</span>' : '<span class="pz-m">–</span>');
         sum.innerHTML = `<div class="pz-score"><b>${String(+tot.toFixed(1))}</b> of ${idx.length}</div><p class="pz-note">Full credit on the first try, half after a retry. This is a self-check: nothing is sent anywhere.</p>
-          <ul class="pz-slist">${idx.map((n, k) => `<li><button type="button" data-go="${k}">${mark(k)}<span>${items[n].short}</span></button></li>`).join('')}</ul>
+          <ul class="pz-slist${idx.length >= 8 ? ' two' : ''}">${idx.map((n, k) => `<li><button type="button" data-go="${k}">${mark(k)}<span>${items[n].short}</span></button></li>`).join('')}</ul>
           <div class="pz-row">${missed.length ? `<button type="button" class="btn primary pz-retry">Retry the ${missed.length === 1 ? 'one' : missed.length} I missed</button>` : ''}<button type="button" class="btn pz-again">Start over</button>${opt.gen ? '<button type="button" class="btn pz-ai">Make new problems with your own chatbot</button>' : ''}${opt.reviewHref ? `<a class="btn" href="${opt.reviewHref}">${esc(opt.reviewLabel || 'Mixed review')}</a>` : ''}</div>`;
         typeset(sum);
         sum.querySelectorAll('[data-go]').forEach(b => (b.onclick = () => show(+b.dataset.go)));

@@ -304,7 +304,7 @@
 
 <section class="unit practice" data-id="c04-s12-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.2869" data-tol="0.002" data-label="Expected test error =">
       <p>On the section's sine data with noise \(\sigma = 0.3\), the straight line has bias² = 0.196 and, with \(n = 25\) training points, variance 0.0075. The variance falls like \(1/n\). What is the expected squared test error with \(n = 200\) training points?</p>
@@ -368,6 +368,45 @@ answer = 0.01 ** (1 / 20)
     <div class="pq" data-type="critique">
       <div class="ask">My classifier has 9 % training error and 10 % validation error. People get about 1 % on this task. What should I do next?</div>
       <div class="reply"><span class="s">Your generalization gap is 10 − 9 = 1 point, so variance is small.</span> <span class="s bad">A validation error of 10 % is high, which means the model is overfitting.<span class="why">Overfitting shows as a large gap between training and validation error. Here both errors are high and close together: that is underfitting, high bias.</span></span> <span class="s">The avoidable bias is 9 − 1 = 8 points, much larger than the gap.</span> <span class="s bad">So the best next step is to collect more data and strengthen the regularization.<span class="why">Both remedies attack variance. More data do not cure bias, and stronger regularization raises it further.</span></span> <span class="s">Try a larger or more flexible model, or informative new features, and train until the training error approaches the 1 % yardstick.</span></div>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.21" data-tol="0.005" data-label="Expected test error =">
+      <p>At a test input \(x\) with \(f(x) = 2.0\), five models, each trained on its own training set, predict 2.5, 1.9, 2.3, 2.1 and 2.7. The noise variance is \(\sigma^2 = 0.04\). Taking the variance as the average squared deviation, what is the expected test error at \(x\)?</p>
+      <div class="hint">Bias² compares the average prediction with \(f(x)\); the variance is the average of the squared deviations from that average, divided by 5. Dividing by 4 gives a variance of 0.10 and a total of 0.23.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Average prediction: \((2.5 + 1.9 + 2.3 + 2.1 + 2.7)/5 = 2.3\).</span></li>
+          <li><span>Bias²: \((2.3 - 2.0)^2 = 0.09\).</span></li>
+          <li><span>Deviations from 2.3: \(0.2, -0.4, 0, -0.2, 0.4\); squared, \(0.04, 0.16, 0, 0.04, 0.16\); average \(0.4/5 = 0.08\).</span></li>
+          <li><span>Total: \(0.09 + 0.08 + 0.04 = 0.21\).</span></li>
+        </ol>
+        <p class="ex-ans">0.21. Bias² and variance are about equal here; the noise 0.04 is the floor no model gets under.</p>
+      </div>
+      <script type="text/x-python" class="key">
+pred, f, noise = np.array([2.5, 1.9, 2.3, 2.1, 2.7]), 2.0, 0.04
+answer = (pred.mean() - f) ** 2 + np.mean((pred - pred.mean()) ** 2) + noise
+</script>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of a workable routine for a new model in order.</p>
+      <ol>
+        <li>Pick a yardstick \(E_{\text{target}}\), such as human error.</li>
+        <li>Drive the training error down to the target.</li>
+        <li>Measure the generalization gap, \(E_{\text{val}} - E_{\text{train}}\).</li>
+        <li>Shrink the gap: more data, regularization, a smaller model.</li>
+        <li>Check that the training error has not drifted back up.</li>
+      </ol>
+      <ul class="trap"><li>Tune the model on the test set until the gap closes.<span class="why">the test set is not for tuning; choosing on it makes the reported score too optimistic.</span></li></ul>
+      <div class="why">Remove bias first, which also proves that the code, the data pipeline and the optimizer work; then reduce variance. Changing one thing at a time tells you which change mattered.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>After one training run, the avoidable bias is the <b class="gap">training</b> error minus the <b class="gap">target</b> error. The generalization gap is the <b class="gap">validation</b> error minus the training error, and it is the visible trace of <b class="gap">variance</b>.</p>
+      <div class="bank"><span>bias</span><span>learning rate</span><span>regularization</span></div>
+      <div class="why">A model with high bias cannot fit even its own training data, so the first difference is large. A model with high variance has fitted the accidents of its training set, which do not repeat in the validation data, so the second difference is large. Both can be large at once.</div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: why does a larger training set help a degree-9 polynomial on the sine data much more than it helps a straight line?</p>
+      <div class="model">More data lower the variance, roughly like \(1/n\), but leave the bias² where it is. The line's error is mostly bias² (0.196, against a variance of 0.0075 at 25 points), so it gains almost nothing. The degree-9 polynomial has almost no bias, and its large variance (0.061 at 25 points) is exactly what extra data remove.</div>
+      <ul class="ideas"><li>More data shrink the variance, roughly like \(1/n\)</li><li>More data leave the bias² unchanged</li><li>The line's error is mostly bias²; the polynomial's is mostly variance</li></ul>
     </div>
   </div>
 </section>
