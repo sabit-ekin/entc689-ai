@@ -247,3 +247,87 @@ out = out_;""")
     assert r["smooth"] < 2 * r["fresh"] + 0.05, f"smoothed oracle copies {r['smooth']:.2f} vs fresh data {r['fresh']:.2f}"
     close(r["nd"], [0.02, 0.004], 1e-12, "nearest distances")
     close(r["c"], 0.5, 1e-12, "share within 0.01")
+
+
+# ---------- the explain modes (Detective, Step by step, Showdown, Guess first) ----------
+
+def test_step_parts_add_up_to_the_stored_step(js):
+    # the "adds up" view: keep + remove + noise = the next point the sampler stored, for both samplers, with and without skipped steps
+    for sampler in ["ddpm", "ddim"]:
+        for kind, T, steps in [("cosine", 200, 200), ("linear", 100, 25), ("cosine", 50, 3)]:
+            r = js(f"""const X = A.target('spiral', 80, 4), s = A.schedule({T}, '{kind}');
+const res = A.sample({{sch: s, steps: {steps}, N: 6, seed: 2, sampler: '{sampler}', model: A.scoreModel('smooth', {{X, h: 0.12}})}});
+const rows = [];
+for (let k = 0; k + 1 < res.ts.length; k++) for (let i = 0; i < 6; i++) rows.push(Object.assign({{t: res.ts[k], s: res.ts[k + 1], x: res.path[k][i], e: res.eps[k][i], z: res.zs[k][i], nx: res.path[k + 1][i], x0: res.x0s[k][i]}}, A.stepParts('{sampler}', res.coef[k], res.path[k][i], res.eps[k][i], res.zs[k][i])));
+out = {{rows, abar: s.abar}};""")
+            abar = np.array(r["abar"])
+            for row in r["rows"]:
+                t, s = row["t"], row["s"]
+                x, e, z = np.array(row["x"]), np.array(row["e"]), np.array(row["z"])
+                parts = np.array(row["keep"]) + np.array(row["remove"]) + np.array(row["noise"])
+                close(parts, row["sum"], 1e-12, "keep + remove + noise = sum")
+                close(row["sum"], row["nx"], 1e-10, f"{sampler} {kind} T={T}: the parts add up to the stored x_{s} (from t={t})")
+                close(np.array(row["keep"]) + np.array(row["remove"]), row["mean"], 1e-12, "mean = keep + remove")
+                al = abar[t] / abar[s]
+                be = 1 - al
+                x0 = (x - np.sqrt(1 - abar[t]) * e) / np.sqrt(abar[t])
+                close(row["x0"], x0, 1e-10, "x0 hat")
+                if sampler == "ddpm":
+                    close([row["k1"], row["k2"], row["sigma"]], [1 / np.sqrt(al), -be / np.sqrt(al) / np.sqrt(1 - abar[t]), np.sqrt((1 - abar[s]) / (1 - abar[t]) * be)], 1e-10, "DDPM coefficients")
+                    close(row["noise"], row["sigma"] * z, 1e-12, "fresh noise = sigma z")
+                    # the DDPM mean is the posterior mean of q(x_s | x_t, x0^): a x0^ + b x_t
+                    a, b = np.sqrt(abar[s]) * be / (1 - abar[t]), np.sqrt(al) * (1 - abar[s]) / (1 - abar[t])
+                    close([row["post"]["a"], row["post"]["b"]], [a, b], 1e-10, "posterior-mean coefficients")
+                    close(row["mean"], a * x0 + b * x, 1e-9, f"DDPM mean = posterior mean (t={t} -> {s})")
+                else:
+                    close(row["noise"], [0, 0], 1e-15, "DDIM adds no fresh noise")
+                    close(row["mean"], np.sqrt(abar[s]) * x0 + np.sqrt(1 - abar[s]) * e, 1e-10, "DDIM = sqrt(abar_s) x0^ + sqrt(1 - abar_s) eps")
+
+
+def test_forward_parts_add_up(js):
+    r = js("""const s = A.schedule(200, 'cosine'), rows = [];
+for (const t of [0, 1, 37, 120, 200]) rows.push(Object.assign({t, ab: s.abar[t], xt: A.noisy([0.9, -1.3], [0.4, 1.7], s.abar[t])}, A.fwdParts([0.9, -1.3], [0.4, 1.7], s.abar[t])));
+out = rows;""")
+    x0, eps = np.array([0.9, -1.3]), np.array([0.4, 1.7])
+    for row in r:
+        ab = row["ab"]
+        close([row["a"], row["b"]], [np.sqrt(ab), np.sqrt(1 - ab)], 1e-12, f"forward coefficients at t={row['t']}")
+        close(np.array(row["signal"]) + np.array(row["noise"]), row["sum"], 1e-12, "signal + noise = x_t")
+        close(row["sum"], np.sqrt(ab) * x0 + np.sqrt(1 - ab) * eps, 1e-12, f"x_t at t={row['t']}")
+        close(row["sum"], row["xt"], 1e-12, "the same x_t the Classic view draws")
+        assert row["a"] ** 2 + row["b"] ** 2 - 1 < 1e-12, "signal and noise variances add to 1"
+
+
+def test_showdown_pair_stats(js):
+    # Showdown compares two runs from the same x_T: paired endpoint distances, their mean and the share farther than 0.25
+    for kind, other in [("sampler", "ddim"), ("steps", None), ("score", None)]:
+        r = js(f"""const X = A.target('ring', 120, 1), s = A.schedule(200, 'cosine'), mdl = A.scoreModel('smooth', {{X, h: 0.12}});
+const a = A.sample({{sch: s, steps: 60, N: 80, seed: 5, zseed: 9, sampler: 'ddpm', model: mdl}});
+const bm = '{kind}' === 'score' ? A.scoreModel('oracle', {{X}}) : mdl;
+const b = A.sample({{sch: s, steps: '{kind}' === 'steps' ? 10 : 60, N: 80, seed: 5, zseed: 9, sampler: '{kind}' === 'sampler' ? 'ddim' : 'ddpm', model: bm, xT: a.path[0]}});
+out = {{a: a.final, b: b.final, a0: a.path[0], b0: b.path[0], st: A.pairStats(a.final, b.final, 0.25)}};""")
+        close(r["a0"], r["b0"], 1e-15, f"{kind}: both runs start from the same noise")
+        d = np.linalg.norm(np.array(r["a"]) - np.array(r["b"]), axis=1)
+        close(r["st"]["d"], d, 1e-12, f"{kind}: paired distances")
+        close([r["st"]["mean"], r["st"]["far"]], [d.mean(), np.mean(d > 0.25)], 1e-12, f"{kind}: mean distance and share apart")
+    r = js("out = A.pairStats([[0, 0], [1, 1], [2, 0]], [[0, 0.3], [1, 1], [2, 0.1]], 0.2);")
+    close(r["d"], [0.3, 0, 0.1], 1e-12, "pair distances by hand")
+    close([r["mean"], r["far"]], [0.4 / 3, 1 / 3], 1e-12, "mean and share by hand")
+
+
+def test_guess_options(js):
+    r = js("""const X = A.target('ring', 200, 1), s = A.schedule(200, 'cosine');
+const res = A.sample({sch: s, steps: 50, N: 300, seed: 38, sampler: 'ddim', model: A.scoreModel('smooth', {X, h: 0.12})});
+const qs = [3, 17, 120, 299].map((i, k) => Object.assign({i}, A.guessOptions(res.final, i, 100 + k, 0.5)));
+out = {qs, finals: res.final, again: A.guessOptions(res.final, 17, 101, 0.5), few: A.guessOptions([[0, 0], [0.1, 0], [3, 3]], 1, 4, 0.5)};""")
+    F = np.array(r["finals"])
+    for q in r["qs"]:
+        O = np.array(q["opts"])
+        assert len(q["opts"]) == 4 and len(set(q["ids"])) == 4, f"four different options: {q['ids']}"
+        assert q["ids"][q["answer"]] == q["i"], "the answer slot holds the asked particle"
+        close(O[q["answer"]], F[q["i"]], 1e-15, "the right option is that particle's endpoint")
+        close(O, F[q["ids"]], 1e-15, "every option is the endpoint of its particle")
+        D = np.linalg.norm(O[:, None] - O[None], axis=2) + np.eye(4) * 9
+        assert D.min() >= 0.5, f"options are at least 0.5 apart on the ring: {D.min():.3f}"
+    assert r["again"]["ids"] == r["qs"][1]["ids"], "the same seed gives the same question"
+    assert len(r["few"]["ids"]) == 3 and r["few"]["ids"][r["few"]["answer"]] == 1, "with three particles there are three options"

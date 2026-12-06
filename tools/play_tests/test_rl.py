@@ -211,3 +211,118 @@ out = chk;""")
         pi = np.full(4, eps / 4)
         pi[best] += (1 - eps) / len(best)
         assert abs(target - (rew + gam * pi @ q2)) < 1e-9, "expected SARSA target is not r + gamma sum_a pi(a|s') Q(s', a)"
+
+
+# ---------- the explain modes (Detective, Storyteller, Showdown, Guess first) ----------
+
+def test_backup_parts_add_up(js):
+    """Detective / Storyteller (dynamic programming): V(s) = sum_a w(a) [R(a) + gamma F(a)], every part recomputed."""
+    for key, over in [("rn43", {}), ("maze", {}), ("cliff", {"slip": 0.1}), ("windy", {"slip": 0.2, "gamma": 0.9}), ("classic", {})]:
+        g = preset(js, key, **over)
+        S, P, R = model(g)
+        r = js(f"""const g = {json.dumps(g)}; const m = A.build(g);
+let V = new Float64Array(m.n); for (let i = 0; i < 4; i++) V = A.viSweep(m, V).V;   // values part-way, not yet converged
+const acts = new Array(m.n).fill(0); m.S.forEach((s, i) => (acts[s] = (i * 7) % 4)); const det = A.detPolicy(m, acts), rnd = A.randomPolicy(m);
+out = {{ V: Array.from(V), rows: m.S.map(s => [A.backupParts(m, V, s, 'max'), A.backupParts(m, V, s, rnd[s]), A.backupParts(m, V, s, det[s])].map(p => ({{ total: p.total, w: p.w, acts: p.acts.map(x => [x.R, x.F, x.q, x.rew, x.fut]) }}))) }};""")
+        gam, V = g["gamma"], np.array(r["V"])
+        v = V[S]
+        for i, s in enumerate(S):
+            Q = R[i] + gam * P[i] @ v
+            for k, part in enumerate(r["rows"][i]):
+                a = np.array(part["acts"])
+                assert np.allclose(a[:, 0], R[i], atol=1e-12), f"{key} cell {s}: reward part R(a) differs from sum p r"
+                assert np.allclose(a[:, 1], P[i] @ v, atol=1e-12), f"{key} cell {s}: landing value F(a) differs from sum p V(s')"
+                assert np.allclose(a[:, 2], Q, atol=1e-12), f"{key} cell {s}: Q(s,a) differs from R + gamma F"
+                w = np.array(part["w"])
+                assert abs((a[:, 3] + a[:, 4]).sum() - part["total"]) < 1e-12, f"{key} cell {s}: the parts do not add up to V(s)"
+                want = Q.max() if k == 0 else w @ Q
+                assert abs(part["total"] - want) < 1e-8, f"{key} cell {s}: total {part['total']} vs {want}"
+                assert abs(w.sum() - 1) < 1e-12, f"{key} cell {s}: weights must sum to 1"
+
+
+def test_td_parts_add_up_and_snapshot(js):
+    """Detective / Storyteller (learning): every record's target, bootstrap value and the three parts of Q_new.
+
+    For the one-update-per-step methods the Q table is replayed in Python from the records, which checks that the
+    record's Q_old and Q(s', .) are the values in the table at that moment (s' can be s after a wall bump)."""
+    for meth, key in [("q", "cliff"), ("sarsa", "cliff"), ("esarsa", "maze"), ("q", "rn43"), ("sarsa", "windy")]:
+        r = js(f"""const g = A.fromPreset({key!r}); g.slip = Math.max(g.slip, 0.1); const m = A.build(g);
+const L = A.learner(m, {meth!r}, {{ eps: 0.3, decay: 0.995, alpha: 0.4 }}, 3); const recs = []; let prev = null;
+for (let i = 0; i < 3000; i++) {{ L.step(); const x = L.lastAny; if (x && x !== prev) {{ prev = x; const p = A.tdParts(x, g.gamma);
+  recs.push([x.s, x.a, x.s2, x.r, x.term ? 1 : 0, x.old, x.neu, x.alpha, x.target, x.nx, x.eps, x.a2 == null ? -1 : x.a2, ...x.q2, p.keep, p.rew, p.fut, p.total, p.delta, p.step]); }} }}
+out = {{ recs, n: m.n, gamma: g.gamma }};""")
+        gam, Q = r["gamma"], np.zeros((r["n"], 4))
+        for row in r["recs"]:
+            s, a, s2, rew, term, old, neu, al, target, nx, eps, a2 = row[:12]
+            q2, (keep, rp, fut, tot, delta, step) = np.array(row[12:16]), row[16:22]
+            s, a, s2, a2 = int(s), int(a), int(s2), int(a2)
+            assert abs(old - Q[s, a]) < 1e-12, f"{meth} {key}: Q_old in the record is not the table's value"
+            if not term:
+                assert np.allclose(q2, Q[s2], atol=1e-12), f"{meth} {key}: Q(s', .) in the record is not the table before the update"
+                if meth == "q":
+                    want = q2.max()
+                elif meth == "sarsa":
+                    want = q2[a2]
+                else:
+                    best = np.flatnonzero(q2 >= q2.max() - 1e-12)
+                    pi = np.full(4, eps / 4)
+                    pi[best] += (1 - eps) / len(best)
+                    want = pi @ q2
+                assert abs(nx - want) < 1e-12, f"{meth} {key}: bootstrap value {nx} vs {want}"
+            else:
+                assert nx == 0, f"{meth} {key}: a terminal next state must bootstrap 0"
+            assert abs(target - (rew + gam * nx)) < 1e-12, f"{meth} {key}: target is not r + gamma x"
+            assert abs(keep - (1 - al) * old) < 1e-12 and abs(rp - al * rew) < 1e-12 and abs(fut - al * gam * nx) < 1e-12, f"{meth} {key}: parts"
+            assert abs(keep + rp + fut - neu) < 1e-9 and abs(tot - neu) < 1e-9, f"{meth} {key}: (1-a)Q_old + a r + a gamma x = {tot} is not Q_new = {neu}"
+            assert abs(delta - (target - old)) < 1e-12 and abs(step - al * (target - old)) < 1e-12, f"{meth} {key}: TD error"
+            Q[s, a] = old + al * (target - old)
+    # Dyna-Q planning updates and Monte Carlo: the parts still add up and the target is r + gamma x
+    for meth in ("dyna", "mc"):
+        r = js(f"""const g = A.fromPreset('maze'); const m = A.build(g); const L = A.learner(m, {meth!r}, {{ eps: 0.3, alpha: 0.3, n: 8, maxSteps: 300 }}, 5);
+const rows = []; let seen = 0; for (let e = 0; e < 40; e++) {{ L.episode(); L.last.forEach(x => {{ if (x && x.n > seen) {{ const p = A.tdParts(x, g.gamma); rows.push([x.old, x.neu, x.alpha, x.r, x.target, x.nx, p.total, x.kind === 'plan' ? 1 : 0]); }} }}); seen = L.updates; }}
+out = {{ rows, gamma: g.gamma }};""")
+        rows = np.array(r["rows"], float)
+        assert len(rows) > 50, f"{meth}: too few updates to check"
+        if meth == "dyna":
+            assert rows[:, 7].sum() > 10, "dyna: planning updates should be among the records"
+        assert np.allclose(rows[:, 4], rows[:, 3] + r["gamma"] * rows[:, 5], atol=1e-12), f"{meth}: target is not r + gamma x"
+        assert np.allclose(rows[:, 6], rows[:, 1], atol=1e-9), f"{meth}: the three parts do not add up to Q_new"
+        assert np.allclose(rows[:, 1], rows[:, 0] + rows[:, 2] * (rows[:, 4] - rows[:, 0]), atol=1e-12), f"{meth}: Q_new is not Q_old + alpha delta"
+
+
+def test_policy_diff_and_guess_answer(js):
+    """Showdown: the cells where two learners' greedy actions share nothing; Guess first: the accepted answers."""
+    r = js("""const g = A.fromPreset('cliff'); const m = A.build(g);
+const a = A.learner(m, 'sarsa', { eps: 0.1, alpha: 0.5 }, 1), b = A.learner(m, 'q', { eps: 0.1, alpha: 0.5 }, 1);
+for (let e = 0; e < 400; e++) { a.episode(); b.episode(); }
+out = { S: m.S, QA: Array.from(a.Q), QB: Array.from(b.Q), diff: A.policyDiff(m, a.qs, b.qs),
+  g1: A.guessAnswer([1, 2, 2, 0]), g2: A.guessAnswer([0, 0, 0, 0]), g3: A.guessAnswer([-3, -1, -2, -5]) };""")
+    QA, QB = np.array(r["QA"]).reshape(-1, 4), np.array(r["QB"]).reshape(-1, 4)
+
+    def best(q):
+        m = q.max()
+        return set(np.flatnonzero(q >= m - 1e-9 * max(1, abs(m))))
+    want = [s for s in r["S"] if not (best(QA[s]) & best(QB[s]))]
+    assert r["diff"] == want, f"cells where the greedy actions disagree: {r['diff']} vs {want}"
+    assert len(want) > 0, "after 400 episodes on the cliff SARSA and Q-learning should disagree somewhere"
+    assert r["g1"] == [1, 2] and r["g2"] is None and r["g3"] == [1], "guess answers: ties are all accepted, a four-way tie is no question"
+
+
+def test_greedy_route_on_the_cliff(js):
+    """Showdown reports how many moves each greedy route takes: the optimal route along the edge is the shortest path."""
+    r = js("""const g = A.fromPreset('cliff'); const m = A.build(g); const V = A.solveVI(m, 1e-12).V;
+const path = A.greedyPath(m, s => A.qRow(m, V, s), g.start, 200); out = { path, W: g.W, H: g.H, t: g.t, start: g.start };""")
+    W, H, t = r["W"], r["H"], r["t"]
+    goal = t.index(3)
+    dist, frontier = {r["start"]: 0}, [r["start"]]
+    while frontier:   # breadth-first search over safe cells
+        nxt = []
+        for s in frontier:
+            x, y = s % W, s // W
+            for dx, dy in zip(DX, DY):
+                nx, ny = x + dx, y + dy
+                if 0 <= nx < W and 0 <= ny < H and t[ny * W + nx] in (0, 3) and ny * W + nx not in dist:
+                    dist[ny * W + nx] = dist[s] + 1
+                    nxt.append(ny * W + nx)
+        frontier = nxt
+    assert r["path"][-1] == goal and len(r["path"]) - 1 == dist[goal], f"greedy route {len(r['path']) - 1} moves, shortest {dist[goal]}"

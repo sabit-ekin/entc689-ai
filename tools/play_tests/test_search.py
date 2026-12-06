@@ -195,3 +195,264 @@ def test_alpha_beta_random_trees_match_reference(js):
                 assert val == mm == r[3][0], f"b={b} d={d} {order}: alpha-beta value {val}, minimax {mm}"
                 assert seen == s, f"b={b} d={d} {order}: evaluated leaves {seen}, reference {s}"
             assert len(r[1][1]) <= len(r[2][1]), "best-first ordering should not evaluate more leaves than worst-first"
+
+
+# ---------- the explain modes: Detective (rank, chain, costParts), Storyteller (relax), Guess first (peek), Showdown (compare)
+# A Python search with the same rules and the same tie-breaking (priority, then h, then the older entry) replays every
+# expansion; the lab's numbers must match it exactly.
+SQ2 = math.sqrt(2)
+HEUR = {
+    "manhattan": lambda dx, dy: dx + dy,
+    "euclid": lambda dx, dy: math.sqrt(dx * dx + dy * dy),
+    "chebyshev": lambda dx, dy: max(dx, dy),
+    "octile": lambda dx, dy: max(dx, dy) + (SQ2 - 1) * min(dx, dy),
+    "zero": lambda dx, dy: 0,
+}
+
+
+def nbrs(g, s):
+    W, H, cost = g["W"], g["H"], g["cost"]
+    ok = lambda x, y: 0 <= x < W and 0 <= y < H and cost[y * W + x] > 0
+    x, y, out = s % W, s // W, []
+    for dx, dy in (D8 if g["diag"] else D4):
+        nx, ny = x + dx, y + dy
+        if not ok(nx, ny) or (dx and dy and not (ok(x + dx, y) and ok(x, y + dy))):
+            continue
+        out.append((ny * W + nx, cost[ny * W + nx] * (SQ2 if dx and dy else 1), bool(dx and dy)))
+    return out
+
+
+def py_search(g, algo, hk="manhattan", w=1.0):
+    """Every expansion: the frontier's best six (cell, g), its size in cells, the tie set, and what happened to each neighbour."""
+    W, start, goal = g["W"], g["start"], g["goal"]
+    n = W * g["H"]
+    h = lambda s: HEUR[hk](abs(s % W - goal % W), abs(s // W - goal // W)) if algo in ("greedy", "astar") else 0
+    ww = w if algo == "astar" else 1
+    key = lambda gg, s: gg if algo == "ucs" else h(s) if algo == "greedy" else gg + ww * h(s)
+    G, order, seen = [math.inf] * n, [-1] * n, [False] * n
+    # snap rows: (cell, g, entry number, moves); relax rows: (cell, what happened, new g, old g); depth: moves of the cell taken
+    R = {"seq": [], "snap": {}, "relax": {}, "cells": {}, "after": {}, "ties": [], "depth": {}, "h": h, "key": key}
+    G[start], seen[start] = 0, True
+    pushes = 0
+    if algo in ("ucs", "greedy", "astar"):
+        ent = [(key(0, start), h(start), 0, start, 0.0)]
+        live = lambda: sorted(e for e in ent if order[e[3]] < 0 and e[4] == G[e[3]])
+        while True:
+            lv = live()
+            if not lv:
+                break
+            R["ties"].append(sorted(e[3] for e in lv if abs(e[0] - lv[0][0]) < 1e-9))
+            s = lv[0][3]
+            R["snap"][s], R["cells"][s] = [(e[3], e[4], None, None) for e in lv[:6]], len(lv)
+            order[s] = len(R["seq"]); R["seq"].append(s)
+            if s == goal:
+                break
+            rl = []
+            for v, c, _ in nbrs(g, s):
+                old, ng = G[v], G[s] + c
+                if order[v] >= 0:
+                    rl.append((v, "closed", ng, old))
+                elif ng < old - 1e-12:
+                    rl.append((v, "push" if old == math.inf else "better", ng, old))
+                    G[v], seen[v] = ng, True
+                    pushes += 1
+                    ent.append((key(ng, v), h(v), pushes, v, ng))
+                else:
+                    rl.append((v, "worse", ng, old))
+            R["relax"][s], R["after"][s] = rl, len(live())
+    elif algo == "bfs":
+        q, head = [(start, 0.0, 0, 0)], 0          # cell, g, entry number, moves
+        while head < len(q):
+            lv = q[head:]
+            R["ties"].append(sorted(e[0] for e in lv if e[3] == lv[0][3]))
+            e = q[head]; head += 1; s = e[0]
+            R["snap"][s], R["cells"][s] = [(x[0], x[1], x[2], x[3]) for x in lv[:6]], len(lv)
+            R["depth"][s] = e[3]
+            order[s] = len(R["seq"]); R["seq"].append(s)
+            if s == goal:
+                break
+            rl = []
+            for v, c, _ in nbrs(g, s):
+                if seen[v]:
+                    rl.append((v, "closed" if order[v] >= 0 else "seen", G[s] + c, G[v]))
+                    continue
+                rl.append((v, "push", G[s] + c, math.inf))
+                seen[v], G[v] = True, G[s] + c
+                pushes += 1
+                q.append((v, G[v], pushes, e[3] + 1))
+            R["relax"][s], R["after"][s] = rl, len(q) - head
+    else:                                            # depth-first: a stack; a cell may sit on it more than once
+        stk = [(start, 0.0, 0, 0)]                   # cell, g, moves, push number
+        while True:
+            lv = [e for e in reversed(stk) if order[e[0]] < 0]
+            if not lv:
+                break
+            R["ties"].append([lv[0][0]])
+            snap, used = [], set()
+            for e in lv:
+                if e[0] not in used:
+                    used.add(e[0])
+                    if len(snap) < 6:
+                        snap.append((e[0], e[1], e[3], e[2]))
+            while True:
+                e = stk.pop()
+                if order[e[0]] < 0:
+                    break
+            s = e[0]; G[s] = e[1]
+            R["snap"][s], R["cells"][s], R["depth"][s] = snap, len(used), e[2]
+            order[s] = len(R["seq"]); R["seq"].append(s)
+            if s == goal:
+                break
+            nb = nbrs(g, s)
+            R["relax"][s] = [(v, "closed" if order[v] >= 0 else "again" if seen[v] else "push", G[s] + c, G[v]) for v, c, _ in nb]
+            for v, c, _ in reversed(nb):
+                if order[v] < 0:
+                    seen[v] = True
+                    pushes += 1
+                    stk.append((v, G[s] + c, e[2] + 1, pushes))
+            R["after"][s] = len({x[0] for x in stk if order[x[0]] < 0})
+    R["G"] = G
+    return R
+
+
+SPECS = [("bfs", "zero", 1), ("dfs", "zero", 1), ("ucs", "zero", 1), ("greedy", "manhattan", 1), ("astar", None, 1), ("astar", None, 2)]
+
+
+def explain_runs(js, g):
+    specs = [[al, h or ("octile" if g["diag"] else "manhattan"), w] for al, h, w in SPECS]
+    res = js(f"""const g = {json.dumps(g)};
+out = {json.dumps(specs)}.map(([al, h, w]) => {{
+  const S = A.create(g, al, {{ h, w }}), pk = [];
+  for (;;) {{ const p = A.peek(S); if (!p) break; pk.push([p.s, p.ties, p.size, p.key, p.depth]); if (!S.step()) break; }}
+  const fin = x => (x === Infinity ? null : x);
+  return {{ seq: S.seq, peek: pk, G: Array.from(S.G).map(fin), maxCells: S.maxCells, info: S.seq.map(s => {{ const i = S.info[s];
+    return [i.frontier.map(e => [e.s, e.g]), i.relax.map(r => [r.s, r.act, r.ng, fin(r.old)]), i.cells, i.cellsAfter, A.rank(S, s).map(r => [r.s, r.g, r.h, r.wh, r.key, r.o, r.depth])]; }}) }};
+}});""")
+    return specs, res
+
+
+def test_explain_views_replay_python_search(js):
+    """Detective rows (frontier ranking, f = g + w·h), Storyteller relax records and frontier counts, Guess-first peek."""
+    for name, g in grids(js):
+        specs, res = explain_runs(js, g)
+        for (al, hk, w), r in zip(specs, res):
+            tag = f"{name} {al}/{hk}/w={w}"
+            P = py_search(g, al, hk, w)
+            assert r["seq"] == P["seq"], f"{tag}: expansion order differs from the Python replay at #{next((i for i, (a, b) in enumerate(zip(r['seq'], P['seq'])) if a != b), min(len(r['seq']), len(P['seq'])))}"
+            # Guess first: peek names the next cell expanded, and its tie set is every frontier cell just as good
+            assert [p[0] for p in r["peek"]] == P["seq"], f"{tag}: peek does not predict the next expansion"
+            assert [sorted(p[1]) for p in r["peek"]] == P["ties"], f"{tag}: the cells tied with the next one differ"
+            # the "cells are waiting" count and the answer's key (priority, or moves for BFS and DFS)
+            for (ps, _, size, pkey, pdep), s in zip(r["peek"], P["seq"]):
+                assert size == P["cells"][s], f"{tag}: peek says {size} cells wait before {s}, Python {P['cells'][s]}"
+                if al in ("ucs", "greedy", "astar"):
+                    assert abs(pkey - P["key"](P["G"][s], s)) < 1e-9, f"{tag}: peek key of {s} is {pkey}"
+                else:
+                    assert pkey is None and pdep == P["depth"][s], f"{tag}: peek at {s}: moves {pdep}, Python {P['depth'][s]}"
+            # Showdown's "frontier peak": the most different cells waiting at once
+            want_peak = max([1] + list(P["after"].values()))
+            assert r["maxCells"] == want_peak, f"{tag}: frontier peak {r['maxCells']}, Python {want_peak}"
+            for k, s in enumerate(r["seq"]):
+                fr, rl, cells, after, rows = r["info"][k]
+                assert [(a, round(b, 9)) for a, b in fr] == [(a, round(b, 9)) for a, b, _, _ in P["snap"][s]], f"{tag}: frontier snapshot at {s}"
+                assert cells == P["cells"][s], f"{tag}: frontier size at {s}: {cells}, Python {P['cells'][s]}"
+                # Detective: row 0 is the cell taken; the priority is recomputed from g and h
+                assert rows and rows[0][0] == s, f"{tag}: the top-ranked row at {s} is not the cell expanded"
+                if al in ("bfs", "dfs"):   # these rows show the entry number and the moves from the start
+                    got = [(row[5], row[6]) for row in rows]
+                    want = [(o, d) for _, _, o, d in P["snap"][s]]
+                    assert got == want, f"{tag}: entry numbers and moves at {s}: {got}, Python {want}"
+                keys = []
+                for c, gg, hh, wh, kk, _, _ in rows:
+                    assert abs(hh - P["h"](c)) < 1e-12, f"{tag}: h({c}) = {hh}, Python {P['h'](c)}"
+                    if al in ("ucs", "greedy", "astar"):
+                        want = gg if al == "ucs" else hh if al == "greedy" else gg + w * hh
+                        assert abs(kk - want) < 1e-9 and abs(kk - P["key"](gg, c)) < 1e-9, f"{tag}: priority of {c} is {kk}, want {want}"
+                        assert abs(wh - (w if al == "astar" else 1) * hh) < 1e-12, f"{tag}: w·h of {c}"
+                        keys.append(kk)
+                    else:
+                        assert kk is None, f"{tag}: BFS and DFS rows carry no priority"
+                assert all(a <= b + 1e-9 for a, b in zip(keys, keys[1:])), f"{tag}: rows at {s} are not sorted by priority"
+                # Storyteller: each neighbour's fate, new g = g(n) + c, and the frontier count that adds up
+                if s == g["goal"]:
+                    assert rl == [] and after == cells - 1
+                    continue
+                want = P["relax"][s]
+                assert [(a, b) for a, b, _, _ in rl] == [(a, b) for a, b, _, _ in want], f"{tag}: relax at {s}: {rl} vs {want}"
+                assert all(abs(x[2] - y[2]) < 1e-9 for x, y in zip(rl, want)), f"{tag}: new g values at {s}"
+                # the old g in "new 13.0 < old 15.0" (None: not reached yet)
+                for x, y in zip(rl, want):
+                    assert (x[3] is None and y[3] == math.inf) or (x[3] is not None and abs(x[3] - y[3]) < 1e-9), f"{tag}: old g of {x[0]} at {s}: {x[3]}, Python {y[3]}"
+                assert after == P["after"][s], f"{tag}: frontier after {s}: {after}, Python {P['after'][s]}"
+                assert after == cells - 1 + sum(1 for _, a, _, _ in rl if a == "push"), f"{tag}: frontier after {s} does not add up"
+
+
+def test_detective_cost_adds_up(js):
+    """The path back to the start, step by step and grouped by terrain: the groups sum to g(n)."""
+    for name, g in grids(js):
+        ref = dijkstra(graph(g), indices=g["start"])
+        res = js(f"""const g = {json.dumps(g)};
+out = [['ucs', 'zero'], ['astar', '{'octile' if g['diag'] else 'manhattan'}'], ['greedy', 'manhattan'], ['bfs', 'zero'], ['dfs', 'zero']].map(([al, h]) => {{
+  const S = A.run(g, al, {{ h }});
+  return S.seq.filter((s, i) => i % 5 === 0 || s === g.goal).map(s => {{ const ch = A.chain(S, s), p = A.costParts(g, ch);
+    return [s, ch, p.steps.map(t => [t.c, t.cum]), p.groups.map(q => [q.cost, q.diag, q.unit, q.n, q.total]), p.total, S.G[s]]; }});
+}});""")
+        for al, rows in zip(["ucs", "astar", "greedy", "bfs", "dfs"], res):
+            for s, ch, steps, groups, total, gs in rows:
+                tag = f"{name} {al} cell {s}"
+                assert ch[0] == g["start"] and ch[-1] == s, f"{tag}: the chain must run from the start to the cell"
+                mine = 0.0
+                for a, b in zip(ch, ch[1:]):
+                    hit = [c for v, c, _ in nbrs(g, a) if v == b]
+                    assert hit, f"{tag}: {a} -> {b} is not a legal move"
+                    mine += hit[0]
+                assert abs(mine - total) < 1e-9, f"{tag}: the chain costs {mine}, costParts says {total}"
+                assert abs(total - gs) < 1e-9, f"{tag}: the chain costs {total} but g = {gs}"
+                assert abs(sum(q[4] for q in groups) - total) < 1e-9, f"{tag}: the terrain groups do not add up to g"
+                assert sum(q[3] for q in groups) == len(ch) - 1, f"{tag}: the groups do not count every move"
+                for cost, diag, unit, cnt, tot in groups:
+                    assert abs(unit - cost * (SQ2 if diag else 1)) < 1e-12 and abs(tot - cnt * unit) < 1e-9, f"{tag}: group {cost}/{diag}"
+                assert abs(steps[-1][1] - total) < 1e-9 if steps else total == 0
+                if al == "ucs":
+                    assert abs(gs - ref[s]) < 1e-9, f"{tag}: uniform cost expands with g = {gs}, Dijkstra {ref[s]}"
+
+
+def test_storyteller_slots_follow_the_move_rule(js):
+    for name, g in grids(js):
+        cells = list(range(0, g["W"] * g["H"], 7))
+        res = js(f"const g = {json.dumps(g)}; out = {cells}.map(s => A.slots(g, s).map(q => [q.s, q.why, q.c == null ? null : q.c]));")
+        W, H, cost = g["W"], g["H"], g["cost"]
+        for s, sl in zip(cells, res):
+            assert len(sl) == (8 if g["diag"] else 4), f"{name}: {s} should have one slot per direction"
+            opened = [(q[0], q[2]) for q in sl if q[1] is None]
+            want = [(v, c) for v, c, _ in nbrs(g, s)]
+            assert [(a, round(b, 12)) for a, b in opened] == [(a, round(b, 12)) for a, b in want], f"{name}: open moves out of {s}"
+            for (dx, dy), (t, why, _) in zip(D8 if g["diag"] else D4, sl):
+                nx, ny = s % W + dx, s // W + dy
+                if not (0 <= nx < W and 0 <= ny < H):
+                    assert why == "edge" and t == -1, f"{name}: {s} {dx},{dy} is off the grid"
+                elif cost[ny * W + nx] == 0:
+                    assert why == "wall", f"{name}: {s} {dx},{dy} is a wall"
+
+
+def test_showdown_counts_add_up(js):
+    for name, g in grids(js)[::2]:
+        hk = "octile" if g["diag"] else "manhattan"
+        pairs = [("ucs", "astar", 1), ("bfs", "greedy", 1), ("astar", "astar", 2), ("bfs", "bibfs", 1)]
+        res = js(f"""const g = {json.dumps(g)};
+out = {json.dumps(pairs)}.flatMap(([a, b, w]) => [6, 40, 1e9].map(k => {{
+  const SA = A.create(g, a, {{ h: '{hk}' }}), SB = A.create(g, b, {{ h: '{hk}', w }});
+  // the frontier peak, watched from outside after every step
+  const pk = [SA, SB].map(S => S.inFrontier().size);
+  for (let i = 0; i < k && SA.step(); i++) pk[0] = Math.max(pk[0], SA.inFrontier().size);
+  for (let i = 0; i < k && SB.step(); i++) pk[1] = Math.max(pk[1], SB.inFrontier().size);
+  return [A.compare(SA, SB), SA.seq, SB.seq, SA.expanded, SB.expanded, [SA.maxCells, SB.maxCells], pk];
+}}));""")
+        for cmp, sa, sb, ea, eb, peak, seen_peak in res:
+            assert peak == seen_peak, f"{name}: frontier peak {peak}, watched {seen_peak}"
+            A_, B_ = set(sa), set(sb)
+            assert len(sa) == ea and len(sb) == eb and len(A_) == ea and len(B_) == eb, f"{name}: seq must list each expansion once"
+            assert cmp["both"] == len(A_ & B_) and cmp["aOnly"] == len(A_ - B_) and cmp["bOnly"] == len(B_ - A_), f"{name}: overlap counts {cmp}"
+            assert cmp["both"] + cmp["aOnly"] == ea and cmp["both"] + cmp["bOnly"] == eb, f"{name}: the bars do not add up to the expansions"
+            k = next((i for i, (x, y) in enumerate(zip(sa, sb)) if x != y), -1)
+            assert cmp["split"] == k and (k < 0 or (cmp["a"] == sa[k] and cmp["b"] == sb[k])), f"{name}: first difference {cmp['split']}, want {k}"

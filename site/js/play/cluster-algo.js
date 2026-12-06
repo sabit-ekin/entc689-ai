@@ -437,5 +437,87 @@
     return out;
   }
 
-  return { DATASETS, makeData, kmAssign, kmUpdate, kmeans, inertiaOf, seedProbs, seed, sample, logN, gmmE, gmmM, gmmInit, axes2, dbscan, kDistance, linkage, linkDist, dendroLayout, cutTree, mergeOf, msShift, meanShift, kde, eigh, affinity, spectralEmbed, silhouette, ari, wcss, elbow };
+  /* ---------- the explain modes: the numbers behind "why", each one a sum whose parts the page shows ---------- */
+  // k-means: one point against every center (squared distances; the nearest wins, ties to the lower index)
+  function kmWhy(x, C) {
+    const d2 = C.map(c => dist2(x, c)); let b = 0, s = -1;
+    d2.forEach((v, c) => { if (v < d2[b]) b = c; });
+    d2.forEach((v, c) => { if (c !== b && (s < 0 || v < d2[s])) s = c; });
+    return { d2, best: b, second: s, margin: s >= 0 ? d2[s] - d2[b] : NaN };
+  }
+  // the inertia split by cluster: J = Σ_c J_c, with J_c the squared distances of cluster c's points to its center
+  function inertiaParts(X, labels, C) {
+    const k = C.length, parts = zeros(k), counts = zeros(k);
+    X.forEach((x, i) => { const c = labels[i]; if (c >= 0 && c < k) { parts[c] += dist2(x, C[c]); counts[c]++; } });
+    return { parts, counts, total: parts.reduce((a, b) => a + b, 0) };
+  }
+  // one k-means half-step, summed up: how many points changed cluster, how far each center moved, the cluster sizes
+  function kmStepInfo(prevLabels, labels, prevC, C) {
+    const changed = labels && prevLabels && prevLabels.length === labels.length ? labels.filter((l, i) => l !== prevLabels[i]).length : labels ? labels.length : 0;
+    const moves = prevC && C && prevC.length === C.length ? C.map((c, j) => Math.sqrt(dist2(c, prevC[j]))) : C ? C.map(() => 0) : [];
+    const counts = zeros(C ? C.length : 0); if (labels) labels.forEach(l => { if (l >= 0 && l < counts.length) counts[l]++; });
+    return { changed, moves, maxMove: moves.length ? Math.max(...moves) : 0, counts };
+  }
+  // Gaussian mixture at one point: the parts π_k N(x | μ_k, Σ_k), their sum p(x), and γ_k = part_k / p(x)
+  function gmmWhy(x, G) {
+    const lw = G.pi.map((p, k) => Math.log(p) + logN(x, G.mu[k], G.S[k])), top = Math.max(...lw);
+    const logp = top + Math.log(lw.reduce((a, v) => a + Math.exp(v - top), 0));
+    return { dens: G.mu.map((m, k) => Math.exp(logN(x, m, G.S[k]))), parts: lw.map(Math.exp), logParts: lw, p: Math.exp(logp), logp, gamma: lw.map(v => Math.exp(v - logp)) };
+  }
+  // DBSCAN: why point i has its role. Its ε-neighbors (itself included), split by their own role, add up to the count.
+  function dbWhy(res, i) {
+    const nb = res.nb[i], by = { core: 0, border: 0, noise: 0 };
+    nb.forEach(j => by[res.role[j]]++);
+    const cores = nb.filter(j => j !== i && res.core[j]);
+    return { count: nb.length, minPts: res.minPts, core: res.core[i], role: res.role[i], by, coreNb: cores.length, firstCore: cores.length ? cores[0] : -1 };
+  }
+  // agglomerative clustering: the merges that grow the cluster of point i, in order, up to the cut into k clusters
+  // (each with the size of the cluster it takes in), and the first merge above the cut that would take it further
+  function mergeChain(L, i, k) {
+    const n = L.n, m = Math.max(0, Math.min(n - 1, n - k)), chain = []; let cur = i, next = null;
+    for (let s = 0; s < n - 1; s++) {
+      const z = L.Z[s]; if (z[0] !== cur && z[1] !== cur) continue;
+      const o = z[0] === cur ? z[1] : z[0], e = { s, h: z[2], size: z[3], other: o < n ? 1 : L.Z[o - n][3] };
+      if (s < m) { chain.push(e); cur = n + s; } else { next = e; break; }
+    }
+    return { chain, next, cuts: m, size: chain.length ? chain[chain.length - 1].size : 1 };
+  }
+  // mean shift at z: each weight as a share of the total (the top m, then the rest together); m(z) = Σ_j share_j x_j
+  function msWhy(z, X, h, m) {
+    const s = msShift(z, X, h), ord = s.w.map((_, j) => j).sort((a, b) => s.w[b] - s.w[a]);
+    const top = ord.slice(0, m).map(j => ({ j, w: s.w[j], share: s.sw > 0 ? s.w[j] / s.sw : 0 }));
+    const rest = s.sw > 0 ? ord.slice(m).reduce((a, j) => a + s.w[j], 0) / s.sw : 0;
+    return { top, rest, m: s.m, sw: s.sw, move: Math.sqrt(dist2(s.m, z)) };
+  }
+  // mean shift after iteration t: how many points moved less than tol in that iteration (settled) and how many more
+  // (still moving); settled + moving = n. Before the first iteration every point counts as moving.
+  function msProgress(res, t, tol) {
+    const n = res.P[0].length / 2; t = Math.min(t, res.iters);
+    if (t < 1) return { settled: 0, moving: n };
+    const a = res.P[t - 1], b = res.P[t]; let s = 0;
+    for (let i = 0; i < n; i++) if (Math.hypot(b[2 * i] - a[2 * i], b[2 * i + 1] - a[2 * i + 1]) < tol) s++;
+    return { settled: s, moving: n - s };
+  }
+  // spectral clustering: the affinities of point i (the m strongest, then the rest together) add up to its degree d_i
+  function affWhy(X, i, gamma, m) {
+    const w = X.map((x, j) => (j === i ? 0 : Math.exp(-gamma * dist2(X[i], x)))), ord = w.map((_, j) => j).filter(j => j !== i).sort((a, b) => w[b] - w[a]);
+    return { top: ord.slice(0, m).map(j => ({ j, w: w[j] })), rest: ord.slice(m).reduce((a, j) => a + w[j], 0), deg: w.reduce((a, b) => a + b, 0) };
+  }
+  // two clusterings u, v of the same points: the contingency table N (rows: u's labels, columns: v's), the pair counts
+  // behind the adjusted Rand index, and the points where they disagree once each v cluster is matched to the u cluster
+  // it overlaps most (ties to the lower u label)
+  function agree(u, v) {
+    const n = u.length, ru = [...new Set(u)].sort((a, b) => a - b), cv = [...new Set(v)].sort((a, b) => a - b);
+    const ri = new Map(ru.map((l, i) => [l, i])), ci = new Map(cv.map((l, j) => [l, j])), N = ru.map(() => cv.map(() => 0));
+    for (let i = 0; i < n; i++) N[ri.get(u[i])][ci.get(v[i])]++;
+    const a = N.map(r => r.reduce((s, x) => s + x, 0)), b = cv.map((_, j) => N.reduce((s, r) => s + r[j], 0)), c2 = x => x * (x - 1) / 2;
+    const same = N.reduce((s, r) => s + r.reduce((t, x) => t + c2(x), 0), 0), sa = a.reduce((s, x) => s + c2(x), 0), sb = b.reduce((s, x) => s + c2(x), 0), total = c2(n);
+    const expected = total ? sa * sb / total : 0, max = (sa + sb) / 2;
+    const best = cv.map((_, j) => { let bi = 0; N.forEach((r, i) => { if (r[j] > N[bi][j]) bi = i; }); return bi; });
+    const mismatch = u.map((l, i) => ri.get(l) !== best[ci.get(v[i])]);
+    return { ru, cv, N, a, b, n, same, sa, sb, total, expected, max, ari: n < 2 ? NaN : max === expected ? 1 : (same - expected) / (max - expected), match: best.map(i => ru[i]), mismatch, nMismatch: mismatch.filter(Boolean).length };
+  }
+
+  return { DATASETS, makeData, kmAssign, kmUpdate, kmeans, inertiaOf, seedProbs, seed, sample, logN, gmmE, gmmM, gmmInit, axes2, dbscan, kDistance, linkage, linkDist, dendroLayout, cutTree, mergeOf, msShift, meanShift, kde, eigh, affinity, spectralEmbed, silhouette, ari, wcss, elbow,
+    kmWhy, inertiaParts, kmStepInfo, gmmWhy, dbWhy, mergeChain, msWhy, msProgress, affWhy, agree };
 });

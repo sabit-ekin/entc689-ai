@@ -5,6 +5,13 @@
        the held-out text and the next-token distribution for any context.
    (c) Decoding: two settings side by side from the same prompt and the same random numbers; click a token to see
        the distribution after each transform and the uniform number that picked it.
+   Modes (tab bar above the lab, link parameter mx; Classic = the three parts above):
+     Detective   the decoding step of one generated token as a block diagram (context → n-gram model → penalty →
+                 ÷T and softmax → top-k → top-p → min-p → renormalize → inverse CDF with u → token), with a table of
+                 the top tokens at every stage and the kept tokens laid end to end (their q add up to 1);
+     Storyteller the same diagram lit one stage at a time while the text is written token by token;
+     Guess first the student picks the next token from five candidates before the diagram is shown; a score is kept.
+   No panel scrolls inside: long texts are paged (‹ ›) and long tables show what fits with "+ n more".
    Every number comes from the objects in language-algo.js (tested in tools/play_tests/test_language.py). */
 (function () {
   'use strict';
@@ -16,6 +23,17 @@
   const RANGE = { b: [1, 8], t: [0.1, 5], k: [0, 40], p: [0.05, 1], mp: [0, 0.5], r: [1, 3] };
   const BINS = [1, 2, 4, 6, 8];   // surprisal bins in bits: h0 < 1 ≤ h1 < 2 ≤ h2 < 4 ≤ h3 < 6 ≤ h4 < 8 ≤ h5
   const bin = b => { let i = 0; while (i < BINS.length && b >= BINS[i]) i++; return i; };
+  const MIXES = [
+    ['classic', 'Classic', 'The lab as it was: the tokenizer, the language model and decoding, with the Inspector'],
+    ['detective', 'Detective', 'Why this token? The decoding step as a block diagram, with the real numbers for the top tokens'],
+    ['story', 'Storyteller', 'Write the text one token at a time and watch each stage of the decoding step light up'],
+    ['guess', 'Guess first', 'Pick the next token from five candidates before the model shows its choice, and keep score']
+  ];
+  // the stages of one decoding step (box ids of the diagram), in order; greedy uses only four of them
+  const SEQ_S = ['ctx', 'model', 'pen', 'temp', 'topk', 'topp', 'minp', 'renorm', 'sample', 'token'];
+  const SEQ_G = ['ctx', 'model', 'pen', 'token'];
+  const STAGE = { ctx: 'Context', model: 'Model', pen: 'Repetition penalty', temp: 'Temperature', topk: 'Top-k', topp: 'Top-p', minp: 'Min-p', renorm: 'Renormalize', sample: 'Inverse CDF', token: 'Next token' };
+  const KROWS = 8, NOPT = 5;   // rows of the step table; choices in Guess first
 
   function injectStyle() {
     if (document.getElementById('language-style')) return;
@@ -28,8 +46,30 @@
 .lg-pn{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow:hidden}
 .lg-ph{display:flex;justify-content:space-between;gap:.6em;align-items:baseline;padding:.32em .6em;border-bottom:1px solid var(--line);font:700 .72em var(--ui);letter-spacing:.03em;color:var(--ink-2);white-space:nowrap;overflow:hidden}
 .lg-ph .lg-pi{font-weight:600;overflow:hidden;text-overflow:ellipsis}
-.lg-pb{flex:1;min-height:0;overflow:auto;padding:.45em .6em;scrollbar-width:thin}
+.lg-ph .lg-pt{min-width:0;overflow:hidden;text-overflow:ellipsis}
+.lg-pb{flex:1;min-height:0;overflow:hidden;position:relative;padding:.45em .6em}
 .lg-txt{font:500 .84em/1.9 var(--mono);white-space:pre-wrap;word-break:break-word;color:var(--ink)}
+.lg-clip{overflow:hidden}.lg-clip>.lg-txt{position:relative}
+.lg-nav{display:inline-flex;gap:.25em;align-items:center;flex:none;font-weight:600}
+.lg-nav button{font:700 1.05em/1.2 var(--ui);border:1px solid var(--line);background:var(--surface);color:var(--ink);border-radius:4px;padding:0 .5em;cursor:pointer}
+.lg-nav button:disabled{opacity:.35;cursor:default}
+.lg-more td,.lg-chip.lg-more,p.lg-more{color:var(--ink-2);font-style:italic;font-weight:600}
+.lg-vbh{font:600 .78em var(--ui);color:var(--ink-2);margin:0 0 .2em}
+.lg-vb.lg-vb2{margin:0 0 .45em;max-height:2.8em;overflow:hidden;align-content:flex-start}
+.lg-q{display:inline-block;min-width:1.4em;text-align:center;border-radius:3px;background:var(--p-blue-soft);color:var(--p-blue);font-weight:700}
+.pg-stage.lg-mx{grid-template-columns:minmax(0,1fr);grid-template-rows:8.8em auto;grid-template-areas:"txt" "diag";align-content:start}
+.lg-mx .pg-dpanel{grid-area:diag}
+.lg-btns{display:flex;flex-wrap:nowrap;gap:.35em;overflow:hidden;margin:.1em 0 .25em}
+.lg-btns .btn{padding:.45em .8em;font-size:.88em;white-space:nowrap}
+.lg-st{font:600 .82em var(--ui);color:var(--ink-2);white-space:nowrap;overflow:hidden;text-overflow:ellipsis;margin:0 0 .3em}
+.lg-vd{height:5.4em;overflow:hidden;box-sizing:border-box}
+.lg-ptbl{table-layout:fixed;margin-top:.2em}
+.lg-ptbl th,.lg-ptbl td{overflow:hidden;text-overflow:ellipsis}
+.lg-ptbl th:first-child{width:34%}
+.lg-ptbl tr.pk td{background:var(--p-gold-soft);font-weight:700}
+.lg-ptbl tr.sum td{border-top:2px solid var(--line);font-weight:700}
+.lg-ptbl td.off{color:var(--ink-2)}
+.lg-ptbl .lg-chip{max-width:7.5em;overflow:hidden;text-overflow:ellipsis;vertical-align:middle}
 .lg-t{border-radius:3px;padding:.1em 0;cursor:pointer;box-shadow:inset -1px 0 0 var(--surface)}
 ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`).join('')}
 .lg-t.nw{box-shadow:inset 0 -3px 0 var(--p-gold),inset -1px 0 0 var(--surface)}
@@ -63,6 +103,9 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
 .pg-stage.lg-lm{grid-template-columns:minmax(0,1fr);grid-template-rows:17em 15em 13em;grid-template-areas:"held" "bars" "curve"}
 .pg-stage.lg-dec{grid-template-columns:minmax(0,1fr);grid-template-rows:11em 11em 20em;grid-template-areas:"a" "b" "view"}
 .pg-stage.lg-tok .pg-cv,.pg-stage.lg-lm .pg-cv,.pg-stage.lg-dec .pg-cv{min-height:0}
+.pg-stage.lg-mx{grid-template-rows:9.6em auto}
+.lg-ptbl{font-size:.74em}
+.lg-vd{height:7.6em}
 }`;
     document.head.appendChild(s);
   }
@@ -80,8 +123,12 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
       unit: P.u === 'bpe' ? 'bpe' : 'char', n: Math.round(num(P.n, 4, 1, 4)), sm: P.sm === 'addk' ? 'addk' : 'abs', k: num(P.k, 0.1, 0.001, 5), d: num(P.d, 0.75, 0.05, 0.95),
       prompt: typeof P.p === 'string' ? P.p.slice(0, 120) : null, len: Math.round(num(P.len, 60, 5, 120)), seed: Math.round(num(P.seed, 1, 1, 999999)),
       dec: { A: readSide('A'), B: readSide('B') }, edit: P.e === 'B' ? 'B' : 'A',
-      own: '', lmPos: null, sel: { s: 'B', t: 0 }, shown: null
+      own: '', lmPos: null, sel: { s: 'B', t: 0 }, shown: null,
+      // the explain mode; in a mode the stage shows the edited setting's step st.sel.t, the Storyteller's stage
+      // index rs (−1: not started), the guess (a token id, null: not guessed yet) and the score [right, tries]
+      mx: MIXES.some(x => x[0] === P.mx) ? P.mx : 'classic', part0: null, rs: -1, guess: null, score: [0, 0]
     };
+    if (st.mx !== 'classic') { st.part0 = st.part; st.part = 'dec'; st.sel = { s: st.edit, t: 0 }; }
     let bpe = null, textVer = 0, gen = null;
     const csCache = new Map(), lmCache = new Map(), evCache = new Map();
     const cap = (m, n) => { while (m.size > n) m.delete(m.keys().next().value); };
@@ -91,6 +138,10 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
 
     /* ---------- layout ---------- */
     const L = PG.layout(body);
+    // no scrolling inside: Classic keeps the stage at a fixed height in view; the modes grow with the diagram panel
+    const grow = PG.grow(body, { stick: st.mx === 'classic' });
+    const modeBar = PG.modes(body, MIXES, st.mx, v => setMix(v));
+    const mixOn = () => st.mx !== 'classic';
     L.stage.classList.add('lg-stage');
     const gPart = PG.ui.group(L.rail, 'Part');
     const segPart = PG.ui.seg(gPart, { value: st.part, options: PARTS, onChange: v => { st.part = v; insp.pin(null); stopAll(); buildStage(); syncRail(); save(); draw(); insp.refresh(); } });
@@ -110,8 +161,19 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
       const s = A.normalize(ownArea.value), nch = A.chunks(s).length;
       if (s.length < 150 || nch < 30) { ownMsg.textContent = `Too short: ${s.length} characters and ${nch} words after cleaning. Paste at least about 150 characters (30 words) so a part can be held out.`; return; }
       st.own = ownArea.value.slice(0, A.MAX_TEXT * 2); st.corpus = 'own'; selText.set('own', true); st.prompt = ''; promptIn.input.value = ''; ownMsg.textContent = ''; retrain(); afterText();
-    } }]);
+    } }, { label: 'Open a .txt file', title: 'Read a plain-text file from your computer into the box. It stays in this page: nothing is uploaded.', onClick: () => fileIn.click() }]);
     const ownMsg = PG.ui.note(ownBox, '', 'lg-msg');
+    // your own text from a file: picked or dropped on the box, read in the browser
+    const fileIn = PG.el(ownBox, 'input'); fileIn.type = 'file'; fileIn.accept = '.txt,.md,text/plain'; fileIn.hidden = true;
+    function readText(f) {
+      if (!f) return;
+      if (f.size > 2e6) { ownMsg.textContent = `${f.name} is too big: use a plain-text file under 2 MB.`; return; }
+      f.text().then(t => { ownArea.value = t.slice(0, A.MAX_TEXT * 2); ownMsg.textContent = `Read ${f.name} (${t.length} characters; the lab uses the first ${A.MAX_TEXT} after cleaning). Press Train on this text.`; })
+        .catch(() => { ownMsg.textContent = `Could not read ${f.name} as text.`; });
+    }
+    fileIn.addEventListener('change', () => { readText(fileIn.files && fileIn.files[0]); fileIn.value = ''; });
+    ownArea.addEventListener('dragover', e => e.preventDefault());
+    ownArea.addEventListener('drop', e => { const f = e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files[0]; if (f) { e.preventDefault(); readText(f); } });
     const srcNote = PG.ui.note(gText, '');
 
     // (a) tokenizer controls
@@ -140,7 +202,11 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
     const promptIn = textInput(gDec, 'Prompt', st.prompt == null ? '' : st.prompt, 120, v => { st.prompt = v; soon(() => { changedDec(); }); });
     const sLen = PG.ui.slider(gDec, { label: 'Tokens to generate', min: 5, max: 120, step: 1, value: st.len, onInput: v => { st.len = v; changedDec(true); } });
     PG.ui.buttons(gDec, [{ label: 'New random draws', title: 'A new fixed sequence of uniform numbers, shared by both settings', onClick: () => { st.seed++; changedDec(); } }]);
-    const segEdit = PG.ui.seg(gDec, { label: 'Edit setting', value: st.edit, options: [['A', 'Setting A'], ['B', 'Setting B']], onChange: v => { st.edit = v; syncDec(); } });
+    const segEdit = PG.ui.seg(gDec, { label: 'Edit setting', value: st.edit, options: [['A', 'Setting A'], ['B', 'Setting B']], onChange: v => {
+      st.edit = v; syncDec();
+      if (mixOn()) { resetPlay(); insp.pin(null); renderMix(); insp.refresh(); }
+      save();
+    } });
     const segMeth = PG.ui.seg(gDec, { label: 'Method', value: st.dec[st.edit].m, options: [['greedy', 'Greedy'], ['beam', 'Beam'], ['sample', 'Sample']], onChange: v => { cur().m = v; syncDec(); changedDec(); } });
     const sB = PG.ui.slider(gDec, { label: 'Beam width', min: 1, max: 8, step: 1, value: 3, onInput: v => { cur().b = v; changedDec(true); } });
     const sT = PG.ui.slider(gDec, { label: 'Temperature T', min: -40, max: 28, step: 1, value: 1, map: v => +Math.pow(10, v / 40).toPrecision(2), unmap: v => Math.round(Math.log10(v) * 40), fmt: v => String(v), onInput: v => { cur().t = v; changedDec(true); } });
@@ -174,8 +240,10 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
     const later = f => { cancelAnimationFrame(rafT); rafT = requestAnimationFrame(f); };
 
     function syncRail() {
+      const mx = mixOn();   // the modes are about decoding: st.part is 'dec' there
+      gPart.hidden = mx; runDec.el.hidden = mx; lmNote.hidden = st.part === 'dec';   // perplexity notes belong to part (b)
       gTok.hidden = st.part !== 'tok'; gLM.hidden = st.part === 'tok'; gDec.hidden = st.part !== 'dec';
-      metTok.el.hidden = st.part !== 'tok'; metLM.el.hidden = st.part !== 'lm'; metDec.el.hidden = st.part !== 'dec';
+      metTok.el.hidden = st.part !== 'tok'; metLM.el.hidden = st.part !== 'lm'; metDec.el.hidden = mx || st.part !== 'dec';
       sK.el.hidden = st.sm !== 'addk'; sD.el.hidden = st.sm !== 'abs';
       syncDec();
     }
@@ -194,7 +262,8 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
           : 'Sampling draws each token with the uniform number of its step, after the penalty, the temperature and the filters.';
     }
     function save() {
-      const o = { part: st.part, c: st.corpus === 'own' ? '' : st.corpus, j: st.j, s: st.sent, u: st.unit, n: st.n, sm: st.sm, len: st.len, seed: st.seed, e: st.edit };
+      const o = { part: mixOn() ? st.part0 || 'dec' : st.part, c: st.corpus === 'own' ? '' : st.corpus, j: st.j, s: st.sent, u: st.unit, n: st.n, sm: st.sm, len: st.len, seed: st.seed, e: st.edit };
+      if (mixOn()) o.mx = st.mx;
       if (st.sm === 'addk') o.k = st.k; else o.d = st.d;
       if (st.prompt != null && st.prompt !== defPrompt()) o.p = st.prompt;
       for (const s of ['A', 'B']) for (const [key, v] of Object.entries(st.dec[s])) if (v !== DEF[s][key]) o[s.toLowerCase() + key] = v;
@@ -255,7 +324,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
       save(); insp.refresh();
     }
     function changedDec(drag) {
-      if (!drag) insp.pin(null); runDec.stop(); st.shown = st.len;
+      if (!drag) insp.pin(null); runDec.stop(); stopStory(); st.shown = st.len;
       later(() => { renderStage(); save(); insp.refresh(); });
     }
     function setJ(j, quiet) {
@@ -267,22 +336,92 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
       if (st.part === 'tok') renderStage();
       save(); insp.refresh();
     }
-    function stopAll() { runTok.stop(); runDec.stop(); }
+    function stopAll() { runTok.stop(); runDec.stop(); stopStory(); }
 
     /* ---------- stage ---------- */
     let V = {};   // the current part's panels and canvases
-    function panel(area, title) {
+    // a panel; o.paged: its text is shown one page at a time (‹ › in the header) instead of scrolling
+    function panel(area, title, o) {
       const el = PG.el(L.stage, 'div', 'lg-pn'); el.style.gridArea = area;
       el.innerHTML = `<div class="lg-ph"><span class="lg-pt">${title}</span><span class="lg-pi"></span></div><div class="lg-pb"></div>`;
-      return { el, title: el.querySelector('.lg-pt'), info: el.querySelector('.lg-pi'), body: el.querySelector('.lg-pb') };
+      const pn = { el, title: el.querySelector('.lg-pt'), info: el.querySelector('.lg-pi'), body: el.querySelector('.lg-pb'), pg: 0 };
+      if (o && o.paged) {
+        const nav = PG.el(el.querySelector('.lg-ph'), 'span', 'lg-nav'); nav.hidden = true;
+        nav.innerHTML = '<button type="button" data-d="-1" aria-label="Previous page of the text">‹</button><span></span><button type="button" data-d="1" aria-label="Next page of the text">›</button>';
+        pn.nav = nav; pn.navTxt = nav.querySelector('span'); pn.navB = nav.querySelectorAll('button');
+        nav.addEventListener('click', e => { const b = e.target.closest('button'); if (b && !b.disabled) { pn.pg += +b.dataset.d; fitPage(pn); } });
+      }
+      return pn;
+    }
+    // shows the page of a paged panel (body = .lg-clip > .lg-txt) that holds focus (or page pn.pg): whole lines only,
+    // moved with a transform, so the panel keeps its height and never scrolls
+    function fitPage(pn, focus) {
+      if (!pn || !pn.nav) return;
+      const clip = pn.body.firstElementChild, txt = clip && clip.classList.contains('lg-clip') ? clip.firstElementChild : null;
+      const cs = getComputedStyle(pn.body), H = pn.body.clientHeight - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom);
+      if (!txt || !(H > 0)) { pn.nav.hidden = true; return; }
+      const tc = getComputedStyle(txt);
+      let lh = parseFloat(tc.lineHeight); if (!(lh > 0)) lh = parseFloat(tc.fontSize) * 1.9;
+      const per = Math.max(1, Math.floor((H + 0.5) / lh)), ph = per * lh;
+      clip.style.height = ph + 'px';
+      const pages = Math.max(1, Math.ceil((txt.scrollHeight - 1) / ph));
+      if (focus) pn.pg = Math.floor((focus.offsetTop + 1) / ph);
+      pn.pg = Math.max(0, Math.min(pages - 1, pn.pg));
+      txt.style.transform = pn.pg ? `translateY(${(-pn.pg * ph).toFixed(2)}px)` : '';
+      pn.nav.hidden = pages < 2; pn.navTxt.textContent = `${pn.pg + 1} / ${pages}`;
+      pn.navB[0].disabled = pn.pg === 0; pn.navB[1].disabled = pn.pg >= pages - 1;
+    }
+    // removes the items (from the end) that would overflow box, and shows how many with more(n) (it adds or updates
+    // a marker); measured, so the panel never scrolls whatever its size
+    function clipItems(box, items, more) {
+      if (!items.length || !box.clientHeight) return;
+      const fits = () => box.scrollHeight <= box.clientHeight + 1;
+      if (fits()) return;
+      const bottom = box.getBoundingClientRect().bottom - parseFloat(getComputedStyle(box).paddingBottom) + 0.5;
+      let n = items.length;
+      while (n > 1 && items[n - 1].getBoundingClientRect().bottom > bottom) n--;
+      for (let i = n; i < items.length; i++) items[i].remove();
+      more(items.length - n);
+      while (n > 1 && !fits()) { items[--n].remove(); more(items.length - n); }
+    }
+    function moreRow(anyRow, cols, text) {
+      const tb = anyRow.parentNode; let tr = tb.querySelector('tr.lg-more');
+      if (!tr) { tr = document.createElement('tr'); tr.className = 'lg-more'; tr.innerHTML = `<td colspan="${cols}"></td>`; tb.appendChild(tr); }
+      tr.firstChild.textContent = text;
+    }
+    function moreChip(box, text) {
+      let c = box.querySelector('.lg-chip.lg-more');
+      if (!c) c = PG.el(box, 'span', 'lg-chip lg-more');
+      c.textContent = text;
     }
     function cvs(area, label, caption) { const c = PG.canvas(L.stage, { label, caption }); c.wrap.style.gridArea = area; return c; }
     const offs = [];
     function buildStage() {
       offs.splice(0).forEach(f => f());
-      L.stage.innerHTML = ''; L.stage.className = 'pg-stage lg-stage lg-' + st.part; V = { part: st.part };
+      L.stage.innerHTML = ''; L.stage.className = 'pg-stage lg-stage lg-' + (mixOn() ? 'mx' : st.part); V = { part: mixOn() ? 'mix' : st.part };
+      if (mixOn()) {
+        // the edited setting's text (paged, fixed height) and the panel with the decoding step
+        V.txt = panel('txt', 'Setting', { paged: true });
+        V.diag = PG.dpanel(L.stage, {
+          onBox: id => {
+            if (hiddenAns() || !SEQ_S.includes(id)) return;
+            if (st.mx === 'story') { stopStory(); const m = mixStep(); if (m.s) { const k = m.seq.indexOf(id); if (k >= 0) st.rs = k; } }
+            insp.toggle({ kind: 'box', id }); renderMix();
+          },
+          onHover: id => { if (!hiddenAns()) insp.hover(id && SEQ_S.includes(id) ? { kind: 'box', id } : null); }
+        });
+        V.diag.addEventListener('click', onMixClick);
+        V.txt.body.addEventListener('click', e => {
+          const el = e.target.closest('.lg-t[data-t]'); if (!el || st.mx === 'guess') return;
+          const m = mixStep(); if (!m.s) return;
+          stopStory(); st.sel.t = +el.dataset.t; if (st.mx === 'story') st.rs = m.seq.length - 1;
+          renderMix(); insp.refresh();
+        });
+        renderStage();
+        return;
+      }
       if (st.part === 'tok') {
-        V.text = panel('text', 'The text, cut into tokens');
+        V.text = panel('text', 'The text, cut into tokens', { paged: true });
         V.pairs = panel('pairs', 'Most frequent adjacent pairs');
         V.chart = cvs('chart', 'Chart of the number of tokens in the text as merges are learned, for characters, words and BPE', '');
         V.vocab = panel('vocab', 'Vocabulary');
@@ -300,7 +439,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
         }));
         V.chart.el.addEventListener('keydown', e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); stopAll(); setJ(st.j + d * (e.shiftKey ? 10 : 1)); } });
       } else if (st.part === 'lm') {
-        V.held = panel('held', 'Held-out text, colored by surprisal');
+        V.held = panel('held', 'Held-out text, colored by surprisal', { paged: true });
         V.bars = cvs('bars', 'Bar chart of the next-token distribution after the selected context', '');
         V.curve = cvs('curve', 'Perplexity on the training and held-out text for n = 1 to 4', '');
         tokenEvents(V.held.body, '.lg-t', el => ({ kind: 'ho', id: +el.dataset.i }), sel => { st.lmPos = sel.id; drawBars(); markContext(); }, () => { drawBars(); markContext(); });
@@ -316,7 +455,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
           click: p => { const n = curveHit(p); if (n != null) { st.n = n; sN.set(n, true); changedModel(); insp.pin({ kind: 'pp', id: n }); } }
         }));
       } else {
-        V.a = panel('a', 'Setting A'); V.b = panel('b', 'Setting B');
+        V.a = panel('a', 'Setting A', { paged: true }); V.b = panel('b', 'Setting B', { paged: true });
         V.view = cvs('view', 'The selected step: the distribution after each transform and the uniform number that picked the token, or the beam search tree', '');
         for (const [pn, s] of [[V.a, 'A'], [V.b, 'B']]) tokenEvents(pn.body, '.lg-t[data-t]', el => ({ kind: 'gtok', id: s + ':' + el.dataset.t, s, t: +el.dataset.t }), sel => { st.sel = { s: sel.s, t: sel.t }; renderDecText(); drawView(); }, () => drawView());
         V.view.el.addEventListener('keydown', e => { const d = e.key === 'ArrowRight' ? 1 : e.key === 'ArrowLeft' ? -1 : 0; if (d) { e.preventDefault(); st.sel.t = Math.max(0, Math.min(st.shown - 1, st.sel.t + d)); insp.pin({ kind: 'gtok', id: st.sel.s + ':' + st.sel.t, s: st.sel.s, t: st.sel.t }); renderDecText(); drawView(); } });
@@ -337,6 +476,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
     }
     function renderStage() {
       if (!bpe) return;
+      if (V.part === 'mix') { renderMix(); return; }
       if (V.part === 'tok') { renderTokText(); renderPairs(); renderVocab(); renderOwn(); drawChart(); metricsTok(); }
       else if (V.part === 'lm') { renderHeld(); drawBars(); drawCurve(); metricsLM(); }
       else if (V.part === 'dec') { getGen(); renderDecText(); drawView(); metricsDec(); }
@@ -351,7 +491,8 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
       tokKey = key;
       const nw = st.j > 0 ? bpe.merges[st.j - 1].id : -1, out = [];
       for (const i of bpe.order) { const q = bpe.segAt(i, st.j); q.forEach((t, r) => out.push(`<span class="lg-t c${t % 7}${t === nw ? ' nw' : ''}${r ? '' : ' cs'}" data-t="${t}" title="id ${t}">${esc(bpe.tok(t))}</span>`)); }
-      V.text.body.innerHTML = `<div class="lg-txt">${out.join('')}</div>`;
+      V.text.body.innerHTML = `<div class="lg-clip"><div class="lg-txt">${out.join('')}</div></div>`;
+      fitPage(V.text);   // the characters do not move as merges are learned, so the page stays put
       V.text.info.textContent = `${bpe.tokensAt[st.j]} tokens after ${st.j} merge${st.j === 1 ? '' : 's'}` + (nw >= 0 ? ` · newest: ${vis(bpe.vocab[nw])}` : '');
       applyHL();
     }
@@ -360,13 +501,19 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
       const tab = bpe.pairsAt(st.j), done = st.j >= bpe.merges.length, mx = tab.length ? tab[0].n : 1;
       V.pairs.info.textContent = done ? (tab.length && tab[0].n >= 2 ? 'stopped at the merge limit' : 'no pair occurs twice: training stopped') : `merge ${st.j + 1} joins the top pair`;
       V.pairs.body.innerHTML = tab.length ? `<table class="lg-tbl"><tr><th>#</th><th>pair</th><th>new token</th><th style="text-align:right">count</th></tr>${tab.map((p, r) => `<tr class="${r === 0 && !done ? 'top' : ''}" data-a="${p.a}" data-b="${p.b}"><td>${r + 1}</td><td>${chip(p.a)} + ${chip(p.b)}</td><td><span class="lg-chip">${esc(vis(bpe.tok(p.a) + bpe.tok(p.b)))}</span></td><td class="n"><i class="bar" style="width:${(3 * p.n / mx).toFixed(2)}em"></i>${p.n}</td></tr>`).join('')}</table>` : '<p class="pg-note">Every word is a single token: there are no pairs left.</p>';
+      const rs = [...V.pairs.body.querySelectorAll('tr[data-a]')];
+      clipItems(V.pairs.body, rs, n => moreRow(rs[0], 4, `+ ${n} more of the top ${rs.length} pairs`));
     }
     function renderVocab() {
-      const Vs = bpe.vsize[st.j], rows = [];
-      for (let m = st.j - 1; m >= Math.max(0, st.j - 250); m--) { const g = bpe.merges[m]; rows.push(`<tr data-m="${m}"><td class="n">${g.id}</td><td>${chip(g.a)} + ${chip(g.b)} → ${chip(g.id)}</td><td class="n">${g.n}</td></tr>`); }
+      const Vs = bpe.vsize[st.j], rows = [], lo = Math.max(0, st.j - 40);   // the panel never holds more than 40 rows
+      for (let m = st.j - 1; m >= lo; m--) { const g = bpe.merges[m]; rows.push(`<tr data-m="${m}"><td class="n">${g.id}</td><td>${chip(g.a)} + ${chip(g.b)} → ${chip(g.id)}</td><td class="n">${g.n}</td></tr>`); }
       V.vocab.info.textContent = `${Vs} tokens = ${bpe.base.length} characters + ${Vs - bpe.base.length} merged`;
-      V.vocab.body.innerHTML = (rows.length ? `<table class="lg-tbl"><tr><th style="text-align:right">id</th><th>merge (newest first)</th><th style="text-align:right">count</th></tr>${rows.join('')}</table>` : '<p class="pg-note">No merges yet: the vocabulary is just the characters.</p>')
-        + `<div class="lg-vb" aria-label="Base characters">${bpe.base.map((c, i) => chip(i, ` title="id ${i}"`)).join('')}</div>`;
+      V.vocab.body.innerHTML = `<p class="lg-vbh">${bpe.base.length} base characters (ids 0 to ${bpe.base.length - 1})</p><div class="lg-vb lg-vb2" aria-label="Base characters">${bpe.base.map((c, i) => chip(i, ` title="id ${i}"`)).join('')}</div>`
+        + (rows.length ? `<table class="lg-tbl"><tr><th style="text-align:right">id</th><th>merge (newest first)</th><th style="text-align:right">count</th></tr>${rows.join('')}</table>` : '<p class="pg-note">No merges yet: the vocabulary is just the characters.</p>');
+      const vb = V.vocab.body.querySelector('.lg-vb');
+      clipItems(vb, [...vb.children], n => moreChip(vb, `+ ${n}`));
+      const rs = [...V.vocab.body.querySelectorAll('tr[data-m]')];
+      clipItems(V.vocab.body, rs, n => { const k = n + lo; moreRow(rs[0], 3, `+ ${k} earlier merge${k === 1 ? '' : 's'}: drag "Merges learned" back to see ${k === 1 ? 'it' : 'them'}`); });
     }
     function ownEnc() { return A.encode(bpe, st.sent, st.j, true); }
     function renderOwn() {
@@ -374,6 +521,8 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
       const e = ownEnc();
       V.own.info.textContent = e.ids.length ? `${e.ids.length} tokens for ${e.normalized.length} characters${e.unknown ? ` · ${e.unknown} unknown character${e.unknown > 1 ? 's' : ''}` : ''} · click to see each merge applied` : 'type a sentence in the rail';
       V.own.body.innerHTML = `<div class="lg-own">${e.ids.map(t => t >= 0 ? chip(t, ` title="id ${t}"`) : `<span class="lg-chip lg-msg" title="not in the vocabulary">${esc(bpe.tok(t))}?</span>`).join('')}</div>`;
+      const ow = V.own.body.firstChild;
+      clipItems(V.own.body, [...ow.children], n => moreChip(ow, `+ ${n} more: click to see all`));
     }
     function metricsTok() {
       const n = bpe.tokensAt[st.j];
@@ -439,7 +588,8 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
         const t = cs.seq[i], b = -Math.log2(ev.held.p[i - cs.split]);
         out.push(`<span class="lg-t h${bin(b)}${i === pos ? ' sel' : ''}" data-i="${i}" title="${b.toFixed(2)} bits">${esc(bpe.tok(t))}</span>`);
       }
-      V.held.body.innerHTML = `<div class="lg-txt">${out.join('') || '<span class="pg-note">The text is too short to hold out a part.</span>'}</div>`;
+      V.held.body.innerHTML = `<div class="lg-clip"><div class="lg-txt">${out.join('') || '<span class="pg-note">The text is too short to hold out a part.</span>'}</div></div>`;
+      fitPage(V.held, V.held.body.querySelector('.lg-t.sel'));   // the page that holds the selected token
       const sw = [0, 1, 2, 3, 4, 5].map(k => `<i class="lg-t h${k}" style="cursor:default"></i>`).join('');
       V.held.info.innerHTML = `${cs.seq.length - cs.split} tokens the model never saw · <span class="lg-leg">0 ${sw} 8+ bits</span>`;
       markContext(); applyHL();
@@ -524,7 +674,10 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
         const r = g[s], toks = r.ids.slice(0, st.shown).map((t, i) => `<span class="lg-t h${bin(r.bits[i])}${st.sel.s === s && st.sel.t === i ? ' sel' : ''}" data-t="${i}" title="step ${i + 1}: ${r.bits[i].toFixed(2)} bits">${esc(bpe.tok(t))}</span>`).join('');
         pn.title.textContent = `${s} · ${sideLabel(s)}`;
         const mb = r.bits.slice(0, st.shown); pn.info.textContent = st.shown ? `${(mb.reduce((x, y) => x + y, 0) / mb.length).toFixed(2)} bits per token` : '';
-        pn.body.innerHTML = `<div class="lg-txt"><span class="lg-pr">${esc(g.pr.ids.map(t => bpe.tok(t)).join(''))}</span>${toks}</div>`;
+        pn.body.innerHTML = `<div class="lg-clip"><div class="lg-txt"><span class="lg-pr">${esc(g.pr.ids.map(t => bpe.tok(t)).join(''))}</span>${toks}</div></div>`;
+        // the page that holds the selected step (or the newest token while writing)
+        const ft = st.sel.t < st.shown ? st.sel.t : st.shown - 1;
+        fitPage(pn, ft >= 0 ? pn.body.querySelector(`.lg-t[data-t="${ft}"]`) : null);
       }
       applyHL();
     }
@@ -632,6 +785,289 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
         PG.text(ctx, `step ${lv + 1}`, X(c), h - 8, { C, size: 10, align: 'center', color: lv === t ? C.ink : C.ink2, bold: lv === t });
       }
       if (t0 + W < L2) PG.text(ctx, '→', w - 10, h / 2, { C, size: 16, align: 'right', color: C.ink2 });
+    }
+
+    /* ---------- explain modes: Detective, Storyteller, Guess first (the edited setting, one step at a time) ---------- */
+    let storyT = 0, genSeen = '';
+    function stopStory() { if (storyT) { clearInterval(storyT); storyT = 0; } }
+    function resetPlay() { stopStory(); st.sel = { s: st.edit, t: 0 }; st.rs = -1; st.guess = null; }
+    const hiddenAns = () => st.mx === 'guess' && st.guess == null;
+    function setMix(v) {
+      stopAll();
+      if (v !== 'classic' && st.mx === 'classic') {
+        st.part0 = st.part; st.part = 'dec'; segPart.set('dec', true);
+        // the modes explain the setting being edited: start on a sampling one when this one does not sample
+        const o = st.edit === 'A' ? 'B' : 'A';
+        if (st.dec[st.edit].m !== 'sample' && st.dec[o].m === 'sample') { st.edit = o; segEdit.set(o, true); }
+      }
+      if (v === 'classic' && st.mx !== 'classic') { st.part = st.part0 || 'dec'; segPart.set(st.part, true); st.shown = st.len; }
+      st.mx = v; modeBar.set(v); grow.stick(v === 'classic');
+      resetPlay(); insp.hover(null); insp.pin(null);
+      buildStage(); syncRail(); save(); insp.refresh();
+    }
+    // the step the modes show: the edited setting's token st.sel.t, its pipeline numbers and its list of stages
+    function mixStep() {
+      const g = getGen(), r = g[st.edit];
+      if (!r || r.m === 'beam' || !r.steps || !r.steps.length) return { g, r, s: null };
+      st.sel.s = st.edit; st.sel.t = Math.max(0, Math.min(r.steps.length - 1, st.sel.t));
+      const s = r.steps[st.sel.t];
+      return { g, r, s, t: st.sel.t, pl: A.pipeline(s, KROWS), seq: r.m === 'greedy' ? SEQ_G : SEQ_S, greedy: r.m === 'greedy' };
+    }
+    const tokLab = (i, n) => { const l = vis(bpe.tok(i)); return l.length > n ? l.slice(0, Math.max(1, n - 1)) + '…' : l; };
+    const ctxTail = s => { const c = vis(s.ctx.map(x => bpe.tok(x)).join('')); return !c ? '(none)' : c.length > 14 ? '…' + c.slice(-13) : c; };
+    const shownOf = m => (st.mx === 'detective' ? st.len : st.mx === 'story' ? m.t + (st.rs >= m.seq.length - 1 ? 1 : 0) : m.t + (st.guess != null ? 1 : 0));
+    const dhead = (t, extra) => `<p class="pg-dh">${t}${extra ? ` <span>· ${extra}</span>` : ''}</p>`;
+    function renderMixText(m) {
+      const pn = V.txt, g = m.g, r = m.r, pr = esc(g.pr.ids.map(t => bpe.tok(t)).join(''));
+      pn.title.textContent = `Setting ${st.edit} · ${sideLabel(st.edit)}`;
+      if (!m.s) {
+        pn.info.textContent = '';
+        pn.body.innerHTML = `<div class="lg-clip"><div class="lg-txt"><span class="lg-pr">${pr}</span>${r ? esc(r.ids.map(t => bpe.tok(t)).join('')) : ''}</div></div>`;
+        fitPage(pn); return;
+      }
+      const n = shownOf(m), cur = st.mx === 'guess' ? -1 : m.t;
+      const toks = r.ids.slice(0, n).map((t, i) => `<span class="lg-t${i === cur ? ' sel' : ''}" data-t="${i}">${esc(bpe.tok(t))}</span>`).join('');
+      const q = st.mx !== 'detective' && n === m.t ? '<span class="lg-q" aria-label="the next token">?</span>' : '';
+      pn.info.textContent = st.mx === 'guess' ? `score ${st.score[0]} of ${st.score[1]}` : `${n} of ${st.len} tokens written`;
+      pn.body.innerHTML = `<div class="lg-clip"><div class="lg-txt"><span class="lg-pr">${pr}</span>${toks}${q}</div></div>`;
+      fitPage(pn, pn.body.querySelector('.lg-q') || pn.body.querySelector('.lg-t.sel') || pn.body.querySelector(`.lg-t[data-t="${n - 1}"]`));
+    }
+    // the block diagram of one decoding step; boxes after stage `reach` are dimmed (Storyteller), unused ones too (greedy)
+    function diagramSVG(m, reach) {
+      const s = m.s, tr = s.tr, pl = m.pl, seq = m.seq, f = (x, d) => PG.fmt(x, d == null ? 2 : d);
+      const used = id => seq.includes(id), done = id => used(id) && seq.indexOf(id) <= reach;
+      const pin = insp.pinned && insp.pinned.kind === 'box' ? insp.pinned.id : null;
+      const D = PG.dg({ sel: pin, dim: new Set(SEQ_S.filter(id => !done(id))) });
+      const val = {
+        ctx: `"${ctxTail(s)}"`, model: `p over ${pl.V} tokens`,
+        pen: tr.rep > 1 ? `θ = ${f(tr.rep)} · ${pl.seen} seen` : 'off (θ = 1)', temp: `T = ${f(tr.T)}`,
+        topk: tr.topk ? `k=${tr.topk} → ${pl.nK}` : `off → ${pl.nK}`, topp: tr.topp < 1 ? `p=${f(tr.topp)} → ${pl.nP}` : `off → ${pl.nP}`,
+        minp: tr.minp ? `${f(tr.minp)} → ${pl.nKeep}` : `off → ${pl.nKeep}`, renorm: `Σ q = 1 (${pl.nKeep})`,
+        sample: s.u == null ? '' : `u = ${f(s.u, 3)}`, token: `"${tokLab(s.pick, 8)}"`
+      };
+      const t1 = { ctx: 'Context h', model: `n-gram, n = ${st.n}`, pen: 'Repetition penalty', temp: '÷ T, softmax', topk: 'Top-k', topp: 'Top-p', minp: 'Min-p', renorm: 'Renormalize', sample: 'Inverse CDF', token: m.greedy ? 'Argmax' : 'Next token' };
+      const col = { ctx: 'slate', model: 'blue', pen: 'teal', temp: 'purple', topk: 'orange', topp: 'orange', minp: 'orange', renorm: 'green', sample: 'rose', token: 'gold' };
+      const t2 = id => (!used(id) ? 'not used' : !done(id) ? '…' : val[id]);
+      // wide: two rows (the model, then the rule) 640 units across; narrow panels (phones): five rows of two, 340 across,
+      // so the 12px text stays readable
+      const VW = narrowMix() ? 340 : 640, BH = 50;
+      const rows = VW === 640 ? [['ctx', 'model', 'pen', 'temp'], ['topk', 'topp', 'minp', 'renorm', 'sample', 'token']] : [0, 2, 4, 6, 8].map(k => SEQ_S.slice(k, k + 2));
+      const Wb = VW === 640 ? [140, 94] : [158, 158, 158, 158, 158], top = VW === 640 ? [22, 106] : [8, 84, 160, 236, 312];
+      const X = (r, i) => 8 + i * (Wb[r] + (rows[r].length > 1 ? (VW - 16 - rows[r].length * Wb[r]) / (rows[r].length - 1) : 0));
+      let b = VW === 640 ? D.lab(8, 13, '1 · what the model says', 'h', 'start') + D.lab(72, 100, '2 · how the rule picks one token (tokens left after each filter)', 'h', 'start') : '';
+      rows.forEach((row, r) => {
+        row.slice(1).forEach((id, i) => (b += D.edge(X(r, i) + Wb[r], top[r] + BH / 2, X(r, i + 1), top[r] + BH / 2, done(id))));
+        if (r + 1 < rows.length) {   // from the end of this row down to the start of the next
+          const nx = rows[r + 1][0], mid = top[r] + BH + (top[r + 1] - top[r] - BH) / 2;
+          b += `<path class="pg-e${done(m.greedy && nx !== 'token' && !used(nx) ? 'token' : nx) ? ' lit' : ''}" d="M${(X(r, row.length - 1) + Wb[r] / 2).toFixed(1)} ${top[r] + BH} V${mid.toFixed(1)} H${(X(r + 1, 0) + Wb[r + 1] / 2).toFixed(1)} V${top[r + 1]}"/>`;
+        }
+        row.forEach((id, i) => (b += D.node(id, X(r, i), top[r], Wb[r], BH, col[id], esc(t1[id]), esc(t2(id)), st.mx === 'story' && seq[reach] === id ? 'cur' : '')));
+      });
+      return mixSvg(VW, top[top.length - 1] + BH + 6, b, 'Block diagram of one decoding step: context, n-gram model, repetition penalty, temperature and softmax, top-k, top-p, min-p, renormalize, inverse CDF, next token');
+    }
+    const narrowMix = () => !!(V.diag && V.diag.clientWidth > 0 && V.diag.clientWidth < 560);
+    const mixSvg = (VW, H, b, label) => `<svg class="pg-svg" viewBox="0 0 ${VW} ${Math.ceil(H)}" role="img" aria-label="${esc(label)}">${b}</svg>`;
+    // the shares laid end to end: q of the kept tokens (sampling) or every token after the penalty (greedy), and u
+    function barSVG(m, reach) {
+      const VW = narrowMix() ? 340 : 640, wide = VW === 640;
+      const s = m.s, pl = m.pl, D = PG.dg({}), X = v => 8 + (VW - 16) * v, at = id => m.seq.indexOf(id) >= 0 && m.seq.indexOf(id) <= reach;
+      const showQ = m.greedy ? at('pen') : at('renorm'), showU = !m.greedy && at('sample'), showPick = at('token') || showU;
+      const sum = pl.bar.length ? pl.bar[pl.bar.length - 1].hi : 0;
+      let b = D.lab(8, 11, m.greedy ? (wide ? `all ${pl.V} tokens after the penalty, largest first: the shares add up to ${sum.toFixed(3)}; greedy takes the widest` : `${pl.V} tokens after the penalty: sum ${sum.toFixed(3)}`)
+        : wide ? `the ${pl.nKeep} kept tokens, largest first: their q add up to ${sum.toFixed(3)}` : `q of the ${pl.nKeep} kept tokens: sum ${sum.toFixed(3)}`, 's', 'start');
+      if (showQ) pl.bar.forEach((sg, k) => {
+        const x = X(sg.lo), w = Math.max(0.6, X(sg.hi) - X(sg.lo)), pk = showPick && sg.i === s.pick;
+        b += `<rect x="${x.toFixed(2)}" y="18" width="${w.toFixed(2)}" height="26" style="fill:var(--p-${pk ? 'gold' : k % 2 ? 'purple' : 'teal'});fill-opacity:${pk ? 0.85 : 0.32}"/>`;
+        if (w > 20) b += `<text class="pg-lb s" x="${(x + w / 2).toFixed(2)}" y="35" text-anchor="middle">${esc(tokLab(sg.i, Math.floor(w / 7)))}</text>`;
+      });
+      else b += D.lab(VW / 2, 35, m.greedy ? 'appears after the penalty' : wide ? 'appears when the kept tokens are renormalized' : 'appears at Renormalize', 's', 'middle');
+      b += `<rect x="8" y="18" width="${VW - 16}" height="26" style="fill:none;stroke:var(--line)"/>`;
+      if (showQ && showPick && pl.pickSeg) b += `<rect x="${X(pl.pickSeg[0]).toFixed(2)}" y="17" width="${Math.max(1, X(pl.pickSeg[1]) - X(pl.pickSeg[0])).toFixed(2)}" height="28" style="fill:none;stroke:var(--ink);stroke-width:2"/>`;
+      if (showU) { const xu = X(s.u); b += `<path d="M${xu.toFixed(2)} 12 V50" style="stroke:var(--p-rose);stroke-width:2.4"/>` + D.lab(Math.min(VW - 50, Math.max(50, xu)), 63, `u = ${s.u.toFixed(3)}`, '', 'middle', 'rose'); }
+      b += D.lab(8, 63, '0', 's', 'start') + D.lab(VW - 8, 63, '1', 's', 'end');
+      return mixSvg(VW, 68, b, 'The shares of the tokens laid end to end from 0 to 1');
+    }
+    // the top tokens at every stage (always KROWS rows, one row for the other tokens and one for the sums)
+    function tableHTML(m, reach) {
+      const s = m.s, tr = s.tr, pl = m.pl, f3 = x => x.toFixed(3), at = id => m.seq.indexOf(id) >= 0 && m.seq.indexOf(id) <= reach;
+      const kept = r => (!r.keepK ? 'no: top-k' : at('topp') && !r.keepP ? 'no: top-p' : at('minp') && !r.keepM ? 'no: min-p' : 'yes');
+      const nKept = at('minp') ? pl.nKeep : at('topp') ? pl.nP : pl.nK;
+      const C = [{ h: 'p (model)', at: 'model', cell: r => f3(r.p), rest: f3(pl.rest.p), sum: f3(pl.total.p) }];
+      if (m.greedy || tr.rep > 1) C.push({ h: 'after θ', at: 'pen', cell: r => f3(r.pen), rest: f3(pl.rest.pen), sum: f3(pl.total.pen) });
+      if (!m.greedy) C.push(
+        { h: 'after T', at: 'temp', cell: r => f3(r.temp), rest: f3(pl.rest.temp), sum: f3(pl.total.temp) },
+        { h: 'kept', at: 'topk', cell: kept, rest: at('minp') ? `${pl.rest.kept} kept` : '', sum: `${nKept} kept`, off: r => kept(r) !== 'yes' },
+        { h: 'q', at: 'renorm', cell: r => f3(r.q), rest: f3(pl.rest.q), sum: f3(pl.total.q) },
+        { h: 'segment end', at: 'sample', cell: r => (r.seg ? f3(r.seg[1]) : '–'), rest: '', sum: '' });
+      const showPick = at('token') || (!m.greedy && at('sample'));
+      const td = (c, txt, cls) => `<td class="n${cls ? ' ' + cls : ''}">${at(c.at) ? txt : ''}</td>`;
+      return `<table class="lg-tbl lg-ptbl"><tr><th>token (rank)</th>${C.map(c => `<th style="text-align:right">${c.h}</th>`).join('')}</tr>`
+        + pl.rows.map(r => `<tr${showPick && r.pick ? ' class="pk"' : ''}><td>${r.rank}. ${chip(r.i)}</td>${C.map(c => td(c, c.cell(r), c.off && c.off(r) ? 'off' : '')).join('')}</tr>`).join('')
+        + `<tr><td>other ${pl.rest.n} tokens</td>${C.map(c => td(c, c.rest)).join('')}</tr>`
+        + `<tr class="sum"><td>all ${pl.V} tokens</td>${C.map(c => td(c, c.sum)).join('')}</tr></table>`;
+    }
+    function verdictHTML(m, gid) {
+      const s = m.s, tr = s.tr, ok = gid === s.pick, val = i => (m.greedy ? tr.pen[i] : tr.q[i]).toFixed(3), nm = m.greedy ? 'p after the penalty' : 'q';
+      const txt = `${ok ? 'Right.' : 'Not this time.'} Setting ${st.edit} wrote "${esc(tokLab(s.pick, 12))}" (rank ${tr.order.indexOf(s.pick) + 1}, ${nm} = ${val(s.pick)}).`
+        + (ok ? '' : ` You chose "${esc(tokLab(gid, 12))}" (${nm} = ${val(gid)}).`)
+        + (m.greedy ? ' Greedy always writes rank 1.' : ` The draw u = ${s.u.toFixed(3)} decided: a token with share q wins with probability q.`);
+      return `<div class="pg-verdict lg-vd" style="--c:var(--p-${ok ? 'green' : 'rose'})">${txt}</div>`;
+    }
+    function renderMix() {
+      if (V.part !== 'mix' || !V.diag || !bpe) return;
+      const g = getGen();
+      // a new text (other settings, prompt, draws or model): the Storyteller and the game start again
+      if (genSeen !== g.key) { if (genSeen && st.mx !== 'detective') { stopStory(); st.sel.t = 0; st.rs = -1; st.guess = null; } genSeen = g.key; }
+      const m = mixStep();
+      renderMixText(m); metricsDec();
+      if (!m.s) {
+        V.diag.innerHTML = `<p class="pg-note" style="padding:2em 1em;text-align:center">${m.r && m.r.m === 'beam' ? 'Beam search keeps several partial texts at once, so there is no single decoding step to take apart. Choose Greedy or Sample in the rail, or see the beam tree in Classic, part (c).' : 'Nothing generated yet.'}</p>`;
+        return;
+      }
+      const parts = rch => dhead('Block diagram · <b>one decoding step</b>', 'click any box') + diagramSVG(m, rch)
+        + dhead(m.greedy ? 'The shares laid end to end' : 'The kept tokens laid end to end', 'they add up to 1') + barSVG(m, rch)
+        + dhead(`The ${m.pl.K} most likely tokens at every stage`) + tableHTML(m, rch);
+      let h = '';
+      if (st.mx === 'detective') {
+        h += `<div class="lg-btns"><button type="button" class="btn" data-act="prev"${m.t ? '' : ' disabled'}>‹ Previous token</button><button type="button" class="btn" data-act="next"${m.t < st.len - 1 ? '' : ' disabled'}>Next token ›</button></div>`
+          + `<p class="lg-st">Step ${m.t + 1} of ${st.len}: after "${esc(ctxTail(m.s))}" the rule wrote "${esc(tokLab(m.s.pick, 12))}". Click a token in the text to explain its step.</p>` + parts(m.seq.length - 1);
+      } else if (st.mx === 'story') {
+        const end = m.t >= m.r.steps.length - 1 && st.rs >= m.seq.length - 1;
+        h += `<div class="lg-btns"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : end ? 'Replay' : 'Play'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset">Reset</button></div>`
+          + `<p class="lg-st">Token ${m.t + 1} of ${st.len} · ${st.rs < 0 ? 'press Play or Step ›' : `stage ${st.rs + 1} of ${m.seq.length}: ${STAGE[m.seq[st.rs]]}`}</p>` + parts(st.rs);
+      } else {
+        const last = m.t >= m.r.steps.length - 1;
+        const reveal = vd => vd + `<div class="lg-btns"><button type="button" class="btn primary" data-act="gnext"${last ? ' disabled' : ''}>Next token ›</button></div>`
+          + `<p class="lg-st">${last ? 'That was the last token: press "New random draws" or change a setting to play again.' : `Token ${m.t + 1} of ${st.len} · score ${st.score[0]} of ${st.score[1]}`}</p>` + parts(m.seq.length - 1);
+        if (st.guess == null) {
+          // the answer is laid out but invisible under the card, so revealing it keeps the lab's height
+          const opts = A.guessOptions(m.s, NOPT);
+          const card = PG.guessCard({ question: `After "<span class="lg-chip">${esc(ctxTail(m.s))}</span>", which token does setting ${st.edit} write next?${m.greedy ? '' : ' It samples, so the most likely token does not always win.'}`,
+            options: opts.map(i => [String(i), esc(tokLab(i, 10)), 'blue']), score: st.score });
+          h += `<div class="pg-gwrap"><div class="pg-ghide" aria-hidden="true" inert>${reveal(verdictHTML(m, m.s.pick))}</div>${card}</div>`;
+        } else h += reveal(verdictHTML(m, st.guess));
+      }
+      V.diag.innerHTML = h;
+    }
+    function onMixClick(e) {
+      const a = e.target.closest('[data-act]'), gs = e.target.closest('[data-guess]');
+      if (gs && V.diag.contains(gs)) {
+        if (st.guess != null) return;
+        const m = mixStep(); if (!m.s) return;
+        st.guess = +gs.dataset.guess; st.score[1]++; if (st.guess === m.s.pick) st.score[0]++;
+        renderMix(); insp.refresh(); return;
+      }
+      if (!a || !V.diag.contains(a)) return;
+      const act = a.dataset.act;
+      if (act === 'prev' || act === 'next') { st.sel.t += act === 'next' ? 1 : -1; renderMix(); insp.refresh(); return; }   // mixStep keeps t in range
+      if (act === 'gnext') { const m = mixStep(); if (m.s && m.t < m.r.steps.length - 1) { st.sel.t++; st.guess = null; insp.pin(null); renderMix(); insp.refresh(); } return; }
+      story(act);
+    }
+    // Storyteller: one stage per step (900 ms when playing); after the last stage the token joins the text
+    function story(act) {
+      const m = mixStep(); if (!m.s) return;
+      const last = m.seq.length - 1, Lx = m.r.steps.length;
+      const fwd = () => { if (st.rs < last) st.rs++; else if (st.sel.t < Lx - 1) { st.sel.t++; st.rs = 0; } else return false; return true; };
+      const show = () => insp.pin(st.rs >= 0 ? { kind: 'box', id: m.seq[st.rs] } : null);   // pinning repaints the panel
+      if (act === 'play') {
+        if (storyT) { stopStory(); renderMix(); return; }
+        if (st.sel.t >= Lx - 1 && st.rs >= last) { st.sel.t = 0; st.rs = -1; }
+        if (PG.reduced()) { st.sel.t = Lx - 1; st.rs = last; show(); return; }   // reduced motion: jump to the end
+        storyT = setInterval(() => {
+          if (!V.diag || !V.diag.isConnected || !L.stage.offsetParent) { stopStory(); return; }
+          if (!fwd()) stopStory();
+          show();
+        }, 900);
+        fwd(); show(); return;
+      }
+      stopStory();
+      if (act === 'reset') { st.sel.t = 0; st.rs = -1; }
+      if (act === 'fwd') fwd();
+      if (act === 'back') { if (st.rs > 0) st.rs--; else if (st.sel.t > 0) { st.sel.t--; st.rs = last; } else st.rs = -1; }
+      show();
+    }
+    // the Inspector in a mode: the step's summary, or the card of a box
+    function stageLine(id, m) {
+      const s = m.s, tr = s.tr, pl = m.pl, top = tr.order[0];
+      switch (id) {
+        case 'ctx': return `the model reads "${esc(ctxTail(s))}", the last ${st.n - 1} token${st.n === 2 ? '' : 's'} at most.`;
+        case 'model': return `p(${chip(s.pick)}) = ${s.p[s.pick].toFixed(4)}; the ${pl.V} probabilities add up to ${pl.total.p.toFixed(3)}.`;
+        case 'pen': return tr.rep > 1 ? `θ = ${tr.rep} lowers the ${pl.seen} tokens already in the text.` : 'off (θ = 1).';
+        case 'temp': return `T = ${PG.fmt(tr.T, 2)}: the top token's share goes from ${tr.pen[top].toFixed(3)} to ${tr.temp[top].toFixed(3)}.`;
+        case 'topk': return tr.topk ? `keeps the ${tr.topk} most likely: ${pl.nK} left.` : `off: all ${pl.nK} stay.`;
+        case 'topp': return tr.topp < 1 ? `keeps the smallest top set holding at least ${tr.topp}: ${pl.nP} left, holding ${pl.toppCum.toFixed(3)}.` : `off: ${pl.nP} stay.`;
+        case 'minp': return tr.minp ? `drops shares below ${pl.minpCut.toFixed(4)}: ${pl.nKeep} left.` : `off: ${pl.nKeep} stay.`;
+        case 'renorm': return `divides by the kept share ${pl.keptTemp.toFixed(4)}, so the ${pl.nKeep} values of q add up to 1.`;
+        case 'sample': return `u = ${s.u.toFixed(4)} falls in the segment [${pl.pickSeg[0].toFixed(4)}, ${pl.pickSeg[1].toFixed(4)}) of ${chip(s.pick)}.`;
+        default: return m.greedy ? `the largest after the penalty: ${chip(s.pick)} with ${tr.pen[s.pick].toFixed(4)}.` : `${chip(s.pick)} joins the text (${s.bits.toFixed(2)} bits under q).`;
+      }
+    }
+    function mixIdle() {
+      const m = mixStep(), kick = MIXES.find(x => x[0] === st.mx)[1];
+      if (!m.s) return { kicker: kick, title: m.r && m.r.m === 'beam' ? 'Beam search has no single draw' : 'Nothing to explain yet', body: '<p>Beam search keeps several partial texts and scores them all, so no single decoding step picks a token. Choose Greedy or Sample in the rail to take a step apart.</p>' };
+      if (hiddenAns()) return { kicker: 'Guess first', title: 'Make your guess', body: `<p>The numbers open after you guess. Read the text so far, then choose the token you think setting ${st.edit} writes next.</p><p>${m.greedy ? 'Greedy decoding always writes the most likely token, so you are guessing what the model finds most likely.' : 'This setting samples: a token with share q wins with probability q, so even a perfect guesser misses sometimes.'}</p>` };
+      if (st.mx === 'story' && st.rs < 0) return { kicker: 'Storyteller', title: `Token ${m.t + 1}: press Play or Step ›`, body: '<p>Each step lights one box of the decoding step and pins its card here, with the numbers of this token. After the last box the token joins the text and the next token starts.</p>' };
+      return { kicker: `${kick} · setting ${st.edit} · step ${m.t + 1}`, title: `${chip(m.s.pick)} ${m.greedy ? 'is the most likely token' : `was picked by u = ${m.s.u.toFixed(3)}`}`, color: PG.col().gold,
+        body: '<p>The diagram follows the probabilities from the model to one token. Each box changes them in one way:</p>',
+        steps: m.seq.map(id => `<b>${STAGE[id]}:</b> ${stageLine(id, m)}`), foot: 'Click any box in the diagram for its formula with the numbers of this step.' };
+    }
+    function stageCard(id) {
+      const m = mixStep(); if (!m.s) return null;
+      const s = m.s, tr = s.tr, pl = m.pl, i = s.pick, C = PG.col(), kicker = `Setting ${st.edit} · step ${m.t + 1} · ${STAGE[id]}`;
+      if (!m.seq.includes(id)) return { kicker, title: 'Not used by greedy decoding', color: C.slate, body: '<p>Greedy decoding writes the most likely token after the repetition penalty. Temperature, the filters and the random number u cannot change which token is most likely, so greedy skips them. Set the method to Sample to use this stage.</p>' };
+      const list = tr.order.slice(0, 6).includes(i) ? tr.order.slice(0, 6) : tr.order.slice(0, 5).concat([i]);
+      const tb = (head, f) => tbl(['token'].concat(head), list.map(x => [(x === i ? '<b>→</b> ' : '') + chip(x)].concat(f(x))));
+      const seg = new Map(pl.bar.map(b => [b.i, b]));
+      const n4 = x => x.toFixed(4);
+      if (id === 'ctx') return { kicker, title: `h = <span class="lg-chip">${esc(vis(s.ctx.map(x => bpe.tok(x)).join(''))) || '(none)'}</span>`, color: C.slate,
+        body: `<p>An n-gram model with n = ${st.n} reads only the last ${st.n - 1} token${st.n === 2 ? '' : 's'} of the prompt and the text written so far. Everything earlier is ignored, which is why a short context can fall into a loop.</p>`,
+        rows: [['prompt tokens', String(m.g.pr.ids.length)], ['tokens written before this step', String(m.t)], ['tokens in the context', String(s.ctx.length)]] };
+      if (id === 'model') {
+        const c = probCard(s.ctx, i, `P(${chip(i)} | h) = ${n4(s.p[i])}`, kicker, false);
+        c.body += `<p>The model gives each of the ${pl.V} tokens a probability; they add up to ${pl.total.p.toFixed(3)}. This card shows the one for the token that was written.</p>`;
+        return c;
+      }
+      if (id === 'pen') {
+        const seen = tr.zp[i] !== tr.z[i];
+        return { kicker, title: tr.rep > 1 ? `θ = ${tr.rep}: ${pl.seen} tokens pushed down` : 'Penalty off (θ = 1)', color: C.teal,
+          body: (tr.rep > 1 ? `<p>Every token already in the prompt or the text (${pl.seen} of them) has its score z = log p multiplied by θ. Since z is negative, the score drops. Softmax then turns the scores back into probabilities that add up to 1.</p>` : '<p>With θ = 1 nothing changes: z′ = z = log p.</p>')
+            + eq(`z_i'=${seen ? `\\theta z_i=${T.n(tr.rep, 2)}\\times(${T.n(tr.z[i], 3)})=${T.n(tr.zp[i], 3)}` : `z_i=\\log ${T.n(s.p[i], 4)}=${T.n(tr.z[i], 3)}`}`) + eq(`p_i'=\\frac{e^{z_i'}}{\\sum_j e^{z_j'}}=${T.n(tr.pen[i], 4)}`)
+            + tb(['p', 'after θ'], x => [n4(s.p[x]), n4(tr.pen[x])]) };
+      }
+      if (id === 'temp') {
+        const top = tr.order[0];
+        return { kicker, title: `T = ${PG.fmt(tr.T, 2)}`, color: C.purple,
+          body: `<p>Divide every score by the temperature T, then apply softmax. T below 1 sharpens the distribution (the top token gains); T above 1 flattens it (rare tokens gain). Here the top token goes from ${tr.pen[top].toFixed(3)} to ${tr.temp[top].toFixed(3)}.</p>`
+            + eq(`s_i=\\frac{e^{z_i'/T}}{\\sum_j e^{z_j'/T}},\\qquad \\frac{z_i'}{T}=\\frac{${T.n(tr.zp[i], 3)}}{${T.n(tr.T, 2)}}=${T.n(tr.zp[i] / tr.T, 3)}`) + eq(`s_i=${T.n(tr.temp[i], 4)}`)
+            + tb(['after θ', 'after T'], x => [n4(tr.pen[x]), n4(tr.temp[x])]) };
+      }
+      if (id === 'topk') return { kicker, title: tr.topk ? `Top-k, k = ${tr.topk}: ${pl.nK} left` : 'Top-k is off', color: C.orange,
+        body: (tr.topk ? `<p>Keep only the ${tr.topk} tokens with the largest shares; the others get 0. Renormalizing the survivors gives the shares r that the next filter reads.</p>` : '<p>k = 0 turns the filter off: every token stays.</p>') + eq('\\text{kept}=\\{i:\\ \\text{rank}(i)\\le k\\}')
+          + tb(['rank', 'after T', 'kept'], x => [String(tr.order.indexOf(x) + 1), n4(tr.temp[x]), tr.keepK[x] ? 'yes' : 'no']) };
+      if (id === 'topp') {
+        let c = 0; const cum = new Map(); for (const x of tr.order) if (tr.keepK[x]) { c += tr.rk[x]; cum.set(x, c); }
+        return { kicker, title: tr.topp < 1 ? `Top-p, p = ${tr.topp}: ${pl.nP} left` : 'Top-p is off', color: C.orange,
+          body: (tr.topp < 1 ? `<p>Walk down the ranking adding the shares r, and stop as soon as the sum reaches p. The tokens up to that point stay; together they hold ${pl.toppCum.toFixed(4)}. A confident model keeps few tokens, an unsure one many.</p>` + eq(`\\textstyle\\sum_{\\text{kept}} r_i=${T.n(pl.toppCum, 4)}\\ge p=${T.n(tr.topp, 2)}`) : '<p>p = 1 turns the filter off: every token left by top-k stays.</p>')
+            + tb(['share r', 'running sum', 'kept'], x => [tr.keepK[x] ? n4(tr.rk[x]) : '–', cum.has(x) ? n4(cum.get(x)) : '–', tr.keepK[x] && tr.keepP[x] ? 'yes' : 'no']) };
+      }
+      if (id === 'minp') {
+        const mx = Math.max(...tr.rp);
+        return { kicker, title: tr.minp ? `Min-p = ${tr.minp}: ${pl.nKeep} left` : 'Min-p is off', color: C.orange,
+          body: (tr.minp ? `<p>Drop every token whose share is below min-p times the largest share. The cut follows the model's confidence: when the top token is sure, few others survive.</p>` + eq(`r_i\\ge p_{\\min}\\cdot\\max_j r_j=${T.n(tr.minp, 2)}\\times ${T.n(mx, 4)}=${T.n(pl.minpCut, 4)}`) : '<p>Min-p = 0 turns the filter off.</p>')
+            + tb(['share', 'kept'], x => [tr.keepK[x] && tr.keepP[x] ? n4(tr.rp[x]) : '–', tr.keep[x] ? 'yes' : 'no']) };
+      }
+      if (id === 'renorm') return { kicker, title: `${pl.nKeep} kept tokens, q adds up to 1`, color: C.green,
+        body: `<p>The kept tokens hold ${pl.keptTemp.toFixed(4)} of the tempered probability. Dividing each kept share by that sum makes them add up to 1 again; removed tokens get q = 0.</p>`
+          + eq(`q_i=\\frac{s_i}{\\sum_{j\\in S}s_j}=\\frac{${T.n(tr.temp[i], 4)}}{${T.n(pl.keptTemp, 4)}}=${T.n(tr.q[i], 4)}`) + eq(`\\textstyle\\sum_{j\\in S}q_j=${T.n(pl.bar.length ? pl.bar[pl.bar.length - 1].hi : 0, 4)}`)
+          + tb(['after T', 'q'], x => [n4(tr.temp[x]), n4(tr.q[x])]) };
+      if (id === 'sample') return { kicker, title: `u = ${s.u.toFixed(3)} picks ${chip(i)}`, color: C.rose,
+        body: '<p>Lay the kept tokens end to end, most likely first: each takes a segment as long as its q, so together they cover 0 to 1. This step\'s uniform random number u falls in one segment, and that token wins. So a token with share q wins with probability q. This is the inverse of the cumulative distribution function (CDF).</p>'
+          + eq(`u=${T.n(s.u, 4)}\\in[${T.n(pl.pickSeg[0], 4)},\\ ${T.n(pl.pickSeg[1], 4)}),\\quad \\text{width}=${T.n(pl.pickSeg[1] - pl.pickSeg[0], 4)}=q_i`)
+          + tb(['q', 'segment'], x => [n4(tr.q[x]), seg.has(x) ? `[${seg.get(x).lo.toFixed(3)}, ${seg.get(x).hi.toFixed(3)})` : 'removed']) };
+      return { kicker, title: `${chip(i)} joins the text`, color: C.gold,
+        body: (m.greedy ? `<p>Greedy takes the largest probability after the penalty. No random number is used, so the same context always gives the same token.</p>` + eq(`w_t=\\arg\\max_i p_i'\\quad (p'=${T.n(tr.pen[i], 4)})`)
+          : `<p>The token is added to the text and becomes part of the context of the next step. Its cost in bits says how surprising it was, under the rule and under the model.</p>` + eq(`-\\log_2 q=${T.n(s.bits, 3)}\\ \\text{bits}`))
+          + eq(`-\\log_2 p_{\\text{model}}=${T.n(s.bitsRaw, 3)}\\ \\text{bits}`) };
     }
 
     /* ---------- Inspector ---------- */
@@ -784,9 +1220,10 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
     }
     const insp = PG.inspector(L.insp, {
       same: (a, b) => a && b && a.kind === b.kind && a.id === b.id,
-      idle: () => IDLE[st.part](),
-      explain: sel => (explainAny(sel) || IDLE[st.part]()),
-      onPin: () => { applyHL(); draw(); }
+      idle: () => (mixOn() && bpe ? mixIdle() : IDLE[st.part]()),   // (the Inspector paints once before the text is trained)
+      // in a mode only the diagram's boxes have cards, and none while a guess is open (the answer must not leak)
+      explain: sel => (mixOn() && bpe ? (sel.kind === 'box' && !hiddenAns() && stageCard(sel.id)) || mixIdle() : explainAny(sel) || IDLE[st.part]()),
+      onPin: () => { applyHL(); draw(); if (mixOn()) renderMix(); }
     });
     function explainAny(sel) {
         if (!bpe) return null;
@@ -803,13 +1240,16 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
     retrain();
     if (st.prompt == null) promptIn.input.value = defPrompt();
     st.shown = st.len;
-    buildStage(); syncRail(); save();
-    const offR = PG.onResize(L.stage, () => draw()), offT = PG.onTheme(() => draw());
+    buildStage(); syncRail(); save(); insp.refresh();
+    // a new size: re-fit the pages and the "+ n more" lists as well as the canvases
+    const offR = PG.onResize(L.stage, () => { tokKey = ''; renderStage(); }), offT = PG.onTheme(() => draw());
     api.about(`<h2>How to use this lab</h2>
 <ul><li><b>Pick a text</b> in the rail, or paste your own. The same text feeds all three parts: switch between them with the buttons at the top of the rail.</li>
 <li><b>(a) Tokenizer.</b> Press Play to watch byte-pair encoding (BPE) learn merges, or drag "Merges learned". The gold row of the pair table is the next merge; the newest token is underlined in gold in the text. Hover a token to light up all its copies; click a pair, a merge, a point on the chart or your own sentence to see the counts behind it.</li>
 <li><b>(b) Language model.</b> Choose characters or BPE tokens, the order n and the smoothing. The held-out text is shaded by how many bits each token cost the model; click a token to see the counts and the formula behind its probability, and the full next-token distribution as bars. The chart compares training and held-out perplexity for n = 1 to 4.</li>
-<li><b>(c) Decoding.</b> Two settings, A and B, write from the same prompt with the same model and the same uniform random numbers. "Edit setting" chooses which one the controls change. Click any generated token to see the distribution at that step after each transform, the cumulative bar and the u that picked it (or the beam tree for beam search). Write reveals the text one token at a time.</li></ul>
+<li><b>(c) Decoding.</b> Two settings, A and B, write from the same prompt with the same model and the same uniform random numbers. "Edit setting" chooses which one the controls change. Click any generated token to see the distribution at that step after each transform, the cumulative bar and the u that picked it (or the beam tree for beam search). Write reveals the text one token at a time.</li>
+<li><b>Modes.</b> The tabs above the lab pick a mode. "Classic" is the three parts above. The other modes take one decoding step apart, for the setting you are editing: <i>Detective</i> draws the step as a block diagram (context, model, repetition penalty, temperature, top-k, top-p, min-p, renormalizing, and the inverse of the cumulative distribution function (CDF) that turns u into a token), with a table of the most likely tokens at every stage and a bar where the kept probabilities add up to 1; <i>Storyteller</i> writes the text one token at a time and lights one box per step; <i>Guess first</i> asks you for the next token before showing the step, and keeps score. Click any box for its formula with the real numbers.</li>
+<li><b>Your text.</b> Choose "Your own text" as the corpus and paste a text, or open a plain-text (.txt) file or drop it on the box. The text stays in this page: nothing is uploaded, and it is not saved in the link. Your prompt and your sentence work the same way.</li></ul>
 <h2>Things to try</h2>
 <ul><li><b>When does BPE stop helping?</b> In (a), play all merges on the nursery rhymes and watch the chart. How many merges does it take to halve the number of tokens, and how big is the vocabulary then compared with the word vocabulary?</li>
 <li><b>Subwords for new words.</b> In (a), type a word that is not in the text (for example "unrabbitlike"). Which pieces does BPE use, and what happens to a letter that never occurs in the text?</li>
@@ -818,6 +1258,6 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
 <li><b>Greedy loops.</b> In (c), Alice, characters, n = 3: setting A (greedy) repeats itself. Give A a repetition penalty of 2, then 3. The loop breaks for a while and comes back, or the text turns odd: why? (Look at which letters have already appeared.) Switch the model to BPE tokens with 100 merges and n = 2, and try again. Then make B beam search with width 5: is the most probable text a good text?</li>
 <li><b>Same draws, different rules.</b> In (c), set B to sampling with T = 0.5, then T = 2, keeping the same random draws. Click the first token where A and B differ and compare the bars. Then try top-p = 0.5 and min-p = 0.2 on the high temperature.</li></ul>
 <p>Everything is computed in your browser from the counts of the text: the BPE merges, the n-gram probabilities, the perplexities and every decoding rule are checked against independent Python and NumPy code. These are tiny models on a few kilobytes of text, so expect the output to be odd; the rules are the same ones large language models use.</p>`);
-    return { destroy() { stopAll(); offs.splice(0).forEach(f => f()); offR(); offT(); insp.destroy(); clearTimeout(soonT); cancelAnimationFrame(rafT); } };
+    return { destroy() { stopAll(); offs.splice(0).forEach(f => f()); offR(); offT(); insp.destroy(); modeBar.destroy(); clearTimeout(soonT); cancelAnimationFrame(rafT); } };
   });
 })();

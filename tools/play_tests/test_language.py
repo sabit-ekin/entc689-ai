@@ -290,3 +290,98 @@ out = {full: [full.ids, full.score], b1: b1.ids, b2: [b2.ids, b2.score, b2.level
         close([c[0] for c in kept], [x[2] for x in r["b2"][2][t]], 1e-12, f"beam scores level {t}")
         beams = [(beams[c[1]][0] + (c[2],), c[0]) for c in kept]
     assert list(beams[0][0]) == r["b2"][0] and abs(lp[beams[0][0]] - r["b2"][1]) < 1e-12
+
+
+# ---------------------------------------------------------------- the decoding step in the explain modes
+def stages_reference(p, T=1.0, topk=0, topp=1.0, minp=0.0, rep=1.0, seen=()):
+    """Every stage of one decoding step on its own: the kept set after each filter and its renormalized shares."""
+    z = np.log(np.asarray(p, float))
+    zp = z.copy()
+    for i in set(seen):
+        zp[i] = zp[i] * rep if zp[i] < 0 else zp[i] / rep
+    soft = lambda v: np.exp(v - v.max()) / np.exp(v - v.max()).sum()
+    pen, temp = soft(zp), soft(zp / T)
+    order = np.argsort(-temp, kind="stable")
+    V = len(p)
+    kk = np.ones(V, bool)
+    if 0 < topk < V:
+        kk[order[topk:]] = False
+    rk = np.where(kk, temp, 0) / np.where(kk, temp, 0).sum()
+    kp = kk.copy()
+    if topp < 1:
+        cum, done = 0.0, False
+        for i in order:
+            if not kk[i]:
+                continue
+            if done:
+                kp[i] = False; continue
+            cum += rk[i]
+            done = cum >= topp - 1e-12
+    rp = np.where(kp, temp, 0) / np.where(kp, temp, 0).sum()
+    km = kp & (rp >= minp * rp.max()) if minp > 0 else kp.copy()
+    q = np.where(km, temp, 0) / np.where(km, temp, 0).sum()
+    return dict(p=np.asarray(p, float), pen=pen, temp=temp, rk=rk, rp=rp, q=q, kk=kk, kp=kp, km=km, order=order, zp=zp, z=z)
+
+
+def test_pipeline_numbers_add_up(js):
+    # the table, the bar and the box labels of the Detective / Storyteller / Guess first modes
+    r = js("""const b = A.trainBPE(A.CORPORA[0].text), cs = A.corpusSeq(b, 0), lm = A.ngram(cs.seq, 3, cs.V, cs.split);
+const sm = {type: 'abs', d: 0.75}, U = A.uniforms(5, 25), prompt = cs.seq.slice(0, 6);
+const sets = [{method: 'sample', T: 0.8, topk: 0, topp: 0.9, minp: 0, rep: 1}, {method: 'sample', T: 1.7, topk: 12, topp: 0.8, minp: 0.05, rep: 1.4},
+  {method: 'sample', T: 0.4, topk: 3, topp: 1, minp: 0, rep: 1}, {method: 'greedy', rep: 1.6}, {method: 'greedy', rep: 1}];
+out = sets.map(o => { const g = A.generate(lm, sm, prompt, o, U, 25);
+  return {o, steps: g.steps.filter((s, t) => t % 4 === 0).map(s => ({p: s.p, u: s.u, pick: s.pick, seen: prompt.concat(g.ids.slice(0, s.t)), pl: A.pipeline(s, 8), opts: A.guessOptions(s, 5)}))}; });""")
+    for case in r:
+        o = case["o"]
+        greedy = o["method"] == "greedy"
+        kw = dict(rep=o["rep"]) if greedy else dict(T=o["T"], topk=o["topk"], topp=o["topp"], minp=o["minp"], rep=o["rep"])
+        for s in case["steps"]:
+            ref = stages_reference(s["p"], seen=s["seen"] if o["rep"] != 1 else (), **kw)
+            pl, V, order = s["pl"], len(s["p"]), ref["order"]
+            what = f"{o} step"
+            # the rows: the top 8 by rank, the pick replacing the last one when it ranks lower
+            ids = list(order[:8])
+            if s["pick"] not in ids:
+                ids = ids[:7] + [s["pick"]]
+            assert [row["i"] for row in pl["rows"]] == [int(i) for i in ids], f"{what}: table rows differ"
+            for c in ["p", "pen", "temp", "rk", "rp", "q"]:
+                close([row[c] for row in pl["rows"]], ref[c][ids], 1e-12, f"{what}: column {c}")
+                rest = ref[c][[i for i in range(V) if i not in set(ids)]].sum()
+                close(pl["rest"][c], rest, 1e-12, f"{what}: other tokens, column {c}")
+                # the shown rows and the "other tokens" row add up to the column total, and every column totals 1
+                close(sum(row[c] for row in pl["rows"]) + pl["rest"][c], 1.0, 1e-9, f"{what}: column {c} adds up")
+                close(pl["total"][c], 1.0, 1e-9, f"{what}: column {c} total")
+            assert pl["rest"]["n"] == V - len(ids)
+            # each filter's survivors carry all of its renormalized share
+            close(ref["rk"][ref["kk"]].sum(), 1.0, 1e-12, "top-k shares"); close(ref["q"][ref["km"]].sum(), 1.0, 1e-12, "kept q")
+            if not greedy:
+                assert pl["nK"] == int(ref["kk"].sum()) and pl["nP"] == int(ref["kp"].sum()) and pl["nKeep"] == int(ref["km"].sum()), f"{what}: kept counts"
+                assert pl["rest"]["kept"] == int(sum(ref["km"][i] for i in range(V) if i not in set(ids))), f"{what}: kept among the other tokens"
+                close(pl["toppCum"], ref["rk"][ref["kp"]].sum(), 1e-12, f"{what}: share top-p kept")
+                if o["topp"] < 1:
+                    assert pl["toppCum"] >= o["topp"] - 1e-12
+                close(pl["minpCut"], o["minp"] * ref["rp"].max(), 1e-12, f"{what}: min-p cut")
+                close(pl["keptTemp"], ref["temp"][ref["km"]].sum(), 1e-12, f"{what}: renormalization divisor")
+                close(ref["temp"][s["pick"]] / pl["keptTemp"], ref["q"][s["pick"]], 1e-12, f"{what}: q = share / divisor")
+                kept = [int(i) for i in order if ref["km"][i]]
+                vals = ref["q"]
+            else:
+                assert s["pick"] == int(np.argmax(ref["pen"])), f"{what}: greedy takes the tallest after the penalty"
+                kept, vals = [int(i) for i in order], ref["pen"]
+            # the bar: the segments [lo, hi) laid end to end in rank order, widths = the shares, ending at 1
+            cum = np.cumsum(vals[kept])
+            assert [b["i"] for b in pl["bar"]] == kept, f"{what}: bar order"
+            close([b["hi"] for b in pl["bar"]], cum, 1e-12, f"{what}: bar ends")
+            close([b["hi"] - b["lo"] for b in pl["bar"]], vals[kept], 1e-12, f"{what}: bar widths")
+            close(pl["bar"][-1]["hi"], 1.0, 1e-9, f"{what}: bar adds up to 1")
+            lo, hi = pl["pickSeg"]
+            close(hi - lo, vals[s["pick"]], 1e-12, f"{what}: picked segment width")
+            if not greedy:
+                assert lo <= s["u"] < hi, f"{what}: u = {s['u']} not in the picked segment [{lo}, {hi})"
+            assert pl["seen"] == int(np.sum(ref["zp"] != ref["z"])), f"{what}: tokens hit by the penalty"
+            # the guessing game: five choices holding the answer, in id order whatever the answer is
+            opts = list(order[:5])
+            if s["pick"] not in opts:
+                opts = opts[:4] + [s["pick"]]
+            assert s["opts"] == sorted(int(i) for i in opts), f"{what}: guess options {s['opts']}"
+            assert s["pick"] in s["opts"] and s["opts"] == sorted(s["opts"])

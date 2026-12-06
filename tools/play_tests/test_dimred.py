@@ -165,3 +165,140 @@ out = {X: D.X, Yp: p.Y, Yi: iso.Y, T: out2, pres: A.preservation(A.knnLists(D2, 
     Yp = np.array(r["Yp"]); b = NearestNeighbors(n_neighbors=11).fit(Yp).kneighbors(Yp, return_distance=False)[:, 1:]
     pres = np.mean([len(set(a[i]) & set(b[i])) / 10 for i in range(len(X))])
     assert abs(pres - r["pres"]) < 1e-12, f"neighbor preservation {r['pres']} vs {pres}"
+
+
+# ---------- any number of dimensions, "Your data" tables, and the explain modes ----------
+import os
+
+PLAY = os.path.join(os.path.dirname(os.path.dirname(os.path.dirname(os.path.abspath(__file__)))), "site")
+DATA_ALGO = os.path.join(PLAY, "js", "play", "data-algo.js")
+SAMPLES = os.path.join(PLAY, "data", "samples")
+
+
+def test_methods_work_in_any_dimension(js):
+    rng = np.random.default_rng(11)
+    for d in [2, 7]:
+        X = rng.normal(size=(120, d)) * np.linspace(2.0, 0.5, d) + rng.normal(size=d)
+        r = js(f"""const X = {X.tolist()}; const n = X.length, D2 = A.sqdist(X), p = A.pca(X), v = A.view3(X, p);
+const iso = A.isomap(D2, n, 8), mds = A.classicalMDS(D2, n, 2), T = A.tsneP(D2, n, 15);
+out = {{ratio: p.ratio, Z: p.Z, v, G: Array.from(iso.G), Y: mds.Y, H: Array.from(T.Hbits)}};""")
+        sk = PCA().fit(X)
+        close(r["ratio"], sk.explained_variance_ratio_, 1e-9, f"d = {d}: explained variance ratio")
+        up_to_sign(np.array(r["Z"]), sk.transform(X), 1e-6, f"d = {d}: scores")
+        v = np.array(r["v"])
+        assert v.shape == (120, 3), f"d = {d}: the 3-D view needs three coordinates, got {v.shape}"
+        close(v[:, :min(d, 3)], np.array(r["Z"])[:, :min(d, 3)], 1e-12, f"d = {d}: 3-D view = first principal components")
+        if d < 3:
+            assert np.all(v[:, d:] == 0), "missing coordinates of the 3-D view are padded with zeros"
+        import warnings
+        with warnings.catch_warnings():
+            warnings.simplefilter("ignore")
+            ski = Isomap(n_neighbors=8, n_components=2).fit(X)
+        close(np.array(r["G"]).reshape(120, 120), ski.dist_matrix_, 1e-9, f"d = {d}: geodesic distances")
+        Y = np.array(r["Y"])
+        up_to_sign(Y, sk.transform(X)[:, :2], 1e-6 * np.abs(Y).max(), f"d = {d}: classical MDS = PCA scores")
+        close(2 ** np.array(r["H"]), np.full(120, 15.0), 1e-6 * 15, f"d = {d}: t-SNE perplexity")
+
+
+def _table(js, name, label, extra=""):
+    path = os.path.join(SAMPLES, name)
+    return js(f"""const DA = require({DATA_ALGO!r}), fs = require('fs');
+const b = DA.build(DA.parse(fs.readFileSync({path!r}, 'utf8')), {{kind: 'points', label: {label}, x: 'pca', maxClasses: 10, maxRows: 500, seed: 1}});
+{extra}""")
+
+
+def test_your_data_tables(js):
+    # what the lab uses from a table: every number column of the rows kept, standardized (population standard deviation)
+    r = _table(js, "wine.csv", 13, """const Z = b.full.Z, n = Z.length, D2 = A.sqdist(Z), p = A.pca(Z), iso = A.isomap(D2, n, 8);
+out = {Z, names: b.full.names, y: b.y, classes: b.classes, ratio: p.ratio, S: p.Z, G: Array.from(iso.G)};""")
+    import csv
+    with open(os.path.join(SAMPLES, "wine.csv")) as f:
+        rows = list(csv.reader(f))
+    raw = np.array([[float(v) for v in row[:13]] for row in rows[1:]])
+    std = (raw - raw.mean(0)) / raw.std(0)
+    close(r["Z"], std, 1e-9, "wine: standardized columns")
+    assert len(r["names"]) == 13 and r["classes"] == sorted(set(row[13] for row in rows[1:]), key=lambda c: [row[13] for row in rows[1:]].index(c)), "wine: 13 columns, 3 cultivars"
+    sk = PCA().fit(std)
+    close(r["ratio"], sk.explained_variance_ratio_, 1e-9, "wine: explained variance ratio")
+    up_to_sign(np.array(r["S"])[:, :3], sk.transform(std)[:, :3], 1e-6, "wine: scores")
+    import warnings
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore")
+        ski = Isomap(n_neighbors=8, n_components=2).fit(std)
+    close(np.array(r["G"]).reshape(len(std), len(std)), ski.dist_matrix_, 1e-9, "wine: geodesic distances")
+    # no groups (label -1): every row, every number column; and the row cap of the lab (500)
+    r = _table(js, "iris.csv", -1, "out = {n: b.full.Z.length, d: b.full.Z[0].length, unl: !!b.unlabeled};")
+    assert r == {"n": 150, "d": 4, "unl": True}, f"iris without groups: {r}"
+    r = _table(js, "breast-cancer.csv", 30, "out = {n: b.full.Z.length, d: b.full.Z[0].length, k: b.classes.length};")
+    assert r["n"] == 500 and r["d"] == 30 and r["k"] == 2, f"breast cancer capped at 500 rows: {r}"
+
+
+def test_pca_terms_add_up(js):
+    # Detective: z_c = sum over features of loading x centered feature; the top terms plus the bucket equal the score
+    for name in ["roll", "clusters10", "digits"]:
+        r = js(f"""const D = A.makeData({name!r}, {{n: 200, seed: 3}}); const p = A.pca(D.X);
+out = {{X: D.X, Z: p.Z, t: [5, 77, 150].map(i => [0, 1].map(c => {{ const e = A.pcaTerms(p, D.X[i], c, 6);
+  return {{total: e.total, shown: e.shown.map(s => s.term), ws: e.shown.map(s => s.w * s.v), rest: e.rest.sum, count: e.rest.count}}; }}))}};""")
+        X = np.array(r["X"]); sk = PCA().fit(X); S = sk.transform(X); Z = np.array(r["Z"])
+        for i, row in zip([5, 77, 150], r["t"]):
+            for c, e in enumerate(row):
+                parts = sum(e["shown"]) + e["rest"]
+                assert abs(parts - e["total"]) < 1e-9, f"{name} #{i} z{c + 1}: parts {parts} vs total {e['total']}"
+                assert abs(e["total"] - Z[i, c]) < 1e-9, f"{name} #{i} z{c + 1}: sum {e['total']} vs score {Z[i, c]}"
+                assert abs(abs(e["total"]) - abs(S[i, c])) < 1e-7, f"{name} #{i} z{c + 1}: vs scikit-learn {S[i, c]}"
+                close(e["shown"], e["ws"], 1e-15, "each term is loading x centered value")
+                assert len(e["shown"]) + e["count"] == X.shape[1], "every feature is counted once"
+                a = np.abs(e["shown"]); assert np.all(np.diff(a) <= 1e-15), "the largest terms are shown first"
+
+
+def test_mds_terms_and_double_centering(js):
+    # Detective for MDS and Isomap: B_ij = -1/2 (D2_ij - r_i - r_j + g) and y_ic = sum_j B_ij y_jc / lambda_c
+    r = js("""const D = A.makeData('roll', {n: 220, seed: 4}), n = 220, D2 = A.sqdist(D.X);
+const fits = {euc: A.classicalMDS(D2, n, 2), man: A.classicalMDS(A.sqManhattan(D.X), n, 2)};
+const iso = A.isomap(D2, n, 8); fits.iso = {B: iso.B, Y: iso.Y, values: iso.values};
+const D2s = {euc: D2, man: A.sqManhattan(D.X), iso: iso.G2};
+out = {X: D.X, res: {}};
+for (const k of ['euc', 'man', 'iso']) { const f = fits[k];
+  out.res[k] = [3, 101].map(i => ({y: f.Y[i], cp: A.centerParts(D2s[k], n, i, 17), B: f.B[i * n + 17], Bii: f.B[i * n + i], cpi: A.centerParts(D2s[k], n, i, i),
+    t: [0, 1].map(c => { const e = A.mdsTerms(f.B, f.Y, f.values[c], n, i, c, 6); return {total: e.total, parts: e.shown.reduce((s, x) => s + x.term, 0) + e.rest.sum, count: e.shown.length + e.rest.count}; })})); }""")
+    X = np.array(r["X"]); Xc = X - X.mean(0)
+    for k, rows in r["res"].items():
+        for i, row in zip([3, 101], rows):
+            assert abs(row["cp"]["b"] - row["B"]) < 1e-9 * max(1, abs(row["B"])), f"{k} #{i}: double-centered entry {row['cp']['b']} vs B {row['B']}"
+            assert abs(row["cpi"]["b"] - row["Bii"]) < 1e-9 * max(1, abs(row["Bii"])), f"{k} #{i}: diagonal entry"
+            if k == "euc":
+                assert abs(row["B"] - Xc[i] @ Xc[17]) < 1e-9, f"#{i}: with Euclidean distances B is the centered inner product"
+            for c, e in enumerate(row["t"]):
+                assert e["count"] == 220, "every point is counted once"
+                assert abs(e["parts"] - e["total"]) < 1e-9 * max(1, abs(e["total"])), f"{k} #{i} y{c + 1}: parts vs total"
+                assert abs(e["total"] - row["y"][c]) < 1e-6 * max(1, abs(row["y"][c])), f"{k} #{i} y{c + 1}: sum {e['total']} vs coordinate {row['y'][c]}"
+
+
+def test_showdown_and_guess(js):
+    r = js("""const D = A.makeData('roll', {n: 200, seed: 2}), n = 200, D2 = A.sqdist(D.X), no = A.neighborOrder(D2, n), k = 8;
+const orig = no.order.map(o => o.slice(0, k)), p = A.pca(D.X), iso = A.isomap(D2, n, 8);
+const ka = A.knnLists(A.sqdist(iso.Y), n, k), kb = A.knnLists(A.sqdist(p.Y), n, k), s = A.showdown(orig, ka, kb);
+out = {per: s.per.map(q => [q.both, q.onlyA, q.onlyB, q.neither]), presA: s.presA, presB: s.presB, gap: s.gap,
+  pa: A.preservation(orig, ka), pb: A.preservation(orig, kb), orig, ka, kb,
+  w1: A.winners({pca: 0.9, mds: 0.9, iso: 0.97, tsne: 0.9695}, 5e-4), w2: A.winners({pca: 0.9, mds: 0.9 - 1e-12, iso: 0.8, tsne: 0.7}, 5e-4)};""")
+    for i, (both, oa, ob, ne) in enumerate(r["per"]):
+        o, a, b = set(r["orig"][i]), set(r["ka"][i]), set(r["kb"][i])
+        assert set(both) == o & a & b and set(oa) == (o & a) - b and set(ob) == (o & b) - a and set(ne) == o - a - b, f"point {i}: the four groups"
+        assert len(both) + len(oa) + len(ob) + len(ne) == 8, f"point {i}: the groups hold all k neighbors"
+        assert r["gap"][i] == len(oa) - len(ob)
+    assert abs(r["presA"] - r["pa"]) < 1e-12 and abs(r["presB"] - r["pb"]) < 1e-12, "showdown shares = neighbor preservation"
+    assert sorted(r["w1"]) == ["iso", "tsne"], f"winners within the tolerance: {r['w1']}"
+    assert sorted(r["w2"]) == ["mds", "pca"], f"PCA and MDS tie: {r['w2']}"
+
+
+def test_tsne_p_against_q_for_a_point(js):
+    # Detective for t-SNE: p(j|i) in the data and q(j|i) in the map each sum to 1; q(j|i) is the Student-t kernel
+    r = js("""const D = A.makeData('clusters3', {n: 60, seed: 3}); const T = A.tsneP(A.sqdist(D.X), 60, 10);
+const s = A.tsneInit(60, {seed: 1}); for (let t = 0; t < 150; t++) A.tsneStep(s, T.P, {});
+const pt = A.tsnePoint(T, s.Y, 60, 7, 1); out = {rows: pt.rows, Y: Array.from(s.Y), cond: Array.from(T.cond)};""")
+    rows = r["rows"]; Y = np.array(r["Y"]).reshape(60, 2)
+    assert abs(sum(x["pc"] for x in rows) - 1) < 1e-12 and abs(sum(x["qc"] for x in rows) - 1) < 1e-12, "p(.|i) and q(.|i) sum to 1"
+    w = 1 / (1 + ((Y[7] - Y) ** 2).sum(1)); w[7] = 0; q = w / w.sum()
+    close([x["qc"] for x in rows], [q[x["j"]] for x in rows], 1e-14, "q(j|i) of point 7")
+    close([x["pc"] for x in rows], [r["cond"][7 * 60 + x["j"]] for x in rows], 1e-15, "p(j|i) of point 7")
+    assert all(rows[t]["pc"] >= rows[t + 1]["pc"] for t in range(len(rows) - 1)), "neighbors with the largest p first"

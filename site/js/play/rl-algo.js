@@ -161,6 +161,32 @@
     if (![...v].every(isFinite)) throw new Error('no finite solution');
     return V;
   }
+  // the backup of one cell split into what adds up (the explain modes draw these numbers):
+  //   V(s) = Σ_a w(a) [ R(a) + γ F(a) ],  R(a) = Σ_s' p r (reward on the move),  F(a) = Σ_s' p V(s') (where you land)
+  // w: the policy's weights π(·|s), or 'max' (value iteration: the greedy actions share weight 1, so the sum is max_a Q)
+  function backupParts(mdp, V, s, w) {
+    const b = backup(mdp, V, s), gam = mdp.gamma, q = b.map(x => x.q);
+    if (!Array.isArray(w)) { const B = bestSet(q); w = [0, 1, 2, 3].map(a => (B.includes(a) ? 1 / B.length : 0)); }
+    const acts = b.map((x, a) => {
+      const R = x.terms.reduce((t, o) => t + o.p * o.r, 0), F = x.terms.reduce((t, o) => t + o.p * o.v, 0);
+      return { a, w: w[a], R, F, q: x.q, rew: w[a] * R, fut: w[a] * gam * F, terms: x.terms };
+    });
+    return { acts, w, q, best: bestSet(q), total: acts.reduce((t, x) => t + x.w * x.q, 0) };
+  }
+  // one update record split into what adds up: Q_new = (1 − α) Q_old + α r + α γ x, x the value it bootstrapped from
+  // (Monte Carlo: the return after that step), so the target is r + γ x and the step is α (target − Q_old)
+  function tdParts(rec, gamma) {
+    const al = rec.alpha, keep = (1 - al) * rec.old, rew = al * rec.r, fut = al * gamma * rec.nx;
+    return { keep, rew, fut, total: keep + rew + fut, delta: rec.target - rec.old, step: al * (rec.target - rec.old) };
+  }
+  // the cells where two value tables send you different ways: no greedy action in common
+  function policyDiff(mdp, qa, qb) {
+    const out = [];
+    for (const s of mdp.S) { const A1 = bestSet(qa(s)), B1 = bestSet(qb(s)); if (!A1.some(a => B1.includes(a))) out.push(s); }
+    return out;
+  }
+  // the answer of "which way does the policy go here?": the greedy actions of a Q row, or null when all four tie
+  function guessAnswer(q) { const B = bestSet(q); return B.length === 4 ? null : B; }
   function solveVI(mdp, tol, maxSweeps) {
     let V = new Float64Array(mdp.n), k = 0, d = Infinity;
     for (; k < (maxSweeps || 100000) && d > (tol || 1e-12); k++) { const r = viSweep(mdp, V); V = r.V; d = r.delta; }
@@ -247,13 +273,14 @@
       const Qs2 = term ? [0, 0, 0, 0] : qs(s2);
       let a2 = null;
       const base = { s, a, r, s2, term, fell: x.fell, ep: L.ep, t: L.t, alpha: o.alpha, eps };
+      // every record keeps what it bootstrapped from: q2 = Q(s', ·) before the update (s' can be s), nx = the value used
       if (method === 'sarsa') {
         if (!term) a2 = act(s2);
         const T = targets(Qs2, r, gam, term, a2, eps);
-        update(Object.assign(base, { kind: 'sarsa', a2, target: T.sarsa, T }));
+        update(Object.assign(base, { kind: 'sarsa', a2, target: T.sarsa, T, q2: Qs2, nx: term ? 0 : Qs2[a2] }));
       } else if (method === 'q' || method === 'dyna' || method === 'esarsa') {
-        const T = targets(Qs2, r, gam, term, null, eps);
-        const rec = Object.assign(base, { kind: method === 'esarsa' ? 'esarsa' : 'q', target: method === 'esarsa' ? T.exp : T.q, T });
+        const T = targets(Qs2, r, gam, term, null, eps), es = method === 'esarsa';
+        const rec = Object.assign(base, { kind: es ? 'esarsa' : 'q', target: es ? T.exp : T.q, T, q2: Qs2, nx: term ? 0 : es ? T.probs.reduce((t, p, k) => t + p * Qs2[k], 0) : Math.max(...Qs2) });
         update(rec);
         if (!term) { a2 = act(s2); rec.a2 = a2; rec.T.sarsa = r + gam * Qs2[a2]; }
         if (method === 'dyna') {
@@ -263,7 +290,7 @@
           for (let i = 0; i < o.n; i++) {
             const kk = L.seen[Math.floor(plan() * L.seen.length)], mm = L.model.get(kk), ps = Math.floor(kk / 4), pa = kk % 4;
             const Qp = mm.term ? [0, 0, 0, 0] : qs(mm.s2), tg = mm.term ? mm.r : mm.r + gam * Math.max(...Qp);
-            update({ s: ps, a: pa, r: mm.r, s2: mm.s2, term: mm.term, ep: L.ep, t: L.t, alpha: o.alpha, eps, kind: 'plan', target: tg, T: targets(Qp, mm.r, gam, mm.term, null, eps), planOf: i + 1 });
+            update({ s: ps, a: pa, r: mm.r, s2: mm.s2, term: mm.term, fell: false, ep: L.ep, t: L.t, alpha: o.alpha, eps, kind: 'plan', target: tg, T: targets(Qp, mm.r, gam, mm.term, null, eps), planOf: i + 1, q2: Qp, nx: mm.term ? 0 : Math.max(...Qp) });
           }
           L.lastAny = rec;
         }
@@ -289,12 +316,13 @@
       T.forEach((x, t) => { const k = x.s * 4 + x.a; if (!first.has(k)) first.set(k, t); });
       let G = 0;
       for (let t = T.length - 1; t >= 0; t--) {
+        const Gn = G;   // the return after this step
         G = T[t].r + gam * G;
         const k = T[t].s * 4 + T[t].a;
         if (first.get(k) !== t) continue;
         L.NSA_mc = L.NSA_mc || new Uint32Array(n * 4);
         L.NSA_mc[k]++;
-        update({ s: T[t].s, a: T[t].a, r: T[t].r, ep: L.ep, t: t + 1, alpha: 1 / L.NSA_mc[k], kind: 'mc', target: G, G, Nk: L.NSA_mc[k], len: T.length, cut });
+        update({ s: T[t].s, a: T[t].a, r: T[t].r, s2: t + 1 < T.length ? T[t + 1].s : -1, fell: false, ep: L.ep, t: t + 1, alpha: 1 / L.NSA_mc[k], kind: 'mc', target: G, G, Gn, nx: Gn, q2: null, Nk: L.NSA_mc[k], len: T.length, cut });
       }
     }
     L.episode = function (cap) { let i = 0; do { i++; if (L.step().ended) break; } while (i < (cap || 100000)); };
@@ -320,5 +348,5 @@
     return path;
   }
 
-  return { DIRS, ANAME, EMPTY, WALL, PIT, GOAL, PRESETS, fromPreset, fixStart, clone, encode, decode, isTerminal, isState, moveFrom, outcomes, build, backup, qRow, bestSet, evalSweep, viSweep, greedyPolicy, randomPolicy, detPolicy, evalExact, solveVI, policyIteration, METHODS, epsGreedy, pick, targets, learner, greedyPath };
+  return { DIRS, ANAME, EMPTY, WALL, PIT, GOAL, PRESETS, fromPreset, fixStart, clone, encode, decode, isTerminal, isState, moveFrom, outcomes, build, backup, qRow, bestSet, evalSweep, viSweep, greedyPolicy, randomPolicy, detPolicy, evalExact, solveVI, policyIteration, backupParts, tdParts, policyDiff, guessAnswer, METHODS, epsGreedy, pick, targets, learner, greedyPath };
 });
