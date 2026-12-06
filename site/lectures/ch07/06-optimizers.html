@@ -223,7 +223,7 @@
 
 <section class="unit practice" data-id="c07-s06-selfcheck" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.52" data-tol="0.005" data-label="\(\theta_2\) =">
       <p>Stochastic gradient descent (SGD) with momentum, in this section's form \(\mathbf{v} \leftarrow \beta\,\mathbf{v} + \mathbf{g}_t\), \(\theta \leftarrow \theta - \eta\,\mathbf{v}\). One parameter starts at \(\theta_0 = 1\) with \(\mathbf{v}_0 = 0\), \(\eta = 0.1\) and \(\beta = 0.9\). The first two gradients are \(g_1 = 2\) and \(g_2 = 1\). What is \(\theta_2\)?</p>
@@ -307,6 +307,46 @@ answer = (m / (1 - b1 ** 2)) / np.sqrt(s / (1 - b2 ** 2))
       <script type="text/x-python" class="key">
 answer = 0.01 * (1 - 0.9)
 </script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="4">
+      <p>One Adam (adaptive moment estimation) step at step <code>t</code>. On the first step, a parameter with gradient 0.01 moves by \(100\,\eta\) and one with gradient 10 by \(0.1\,\eta\), instead of \(\eta\) each. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="The averaged gradient, as in the definition.">m = b1 * m + (1 - b1) * g</li>
+        <li data-hint="The average of squared gradients, as in the definition.">s = b2 * s + (1 - b2) * g ** 2</li>
+        <li data-hint="Bias correction for m is right.">m_hat = m / (1 - b1 ** t)</li>
+        <li data-hint="Bias correction for s is right.">s_hat = s / (1 - b2 ** t)</li>
+        <li>theta = theta - eta * m_hat / (s_hat + eps)</li>
+      </ol>
+      <div class="why">The update divides by \(\sqrt{\hat{\mathbf{s}}_t}\), the recent size of the gradient. Dividing by \(\hat{\mathbf{s}}_t\) itself, the squared size, leaves a step of \(\eta/g\) on the first step: \(100\,\eta\) for \(g = 0.01\). Write <code>eta * m_hat / (np.sqrt(s_hat) + eps)</code>.</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="3.24" data-tol="0.02" data-label="step / \(\eta\) =">
+      <p>You forget Adam's bias correction. Every gradient equals the same \(g \gt 0\), with \(\beta_1 = 0.9\), \(\beta_2 = 0.999\) and \(\mathbf{m}_0 = \mathbf{s}_0 = 0\). At step \(t = 100\), how long is the step \(\eta\,m_{100}/\sqrt{s_{100}}\), as a multiple of \(\eta\)?</p>
+      <div class="hint">With a constant gradient, an average that starts at zero reaches \((1 - \beta^{\,t})\) times its target: \(m_t = (1 - 0.9^{t})\,g\) and \(s_t = (1 - 0.999^{t})\,g^2\).</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>\(m_{100} = (1 - 0.9^{100})\,g \approx 1.000\,g\): the first average has long forgotten its zero start.</span></li>
+          <li><span>\(s_{100} = (1 - 0.999^{100})\,g^2 = 0.0952\,g^2\): the second, with a memory of about 1,000 steps, is still far too small.</span></li>
+          <li><span>Step: \(\eta \cdot 1.000\,g / \sqrt{0.0952\,g^2} = \eta / 0.3086 = 3.24\,\eta\).</span></li>
+        </ol>
+        <p class="ex-ans">About \(3.24\,\eta\), more than three times the intended step, even after 100 steps. With the correction the step is exactly \(\eta\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+b1, b2, m, s, g = 0.9, 0.999, 0.0, 0.0, 1.0
+for t in range(1, 101):
+    m = b1 * m + (1 - b1) * g
+    s = b2 * s + (1 - b2) * g ** 2
+answer = m / np.sqrt(s)
+</script>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,0">
+      <p>RMSProp (root mean square propagation) with a constant learning rate approaches a minimum, where the gradient shrinks toward zero. What does it do there?</p>
+      <ol class="a"><li>It settles smoothly, like plain gradient descent</li><li>It keeps hopping around the minimum at a distance of about \(\eta\)</li><li>It diverges</li></ol>
+      <ol class="r"><li>Dividing by \(\sqrt{\mathbf{s}}\) cancels the size of the gradient, so each step stays about \(\eta\) long</li><li>Small gradients give small steps, as in every gradient method</li><li>The running average \(\mathbf{s}\) only grows, so the steps shrink to zero</li></ol>
+      <div class="why">With gradients of roughly constant size, \(s \approx g^2\) and the update is \(\eta\,g/|g|\): a step of length \(\eta\) in the direction of the gradient's sign. Near the minimum the gradient shrinks but the step does not, so the method hops around the minimum unless the learning rate is reduced (7.7). An ever-growing \(\mathbf{s}\) is AdaGrad, not RMSProp.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">Which optimizer should I use for a new deep network?</div>
+      <div class="reply"><span class="s">Start with Adam, or AdamW if you want weight decay, at a learning rate of \(10^{-3}\).</span> <span class="s bad">The learning rate matters much less than which optimizer you pick, so keep it at the default and compare optimizers instead.<span class="why">Tune the learning rate first: try a factor of three up and down. It matters more than the choice of optimizer.</span></span> <span class="s bad">An adaptive optimizer like Adam also fixes vanishing gradients, so you do not need careful initialization.<span class="why">No optimizer fixes gradients that vanish or explode, or data that are not standardized. Adam masks such problems for a while and then stalls.</span></span> <span class="s">If you have time to tune it, stochastic gradient descent (SGD) with momentum and a schedule often generalizes as well as Adam on image models.</span></div>
     </div>
   </div>
 </section>

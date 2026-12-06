@@ -227,7 +227,7 @@
 </section>
 <section class="unit practice" data-id="c07-s03-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="1200" data-tol="0" data-label="T =">
       <p>The training loop at the end of this section uses \(N = 80\) training samples, batch size \(m = 32\) and \(E = 400\) epochs. How many weight updates \(T\) does it make?</p>
@@ -291,6 +291,54 @@ for epoch, loss in enumerate(v, start=1):
     <div class="pq" data-type="tf" data-answer="false">
       <p>For watching training, accuracy is a <mark data-fix="blunter" data-alts="sharper|smoother">finer</mark> instrument than the loss.</p>
       <div class="why">Accuracy changes only when a prediction crosses the decision threshold, while the loss registers every change in confidence. A validation loss that climbs while the validation accuracy stays flat means the network is growing more confident about the examples it gets wrong.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps in the order in which they first happen in a training run. One step is a trap.</p>
+      <ol>
+        <li>Initialize the weights</li>
+        <li>Shuffle the training set</li>
+        <li>Forward pass on one mini-batch</li>
+        <li>Compute the loss on that mini-batch</li>
+        <li>Backward pass: the gradient for every weight</li>
+        <li>Update the weights</li>
+        <li>At the end of the epoch, measure the training and validation loss</li>
+      </ol>
+      <ul class="trap"><li>Update the weights with the gradient of the validation loss<span class="why">the validation set is never used to compute a gradient. It only measures, so that it can estimate performance on unseen data.</span></li></ul>
+      <div class="why">Initialize once. Each epoch starts with a shuffle; each iteration runs forward, loss, backward and update on one mini-batch. Once per epoch, both losses are measured to draw the learning curve.</div>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="450450" data-min="3" data-max="8" data-log>
+      <p>Estimate: a training set has \(N = 1{,}281{,}167\) images. You train with batch size \(m = 256\) for \(E = 90\) epochs. About how many weight updates is that?</p>
+      <div class="why">Updates per epoch are \(\lceil N/m \rceil\); multiply by the number of epochs.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>\(N/m = 1{,}281{,}167/256 = 5{,}004.6\), so \(\lceil N/m \rceil = 5{,}005\) iterations per epoch (the last batch is smaller).</span></li>
+          <li><span>\(T = 90 \cdot 5{,}005 = 450{,}450\) updates.</span></li>
+        </ol>
+        <p class="ex-ans">About \(4.5 \times 10^5\) updates, each on 256 images.</p>
+      </div>
+      <script type="text/x-python" class="key">
+N, m, E = 1281167, 256, 90
+answer = E * int(np.ceil(N / m))
+</script>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="0,1">
+      <p>Run A uses batch size 16 and run B batch size 256, on the same data. You want to compare their learning curves for the same amount of computation. What should the horizontal axis be?</p>
+      <ol class="a"><li>Epochs</li><li>Iterations</li></ol>
+      <ol class="r"><li>Each iteration is one weight update, so iterations measure progress fairly</li><li>Each epoch costs about \(N\) forward and backward passes, whatever the batch size</li><li>Iterations are the same for both runs, so either axis works</li></ol>
+      <div class="why">An iteration of run B processes 16 times as many samples as an iteration of run A, so equal iterations are very unequal amounts of work. An epoch is one pass over all \(N\) samples for both runs: equal epochs mean equal computation. Run A makes 16 times as many updates per epoch, which is why small batches often make faster progress per epoch.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="5">
+      <p>This early stopping with a patience stops at the right epoch, but it returns the weights of the last epoch trained instead of the best one. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="Starting from an infinite best loss and a zero counter is right.">best, wait = np.inf, 0</li>
+        <li data-hint="Looping over epochs is fine.">for epoch in range(E):</li>
+        <li data-hint="One epoch of training, then the validation loss: fine.">    v = train_epoch_and_validate(Ws)</li>
+        <li data-hint="A new minimum resets the counter. Something else should happen here too.">    if v &lt; best: best, wait = v, 0</li>
+        <li data-hint="No improvement: one more epoch of waiting. Fine.">    else: wait += 1</li>
+        <li>    saved = [W.copy() for W in Ws]</li>
+        <li data-hint="Stopping after patience epochs without improvement is right.">    if wait &gt;= patience: break</li>
+      </ol>
+      <div class="why">The copy runs after every epoch, so <code>saved</code> always holds the latest weights. It belongs inside the <code>if</code>: keep a copy only when the validation loss reaches a new minimum, and return that copy when training stops.</div>
     </div>
   </div>
 </section>

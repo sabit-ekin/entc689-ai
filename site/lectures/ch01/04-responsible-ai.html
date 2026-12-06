@@ -300,7 +300,7 @@ Lab supplies on sale this week. Free shipping on large orders.
 </section>
 <section class="unit practice" data-id="c01-s04-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="30" data-tol="0.5" data-unit="%" data-label="FPR =">
       <p>A made-up lender's model is tested on 200 applicants. Of the 120 who would repay, 90 are approved and 30 denied. Of the 80 who would not repay, 24 are approved and 56 denied. What is its false-positive rate, in percent?</p>
@@ -363,6 +363,45 @@ answer = round(100 * (base * (1 - fnr) + (1 - base) * fpr), 1)
       <ol class="a"><li>The second answer is more likely to be correct</li><li>The first answer must have been a guess</li><li>Nothing about which answer is correct</li></ol>
       <ol class="r"><li>Chat models are tuned partly on human ratings, and people tend to rate agreement highly</li><li>The model looked the fact up again after it was challenged</li><li>A longer conversation always gives the model more information</li></ol>
       <div class="why">This is sycophancy: a model trained to please its raters can learn to cave in when pushed. Changing under pressure is not evidence. Ask a neutral question in a fresh conversation, or check an independent source.</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="93.25" data-tol="0.05" data-unit="%" data-label="Overall accuracy =">
+      <p>A made-up model is 95% accurate on group P, which is 95% of the test data, and 60% accurate on group Q, the other 5%. What is its overall accuracy, in percent?</p>
+      <div class="hint">Weight each group's accuracy by its share of the data. The plain average of 95 and 60, 77.5, treats the two groups as if they were the same size.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Group P contributes \(0.95 \times 95\% = 90.25\%\).</span></li>
+          <li><span>Group Q contributes \(0.05 \times 60\% = 3\%\).</span></li>
+          <li><span>Overall: \(90.25\% + 3\% = 93.25\%\).</span></li>
+        </ol>
+        <p class="ex-ans">93.25%. A headline number above 93% hides that four in ten group Q cases are wrong: an objective that minimizes average error barely notices a group that is 5% of the data. Report accuracy per group.</p>
+      </div>
+      <script type="text/x-python" class="key">
+share = np.array([0.95, 0.05])
+acc = np.array([95.0, 60.0])
+answer = float(share @ acc)
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="5">
+      <p>This function should return the false-positive rate and the false-negative rate. One of the two rates is wrong. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="The signature is fine.">def error_rates(y_true, y_pred):</li>
+        <li data-hint="Approved but would not repay: a false positive. Correct.">    fp = np.sum((y_pred == 1) &amp; (y_true == 0))</li>
+        <li data-hint="Denied and would not repay: a true negative. Correct.">    tn = np.sum((y_pred == 0) &amp; (y_true == 0))</li>
+        <li data-hint="Denied but would repay: a false negative. Correct.">    fn = np.sum((y_pred == 0) &amp; (y_true == 1))</li>
+        <li data-hint="Approved and would repay: a true positive. Correct.">    tp = np.sum((y_pred == 1) &amp; (y_true == 1))</li>
+        <li>    return fp / (fp + tn), fn / (fn + tn)</li>
+      </ol>
+      <div class="why">The false-negative rate divides by everyone who would repay (false negatives plus true positives), not by false negatives plus true negatives. The two rates are computed over different sets of people: the false-positive rate over the actual negatives, the false-negative rate over the actual positives. The fix is <code>fn / (fn + tp)</code>.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>In prompt injection, <b class="gap">instructions</b> hidden in text the model reads override yours. In data poisoning, planted <b class="gap">training</b> examples teach the model a hidden behavior. A key defense is to give the system the fewest <b class="gap">permissions</b> it needs.</p>
+      <div class="bank"><span>tokens</span><span>test</span><span>parameters</span></div>
+      <div class="why">To a language model, instructions and data are both text in one input, so an attacker who controls any part of it can slip in instructions. Poisoning attacks earlier, during training. Neither has a complete fix; limit what the model may do, treat its output as untrusted, and have a person confirm consequential actions.</div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: you fine-tune a language model on your company's private documents and let customers use it. Why should you assume those documents can leak?</p>
+      <div class="model">A language model can memorize pieces of its training data and, with the right prompts, reproduce them word for word, including names and other personal details. Text that occurs many times in the training data is the most likely to be memorized. So anyone who can query the model may be able to extract what it was trained on; keep sensitive material out of the training data, or keep the model away from outside users.</div>
+      <ul class="ideas"><li>Models can memorize and reproduce training text verbatim</li><li>Repeated text is the most likely to be memorized</li><li>Anyone who can prompt the model can try to extract it</li><li>Remove sensitive data before training, or limit access</li></ul>
     </div>
   </div>
 </section>

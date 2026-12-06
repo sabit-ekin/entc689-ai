@@ -307,7 +307,7 @@
 </section>
 <section class="unit practice" data-id="c06-s02-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="931" data-tol="0.5" data-label="Parameters =">
       <p>A fully connected multilayer perceptron (MLP) has layer sizes 10, 32, 16, 3: ten inputs, hidden layers of 32 and 16 neurons, and three outputs. How many parameters, weights plus biases, does it have?</p>
@@ -390,6 +390,42 @@ answer = 1 / (1 + np.exp(-(W2 @ a1 + b2)))
 k = 7
 answer = 2 ** k - 1
 </script>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="54607872" data-min="4" data-max="10" data-log>
+      <p>Estimate: a fully connected network for 32×32 color images has layer sizes 3072, 512, 256, 10. About how many multiplications does one forward pass over a batch of 32 images take?</p>
+      <div class="why">Each weight is used once per example: count the weights, then multiply by the batch size.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Weights: \(3072\cdot 512 + 512\cdot 256 + 256\cdot 10 = 1{,}572{,}864 + 131{,}072 + 2{,}560 = 1{,}706{,}496\).</span></li>
+          <li><span>That is the number of multiplications for one image. The biases and activations add comparatively little.</span></li>
+          <li><span>A batch of 32: \(32 \times 1{,}706{,}496 = 54{,}607{,}872\), about 55 million.</span></li>
+        </ol>
+        <p class="ex-ans">About \(5.5 \times 10^7\) multiplications. More than 90% of them are in the first layer.</p>
+      </div>
+      <script type="text/x-python" class="key">
+sizes = [3072, 512, 256, 10]
+answer = 32 * sum(n_in * n_out for n_in, n_out in zip(sizes[:-1], sizes[1:]))
+</script>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="0,1">
+      <p>Add a hand-made third input \(x_3 = (x_1 - x_2)^2\) to the four exclusive-or (XOR) points. Can a single neuron with inputs \((x_1, x_2, x_3)\) and no hidden layer now classify all four correctly?</p>
+      <ol class="a"><li>Yes</li><li>No</li></ol>
+      <ol class="r"><li>Any third input makes four points separable</li><li>\(x_3\) is 1 exactly for the two inputs labeled 1 and 0 for the others, so a threshold at 0.5 on \(x_3\) works</li><li>A single neuron can only draw one straight cut, and XOR needs two</li><li>Squaring a feature adds a hidden layer to the model</li></ol>
+      <div class="why">This is feature engineering: a person supplies the feature that the hidden layer would otherwise learn. With \(x_3\), the weights \((0, 0, 1)\) and bias \(-0.5\) classify every point. Not every third input helps: \(x_3 = x_1 + x_2\) keeps the four points in one plane and XOR stays impossible. The "one cut" limit is about the raw inputs; in the new coordinates one cut suffices.</div>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>A fully connected network with layer sizes 4, 8, 8, 1 has <mark data-fix="L = 3" data-alts="L = 2|L = 1">L = 4</mark> layers with weights.</p>
+      <div class="why">The input layer holds the feature values and has no weights, so it is not counted. The two hidden layers and the output layer each have a weight matrix: \(L = 3\).</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="2">
+      <p>With the section's 2-3-1 network, whose hidden layer uses the rectified linear unit (ReLU), and \(\mathbf{x} = (2, 1)\), this code prints \(\hat y = 0.119\) instead of 0.731. No error is raised. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="W1 is 3 × 2 and x has 2 entries: this gives the three hidden sums (1.5, 0.5, −1).">z1 = W1 @ x + b1</li>
+        <li data-hint="The ReLU is applied correctly here. Check whether its result is used.">a1 = relu(z1)</li>
+        <li>z2 = W2 @ z1 + b2</li>
+        <li data-hint="The sigmoid of the output score is right. The score itself is wrong.">y_hat = sigmoid(z2)</li>
+      </ol>
+      <div class="why">The output layer reads the pre-activations <code>z1</code> instead of the activations <code>a1</code>, so the ReLU is skipped. The third hidden unit's \(-1\) times its weight 3 pulls the score from 1.0 down to \(-2.0\), and \(\sigma(-2) \approx 0.119\). Write <code>z2 = W2 @ a1 + b2</code>.</div>
     </div>
   </div>
 </section>

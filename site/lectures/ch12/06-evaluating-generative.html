@@ -290,7 +290,7 @@
 
 <section class="unit practice" data-id="c12-s06-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.75" data-tol="0.01" data-label="Fréchet distance =">
       <p>Real features: \(\boldsymbol\mu_r = (0, 0)\), \(\Sigma_r = I\). Generated features: \(\boldsymbol\mu_g = (0.3, 0.4)\), \(\Sigma_g = \mathrm{diag}(0.25, 0.25)\), half as wide along both axes. What is the Fréchet distance between the two Gaussians?</p>
@@ -372,6 +372,43 @@ answer = np.exp(kl.mean())
       <ol class="a"><li>All three look excellent</li><li>Precision is high, but the FID is poor</li><li>Recall is close to zero</li></ol>
       <ol class="r"><li>The shape term of the FID penalizes exact copies</li><li>Its samples are real images, so their features look just like the real data's</li><li>Precision and recall compare each sample with the training set and flag copies</li><li>A model without a likelihood cannot get a good FID</li></ol>
       <div class="why">None of these scores looks for copies: real images make perfect "samples". That is why every evaluation also needs a memorization check, such as comparing each sample's nearest and second-nearest training neighbors: a copied digit has a ratio of 0.19, a new one 0.89.</div>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="2.7034e-4" data-tol="1e-7" data-min="-6" data-max="-1" data-log data-unit="bits per dimension">
+      <p>Estimate: model B draws from model A with probability 0.1 and outputs pure noise otherwise, on 64 × 64 color images. At most how many bits per dimension worse than A can B score?</p>
+      <div class="why">\(p_B \ge 0.1\, p_A\), so B pays at most \(\log_2 10 = 3.32\) extra bits per image, spread over \(D = 64 \cdot 64 \cdot 3 = 12{,}288\) values.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>B's density is \(p_B(\mathbf{x}) = 0.1\, p_A(\mathbf{x}) + 0.9\, p_{\text{noise}}(\mathbf{x}) \ge 0.1\, p_A(\mathbf{x})\).</span></li>
+          <li><span>Take \(-\log_2\): \(-\log_2 p_B(\mathbf{x}) \le -\log_2 p_A(\mathbf{x}) + \log_2 10 = -\log_2 p_A(\mathbf{x}) + 3.32\) bits per image.</span></li>
+          <li><span>Divide by \(D = 64 \cdot 64 \cdot 3 = 12{,}288\): \(3.32 / 12{,}288 = 0.00027\) bits per dimension.</span></li>
+        </ol>
+        <p class="ex-ans">At most \(2.7 \times 10^{-4}\) bits per dimension worse, while 9 of every 10 samples are noise. Likelihood measures coverage of the data, not how good the samples look.</p>
+      </div>
+      <script type="text/x-python" class="key">
+D = 64 * 64 * 3
+answer = math.log2(1 / 0.1) / D
+</script>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of computing the Fréchet Inception Distance (FID) of a generator in order.</p>
+      <ol>
+        <li>Generate a large set of samples, the same number for every model you compare</li>
+        <li>Pass real and generated images through the same Inception-v3 network</li>
+        <li>Keep the 2,048 last-layer features of every image</li>
+        <li>Fit a mean vector and a covariance matrix to each set of features</li>
+        <li>Add the squared distance of the means and the trace (shape) term</li>
+      </ol>
+      <ul class="trap"><li>Fit the two Gaussians to the raw pixel values<span class="why">the FID compares features that describe what is in the image, not its raw pixels.</span></li></ul>
+      <div class="why">Features, a Gaussian summary of each set, then the Fréchet distance between the two Gaussians. Because the estimate is biased upward, FIDs are comparable only at the same sample size, feature network and preprocessing.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>To estimate precision, draw a ball around every real point reaching to its <b class="gap">k-th nearest</b> real neighbor. Precision is the share of <b class="gap">generated</b> points that fall inside at least one ball. For recall, draw the balls around the generated points and count the <b class="gap">real</b> points inside.</p>
+      <div class="bank"><span>farthest</span><span>training</span><span>blurry</span></div>
+      <div class="why">The union of the balls around the real points estimates where real data lives, so precision measures realism. Swapping the roles measures coverage: real examples with no generated neighbor are kinds of data the model never makes. \(k = 3\) is a common choice, and in practice the points are Inception or CLIP (Contrastive Language–Image Pre-training) features.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">How do people score text-to-image models?</div>
+      <div class="reply"><span class="s">The Fréchet Inception Distance (FID) fits a Gaussian to the Inception features of real and of generated images and measures the distance between the two Gaussians; lower is better.</span> <span class="s bad">The Inception Score compares the generated images with real ones, so it also catches samples unlike the training data.<span class="why">The Inception Score never looks at real images. It only asks that each sample get a sharp class distribution and that the samples together cover many classes.</span></span> <span class="s">The CLIP (Contrastive Language–Image Pre-training) score measures prompt alignment: the cosine between the prompt's vector and the image's vector.</span> <span class="s bad">CLIP is reliable at counting and spatial relations, so a high CLIP score means "three cats on a sofa" was drawn correctly.<span class="why">CLIP is weak at counting, spatial relations and reading text in images. Compositional benchmarks add question answering or object detectors for that.</span></span> <span class="s bad">Raising the guidance scale improves the CLIP score and the FID together.<span class="why">Stronger guidance raises the CLIP score but, past a point, lowers diversity and worsens the FID.</span></span></div>
     </div>
   </div>
 </section>

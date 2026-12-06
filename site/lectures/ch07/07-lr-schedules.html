@@ -203,7 +203,7 @@
 
 <section class="unit practice" data-id="c07-s07-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.0868" data-tol="0.0005" data-label="\(\eta_{50}\) =">
       <p>Cosine annealing with \(\eta_0 = 0.1\), \(\eta_{\min} = 0.01\) and \(T = 200\) steps. What is the learning rate at step \(t = 50\)?</p>
@@ -264,6 +264,50 @@ answer = eta0 * gamma ** (t // S)
       <ol class="a"><li>Reduce on plateau</li><li>A linear warm-up over the first few percent of the steps</li><li>A smaller constant rate for the whole run</li><li>Exponential decay from step 0</li></ol>
       <ol class="r"><li>The noise floor of a constant rate is too high</li><li>Cosine annealing is tied to the length of the run</li><li>The first gradients come from random weights and Adam's averages have seen only a few batches, so full-size steps are unreliable</li><li>The base rate is too large at every stage of training</li></ol>
       <div class="why">The very beginning is special: gradients are large and say little, and the optimizer's statistics are poor estimates. Small first steps let them settle before the full rate is applied. Reduce on plateau and decay both start at the full rate, so they do not protect the first steps.</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.01" data-tol="0.0002" data-label="\(\eta_{200}\) =">
+      <p>Inverse-time decay \(\eta_t = \eta_0 / (1 + t/\tau)\) with \(\eta_0 = 0.05\) and \(\tau = 50\). What is the learning rate at step \(t = 200\)?</p>
+      <div class="hint">Divide \(t\) by \(\tau\) first, add 1, then divide \(\eta_0\) by the result. Dividing by \(t/\tau\) alone gives 0.0125.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>\(t/\tau = 200/50 = 4\), so the denominator is \(1 + 4 = 5\).</span></li>
+          <li><span>\(\eta_{200} = 0.05/5 = 0.01\).</span></li>
+        </ol>
+        <p class="ex-ans">\(\eta_{200} = 0.01\). The rate halved after \(\tau = 50\) steps but needed 200 steps to reach a fifth: fast at first, then slower and slower.</p>
+      </div>
+      <script type="text/x-python" class="key">
+eta0, tau, t = 0.05, 50, 200
+answer = eta0 / (1 + t / tau)
+</script>
+    </div>
+    <div class="pq" data-type="sort" data-bins="Step decay|Exponential decay|Cosine annealing|Reduce on plateau">
+      <p>Which schedule does each card describe?</p>
+      <ul>
+        <li data-bin="0">The rate drops at epochs chosen before training starts<span class="why">the drop times are fixed in advance. Reduce on plateau also drops in steps, but it picks the times itself.</span></li>
+        <li data-bin="0">Image models often divide the rate by 10 two or three times<span class="why">cuts at fixed intervals are step decay.</span></li>
+        <li data-bin="1">The rate halves every \(\ln 2 / k\) steps<span class="why">the same percentage drop at every step: \(e^{-kt}\).</span></li>
+        <li data-bin="1">The rate shrinks by the same factor at every step, so a long run can freeze before it has finished learning<span class="why">an exponential keeps falling at the same relative speed forever.</span></li>
+        <li data-bin="2">Flat at both ends; passes the midpoint between \(\eta_0\) and \(\eta_{\min}\) at \(t = T/2\)<span class="why">half a cosine wave over the run.</span></li>
+        <li data-bin="2">You must know the length of the run in advance<span class="why">the formula contains \(T\); stop early and the rate is still high.</span></li>
+        <li data-bin="3">It cuts the rate when the validation loss stops improving<span class="why">it reacts to training instead of following a clock.</span></li>
+        <li data-bin="3">A patience of 5 to 10 epochs is common<span class="why">validation loss is noisy, so it waits before cutting.</span></li>
+      </ul>
+      <div class="why">Step, exponential and cosine schedules are clocks: they depend only on the step count. Reduce on plateau lets the validation loss decide when to cut.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="3">
+      <p>This should be a linear warm-up for <code>Tw</code> steps, then exponential decay with \(k = 0.01\). Training goes well during the warm-up, then the loss blows up a few hundred steps later. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="A function of the step is the right shape for a schedule.">def lr(t):</li>
+        <li data-hint="The warm-up covers the first Tw steps, as it should.">    if t &lt; Tw:</li>
+        <li data-hint="A linear rise to eta0 over Tw steps: this is the warm-up formula.">        return eta0 * (t + 1) / Tw</li>
+        <li>    return eta0 * np.exp(k * (t - Tw))</li>
+      </ol>
+      <div class="why">The exponent has lost its minus sign, so after the warm-up the rate grows by 1&nbsp;% per step: 2.2 times \(\eta_0\) after 80 more steps, 16 times after 280. Write <code>np.exp(-k * (t - Tw))</code>, which halves the rate every \(\ln 2/k \approx 69\) steps.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>In each update, the optimizer decides the <b class="gap">direction</b> of the step and the schedule decides its <b class="gap">size</b> over time. Find the base rate \(\eta_0\) with a <b class="gap">range test</b>, about a factor of <b class="gap">3</b> below the rate at which the loss blows up.</p>
+      <div class="bank"><span>noise</span><span>gradient check</span><span>100</span></div>
+      <div class="why">An adaptive optimizer balances parameters against each other; the schedule shrinks all steps together as training goes on, so the two work together. The range test grows \(\eta\) from tiny to large in a short run; the rate at which the loss blows up is the edge of instability, so stay about three times below it.</div>
     </div>
   </div>
 </section>

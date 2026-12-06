@@ -618,7 +618,7 @@
 
 <section class="unit practice" data-id="c13-s01-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="603136" data-tol="1" data-label="Parameters of \(E\) =">
       <p>A ViT-L/14 (large size, 14-pixel patches, \(D = 1024\)) reads 336 × 336 color images. How many parameters does its patch-embedding matrix \(E\) hold, counting one bias for each of the \(D\) outputs?</p>
@@ -685,6 +685,53 @@ answer = -np.log(p[0])
     <div class="pq" data-type="critique">
       <div class="ask">I want to use CLIP to sort photos from our production line into "good part", "scratched part" and "dented part" without training anything. Will that work?</div>
       <div class="reply"><span class="s">You can write each label as a prompt, such as "a photo of a scratched metal part.", and pick the prompt with the highest cosine similarity to the photo.</span> <span class="s bad">Because CLIP saw 400 million web images, it will be at least as accurate on your parts as on ImageNet.<span class="why">CLIP is weak far from web photos: it reaches only 88 % on handwritten digits. Measure its accuracy on a labeled sample of your own photos first.</span></span> <span class="s bad">If a photo shows none of the three cases, CLIP will tell you that no label fits.<span class="why">A softmax only compares the labels it is given, so a zero-shot classifier always picks one of them, even when none fits.</span></span> <span class="s bad">Stickers or handwritten notes on the parts do not matter, because CLIP looks at shapes, not text.<span class="why">CLIP learned to read text in images, and a written word can override what is in the picture: a typographic attack.</span></span> <span class="s">If zero-shot accuracy is too low, freeze CLIP's image encoder and train a small classifier on its features with a few labeled photos.</span></div>
+    </div>
+    <div class="pq" data-type="num" data-answer="27.07" data-tol="0.05" data-label="Ratio =">
+      <p>A vision transformer ViT-B/16 trained at 224 × 224 is fine-tuned at 512 × 512 with the same 16-pixel patches. How many times as many attention scores does one head compute in one layer, counting the class token?</p>
+      <div class="hint">Count the tokens, class token included, then square: the cost is \((N + 1)^2\). The ratio of the squared sides alone, \((512/224)^2 = 5.2\), counts patches, not pairs of tokens.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>At 224 pixels: \(224/16 = 14\) patches per side, \(N = 196\), so 197 tokens and \(197^2 = 38{,}809\) scores.</span></li>
+          <li><span>At 512 pixels: \(512/16 = 32\) per side, \(N = 1{,}024\), so 1,025 tokens and \(1{,}025^2 = 1{,}050{,}625\) scores.</span></li>
+          <li><span>Ratio: \(1{,}050{,}625 / 38{,}809 = 27.07\).</span></li>
+        </ol>
+        <p class="ex-ans">About 27 times as many. The patch size and \(E\) stay the same; the learned position embeddings are interpolated from a 14 × 14 grid to a 32 × 32 grid.</p>
+      </div>
+      <script type="text/x-python" class="key">
+P = 16
+tok = lambda side: (side // P) ** 2 + 1
+answer = tok(512) ** 2 / tok(224) ** 2
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="2">
+      <p>This CLIP (Contrastive Language–Image Pre-training) loss trains, but even a well-trained batch keeps a loss close to random guessing, \(\ln B\). Click the line at fault (\(\tau = 0.07\)).</p>
+      <ol class="code">
+        <li data-hint="Image embeddings scaled to length 1. Fine.">I = l2_normalize(image_encoder(images))</li>
+        <li data-hint="Text embeddings scaled to length 1. Fine.">T = l2_normalize(text_encoder(texts))</li>
+        <li>logits = I @ T.T * tau</li>
+        <li data-hint="The true pairs sit on the diagonal: labels 0 to B − 1. Fine.">labels = np.arange(B)</li>
+        <li data-hint="Cross-entropy across each row: image → text. Fine.">loss_i = cross_entropy(logits, labels, axis=1)</li>
+        <li data-hint="Cross-entropy down each column: text → image. Fine.">loss_t = cross_entropy(logits, labels, axis=0)</li>
+        <li data-hint="CLIP minimizes the average of the two directions. Fine.">loss = (loss_i + loss_t) / 2</li>
+      </ol>
+      <div class="why">The similarities must be divided by the temperature, <code>I @ T.T / tau</code>. Multiplying by 0.07 squeezes cosines between −1 and 1 into scores that differ by at most 0.14, so the softmax is nearly flat whatever the model learns.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of zero-shot classification with CLIP (Contrastive Language–Image Pre-training) in order.</p>
+      <ol>
+        <li>Put each label into the template "a photo of a {label}."</li>
+        <li>Embed the prompts with the text encoder and the image with the image encoder</li>
+        <li>Scale every embedding to length 1</li>
+        <li>Take the dot product of the image with each prompt</li>
+        <li>Divide by \(\tau\), apply a softmax and report the top label</li>
+      </ol>
+      <ul class="trap"><li>Fine-tune the image encoder on labeled photos of each class<span class="why">zero-shot needs no training and no labeled images: a new class costs one text embedding.</span></li></ul>
+      <div class="why">The text encoder writes the weights of a linear classifier from the class names. With length-1 vectors the dot product is the cosine similarity, and the softmax compares only the labels you gave it.</div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: why does a vision transformer trained on ImageNet alone trail a convolutional network of similar size, while one pre-trained on hundreds of millions of images beats it?</p>
+      <div class="model">A convolutional network has a strong inductive bias: small local filters shared across positions, good assumptions for photos, so it learns well from few images. A vision transformer (ViT) builds in almost none of this; only the patches and position embeddings know the input is a grid, so it must learn from examples that nearby patches matter most. With enough data, the flexible model with weaker assumptions wins: large-scale training beats inductive bias.</div>
+      <ul class="ideas"><li>Convolutional networks (CNNs) build in locality and weight sharing (inductive bias)</li><li>A ViT must learn spatial structure from data</li><li>Built-in assumptions help most when data is scarce</li><li>With enough data the more flexible ViT wins</li></ul>
     </div>
   </div>
 </section>

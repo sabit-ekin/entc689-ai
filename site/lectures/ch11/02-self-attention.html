@@ -396,7 +396,7 @@
 
 <section class="unit practice" data-id="c11-s02-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.5035" data-tol="0.005" data-label="\(\alpha_{i3}\) =">
       <p>A token has the query \(q_i = (1, 2)\), and the three tokens of the text have the keys \(k_1 = (2, 0)\), \(k_2 = (0, 1)\) and \(k_3 = (1, 1)\), with \(d_k = 2\). What attention weight \(\alpha_{i3}\) does the token put on token 3?</p>
@@ -473,6 +473,44 @@ answer = T * T * 2 / 1e9
     <div class="pq" data-type="tf" data-answer="false">
       <p>The number of learned parameters of a self-attention layer <mark data-fix="does not depend on" data-alts="grows in proportion to|grows with the square root of">grows with the square of</mark> the text length \(T\).</p>
       <div class="why">The only learned numbers are \(W_Q\), \(W_K\) (\(d \times d_k\) each) and \(W_V\) (\(d \times d_v\)). \(T\) appears nowhere in them, so the same layer works for any length. What grows with \(T^2\) is the work and the memory for the scores, not the parameters.</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.320" data-tol="0.005" data-label="second entry of \(h_i\) =">
+      <p>A token's scaled scores are \(z = (2, 0, 0)\), and the values are \(v_1 = (1, 0)\), \(v_2 = (0, 2)\), \(v_3 = (1, 1)\). What is the <b>second</b> entry of its output \(h_i\)? Give three decimals.</p>
+      <div class="hint">First turn the scores into weights with the softmax (they must sum to 1), then take the weighted sum of the values' second entries: 0, 2 and 1.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Exponentials: \(e^{2} = 7.389\), \(e^{0} = 1\), \(e^{0} = 1\); their sum is 9.389.</span></li>
+          <li><span>Weights: \(7.389 / 9.389 = 0.787\) and \(1 / 9.389 = 0.107\) twice. They add up to 1.</span></li>
+          <li><span>Second entry of \(h_i = \sum_j \alpha_{ij} v_j\): \(0.787 \cdot 0 + 0.107 \cdot 2 + 0.107 \cdot 1 = 0.320\).</span></li>
+        </ol>
+        <p class="ex-ans">\(h_i \approx (0.893,\ 0.320)\); the second entry is 0.320.</p>
+      </div>
+      <script type="text/x-python" class="key">
+z = np.array([2.0, 0.0, 0.0])
+V = np.array([[1.0, 0.0], [0.0, 2.0], [1.0, 1.0]])
+a = np.exp(z) / np.exp(z).sum()
+answer = round(float((a @ V)[1]), 3)
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="1">
+      <p>This attention code runs, but with \(d_k = 64\) its weights are much flatter than they should be. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="The three projections are right.">Q, K, V = X @ WQ, X @ WK, X @ WV</li>
+        <li>S = Q @ K.T / dk</li>
+        <li data-hint="Subtracting each row's maximum does not change the softmax.">S = S - S.max(axis=1, keepdims=True)</li>
+        <li data-hint="Exponentials, then division by the row sums: a correct softmax.">A = np.exp(S); A = A / A.sum(axis=1, keepdims=True)</li>
+        <li data-hint="Mixing the values is right; the weights were already wrong.">H = A @ V</li>
+      </ol>
+      <div class="why">The scores must be divided by \(\sqrt{d_k} = 8\), not by \(d_k = 64\). A dot product of \(d_k\) entries has a spread of about \(\sqrt{d_k}\), so dividing by \(\sqrt{d_k}\) brings it back to about 1. Dividing by \(d_k\) shrinks the scores to a spread of about 1/8, and the softmax of such small scores is nearly uniform. Fix: <code>S = Q @ K.T / np.sqrt(dk)</code>.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>For a text of \(T\) tokens, \(Q\) has shape <b class="gap">T × dₖ</b>. The scores \(QK^\top\) form a <b class="gap">T × T</b> matrix, and the softmax is taken over each <b class="gap">row</b>. The output \(H = AV\) has shape <b class="gap">T × dᵥ</b>.</p>
+      <div class="bank"><span>d × dₖ</span><span>dₖ × dₖ</span><span>column</span><span>T × d</span></div>
+      <div class="why">\(Q = XW_Q\) is \((T \times d)(d \times d_k) = T \times d_k\); \(d \times d_k\) is the shape of \(W_Q\) itself. \(QK^\top\) is \((T \times d_k)(d_k \times T) = T \times T\), one score per ordered pair of tokens. Each row is one token's scores and becomes its weights, which sum to 1. \(AV\) is \((T \times T)(T \times d_v) = T \times d_v\), one new vector per token.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">Why does attention divide the scores by \(\sqrt{d_k}\)?</div>
+      <div class="reply"><span class="s">A dot product of two vectors with \(d_k\) random entries has a spread of about \(\sqrt{d_k}\), so the scores grow with \(d_k\).</span> <span class="s">Large scores make the softmax nearly one-hot: one key takes almost all the weight.</span> <span class="s bad">Dividing by \(\sqrt{d_k}\) is what makes each row of weights add up to 1.<span class="why">The softmax makes each row sum to 1, with or without the scaling. The scaling only controls how peaked the weights are.</span></span> <span class="s">With nearly one-hot weights the gradient through the softmax is almost zero, so training stalls.</span> <span class="s bad">The scaling also makes the layer faster, because smaller numbers are cheaper to multiply.<span class="why">The work is the same \(T^2 d_k\) multiplications either way. The scaling is about keeping the softmax in a range where it can learn, not about speed.</span></span></div>
     </div>
   </div>
 </section>

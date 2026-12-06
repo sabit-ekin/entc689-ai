@@ -278,7 +278,7 @@
 
 <section class="unit practice" data-id="c05-s03-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="4" data-tol="0.01" data-label="Noise points =">
       <p>Run DBSCAN on \(x = \{1, 1.4, 1.8, 2.3, 5, 5.5, 6.1, 9\}\) with \(\varepsilon = 0.5\), MinPts \(= 3\) and distance \(|a - b|\). How many points are noise?</p>
@@ -355,6 +355,32 @@ answer = d[k] / 10
     <div class="pq" data-type="tf" data-answer="false">
       <p>A cluster grows from point to point: a <mark data-fix="core" data-alts="noise|non-core">border</mark> point receives the cluster's label and passes it on to every point within ε of it.</p>
       <div class="why">Only core points pass the cluster on. A border point receives a label but has fewer than MinPts points within ε, so the growth stops there; nothing is density-reachable from it. That is why two border points far apart can only be joined through a core point between them.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of DBSCAN (density-based spatial clustering of applications with noise) in order, starting from a point that is in no cluster yet.</p>
+      <ol>
+        <li>Pick an unvisited point p and count the points within ε of it</li>
+        <li>If p is a core point, start a new cluster and list its neighbors</li>
+        <li>Take a point from the list and give it the cluster's label</li>
+        <li>If that point is also a core point, add its neighbors to the list</li>
+        <li>When the list is empty, go back to the first step</li>
+      </ol>
+      <ul class="trap"><li>Move each cluster's center to the mean of its points<span class="why">that is the update step of k-means. DBSCAN has no centers and nothing to iterate: one pass over the points gives the answer.</span></li></ul>
+      <div class="why">Steps 3 and 4 repeat until the list is empty: the cluster floods outward through its core points and stops at border points, which get a label but add no neighbors. A point p that is not core is marked noise for now; it can still become a border point when a later cluster reaches it.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>To set the two parameters ε and MinPts, choose MinPts first, commonly <b class="gap">2d</b> for \(d\) features. For each point, find the distance to its <b class="gap">(MinPts − 1)</b>-th nearest neighbor, <b class="gap">sort</b> these distances, and set ε at the <b class="gap">knee</b> of the curve.</p>
+      <div class="bank"><span>d/2</span><span>(MinPts + 1)</span><span>average</span><span>peak</span></div>
+      <div class="why">MinPts must be at least \(d + 1\), and \(2d\) is a common default. The count includes the point itself, so a point is core when its \((\text{MinPts} - 1)\)-th nearest neighbor is within ε. Sorted, these distances form the k-distance plot: low and flat for points inside clusters, rising steeply for noise. The knee is a starting value for ε; try a few values around it.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">I have 200,000 customer records with 300 features each. Is DBSCAN (density-based spatial clustering of applications with noise) a good choice?</div>
+      <div class="reply"><span class="s">DBSCAN does not need the number of clusters, and it labels customers who fit no group as noise.</span> <span class="s">Standardize the features first, because ε is measured in the units of the data.</span> <span class="s bad">With 300 features it works especially well, because more features make dense and sparse regions easier to tell apart.<span class="why">In many dimensions all distances become nearly equal, so "dense" stops meaning anything and no ε separates clusters from noise. Reduce the dimension first, for example with principal component analysis (PCA).</span></span> <span class="s bad">Set MinPts to 2, the safest default, and then choose ε.<span class="why">MinPts should be at least \(d + 1\), and \(2d\) is a common default. With MinPts \(= 2\) DBSCAN becomes a single-linkage cut and chains groups together through stray points.</span></span> <span class="s bad">Run it several times from different random starts and keep the best result.<span class="why">DBSCAN has no random start and nothing to iterate: one pass gives the answer. Only a border point within ε of two clusters can depend on the order of the points.</span></span></div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: with MinPts \(= 2\), DBSCAN (density-based spatial clustering of applications with noise) gives the same clusters as single linkage cut at height ε. Why does a larger MinPts stop a few stray points from joining two groups?</p>
+      <div class="model">A cluster only grows through core points, which need at least MinPts points within ε. With MinPts \(= 2\) every point that has a neighbor is a core point, so a thin chain of stray points passes the cluster on from one group to the other, exactly as in single linkage. With a larger MinPts the stray points between the groups are not dense enough to be core points: they become border or noise points, which pass nothing on, so the two groups stay apart.</div>
+      <ul class="ideas"><li>Only core points pass a cluster on to their neighbors</li><li>With MinPts = 2 any point with a neighbor is core, so a chain of points links the groups</li><li>With a larger MinPts the sparse points in between are not core, so the chain is broken</li></ul>
     </div>
   </div>
 </section>

@@ -338,7 +338,7 @@
 
 <section class="unit practice" data-id="c04-s01-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="6.5" data-tol="0.01" data-label="\(\hat y\) at \(x = 4\) =">
       <p>Fit the least-squares line \(\hat y = wx + b\) to the four points \((0,1),\ (1,2),\ (2,4),\ (3,5)\). What does the line predict at \(x = 4\)?</p>
@@ -418,6 +418,45 @@ answer = d ** 2 * 8 / 1e9
     <div class="pq" data-type="tf" data-answer="false">
       <p>Least squares gives the maximum-likelihood line whenever the noise around the line is <mark data-fix="Gaussian, with the same variance at every \(x\)" data-alts="uniform, with the same width at every \(x\)|heavy-tailed but zero on average">zero on average</mark>.</p>
       <div class="why">The squared residual comes from the logarithm of the Gaussian density, \(-(y_i - wx_i - b)^2/(2\sigma^2)\) plus a constant. Other noise shapes give other losses, so for them least squares is not the most likely line. Mean zero, equal variance and no correlation are what the Gauss–Markov theorem needs to make least squares the best linear unbiased estimator; maximum likelihood needs the Gaussian shape as well.</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="14" data-tol="0.01" data-label="\(\hat y\) at \(x = 5\) =">
+      <p>A dataset has \(\bar x = 3\), \(\bar y = 10\), standard deviations \(\sigma_x = 2\) and \(\sigma_y = 5\), and correlation \(\rho_{xy} = 0.8\). What does the least-squares line predict at \(x = 5\)?</p>
+      <div class="hint">The slope is \(w^\star = \rho_{xy}\,\sigma_y/\sigma_x\), not \(\rho_{xy}\) alone (that gives 11.6) and not \(\rho_{xy}\,\sigma_x/\sigma_y\) (10.64). The line passes through \((\bar x, \bar y)\), so the intercept is not \(\bar y\): using \(\bar y\) as the intercept gives 20.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Slope: \(w^\star = \operatorname{Cov}(x,y)/\operatorname{Var}(x) = \rho_{xy}\,\sigma_y/\sigma_x = 0.8 \times 5/2 = 2\).</span></li>
+          <li><span>Intercept: the line passes through the mean point, so \(b^\star = \bar y - w^\star\bar x = 10 - 2 \times 3 = 4\).</span></li>
+          <li><span>Prediction: \(\hat y = 2 \times 5 + 4 = 14\). Equivalently, \(\bar y + w^\star(x - \bar x) = 10 + 2 \times 2 = 14\).</span></li>
+        </ol>
+        <p class="ex-ans">\(\hat y = 14\) at \(x = 5\), from the line \(\hat y = 2x + 4\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+rho, sx, sy, xbar, ybar = 0.8, 2.0, 5.0, 3.0, 10.0
+w = rho * sy / sx
+b = ybar - w * xbar
+answer = w * 5 + b
+</script>
+    </div>
+    <div class="pq" data-type="sort" data-bins="One least-squares answer|No unique answer">
+      <p>Can the normal equations \(X^\top X\,\mathbf w = X^\top\mathbf y\) be solved for a single \(\mathbf w\)? Sort each design.</p>
+      <ul>
+        <li data-bin="1">Temperature in °C and the same temperature in kelvin<span class="why">kelvin is °C plus 273.15, a combination of the °C column and the column of ones, so \(X^\top X\) is singular.</span></li>
+        <li data-bin="1">20 examples and 30 features<span class="why">\(d + 1 = 31\) parameters but only 20 equations from the data: \(d + 1 &gt; n\) leaves many exact fits.</span></li>
+        <li data-bin="1">A feature that has the same value in every example<span class="why">that column is a multiple of the column of ones, so its weight and the bias cannot be told apart.</span></li>
+        <li data-bin="0">500 examples, 4 features, none a combination of the others<span class="why">more examples than parameters and independent columns: \(X^\top X\) is invertible.</span></li>
+        <li data-bin="0">Features \(x\) and \(x^2\), with at least three different values of \(x\)<span class="why">\(x^2\) is not a linear combination of 1 and \(x\), so the columns stay independent; the model is still linear in its weights.</span></li>
+        <li data-bin="0">Two features that are strongly, but not exactly, correlated<span class="why">\(X^\top X\) is nearly singular but still invertible: the answer is unique, though its weights are unstable (multicollinearity).</span></li>
+      </ul>
+      <div class="why">\(X^\top X\) has no inverse when a column is a copy or a combination of other columns, the column of ones included, or when there are more parameters than examples. Strong but inexact correlation still gives one answer, with weights that swing when the data change; ridge regression (Section 4.6) steadies them.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>The normal equations can be written \(X^\top(\mathbf y - X\mathbf w^\star) = \mathbf 0\): the residual vector is <b class="gap">perpendicular</b> to every column of \(X\). Because the first column is all ones, the residuals <b class="gap">add up to zero</b>, and with one feature the line passes through <b class="gap">the mean point</b>.</p>
+      <div class="bank"><span>parallel</span><span>are all zero</span><span>the origin</span></div>
+      <div class="why">Least squares projects \(\mathbf y\) onto the column space of \(X\), and the leftover residual sticks straight out of it. Its dot product with the column of ones is the sum of the residuals, so that sum is zero; the residuals themselves are not zero unless the fit is perfect. A zero sum means \(\bar y = w^\star\bar x + b^\star\): the line goes through \((\bar x, \bar y)\), not through the origin.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">One of my sensor readings is 10 units off the line, while all the others are within 1 unit. Does that matter for a least-squares fit?</div>
+      <div class="reply"><span class="s">Yes. Squared error makes one miss of 10 cost as much as 100 misses of 1.</span> <span class="s bad">But the slope only depends on the means \(\bar x\) and \(\bar y\), so one point cannot move it much.<span class="why">The slope sums the products of every point's deviations from the means. A point far off the line, above all one at a large or small \(x\), pulls the line toward it.</span></span> <span class="s">Look at a scatter plot before you trust the fit.</span> <span class="s bad">If outliers are expected, switch to the mean absolute error: it is more robust and has a closed-form solution, just like least squares.<span class="why">The mean absolute error is more robust, but it has no closed-form minimizer. It has to be minimized step by step.</span></span></div>
     </div>
   </div>
 </section>

@@ -198,7 +198,7 @@
 
 <section class="unit practice" data-id="c02-s05-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="-2.249" data-tol="0.005" data-label="\(\ell(\hat p)\) =">
       <p>A coin lands heads 3 times and tails once. Find the maximum likelihood estimate \(\hat p\), then the log-likelihood \(\ell(\hat p) = h\log\hat p + t\log(1 - \hat p)\) at that value, with the natural logarithm.</p>
@@ -270,6 +270,50 @@ answer = np.sum(p * np.log(p / q))
     <div class="pq" data-type="critique">
       <div class="ask">Why is cross-entropy the standard loss for classification?</div>
       <div class="reply"><span class="s">It is the negative log-likelihood of the labels under the probabilities the model outputs.</span> <span class="s bad">For one example the loss is \(1 - q\), where \(q\) is the probability given to the correct class, so \(q = 0.5\) costs 0.5.<span class="why">The loss is \(-\log q\), not \(1 - q\): \(q = 0.5\) costs 0.693 nats, and the loss grows without bound as \(q\) goes to 0.</span></span> <span class="s">Confident mistakes cost the most: \(q = 0.1\) costs about 2.303 nats.</span> <span class="s bad">Squared error, by contrast, has nothing to do with likelihood; it is just a convenient choice for regression.<span class="why">Squared error is maximum likelihood too: it is the negative log-likelihood when the noise is normal, up to a constant and a factor.</span></span> <span class="s">A label puts all its probability on one class, so \(H(p) = 0\) and the cross-entropy equals the KL divergence.</span></div>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.299" data-tol="0.005" data-label="Average loss =">
+      <p>A classifier outputs \(q_i = P(y_i = 1 \mid x_i)\). Four examples have labels \(y = (1, 0, 1, 1)\) and outputs \(q = (0.9, 0.2, 0.6, 0.7)\). What is the average binary cross-entropy, in nats?</p>
+      <div class="hint">Each term is minus the log of the probability given to the <em>correct</em> class: \(q_i\) when \(y_i = 1\), \(1 - q_i\) when \(y_i = 0\). Using \(q_i\) for every example gives 0.646; the sum instead of the average is 1.196.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Probabilities of the correct class: 0.9, \(1 - 0.2 = 0.8\), 0.6 and 0.7.</span></li>
+          <li><span>Surprises: \(-\log 0.9 = 0.105\), \(-\log 0.8 = 0.223\), \(-\log 0.6 = 0.511\), \(-\log 0.7 = 0.357\).</span></li>
+          <li><span>Sum 1.196; average \(1.196/4 = 0.299\).</span></li>
+        </ol>
+        <p class="ex-ans">About 0.299 nats per example. The third example, with only 0.6 on the right class, costs the most.</p>
+      </div>
+      <script type="text/x-python" class="key">
+y = np.array([1, 0, 1, 1])
+q = np.array([0.9, 0.2, 0.6, 0.7])
+answer = np.mean(-(y * np.log(q) + (1 - y) * np.log(1 - q)))
+</script>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps that turn a model of the data into a training loss in order.</p>
+      <ol>
+        <li>Choose a distribution for each observation, with parameters \(\theta\)</li>
+        <li>Multiply the probabilities of the independent observations: the likelihood</li>
+        <li>Take the log, so the product becomes a sum</li>
+        <li>Put a minus sign in front and minimize: the negative log-likelihood</li>
+      </ol>
+      <ul class="trap"><li>Rescale the likelihood so it adds up to 1 over all \(\theta\)<span class="why">The likelihood is not a distribution over \(\theta\). Maximum likelihood only compares its values, so no rescaling is needed.</span></li></ul>
+      <div class="why">This is the recipe behind the losses of this course: normal noise gives squared error, Bernoulli or categorical labels give cross-entropy. The log keeps the same maximum, turns products into sums and avoids underflow; the minus sign turns a maximum into a minimum.</div>
+    </div>
+    <div class="pq" data-type="sort" data-bins="Squared error|Cross-entropy">
+      <p>Maximum likelihood turns each assumption about the output into a loss. Which loss does each one give?</p>
+      <ul>
+        <li data-bin="0">The target is the prediction plus normal noise<span class="why">the log of a normal density is minus a squared distance, up to a constant.</span></li>
+        <li data-bin="1">The label is 0 or 1 (a Bernoulli variable)<span class="why">the negative log of \(q^y(1 - q)^{1 - y}\) is the binary cross-entropy.</span></li>
+        <li data-bin="1">The label is one of \(K\) classes<span class="why">a categorical label: minus the log of the probability given to the correct class.</span></li>
+        <li data-bin="0">Estimating the mean of normal measurements<span class="why">the maximum likelihood mean minimizes the sum of squared distances: it is the sample mean.</span></li>
+        <li data-bin="1">Spam or not spam, with a predicted probability<span class="why">a yes/no label is Bernoulli.</span></li>
+      </ul>
+      <div class="why">Choose a distribution for the output and write its negative log-likelihood: normal noise gives squared error, Bernoulli or categorical labels give cross-entropy.</div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: why is the Kullback–Leibler (KL) divergence \(\mathrm{KL}(p\,\|\,q)\) infinite when the model \(q\) gives probability 0 to an outcome that the data \(p\) produce?</p>
+      <div class="model">\(\mathrm{KL}(p\,\|\,q) = \sum_i p_i\log(p_i/q_i)\) has a term for every outcome the data produce. When \(p_i \gt 0\) but \(q_i = 0\), that outcome has infinite surprise \(-\log q_i\) under the model, so the sum is infinite. In code this appears as <code>inf</code> or <code>nan</code> in the loss.</div>
+      <ul class="ideas"><li>KL averages \(\log(p_i/q_i)\) with weights \(p_i\)</li><li>An outcome with \(p_i \gt 0\) contributes, however rare</li><li>\(-\log q_i\) grows without bound as \(q_i\) goes to 0</li><li>The reverse \(\mathrm{KL}(q\,\|\,p)\) can stay finite, because it weights by \(q\)</li></ul>
     </div>
   </div>
 </section>

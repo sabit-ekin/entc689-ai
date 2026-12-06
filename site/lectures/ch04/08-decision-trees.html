@@ -292,7 +292,7 @@
 
 <section class="unit practice" data-id="c04-s08-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.25" data-tol="0.005" data-label="Gain =">
       <p>A node holds 12 loans, 6 repaid (Y) and 6 defaulted (N). A split sends 4 Y and 0 N to the left and 2 Y and 6 N to the right. What is the Gini gain of this split?</p>
@@ -376,6 +376,40 @@ answer = min(sse(y[:k]) + sse(y[k:]) for k in range(1, 4))
       <ol class="a"><li>A depth-2 tree that classifies every point</li><li>A single leaf: the root is never split</li><li>One cut at 0.5 and two leaves</li></ol>
       <ol class="r"><li>XOR needs a diagonal boundary, which axis-aligned cuts cannot draw</li><li>Gini misses the cut at 0.5; entropy would find it</li><li>Every single cut leaves both children half A and half B, so its gain is 0</li><li>A grid has no midpoints between neighboring values</li></ol>
       <div class="why">Each column of the grid, and each row, holds 5 A and 5 B points, so every cut on \(x_1\) or \(x_2\) leaves both sides 50/50: the gain is exactly 0, below the 0.01 the rule asks for. Greedy growth looks one split ahead, so it never reaches the two cuts at 0.5 that together would classify every point. Two levels of axis-aligned cuts can draw the XOR pattern; the greedy search just cannot see it from the root. Entropy fares no better: both children stay at 1 bit, so its gain is 0 too. And a grid has midpoints between neighbors like any other data; there are simply none worth taking.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of growing a classification tree in order.</p>
+      <ol>
+        <li>Put all the training points in the root.</li>
+        <li>Score every feature and midpoint threshold by its gain.</li>
+        <li>Keep the best split; send the points to two children.</li>
+        <li>Repeat the search inside each child.</li>
+        <li>When a stopping rule fires, make the node a majority-class leaf.</li>
+      </ol>
+      <ul class="trap"><li>Revise the root split if a better one appears lower down.<span class="why">growth is greedy: each split is the best one at that moment and is never reconsidered.</span></li></ul>
+      <div class="why">This is recursive splitting. Each node is split once, by the locally best question, and the same search then runs inside each child until a stopping rule (a pure node, a maximum depth, too few points, too small a gain) makes the node a leaf.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="6">
+      <p>This code should return the threshold with the best split of a regression tree on one feature. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="The squared error around the node's own mean: right.">def sse(v):</li>
+        <li data-hint="Each child is measured around its own mean: right.">    return np.sum((v - v.mean()) ** 2)</li>
+        <li data-hint="The function header is fine.">def best_threshold(x, y):</li>
+        <li data-hint="np.unique returns the distinct values, sorted: right.">    xs = np.unique(x)</li>
+        <li data-hint="The candidates are the midpoints between neighbors: right.">    cands = (xs[:-1] + xs[1:]) / 2</li>
+        <li data-hint="The cost of a split is the squared error of both children: right.">    cost = [sse(y[x &lt; t]) + sse(y[x &gt;= t]) for t in cands]</li>
+        <li>    return cands[np.argmax(cost)]</li>
+      </ol>
+      <div class="why">A regression tree picks the split with the <b>smallest</b> total squared error. <code>np.argmax</code> returns the worst threshold; use <code>np.argmin(cost)</code>.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>Each question of a tree compares one feature with a threshold, so every cut is <b class="gap">axis-aligned</b>. A tree with 6 leaves cuts the feature space into <b class="gap">6</b> boxes and predicts a <b class="gap">constant</b> value inside each one. In a regression tree that value is the <b class="gap">mean</b> of the training targets in the leaf.</p>
+      <div class="bank"><span>diagonal</span><span>12</span><span>linear</span><span>median</span></div>
+      <div class="why">One leaf owns one box, so leaves and boxes are always equal in number. The prediction is piecewise constant: the majority class for classification, the mean of the leaf's targets for regression, which is the value with the smallest squared error.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">My decision tree asks "income &lt; 40K?" at the root. Does that make income the main cause of default?</div>
+      <div class="reply"><span class="s">The root question is the split with the largest gain on this training set, chosen greedily.</span> <span class="s bad">So income is the strongest cause of default, and you can report that.<span class="why">A split measures how well income separates the labels in this sample. It says nothing about cause and effect.</span></span> <span class="s">Trees are unstable: refit on a resampled dataset and the first question may change, so check that before telling a story about it.</span> <span class="s bad">To make the choice more reliable, choose splits by misclassification error instead of Gini, because error is what you care about.<span class="why">Error is a poor guide for choosing splits: it cannot tell a split that makes a pure child from one that does not. Gini and entropy can.</span></span> <span class="s">Averaging many trees, as a random forest does, gives a steadier picture than one tree.</span></div>
     </div>
   </div>
 </section>

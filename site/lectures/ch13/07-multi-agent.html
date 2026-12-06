@@ -458,7 +458,7 @@
 
 <section class="unit practice" data-id="c13-s07-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.366" data-tol="0.002" data-label="pass^5 =">
       <p>An agent's task takes \(n = 20\) steps, and each step goes right with probability \(p = 0.99\), independently. Five different users each give it the task once. What is the chance that all five get a correct result, pass^5?</p>
@@ -535,6 +535,47 @@ answer = math.floor(math.log(0.5) / math.log(0.98))
     <div class="pq" data-type="critique">
       <div class="ask">I want to build my research assistant as a team of agents. What should I know?</div>
       <div class="reply"><span class="s">A team pays off when the job splits into independent parts, such as searching many sources at once.</span> <span class="s bad">More subagents always finish faster: with 12, the job takes a twelfth of the time.<span class="why">In the section's toy model, time stops falling at about eight subagents (21 units, 3.3 times faster): the slowest sub-question takes 9 units on its own, and each brief costs the lead time.</span></span> <span class="s">Each subagent works in a fresh context window, so no single agent has to hold everything.</span> <span class="s bad">The token bill stays about the same, since the work is only divided up.<span class="why">Every agent pays its own start-up text. In the report, agents used about 4 times the tokens of a chat, and the multi-agent system about 15 times.</span></span> <span class="s bad">The same design fits coding best, where every part of a program depends on the others.<span class="why">Close dependence is the poor fit: the parts cannot run in parallel and every agent needs the same context.</span></span> <span class="s">Have each subagent return a short summary, not everything it read.</span></div>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.5333" data-tol="0.002" data-label="pass@2 =">
+      <p>You run an agent \(n = 10\) times on one task and \(c = 3\) runs succeed. With the unbiased estimate \(1 - \binom{n-c}{k}/\binom{n}{k}\) of Chen and colleagues, what is pass@2 for this task?</p>
+      <div class="hint">\(\binom{n-c}{k}/\binom{n}{k}\) is the chance that two runs drawn from the ten are both failures: \(\binom{7}{2}/\binom{10}{2}\). Plugging \(q = 0.3\) into \(1-(1-q)^2\) gives 0.51, close but not the estimate from counts.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Failures: \(n - c = 7\). Pairs of failures: \(\binom{7}{2} = 21\). All pairs: \(\binom{10}{2} = 45\).</span></li>
+          <li><span>Chance that both picked runs fail: \(21/45 = 0.467\).</span></li>
+          <li><span>pass@2 \(= 1 - 0.467 = 0.533\).</span></li>
+        </ol>
+        <p class="ex-ans">pass@2 ≈ 0.533: if you keep the better of two tries, about half the time one of them works. All of two different users succeed far less often: the matching pass^2 estimate is \(\binom{3}{2}/\binom{10}{2} = 0.067\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+from math import comb
+n, c, k = 10, 3, 2
+answer = 1 - comb(n - c, k) / comb(n, k)
+</script>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of the orchestrator–worker research system in order.</p>
+      <ol>
+        <li>The lead agent reads the question and plans</li>
+        <li>The lead saves the plan to a memory store</li>
+        <li>The lead starts subagents, each with a short brief</li>
+        <li>Each subagent searches, judges and returns a short summary</li>
+        <li>The lead merges the summaries and checks what is missing</li>
+        <li>A citation agent matches each claim to a source</li>
+      </ol>
+      <ul class="trap"><li>Each subagent gets a full copy of the lead's context<span class="why">each subagent starts with a fresh context and a short brief; that is what keeps any one window from filling up.</span></li></ul>
+      <div class="why">The plan is saved because a long task can push the start of the lead's own context out of the window. Summaries compress many searches, so the lead sees the essence without reading everything. If something is missing, the lead starts more subagents before the citation step.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,2">
+      <p>An agent runs in a sandbox that may contact any website. You copied a customer list into it, and it reads a web page with a hidden instruction. Is the customer list safe?</p>
+      <ol class="a"><li>Yes</li><li>No</li></ol>
+      <ol class="r"><li>The sandbox keeps your laptop and your passwords out of reach</li><li>A sandbox blocks all prompt injection</li><li>A sandbox protects what is outside it, not data you put in, and without an allowlist the data can go anywhere</li><li>The sandbox is thrown away when the task ends</li></ol>
+      <div class="why">The sandbox stops the agent's code from reaching your own machine, but the customer list is inside it, and the page supplies untrusted content. With no allowlist the agent also has a way out: all three ingredients of the lethal trifecta are present. Add a network allowlist, or keep the data out of the sandbox.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>When a test suite can pick the good try, report <b class="gap">pass@k</b>; when \(k\) different users each get one try, report <b class="gap">pass^k</b>. Judge the outcome by the final <b class="gap">state</b>, not the agent's own report, and read the <b class="gap">trajectory</b> for wasted or risky moves.</p>
+      <div class="bank"><span>pass@1</span><span>summary</span><span>prompt</span></div>
+      <div class="why">pass@k rewards retries: at least one of \(k\) tries succeeds. pass^k measures consistency: all \(k\) succeed, and it falls fast. SWE-bench (a software-engineering benchmark) runs hidden tests and τ-bench compares the final database, rather than trusting what the agent says it did. A correct booking reached after cancelling and rebooking twice shows up only in the trajectory.</div>
     </div>
   </div>
 </section>

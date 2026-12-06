@@ -367,7 +367,7 @@
 
 <section class="unit practice" data-id="c05-s08-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="sort" data-bins="Point|Contextual|Collective">
       <p>Which kind of anomaly is each case?</p>
@@ -454,6 +454,45 @@ answer = 0.6745 * (60 - med) / mad
       <script type="text/x-python" class="key">
 answer = 2 ** (-6 / 10.24)
 </script>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of a distance-based anomaly detector for machine sensors in order.</p>
+      <ol>
+        <li>Choose features that make the anomalies you care about into point anomalies</li>
+        <li>Standardize every feature</li>
+        <li>Score each point by its \(k\)-th neighbor distance, \(k\) larger than any group of anomalies</li>
+        <li>Sort the scores and set the threshold from the alarm budget</li>
+        <li>Check the flagged points, and measure precision and recall on past incidents</li>
+      </ol>
+      <ul class="trap"><li>Report the detector's accuracy on all the readings<span class="why">when anomalies are rare, "nothing is ever anomalous" is already almost 100% accurate. Use precision and recall.</span></li></ul>
+      <div class="why">The features decide which anomalies the detector can see, so they come first. Standardizing comes before any distance, or the feature in the largest units decides everything. The scores come before the threshold, and the threshold before you can count true and false alarms.</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.75" data-tol="0.005" data-label="Recall =">
+      <p>Ten readings, sorted by anomaly score: 6.1, 4.8, 4.2, 3.0, 2.7, 2.5, 1.9, 1.2, 0.8, 0.5. The readings scoring 6.1, 4.2, 3.0 and 1.9 are real faults. You flag every score of at least \(\tau = 2.6\). What is the recall?</p>
+      <div class="hint">Recall divides the faults you caught by <em>all</em> real faults, 4. Dividing by the 5 flagged readings gives 0.6, which is the precision.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Flagged (score \(\ge 2.6\)): 6.1, 4.8, 4.2, 3.0 and 2.7, five readings.</span></li>
+          <li><span>Real faults among them: 6.1, 4.2 and 3.0, so 3. The fault at 1.9 is missed.</span></li>
+          <li><span>Recall \(= 3/4 = 0.75\). Precision \(= 3/5 = 0.6\).</span></li>
+        </ol>
+        <p class="ex-ans">Recall 0.75. Lowering \(\tau\) to 1.9 would catch all four faults (recall 1) but flag 7 readings, so the precision would fall to \(4/7 \approx 0.57\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+scores = np.array([6.1, 4.8, 4.2, 3.0, 2.7, 2.5, 1.9, 1.2, 0.8, 0.5])
+fault = np.array([1, 0, 1, 1, 0, 0, 1, 0, 0, 0], dtype=bool)
+flag = scores >= 2.6
+answer = (flag & fault).sum() / fault.sum()
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>Raising the kernel setting \(\gamma\) of a one-class support vector machine (SVM) makes its boundary hug the training points more tightly, which <mark data-fix="raises" data-alts="does not change|removes">lowers</mark> the number of false alarms on normal data.</p>
+      <div class="why">A tighter boundary leaves more normal points outside. In the section, \(\gamma = 0.3\) wrapped both groups with only 2 normal points outside, while \(\gamma = 2\) hugged the training points so tightly that 19 of the 112 normal points fell outside: more false alarms than the eight real outliers. The boundary's width has to be tuned.</div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: two sensors move together. Reading A has normal values but breaks that relationship; B has extreme values but keeps it. Why does principal component analysis (PCA) reconstruction error flag A, while a z-score flags B?</p>
+      <div class="model">PCA with one component learns the line along which the two sensors move together, and rebuilds each reading as its projection onto that line. B lies on the line, far out but in the learned pattern, so it is rebuilt almost perfectly; A lies far off the line, so its reconstruction error is large. A z-score looks at each value alone against its own mean: it sees B's extreme values and misses A, whose values are each in the normal range.</div>
+      <ul class="ideas"><li>PCA learns the relationship between the sensors, the line they move along</li><li>Reconstruction error measures the distance from that line, so it flags readings that break the relationship</li><li>A z-score looks at each value on its own, so it flags only extreme values</li></ul>
     </div>
   </div>
 </section>

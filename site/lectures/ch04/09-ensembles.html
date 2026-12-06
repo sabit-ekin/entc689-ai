@@ -310,7 +310,7 @@
 
 <section class="unit practice" data-id="c04-s09-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="1.12" data-tol="0.005" data-label="Variance =">
       <p>A forest averages \(B = 25\) trees. At a fixed input each tree's prediction has variance \(\sigma^2 = 4\), and any two trees have correlation \(\rho = 0.25\). What is the variance of the forest's average?</p>
@@ -389,6 +389,45 @@ answer = (F + nu * h)[3]
     <div class="pq" data-type="critique">
       <div class="ask">My random forest gives impurity importances 0.34, 0.27, 0.28, 0.10, 0.01 to \(x_1\) to \(x_5\). \(x_2\) is a noisy copy of \(x_1\), and \(x_4\) is a column of random numbers. What should I conclude?</div>
       <div class="reply"><span class="s bad">Since \(x_4\) gets a tenth of the importance, it must have a small real effect on the label.<span class="why">\(x_4\) is pure noise. Impurity importance is computed on the training splits, and a numeric column with many distinct values collects credit from splits that only fit noise.</span></span> <span class="s">\(x_1\) and \(x_2\) carry nearly the same information, so the forest splits the credit between them, and each looks weaker than it is.</span> <span class="s bad">To fix both problems, compute permutation importance on the training data.<span class="why">The forest has fit the noise in the training data, so shuffling \(x_4\) there still hurts. Shuffle the columns of held-out data.</span></span> <span class="s">On held-out data, permutation importance should give \(x_4\) almost nothing.</span> <span class="s bad">And \(x_1\) causes the label, since its score is the largest.<span class="why">An importance says how much this model relies on a column, not what causes what.</span></span></div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of training a random forest and using it in order.</p>
+      <ol>
+        <li>Draw \(n\) of the \(n\) rows with replacement: a bootstrap sample.</li>
+        <li>Grow a deep tree on it, each split among \(m\) random features.</li>
+        <li>Repeat the first two steps for \(b = 1, \dots, B\).</li>
+        <li>Predict by the majority vote of the \(B\) trees.</li>
+      </ol>
+      <ul class="trap"><li>Fit each new tree to the residuals of the trees so far.<span class="why">that is boosting. Forest trees are grown independently of each other.</span></li></ul>
+      <div class="why">Each tree sees its own bootstrap sample and its own random features at every split, so the trees differ. They are grown deep to keep their bias low; the vote (or, for regression, the average) removes much of their variance.</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="18.75" data-tol="0.05" data-label="\(\Delta\,\text{impurity}\) =">
+      <p>A split in one forest tree takes a node of 100 rows (50 A, 50 B) to a left child of 60 rows (45 A, 15 B) and a right child of 40 rows (5 A, 35 B). What does it add to its feature's Gini importance, \(n_t G_t - n_L G_L - n_R G_R\)?</p>
+      <div class="hint">Weight each Gini by the number of rows, not the share. Using the shares 0.6 and 0.4 gives 0.1875, the decrease per row.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Node: \(G_t = 1 - 0.5^2 - 0.5^2 = 0.5\), so \(n_t G_t = 100 \times 0.5 = 50\).</span></li>
+          <li><span>Left: \(G_L = 1 - 0.75^2 - 0.25^2 = 0.375\), so \(n_L G_L = 60 \times 0.375 = 22.5\).</span></li>
+          <li><span>Right: \(G_R = 1 - 0.125^2 - 0.875^2 = 0.21875\), so \(n_R G_R = 40 \times 0.21875 = 8.75\).</span></li>
+          <li><span>Decrease: \(50 - 22.5 - 8.75 = 18.75\).</span></li>
+        </ol>
+        <p class="ex-ans">18.75. The forest adds such decreases over every split on the feature in every tree, then divides by the total over all features so the scores add up to 1.</p>
+      </div>
+      <script type="text/x-python" class="key">
+gini = lambda c: 1 - np.sum((np.array(c) / np.sum(c)) ** 2)
+answer = 100 * gini([50, 50]) - 60 * gini([45, 15]) - 40 * gini([5, 35])
+</script>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>Averaging many models lowers the <b class="gap">variance</b> but leaves the <b class="gap">bias</b> about the same. A random forest makes its trees less alike by letting each split choose among a few random <b class="gap">features</b>. Boosting scales each new tree by the <b class="gap">learning rate</b> \(\nu\).</p>
+      <div class="bank"><span>rows</span><span>residuals</span><span>depth</span></div>
+      <div class="why">Averaging only removes the part of the error that differs from model to model, and the random feature choice lowers the correlation \(\rho\) between trees, which lowers the floor \(\rho\sigma^2\). In boosting, multiplying each tree by \(\nu &lt; 1\) is shrinkage: smaller steps, more stages, usually a better model.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,2">
+      <p>You train gradient boosting for 300 stages. The training error falls at every stage; the validation error is lowest at stage 40 and rises after that. What do you keep?</p>
+      <ol class="a"><li>All 300 stages</li><li>The model after 40 stages</li><li>The model after 300 stages with \(\nu = 1\)</li></ol>
+      <ol class="r"><li>More trees never hurt, as in a random forest</li><li>Larger steps fit the training noise less</li><li>Each later stage fits noise in the training data</li><li>The training error is the score to trust</li></ol>
+      <div class="why">Each boosting stage fits what the sum so far still gets wrong, and after a point that is mostly noise in the training data. Unlike a forest, a boosted model can have too many trees, so the number of stages is chosen by early stopping on validation data. A larger learning rate reaches the overfitting point sooner, not later.</div>
     </div>
   </div>
 </section>

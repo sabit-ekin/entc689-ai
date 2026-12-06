@@ -340,7 +340,7 @@
 
 <section class="unit practice" data-id="c05-s01-selfcheck" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="16" data-tol="0.01" data-label="\(J\) =">
       <p>Run k-means with \(k = 2\) on A (0, 0), B (4, 0), C (2, 3), D (9, 1) and E (11, 1), starting from \(\mu_1 = (0, 0)\) and \(\mu_2 = (11, 1)\). Do one assign step and one update step. What is the within-cluster sum of squares \(J\) around the new centroids?</p>
@@ -421,6 +421,29 @@ answer = (b - a) / max(a, b)
     <div class="pq" data-type="tf" data-answer="false">
       <p>In the update step each centroid moves to the <mark data-fix="mean" data-alts="nearest data point|midpoint of the two farthest points">median</mark> of its points, because that point makes the sum of squared distances to them smallest.</p>
       <div class="why">The gradient of \(\sum \lVert x_i - m \rVert^2\) is zero exactly at the mean, so the mean is the update. The median makes the sum of unsquared, absolute distances smallest; that is k-medians, a variant that resists outliers.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="3">
+      <p>This k-means loop stops with an error in the update step. <code>D</code> holds one row per point and one column per centroid. Click the line at fault.</p>
+      <ol class="code"><li data-hint="Starting from k random data points is fine.">C = X[rng.choice(len(X), k, replace=False)]</li><li data-hint="The loop is fine.">for it in range(20):</li><li data-hint="This gives an (n, k) table of squared distances, as intended.">    D = ((X[:, None, :] - C[None, :, :]) ** 2).sum(axis=2)</li><li>    labels = D.argmin(axis=0)</li><li data-hint="The update is right once labels has one entry per point; the error shows up here but starts earlier.">    C = np.array([X[labels == j].mean(axis=0) for j in range(k)])</li></ol>
+      <div class="why">The assign step needs, for every point, the nearest centroid: the smallest entry of each row, <code>D.argmin(axis=1)</code>. With <code>axis=0</code> you get, for every centroid, its nearest point: \(k\) numbers instead of \(n\), so <code>X[labels == j]</code> fails in the next line.</div>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="500000000" data-min="6" data-max="12" data-log>
+      <p>Estimate: a store clusters 500,000 customers, each described by 40 features, into \(k = 25\) segments. About how many multiply-adds does one round of Lloyd's algorithm need?</p>
+      <div class="why">One round measures the distance from each of the \(n\) points to each of the \(k\) centroids in \(d\) dimensions: about \(n k d\) operations.</div>
+      <div class="sol"><ol class="ex-steps"><li><span>The cost of one round is about \(n k d\).</span></li><li><span>\(500{,}000 \times 25 \times 40 = 5 \times 10^{8}\).</span></li></ol><p class="ex-ans">About \(5 \times 10^{8}\) multiply-adds per round: well under a second on a laptop, so even tens of rounds and ten restarts are cheap.</p></div>
+      <script type="text/x-python" class="key">
+n, d, k = 500_000, 40, 25
+answer = n * k * d
+</script>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>k-means measures similarity by <b class="gap">Euclidean</b> distance, so a feature in large units dominates unless you <b class="gap">standardize</b> the features first. The border between two centroids is a <b class="gap">straight</b> line, and the region closest to one centroid is its <b class="gap">Voronoi</b> cell.</p>
+      <div class="bank"><span>Manhattan</span><span>curved</span><span>silhouette</span></div>
+      <div class="why">The objective adds squared Euclidean distances, so units matter: standardizing gives every feature an equal say. A point is closer to \(\mu_1\) than to \(\mu_2\) on one side of the perpendicular bisector of the two centroids, a straight wall. The regions these walls cut out are the Voronoi cells, and that is why k-means clusters are always convex.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">k-means on my customer data gave five clean clusters for \(k = 5\). How do I know that 5 is right?</div>
+      <div class="reply"><span class="s">Plot the within-cluster sum of squares (WCSS) for \(k = 1\) to 10 and look for the elbow, where the curve stops falling steeply.</span> <span class="s bad">The mean silhouette runs from 0 to 1, and a value near 0 means the clustering is poor.<span class="why">The silhouette runs from −1 to +1. A value near 0 means points sit on borders; a negative value means points are closer to another cluster than to their own.</span></span> <span class="s bad">Since k-means returned five neat clusters, the data clearly contains five groups.<span class="why">k-means always returns exactly \(k\) clusters, even on data spread evenly with no groups at all. Neat clusters prove nothing by themselves.</span></span> <span class="s bad">You do not need to scale the features first, because k-means does not depend on units.<span class="why">k-means sees only distances, so a feature in large units (income in dollars) outweighs one in small units (age in years). Standardize first unless the units already mean the same thing.</span></span> <span class="s">Also ask what the clusters are for: if marketing can run only three campaigns, \(k = 3\) may be the better answer.</span></div>
     </div>
   </div>
 </section>

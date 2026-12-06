@@ -296,7 +296,7 @@
 
 <section class="unit practice" data-id="c01-s02-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="2" data-tol="0.01" data-label="Inputs with \(\hat y = 1\):">
       <p>A perceptron has \(w_1 = 2\), \(w_2 = -1\) and \(b = -0.5\), and outputs \(\hat y = 1\) when \(w_1 x_1 + w_2 x_2 + b \gt 0\). For how many of the four inputs \((0,0), (0,1), (1,0), (1,1)\) is \(\hat y = 1\)?</p>
@@ -370,6 +370,31 @@ answer = round(175e9 / 60e6)
     <div class="pq" data-type="critique">
       <div class="ask">Why were there two AI winters?</div>
       <div class="reply"><span class="s">Both followed a period in which promises ran ahead of results.</span> <span class="s bad">The first one started because Minsky and Papert proved that no neural network, however many layers it has, can compute XOR.<span class="why">Their 1969 analysis was about single-layer perceptrons; a hidden layer can represent XOR. And the first winter was mainly about methods that did not scale: programs that solved toy problems failed on real ones, on computers far too small.</span></span> <span class="s">In the 1960s and 1970s, a program that searched through possibilities could handle a puzzle with a few hundred of them, but not a real problem with billions.</span> <span class="s bad">The second winter came because expert systems learned their rules from too little data.<span class="why">Expert systems did not learn at all. Every rule was elicited from a person and maintained by hand, which made them costly and brittle; then the market for special AI hardware collapsed.</span></span> <span class="s">A good habit today is to separate what a system has been shown to do, on what data, from what its builders say it will do next.</span></div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="2">
+      <p>This perceptron should compute AND: output 1 only for the input \((1,1)\). It prints <code>[0 1 1 1]</code> instead. The weights and the rule on the fourth line are as intended. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="The four inputs are listed correctly.">X = np.array([[0, 0], [0, 1], [1, 0], [1, 1]])</li>
+        <li data-hint="Equal weights are fine for AND; look at what is added to the sum.">w = np.array([1.0, 1.0])</li>
+        <li>b = -0.5</li>
+        <li data-hint="This is the perceptron rule: 1 when the weighted sum plus bias is above 0.">y_hat = (X @ w + b &gt; 0).astype(int)</li>
+        <li data-hint="Printing is fine.">print(y_hat)</li>
+      </ol>
+      <div class="why">With \(b = -0.5\) a single 1 already gives \(1 - 0.5 = 0.5 \gt 0\), so the perceptron computes OR. AND needs a bias between \(-2\) and \(-1\), for example \(b = -1.5\): then only \((1,1)\) gives \(2 - 1.5 = 0.5 \gt 0\) and the output is <code>[0 0 0 1]</code>. The bias moves the line \(w_1 x_1 + w_2 x_2 + b = 0\) without turning it.</div>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>The universal approximation theorem (1989) says that a network with one hidden layer and enough units <mark data-fix="can approximate" data-alts="will be trained by backpropagation to fit|learns from a few examples to fit">will be trained by gradient descent to fit</mark> any continuous function on a bounded region.</p>
+      <div class="why">The theorem is about what a network can represent, not about what training will find. It does not say how many units are needed, or that gradient descent will reach the right weights. By 1990 the theory and backpropagation both existed; what was still short was data and compute.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>AlexNet (2012) brought three ingredients together: <b class="gap">ImageNet</b> supplied about 1.2 million labelled photos, two consumer <b class="gap">graphics cards</b> trained it in five to six days, and its algorithm was a deep <b class="gap">convolutional</b> network with better training methods.</p>
+      <div class="bank"><span>transformer</span><span>expert systems</span><span>central processors</span></div>
+      <div class="why">Data, compute and algorithms. Convolutional networks had existed since the late 1980s; what was new in 2012 was enough labelled data to fit about 60 million parameters and graphics processors fast enough to make training practical. The transformer came five years later.</div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: why did the transformer (2017) make it practical to train language models on far more text than the recurrent networks before it?</p>
+      <div class="model">A recurrent network reads a sentence one word at a time, so step 50 cannot start until step 49 has finished, which makes training slow. The transformer lets every position look at the other positions through attention, and during training all positions are computed at once, which suits graphics processors (GPUs). Since plain text needs no human labels (the model predicts hidden or upcoming words), the faster training could be fed nearly unlimited data.</div>
+      <ul class="ideas"><li>Recurrent networks process words one after another</li><li>The transformer computes all positions in parallel, through attention</li><li>Parallel work suits graphics processors (GPUs)</li><li>Plain text supplies its own labels, so data is nearly unlimited</li></ul>
     </div>
   </div>
 </section>

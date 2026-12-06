@@ -253,7 +253,7 @@
 </section>
 <section class="unit practice" data-id="c04-s07-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="27.14" data-tol="0.05" data-label="\(\hat y\) =">
       <p>k-NN regression with \(k = 3\), weighted by \(1/d\). The three nearest neighbors of a query have targets 20, 30 and 50 at distances 0.5, 1 and 2. What is the weighted prediction \(\hat y\)?</p>
@@ -337,6 +337,49 @@ answer = 0.05 ** (1 / 20)
     <div class="pq" data-type="tf" data-answer="false">
       <p>k-NN is a lazy learner: training only stores the data and the scaling statistics, and each prediction then costs <mark data-fix="one distance per stored example" data-alts="one gradient step|a single table lookup">one dot product with a weight vector</mark>.</p>
       <div class="why">k-NN keeps no weight vector. A prediction compares the query with every one of the \(n\) stored examples, so the work grows with the training set: about \(10^8\) operations for a million examples with 100 features, against 100 for one dot product of logistic regression.</div>
+    </div>
+    <div class="pq" data-type="choice" data-answer="1">
+      <p>Query \(\mathbf q = (0, 0)\). Stored point P = (3, 3) has class A and R = (0, 5) has class B. With \(k = 1\), what does k-nearest neighbors (k-NN) answer under Euclidean and under Manhattan distance?</p>
+      <ol>
+        <li>A under both<span class="why">Right for Euclidean, but the Manhattan distance to P is \(3 + 3 = 6\), more than the 5 to R.</span></li>
+        <li>A under Euclidean, B under Manhattan<span class="why">Right. Euclidean: P is \(\sqrt{18} = 4.24\) away and R is 5. Manhattan: P is 6 away and R is 5.</span></li>
+        <li>B under both<span class="why">Under Euclidean distance P is nearer: \(\sqrt{3^2 + 3^2} = 4.24\) is less than 5.</span></li>
+        <li>B under Euclidean, A under Manhattan<span class="why">That swaps the two. Manhattan adds the coordinate gaps, \(3 + 3 = 6\), which is larger than the straight line, 4.24.</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Euclidean: \(d(\mathbf q, P) = \sqrt{9 + 9} = 4.243\) and \(d(\mathbf q, R) = 5\). The nearest is P: class A.</span></li>
+          <li><span>Manhattan: \(d(\mathbf q, P) = 3 + 3 = 6\) and \(d(\mathbf q, R) = 0 + 5 = 5\). The nearest is R: class B.</span></li>
+        </ol>
+        <p class="ex-ans">A under Euclidean, B under Manhattan. The distance is part of the model: a diagonal gap costs more on a street grid than in a straight line.</p>
+      </div>
+      <script type="text/x-python" class="key">
+q, P, R = np.zeros(2), np.array([3.0, 3.0]), np.array([0.0, 5.0])
+eu = np.linalg.norm(P - q) < np.linalg.norm(R - q)        # True: P nearer, class A
+man = np.abs(P - q).sum() < np.abs(R - q).sum()            # False: R nearer, class B
+answer = [(True, True), (True, False), (False, False), (False, True)].index((bool(eu), bool(man)))
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="2">
+      <p>This k-nearest neighbors (k-NN) code picks the wrong neighbors for a new query <code>q</code>, a speed in rpm and a vibration in mm/s. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="Scaling statistics from the training set: fine.">mu, sd = Xtr.mean(axis=0), Xtr.std(axis=0)</li>
+        <li data-hint="Standardizing the stored points is right.">Xs = (Xtr - mu) / sd</li>
+        <li>qs = (q - q.mean()) / q.std()</li>
+        <li data-hint="One Euclidean distance per stored point: fine.">d = np.sqrt(((Xs - qs) ** 2).sum(axis=1))</li>
+        <li data-hint="The k smallest distances: fine.">idx = np.argsort(d)[:k]</li>
+      </ol>
+      <div class="why">The query must be scaled with the stored training statistics, <code>qs = (q - mu) / sd</code>, so that it lands in the same units as the stored points. <code>q.mean()</code> and <code>q.std()</code> average across the query's own features, rpm and mm/s together, which means nothing.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="0,0">
+      <p>k-nearest neighbors (k-NN) regression is trained on yearly sales that have grown every year. What does it predict for next year, beyond the last training year?</p>
+      <ol class="a"><li>About the sales of the latest years</li><li>A continued rise along the trend</li><li>Zero</li></ol>
+      <ol class="r"><li>A prediction is an average of stored targets, so it cannot leave their range</li><li>k-NN fits a line through the neighbors and extends it</li><li>Distance weighting extrapolates the trend</li><li>No stored point is close enough to vote</li></ol>
+      <div class="why">The nearest years to the query are the latest ones, and k-NN averages their targets. An average, plain or weighted, always lies between the smallest and largest of the values averaged, so k-NN can never extrapolate a trend: past the data its prediction is flat. A model with a slope, such as linear regression, can continue the rise.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">My data have 5 million rows and 300 raw features, and each prediction must take under a millisecond. Is k-nearest neighbors (k-NN) a good choice?</div>
+      <div class="reply"><span class="s bad">Yes: k-NN has no training phase, so it is the fastest model to use.<span class="why">It is fast to train but slow to use: every prediction computes a distance to every stored example.</span></span> <span class="s">A plain search needs about \(5 \times 10^6 \times 300 = 1.5 \times 10^9\) operations per prediction.</span> <span class="s bad">Standardizing the features also removes the curse of dimensionality.<span class="why">Scaling puts the features on equal footing, but with 300 features a neighborhood still spans most of every feature's range. The remedy is fewer, more informative features.</span></span> <span class="s">If you still want neighbors, reduce the dimension first and use an approximate nearest-neighbor index.</span></div>
     </div>
   </div>
 </section>

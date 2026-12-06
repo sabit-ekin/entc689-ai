@@ -354,7 +354,7 @@
 
 <section class="unit practice" data-id="c01-s06-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="6.667" data-tol="0.05" data-label="GPU speed-up =">
       <p>In the GPU simulation, the central processing unit (CPU) has 8 cores that each finish a task in 1 time unit; the GPU has 256 cores that each take 4 units. Cores work in whole rounds. For 640 independent tasks, how many times faster is the GPU?</p>
@@ -421,6 +421,37 @@ answer = p.max()
     <div class="pq" data-type="critique">
       <div class="ask">I want to use a sentiment model from Hugging Face. What should I know?</div>
       <div class="reply"><span class="s">A pipeline wraps three stages: a tokenizer, the model and the post-processing.</span> <span class="s bad">The model reads the raw text; the tokenizer only removes punctuation.<span class="why">The tokenizer turns the text into token numbers. The model only ever receives numbers.</span></span> <span class="s">Read the model card first: what the model is for, what it learned from, where it fails, and its license.</span> <span class="s bad">Open weights means the training data and training code are public too.<span class="why">Open weights are the trained parameters. The training data and code are often not released.</span></span> <span class="s bad">A classifier only answers when the input fits its task, so you can trust its label.<span class="why">A classifier always returns one of its labels, even for off-topic input. Check the score, and test on your own examples.</span></span></div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="2">
+      <p>This code splits the data with the course's <code>train_test_split</code> helper and fits a scikit-learn classifier. It reports a test accuracy that is too good to be true. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="Splitting off a quarter of the data for testing is right.">X_train, X_test, y_train, y_test = train_test_split(X, y, test=0.25, seed=0)</li>
+        <li data-hint="Any scikit-learn classifier works here.">model = LogisticRegression()</li>
+        <li>model.fit(X_test, y_test)</li>
+        <li data-hint="Scoring on the test set is right; look at what the model was trained on.">print("test accuracy:", model.score(X_test, y_test))</li>
+      </ol>
+      <div class="why">The model is trained on the test set and then scored on the same points, so the score measures memory, not how well it works on new inputs. Fit on the training set, <code>model.fit(X_train, y_train)</code>, and keep the test set for <code>score</code> only. The pattern is always fit, then predict or score on data the model has not seen.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,2">
+      <p>In the toy simulation, a central processing unit (CPU) has 8 cores that each take 1 time unit per task, and a graphics processing unit (GPU) has 256 cores that each take 4 units. The job is a chain of 512 tasks. Which finishes first?</p>
+      <ol class="a"><li>The GPU, about 8 times sooner</li><li>The CPU, about 4 times sooner</li><li>They finish together</li></ol>
+      <ol class="r"><li>More cores always means more speed</li><li>A chain can be split evenly across all the cores</li><li>Each task needs the previous result, so one core works at a time and the faster core wins</li></ol>
+      <div class="why">In a chain only one core can work at a time: the CPU needs \(512 \times 1 = 512\) units and the GPU \(512 \times 4 = 2048\), four times as long. Matrix products are the opposite case, with independent multiply-adds, which is why GPUs suit training. Writing text one token at a time is closer to a chain, one reason generation is slower than reading a prompt.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p><b class="gap">NumPy</b> stores numbers in compact arrays and runs the arithmetic in compiled code. <b class="gap">scikit-learn</b> puts classical models behind the same verbs, fit and predict. <b class="gap">PyTorch</b> runs array arithmetic on graphics processing units (GPUs) and computes gradients automatically.</p>
+      <div class="bank"><span>pandas</span><span>Matplotlib</span><span>Gradio</span></div>
+      <div class="why">Each layer of the ecosystem builds on the one below: arrays, then classical models, then deep-learning libraries, then pretrained models from the Hugging Face Hub. pandas adds labelled tables, Matplotlib draws plots, and Gradio turns a model into a web demo.</div>
+    </div>
+    <div class="pq" data-type="choice" data-answer="0">
+      <p>You are building a commercial product on an open model from the Hub and want to use, change and redistribute it with the fewest restrictions. Which license on the model card fits best?</p>
+      <ol>
+        <li>Apache 2.0<span class="why">Right. A permissive license: you may use, change and redistribute the model, including commercially.</span></li>
+        <li>OpenRAIL<span class="why">A responsible-AI license is open but lists uses that are not allowed, so read those terms first.</span></li>
+        <li>A gated maker's license you accept on the model page<span class="why">Gated families such as Llama come with the maker's own terms, which you must check for a product.</span></li>
+        <li>None: the model has no card at all<span class="why">No card means no stated license, no training data and no known limits. Be wary of such a model.</span></li>
+      </ol>
+      <div class="why">"Open" covers a range, and the license on the model card says which kind you have. For a course project any of these is usually fine; for a product, read the license with care.</div>
     </div>
   </div>
 </section>

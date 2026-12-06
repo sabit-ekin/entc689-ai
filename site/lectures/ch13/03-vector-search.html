@@ -723,7 +723,7 @@
 
 <section class="unit practice" data-id="c13-s03-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="choice" data-answer="0">
       <p>Two embeddings of length 1 have cosine similarity 0.8. What is the Euclidean distance between them?</p>
@@ -799,6 +799,46 @@ answer = np.mean([len(e & set(f)) / 5 for e, f in zip(exact, found)])
     <div class="pq" data-type="critique">
       <div class="ask">My course project searches 5,000 lecture-note passages, each embedded as 384 numbers. Which index should I use?</div>
       <div class="reply"><span class="s bad">You need an HNSW index, because brute force over 5,000 vectors takes seconds per query.<span class="why">Brute force costs \(5{,}000 \times 384 \approx 1.9\) million multiply-adds per query, about 0.2 ms at \(10^{10}\) per second. Approximation pays off only for far larger collections.</span></span> <span class="s">A NumPy array of normalized vectors and one matrix product give exact results with no tuning.</span> <span class="s bad">There is no need to normalize: the dot product of raw vectors ranks exactly like cosine similarity.<span class="why">The dot product grows with length as well as direction, so long vectors win regardless of topic. It ranks like cosine only after every vector is scaled to length 1.</span></span> <span class="s bad">An approximate index returns the same top 10 as brute force, only faster.<span class="why">Approximate indexes can miss true neighbors; that is what recall@k measures.</span></span> <span class="s">If you later switch to an approximate index, measure recall@k on your own queries with brute force as the reference.</span></div>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="76.8" data-min="0" data-max="4" data-log data-unit="ms">
+      <p>Estimate: brute-force search over 2 million passages embedded with all-MiniLM-L6-v2 (384 numbers each), at an assumed \(10^{10}\) multiply-adds per second. How many milliseconds per query?</p>
+      <div class="why">One dot product of 384 multiply-adds per passage: \(2 \times 10^6 \times 384 = 7.68 \times 10^8\), divided by \(10^{10}\) per second.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Work per query: \(n \cdot d = 2 \times 10^6 \times 384 = 7.68 \times 10^8\) multiply-adds.</span></li>
+          <li><span>Time: \(7.68 \times 10^8 / 10^{10} = 0.0768\) s.</span></li>
+          <li><span>In milliseconds: 76.8 ms.</span></li>
+        </ol>
+        <p class="ex-ans">About 77 ms per question, and it doubles whenever the collection doubles. Fine for a demo; an approximate index pays off once many people or agents query at once.</p>
+      </div>
+      <script type="text/x-python" class="key">
+n, d, speed = 2_000_000, 384, 1e10
+answer = n * d / speed * 1000
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="5">
+      <p>This exact search runs, but it returns the least related passages. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="Embed every passage once. Fine.">X = embed(passages)</li>
+        <li data-hint="Scale every stored vector to length 1. Fine.">X = X / np.linalg.norm(X, axis=1, keepdims=True)</li>
+        <li data-hint="The question goes through the same model. Fine.">q = embed([question])[0]</li>
+        <li data-hint="Scale the query to length 1 too. Fine.">q = q / np.linalg.norm(q)</li>
+        <li data-hint="With unit vectors the dot product is the cosine. Fine.">scores = X @ q</li>
+        <li>top = np.argsort(scores)[:k]</li>
+        <li data-hint="Look up the passages of the chosen indices. Fine.">results = [passages[i] for i in top]</li>
+      </ol>
+      <div class="why"><code>np.argsort</code> sorts from smallest to largest, so the first k are the lowest cosines. Take the largest instead: <code>np.argsort(-scores)[:k]</code>.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>In a hierarchical navigable small world (HNSW) graph every point sits on the <b class="gap">bottom</b> layer, and fewer points on each layer above. A search enters on the <b class="gap">top</b> layer, moves <b class="gap">greedily</b> to the neighbor closest to the query, and drops one layer when no neighbor is closer.</p>
+      <div class="bank"><span>middle</span><span>randomly</span><span>exhaustively</span></div>
+      <div class="why">The top layers have few points and long links, like highways; the lower layers have more points and short links, like local streets. The number of steps grows only with the logarithm of the collection size. On the bottom layer, a short list of candidates (efSearch) trades a little speed for recall.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,0">
+      <p>A vector database must return only passages this user may read. Should you search for the top 10 and then drop the forbidden ones, or filter during the search?</p>
+      <ol class="a"><li>Search, then drop the forbidden ones</li><li>Filter during the search</li><li>Either: the results are the same</li></ol>
+      <ol class="r"><li>Dropping results afterwards can leave fewer than 10, or none</li><li>Filtering during the search makes every query exact</li><li>Forbidden passages never rank in the top 10</li><li>Only a NumPy array can filter</li></ol>
+      <div class="why">Metadata filtering applied inside the search keeps looking until it has k allowed results. Filtering afterwards can quietly return fewer than k passages, or nothing, when the nearest ones are off limits. Access rights are a filter, and getting them wrong leaks documents into answers.</div>
     </div>
   </div>
 </section>

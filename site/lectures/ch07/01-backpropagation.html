@@ -243,7 +243,7 @@
 </section>
 <section class="unit practice" data-id="c07-s01-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="76" data-tol="0" data-label="∂J/∂w =">
       <p>Take the two-path graph of this section: \(h = w\cdot x\), \(r_1 = v_1 h - 2\), \(r_2 = v_2 h + 5\), \(J = r_1^2 + r_2^2\), with \(w = 1.5\), \(x = 2\) and \(v_2 = -1\). Change \(v_1\) from 1 to 3. What is \(\partial J/\partial w\)?</p>
@@ -332,6 +332,38 @@ answer = float(np.outer(d1, x)[1, 0])
         <li data-hint="NumPy complains here, but this line is correct: back through W, gated by the ReLU slope. D already had the wrong shape when it arrived.">        D = (D @ Ws[l - 1]) * (Z[l - 1] &gt; 0)</li>
       </ol>
       <div class="why">Subtracting an \((m,)\) array from an \((m, 1)\) array broadcasts to an \(m \times m\) matrix without any error; the matrix product on the last line is the first place the wrong shape shows. Reshape the labels to a column first: <code>D = A[L] - y.reshape(-1, 1)</code>.</div>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="218772" data-min="3" data-max="8" data-log>
+      <p>Estimate: you gradient-check the 784-128-64-10 network of 6.2 (109,386 parameters) with central differences on every parameter. How many forward passes does one full check take?</p>
+      <div class="why">A central difference evaluates the loss twice per parameter, at \(\theta + h\,\mathbf{e}_i\) and at \(\theta - h\,\mathbf{e}_i\).</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Each parameter needs \(J(\theta + h\,\mathbf{e}_i)\) and \(J(\theta - h\,\mathbf{e}_i)\): two forward passes.</span></li>
+          <li><span>\(2 \times 109{,}386 = 218{,}772\) forward passes.</span></li>
+          <li><span>Backpropagation gets the same gradient for the cost of about two to three forward passes.</span></li>
+        </ol>
+        <p class="ex-ans">About \(2 \times 10^5\) forward passes. That is why a gradient check is for testing code on a tiny network, never for training.</p>
+      </div>
+      <script type="text/x-python" class="key">
+sizes = [784, 128, 64, 10]
+n_params = sum(n_out * (n_in + 1) for n_in, n_out in zip(sizes[:-1], sizes[1:]))
+answer = 2 * n_params
+</script>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="0,2">
+      <p>After <code>loss.backward()</code> in PyTorch, how accurate are the gradients stored in each parameter's <code>.grad</code>?</p>
+      <ol class="a"><li>Exact, up to floating-point rounding</li><li>Approximate, with an error that depends on a step size \(h\)</li><li>Exact only for networks without activation functions</li></ol>
+      <ol class="r"><li>The library nudges each weight by a tiny \(h\) and reruns the forward pass</li><li>The library differentiates the network's formula symbolically, as a computer-algebra system would</li><li>Each recorded operation knows its own local derivative, and the chain rule is applied to the stored numbers in reverse</li><li>Nonlinear activations have kinks, so their derivatives can only be estimated</li></ol>
+      <div class="why">This is automatic differentiation in reverse mode: the backward pass of this section, done by the library. It uses the actual numbers from the forward pass and the known local derivative of every operation, so nothing is estimated. Finite differences (2.3) are approximate and need a forward pass per parameter; symbolic algebra manipulates formulas and is not what libraries do.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>Backward through one layer: the error \(\delta^{(\ell+1)}\) is multiplied by <b class="gap">\(W^{(\ell+1)\top}\)</b>, then entry by entry by <b class="gap">\(f'(\mathbf{z}^{(\ell)})\)</b>, which gives \(\delta^{(\ell)}\). The weight gradient \(\partial J/\partial W^{(\ell)}\) is \(\delta^{(\ell)}\) times <b class="gap">\(\mathbf{a}^{(\ell-1)\top}\)</b>.</p>
+      <div class="bank"><span>\(W^{(\ell)}\)</span><span>\(f(\mathbf{z}^{(\ell)})\)</span><span>\(\mathbf{a}^{(\ell)\top}\)</span></div>
+      <div class="why">The error moves back through the transpose of the next layer's weights, then is gated entry by entry by the slope of the activation at the stored pre-activation. The weight gradient is error times the input the layer received, \(\mathbf{a}^{(\ell-1)}\), which gives a matrix with the shape of \(W^{(\ell)}\), \(n_\ell \times n_{\ell-1}\).</div>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>In PyTorch, each call to <code>loss.backward()</code> <mark data-fix="adds to" data-alts="averages with|deletes">replaces</mark> the gradients already stored in each parameter's <code>.grad</code>.</p>
+      <div class="why">Gradients accumulate across calls. Unless you reset them with <code>optimizer.zero_grad()</code> before each step, every update uses the sum of all gradients so far.</div>
     </div>
   </div>
 </section>
