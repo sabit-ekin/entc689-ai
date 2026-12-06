@@ -365,8 +365,8 @@
     function run(idx) {
       const sc = {}, tried = {}; let i = 0;
       live.innerHTML = `<div class="pz-h"><b>${esc(opt.title || 'Practice')}</b><span class="pz-dots">${idx.map((_, k) => `<i title="Question ${k + 1}"></i>`).join('')}<i class="sum" title="Summary"></i></span></div>
-        <div class="pz-b"><div class="pz-cards"></div><div class="pz-solp" hidden role="region" aria-label="Detailed solution"><div class="pz-solh"><b>Detailed solution</b><button type="button" class="pz-x">Close</button></div><div class="pz-solb"></div></div></div>
-        <div class="pz-f"><button type="button" class="btn pz-prev">Previous</button><button type="button" class="btn pz-sol" hidden>Show the detailed solution</button><span class="pz-cnt"></span><button type="button" class="btn primary pz-next">Next</button></div>`;
+        <div class="pz-b"><div class="pz-cards"></div><div class="pz-solp" hidden role="region" aria-label="Detailed solution"><div class="pz-solh"><b>Detailed solution</b><button type="button" class="pz-x">Close</button></div><div class="pz-solb"></div></div>${opt.gen ? genPanelHTML() : ''}</div>
+        <div class="pz-f"><button type="button" class="btn pz-prev">Previous</button><button type="button" class="btn pz-sol" hidden>Show the detailed solution</button><span class="pz-cnt"></span><button type="button" class="btn primary pz-next">Next</button></div>${opt.gen ? '<div class="pz-g"><button type="button" class="pz-genb">Make new problems with your own chatbot</button><span>a ready prompt and how to use it</span></div>' : ''}`;
       const cards = live.querySelector('.pz-cards'), dots = [...live.querySelectorAll('.pz-dots i')];
       const prev = live.querySelector('.pz-prev'), next = live.querySelector('.pz-next'), solB = live.querySelector('.pz-sol'), cnt = live.querySelector('.pz-cnt');
       const solP = live.querySelector('.pz-solp'), solBody = live.querySelector('.pz-solb');
@@ -388,7 +388,7 @@
         solB.hidden = !(i < idx.length && it && it.sol && (tried[i] || sc[i] != null));
       }
       function show(k) {
-        i = k; solP.hidden = true;
+        i = k; solP.hidden = true; if (genP) genP.hidden = true;
         all.forEach((c, j) => { const on = j === i; c.classList.toggle('on', on); c.inert = !on; c.setAttribute('aria-hidden', String(!on)); });
         prev.disabled = i === 0;
         next.hidden = i === idx.length; next.textContent = i === idx.length - 1 ? 'Finish' : 'Next';
@@ -401,18 +401,28 @@
       dots.forEach((d, k) => (d.onclick = () => show(k)));
       solB.onclick = () => { solBody.innerHTML = items[idx[i]].sol; solP.hidden = false; typeset(solBody); solP.querySelector('.pz-x').focus(); };
       live.querySelector('.pz-x').onclick = () => { solP.hidden = true; solB.focus(); };
+      const genP = live.querySelector('.pz-genp');
+      const openGen = from => { solP.hidden = true; genP.hidden = false; genP.dataset.from = from || ''; fillGen(genP, opt); genP.querySelector('.pz-gcopy').focus(); };
+      const closeGen = () => { genP.hidden = true; const b = genP.dataset.from === 'sum' ? sum.querySelector('.pz-ai') : live.querySelector('.pz-genb'); if (b) b.focus(); };
+      if (genP) {
+        live.querySelector('.pz-genb').onclick = () => openGen('bar');
+        genP.querySelector('.pz-gx').onclick = closeGen;
+        genP.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); closeGen(); } });
+        genP.querySelectorAll('select').forEach(s => (s.onchange = () => fillGen(genP, opt)));
+        genP.querySelector('.pz-gcopy').onclick = () => copyGen(genP);
+      }
       solP.addEventListener('keydown', e => { if (e.key === 'Escape') { e.stopPropagation(); solP.hidden = true; solB.focus(); } });
       function summary() {
         const tot = idx.reduce((s, _, k) => s + (sc[k] || 0), 0), missed = idx.filter((_, k) => (sc[k] || 0) < 1);
         const mark = k => (sc[k] === 1 ? '<span class="pz-m r">✓</span>' : sc[k] > 0 ? '<span class="pz-m h">½</span>' : sc[k] === 0 ? '<span class="pz-m w">✗</span>' : '<span class="pz-m">–</span>');
         sum.innerHTML = `<div class="pz-score"><b>${String(+tot.toFixed(1))}</b> of ${idx.length}</div><p class="pz-note">Full credit on the first try, half after a retry. This is a self-check: nothing is sent anywhere.</p>
           <ul class="pz-slist">${idx.map((n, k) => `<li><button type="button" data-go="${k}">${mark(k)}<span>${items[n].short}</span></button></li>`).join('')}</ul>
-          <div class="pz-row">${missed.length ? `<button type="button" class="btn primary pz-retry">Retry the ${missed.length === 1 ? 'one' : missed.length} I missed</button>` : ''}<button type="button" class="btn pz-again">Start over</button>${opt.takeaways && opt.takeaways.length ? '<button type="button" class="btn pz-ai">Copy a “quiz me” prompt for an AI tutor</button>' : ''}${opt.reviewHref ? `<a class="btn" href="${opt.reviewHref}">${esc(opt.reviewLabel || 'Mixed review')}</a>` : ''}</div><div class="pz-fb pz-aifb" aria-live="polite"></div>`;
+          <div class="pz-row">${missed.length ? `<button type="button" class="btn primary pz-retry">Retry the ${missed.length === 1 ? 'one' : missed.length} I missed</button>` : ''}<button type="button" class="btn pz-again">Start over</button>${opt.gen ? '<button type="button" class="btn pz-ai">Make new problems with your own chatbot</button>' : ''}${opt.reviewHref ? `<a class="btn" href="${opt.reviewHref}">${esc(opt.reviewLabel || 'Mixed review')}</a>` : ''}</div>`;
         typeset(sum);
         sum.querySelectorAll('[data-go]').forEach(b => (b.onclick = () => show(+b.dataset.go)));
         const r = sum.querySelector('.pz-retry'); if (r) r.onclick = () => run(missed);
         sum.querySelector('.pz-again').onclick = () => run(items.map((_, k) => k));
-        const ai = sum.querySelector('.pz-ai'); if (ai) ai.onclick = () => copyPrompt(opt, sum.querySelector('.pz-aifb'));
+        const ai = sum.querySelector('.pz-ai'); if (ai) ai.onclick = () => openGen('sum');
         if (opt.onFinish && Object.keys(sc).length === idx.length) opt.onFinish(tot, idx.length);
       }
       lockCards = () => {
@@ -429,12 +439,54 @@
     return { redraw: () => lockCards() };
   }
 
-  async function copyPrompt(opt, out) {
-    const text = `You are my tutor for the section "${opt.section || opt.title}" of a graduate course on machine learning and AI.\n\n`
-      + 'Quiz me with five questions, one at a time, from easy to hard. Wait for my answer before you go on. After each answer, tell me what I got right, what I missed, and why. Do not give the answer before I try.\n\n'
-      + 'The key ideas of the section:\n' + opt.takeaways.map(s => '- ' + s).join('\n') + '\n\nEnd with the one idea I should review again.';
-    try { await navigator.clipboard.writeText(text); out.innerHTML = '<b class="pz-ok">Copied.</b> Paste it into any chatbot, and check its explanations against these notes: it can be wrong.'; }
-    catch (e) { out.innerHTML = `Copy this prompt:<pre class="pz-prompt">${esc(text)}</pre>`; }
+  /* ---------------- "make new problems with your own chatbot" ----------------
+     A prompt built from this section (goals, subsections, take-aways, two of its questions as examples of the style,
+     and a link to the section's notes), to paste into whatever chatbot the student uses. Nothing is sent from here. */
+  const SITE = 'https://sabit-ekin.github.io/entc689-ai/';
+  function genPanelHTML() {
+    const u = ++uid;
+    const sel = (id, label, opts) => `<label class="pz-gopt" for="pzg${id}${u}"><span>${label}</span><select id="pzg${id}${u}" data-k="${id}">${opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`;
+    return `<div class="pz-genp" hidden role="region" aria-label="Make new problems with your own chatbot"><div class="pz-solh"><b>Make new problems with your own chatbot</b><button type="button" class="pz-x pz-gx">Close</button></div>
+      <div class="pz-gbody">
+        <ol class="pz-gsteps">
+          <li>Pick what you want below. The prompt under the choices updates as you change them.</li>
+          <li>Press <b>Copy the prompt</b>, open the chatbot you use (ChatGPT, Claude, Gemini, Microsoft Copilot or another), start a new chat, paste it and send.</li>
+          <li>Answer each problem in the chat. Type <b>hint</b>, <b>solution</b>, <b>easier</b>, <b>harder</b> or <b>next</b> whenever you like.</li>
+          <li>At the end, ask for a summary of what to review, then come back to those subsections here.</li>
+        </ol>
+        <div class="pz-gopts">${sel('n', 'How many', [['5', '5 problems'], ['10', '10 problems'], ['3', '3 problems']])}${sel('kind', 'What kind', [['mix', 'A mix of types'], ['concept', 'Concept questions'], ['calc', 'Calculations by hand'], ['code', 'Python coding']])}${sel('level', 'Level', [['mix', 'Easy to hard'], ['easy', 'Easier'], ['hard', 'Harder, exam style']])}${sel('mode', 'How', [['one', 'One at a time, with feedback'], ['all', 'All at once, answers at the end']])}</div>
+        <textarea class="pz-gtext" rows="9" spellcheck="false" aria-label="The prompt (you can edit it before copying)"></textarea>
+        <div class="pz-grow"><button type="button" class="btn primary pz-gcopy">Copy the prompt</button><span class="pz-gfb" aria-live="polite"></span></div>
+        <p class="pz-gnote">Chatbots make mistakes, most often in arithmetic and in details of notation. Check anything that surprises you against this section, and ask the chatbot to verify numbers with Python if it can run code. Do not paste graded homework or anything personal.</p>
+      </div></div>`;
+  }
+  function genPrompt(g, o) {
+    const n = +o.n || 5;
+    const kind = { mix: 'Use a mix of types: multiple choice with four options, true or false with a reason, short calculations with small round numbers, putting steps in the right order, finding the mistake in a short argument or piece of code, and short explanations.', concept: 'Make them concept questions: multiple choice with four options, true or false with a reason, and "explain in two sentences" questions. No long calculations.', calc: 'Make them calculations to do by hand, with small round numbers, each with a step-by-step worked solution.', code: 'Make them short Python tasks: write, complete or debug a function of at most 15 lines. Use only NumPy, matplotlib, SciPy and scikit-learn, and give a few test inputs with the expected outputs.' }[o.kind] || '';
+    const level = { mix: 'Go from easy to hard.', easy: 'Keep them at the level of a first reading of the section.', hard: 'Make them harder, at the level of a graduate exam: combine two ideas, or apply one to a new situation.' }[o.level] || '';
+    const mode = o.mode === 'all'
+      ? `Show all ${n} problems first, numbered. Then, under a heading "Answers", give the answer to each with a short worked solution, so I can try them before I look.`
+      : 'Give me one problem at a time and wait for my answer. Do not show the answer before I try. After my answer, say what is right, what is missing and why, then give a short worked solution. If I type "hint", give a hint only. If I type "easier" or "harder", adjust the next problem. If I type "next", move on.';
+    const list = (h, a) => (a && a.length ? `\n${h}\n` + a.map(s => '- ' + s).join('\n') + '\n' : '');
+    return `You are my tutor for one section of a graduate course, "From Machine Learning to Modern AI" (ENTC 689, Texas A&M University). Make me a new set of ${n} practice problems on this section only.\n\n`
+      + `Section: ${g.section}\n`
+      + (g.url ? `The notes for this section (open them if you can read web pages, and use them as your source): ${g.url}\n` : '')
+      + `The whole course: ${SITE}\n`
+      + list('What the section sets out to teach:', g.goals)
+      + list('Its subsections:', g.subs)
+      + list('Its key take-aways:', g.takeaways)
+      + (g.examples.length ? '\nTwo of the course\'s own practice questions, to show the style and level (do not repeat them):\n' + g.examples.map((e, k) => `${k + 1}. ${e}`).join('\n') + '\n' : '')
+      + `\nRules:\n- Stay inside the topics above, and use the section's notation and terms. Spell out every acronym the first time.\n- ${kind}\n- ${level}\n- Work out every numerical answer step by step before you show the problem, and check it twice; if you can run Python, check it there.\n- Write math in plain text or as LaTeX between $ signs.\n- ${mode}\n- At the end, tell me which idea I should review again and which subsection it comes from.`;
+  }
+  function fillGen(p, opt) {
+    const o = {}; p.querySelectorAll('select').forEach(s => (o[s.dataset.k] = s.value));
+    p.querySelector('.pz-gtext').value = genPrompt(opt.gen, o);
+    p.querySelector('.pz-gfb').textContent = '';
+  }
+  async function copyGen(p) {
+    const ta = p.querySelector('.pz-gtext'), fb = p.querySelector('.pz-gfb');
+    try { await navigator.clipboard.writeText(ta.value); fb.innerHTML = '<b class="pz-ok">Copied.</b> Now paste it into a new chat.'; }
+    catch (e) { ta.focus(); ta.select(); fb.textContent = 'Copying was blocked: the prompt is selected, so press Ctrl+C (Cmd+C on a Mac).'; }
   }
 
   /* ---------------- the widget ---------------- */
@@ -450,8 +502,18 @@
     const secTitle = head ? head.textContent.replace(/^\s*[\d.]+\s*/, '').trim() : '';
     const plan = window.COURSE_PLAN, ch = m ? +m[1] : 0;
     const pi = plan && plan.parts ? plan.parts.findIndex(p => p.chapters.includes(ch)) : -1;
+    // what the chatbot prompt needs, read now while the TeX is still plain text
+    const txt = n => n.textContent.replace(/\s+/g, ' ').trim();
+    const goals = chapEl ? [...chapEl.querySelectorAll('.unit.section-head .goals li')].map(txt).filter(Boolean) : [];
+    const subs = chapEl ? [...chapEl.querySelectorAll(':scope > .unit')].filter(u => !u.matches('.section-head, .practice, .py') && !/^(the section at a glance|check your understanding|take-?aways)/i.test((u.dataset.title || '').trim()))
+      .map(u => { const h = u.querySelector('h3.sub'); return h ? txt(h).replace(/^[\d.]+\s*/, '').replace(/^(simulation|animation|playground|explainer)\s*:\s*/i, '') : ''; })
+      .filter(t => t && !/^(predict\b|check your understanding|take-?aways|the section at a glance)/i.test(t)) : [];
+    const plain = h => { const d = document.createElement('div'); d.innerHTML = h || ''; return txt(d); };
+    const examples = items.filter(it => /^(choice|num|tf|twotier)$/.test(it.type)).slice(0, 2).map(it => plain(it.stem) + (it.type === 'choice' ? ' ' + it.opts.map((o, k) => `(${LET[k]}) ${plain(o.html)}`).join(' ') : it.type === 'tf' ? ' (True or false?)' : ''));
+    const chp = plan && plan.chapters ? plan.chapters.find(c => c.n === ch) : null, sp = chp && m ? chp.sections[+m[2] - 1] : null;
+    const gen = pid ? { section: `${pid} ${secTitle}`, url: sp && sp.file ? SITE + sp.file : '', goals, subs, takeaways: takeaways.filter(t => !/^next( section)?\s*:/i.test(t)), examples } : null;
     const api = build(el, items, {
-      title: (pid ? pid + ' ' : '') + (secTitle || 'Practice') + ` · ${items.length} questions`, key: pid || 'p', section: (pid ? pid + ' ' : '') + secTitle, takeaways,
+      title: (pid ? pid + ' ' : '') + (secTitle || 'Practice') + ` · ${items.length} questions`, key: pid || 'p', section: (pid ? pid + ' ' : '') + secTitle, takeaways, gen,
       reviewHref: pi >= 0 ? `#review-${pi + 1}` : '', reviewLabel: pi >= 0 ? `Mixed review: ${plan.parts[pi].title}` : '',
       onFinish: () => { if (pid && window.Progress) Progress.mark('practice', pid); }
     });
