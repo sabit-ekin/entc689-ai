@@ -126,7 +126,7 @@
   const redrawIn = scope => instances.forEach((inst, el) => { if (scope.contains(el)) { try { inst.redraw(); } catch (e) { /* ignore */ } } });
 
   /* ===== router ===== */
-  const VIEWS = ['home', 'lecture', 'lab', 'glossary', 'references', 'resources', 'review', 'icons', 'license', 'guide', 'presenter', 'vote', 'feedback'];
+  const VIEWS = ['home', 'lecture', 'playgrounds', 'play', 'lab', 'glossary', 'references', 'resources', 'review', 'icons', 'license', 'guide', 'presenter', 'vote', 'feedback'];
   async function route() {
     const h = location.hash || '#home';
     let m;
@@ -135,6 +135,7 @@
     if ((m = h.match(/^#presenter-(\d+)-(\d+)$/))) { setView('presenter'); startPresenter(+m[1], +m[2]); return; }
     if ((m = h.match(/^#vote-([\w-]+)$/))) { setView('vote'); startVote(m[1]); return; }
     if ((m = h.match(/^#review-(\d+)$/))) { setView('review'); renderReview(+m[1]); return; }
+    if ((m = h.match(/^#play-([\w-]+)(?:\?(.*))?$/))) { setView('play'); renderPlay(m[1], m[2] || ''); return; }
     const v = h.slice(1);
     setView(VIEWS.includes(v) ? v : 'home');
   }
@@ -146,6 +147,8 @@
     $('dock').hidden = v !== 'lecture';
     $('spk').hidden = !(slides && spkOn);
     if (v === 'home') { renderHome(); heroKick(); }
+    if (v !== 'play') closePlay();
+    if (v === 'playgrounds') renderPlaygrounds();
     if (v === 'lab') renderLab();
     if (v === 'glossary') renderGlossary();
     if (v === 'references') renderReferences();
@@ -1376,6 +1379,80 @@
       box.dataset.done = '1';
     } catch (e) { box.innerHTML = '<p class="sub">The credits list could not be loaded.</p>'; }
   }
+
+  /* ===== playgrounds: the gallery (#playgrounds) and one lab per page (#play-slug?settings) ===== */
+  // js/play/catalog.js lists the labs; a lab is js/play/pgmath.js + core.js (shared) + <slug>-algo.js + <slug>.js
+  const loadPlayCatalog = () => loadScript('js/play/catalog.js');
+  let pgTopic = 'all', pgQuery = '';
+  async function renderPlaygrounds() {
+    await loadPlayCatalog();
+    const CAT = window.PG_CATALOG || [], TOP = window.PG_TOPICS || [], topicName = Object.fromEntries(TOP);
+    const used = TOP.filter(([k]) => CAT.some(c => c.topic === k));
+    const fb = $('pgFilter');
+    if (!fb.dataset.built) {
+      fb.dataset.built = '1';
+      fb.innerHTML = `<button type="button" data-t="all">All</button>${used.map(([k, t]) => `<button type="button" data-t="${esc(k)}">${esc(t)}</button>`).join('')}<input type="search" id="pgSearch" placeholder="Find a method, e.g. Adam or DBSCAN" aria-label="Find a playground by method">`;
+      fb.querySelectorAll('button').forEach(b => (b.onclick = () => { pgTopic = b.dataset.t; paint(); }));
+      $('pgSearch').oninput = e => { pgQuery = e.target.value.trim().toLowerCase(); paint(); };
+    }
+    function paint() {
+      fb.querySelectorAll('button').forEach(b => b.setAttribute('aria-pressed', b.dataset.t === pgTopic));
+      const list = CAT.filter(c => (pgTopic === 'all' || c.topic === pgTopic) && (!pgQuery || (c.title + ' ' + c.blurb + ' ' + c.methods.join(' ')).toLowerCase().includes(pgQuery)));
+      list.sort((a, b) => (b.ready ? 1 : 0) - (a.ready ? 1 : 0));
+      $('pgGrid').innerHTML = list.map(c => {
+        const ms = c.methods.slice(0, 6).map(x => `<span>${esc(x)}</span>`).join('') + (c.methods.length > 6 ? `<span>+${c.methods.length - 6} more</span>` : '');
+        const inner = `<div class="pg-th">${c.thumb || ''}</div><div class="pg-cb"><span class="pg-tp">${esc(topicName[c.topic] || '')}</span><h2>${esc(c.title)}</h2><p>${esc(c.blurb)}</p><div class="pg-ms">${ms}</div><span class="pg-go">${c.ready ? 'Open the lab →' : 'Coming soon'}</span></div>`;
+        return c.ready ? `<a class="pg-card" href="#play-${esc(c.slug)}">${inner}</a>` : `<div class="pg-card soon" aria-disabled="true">${inner}</div>`;
+      }).join('') || '<p class="pg-empty">No playground matches. Try another word.</p>';
+    }
+    paint();
+  }
+  let playInst = null, playSlug = null, playToken = 0, playSaveT = 0;
+  const baseTitle = document.title;
+  function closePlay() {
+    if (playInst) { try { playInst.destroy && playInst.destroy(); } catch (e) { console.error(e); } }
+    playInst = null; playSlug = null; playToken++;
+    if (document.title !== baseTitle && /Playgrounds/.test(document.title)) document.title = baseTitle;
+    const mnt = $('pgMount'); if (mnt) mnt.innerHTML = '';
+  }
+  async function renderPlay(slug, query) {
+    if (playSlug === slug && playInst) return;   // only the settings in the link changed (written by the lab itself)
+    closePlay();
+    const tok = playToken;
+    await loadPlayCatalog();
+    const c = (window.PG_CATALOG || []).find(x => x.slug === slug);
+    if (!c) { location.hash = '#playgrounds'; return; }
+    playSlug = slug;
+    document.title = `${c.title} · Playgrounds · ENTC 689`;
+    $('pgCrumb').textContent = c.title; $('pgTitle').textContent = c.title; $('pgBlurb').textContent = c.blurb;
+    const notes = (c.notes || []).map(pid => READY.find(s => s.pid === pid)).filter(Boolean);
+    $('pgChips').innerHTML = c.methods.map(m => `<span>${esc(m)}</span>`).join('') + notes.map(s => `<a href="${secHash(s)}" title="${esc(s.title)}">In the notes: ${esc(s.pid)} ${esc(s.short || s.title)}</a>`).join('');
+    $('pgAbout').innerHTML = '';
+    const mnt = $('pgMount');
+    mnt.innerHTML = `<div class="bench pg-bench"><div class="bench-h"><b>Playground · ${esc(c.title)}</b><span class="pg-hint">Hover to preview, click to pin, Esc to clear</span></div><div class="pg-body"><p class="pg-note" style="padding:1em">Loading the lab…</p></div></div>`;
+    for (const f of ['js/play/pgmath.js', 'js/play/core.js', `js/play/${slug}-algo.js`, `js/play/${slug}.js`]) await loadScript(f);
+    if (tok !== playToken) return;   // left the page while loading
+    const body = mnt.querySelector('.pg-body');
+    if (!window.PG || !PG.has(slug)) { body.innerHTML = '<div class="soon-note">This playground could not load.</div>'; return; }
+    const params = Object.fromEntries(new URLSearchParams(query));
+    const api = {
+      slug, params,
+      save(obj) {
+        // coalesced: browsers limit how often the address may change (Safari ~100 per 30 s), and sliders call this on every input
+        const q = new URLSearchParams(Object.entries(obj).filter(([, v]) => v !== undefined && v !== null && v !== '').map(([k, v]) => [k, String(v)])).toString();
+        clearTimeout(playSaveT);
+        playSaveT = setTimeout(() => { if (tok === playToken && location.hash.startsWith(`#play-${slug}`)) history.replaceState(null, '', `#play-${slug}${q ? '?' + q : ''}`); }, 250);
+      },
+      about(html) { $('pgAbout').innerHTML = html; const mj = window.MathJax; if (mj && mj.startup && mj.startup.promise) mj.startup.promise.then(() => mj.typesetPromise([$('pgAbout')])).catch(() => {}); }
+    };
+    body.innerHTML = '';
+    try { playInst = PG.mount(slug, body, api) || {}; } catch (e) { console.error(e); body.innerHTML = '<div class="soon-note">This playground failed to start.</div>'; }
+  }
+  $('pgShare') && ($('pgShare').onclick = () => {
+    const b = $('pgShare'), done = t => { b.textContent = t; setTimeout(() => (b.textContent = 'Copy link'), 1600); };
+    if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(() => done('Link copied'), () => done('Copy failed')); else done('Copy failed');
+  });
+
   async function renderLab() {
     const idx = await buildIndex();
     $('labList').innerHTML = byChapter(idx.sims, mine => '<div class="simlist">' + mine.map((x, i) => `<a href="${secHash(x.sec)}" data-sec="${esc(x.sec.pid)}" data-u="${esc(x.id)}"><b>${esc(x.title)}</b><span>${esc(x.sec.pid)} ${esc(x.sec.title)}</span></a>`).join('') + '</div>') || '<p class="sub">No interactives yet.</p>';
