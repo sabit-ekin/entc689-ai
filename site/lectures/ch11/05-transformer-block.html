@@ -342,7 +342,7 @@
 
 <section class="unit practice" data-id="c11-s05-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="2" data-tol="0.005" data-label="Second entry of \(x + \operatorname{FFN}(x)\) =">
       <p>A tiny feed-forward network with ReLU and zero biases has \(W_1 = \begin{pmatrix} 1 & -1 & 0 & 2 \\ 1 & 1 & -1 & 0 \end{pmatrix}\) and \(W_2 = \begin{pmatrix} 0.5 & 0 \\ 0 & 1 \\ 1 & 1 \\ -0.5 & 0.5 \end{pmatrix}\), as in the worked example. For the token \(x = (2, -1)\), what is the second entry of \(x + \operatorname{FFN}(x)\)?</p>
@@ -418,6 +418,51 @@ answer = 12 * L * d ** 2
     <div class="pq" data-type="tf" data-answer="false">
       <p>In a standard block with \(d_{\text{ff}} = 4d\), about two thirds of the weights sit in the <mark data-fix="feed-forward network" data-alts="layer norms|biases">attention matrices</mark>.</p>
       <div class="why">Attention holds \(W_Q, W_K, W_V, W_O\), \(4d^2\) weights; the feed-forward network holds \(W_1\) and \(W_2\), \(2 \times d \times 4d = 8d^2\). Of the \(12d^2\), two thirds are in the feed-forward network. The layer norms and biases add only \(13d\).</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="135266304" data-tol="0" data-label="Weights =">
+      <p>LLaMA 7B has \(d = 4{,}096\) and a SwiGLU (Swish-gated linear unit) feed-forward network with \(d_{\text{ff}} = 11{,}008\) and no biases. How many weights does one such feed-forward network hold?</p>
+      <div class="hint">SwiGLU has <b>three</b> matrices, \(W_1\), \(W_3\) and \(W_2\), each with \(d \times d_{\text{ff}}\) entries. Two matrices give 90,177,536.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>The gate \(W_1\) and the value \(W_3\) are \(d \times d_{\text{ff}}\) each; \(W_2\) is \(d_{\text{ff}} \times d\).</span></li>
+          <li><span>One matrix: \(4{,}096 \times 11{,}008 = 45{,}088{,}768\).</span></li>
+          <li><span>Three matrices: \(3 \times 45{,}088{,}768 = 135{,}266{,}304\).</span></li>
+          <li><span>Compare \(8d^2 = 134{,}217{,}728\): the rounding of \(d_{\text{ff}}\) up to a multiple of 256 adds 0.8 %.</span></li>
+        </ol>
+        <p class="ex-ans">135,266,304 weights, about 135 million per block.</p>
+      </div>
+      <script type="text/x-python" class="key">
+d, d_ff = 4096, 11008
+answer = 3 * d * d_ff
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="4">
+      <p>This should be a pre-norm block, as in GPT-2. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="This is the position-wise network: ReLU between two matrices.">def ffn(X, W1, W2):</li>
+        <li data-hint="Expand, ReLU, contract: fine.">    return np.maximum(X @ W1, 0) @ W2</li>
+        <li data-hint="The function header is fine.">def block(X, P):</li>
+        <li data-hint="Normalize a copy, attend, add to the stream: this is pre-norm.">    H = X + attention(layer_norm(X), P)</li>
+        <li>    return layer_norm(H + ffn(H, P["W1"], P["W2"]))</li>
+      </ol>
+      <div class="why">The last line is post-norm: it feeds the raw stream into the network and normalizes the whole stream after the add. Pre-norm normalizes only the branch and leaves the shortcut as a plain addition: <code>return H + ffn(layer_norm(H), P["W1"], P["W2"])</code>.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of one pre-norm block in order, as they act on the stream.</p>
+      <ol>
+        <li>Layer-normalize a copy of the stream</li>
+        <li>Multi-head attention mixes the tokens</li>
+        <li>Add the attention output to the stream</li>
+        <li>Layer-normalize a copy of the new stream</li>
+        <li>The feed-forward network works on each token alone</li>
+        <li>Add its output to the stream</li>
+      </ol>
+      <ul class="trap"><li>Layer-normalize the whole stream after each add<span class="why">that is post-norm, the 2017 block. Pre-norm never normalizes the stream inside a block, only the copy that goes into each sublayer.</span></li></ul>
+      <div class="why">\(H = X + \operatorname{MHA}(\operatorname{LN}_1(X))\), then \(Y = H + \operatorname{FFN}(\operatorname{LN}_2(H))\). Each sublayer reads a normalized copy and adds its output to the residual stream, so the shortcut carries nothing but additions.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">What does the feed-forward network in a transformer block do?</div>
+      <div class="reply"><span class="s">It takes one token at a time and applies the same two-layer network at every position.</span> <span class="s bad">It is where the tokens exchange information with each other.<span class="why">Only attention mixes tokens. The feed-forward network is position-wise: each output row depends only on the same input row.</span></span> <span class="s">It widens each token vector to \(4d\) numbers, applies an activation such as the Gaussian error linear unit (GELU), and narrows it back to \(d\).</span> <span class="s bad">It is a small add-on; most of the block's weights sit in attention.<span class="why">It is the other way round: attention has \(4d^2\) weights and the feed-forward network \(8d^2\), two thirds of the block.</span></span> <span class="s">Its hidden units can be read as keys and values learned in training.</span></div>
     </div>
   </div>
 </section>

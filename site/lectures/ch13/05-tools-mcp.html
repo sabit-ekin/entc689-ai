@@ -462,7 +462,7 @@
 
 <section class="unit practice" data-id="c13-s05-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="3" data-tol="0.01" data-label="Smallest \(M\) =">
       <p>A small lab has \(N = 2\) AI applications. What is the smallest number of services \(M\) for which a shared protocol such as MCP needs <b>fewer</b> pieces of integration code than one custom connector per pair?</p>
@@ -526,6 +526,54 @@ answer = 120 * 100 + 3 * 3000
     <div class="pq" data-type="critique">
       <div class="ask">I'm giving my agent a tool that books meeting rooms. Any design tips?</div>
       <div class="reply"><span class="s">Give it a verb-first name such as <code>book_room</code>, and say in the description when to use it.</span> <span class="s bad">The model runs the tool itself, so you can skip checking the arguments in your code.<span class="why">The model only writes a request; your program runs the tool. Let the schema check types and allowed values (an <code>enum</code> of rooms) before anything runs.</span></span> <span class="s">If the room is taken, return a tool result with <code>is_error</code> and a message that suggests another time.</span> <span class="s bad">A booking that timed out can simply be sent again; retries are harmless.<span class="why">Booking is not idempotent: a call that timed out may already have run, and a resend books twice. Give each request an id so the tool can ignore duplicates.</span></span> <span class="s bad">Return the whole calendar with every result, so the model has the full picture.<span class="why">Every result is read by the model and billed as input tokens. Return what it needs: the booking, or a few free slots.</span></span> <span class="s">Have a person confirm any booking that costs money.</span></div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put one tool round trip in order, from the user's question to the answer.</p>
+      <ol>
+        <li>The program sends the question with the tool definitions</li>
+        <li>The model replies with a <code>tool_use</code> block and stops with <code>"tool_use"</code></li>
+        <li>The program runs the function with the model's arguments</li>
+        <li>The program sends the whole history plus a <code>tool_result</code> with the same id</li>
+        <li>The model writes the answer and stops with <code>"end_turn"</code></li>
+      </ol>
+      <ul class="trap"><li>The model calls the weather service and reads its reply<span class="why">the model only writes text. Your program runs the tool and hands back the result.</span></li></ul>
+      <div class="why">One question takes two calls to the model. The id ties each result to its call, and the full history lets the model see its own request next to the result.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="5">
+      <p>In this agent loop the model loses track of the user's question after its first tool call. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="The conversation starts with the user's question. Fine.">msgs = [{"role": "user", "content": question}]</li>
+        <li data-hint="First request, with the tool definitions. Fine.">resp = call_model(msgs, tools)</li>
+        <li data-hint="Keep going while the model asks for tools. Fine.">while resp.stop_reason == "tool_use":</li>
+        <li data-hint="Take the model's tool_use block. Fine.">    call = first_tool_use(resp)</li>
+        <li data-hint="Your program runs the tool. Fine.">    out = run_tool(call.name, call.input)</li>
+        <li>    msgs = [tool_result(call.id, out)]</li>
+        <li data-hint="The next request, with the messages so far. Fine.">    resp = call_model(msgs, tools)</li>
+      </ol>
+      <div class="why">Each request must carry the whole history: the question, the model's own <code>tool_use</code> reply and the <code>tool_result</code>. This line throws all of that away and sends only the result. Append instead: <code>msgs += [assistant(resp), tool_result(call.id, out)]</code>.</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="6" data-tol="0.01" data-unit="s" data-label="Seconds saved =">
+      <p>"What is the weather in Paris, Tokyo and Lima?" Each model call takes about 2 s and each lookup 1 s. How many seconds do parallel calls save over asking for one city per turn?</p>
+      <div class="hint">One city per turn needs a model call for each city plus one more for the answer, and the three lookups run one after another. Forgetting the final model call gives a saving of 4 s.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>One city per turn: 4 model calls (three requests, then the answer) and 3 lookups in a row, \(4 \times 2 + 3 \times 1 = 11\) s.</span></li>
+          <li><span>Parallel: 2 model calls (all three requests in one reply, then the answer), and the three lookups run at the same time, \(2 \times 2 + 1 = 5\) s.</span></li>
+          <li><span>Saving: \(11 - 5 = 6\) s.</span></li>
+        </ol>
+        <p class="ex-ans">6 seconds, more than half the time. The saving grows with every independent step; chained steps cannot run in parallel.</p>
+      </div>
+      <script type="text/x-python" class="key">
+model, lookup, cities = 2, 1, 3
+serial = (cities + 1) * model + cities * lookup
+parallel = 2 * model + lookup
+answer = serial - parallel
+</script>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>A skill is a folder whose only required file is <b class="gap">SKILL.md</b>. At start-up the agent loads only each skill's name and <b class="gap">description</b>. When a request matches, it reads the skill's <b class="gap">body</b>. If it runs one of the skill's scripts, only the script's <b class="gap">output</b> enters the context.</p>
+      <div class="bank"><span>README.md</span><span>source code</span><span>schema</span></div>
+      <div class="why">This is progressive disclosure in three levels: about 100 tokens of metadata per installed skill, a body under about 5,000 tokens for the skills in use, and reference files or script output only when needed. That is why an agent can carry hundreds of skills.</div>
     </div>
   </div>
 </section>

@@ -233,7 +233,7 @@
 
 <section class="unit practice" data-id="c09-s03-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="3.069" data-tol="0.01" data-label="Node 3 =">
       <p>Take the four-node graph of this section (triangle 1–2–3, node 4 attached to node 3) with one feature per node: \(\mathbf{x} = (3, 1, 2, 4)\). What value does node 3 hold after one aggregation \(\hat{A}\mathbf{x}\), with \(\hat{A} = \tilde{D}^{-1/2}(A + I)\tilde{D}^{-1/2}\)?</p>
@@ -314,6 +314,34 @@ answer = math.factorial(10)
         <li data-hint="A sigmoid for a yes-or-no question is fine.">p = 1 / (1 + np.exp(-score))</li>
       </ol>
       <div class="why">Flattening lays the node rows end to end in their numbering order. Renumber the atoms and \(\mathbf{h}_G\) changes; add an atom and its length changes, so \(w\) no longer fits. A readout must pool over the nodes with an order-free operation: <code>h_G = H.mean(axis=0)</code>, or the sum or the maximum.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of one graph-convolution layer in order, starting from \(A\), \(H^{(\ell-1)}\), \(W\) and \(\mathbf{b}\).</p>
+      <ol>
+        <li>Add self-loops: \(A + I\)</li>
+        <li>Sum each row of \(A + I\) to get the degrees \(d_i + 1\)</li>
+        <li>Normalize: \(\hat{A} = \tilde{D}^{-1/2}(A + I)\tilde{D}^{-1/2}\)</li>
+        <li>Aggregate: \(\hat{A}H^{(\ell-1)}\)</li>
+        <li>Transform every node: multiply by \(W^{\top}\) and add \(\mathbf{b}\)</li>
+        <li>Apply the activation \(f\), for example ReLU</li>
+      </ol>
+      <ul class="trap"><li>Sort the nodes by degree so their order is fixed<span class="why">the node numbering is arbitrary and the layer must not depend on it. Nothing needs sorting, because the aggregation already ignores order.</span></li></ul>
+      <div class="why">The first three steps build \(\hat{A}\) from the edges alone; they involve no learned weights. Then one matrix product aggregates for all nodes at once, and the shared dense layer and activation update every node.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,0">
+      <p>After one graph-convolution layer, nodes 1 and 2 of the four-node graph hold identical vectors, although their features differ. Would a second layer, with new weights, tell them apart?</p>
+      <ol class="a"><li>Yes, new weights give them different vectors</li><li>No, they stay identical</li></ol>
+      <ol class="r"><li>Their inputs to layer 2 are already equal, and they aggregate the same rows with the same weights</li><li>A second layer reaches node 4, which is closer to node 1 than to node 2</li><li>The ReLU sets both vectors to zero</li></ol>
+      <div class="why">With self-loops both nodes have the neighborhood \(\{1, 2, 3\}\) and the same degree, so rows 1 and 2 of \(\hat{A}\) are equal. Any later layer applies the same shared \(W\) and \(\mathbf{b}\) to equal aggregates, so the two vectors stay equal however many layers follow. Node 4 is two edges from both of them.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>Adding \(I\) to \(A\) gives every node a <b class="gap">self-loop</b>, so it keeps its own features. Dividing by the <b class="gap">degrees</b> keeps the scale from growing with the number of neighbors. The aggregator must ignore the <b class="gap">order</b> of the messages.</p>
+      <div class="bank"><span>bias</span><span>weights</span><span>length</span></div>
+      <div class="why">Without the identity, a node's new vector would ignore its current one. A plain sum \(AH\) gives a node with 50 neighbors values 50 times larger. And since the nodes can be numbered in any order, the aggregation must be a sum, mean or maximum, never a concatenation.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">Why not flatten \(A\) and \(X\) into one long vector and train a dense network on it?</div>
+      <div class="reply"><span class="s">The same graph can be numbered in \(n!\) ways, and a dense network would treat each numbering as a different input.</span> <span class="s">Its input size would also be fixed, so it could not handle a graph with a different number of nodes.</span> <span class="s">A graph neural network instead shares one dense layer across all nodes, so its size does not depend on the graph.</span> <span class="s bad">For the aggregation, concatenating the neighbors' vectors works best, because it keeps all their information.<span class="why">A concatenation depends on the order of the neighbors and has a different length for every degree. The aggregator must be order-free: sum, mean or max.</span></span> <span class="s bad">A sum aggregator keeps every node on the same scale, whatever its degree.<span class="why">A sum grows with the degree; that is the job of the mean or of the normalization in \(\hat{A}\).</span></span></div>
     </div>
   </div>
 </section>

@@ -326,7 +326,7 @@
 
 <section class="unit practice" data-id="c05-s06-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.778" data-tol="0.005" data-label="Share \(r_1\) =">
       <p>Two centered features have the covariance matrix \(S = \begin{bmatrix} 6 &amp; 2 \\ 2 &amp; 3 \end{bmatrix}\). What share of the total variance does the first principal component keep? Give a fraction between 0 and 1.</p>
@@ -405,6 +405,36 @@ answer = (n - 1) * lam[k:].sum()
       <ol class="a"><li>It does well: 89% of the information is kept</li><li>The classes become hard to tell apart</li><li>Nothing changes: PCA is only a rotation</li></ol>
       <ol class="r"><li>PCA never looks at the labels, and the class difference lies along PC2</li><li>The features were not standardized first</li><li>The variance a component keeps measures how useful it is for any task</li></ol>
       <div class="why">PCA picks directions by variance alone. Here the direction that separates the classes is the short one, PC2: in the section's example a threshold on PC1 is right only 58% of the time, while PC2 alone separates the classes perfectly. Keeping 89% of the variance is not keeping 89% of what the classifier needs. Compare the validation score with and without PCA, or use a supervised method such as linear discriminant analysis (LDA).</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="0">
+      <p>This code reduces 64 features to 10 with principal component analysis (PCA), then trains and tests a classifier. It runs, but its test score is not to be trusted. Click the line at fault.</p>
+      <ol class="code"><li>pca = PCA(n_components=10).fit(X)</li><li data-hint="Transforming every point with the fitted PCA is fine in itself; ask which points the PCA was fitted on.">Z = pca.transform(X)</li><li data-hint="Splitting is right, but it comes too late.">Z_tr, Z_te, y_tr, y_te = train_test_split(Z, y, random_state=0)</li><li data-hint="The classifier sees only the training scores: fine.">model = LogisticRegression().fit(Z_tr, y_tr)</li><li data-hint="Scoring on the held-out part is right.">print(model.score(Z_te, y_te))</li></ol>
+      <div class="why">The mean and the directions are learned from data, so fitting PCA on all of <code>X</code> before the split leaks the test points into the model. Split first, fit PCA on the training set only, and apply the same transformation to the test set; a <code>Pipeline</code> of PCA and the classifier does this automatically.</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.3404" data-tol="0.005" data-label="Fraction =">
+      <p>You compress 1,797 images of 64 pixels with principal component analysis, keeping \(k = 21\) components. You store every image's scores, the 21 directions and the mean image. What fraction of the original 1,797 × 64 numbers is that?</p>
+      <div class="hint">Count three things: \(n k\) scores, \(k d\) direction entries and \(d\) mean values. Counting only the scores gives \(21/64 \approx 0.328\).</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Scores: \(1797 \times 21 = 37{,}737\). Directions: \(21 \times 64 = 1{,}344\). Mean: 64.</span></li>
+          <li><span>Stored: \(37{,}737 + 1{,}344 + 64 = 39{,}145\) numbers, against \(1797 \times 64 = 115{,}008\).</span></li>
+          <li><span>Fraction: \(39{,}145 / 115{,}008 \approx 0.340\).</span></li>
+        </ol>
+        <p class="ex-ans">About 0.34, a third of the numbers, while keeping 90% of the variance of the digit images. The directions and the mean are a fixed cost that matters less the more images you store.</p>
+      </div>
+      <script type="text/x-python" class="key">
+n, d, k = 1797, 64, 21
+answer = (n * k + k * d + d) / (n * d)
+</script>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">I have 50 features and want to reduce them with principal component analysis (PCA) before training a classifier. Any advice?</div>
+      <div class="reply"><span class="s">PCA finds the directions of largest variance, and the first few give you fewer inputs that are uncorrelated with each other.</span> <span class="s bad">Because PCA keeps the directions that matter most for prediction, your accuracy cannot go down.<span class="why">PCA never looks at the labels. The direction that separates the classes can have small variance and be dropped.</span></span> <span class="s bad">Each principal component is one of your original features, so the model stays easy to explain.<span class="why">Each component is a weighted sum of all the features, a recipe rather than one physical quantity, which makes explanations harder.</span></span> <span class="s bad">Centering is optional, since PCA only rotates the axes.<span class="why">Without centering, the leading direction points from the origin toward the mean: it says where the cloud is, not how it is shaped.</span></span> <span class="s">Choose the number of components by validation: compare the classifier with and without PCA.</span></div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>The constraint \(\lVert u \rVert = 1\) is needed because doubling \(u\) <b class="gap">quadruples</b> \(u^{\top} S u\). Setting the gradient of the Lagrangian to zero gives \(S u = \lambda u\), so every candidate is an <b class="gap">eigenvector</b> of \(S\), and the variance along it is its <b class="gap">eigenvalue</b>. Because \(S\) is symmetric, the principal directions are <b class="gap">perpendicular</b>.</p>
+      <div class="bank"><span>doubles</span><span>parallel</span><span>trace</span></div>
+      <div class="why">\(u^{\top} S u\) grows with the square of the length of \(u\), so without the constraint there is no maximum. With it, the Lagrange condition is the eigenvalue equation, and \(u^{\top} S u = \lambda u^{\top} u = \lambda\). The eigenvectors of a symmetric matrix are perpendicular, so orthogonality comes for free and the scores are uncorrelated. The trace is the total variance, the sum of all the eigenvalues.</div>
     </div>
   </div>
 </section>

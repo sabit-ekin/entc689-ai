@@ -100,7 +100,7 @@
 
 <section class="unit practice" data-id="c07-s02-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The computation has a detailed solution.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="2000" data-tol="0" data-label="Steps =">
       <p>A training set has \(n = 51{,}200\) examples. You train with mini-batches of \(|B| = 256\) for 10 epochs. How many update steps is that?</p>
@@ -159,6 +159,46 @@ answer = 10 * 51200 / 256
       </ol>
       <ul class="trap"><li>        g = batch_grad(w, perm)<span class="why">that averages over all \(n\) examples: it is a full-batch step, repeated \(n/B\) times per epoch.</span></li></ul>
       <div class="why">Shuffle once per epoch, then walk through the shuffled indices one batch at a time.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="5">
+      <p>This mini-batch stochastic gradient descent (SGD) loop fits a line. With batch size 1 it trains well; with batch size 8 and the same \(\eta = 0.05\) the loss explodes. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="Looping over epochs is fine.">for epoch in range(epochs):</li>
+        <li data-hint="Shuffling once per epoch is right.">    order = rng.permutation(n)</li>
+        <li data-hint="Stepping through the data one batch at a time is right.">    for start in range(0, n, batch):</li>
+        <li data-hint="These are the indices of this mini-batch.">        i = order[start:start + batch]</li>
+        <li data-hint="The residuals of the batch are computed correctly.">        r = w * x[i] + b - y[i]</li>
+        <li>        w -= eta * 2 * np.sum(r * x[i])</li>
+        <li data-hint="This line averages over the batch, as it should. Compare it with the line above.">        b -= eta * 2 * np.mean(r)</li>
+      </ol>
+      <div class="why">The mini-batch gradient is an average over the batch, \(g_B = \frac{1}{|B|}\sum_{i \in B}\nabla\ell_i\). With <code>np.sum</code> the step for \(w\) is \(|B|\) times too large, so it grows with the batch size: fine at 1, eight times too big at 8, and the run diverges. Use <code>np.mean</code>, as on the next line.</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="4" data-tol="0.01" data-label="Average =">
+      <p>Four examples have scalar gradients \(1, 3, 5, 7\). Draw a mini-batch of two different examples: there are six possible pairs. What is the average of \(g_B\) over all six pairs?</p>
+      <div class="hint">List the six pairs and average each one: \((1, 3)\) gives 2, \((1, 5)\) gives 3, and so on. Then average the six results.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>The six batch gradients: \((1,3) \to 2\), \((1,5) \to 3\), \((1,7) \to 4\), \((3,5) \to 4\), \((3,7) \to 5\), \((5,7) \to 6\).</span></li>
+          <li><span>Their average: \((2 + 3 + 4 + 4 + 5 + 6)/6 = 24/6 = 4\).</span></li>
+          <li><span>The full gradient is \((1 + 3 + 5 + 7)/4 = 4\): the same number.</span></li>
+        </ol>
+        <p class="ex-ans">4, the full gradient. Each batch estimate is off by up to 2, but on average it is exactly right: \(g_B\) is unbiased.</p>
+      </div>
+      <script type="text/x-python" class="key">
+from itertools import combinations
+g = [1.0, 3.0, 5.0, 7.0]
+batches = [np.mean(p) for p in combinations(g, 2)]
+answer = np.mean(batches)
+</script>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">Why do people train neural networks on mini-batches instead of the whole dataset?</div>
+      <div class="reply"><span class="s">A full-batch step needs one gradient evaluation per training example, which is far too slow for millions of examples.</span> <span class="s">A random mini-batch gives an unbiased estimate: on average it points the same way as the full gradient.</span> <span class="s bad">Doubling the batch size halves the standard deviation of that estimate.<span class="why">Doubling the batch halves the variance, \(\sigma^2/|B|\). The standard deviation falls only by \(\sqrt2\).</span></span> <span class="s bad">With a constant learning rate, the noise averages out and stochastic gradient descent (SGD) settles exactly at the minimum.<span class="why">The mini-batch noise never goes away, so with constant steps SGD keeps bouncing around the minimum. It needs a decaying learning rate to settle.</span></span></div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: for the same amount of computation, why do many cheap mini-batch steps usually beat a few exact full-batch steps?</p>
+      <div class="model">One full-batch step costs as much as \(n/|B|\) mini-batch steps. The mini-batch gradient is noisy but unbiased, so each cheap step still points downhill on average, and many of them make much more progress than one exact step. The noise only matters near the minimum, where a decaying learning rate lets the path settle.</div>
+      <ul class="ideas"><li>One full-batch step costs \(n/|B|\) mini-batch steps</li><li>The mini-batch gradient is unbiased, so steps point downhill on average</li><li>The leftover noise is handled by lowering the learning rate later</li></ul>
     </div>
   </div>
 </section>

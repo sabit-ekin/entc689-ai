@@ -185,7 +185,7 @@
 </section>
 <section class="unit practice" data-id="c08-s02-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="sort" data-bins="No exact fit, in general|Exactly one|Infinitely many">
       <p>A model that is linear in its \(p\) parameters is fitted to \(n\) points. How many parameter vectors fit the points exactly?</p>
@@ -248,6 +248,49 @@ answer = sum(a * b + b for a, b in zip(sizes[:-1], sizes[1:]))
       <p>In two or three sentences: why can a model with 160 random features fit 20 noisy points exactly and still predict well, when one with 20 features cannot?</p>
       <div class="model">With 20 features there is exactly one interpolating solution. It must absorb the noise in every label, which takes huge weights that nearly cancel at the training points and swing wildly between them: maximal variance. With 160 features infinitely many weight vectors interpolate, and the pseudo-inverse (or gradient descent from zero) picks the one with the smallest norm. Small weights on smooth features give a smooth curve, and the more features there are, the smaller that smallest solution gets.</div>
       <ul class="ideas"><li>At \(p = n\) there is one forced solution, with huge weights</li><li>Beyond the threshold many solutions fit the data equally well</li><li>The fitting method picks the minimum-norm one (implicit regularization)</li><li>Small norm means a smooth fit, so low variance</li></ul>
+    </div>
+    <div class="pq" data-type="choice" data-answer="1">
+      <p>A linear model with \(p = 160\) random features is fitted to \(n = 20\) points, and the 20 rows of \(\Phi\) are linearly independent. How many free directions does the set of interpolating \(\mathbf{w}\) have?</p>
+      <ol>
+        <li>20<span class="why">That is the number of equations, which is what removes freedom, not what is left of it.</span></li>
+        <li>140<span class="why">Each of the 20 independent equations removes one of the 160 directions: \(160 - 20 = 140\) remain free.</span></li>
+        <li>160<span class="why">That would mean the data constrain nothing. Every training point pins down one direction.</span></li>
+        <li>0: there is exactly one solution<span class="why">One solution happens at \(p = n\). Past the threshold there are infinitely many.</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>\(\Phi\mathbf{w} = \mathbf{y}\) is 20 independent equations in 160 unknowns.</span></li>
+          <li><span>Each independent equation fixes one direction, so the solutions form a flat set with \(160 - 20 = 140\) free directions: any interpolator plus anything \(\Phi\) maps to zero.</span></li>
+          <li><span>The training error is zero everywhere on that set. The minimum-norm solution is the one point of it with the smallest \(\lVert\mathbf{w}\rVert\).</span></li>
+        </ol>
+        <p class="ex-ans">140 free directions, so infinitely many interpolating solutions.</p>
+      </div>
+      <script type="text/x-python" class="key">
+rng = np.random.default_rng(0)
+Phi = rng.normal(size=(20, 160))
+answer = Phi.shape[1] - np.linalg.matrix_rank(Phi)
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="2">
+      <p>This code should show that gradient descent lands on the minimum-norm solution, but the printed distance is about 6, not near zero. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="The pseudo-inverse gives the minimum-norm solution. This line is fine.">w_min = np.linalg.pinv(Phi) @ y</li>
+        <li data-hint="40 unknowns, 10 equations: past the threshold, as intended.">n, p = Phi.shape          # 10, 40</li>
+        <li>w = rng.normal(size=p)</li>
+        <li data-hint="The loop is fine.">for step in range(5000):</li>
+        <li data-hint="This is the gradient step on the squared error. It is right.">    w -= 0.5 * Phi.T @ (Phi @ w - y)</li>
+        <li data-hint="Comparing with w_min is the point of the check.">print(np.linalg.norm(w - w_min))</li>
+      </ol>
+      <div class="why">Gradient descent only ever adds combinations of the rows of \(\Phi\). Started from zero, it stays in the space of the rows, and the only interpolator there is the minimum-norm one. Started from a random vector, it keeps the random part the data cannot see: in this setting it still fits the data exactly, but with norm about 7.6 instead of 4.1. The fix is <code>w = np.zeros(p)</code>.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>At the interpolation threshold \(p = n\) there is exactly <b class="gap">one</b> interpolating solution, and the <b class="gap">variance</b> of the fit peaks. Beyond it, gradient descent from zero picks the <b class="gap">minimum</b>-norm solution.</p>
+      <div class="bank"><span>no</span><span>bias</span><span>maximum</span></div>
+      <div class="why">With as many unknowns as equations, the single solution must pass through every noisy label, which takes huge weights: variance is at its maximum. Past the threshold there are many solutions, and the smallest one gives a smooth fit. Bias falls steadily the whole way.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">What does double descent tell us about very large networks?</div>
+      <div class="reply"><span class="s">As a model grows, the test error falls, peaks near the size where it first fits the training data exactly, and can fall again beyond it.</span> <span class="s bad">This shows that the bias–variance decomposition does not hold for deep networks.<span class="why">The decomposition is an identity and holds at every model size. What fails is the belief that variance keeps rising as parameters are added.</span></span> <span class="s">The peak comes from one forced solution with huge weights, and a small ridge penalty or early stopping can flatten it.</span> <span class="s bad">So a bigger network is always better than a smaller one.<span class="why">Bigger can be better again, not always best. In some problems the far right only matches the best classical model, as in this section's example.</span></span> <span class="s bad">The number of parameters is still the right measure of how much a model overfits.<span class="why">Parameter counts mislead past the threshold. Judge a model by its validation error.</span></span></div>
     </div>
   </div>
 </section>

@@ -175,7 +175,7 @@
 
 <section class="unit practice" data-id="c01-s08-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="22.2" data-tol="0.05" data-label="Cost per day, in dollars:">
       <p>A support chatbot makes 2,000 calls a day. Each call sends 1,200 tokens and gets back 500. Suppose the model costs $3 per million input tokens and $15 per million output tokens. What does one day cost?</p>
@@ -243,6 +243,53 @@ answer = 1500 / 0.75
     <div class="pq" data-type="critique">
       <div class="ask">Any advice on keys, limits and data before I run my script on real data?</div>
       <div class="reply"><span class="s">Error 429 means too many requests: wait, often as long as the reply says, then try again.</span> <span class="s bad">The quickest fix is to retry at once, in a tight loop, until a call gets through.<span class="why">Retrying at once only adds requests while you are over the limit. Wait, then retry.</span></span> <span class="s">Keep the key in an environment variable, and set a spending limit on it.</span> <span class="s bad">If you push the key to a public repository by mistake, delete the file and the key is safe again.<span class="why">Scanners find leaked keys within minutes, and the old commit still holds it. Revoke the key at once and create a new one.</span></span> <span class="s bad">With zero data retention switched on, you can send student records to any hosted model.<span class="why">Zero data retention covers what the provider stores, not whether you may send the data. Records like these need permission first.</span></span></div>
+    </div>
+    <div class="pq" data-type="num" data-answer="6000" data-tol="0" data-label="Input tokens in total:">
+      <p>A chat through an application programming interface (API) lasts five turns. Each user message is 200 tokens and each reply 300 tokens. To keep the context, every call resends all earlier messages and replies. How many input tokens do the five calls send in total?</p>
+      <div class="hint">The API has no memory, so call \(k\) sends \(k\) user messages and the \(k - 1\) earlier replies. Counting only the five new user messages gives 1,000.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Call \(k\) sends \(200k + 300(k - 1)\) tokens: 200, 700, 1,200, 1,700 and 2,200.</span></li>
+          <li><span>Total: \(200 + 700 + 1200 + 1700 + 2200 = 6000\).</span></li>
+        </ol>
+        <p class="ex-ans">6,000 input tokens, six times the 1,000 tokens the user actually typed. Long conversations get expensive because every call pays again for the history.</p>
+      </div>
+      <script type="text/x-python" class="key">
+answer = sum(200 * k + 300 * (k - 1) for k in range(1, 6))
+</script>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="3010" data-min="1" data-max="6" data-log>
+      <p>Estimate: a tool classifies 100,000 documents. Each call sends 15,000 tokens and gets back 10. The model costs $2 per million input tokens and $10 per million output tokens. What does the run cost, in dollars?</p>
+      <div class="why">Input: \(100{,}000 \times 15{,}000 \times 2 / 10^6 = \$3{,}000\). Output: \(100{,}000 \times 10 \times 10 / 10^6 = \$10\). About $3,000 in all.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Input per call: \(15000 \times 2 / 10^6 = \$0.03\).</span></li>
+          <li><span>Output per call: \(10 \times 10 / 10^6 = \$0.0001\).</span></li>
+          <li><span>Per call \(\$0.0301\); for 100,000 calls \(\$3{,}010\).</span></li>
+        </ol>
+        <p class="ex-ans">About $3,010. With long inputs and one-word answers, input is almost the whole bill, even though output tokens cost five times as much each.</p>
+      </div>
+      <script type="text/x-python" class="key">
+answer = 100000 * (15000 * 2 / 1e6 + 10 * 10 / 1e6)
+</script>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of your first model call through an application programming interface (API) in order. One step does not belong.</p>
+      <ol>
+        <li>Create an account and an API key with the provider</li>
+        <li>Store the key in an environment variable</li>
+        <li>Create a client in Python that reads the key from the environment</li>
+        <li>Send a request naming the model, with a system instruction and the user's text</li>
+        <li>Read the reply and its usage record: tokens in and tokens out</li>
+      </ol>
+      <ul class="trap"><li>Paste the key into the notebook so teammates can run it<span class="why">a key in shared code is spent money: anyone who sees it can use it. Keep it in an environment variable or a secrets panel.</span></li></ul>
+      <div class="why">Key first, kept out of the code; then the client, the request and the reply. The usage record is what you are billed for, so log it from the first call.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="0,1">
+      <p>Your program sends incident reports to a model and must store a title and a risk number from 1 to 5 in a database. Which setting do you need?</p>
+      <ol class="a"><li>Structured output with a schema</li><li>Streaming</li><li>A higher temperature</li></ol>
+      <ol class="r"><li>Streaming makes the reply more accurate</li><li>A program needs a reply it can parse, not "Sure! Here are the key points"</li><li>Varied wording makes the risk numbers easier to read</li></ol>
+      <div class="why">With structured output you send a schema, such as an object with a title string and a risk number, and the reply is constrained to match it, so your code can parse it directly. Streaming changes only when the content arrives. The rule: if a program reads the reply, use structured output; if a person reads it, stream it.</div>
     </div>
   </div>
 </section>

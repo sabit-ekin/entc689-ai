@@ -395,7 +395,7 @@
 
 <section class="unit practice" data-id="c11-s01-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="45" data-tol="0" data-label="Corpus length =" data-unit="tokens">
       <p>A new corpus for byte-pair encoding (BPE): sea ×4, seat ×3, eat ×5, tea ×2, each word followed by the end marker _. Count the pairs, make the first merge, and give the length of the whole corpus in tokens <b>after</b> that merge.</p>
@@ -466,6 +466,45 @@ answer = 2 * V * d
     <div class="pq" data-type="critique">
       <div class="ask">Why do chatbots often miscount the letter r in "strawberry"?</div>
       <div class="reply"><span class="s">The model never sees letters; it receives token IDs, and the word is only two or three of them.</span> <span class="s bad">Tokenizers split every word into single characters, so the letters are there, but the model ignores them.<span class="why">Subword tokenizers keep frequent words and pieces whole. The letters are not in the input at all; the model only gets the IDs of a few pieces.</span></span> <span class="s">To count letters it has to have memorized how each of those tokens is spelled.</span> <span class="s bad">Byte-pair encoding picks its pieces by meaning, so "straw" and "berry" are always separate tokens.<span class="why">BPE merges the most frequent adjacent pairs; it knows nothing about meaning. How a word is split depends on the tokenizer and its training text.</span></span> <span class="s">Long numbers cause a similar problem: they are cut into chunks of digits.</span></div>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.596" data-tol="0.005" data-label="cos θ =">
+      <p>Two embeddings are \(\mathbf{a} = (1, 2, 2)\) and \(\mathbf{b} = (2, 0, 1)\). What is the cosine between them? Give three decimals.</p>
+      <div class="hint">Divide the dot product by <b>both</b> lengths. \(\lVert\mathbf{a}\rVert = 3\); \(\lVert\mathbf{b}\rVert = \sqrt{5}\), not 5.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Dot product: \(\mathbf{a}\cdot\mathbf{b} = 1\cdot 2 + 2\cdot 0 + 2\cdot 1 = 4\).</span></li>
+          <li><span>Lengths: \(\lVert\mathbf{a}\rVert = \sqrt{1 + 4 + 4} = 3\) and \(\lVert\mathbf{b}\rVert = \sqrt{4 + 0 + 1} = \sqrt{5} = 2.236\).</span></li>
+          <li><span>\(\cos\theta = 4 / (3 \cdot 2.236) = 4 / 6.708 = 0.596\), an angle of about 53.4°.</span></li>
+        </ol>
+        <p class="ex-ans">\(\cos\theta \approx 0.596\): the two vectors point in a fairly similar direction.</p>
+      </div>
+      <script type="text/x-python" class="key">
+import numpy as np
+a = np.array([1.0, 2.0, 2.0])
+b = np.array([2.0, 0.0, 1.0])
+answer = round(float(a @ b / (np.linalg.norm(a) * np.linalg.norm(b))), 3)
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="3">
+      <p>This code should embed four tokens and print the shape \((T, d) = (4, 6)\). It prints (10, 4). Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="A vocabulary of 10 tokens and d = 6 is fine.">V, d = 10, 6</li>
+        <li data-hint="E is V × d, one row per token, as it should be.">E = np.random.default_rng(0).normal(0, 1, (V, d))</li>
+        <li data-hint="Four token IDs, each from 0 to V − 1: fine.">ids = [1, 2, 3, 4]</li>
+        <li>X = E[:, ids]</li>
+        <li data-hint="Printing is fine; the shape is already wrong when X is made.">print(X.shape)</li>
+      </ol>
+      <div class="why">An embedding lookup reads <b>rows</b> of \(E\): one row of \(d\) numbers per token. <code>E[:, ids]</code> takes columns 1 to 4 of every vocabulary row instead, a 10 × 4 array. The fix is <code>X = E[ids]</code>, which gives the 4 × 6 matrix \(X\).</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>The embedding matrix \(E\) holds one <b class="gap">row</b> for each vocabulary token, so its shape is <b class="gap">V × d</b>. A text of \(T\) tokens becomes the matrix \(X\) of shape <b class="gap">T × d</b>. Multiplying a one-hot vector by \(E\) gives the same result as <b class="gap">indexing</b>, which is what libraries do.</p>
+      <div class="bank"><span>column</span><span>d × V</span><span>T × V</span><span>a softmax</span></div>
+      <div class="why">Row \(i\) of \(E\) is the learned vector of token \(i\), so \(E\) is \(V \times d\). Stacking the \(T\) rows read for a text gives \(X\), \(T \times d\), the input of the first block. The single 1 of a one-hot vector picks out one row, so the multiplication is just a lookup, and libraries index the row directly because it is much faster.</div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: nobody designs the numbers in an embedding. Why do "cat" and "dog" still end up with similar vectors?</p>
+      <div class="model">The rows of \(E\) start random and are trained, like any weight, to make next-token prediction better. "cat" and "dog" occur in similar contexts, followed by words like "sleeps" or "eats", so a vector that helps predict after one also helps after the other, and training pushes both in similar directions. This is the distributional hypothesis: a word is known by the company it keeps.</div>
+      <ul class="ideas"><li>\(E\) is learned by gradient descent on the next-token loss</li><li>The two words occur in similar contexts</li><li>Similar contexts reward similar vectors (the distributional hypothesis)</li></ul>
     </div>
   </div>
 </section>

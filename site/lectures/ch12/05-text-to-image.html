@@ -383,7 +383,7 @@
 
 <section class="unit practice" data-id="c12-s05-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="-1.7" data-tol="0.01" data-label="Guided \(\tilde\varepsilon\) =">
       <p>For one number of the latent, the network predicts \(\varepsilon(\varnothing) = 0.2\) with the empty prompt, \(\varepsilon(c_{\text{neg}}) = 0.3\) with the negative prompt and \(\varepsilon(c) = -0.1\) with the prompt. With a negative prompt and guidance scale \(w = 5\), what guided prediction \(\tilde\varepsilon\) does the sampler use?</p>
@@ -458,6 +458,49 @@ answer = round(s * N) * 2
         <li data-bin="2">Learns both conditional and unconditional predictions through condition dropout<span class="why">the U-Net is the only part trained on image–caption pairs, with the caption sometimes dropped.</span></li>
       </ul>
       <div class="why">Three networks, trained separately: the autoencoder handles perceptual detail, the text encoder turns words into vectors, and the U-Net does all the denoising in the latent space. The text encoder runs once per prompt and the decoder once per image; the U-Net runs at every step.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of making one image with Stable Diffusion 1.5 in order.</p>
+      <ol>
+        <li>Split the prompt into tokens, padded to 77</li>
+        <li>Encode the prompt and the empty prompt into 77 × 768 vectors</li>
+        <li>From a random 64 × 64 × 4 latent, at each step run the U-Net twice, mix with \(w\) and take a sampler step</li>
+        <li>Decode the clean latent once into a 512 × 512 × 3 image</li>
+      </ol>
+      <ul class="trap"><li>Decode the latent to pixels after every step<span class="why">all the denoising happens in the latent space; the decoder runs once per image, at the end.</span></li></ul>
+      <div class="why">The text encoder runs once per prompt, the U-Net at every step (twice with guidance), and the decoder once. Nearly all the time goes into the U-Net evaluations.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="4">
+      <p>With \(w = 0\) this sampler should ignore the prompt, yet its images still follow it. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="A random starting latent of the right shape. Fine.">z = rng.standard_normal((64, 64, 4))</li>
+        <li data-hint="Loop over the sampler's steps. Fine.">for t in timesteps:</li>
+        <li data-hint="The prediction with the empty prompt. Fine.">    e_u = unet(z, t, emb_empty)</li>
+        <li data-hint="The prediction with the prompt. Fine.">    e_c = unet(z, t, emb_prompt)</li>
+        <li>    e = e_c + w * (e_c - e_u)</li>
+        <li data-hint="One sampler step with the guided prediction. Fine.">    z = ddim_step(z, t, e)</li>
+        <li data-hint="One decode at the end. Fine.">img = decoder(z)</li>
+      </ol>
+      <div class="why">Guidance starts at the unconditional prediction: <code>e = e_u + w * (e_c - e_u)</code>. Starting at <code>e_c</code> adds the difference once too often: \(w = 0\) gives the conditional prediction \(\varepsilon(c)\) instead of the unconditional one, and every \(w\) acts like \(w + 1\).</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="1.0" data-tol="0.01" data-label="\(x\) after the step =">
+      <p>In a flow-matching model one number of the sample is \(x_t = 0.4\) at \(t = 0.5\), and the network predicts the velocity \(v_\theta = -1.2\). Where does one Euler step of size \(\Delta = 0.5\) toward \(t = 0\) put it?</p>
+      <div class="hint">The sampler moves against the velocity: \(x_{t-\Delta} = x_t - \Delta\, v_\theta\). Adding \(\Delta\, v_\theta\) instead gives −0.2.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>The path runs from data at \(t = 0\) to noise at \(t = 1\) with velocity \(\boldsymbol\varepsilon - \mathbf{x}_0\), so sampling moves against it: \(x_{t-\Delta} = x_t - \Delta\, v_\theta\).</span></li>
+          <li><span>\(x_0 \approx 0.4 - 0.5 \times (-1.2) = 0.4 + 0.6 = 1.0\).</span></li>
+        </ol>
+        <p class="ex-ans">\(x = 1.0\). If the path is straight this one step lands exactly on the data point; on curved, averaged paths a single big step misses, which is why rectified flow straightens them.</p>
+      </div>
+      <script type="text/x-python" class="key">
+xt, v, dt = 0.4, -1.2, 0.5
+answer = xt - dt * v
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>Image-to-image with a <mark data-fix="high" data-alts="zero|very low">low</mark> strength adds so much noise that only the rough colors and layout survive, and the result follows the new prompt.</p>
+      <div class="why">Strength sets the step the sampler starts from, \(t_0 = s\,T\). A low strength adds little noise, so only fine details can change; a high strength wipes out almost everything. In the toy model, strength 0.1 leaves every result blue, while 0.5 already turns 93 percent orange.</div>
     </div>
   </div>
 </section>

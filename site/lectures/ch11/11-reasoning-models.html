@@ -334,7 +334,7 @@
 
 <section class="unit practice" data-id="c11-s11-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="1.414" data-tol="0.01" data-label="\(A_i\) of a right answer =">
       <p>GRPO samples \(G = 6\) answers to one question. A checker finds 2 right (reward 1) and 4 wrong (reward 0). With \(A_i = (r_i - \operatorname{mean}(r)) / \operatorname{std}(r)\) and the population standard deviation (divide by \(G\)), what advantage does each right answer get?</p>
@@ -413,6 +413,41 @@ answer = 2 * 32e9 * 10000 / 1e12
         <span class="s bad">Its chain of thought is a faithful record of why it chose its answer.<span class="why">Nothing forces the written reasoning to be the real cause. When a hint in the prompt biased the answer, the chains almost never mentioned it: 1 of 426 such explanations did.</span></span>
         <span class="s bad">And with enough thinking time it can work out facts it never learned.<span class="why">Thinking longer helps a model use what it knows; it does not supply knowledge it lacks. Test-time compute helped mainly on questions where the model already had some success.</span></span>
       </div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="4">
+      <p>A model answered one question \(n = 12\) times, and \(c = 4\) answers were right. This pass@k estimate should print 0.745 for \(k = 3\). It prints 0.887. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="The binomial coefficient from the standard library is the right tool.">from math import comb</li>
+        <li data-hint="n answers, c right, k tries: the right arguments.">def pass_at_k(n, c, k):</li>
+        <li data-hint="Fewer than k wrong answers means every draw of k holds a right one: this guard is right.">    if n - c &lt; k:</li>
+        <li data-hint="Then pass@k is 1: fine.">        return 1.0</li>
+        <li>    return 1 - comb(n - c, k) / comb(n, c)</li>
+        <li data-hint="Printing is fine; the wrong number comes from the line before.">print(round(pass_at_k(12, 4, 3), 3))</li>
+      </ol>
+      <div class="why">pass@k is one minus the chance that \(k\) answers drawn from the \(n\) include no right one: \(\binom{n-c}{k} / \binom{n}{k}\). The denominator counts all ways to draw \(k\) answers, so it is <code>comb(n, k)</code>, not <code>comb(n, c)</code>. Here the bug gives \(1 - 56/495 = 0.887\) instead of \(1 - 56/220 = 0.745\).</div>
+    </div>
+    <div class="pq" data-type="sort" data-bins="Think longer (sequential)|Sample more (parallel)">
+      <p>Two ways to spend test-time compute. Which one does each card describe?</p>
+      <ul>
+        <li data-bin="0">Budget forcing appends "Wait" when the model tries to stop<span class="why">it makes one chain longer, so the model checks its own steps.</span></li>
+        <li data-bin="0">Later steps can catch and fix earlier mistakes<span class="why">only a single chain can read and revise its own earlier steps.</span></li>
+        <li data-bin="0">Snell et al.'s best choice on the easier questions<span class="why">on easier questions, sequential revisions of one answer worked best.</span></li>
+        <li data-bin="1">A majority vote over 64 answers (self-consistency)<span class="why">a vote needs many independent chains.</span></li>
+        <li data-bin="1">A learned scoring function re-ranks 1,000 samples<span class="why">a verifier picks one answer from many parallel chains.</span></li>
+        <li data-bin="1">Needs one key–value (KV) cache per answer<span class="why">each independent chain keeps its own cache, so memory grows with the number of chains.</span></li>
+      </ul>
+      <div class="why">Thinking longer makes one chain longer: it costs time, because the steps come one after another, and it lets the model revise itself. Sampling more runs \(N\) independent chains and picks one with a vote or a verifier: it costs memory and tokens, and it only helps if the picking works. Which pays more depends on how hard the question is for the model.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="0,2">
+      <p>A solution makes an error in step 2 but, by luck, still ends with the right final answer. Which kind of reward model gives it full credit?</p>
+      <ol class="a"><li>An outcome reward model (ORM)</li><li>A process reward model (PRM)</li><li>Neither of them</li></ol>
+      <ol class="r"><li>It was trained on human labels, so it rewards right answers</li><li>It grades every step, and the steps lead to the answer</li><li>It grades only the final answer, so it cannot see the wrong step</li><li>Any reward model rejects a solution with a wrong step</li></ol>
+      <div class="why">An outcome reward model gives one grade for the final answer, so a lucky right answer gets full credit. A process reward model grades every step: it marks step 2 wrong and points at the first error. That is why process supervision does not reward right answers reached by wrong steps, and why it picked more right solutions on MATH (78.2% against 72.4%).</div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: the rewards of DeepSeek-R1-Zero only checked the final answer and its format. Why did its answers still grow from about 500 to about 15,000 tokens during training?</p>
+      <div class="model">Group relative policy optimization (GRPO) makes an answer more likely when it scores better than the rest of its group, and the reward only asks whether the final answer is right. Answers that worked through the problem at length, reflecting and checking, were right more often, so they kept getting positive advantages, and the behavior that comes with them, writing more, was reinforced. Length was never rewarded directly; it grew because it paid.</div>
+      <ul class="ideas"><li>The reward checks only the final answer (and the format)</li><li>Longer answers with reflection and checking were right more often</li><li>GRPO raises answers that beat their group, so the long style spreads</li></ul>
     </div>
   </div>
 </section>

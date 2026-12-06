@@ -348,7 +348,7 @@
 
 <section class="unit practice" data-id="c13-s02-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="1196" data-tol="0.5" data-label="Visual tokens =">
       <p>A model cuts images into 28 × 28-pixel patches and does not resize them. How many visual tokens does a 1280 × 720 screenshot cost?</p>
@@ -422,6 +422,51 @@ answer = 180 * 75 * 8
       <ol class="a"><li>One end-to-end speech-to-speech model</li><li>A cascade: speech-to-text, a language model, text-to-speech</li><li>Either: they differ only in price</li></ol>
       <ol class="r"><li>A cascade replies faster than an end-to-end model</li><li>End-to-end models cannot hear the caller at all</li><li>The transcript in the middle can be logged and checked, and any text model with tool calling can be used</li><li>Only a cascade can stream its output</li></ol>
       <div class="why">The cascade writes a transcript on the way, which is exactly the written record the auditors need, and its middle model can be any text language model with tool calling. Its price is speed: the stages add up (1.35 s against 0.70 s end to end with the simulation's defaults, even with streaming), and tone of voice is lost at the transcript. End-to-end models are faster and keep the voice, but there is no transcript in the middle to inspect.</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="58800" data-tol="1" data-label="Tokens =">
+      <p>A model samples video at 1 frame per second. At low media resolution each frame costs 66 tokens, and the sound track costs 32 tokens per second. How many tokens is a 10-minute clip?</p>
+      <div class="hint">Count per second first: one frame plus one second of audio. Counting only the frames gives 39,600.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Per second: one frame (66 tokens) plus one second of audio (32 tokens) = 98 tokens.</span></li>
+          <li><span>10 minutes is 600 seconds.</span></li>
+          <li><span>Total: \(600 \times 98 = 58{,}800\) tokens.</span></li>
+        </ol>
+        <p class="ex-ans">58,800 tokens. At high resolution (258 tokens per frame) the same clip is \(600 \times 290 = 174{,}000\). And at 1 frame per second, anything that happens within a second can be missed.</p>
+      </div>
+      <script type="text/x-python" class="key">
+seconds = 10 * 60
+answer = seconds * (66 * 1 + 32)
+</script>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put Whisper's path from a recording to a transcript in order.</p>
+      <ol>
+        <li>Resample to 16,000 samples per second and cut 30-second chunks</li>
+        <li>Make an 80-channel log-Mel spectrogram, about 3,000 frames</li>
+        <li>Two convolution layers halve it to 1,500 positions</li>
+        <li>The transformer encoder processes the 1,500 positions</li>
+        <li>After task tokens, the decoder writes text tokens, attending to the encoder</li>
+      </ol>
+      <ul class="trap"><li>Turn the waveform into codec tokens by residual vector quantization<span class="why">codec tokens are for generating sound. Whisper reads a log-Mel spectrogram.</span></li></ul>
+      <div class="why">Sound becomes a spectrogram image, the encoder reads it, and the decoder is a language model over text that looks at the sound through cross-attention. The first output tokens choose the language, transcribe or translate, and timestamps.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="4">
+      <p>This log-Mel code runs, but a pure 1,020 Hz tone shows energy smeared over many frequency bins. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="25 ms frames and a 10 ms hop at 16 kHz. Fine.">N, H = 400, 160</li>
+        <li data-hint="A new frame starts every H samples. Fine.">starts = range(0, len(x) - N + 1, H)</li>
+        <li data-hint="Overlapping frames of N samples. Fine.">frames = np.array([x[i:i + N] for i in starts])</li>
+        <li data-hint="The Hann window is right. Is it used?">w = 0.5 - 0.5 * np.cos(2 * np.pi * np.arange(N) / N)</li>
+        <li>spec = np.abs(np.fft.rfft(frames, axis=1)) ** 2</li>
+        <li data-hint="Pooling through the triangular Mel filters. Fine.">mel = spec @ fbank.T</li>
+        <li data-hint="The logarithm of each filter's energy. Fine.">logmel = np.log(mel + 1e-10)</li>
+      </ol>
+      <div class="why">The window is computed but never applied. Each frame cut from the sine ends in jumps, and those jumps contain many frequencies. Write <code>np.fft.rfft(frames * w, axis=1)</code> so both ends fade smoothly to zero.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">Can I trust a vision–language model to count the bolts on a flange and read its small serial number from a phone photo?</div>
+      <div class="reply"><span class="s">Vision–language models (VLMs) read text in images as part of answering, without a separate optical character recognition (OCR) tool.</span> <span class="s bad">If it states a serial number confidently, it must have read it from the photo.<span class="why">When an image is shrunk to fit a token budget, small print can fall below the size of one patch, and the model may then guess a plausible value.</span></span> <span class="s bad">Counting is reliable, because the model sees every patch of the image.<span class="why">The model sees a few hundred patch vectors, not objects with positions. Counts of many small objects are often off.</span></span> <span class="s">Send a crop of the region that matters at higher resolution, and check counts and numbers another way when they matter.</span> <span class="s bad">To catch invented objects, ask for a free description and read it for mistakes.<span class="why">Yes-or-no questions about specific objects ("Is there a washer?") test for object hallucination more reliably than free descriptions.</span></span></div>
     </div>
   </div>
 </section>

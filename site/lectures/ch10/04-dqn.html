@@ -254,7 +254,7 @@
 
 <section class="unit practice" data-id="c10-s04-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.98" data-tol="0.005" data-label="Target \(y\) =">
       <p>A Double DQN samples the step \((s, a, r = -1, s')\) with \(\gamma = 0.99\); the episode goes on. At \(s'\) the online network gives Q-values \((4.0, 3.0, 2.5)\) for the three actions, and the target network gives \((2.0, 3.5, 1.0)\). What is the Double DQN target \(y\)?</p>
@@ -334,6 +334,52 @@ answer = (N / every) * (B / N)
       <ol class="a"><li>Above 0</li><li>About 0</li><li>Below 0</li></ol>
       <ol class="r"><li>The max picks whichever estimate happened to come out high</li><li>Errors that are zero on average cancel inside the max</li><li>The target network lags behind the online network</li><li>Discounting by \(\gamma\) pulls every value down</li></ol>
       <div class="why">Each estimate is right on average, but the largest of four noisy numbers is not: with errors of standard deviation 1 it averages 1.03. The max is not linear, so the errors do not cancel. Bootstrapping passes this overestimation from state to state; Double DQN removes most of it.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of the deep Q-network (DQN) algorithm in order. Steps 2 to 6 repeat. One step is a trap.</p>
+      <ol>
+        <li>Initialize \(\theta\) at random and set \(\theta^- = \theta\)</li>
+        <li>Choose \(a\) epsilon-greedily from \(Q(s, \cdot\,; \theta)\); observe \(r\), \(s'\) and whether the episode ended</li>
+        <li>Store \((s, a, r, s', \text{done})\) in the replay memory</li>
+        <li>Draw \(B\) steps at random from the memory</li>
+        <li>Compute each target \(y\) with \(\theta^-\) and take a gradient step on \(\theta\)</li>
+        <li>Every \(C\) steps, copy \(\theta\) into \(\theta^-\)</li>
+      </ol>
+      <ul class="trap"><li>Train on the latest \(B\) steps, in order<span class="why">consecutive steps are strongly correlated. Drawing at random from the memory is what breaks that correlation.</span></li></ul>
+      <div class="why">Act, store, sample, learn toward targets from the frozen copy, and refresh the copy now and then. Replay gives nearly independent examples; the target network holds the labels still between refreshes.</div>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="1606144" data-min="3" data-max="8" data-log>
+      <p>Estimate: in the Atari deep Q-network (DQN), the last convolutional layer gives 64 maps of 7 × 7, followed by a dense layer of 512 units. How many weights and biases does that dense layer have?</p>
+      <div class="why">\(7 \cdot 7 \cdot 64 = 3{,}136\) inputs: \(3{,}136 \cdot 512 + 512 = 1{,}606{,}144\), about 95 % of the network's 1,693,362 parameters.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Flatten the last feature maps: \(7 \cdot 7 \cdot 64 = 3{,}136\) numbers.</span></li>
+          <li><span>A dense layer has one weight per input and unit, plus one bias per unit: \(3{,}136 \cdot 512 + 512 = 1{,}606{,}144\).</span></li>
+          <li><span>Compared with the whole network: \(1{,}606{,}144 / 1{,}693{,}362 \approx 0.95\).</span></li>
+        </ol>
+        <p class="ex-ans">About 1.6 million parameters, almost all of the network.</p>
+      </div>
+      <script type="text/x-python" class="key">
+n_in = 7 * 7 * 64
+answer = n_in * 512 + 512
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="5">
+      <p>In this training loop, after the first refresh the targets drift with every update, as if there were no target network. <code>sgd_step</code> changes the arrays of <code>p</code> in place. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="Copying each array gives a frozen target network. Fine.">target = [w.copy() for w in p]</li>
+        <li data-hint="The loop is fine.">for i in range(steps):</li>
+        <li data-hint="Drawing a random mini-batch is experience replay. Fine.">    batch = sample(memory, B)</li>
+        <li data-hint="Updating the online weights is the point of the loop.">    sgd_step(p, batch, target)</li>
+        <li data-hint="Refreshing every C steps is right; look at how it is done.">    if (i + 1) % C == 0:</li>
+        <li>        target = p</li>
+      </ol>
+      <div class="why">After the first refresh, <code>target</code> and <code>p</code> name the same arrays, so every in-place update of the online network also moves the "frozen" copy. The refresh must copy again: <code>target = [w.copy() for w in p]</code>.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>The deadly triad that can make value learning diverge is function <b class="gap">approximation</b>, <b class="gap">bootstrapping</b> and <b class="gap">off-policy</b> learning. Q-learning with a network has all three.</p>
+      <div class="bank"><span>replay</span><span>on-policy</span><span>regularization</span></div>
+      <div class="why">Each ingredient is what makes the method useful: a network handles huge state spaces, bootstrapping learns from single steps, and off-policy learning reuses old data. The deep Q-network (DQN) keeps all three and tames them with experience replay and a target network.</div>
     </div>
   </div>
 </section>

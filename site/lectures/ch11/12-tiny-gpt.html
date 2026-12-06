@@ -247,7 +247,7 @@
 
 <section class="unit practice" data-id="c11-s12-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="27994" data-tol="0" data-label="Parameters =">
       <p>The tiny GPT has \(V = 26\), \(d = 32\), \(F = 128\), and one block of 12,608 parameters; with \(T = 16\) it has 14,874 in all. You give it two blocks of the same design and a context of \(T = 32\). How many parameters does it have now?</p>
@@ -330,6 +330,29 @@ answer = 175e9 / 14874
       </ol>
       <ul class="trap"><li>Average the 16 rows into one vector before the output layer<span class="why">every position makes its own prediction: one window gives 16 next-character problems, so the 16 rows stay separate.</span></li></ul>
       <div class="why">Embeddings, then the attention sub-layer and the feed-forward sub-layer, each with a layer norm before it and a residual connection around it, then the output layer. The mask is applied to the scores before the softmax, so row \(t\) puts weight only on positions 1 to \(t\).</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="2">
+      <p>This code cuts a batch of 16 training windows of length \(T = 16\) from the encoded text <code>data</code>. With it, the loss falls far below the entropy floor of 0.138, and the model cannot write. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="16 random start positions, leaving room for one more character: fine.">i = rng.integers(0, len(data) - T - 1, 16)</li>
+        <li data-hint="The inputs are 16 consecutive characters from each start: fine.">X = data[i[:, None] + np.arange(T)]</li>
+        <li>Y = data[i[:, None] + np.arange(T)]</li>
+        <li data-hint="The model and the loss are fine; look at what they are given.">loss, g = model(X, Y)</li>
+      </ol>
+      <div class="why">The targets must be the inputs moved one place to the left: <code>np.arange(1, T + 1)</code>. Here they equal the inputs, so the target at position \(t\) is the character at \(t\) itself, which attention may look at. The model only has to copy it, the loss drops toward 0, and it has learned nothing about what comes next.</div>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>In the tiny GPT, two attention heads of width 16 have <mark data-fix="the same number of" data-alts="half as many|four times as many">twice as many</mark> parameters as one head of width 32.</p>
+      <div class="why">Both use the same \(32 \times 32\) matrices \(W_Q\), \(W_K\), \(W_V\) and the same output projection. Two heads only cut the 32 columns of the queries, keys and values into two halves of 16 and compute attention on each half. The number of heads changes how the matrices are used, not how big they are.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>Before training, the loss of the tiny GPT is near <b class="gap">ln V</b>. No model that sees only the past can go below the <b class="gap">entropy</b> of the language, 0.138 nats per character, and the character <b class="gap">bigram</b> baseline reaches 1.15. The model ends at 0.24, above the floor, because the <b class="gap">first</b> few positions of each window have almost no context.</p>
+      <div class="bank"><span>log₂ V</span><span>variance</span><span>unigram</span><span>last</span></div>
+      <div class="why">Equal scores give every character probability \(1/V\), a loss of \(\ln V = \ln 26 = 3.258\). The entropy of the toy language is the floor, and the bigram, which looks only at the previous character, is the baseline to beat. From the sixth position of a window on, the trained model's loss is 0.14, right at the floor; the first positions, which see one or two characters, pull the average up to 0.24.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">I distilled the tiny GPT into a student ten times smaller. Why does training on the teacher's probabilities help?</div>
+      <div class="reply"><span class="s">After "… mat . the" the teacher gives cat 0.41, dog 0.23, bird 0.21 and fox 0.14, close to the language's own odds.</span> <span class="s">The one-hot label only says which animal this one sentence used.</span> <span class="s bad">The gain is large: the student's loss on new sentences is cut roughly in half.<span class="why">The gain is small but steady: over four students the loss on new sentences averaged 0.414 with plain labels and 0.383 with the teacher's probabilities, about 7% lower.</span></span> <span class="s">The soft targets carry more information per example and less noise.</span> <span class="s bad">It works because the student has more parameters than the teacher, so it can store the extra information.<span class="why">The student is the smaller model: width 8 and a feed-forward layer of 32, 1,434 parameters against the teacher's 14,874.</span></span></div>
     </div>
   </div>
 </section>

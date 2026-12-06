@@ -357,7 +357,7 @@
 
 <section class="unit practice" data-id="c12-s04-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.5" data-tol="0.01" data-label="Clean estimate \(\hat x_0\) =">
       <p>At a step with \(\bar\alpha_t = 0.36\), one pixel of a noisy image has the value \(x_t = 0.9\). The network predicts the noise \(\varepsilon_\theta(x_t, t) = 0.75\). What is the model's estimate \(\hat x_0\) of the clean pixel?</p>
@@ -449,6 +449,43 @@ answer = -np.sqrt(1 - abar) * score
     <div class="pq" data-type="tf" data-answer="false">
       <p>DDIM samples with the same trained network as DDPM, and it can jump far back in one step because it re-noises its clean estimate \(\hat{\mathbf{x}}_0\) with <mark data-fix="the predicted noise" data-alts="a larger dose of fresh noise|the score of the clean data">fresh Gaussian noise</mark>.</p>
       <div class="why">DDIM re-noises \(\hat{\mathbf{x}}_0\) to the earlier step \(t'\) with the network's own prediction \(\boldsymbol\varepsilon_\theta(\mathbf{x}_t, t)\). No new randomness enters, so the step is deterministic, a simple solver for the probability-flow ODE, and it can take large jumps: 50 DDIM steps match 1,000 DDPM steps on the ring data.</div>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="4.036e-5" data-tol="1e-7" data-min="-7" data-max="-1" data-log>
+      <p>Estimate: with the linear schedule of the denoising diffusion probabilistic model (DDPM) (\(T = 1000\), \(\beta_t\) from 0.0001 to 0.02 in equal steps), how large is \(\bar\alpha_T\), the share of the variance that is still signal at the last step?</p>
+      <div class="why">Use \(\log(1-\beta) \approx -\beta\): \(\log\bar\alpha_T \approx -\sum_t \beta_t = -1000 \times 0.01005 = -10.05\), so \(\bar\alpha_T \approx e^{-10} \approx 4 \times 10^{-5}\).</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>\(\bar\alpha_T = \prod_{t=1}^{1000}(1-\beta_t)\), so \(\log\bar\alpha_T = \sum_t \log(1-\beta_t)\).</span></li>
+          <li><span>For small \(\beta\), \(\log(1-\beta) \approx -\beta\). The \(\beta_t\) average \((0.0001 + 0.02)/2 = 0.01005\), so the sum is about \(-10.05\) and \(\bar\alpha_T \approx e^{-10.05} = 4.3 \times 10^{-5}\).</span></li>
+          <li><span>The exact product is \(4.04 \times 10^{-5}\).</span></li>
+        </ol>
+        <p class="ex-ans">\(\bar\alpha_T \approx 4 \times 10^{-5}\): the signal factor \(\sqrt{\bar\alpha_T}\) is 0.006. Nothing of the image is left, so \(\mathbf{x}_T\) is effectively \(\mathcal{N}(\mathbf{0}, \mathbf{I})\), which is what sampling starts from.</p>
+      </div>
+      <script type="text/x-python" class="key">
+beta = np.linspace(0.0001, 0.02, 1000)
+answer = float(np.prod(1 - beta))
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="3">
+      <p>This denoising diffusion probabilistic model (DDPM) training step runs, but the model it trains samples badly. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="A clean training image. Fine.">x0 = next_batch(data)</li>
+        <li data-hint="A random step from 1 to T. Fine.">t = rng.integers(1, T + 1)</li>
+        <li data-hint="Standard Gaussian noise of the image's shape. Fine.">eps = rng.standard_normal(x0.shape)</li>
+        <li>xt = abar[t] * x0 + (1 - abar[t]) * eps</li>
+        <li data-hint="Mean squared error between the true and the predicted noise: Algorithm 1.">loss = np.mean((eps - eps_net(xt, t)) ** 2)</li>
+        <li data-hint="One gradient step. Fine.">step(loss)</li>
+      </ol>
+      <div class="why">The one-line jump mixes with square roots: <code>np.sqrt(abar[t]) * x0 + np.sqrt(1 - abar[t]) * eps</code>. Without them the variance of \(\mathbf{x}_t\) is no longer 1, so the network trains on noisy images unlike the ones the forward process, and the sampler, actually produce.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>Langevin dynamics steps up the <b class="gap">score</b> and adds fresh <b class="gap">noise</b> each time; without that noise, every particle piles up on a peak top. Running it from a heavily blurred density to a sharp one, called <b class="gap">annealed</b> Langevin dynamics, lets particles cross the empty valley between peaks.</p>
+      <div class="bank"><span>loss</span><span>plain</span><span>likelihood</span></div>
+      <div class="why">The score \(\nabla_{\mathbf{x}}\log p(\mathbf{x})\) pulls toward high density; the noise term \(\sqrt{2\eta}\,\mathbf{z}\) spreads the particles so they match \(p\). Plain Langevin started on the left almost never reaches the right peak; the annealed version puts about 68 % on the right peak (true share 70 %) from either start. Running from heavy blur to none is what the reverse diffusion process does.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">Why did diffusion models replace generative adversarial networks (GANs) as the default for text-to-image generation?</div>
+      <div class="reply"><span class="s">Training is a plain regression: predict the added noise with a mean squared error, with no adversary to balance.</span> <span class="s">The samples cover the whole data distribution instead of collapsing onto a few modes.</span> <span class="s bad">They are also faster, since one network call makes a sample.<span class="why">Speed is diffusion's weakness: tens to a thousand network calls per sample (1 to 4 only after distillation). A GAN needs one.</span></span> <span class="s bad">Unlike a variational autoencoder, a diffusion model gives no likelihood at all.<span class="why">It is trained on a lower bound on the log-likelihood, like a VAE, and the probability-flow ordinary differential equation (ODE) even gives exact log-likelihoods.</span></span> <span class="s">In the trilemma of quality, coverage and speed, diffusion picks quality and coverage.</span></div>
     </div>
   </div>
 </section>

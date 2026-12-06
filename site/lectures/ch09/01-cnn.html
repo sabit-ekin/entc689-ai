@@ -376,7 +376,7 @@
 
 <section class="unit practice" data-id="c09-s01-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="31" data-tol="0" data-label="Output size \(o\) =">
       <p>A 64 × 64 image goes through a convolution with a 5 × 5 kernel, stride \(s = 2\) and padding \(p = 1\). How many cells does the output have along each axis?</p>
@@ -457,6 +457,45 @@ answer = r
       <ol class="a"><li>Train a deep convolutional network from scratch on the 300 photos</li><li>Take a network trained on a large photo dataset, freeze it, and train a new 4-output last layer</li><li>Flatten the pixels and train a dense network</li></ol>
       <ol class="r"><li>Early layers detect edges and textures that suit almost any image, and a new last layer has few weights to fit</li><li>The pretrained network has already seen weld defects</li><li>Convolutional layers are translation invariant, so they need little data</li><li>Dense layers need less data than convolutional ones</li></ol>
       <div class="why">This is transfer learning. Millions of weights cannot be fitted to 300 images, but the pretrained feature extractor already detects generic patterns, and the new layer has only a few thousand weights. If the validation results call for it, fine-tune later layers with a small learning rate. The pretrained network has not seen your classes, and convolution is equivariant, not invariant.</div>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="805371904" data-min="2" data-max="11" data-log>
+      <p>Estimate: a 64 × 64 color image goes to 16 feature maps of 64 × 64. How many parameters would a dense layer need for the same input and output sizes?</p>
+      <div class="why">\(12{,}288\) inputs and \(65{,}536\) outputs: \(12{,}288 \cdot 65{,}536 + 65{,}536 \approx 8.1 \times 10^{8}\). A same-padded 3 × 3 convolution with 16 filters needs 448.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Input: \(64 \cdot 64 \cdot 3 = 12{,}288\) values. Output: \(64 \cdot 64 \cdot 16 = 65{,}536\) values.</span></li>
+          <li><span>A dense layer has one weight per input–output pair plus one bias per output: \(12{,}288 \cdot 65{,}536 + 65{,}536 = 805{,}371{,}904\).</span></li>
+          <li><span>A 3 × 3 convolution with padding 1 and 16 filters gives the same output shape with \((3 \cdot 3 \cdot 3 + 1) \cdot 16 = 448\) parameters, about 1.8 million times fewer.</span></li>
+        </ol>
+        <p class="ex-ans">About \(8 \times 10^{8}\) parameters for the dense layer.</p>
+      </div>
+      <script type="text/x-python" class="key">
+n_in = 64 * 64 * 3
+n_out = 64 * 64 * 16
+answer = n_in * n_out + n_out
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="5">
+      <p>This 2 × 2 max pooling with stride 2 returns \(\begin{bmatrix} 6 & 7 \\ 6 & 7 \end{bmatrix}\) for the section's 4 × 4 example instead of \(\begin{bmatrix} 6 & 8 \\ 3 & 4 \end{bmatrix}\). Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="The signature is fine.">def max_pool(A, s=2):</li>
+        <li data-hint="A 4 × 4 map with stride 2 gives 2 cells per axis. This is right.">    n = A.shape[0] // s</li>
+        <li data-hint="The output array has the right shape.">    out = np.zeros((n, n))</li>
+        <li data-hint="The loops run over the output cells. They are fine.">    for i in range(n):</li>
+        <li data-hint="The loops run over the output cells. They are fine.">        for j in range(n):</li>
+        <li>            out[i, j] = A[i:i + s, j:j + s].max()</li>
+        <li data-hint="Returning the result is fine.">    return out</li>
+      </ol>
+      <div class="why">Output cell \((i, j)\) must read the window that starts at row \(i s\) and column \(j s\). Slicing from \(i\) moves the window by one cell, not by the stride, so the windows overlap and the last row and column of the map are never seen. The fix is <code>A[i*s:i*s + s, j*s:j*s + s].max()</code>.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>Transfer learning: in feature extraction you <b class="gap">freeze</b> the pretrained layers and train only a new <b class="gap">last</b> layer. If you have enough data, you then fine-tune with a <b class="gap">smaller</b> learning rate.</p>
+      <div class="bank"><span>reset</span><span>first</span><span>larger</span></div>
+      <div class="why">The pretrained feature extractor already detects edges, textures and shapes, so only the new output layer for your classes has to be learned at first. Fine-tuning later adjusts the old weights; a learning rate ten to a hundred times smaller keeps it from destroying what they have learned.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">Why do convolutional layers need so few parameters?</div>
+      <div class="reply"><span class="s">Each output cell looks only at a small window of the input.</span> <span class="s">The same kernel weights are used at every position, so the count does not depend on the image size.</span> <span class="s bad">For example, 32 filters of 3 × 3 on a color image need \(3 \cdot 3 \cdot 32 = 288\) parameters.<span class="why">Each filter spans all 3 input channels and has a bias: \((3 \cdot 3 \cdot 3 + 1) \cdot 32 = 896\).</span></span> <span class="s bad">Fewer parameters also means fewer multiplications, so convolutions are cheap to compute.<span class="why">The few weights are reused at every position. Convolutions are cheap to store but comparatively expensive to compute.</span></span> <span class="s">The price is an assumption: the same local patterns are useful everywhere in the image.</span></div>
     </div>
   </div>
 </section>

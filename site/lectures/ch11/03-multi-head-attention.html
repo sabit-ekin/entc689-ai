@@ -347,7 +347,7 @@
 
 <section class="unit practice" data-id="c11-s03-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="choice" data-answer="1">
       <p>As in the worked example, animal, street and it have the rows \((1, 0, 1, 0)\), \((0, 1, 0, 1)\) and \((1, 0, 0, 1)\), and every projection is the identity. Now there is <b>one</b> head with \(d_k = 4\) that uses all four columns. What weight does "it" put on itself?</p>
@@ -421,6 +421,45 @@ answer = 2 * layers * kv_heads * dk * nbytes * T / 1e9
     <div class="pq" data-type="critique">
       <div class="ask">Why do transformers use several attention heads instead of one?</div>
       <div class="reply"><span class="s">One head computes one softmax, so it gives each token one weighted average.</span> <span class="s bad">The heads run one after another, each refining the output of the head before it.<span class="why">All heads read the same input \(X\) at the same time, side by side. Information passes from one head to another only across layers, as with induction heads.</span></span> <span class="s">With several heads, one can track what a pronoun refers to while another looks at the previous word.</span> <span class="s bad">Before training, each head is assigned its relation, such as coreference or the previous word.<span class="why">Nobody assigns the relations. Each head starts from random matrices and learns from data; researchers find the relations afterwards by inspecting the trained heads.</span></span> <span class="s">\(W_O\) mixes the concatenated heads and gives each token a vector of length \(d\) again.</span></div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the lines in order so that they compute multi-head attention for the rows of <code>X</code>. <code>split</code> cuts a \(T \times d\) matrix into \(h\) blocks of \(d_k\) columns.</p>
+      <ol class="code">
+        <li>Q, K, V = X @ WQ, X @ WK, X @ WV</li>
+        <li>Q, K, V = split(Q), split(K), split(V)</li>
+        <li>A = softmax(Q @ K.transpose(0, 2, 1) / np.sqrt(dk))</li>
+        <li>H = A @ V</li>
+        <li>concat = H.transpose(1, 0, 2).reshape(T, d)</li>
+        <li>out = concat @ WO</li>
+      </ol>
+      <ul class="trap"><li>out = H.mean(axis=0) @ WO<span class="why">averaging the heads blends their answers into one, which is exactly what several heads are meant to avoid; it also gives \(T \times d_k\), not \(T \times d\). The heads are placed side by side.</span></li></ul>
+      <div class="why">One big projection each for \(Q\), \(K\), \(V\); cut them into \(h\) heads; scaled dot-product attention in every head at once (\(h \times T \times T\) weights); mix each head's values; put the head outputs side by side to get \(T \times d\) again; and mix them with \(W_O\).</div>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="2147483648" data-min="7" data-max="11" data-log>
+      <p>Estimate: a model has \(d = 4{,}096\) and 32 layers, each with ordinary multi-head attention. How many weights do \(W_Q\), \(W_K\), \(W_V\) and \(W_O\) hold in all layers together (no biases)?</p>
+      <div class="why">Each layer has \(4d^2\) weights, whatever the number of heads; multiply by the number of layers.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>One layer: \(4d^2 = 4 \times 4{,}096^2 = 67{,}108{,}864\).</span></li>
+          <li><span>32 layers: \(32 \times 67{,}108{,}864 = 2{,}147{,}483{,}648\), about 2.1 billion.</span></li>
+        </ol>
+        <p class="ex-ans">About 2.1 billion attention weights. The number of heads does not enter, because \(d_k = d/h\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+d, layers = 4096, 32
+answer = 4 * d * d * layers
+</script>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,1">
+      <p>A multi-head layer drops \(W_O\) and outputs the concatenated heads directly. What happens?</p>
+      <ol class="a"><li>The output has the wrong shape, so the next layer fails</li><li>The shape is still \(T \times d\), but the heads' answers are never combined</li><li>Nothing changes: \(W_O\) only rescales the output</li></ol>
+      <ol class="r"><li>The concatenation of \(h\) heads is \(h \cdot d\) numbers wide</li><li>The concatenation is \(h \cdot d_k = d\) wide, and each block of \(d_k\) numbers holds one head's output only</li><li>Training always turns \(W_O\) into the identity</li></ol>
+      <div class="why">With \(d_k = d/h\) the \(h\) head outputs side by side are exactly \(d\) numbers per token, so the shape is fine. But the first \(d_k\) numbers come only from head 1, the next \(d_k\) only from head 2, and so on. \(W_O\) (\(d \times d\)) lets every output number combine information from every head, for example "the referent is animate" and "the next word is a verb".</div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: why can an induction head, which copies "Ring" after a second "Aggie", not work with a single layer of attention?</p>
+      <div class="model">The induction head's query for the current "Aggie" looks for a key that says "my previous token was Aggie". That information is not in the vector of "Ring" at the start; a previous-token head in an earlier layer has to write it there. Heads in the same layer all read the same input side by side, so one cannot use what another wrote: the two heads must sit in two stacked layers.</div>
+      <ul class="ideas"><li>The induction head matches keys that carry "my previous token was Aggie"</li><li>A previous-token head must first write that into the vector of "Ring"</li><li>Heads in one layer read the same input in parallel, so this needs two layers</li></ul>
     </div>
   </div>
 </section>
