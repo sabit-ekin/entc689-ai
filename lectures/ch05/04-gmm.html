@@ -354,7 +354,7 @@
 
 <section class="unit practice" data-id="c05-s04-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.4046" data-tol="0.005" data-label="\(\gamma_1\) =">
       <p>Two components on a line have weights \(\pi = (0.2, 0.8)\), means \(\mu = (0, 2)\) and standard deviations 1 and 1. What is the responsibility \(\gamma_1\) of component 1 for the point \(x = 0.5\)?</p>
@@ -434,6 +434,45 @@ answer = g @ x / g.sum()
     <div class="pq" data-type="tf" data-answer="false">
       <p>For \(n = 400\) points, BIC adds \(\ln 400 \approx 5.99\) per parameter and AIC adds 2, so <mark data-fix="BIC" data-alts="the log-likelihood|neither of them">AIC</mark> tends to choose fewer components.</p>
       <div class="why">A larger penalty per parameter favors simpler models, so BIC, at 5.99 per parameter, chooses fewer components. On the section's 400 points BIC picks \(K = 4\), the true number, while AIC goes on to \(K = 6\). The log-likelihood alone has no penalty and always asks for more components.</div>
+    </div>
+    <div class="pq" data-type="choice" data-answer="1">
+      <p>Full-covariance mixtures on \(n = 500\) points in \(d = 2\) reach log-likelihoods \(\log L = -1450\), \(-1420\) and \(-1412\) for \(K = 2, 3, 4\). Which \(K\) does the Bayesian information criterion (BIC) choose?</p>
+      <ol>
+        <li>\(K = 2\)<span class="why">Its BIC is 2968.4, the highest of the three: the simplest model fits too poorly.</span></li>
+        <li>\(K = 3\)<span class="why">Right. With \(p = 6K - 1 = 11, 17, 23\) parameters, BIC \(= -2 \log L + p \ln 500\) is 2968.4, 2945.6 and 2966.9: lowest at \(K = 3\).</span></li>
+        <li>\(K = 4\)<span class="why">It has the highest log-likelihood, but its 6 extra parameters cost \(6 \ln 500 \approx 37.3\) while the fit gains only \(2 \times 8 = 16\). The Akaike information criterion (AIC), with its smaller penalty, would pick \(K = 4\).</span></li>
+        <li>You cannot tell without the data<span class="why">BIC needs only \(\log L\), the number of parameters and \(n\), and all three are known.</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Parameters with full covariances in \(d = 2\): \((K - 1) + 2K + 3K = 6K - 1\), so 11, 17 and 23.</span></li>
+          <li><span>\(\ln 500 \approx 6.215\). BIC \(= -2 \log L + p \ln n\): \(2900 + 68.4 = 2968.4\); \(2840 + 105.6 = 2945.6\); \(2824 + 142.9 = 2966.9\).</span></li>
+          <li><span>The lowest is 2945.6, at \(K = 3\). For comparison, AIC \(= -2 \log L + 2p\) gives 2922, 2874 and 2870, lowest at \(K = 4\).</span></li>
+        </ol>
+        <p class="ex-ans">BIC chooses \(K = 3\): the gain in fit from a fourth component does not pay for its 6 parameters.</p>
+      </div>
+      <script type="text/x-python" class="key">
+n, d = 500, 2
+K = np.array([2, 3, 4])
+logL = np.array([-1450.0, -1420.0, -1412.0])
+p = (K - 1) + K * d + K * d * (d + 1) // 2
+answer = int(K[np.argmin(-2 * logL + p * np.log(n))])
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="2">
+      <p>This M-step for a mixture on a line computes the variances from a value that has not been updated yet. <code>R</code> holds the responsibilities, one row per point. Click the line at fault.</p>
+      <ol class="code"><li data-hint="The effective counts are the column sums of R: this is fine.">Nk = R.sum(axis=0)</li><li data-hint="The new weight is the effective count over n: this is fine.">pi_ = Nk / len(x)</li><li>var = (R * (x[:, None] - mu) ** 2).sum(axis=0) / Nk</li><li data-hint="This is the right weighted mean. Ask which mean the line above it used.">mu = (R * x[:, None]).sum(axis=0) / Nk</li></ol>
+      <div class="why">The variance is the weighted spread around the <em>new</em> mean, but this line runs before the mean is updated, so it measures the spread around the old one. Compute <code>mu</code> first, then <code>var</code>. The spread around any other point is larger than around the weighted mean, so the bug can only make the variances too large.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>In Bayes' terms, the weight \(\pi_k\) is the <b class="gap">prior</b> probability of component \(k\), and the responsibility \(\gamma_{ik}\) is the <b class="gap">posterior</b> probability of component \(k\) given \(\mathbf x_i\). In the M-step each mean becomes a <b class="gap">weighted</b> average of all the points, and the log-likelihood never <b class="gap">decreases</b> from one round to the next.</p>
+      <div class="bank"><span>uniform</span><span>median</span><span>increases</span></div>
+      <div class="why">The responsibility is Bayes' rule: prior \(\pi_k\) times the density of the point under component \(k\), divided by the mixture density \(p(\mathbf x_i)\). The M-step counts every point \(\gamma_{ik}\) times. Every round of EM raises the log-likelihood or leaves it unchanged, though it can stop at a local maximum.</div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: why can the likelihood of a Gaussian mixture grow without bound, and what do implementations do about it?</p>
+      <div class="model">If one component shrinks onto a single data point, its variance goes to zero and its density at that point, and with it the likelihood, grows without limit. The "best" fit is then a useless spike on one point. Implementations add a small constant to the diagonal of every covariance (scikit-learn's <code>reg_covar</code>), so no variance can reach zero, and several starts make such a collapse less likely to win.</div>
+      <ul class="ideas"><li>A component can collapse onto one point, with variance going to zero</li><li>Its density there, and so the likelihood, then grows without bound</li><li>A small constant added to the covariance diagonal prevents it</li></ul>
     </div>
   </div>
 </section>

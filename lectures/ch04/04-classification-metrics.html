@@ -277,7 +277,7 @@
 
 <section class="unit practice" data-id="c04-s04-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.2963" data-tol="0.005" data-label="Precision =">
       <p>Another defect detector, not the one in the figures, has recall (true positive rate) 0.80 and false positive rate 0.10. It inspects 1000 parts, 5% of them defective. What is its precision? Give a decimal.</p>
@@ -343,6 +343,50 @@ answer = np.mean(pos[:, None] > neg[None, :])
     <div class="pq" data-type="critique">
       <div class="ask">My fraud model has 99.4% accuracy and an AUC of 0.95. Only 0.6% of transactions are fraud. Is it ready to deploy?</div>
       <div class="reply"><span class="s">First compare the accuracy with the share of the largest class: always answering "not fraud" also scores 99.4%.</span> <span class="s bad">So the 99.4% shows that your model beats that baseline by a wide margin.<span class="why">It ties the baseline exactly. On data this imbalanced, accuracy says nothing about whether any fraud is caught.</span></span> <span class="s bad">An AUC of 0.95 means that about 95% of the transactions it flags are real fraud.<span class="why">AUC is the chance that a fraud case scores above a normal one. The share of flags that are right is precision, which can be low when positives are this rare.</span></span> <span class="s">With so few positives, look at the precision-recall curve, and at precision and recall at the threshold you plan to use.</span> <span class="s bad">Choose that threshold by trying several on the test set and keeping the best.<span class="why">Choose it on validation data from the costs of the two errors. The test set is scored once, at the end.</span></span></div>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.5357" data-tol="0.005" data-label="\(F_2\) =">
+      <p>A detector has \(TP = 30\), \(FP = 10\) and \(FN = 30\). Misses are the costly error, so you report \(F_2\) instead of \(F_1\). What is \(F_2\)?</p>
+      <div class="hint">Precision is 0.75 and recall 0.5. In \(F_\beta = (1 + \beta^2)\,\frac{\text{precision} \cdot \text{recall}}{\beta^2\,\text{precision} + \text{recall}}\) the factor \(\beta^2 = 4\) multiplies precision in the denominator; putting it on recall gives \(F_{0.5} = 0.682\). \(F_1\) is 0.6.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Precision \(= 30/(30 + 10) = 0.75\); recall \(= 30/(30 + 30) = 0.5\).</span></li>
+          <li><span>With \(\beta = 2\): \(F_2 = 5 \times \dfrac{0.75 \times 0.5}{4 \times 0.75 + 0.5} = \dfrac{1.875}{3.5} = 0.536\).</span></li>
+          <li><span>Compare: \(F_1 = 2 \times 0.375/1.25 = 0.6\). \(F_2\) sits closer to the weak recall, 0.5.</span></li>
+        </ol>
+        <p class="ex-ans">\(F_2 \approx 0.536\): the detector misses half the positives, and \(F_2\) weighs that more heavily than \(F_1\) does.</p>
+      </div>
+      <script type="text/x-python" class="key">
+tp, fp, fn, beta = 30, 10, 30, 2.0
+p, r = tp / (tp + fp), tp / (tp + fn)
+answer = (1 + beta ** 2) * p * r / (beta ** 2 * p + r)
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="4">
+      <p>This code reports \(F_1 = 0.525\) for the rule that flags every part, which has precision 0.05 and recall 1.0. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="True positives: flagged and defective. Fine.">tp = np.sum((pred == 1) &amp; (y == 1))</li>
+        <li data-hint="False positives: flagged but good. Fine.">fp = np.sum((pred == 1) &amp; (y == 0))</li>
+        <li data-hint="False negatives: passed but defective. Fine.">fn = np.sum((pred == 0) &amp; (y == 1))</li>
+        <li data-hint="Both ratios are right: they give 0.05 and 1.0.">prec, rec = tp / (tp + fp), tp / (tp + fn)</li>
+        <li>f1 = (prec + rec) / 2</li>
+      </ol>
+      <div class="why">F1 is the harmonic mean, <code>2 * prec * rec / (prec + rec)</code>, or <code>2 * tp / (2 * tp + fp + fn)</code>. The plain average, 0.525, makes a useless rule look acceptable; the harmonic mean gives an honest 0.095, pulled toward the smaller of the two numbers.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>True positive rate (TPR) = TP / (TP + <b class="gap">FN</b>) and false positive rate (FPR) = FP / (FP + <b class="gap">TN</b>). Each rate is computed inside <b class="gap">one class</b>, and a model whose scores carry no information lands on the <b class="gap">diagonal</b> of the receiver operating characteristic (ROC) plot.</p>
+      <div class="bank"><span>TP</span><span>FP</span><span>both classes</span><span>top-left corner</span></div>
+      <div class="why">The true positive rate is the share of real positives that are flagged; the false positive rate is the share of real negatives that are flagged. Neither mixes the classes, which is why the ROC curve does not move when the class balance changes. Scores without information flag positives and negatives at the same rate, so TPR = FPR: the diagonal. The top-left corner is the perfect classifier.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps for drawing a receiver operating characteristic (ROC) curve from a list of scores in order. One piece is a trap.</p>
+      <ol>
+        <li>Sort the examples by score, highest first, and start at (0, 0), where a threshold above every score flags nothing</li>
+        <li>Walk down the list: each positive moves the curve up, each negative moves it right</li>
+        <li>Arrive at (1, 1): a threshold below every score flags everything</li>
+        <li>Measure the area under the staircase: the area under the curve (AUC)</li>
+      </ol>
+      <ul class="trap"><li>Move up for every score above 0.5 and right for every score below it<span class="why">the direction depends on the true label, not on one threshold. The curve covers every threshold at once.</span></li></ul>
+      <div class="why">Lowering the threshold past one example flags it. A positive adds \(1/P\) to the true positive rate (up), a negative adds \(1/N\) to the false positive rate (right), where \(P\) and \(N\) count the positives and negatives. The area under the staircase equals the share of positive-negative pairs ranked the right way round.</div>
     </div>
   </div>
 </section>

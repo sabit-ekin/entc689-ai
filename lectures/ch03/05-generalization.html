@@ -258,7 +258,7 @@
 
 <section class="unit practice" data-id="c03-s05-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The computation has a detailed solution.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The computation has a detailed solution.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="choice" data-answer="1">
       <p>A model has training error exactly 0 on its 15 training points. What does that tell you about its test error?</p>
@@ -319,6 +319,33 @@ answer = np.mean((yhat - y) ** 2) - 0.010
       <p>Two hundred models guess at random on 50 coin-flip labels, and the best one scores 68% on the test set. In two or three sentences: why is that 68% not evidence of a good model?</p>
       <div class="model">Every score measured on a finite set contains some luck. The best of 200 scores was selected for being high, so it is high mostly because of luck: on new data the same model is back at 50%. That is why the test set is used once, for one model chosen beforehand, and choices are made on validation data.</div>
       <ul class="ideas"><li>A score on a finite set includes luck</li><li>Picking the best of many scores picks the luckiest one</li><li>On new data it falls back to 50%</li><li>So choose on validation data and use the test set once</li></ul>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>The generalization gap \(E_{\text{test}} - E_{\text{train}}\) is <mark data-fix="usually" data-alts="never|only for a perfect model">always</mark> positive.</p>
+      <div class="why">The test error is usually the larger one, because training chose the parameters to make the training error small. With a small training set, chance can make the test points easier than the training points: in the section's example the gap is slightly negative for degrees 0 to 2 (by 0.041 at degree 1). It is the size of a positive gap that warns of overfitting.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="0,1">
+      <p>The noise in a dataset has variance \(\sigma^2 = 0.0625\). A model reaches a training error (mean squared error) of 0.003. What does that suggest?</p>
+      <ol class="a"><li>The model is fitting the noise</li><li>The model has found the true pattern almost exactly</li><li>The model is underfitting</li></ol>
+      <ol class="r"><li>A training error that low proves an excellent test error</li><li>No model can beat the noise level on new data, so a training error far below it comes from fitting accidents of the sample</li><li>Both errors must be high for a model to fit the noise</li></ol>
+      <div class="why">The noise is the part of each measurement that the next sample will not share. A model whose training error is far below \(\sigma^2\) has bent itself around that noise. Expect its held-out error to be well above 0.0625: in the section's example, degree 9 has training error 0.003 and test error 0.142.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="3">
+      <p>The code should choose the polynomial degree without ever looking at the test rows. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="Starting values: fine.">best, best_err = None, np.inf</li>
+        <li data-hint="Ten candidate degrees: fine.">for deg in range(10):</li>
+        <li data-hint="Fitting on the training rows is right.">    c = np.polyfit(x_tr, y_tr, deg)</li>
+        <li>    err = np.mean((np.polyval(c, x_te) - y_te) ** 2)</li>
+        <li data-hint="Keeping the lowest error is right, once the error is measured on the right rows.">    if err &lt; best_err: best, best_err = deg, err</li>
+        <li data-hint="Reporting is fine if the number is honest; look where it came from.">print(best, best_err)</li>
+      </ol>
+      <div class="why">The degree is chosen on the test rows, so the reported error is the best of ten test scores and partly luck. Compare the candidates on validation rows (<code>x_va, y_va</code>), then measure the chosen model on the test rows once.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>Both errors high and close: the model is <b class="gap">underfitting</b>, and a more <b class="gap">flexible</b> model or better features will help. A low training error with a much higher held-out error: the model is <b class="gap">overfitting</b>, and more <b class="gap">data</b> or a simpler model will help.</p>
+      <div class="bank"><span>converging</span><span>noise</span><span>validation</span></div>
+      <div class="why">Read the two errors together before changing anything. A model that cannot even fit its training data needs more flexibility, not more data. A model that fits its sample too closely needs more data, a simpler form or regularization; more flexibility makes it worse.</div>
     </div>
   </div>
 </section>

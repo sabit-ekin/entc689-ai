@@ -352,7 +352,7 @@
 
 <section class="unit practice" data-id="c04-s10-selfcheck" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.4" data-tol="0.005" data-label="\(\lVert\mathbf{w}\rVert\) =">
       <p>A hard-margin SVM is trained on two points only: \(\mathbf{x}_+ = (4, 3)\) with \(y = +1\) and \(\mathbf{x}_- = (1, -1)\) with \(y = -1\). What is the length \(\lVert\mathbf{w}\rVert\) of its weight vector?</p>
@@ -435,6 +435,41 @@ answer = 0.5 * w @ w + C * hinge.sum()
     <div class="pq" data-type="critique">
       <div class="ask">Why does an SVM use the hinge loss, and when should I pick it over logistic regression?</div>
       <div class="reply"><span class="s">The hinge loss \(\max(0, 1 - y f)\) is exactly zero for every point beyond its margin line, so those points have no influence on the solution.</span> <span class="s bad">Because the hinge loss is smooth everywhere, the SVM is trained with plain gradient descent, just like logistic regression.<span class="why">The hinge has a corner at \(y f = 1\), where it has no derivative. SVMs are trained as a quadratic program, usually with sequential minimal optimization (SMO), or with subgradient steps.</span></span> <span class="s bad">The SVM output is a calibrated probability, so a score of 0.8 means an 80% chance.<span class="why">An SVM outputs a score whose sign is the class. Probabilities need an extra fitting step; if you need them, logistic regression is the direct tool.</span></span> <span class="s">With a kernel, the same method draws curved boundaries.</span> <span class="s bad">Since only the support vectors count, you do not need to scale the features.<span class="why">Margins and RBF similarities are built from distances, so a feature in large units dominates them. Standardize every feature with the training set's mean and standard deviation.</span></span> <span class="s">On very large datasets a kernel SVM gets slow; a linear SVM or logistic regression is the easier choice.</span></div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="4">
+      <p>A kernel support vector machine (SVM) was trained correctly, but this prediction code gives wrong labels. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="The header is fine.">def rbf(SV, x, gamma):</li>
+        <li data-hint="One RBF similarity per support vector, from the squared distance: right.">    return np.exp(-gamma * np.sum((SV - x) ** 2, axis=1))</li>
+        <li data-hint="The header is fine.">def decision(x, SV, alpha, y, b, gamma):</li>
+        <li data-hint="The similarities to the support vectors: right.">    k = rbf(SV, x, gamma)</li>
+        <li>    return np.sum(alpha * k) + b</li>
+        <li data-hint="The header is fine; look at how the score is built.">def predict(x, SV, alpha, y, b, gamma):</li>
+        <li data-hint="The prediction is the sign of the score: right.">    return np.sign(decision(x, SV, alpha, y, b, gamma))</li>
+      </ol>
+      <div class="why">The labels are missing. The decision function is \(f(\mathbf{x}) = \sum_i \alpha_i y_i\, k(\mathbf{x}_i, \mathbf{x}) + b\). With \(\alpha_i \ge 0\) and \(k &gt; 0\), every term of <code>np.sum(alpha * k)</code> pushes the score up, so the support vectors of the \(-1\) class can never pull it down. Use <code>np.sum(alpha * y * k) + b</code>.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of fitting a support vector machine (SVM) with a radial basis function (RBF) kernel honestly in order.</p>
+      <ol>
+        <li>Split the data into training, validation and test sets.</li>
+        <li>Fit the scaler on the training set; standardize all three.</li>
+        <li>For each \((C, \gamma)\) on a log grid, train, then score on validation.</li>
+        <li>Keep the best pair; score it once on the test set.</li>
+      </ol>
+      <ul class="trap"><li>Let the solver learn \(C\) and \(\gamma\) with the \(\alpha_i\).<span class="why">\(C\) and \(\gamma\) are not learned: they are fixed before solving and chosen on validation data.</span></li></ul>
+      <div class="why">Margins and RBF similarities are built from distances, so the features are standardized, with the training set's mean and standard deviation only. \(C\) and \(\gamma\) interact, so they are tuned together on a grid such as 0.01, 0.1, 1, 10, 100.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>To classify a new point, a kernel support vector machine (SVM) compares it with every <b class="gap">support vector</b> through the kernel, weights each comparison by \(\alpha_i y_i\), adds \(b\) and takes the <b class="gap">sign</b>. A training point that is not a support vector has \(\alpha_i\) equal to <b class="gap">zero</b>, so it plays no part.</p>
+      <div class="bank"><span>class mean</span><span>probability</span><span>one</span></div>
+      <div class="why">The decision function is \(f(\mathbf{x}) = \sum_{i \in \text{SV}} \alpha_i y_i\, k(\mathbf{x}_i, \mathbf{x}) + b\) and \(\hat y = \operatorname{sign} f(\mathbf{x})\). The weights \(\alpha_i\) are what training finds, and they are zero for every point beyond its margin line. That is why prediction needs only the support vectors.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="0,0">
+      <p>You classify news articles with a support vector machine (SVM) on 50,000 word-count features. Which kernel do you try first?</p>
+      <ol class="a"><li>The linear kernel</li><li>The radial basis function (RBF) kernel with a large \(\gamma\)</li><li>A polynomial kernel of degree 9</li></ol>
+      <ol class="r"><li>With many features the classes are often nearly linearly separable, and there is no kernel parameter to tune</li><li>The RBF kernel is always the most accurate</li><li>A high degree captures every interaction between words</li><li>Only the linear kernel works on counts</li></ol>
+      <div class="why">With thousands of features, as in text, a straight boundary often already separates the classes well, a linear SVM is fast, and only \(C\) needs tuning. A large \(\gamma\) wraps the boundary around single training points, and high-degree polynomial kernels are numerically delicate and prone to overfitting. Other kernels work on counts too; they are just rarely worth it here.</div>
     </div>
   </div>
 </section>

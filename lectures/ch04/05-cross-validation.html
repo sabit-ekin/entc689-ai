@@ -260,7 +260,7 @@
 
 <section class="unit practice" data-id="c04-s05-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="2" data-tol="0.05" data-unit="percentage points" data-label="Standard deviation =">
       <p>A classifier is truly 80 % accurate. You score it on \(m = 400\) validation examples. What is the standard deviation of the measured accuracy, in percentage points?</p>
@@ -355,6 +355,36 @@ answer = outer * inner * cands + outer
       </ol>
       <ul class="trap"><li>Score every candidate on the test set and keep the best<span class="why">then the test set helps make the choice, and its score becomes as optimistic as the best of many validation scores.</span></li></ul>
       <div class="why">Training data fit the weights, the cross-validated error chooses the degree, and the test set, untouched until the end, gives the one honest number. Using the same folds for every candidate means the candidates differ, not the splits.</div>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="900" data-min="1" data-max="5" data-log>
+      <p>A classifier is truly 90 % accurate. Estimate how many validation examples you need for the measured accuracy to have a standard deviation of 1 percentage point.</p>
+      <div class="why">The standard deviation is \(\sqrt{p(1-p)/m}\). Set it to 0.01 and solve: \(m = p(1-p)/0.01^2 = 0.09/0.0001 = 900\).</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>The measured accuracy has standard deviation \(\sqrt{p(1-p)/m}\), with \(p = 0.9\).</span></li>
+          <li><span>One percentage point is 0.01, so square both sides: \(p(1-p)/m = 0.0001\).</span></li>
+          <li><span>\(m = 0.9 \times 0.1 / 0.0001 = 900\). Check: \(\sqrt{0.09/900} = 0.01\).</span></li>
+        </ol>
+        <p class="ex-ans">About 900 examples. Halving the spread again, to half a point, would need four times as many: 3600.</p>
+      </div>
+      <script type="text/x-python" class="key">
+p, sd = 0.9, 0.01
+answer = p * (1 - p) / sd ** 2
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>Leave-one-out cross-validation produces the same folds for every shuffle, so its estimate <mark data-fix="does not depend on the shuffle" data-alts="changes from shuffle to shuffle|is the cheapest to compute">is exact</mark>.</p>
+      <div class="why">With \(k = n\) every shuffle gives the same \(n\) folds, so the spread over shuffles is exactly 0. That only says the answer does not depend on the shuffle. It is still an estimate from one dataset: it costs \(n\) training runs, and for models that react strongly to single examples it can vary a good deal from one dataset to another.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,0">
+      <p>A deep network takes a day to train, and you have two million labeled images. How should you compare its hyperparameter settings?</p>
+      <ol class="a"><li>Ten-fold cross-validation for every candidate</li><li>One fixed validation set</li><li>The training loss of each candidate</li></ol>
+      <ol class="r"><li>k runs per candidate cost too much, and a large validation set already gives a steady score</li><li>Cross-validation is biased for neural networks</li><li>With this much data the training loss is an honest estimate</li><li>The test set is large enough to tune on</li></ol>
+      <div class="why">Ten folds would mean ten days per candidate. A validation set of 100,000 images measures a 90 %-accurate model with a standard deviation of about 0.1 percentage points, so one split is already reliable. The training loss always favors the more flexible setting, and the test set is used once, at the end.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">I ran five-fold cross-validation and got an error of 0.100. Which of the five fitted models should I deploy?</div>
+      <div class="reply"><span class="s bad">Deploy the model from the fold with the lowest validation error, because it scored best.<span class="why">Its low score is partly the luck of an easy fold, and it saw only four fifths of the data. The five models of cross-validation are all thrown away.</span></span> <span class="s">Cross-validation grades the recipe, this kind of model trained this way on about this much data, not one fitted model.</span> <span class="s">Refit the chosen setting on all the training data and deploy that model.</span> <span class="s bad">Its error on new data will then be exactly 0.100.<span class="why">0.100 is an estimate. Report it with its spread, such as the standard error of the fold scores, and take the final number from a test set scored once.</span></span></div>
     </div>
   </div>
 </section>

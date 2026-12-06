@@ -296,7 +296,7 @@
 
 <section class="unit practice" data-id="c10-s02-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="3.626" data-tol="0.005" data-label="\(V_2(2, 1)\) =">
       <p>Value iteration in the slippery world, \(\gamma = 0.9\), from \(V_0 = 0\). After sweep 1, \(V_1(2, 0) = 7.8\) and \(V_1(2, 1) = V_1(2, 2) = -1\). What is \(V_2(2, 1)\), the value of the cell left of the pit after sweep 2?</p>
@@ -381,6 +381,46 @@ answer = k
       <p>In two or three sentences: "greedy" usually means short-sighted. Why is the policy that is greedy with respect to \(v_*\) optimal in the long run?</p>
       <div class="model">The greedy policy compares, for each action, the expected reward of one step plus \(\gamma\) times \(v_*\) of where it leads, which is \(q_*(s, a)\). Since \(v_*\) already counts the best possible return from every next state, this one-step look-ahead sees the whole future. Picking the largest is exactly the max in the Bellman optimality equation, so the policy earns \(v_*\) in every state.</div>
       <ul class="ideas"><li>\(v_*\) already contains all future rewards, under the best behavior</li><li>The one-step look-ahead with \(v_*\) gives \(q_*(s, a)\)</li><li>Taking the max matches the Bellman optimality equation, so the policy achieves \(v_*\)</li></ul>
+    </div>
+    <div class="pq" data-type="num" data-answer="4.3739" data-tol="0.005" data-label="\(q_\pi\bigl((2, 0), \text{down}\bigr)\) =">
+      <p>Slippery world, \(\gamma = 0.9\), the route along the top: \(v_\pi(2, 1) = 5.09236\) and \(v_\pi(1, 0) = 6.74884\). In \((2, 0)\), left of the goal, the agent tries down once and follows the route afterwards. What is \(q_\pi\bigl((2, 0), \text{down}\bigr)\)?</p>
+      <div class="hint">The two slips of down go sideways: right into the goal (+10, the episode ends) and left to \((1, 0)\). Each other outcome is \(-1 + 0.9\, v_\pi(s')\).</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Down, probability 0.8, reaches \((2, 1)\): \(0.8\,(-1 + 0.9 \times 5.09236) = 0.8 \times 3.58312 = 2.86650\).</span></li>
+          <li><span>Slip right, 0.1, enters the goal: \(0.1 \times 10 = 1\).</span></li>
+          <li><span>Slip left, 0.1, reaches \((1, 0)\): \(0.1\,(-1 + 0.9 \times 6.74884) = 0.1 \times 5.07396 = 0.50740\).</span></li>
+          <li><span>Sum: \(2.86650 + 1 + 0.50740 = 4.37390\).</span></li>
+        </ol>
+        <p class="ex-ans">\(q_\pi \approx 4.37\), well below \(v_\pi(2, 0) = 9.08\), the value of going right as the route does.</p>
+      </div>
+      <script type="text/x-python" class="key">
+g, v21, v10 = 0.9, 5.09236, 6.74884
+answer = 0.8 * (-1 + g * v21) + 0.1 * 10 + 0.1 * (-1 + g * v10)
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="5">
+      <p>This action value is used for value iteration in the slippery world. After the sweeps, the start is worth −10 instead of 1.19. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="The signature is fine.">def q(V, s, a, gamma=0.9):</li>
+        <li data-hint="Starting the sum at zero is fine.">    total = 0.0</li>
+        <li data-hint="The intended move and the two sideways slips, with their probabilities. Fine.">    for d, p in [(a, .8), ((a+1) % 4, .1), ((a+3) % 4, .1)]:</li>
+        <li data-hint="move handles walls and edges. Fine.">        n = move(s, d)</li>
+        <li data-hint="The reward depends on the cell entered. Fine.">        r = 10 if n == GOAL else -10 if n == PIT else -1</li>
+        <li>        future = 0 if n in (GOAL, PIT) else gamma * V[s]</li>
+        <li data-hint="Reward plus discounted future, weighted by p. Fine.">        total += p * (r + future)</li>
+        <li data-hint="Returning the sum is fine.">    return total</li>
+      </ol>
+      <div class="why">The Bellman backup adds \(\gamma\) times the value of the state the move leads to, \(V(s')\), not of the state it started from. With <code>V[s]</code> the value of where a move leads never enters, so only the cell next to the goal sees the +10, and every other cell values bumping in place forever: \(-1/(1 - 0.9) = -10\). The fix is <code>V[n]</code>.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>The Bellman optimality equation replaces the policy's <b class="gap">average</b> over actions by a <b class="gap">max</b>. Because of that, its equations are not <b class="gap">linear</b>, and they are solved by sweeps instead of a matrix inverse.</p>
+      <div class="bank"><span>product</span><span>min</span><span>finite</span></div>
+      <div class="why">For a fixed policy, \(\mathbf{v} = \mathbf{r}_\pi + \gamma P_\pi \mathbf{v}\) is linear and one solver call gives \(v_\pi\). The best policy takes the best action, so \(v_*\) has a max inside, and value iteration or policy iteration finds it.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">Can I use value iteration to teach a walking robot?</div>
+      <div class="reply"><span class="s">Value iteration needs the model: every transition probability and every reward.</span> <span class="s bad">That is no problem, because value iteration learns the model from the robot's experience as it goes.<span class="why">Dynamic programming sums over a model that must be given. Learning from sampled transitions, without a model, is what temporal-difference methods and Q-learning do.</span></span> <span class="s">A robot's joint angles are continuous, so its states cannot be listed in a table.</span> <span class="s bad">With \(\gamma = 1\) the sweeps converge even faster, because nothing is discounted.<span class="why">The error shrinks by a factor \(\gamma\) per sweep. With \(\gamma = 1\) that guarantee is lost; only the fact that every episode ends can save the computation.</span></span> <span class="s">For small problems with a known model, such as inventory planning, it is still the method of choice.</span></div>
     </div>
   </div>
 </section>

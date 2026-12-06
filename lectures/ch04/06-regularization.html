@@ -250,7 +250,7 @@
 </section>
 <section class="unit practice" data-id="c04-s06-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.7283" data-tol="0.01" data-label="Weight after 50 steps =">
       <p>Gradient descent with weight decay: \(\eta = 0.1\), \(\lambda = 0.2\), update \(w \leftarrow (1 - \eta\lambda)\,w - \eta\,\partial L/\partial w\). A weight the data do not care about (its data gradient \(\partial L/\partial w\) is 0) starts at \(w = 2\). What is it after 50 steps?</p>
@@ -316,6 +316,45 @@ answer = np.linalg.solve(A, 4.0 * np.ones(2))[0]
     <div class="pq" data-type="critique">
       <div class="ask">How should I choose λ for my ridge regression?</div>
       <div class="reply"><span class="s">λ is a hyperparameter, so it is not learned by minimizing the training loss.</span> <span class="s bad">Pick the value that gives the lowest training error.<span class="why">The training error only rises as \(\lambda\) grows, so this always picks \(\lambda = 0\), no penalty at all.</span></span> <span class="s">Try values on a logarithmic grid, such as \(10^{-4}, 10^{-3}, \dots, 10\), and score each by five-fold cross-validation.</span> <span class="s bad">Then refit with each value and keep the one with the lowest test error, which is the most honest score.<span class="why">Choosing on the test set uses it for training decisions, so its error is no longer an honest estimate. Choose by cross-validation and report the test error once, at the end.</span></span> <span class="s bad">Standardizing the features is optional, because the penalty adapts to each feature's units.<span class="why">The penalty treats every weight alike. A feature in millimeters needs a weight 1000 times smaller than the same feature in meters, so it is penalized differently: standardize first.</span></span> <span class="s">Leave the intercept out of the penalty.</span></div>
+    </div>
+    <div class="pq" data-type="num" data-answer="3" data-tol="0" data-label="Weights at zero =">
+      <p>Five weights, each with loss \(\tfrac12(w_j - a_j)^2\), have unpenalized values \(a = (2.5,\ -0.5,\ 1.2,\ -0.8,\ 0.3)\). With the L1 penalty \(\lambda|w_j|\) and \(\lambda = 1\), how many weights become exactly zero?</p>
+      <div class="hint">L1 moves each weight toward zero by \(\lambda = 1\) and stops at zero, so every weight with \(|a_j| \le 1\) ends at exactly 0. A weight never crosses zero: \(-0.5\) stops at 0, it does not become 0.5. L2, which divides by \(1 + \lambda\), sets none to zero.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Rule for one weight: \(a - \lambda\) if \(a &gt; \lambda\), \(a + \lambda\) if \(a &lt; -\lambda\), and 0 in between.</span></li>
+          <li><span>\(2.5 \to 1.5\), \(\ -0.5 \to 0\), \(\ 1.2 \to 0.2\), \(\ -0.8 \to 0\), \(\ 0.3 \to 0\).</span></li>
+          <li><span>Three weights are exactly zero. For comparison, L2 gives \(a/2 = (1.25,\ -0.25,\ 0.6,\ -0.4,\ 0.15)\): all smaller, none zero.</span></li>
+        </ol>
+        <p class="ex-ans">3 weights. The lasso keeps only the two features whose pull from the data is stronger than \(\lambda\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+a, lam = np.array([2.5, -0.5, 1.2, -0.8, 0.3]), 1.0
+w = np.sign(a) * np.maximum(np.abs(a) - lam, 0)
+answer = int(np.sum(w == 0))
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="3">
+      <p>This ridge regression runs without error, but its weights are not \((X^\top X + \lambda I)^{-1}X^\top\mathbf y\) for the standardized features. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="Statistics from the training data: fine.">mu, sd = X.mean(axis=0), X.std(axis=0)</li>
+        <li data-hint="Standardizing first is right: the penalty treats all weights alike.">Xs = (X - mu) / sd</li>
+        <li data-hint="Centering y takes care of the unpenalized intercept.">yc = y - y.mean()</li>
+        <li>A = Xs.T @ Xs + lam</li>
+        <li data-hint="Solving instead of inverting is right.">w = np.linalg.solve(A, Xs.T @ yc)</li>
+        <li data-hint="With centered features the intercept is the mean of y.">b = y.mean()</li>
+      </ol>
+      <div class="why">Adding a number to a NumPy matrix adds it to every entry. Ridge adds \(\lambda\) to the diagonal only: <code>A = Xs.T @ Xs + lam * np.eye(Xs.shape[1])</code>. That \(\lambda I\) is what makes every eigenvalue at least \(\lambda\) and the answer unique.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>Within a fixed budget, the lasso allows a <b class="gap">diamond</b> of weights, whose <b class="gap">corners</b> lie on the axes, so the loss contours often first touch it where one weight is exactly zero. Ridge allows a <b class="gap">circle</b>, and the contact point usually has every weight nonzero.</p>
+      <div class="bank"><span>square</span><span>ellipse</span><span>edges</span></div>
+      <div class="why">\(|w_1| + |w_2| \le t\) is a diamond and \(w_1^2 + w_2^2 \le t^2\) is a circle. The diamond's corners stick out, so a contour growing from the unpenalized minimum tends to meet a corner first, and a corner lies on an axis. The circle has no corners, so ridge shrinks the weights without setting any of them to zero. The ellipses are the contours of the loss, not a budget.</div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: name two ways to regularize a model without a penalty term, and say what they have in common with ridge and lasso.</p>
+      <div class="model">Early stopping halts gradient descent before the weights grow large, and noise injection adds small random perturbations to the inputs; dropout and data augmentation are two more. Like a weight penalty, each one makes training prefer simpler solutions: it lowers the variance of the fitted model, usually at the cost of a higher training error, without shrinking the model itself. For linear models, early stopping and small input noise act much like an L2 penalty.</div>
+      <ul class="ideas"><li>Names two of early stopping, dropout, data augmentation, noise injection</li><li>They lower variance without making the model smaller</li><li>They usually raise the training error a little</li><li>For linear models, early stopping and input noise act like L2</li></ul>
     </div>
   </div>
 </section>

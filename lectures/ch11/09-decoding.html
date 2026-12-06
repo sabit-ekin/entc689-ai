@@ -370,7 +370,7 @@
 
 <section class="unit practice" data-id="c11-s09-selfcheck" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.867" data-tol="0.005" data-label="P(top word) =">
       <p>Three words have logits \(z = (2, 1, 0)\). What probability does the softmax with temperature \(T = 0.5\) give the top word?</p>
@@ -455,6 +455,44 @@ answer = np.sum(q * np.minimum(1, P / q))
     <div class="pq" data-type="tf" data-answer="false">
       <p><mark data-fix="Top-p" data-alts="Greedy decoding|Beam search">Top-k</mark> sampling adapts to how sure the model is: with one setting it keeps 11 words after "the" and only one after "on".</p>
       <div class="why">Top-k keeps the same \(k\) words in every context, too few when the model is unsure and too many when it is sure. Top-p with \(p = 0.9\) keeps the smallest set that holds 0.9 of the probability: 11 words after "the", one after "on", where "the" alone holds 0.921.</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.208" data-tol="0.005" data-label="P(dog) =">
+      <p>Seven words have probabilities cat 0.50, dog 0.20, bird 0.12, mat 0.08, rug 0.06, sun 0.03, park 0.01. Apply min-p with \(p_{\min} = 0.1\). What probability does "dog" have after renormalizing?</p>
+      <div class="hint">The bar is \(p_{\min}\) times the <b>top</b> probability: \(0.1 \cdot 0.50 = 0.05\). Keep every word at or above it, then divide by what the kept words hold. Top-p 0.9 would give 0.222 instead.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Bar: \(p_{\min} \cdot \max P = 0.1 \cdot 0.50 = 0.05\).</span></li>
+          <li><span>Kept: cat, dog, bird, mat and rug (0.06 passes; sun 0.03 and park 0.01 do not). They hold \(0.50 + 0.20 + 0.12 + 0.08 + 0.06 = 0.96\).</span></li>
+          <li><span>Renormalize: \(0.20 / 0.96 = 0.208\).</span></li>
+        </ol>
+        <p class="ex-ans">0.208. Min-p dropped the two words below 5 % of the top word's probability and shared their 0.04 among the rest.</p>
+      </div>
+      <script type="text/x-python" class="key">
+p = np.array([0.50, 0.20, 0.12, 0.08, 0.06, 0.03, 0.01])
+keep = p >= 0.1 * p.max()
+answer = p[1] / p[keep].sum()
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="2">
+      <p>This code should print the probability of "apples" at temperature \(T = 0.5\), which is 0.703. It prints 0.340. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="The logits of the worked example: fine.">z = np.array([2.2, 1.6, 1.0, 0.4, -0.6])</li>
+        <li data-hint="T = 0.5 is the setting asked for.">T = 0.5</li>
+        <li>e = np.exp((z - z.max()) * T)</li>
+        <li data-hint="Dividing by the sum makes the probabilities add to 1: fine.">p = e / e.sum()</li>
+        <li data-hint="Index 0 is apples; the probabilities are already wrong.">print(p[0])</li>
+      </ol>
+      <div class="why">The temperature <b>divides</b> the logits: <code>(z - z.max()) / T</code>. Multiplying by \(T = 0.5\) halves the gaps, which is what \(T = 2\) should do, so "apples" gets the \(T = 2\) value 0.340. Subtracting the maximum is fine: the softmax depends only on differences.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="2,0">
+      <p>At \(T = 1\), you add 3 to every one of the five logits before the softmax. What happens to the probabilities?</p>
+      <ol class="a"><li>The top word gains probability</li><li>All words become more equally likely</li><li>Nothing changes</li></ol>
+      <ol class="r"><li>The softmax depends only on the differences between logits</li><li>Larger logits mean a sharper distribution, as with a smaller \(T\)</li><li>Each \(e^{z_i}\) grows by the same amount, \(e^3\), so small ones gain most</li></ol>
+      <div class="why">Adding 3 multiplies every \(e^{z_i}\) by the same factor \(e^3\), which cancels between the numerator and the sum. Only the differences between logits matter, which is also why code subtracts the maximum logit before the softmax. Dividing by \(T\) is different: it scales the differences, so it does change the probabilities.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">If I set the temperature to 0 in a cloud application programming interface (API), will I always get the same answer? And does speculative decoding make the answers worse?</div>
+      <div class="reply"><span class="s">Temperature 0 means greedy decoding: the likeliest token is taken at every step.</span> <span class="s bad">So a hosted model returns exactly the same text every time you send the same prompt.<span class="why">Hosted APIs promise only "best effort". Your request is batched with others, and the batch changes the logits slightly; near-ties can then flip and the texts diverge.</span></span> <span class="s">On your own machine, sampling with a fixed seed repeats exactly.</span> <span class="s bad">Speculative decoding is faster because it keeps the small draft model's guesses, so the text is a little worse.<span class="why">The accept rule \(\min(1, P/q)\) with a replacement drawn from \(\max(0, P - q)\) makes the output follow the large model's distribution exactly; only the speed changes.</span></span> <span class="s">For testing, run each prompt several times and look at the spread.</span></div>
     </div>
   </div>
 </section>

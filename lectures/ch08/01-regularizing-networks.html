@@ -129,7 +129,7 @@
 </section>
 <section class="unit practice" data-id="c08-s01-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="5" data-tol="0.01" data-label="\(\sum_j \tilde a_j\) =">
       <p>Inverted dropout with \(p = 0.2\). A layer's activations are \(\mathbf{a} = (1.2, 0.4, 2.0, 0.8, 1.6)\), and in this training step the mask is \(\mathbf{m} = (1, 1, 0, 1, 1)\). What is the sum of the activations \(\tilde{\mathbf{a}}\) passed to the next layer?</p>
@@ -201,6 +201,45 @@ answer = w
     <div class="pq" data-type="critique">
       <div class="ask">How does dropout work, and what changes at test time?</div>
       <div class="reply"><span class="s">In training, each hidden unit is switched off at random with probability \(p\) in every step.</span> <span class="s bad">The mask is drawn once at the start of training, so the same units are always off.<span class="why">A fresh mask is drawn for every example in every step. A fixed mask would just be a smaller network.</span></span> <span class="s">The surviving activations are divided by \(1 - p\), so the expected activation is unchanged.</span> <span class="s bad">At test time, every activation is then multiplied by \(1 - p\).<span class="why">With inverted dropout, test time uses every unit unchanged. Multiplying by \(1 - p\) belongs to the original, non-inverted form, and doing both would correct twice.</span></span> <span class="s">Using all units at test time approximates averaging the many thinned networks.</span> <span class="s bad">Because it adds noise, dropout usually lowers the training loss.<span class="why">It raises it: only the training pass is handicapped. With dropout on, the training loss can even sit above the validation loss.</span></span></div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,0">
+      <p>You train an image classifier with random flips and small shifts as data augmentation. Should the validation images be flipped and shifted too?</p>
+      <ol class="a"><li>Yes, apply the same changes</li><li>No, use them as they are</li></ol>
+      <ol class="r"><li>Validation data should look like the data the model will meet in use</li><li>Augmented images are too easy, so the validation score would be too high</li><li>Augmentation only works when dropout is also on</li></ol>
+      <div class="why">Augmentation is applied to training data only. Its job is to teach the model which changes should not matter; validation and test data must still look like what the model will meet in use, or they stop measuring the thing you care about.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>Early stopping watches the <b class="gap">validation</b> loss, stops when it has not improved for a number of epochs called the <b class="gap">patience</b>, and keeps the weights from the <b class="gap">best</b> epoch.</p>
+      <div class="bank"><span>training</span><span>last</span><span>learning rate</span></div>
+      <div class="why">The training loss keeps falling as the model fits noise, so it cannot tell you when to stop. The validation loss can. Patience lets a noisy curve dip and recover before training ends, and restoring the best weights undoes the epochs spent waiting.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put one run of early stopping in order. The first four steps repeat every epoch.</p>
+      <ol>
+        <li>Train for one epoch on the training set</li>
+        <li>Compute the loss on the validation set</li>
+        <li>If it is the best so far, save the weights and reset the counter</li>
+        <li>Otherwise add one to the counter; stop when it reaches the patience</li>
+        <li>Restore the saved weights from the best epoch</li>
+      </ol>
+      <ul class="trap"><li>Compute the test-set loss to decide when to stop<span class="why">the test set must stay unused until the very end. Choosing the stopping epoch on it makes the final test score too optimistic.</span></li></ul>
+      <div class="why">Train, measure on validation data, remember the best weights, and count the epochs without improvement. When the count reaches the patience, stop and go back to the best weights, not the last ones.</div>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="281474976710656" data-min="6" data-max="18" data-log>
+      <p>Estimate: dropout acts on the 48 hidden units of the network in the simulation (two layers of 24). How many different thinned networks can a mask pick?</p>
+      <div class="why">Each of the 48 units is either kept or dropped, so there are \(2^{48} \approx 2.8 \times 10^{14}\) masks. Training visits only a tiny fraction of them, all sharing one set of weights.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>A mask has one entry per hidden unit, and each entry is 0 or 1: two choices per unit.</span></li>
+          <li><span>With 48 independent units: \(2^{48} = 281{,}474{,}976{,}710{,}656 \approx 2.8 \times 10^{14}\).</span></li>
+          <li><span>Even 10,000 steps over all 60 training points draw only 600,000 masks, so almost every thinned network is never trained on its own. Using all units at test time approximates the average over all of them.</span></li>
+        </ol>
+        <p class="ex-ans">About \(2.8 \times 10^{14}\) thinned networks.</p>
+      </div>
+      <script type="text/x-python" class="key">
+units = 24 + 24
+answer = 2 ** units
+</script>
     </div>
   </div>
 </section>

@@ -372,7 +372,7 @@
 
 <section class="unit practice" data-id="c13-s06-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.784" data-tol="0.002" data-label="\(P(\text{vote right})\) =">
       <p>Each sampled answer is right with probability \(p = 0.7\), independently, and all wrong samples give the same wrong answer. What is the probability that a majority vote over \(N = 3\) samples is right?</p>
@@ -459,6 +459,46 @@ answer = np.sort(rec + imp + rel)[-2]
     <div class="pq" data-type="tf" data-answer="false">
       <p>Reflexion improves an agent by <mark data-fix="storing a written lesson" data-alts="asking it whether it is sure|retraining it with reinforcement learning">updating its weights</mark> after each failed attempt.</p>
       <div class="why">No weights change in Reflexion. After a failure the agent writes a short lesson in words, such as "the input list can be empty; return 0", stores it, and reads all stored lessons before the next attempt: it improves through its prompt. A bare "are you sure?" adds no new information, and the model tends to defend its answer or change it at random.</div>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="0.8716" data-tol="0.0001" data-min="0.3" data-max="1">
+      <p>Estimate: each sampled answer is right with probability \(p = 0.6\), independently, and all wrong samples agree. How likely is a majority vote over \(N = 31\) samples to be right?</p>
+      <div class="why">One sample: 0.6; five samples: 0.683. With \(p \gt 0.5\) the vote keeps climbing toward 1 as \(N\) grows, and at 31 it is about 0.87.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>The vote is right when at least 16 of the 31 samples are right: \(\sum_{k=16}^{31} \binom{31}{k}\,0.6^k\,0.4^{31-k}\).</span></li>
+          <li><span>The number of right samples has mean \(31 \times 0.6 = 18.6\) and standard deviation \(\sqrt{31 \times 0.6 \times 0.4} = 2.73\), so 16 is about one standard deviation below the mean.</span></li>
+          <li><span>Adding the terms gives 0.872.</span></li>
+        </ol>
+        <p class="ex-ans">About 0.87, up from 0.6 for one sample. In practice the samples share blind spots, so a real vote helps less than this independent-sample formula says.</p>
+      </div>
+      <script type="text/x-python" class="key">
+from math import comb
+p, N = 0.6, 31
+answer = sum(comb(N, k) * p**k * (1 - p)**(N - k) for k in range(16, N + 1))
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="1">
+      <p>This self-correction loop works when the tests can pass. On a task whose tests can never pass, it runs forever. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="Start with no lessons. Fine.">lessons = []</li>
+        <li>while True:</li>
+        <li data-hint="Each attempt reads the stored lessons first, as in Reflexion. Fine.">    code = write_code(task, lessons)</li>
+        <li data-hint="The tests are the evaluator: a check from outside the model. Fine.">    ok, error = run_tests(code)</li>
+        <li data-hint="Stop when the goal is verified. Fine.">    if ok:</li>
+        <li data-hint="Leave the loop on success. Fine.">        break</li>
+        <li data-hint="Turn the failure into a written lesson. Fine.">    lessons.append(reflect(code, error))</li>
+      </ol>
+      <div class="why">The loop has no budget. Write <code>for attempt in range(3):</code> and, if no attempt passes, stop and report to a person what was tried. Every agent loop needs a stop condition in code, not only the model's own judgment.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,2">
+      <p>An agent drafts a design report. No test or checklist exists, so after each draft you send "Are you sure? Please revise." five times. Will the report reliably get better?</p>
+      <ol class="a"><li>Yes</li><li>No</li></ol>
+      <ol class="r"><li>Five rounds are too few; twenty would work</li><li>Each revision overwrites the model's weights</li><li>The prompt adds no new information, so the model tends to defend its answer or change it at random</li><li>Self-correction only works with plan-and-execute</li></ol>
+      <div class="why">The check is the important part of self-correction. Reliable checks come from outside the model, such as tests, a compiler or a schema validator. Without one, a second call with an explicit checklist can grade the draft, as in Self-Refine. A bare "are you sure?" gives the model nothing new to act on.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">How should my agent remember things during a long project?</div>
+      <div class="reply"><span class="s">The context window is its working memory: the model knows only what is in it on each call.</span> <span class="s bad">Just keep the whole history in the window; models recall details equally well anywhere in a long context.<span class="why">Recall of details buried in a long context gets worse long before the hard limit (context rot). Treat the window as a budget.</span></span> <span class="s">When the window fills, compact old turns into a summary that keeps decisions, open problems and key numbers.</span> <span class="s bad">Store the equipment manuals as episodic memory.<span class="why">Manuals are facts about the world: semantic memory. Episodic memory records what happened, such as past runs and lessons.</span></span> <span class="s bad">To recall, fetch the most recent memories; relevance to the question does not matter.<span class="why">With recency alone, the broken coffee machine from an hour ago outranks the pump's seal history. Score recency, importance and relevance together.</span></span></div>
     </div>
   </div>
 </section>

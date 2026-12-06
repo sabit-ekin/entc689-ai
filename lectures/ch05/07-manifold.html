@@ -274,7 +274,7 @@
 
 <section class="unit practice" data-id="c05-s07-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.300" data-tol="0.003" data-label="\(p_{01}\) =">
       <p>Three points on a line at 0, 1 and 3, with \(\sigma_i = 1\) for every point. Row 0 gives \(p_{1|0} = 0.982\). Compute \(p_{0|1}\) from row 1, then the symmetric probability \(p_{01} = (p_{1|0} + p_{0|1})/2n\).</p>
@@ -353,6 +353,32 @@ answer = round((1 / (1 + d ** 2)) / np.exp(-d ** 2 / 2), 2)
     <div class="pq" data-type="tf" data-answer="false">
       <p>A fitted UMAP model can place new points into the finished picture, so it can be a preprocessing step for a model, and <mark data-fix="t-SNE cannot" data-alts="t-SNE can, with a fixed seed|t-SNE can, at a higher perplexity">so can t-SNE</mark>.</p>
       <div class="why">t-SNE gives positions only to the points it was run on; no formula places a new point in an existing picture, whatever the seed or perplexity. UMAP has a <code>transform</code> method: in the section, UMAP fitted on 1,100 digit images placed 343 new ones, and 99% landed next to an image of the same digit.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of uniform manifold approximation and projection (UMAP) in order, from raw data to a picture that new points can join.</p>
+      <ol>
+        <li>Find each point's nearest neighbors in the original space</li>
+        <li>Join the neighbor lists into one graph, each link weighted by distance</li>
+        <li>From an initial layout, pull linked points together and push unlinked points apart</li>
+        <li>Repeat these moves for many rounds of stochastic gradient descent</li>
+        <li>Place new points into the finished picture with <code>transform</code></li>
+      </ol>
+      <ul class="trap"><li>Choose a width \(\sigma_i\) for every point to reach the target perplexity<span class="why">that is how t-SNE (t-distributed stochastic neighbor embedding) sets its Gaussian bells. UMAP keeps only each point's nearest neighbors, set by <code>n_neighbors</code>.</span></li></ul>
+      <div class="why">Steps 1 and 2 build the weighted nearest-neighbor graph; steps 3 and 4 find a 2-D layout that keeps it. Because the graph links only near neighbors, it follows curved structure such as a rolled sheet. A fitted UMAP can then place new points, which t-SNE cannot.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">I have 200,000 cells with 500 gene features each. How should I make a 2-D picture of them?</div>
+      <div class="reply"><span class="s">A common recipe is to reduce to about 50 dimensions with principal component analysis (PCA), then run t-SNE (t-distributed stochastic neighbor embedding) or uniform manifold approximation and projection (UMAP).</span> <span class="s bad">t-SNE handles 200,000 cells as fast as UMAP, because both look only at near neighbors.<span class="why">t-SNE compares every pair of points, so the exact algorithm is slow beyond a few thousand points. UMAP keeps only each point's nearest neighbors, which is why it scales to millions.</span></span> <span class="s bad">UMAP gives the same picture in every run, so there is no need to fix the seed.<span class="why">UMAP changes with the seed: in the section, three runs agreed on only 79% of each image's 10 nearest neighbors. Fix the seed when a picture must be repeated.</span></span> <span class="s bad">Set the perplexity to 2, so that even small cell types get their own cluster.<span class="why">At very low perplexity even structureless data breaks into small clumps. Typical values are 5 to 50; try several.</span></span> <span class="s">Whatever you pick, confirm the groups with a clustering method on the original features.</span></div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: why can principal component analysis (PCA) not unroll a rolled-up sheet of points, while uniform manifold approximation and projection (UMAP) can?</p>
+      <div class="model">PCA is a linear projection: it can rotate the roll and flatten it, but not unroll it, so points on neighboring layers, which are close in straight-line distance, land on top of each other. UMAP builds a graph from each point's nearest neighbors, and near neighbors lie on the same layer, so the graph follows the sheet. Laying out that graph in 2-D keeps neighbors together and unrolls the sheet, even though the large distances change.</div>
+      <ul class="ideas"><li>PCA can only rotate and flatten, so different layers overlap</li><li>Nearest neighbors lie on the same layer, so the neighbor graph follows the sheet</li><li>UMAP keeps neighbors, not all distances, which lets it unroll the sheet</li></ul>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>An autoencoder's <b class="gap">encoder</b> squeezes the input into a short code, and its <b class="gap">decoder</b> rebuilds the input from the code. Training makes the <b class="gap">reconstruction</b> error small. With linear layers and squared error, the best code spans the same subspace as <b class="gap">principal component analysis</b>.</p>
+      <div class="bank"><span>k-means</span><span>perplexity</span><span>classification</span></div>
+      <div class="why">A short code forces the network to keep only the structure that matters. With linear layers it can do no better than principal component analysis, the best linear subspace; nonlinear layers let it follow curved structure, and the same reconstruction error is used for anomaly detection in Section 5.8.</div>
     </div>
   </div>
 </section>

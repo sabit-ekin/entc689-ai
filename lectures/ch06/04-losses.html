@@ -203,7 +203,7 @@
 
 <section class="unit practice" data-id="c06-s04-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="1.4135" data-tol="0.005" data-label="\(L\) =">
       <p>A two-class model sees a batch of three examples, where \(p\) is its probability that \(y = 1\): \((y = 1,\ p = 0.9)\), \((y = 0,\ p = 0.2)\) and \((y = 0,\ p = 0.98)\). What is the cost \(L\), the average binary cross-entropy over the batch?</p>
@@ -291,6 +291,38 @@ answer = options[int(np.argmin(mae))]   # 4, the median (option index 1)
     <div class="pq" data-type="critique">
       <div class="ask">Why do classifiers train with cross-entropy instead of squared error?</div>
       <div class="reply"><span class="s">Cross-entropy is minus the natural log of the probability the model gave to the true class.</span> <span class="s bad">Squared error punishes confident mistakes just as hard: going from \(p = 0.2\) to \(p = 0.02\) for the true class raises both losses by about the same factor.<span class="why">Squared error only goes from \(0.8^2 = 0.64\) to \(0.98^2 = 0.96\), because it can never exceed 1. Cross-entropy goes from \(-\ln 0.2 = 1.61\) to \(-\ln 0.02 = 3.91\) and keeps growing.</span></span> <span class="s">With a sigmoid output, the gradient of cross-entropy with respect to the logit is simply \(p - y\).</span> <span class="s bad">Its value is capped at \(\ln 2 \approx 0.693\), so one bad example cannot dominate the average.<span class="why">\(\ln 2\) is the loss of a coin-flip answer, \(p = 0.5\). The loss has no upper limit: it grows without bound as the probability of the true class goes to 0.</span></span> <span class="s bad">For \(K\) classes it adds \(-\ln p_k\) over all \(K\) classes, so probability put on a wrong class is punished directly.<span class="why">The one-hot label keeps a single term, \(-\ln p_{\text{true class}}\). The other probabilities matter only indirectly: they add up to 1 with the true one.</span></span> <span class="s">It is the negative log-likelihood of the labels, so minimizing it is maximum likelihood.</span></div>
+    </div>
+    <div class="pq" data-type="num" data-answer="11.07" data-tol="0.1" data-label="Ratio =">
+      <p>A sigmoid output has logit \(z = -3\) and the label is \(y = 1\). How many times larger is the gradient \(\partial\ell/\partial z\) with cross-entropy than with the squared error \((p - y)^2\)?</p>
+      <div class="hint">Cross-entropy gives \(p - y\). The squared error picks up the sigmoid's slope: \(2(p - y)\,p\,(1 - p)\). Divide the first by the second.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>\(p = \sigma(-3) = 1/(1 + e^{3}) = 0.0474\).</span></li>
+          <li><span>Cross-entropy: \(p - 1 = -0.953\).</span></li>
+          <li><span>Squared error: \(2(p - 1)\,p\,(1 - p) = 2 \cdot (-0.953) \cdot 0.0474 \cdot 0.953 = -0.0861\).</span></li>
+          <li><span>Ratio: \(0.953 / 0.0861 = 1/\bigl(2p(1 - p)\bigr) \approx 11.1\).</span></li>
+        </ol>
+        <p class="ex-ans">About 11 times. At \(z = -5\) the section found about 75: the more confidently wrong the network, the more the mismatched pair slows learning.</p>
+      </div>
+      <script type="text/x-python" class="key">
+p = 1 / (1 + np.exp(3.0))
+answer = (p - 1) / (2 * (p - 1) * p * (1 - p))
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>Networks are trained on a loss such as cross-entropy instead of accuracy because accuracy <mark data-fix="does not change when a weight changes slightly" data-alts="can only be measured on test data|is not a number between 0 and 1">is too slow to compute on a batch</mark>.</p>
+      <div class="why">Accuracy is a count of right and wrong answers. A small change in a weight almost never flips an answer, so accuracy stays flat and its gradient is zero almost everywhere. The loss is a smooth stand-in that gradient descent can follow. Computing accuracy is cheap.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="2,1">
+      <p>Three classes; class 1 is correct. Model A outputs \(\mathbf{p} = (0.6, 0.2, 0.2)\) and model B outputs \(\mathbf{p} = (0.6, 0.4, 0.0)\). Which has the lower categorical cross-entropy?</p>
+      <ol class="a"><li>Model A</li><li>Model B</li><li>Neither: the losses are equal</li></ol>
+      <ol class="r"><li>B gives class 3 a probability of 0, and \(\ln 0 = -\infty\) makes its loss infinite</li><li>With a one-hot label, only \(-\ln p_{\text{true class}}\) counts, and both give the true class 0.6</li><li>A spreads its wrong probability evenly, which costs less than putting 0.4 on one wrong class</li></ol>
+      <div class="why">The label has a single 1, so the sum \(-\sum_k y_k \ln p_k\) keeps one term: \(-\ln 0.6 = 0.511\) for both models. The other probabilities matter only through the constraint that all three add up to 1. The zero on class 3 is harmless because class 3 is not the true class; a zero on the true class would give an infinite loss.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>A regression network ends with <b class="gap">no activation</b> and trains on squared error. A two-class network pairs a <b class="gap">sigmoid</b> with binary cross-entropy, and a \(K\)-class network pairs <b class="gap">softmax</b> with categorical cross-entropy. In each matched pair, \(\partial\ell/\partial z\) is <b class="gap">prediction minus target</b>.</p>
+      <div class="bank"><span>a tanh</span><span>hinge loss</span><span>\(p(1 - p)\)</span></div>
+      <div class="why">The output activation is fixed by what the output means, and each has a loss that belongs with it. In every matched pair the logarithm or the square cancels the activation's own slope, so the gradient at the logit is \(\hat y - y\), \(p - y\) or \(p_k - y_k\). A mismatched pair, such as sigmoid with squared error, picks up an extra factor \(p(1 - p)\).</div>
     </div>
   </div>
 </section>

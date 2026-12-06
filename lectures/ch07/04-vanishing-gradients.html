@@ -230,7 +230,7 @@
 </section>
 <section class="unit practice" data-id="c07-s04-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="estimate" data-answer="1073741824" data-min="0" data-max="15" data-log>
       <p>Estimate: a chain with one neuron per layer has \(L = 16\) sigmoid layers, and every weight is \(w = 1\). On its way from \(\delta^{(16)}\) back to \(\delta^{(1)}\), the error signal crosses 15 layers. At least how many times smaller is \(\delta^{(1)}\) than \(\delta^{(16)}\)?</p>
@@ -296,6 +296,42 @@ answer = g[1]
     <div class="pq" data-type="tf" data-answer="false">
       <p>A residual connection keeps the gradient from vanishing because it <mark data-fix="adds a path whose factor is exactly 1" data-alts="rescales the gradient to a fixed norm|sets the slope of every unit to 1">clips the gradient at every block</mark>.</p>
       <div class="why">The block computes \(\mathbf{a}^{(\ell)} = \mathbf{a}^{(\ell-1)} + F\bigl(\mathbf{a}^{(\ell-1)}\bigr)\), so its Jacobian is \(I + \partial F/\partial \mathbf{a}^{(\ell-1)}\). The identity \(I\) is a path with factor exactly 1, whatever \(F\) does. Clipping is a different remedy: it only limits an explosion and never makes a gradient larger.</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="44" data-tol="0" data-label="Layers =">
+      <p>Every layer multiplies the error signal by \(\rho = 0.9\). What is the smallest number of layers \(n\) the signal must cross before less than 1&nbsp;% of it is left, \(0.9^n \lt 0.01\)?</p>
+      <div class="hint">Take logarithms: \(n \gt \ln 0.01 / \ln 0.9\). Both logarithms are negative, so the inequality keeps its direction. Round up to a whole number of layers.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>\(0.9^n \lt 0.01\) means \(n \ln 0.9 \lt \ln 0.01\), so \(n \gt \ln 0.01 / \ln 0.9 = (-4.605)/(-0.1054) = 43.7\).</span></li>
+          <li><span>Check: \(0.9^{43} = 0.0108\), still above 1&nbsp;%, and \(0.9^{44} = 0.0097\), below it.</span></li>
+        </ol>
+        <p class="ex-ans">44 layers. A factor only 10&nbsp;% below one leaves less than a hundredth of the signal after 44 layers.</p>
+      </div>
+      <script type="text/x-python" class="key">
+n = 1
+while 0.9 ** n >= 0.01:
+    n += 1
+answer = n
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="1">
+      <p>This gradient clipping uses the threshold \(c = 1\). A gradient of norm 50 passes through unchanged, and one of norm 0.01 is stretched to norm 1. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="The norm over all parameters together is right: every layer is scaled by the same factor.">total = np.sqrt(sum(np.sum(g ** 2) for g in grads))</li>
+        <li>scale = max(1.0, c / total)</li>
+        <li data-hint="Multiplying every gradient by the same factor keeps the direction. The factor itself is wrong.">grads = [g * scale for g in grads]</li>
+        <li data-hint="The gradient-descent update is fine.">Ws = [W - eta * g for W, g in zip(Ws, grads)]</li>
+      </ol>
+      <div class="why">Clipping by norm scales by \(\min(1, c/\lVert\mathbf{g}\rVert)\). With <code>max</code>, a large gradient gets factor 1 (no clipping) and a small one gets \(c/\lVert\mathbf{g}\rVert \gt 1\), which enlarges it. Clipping should never make a gradient larger. Write <code>scale = min(1.0, c / total)</code>.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">My deep network's loss suddenly became <code>NaN</code> (not a number). What should I do?</div>
+      <div class="reply"><span class="s">First print the gradient norm of every layer for a few steps, to see whether the gradients are exploding.</span> <span class="s">Also check for a logarithm of zero in the loss, another common cause of <code>NaN</code>.</span> <span class="s bad">If the gradients are exploding, lowering the learning rate removes the cause.<span class="why">A smaller learning rate hides an exploding gradient without removing it. The cause is factors above one in the backward product; initialization, normalization and residual connections address it.</span></span> <span class="s">Clipping the gradient by its norm is a cheap guard that limits how far one bad gradient can move the weights.</span> <span class="s bad">Clipping each entry to \([-c, c]\) is the same thing and keeps the direction of the step.<span class="why">Clipping each entry separately changes the direction. Clipping by norm scales every entry by the same factor, so the direction is kept.</span></span></div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>The error signal at layer 1 contains one factor per layer: a weight times a <b class="gap">slope</b>. Factors below one make it <b class="gap">vanish</b>. A residual connection adds the <b class="gap">identity</b> to each block's Jacobian, so one path has factor exactly 1.</p>
+      <div class="bank"><span>bias</span><span>learning rate</span><span>explode</span></div>
+      <div class="why">With one neuron per layer, \(\delta^{(1)}\) is a product of \(w^{(\ell+1)} f'(z^{(\ell)})\) over the layers: exponential in depth. Factors above one would make it explode instead. A residual block computes \(\mathbf{a} + F(\mathbf{a})\), whose Jacobian is \(I + \partial F/\partial\mathbf{a}\): the identity carries the signal back at full strength.</div>
     </div>
   </div>
 </section>

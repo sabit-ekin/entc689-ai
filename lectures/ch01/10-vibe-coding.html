@@ -246,7 +246,7 @@
 </section>
 <section class="unit practice" data-id="c01-s10-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="1.5" data-tol="0.01" data-label="Off by">
       <p>The agent's first <code>median</code> sorts the values and returns the one at position <code>len(xs) // 2</code>, counting from 0. For the list <code>[7, 2, 9, 4, 10, 1]</code>, how far is its answer from the true median?</p>
@@ -322,6 +322,40 @@ answer = steps * 5 - (steps * 1 + calls * 20)
     <div class="pq" data-type="tf" data-answer="false">
       <p>In a coding agent's loop, the <mark data-fix="tests" data-alts="code comments|file names">plans</mark> are its eyes: a failure tells it what to fix next, and without them it cannot tell whether a change worked.</p>
       <div class="why">The agent edits, runs the tests and reads the result. A failing test, a compiler error or a stack trace is the feedback that steers the next edit. That is why a project with good tests gets much more out of an agent, and why a good first request is often a test that captures what you want.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="1">
+      <p>This check compares the agent's first <code>median_ai</code>, which is wrong on every even-length list with distinct middle values, against <code>np.median</code>. It prints <code>wrong answers: 0</code>. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="A seeded generator and a counter: fine.">rng, wrong = np.random.default_rng(0), 0</li>
+        <li>for n in range(1, 11, 2):</li>
+        <li data-hint="Fifty random lists per length is plenty.">    for _ in range(50):</li>
+        <li data-hint="Random whole numbers from 0 to 99: fine.">        xs = [int(v) for v in rng.integers(0, 100, n)]</li>
+        <li data-hint="Comparing with a trusted reference is the right test.">        if median_ai(xs) != np.median(xs):</li>
+        <li data-hint="Counting the failures is fine.">            wrong += 1</li>
+        <li data-hint="Printing the count is fine.">print("wrong answers:", wrong)</li>
+      </ol>
+      <div class="why"><code>range(1, 11, 2)</code> gives the lengths 1, 3, 5, 7 and 9: only odd lengths, where the agent's version happens to be right. Use <code>range(1, 11)</code> and the same check finds 244 wrong answers in 500 lists. Random tests are only as good as the cases they can produce.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put one pass of a coding agent's loop in order. One step does not belong.</p>
+      <ol>
+        <li>Read the files the task involves</li>
+        <li>Plan the change</li>
+        <li>Edit the code</li>
+        <li>Run the tests</li>
+        <li>Read the failure and fix the code, then run the tests again</li>
+      </ol>
+      <ul class="trap"><li>Report "ready to merge" without running anything<span class="why">without running the tests the agent cannot see whether its change worked. The tests are its eyes.</span></li></ul>
+      <div class="why">Read, plan, edit, run the tests, fix: the agent loop of Section 1.9 with a file reader, a file editor and a terminal as its tools. The feedback from a failing test is what steers each next edit.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">Do artificial intelligence (AI) coding tools make programmers faster?</div>
+      <div class="reply"><span class="s">They shine at prototypes, one-off scripts, plots, boilerplate and writing tests.</span> <span class="s bad">In a randomized trial, experienced open-source developers finished their tasks about 20% faster with AI tools.<span class="why">They took 19% longer with the tools allowed. About 20% faster is how fast they believed they had been: the feeling of speed differed from the measurement.</span></span> <span class="s">That result is specific to experts working in large code bases they already knew well.</span> <span class="s bad">Andrej Karpathy coined "vibe coding" for the careful practice of reading every change an agent proposes.<span class="why">He coined it, half joking, for accepting every change without reading it. Reading the plan, the tests and the diff is agentic coding.</span></span> <span class="s">The faster code appears, the more checking it needs.</span></div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: why write a specification before you ask a coding agent for a function such as <code>median</code>?</p>
+      <div class="model">A specification makes you decide what the function must do, including the edge cases, before the agent decides for you: here the even-length rule, the empty list and not changing the input. It can be turned into tests that the agent checks itself against and that you can rerun later. The agent's first median looked fine on an odd-length example and would have failed the even-length rule.</div>
+      <ul class="ideas"><li>You decide inputs, rules and edge cases, not the agent</li><li>The specification becomes tests the agent can check against</li><li>Edge cases such as even lengths or an empty list are easy to forget</li></ul>
     </div>
   </div>
 </section>

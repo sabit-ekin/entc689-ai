@@ -228,7 +228,7 @@
 
 <section class="unit practice" data-id="c01-s12-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="sort" data-bins="Cheap, automatic check|Slow, costly or subjective check">
       <p>How quickly and reliably can the output of each system be checked?</p>
@@ -299,6 +299,43 @@ answer = 6 * M / (w * h ** 2) / 1e6
     <div class="pq" data-type="critique">
       <div class="ask">In a few sentences: what is generative AI doing in science and engineering right now?</div>
       <div class="reply"><span class="s">GenCast generates an ensemble of weather forecasts, and the spread of its members shows how uncertain the forecast is.</span> <span class="s bad">MatterGen predicts the properties of a given crystal, which is why its approach is called inverse design.<span class="why">That is the forward direction. Inverse design starts from the properties you want and generates a crystal that has them.</span></span> <span class="s">RT-2 writes robot motor commands as tokens, so a model pretrained on web images and text can also drive a robot arm.</span> <span class="s bad">AMIE (Articulate Medical Intelligence Explorer) was rated better than primary-care physicians in a randomized study, so it is ready to replace them in clinics.<span class="why">The study used patient actors in a text chat that was unfamiliar to the physicians. Its authors say real clinical use would need much more testing.</span></span> <span class="s">In each case something independent of the model checks the output: what actually happens, simulation and the lab, or clinicians.</span></div>
+    </div>
+    <div class="pq" data-type="num" data-answer="59.75" data-tol="0.1" data-unit="cm²" data-label="Smallest area =">
+      <p>The beam of this section's loop now carries \(M = 20{,}000\) N·m. The stress \(6M/(w h^2)\) must stay at most 150 MPa and \(h \le 3w\). The best design has \(h = 3w\) with the stress exactly at the limit. What is its area \(wh\), in cm²?</p>
+      <div class="hint">Put \(h = 3w\) into the stress: \(6M/(9w^3) = 1.5 \times 10^8\) Pa, solve for \(w\) in meters, then the area is \(3w^2\); multiply m² by \(10^4\) for cm². A square beam, \(h = w\), gives about 86 cm².</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>With \(h = 3w\): \(w h^2 = 9w^3\), so \(6M/(9w^3) = 1.5 \times 10^8\).</span></li>
+          <li><span>\(w^3 = 6 \times 20{,}000 / (9 \times 1.5 \times 10^8) \approx 8.89 \times 10^{-5}\) m³, so \(w \approx 0.0446\) m and \(h = 3w \approx 0.1339\) m.</span></li>
+          <li><span>Area: \(w h = 3w^2 \approx 0.005975\) m² \(\approx 59.75\) cm².</span></li>
+        </ol>
+        <p class="ex-ans">About 59.75 cm². Doubling the moment does not double the area: it grows by \(2^{2/3} \approx 1.59\), from 37.6 cm² at 10,000 N·m.</p>
+      </div>
+      <script type="text/x-python" class="key">
+M, S = 2e4, 1.5e8
+w = (6 * M / (9 * S)) ** (1 / 3)
+answer = 3 * w ** 2 * 1e4
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="3">
+      <p>One round of a propose-and-verify loop for the beam: a design is <code>(w, h)</code> and smaller area <code>w * h</code> is better. After many rounds the area keeps growing. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="Varying each survivor ten times is how new proposals are made.">cands = [mutate(d) for d in best for _ in range(10)]</li>
+        <li data-hint="Keeping only designs the verifier accepts is right.">ok = [d for d in cands if is_feasible(*d)]</li>
+        <li data-hint="The key is the area, which is what we want to make small.">area = lambda d: d[0] * d[1]</li>
+        <li>ok.sort(key=area, reverse=True)</li>
+        <li data-hint="Keeping the first five after sorting is fine, if the sort puts the best first.">best = ok[:5]</li>
+      </ol>
+      <div class="why">With <code>reverse=True</code> the largest areas come first, so the loop keeps the five worst feasible designs and refines them. Sort in ascending order, <code>ok.sort(key=area)</code>, so that the five smallest areas survive. The verifier keeps every design feasible either way; the selection decides which way the search moves.</div>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>RT-2 (Robotics Transformer 2) can follow "pick up the extinct animal" and grab a toy dinosaur because <mark data-fix="it knows from web data that a dinosaur is an extinct animal" data-alts="an engineer wrote a rule for that instruction|it reads the motor commands as words">its robot training data included that exact instruction</mark>.</p>
+      <div class="why">RT-2 (Robotics Transformer 2) starts from a model pretrained on images and text from the web and is trained further on robot data, with each motor command written as tokens. The payoff is transfer: it can follow instructions about objects and ideas that never appeared in its robot data, because it knows them from the web.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p><b class="gap">AlphaFold 3</b> predicts how proteins and other molecules fit together. <b class="gap">RFdiffusion</b> generates new protein shapes, such as binders for a chosen target. In both cases the computer proposes and the <b class="gap">wet lab</b> verifies.</p>
+      <div class="bank"><span>MatterGen</span><span>GenCast</span><span>peer review</span></div>
+      <div class="why">Prediction goes from a known sequence to its shape; design runs the other way, generating new shapes that meet a goal. Many RFdiffusion designs have been confirmed in the lab. MatterGen generates crystals and GenCast weather forecasts; their verifiers are simulation and tomorrow's observations.</div>
     </div>
   </div>
 </section>
