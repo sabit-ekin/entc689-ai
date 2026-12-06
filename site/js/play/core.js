@@ -1,0 +1,332 @@
+/* Playgrounds: the shared browser kit (window.PG). Loaded by app.js before a lab's own files.
+
+   A lab file registers itself:   PG.register('slug', function mount(body, api) { ...; return { destroy() {} }; });
+   body  = the empty working area inside the lab's blue frame
+   api   = { params, save(obj), slug }   (params: the lab's settings from the link; save() writes them back)
+
+   The kit gives every lab the same parts, so every lab looks and behaves the same:
+     PG.layout(body)        → { rail, stage, insp, foot }   controls left, picture middle, Inspector right
+     PG.canvas(parent, h)   → { el, fit() → { ctx, w, h } } a canvas that handles device pixel ratio
+     PG.inspector(el, o)    → the "Why?" panel. The lab gives explain(sel) → card; the kit handles hover,
+                              pin (click), Escape, and re-explains the pinned selection whenever the lab calls
+                              refresh() after its state changed, so the math always matches the picture.
+     PG.ui.*                → slider, select, seg (segmented buttons), check, buttons, metrics, group, note
+     PG.runner(parent, o)   → Play / Step / Reset / speed, stops when hidden, respects reduced motion
+     PG.col()               → colors read from the CSS tokens at draw time (light and dark both work)
+     PG.view(box, w, h)     → maps data coordinates to pixels and back
+     PG.field(ctx, ...)     → paints a function over the plane (decision regions, loss surfaces)
+     PG.pointer(canvas, h)  → pointer events in canvas pixels (click, drag, hover)
+     PG.fmt / PG.tex        → numbers for text and for MathJax
+*/
+(function () {
+  'use strict';
+  const PG = (window.PG = window.PG || {});
+  const labs = (PG._labs = PG._labs || {});
+  let uid = 0;
+  PG.id = p => (p || 'pg') + '-' + (++uid);
+  PG.register = (slug, mount) => { labs[slug] = mount; };
+  PG.has = slug => !!labs[slug];
+  PG.mount = (slug, body, api) => labs[slug](body, api);
+
+  const css = name => getComputedStyle(document.documentElement).getPropertyValue(name).trim();
+  PG.css = css;
+  PG.reduced = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+  const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  PG.esc = esc;
+
+  /* ---------- colors ---------- */
+  function rgb(c) {
+    c = (c || '').trim();
+    if (c[0] === '#') { if (c.length === 4) c = '#' + [...c.slice(1)].map(x => x + x).join(''); const n = parseInt(c.slice(1, 7), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
+    const m = c.match(/[\d.]+/g); return m ? m.slice(0, 3).map(Number) : [128, 128, 128];
+  }
+  PG.rgb = rgb;
+  PG.rgba = (c, a) => { const v = rgb(c); return `rgba(${v[0]},${v[1]},${v[2]},${a})`; };
+  PG.mix = (c1, c2, t) => { const a = rgb(c1), b = rgb(c2); return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',')})`; };
+  PG.col = () => {
+    const P = ['--p-blue', '--p-orange', '--p-teal', '--p-purple', '--p-gold', '--p-rose', '--p-green', '--p-slate'].map(css);
+    return {
+      cls: [P[0], P[1], P[2]], P, blue: P[0], orange: P[1], teal: P[2], purple: P[3], gold: P[4], rose: P[5], green: P[6], slate: P[7],
+      ink: css('--ink'), ink2: css('--ink-2'), line: css('--line'), surface: css('--surface'), sunk: css('--sunk'), bg: css('--bg'),
+      maroon: css('--maroon-ink'), good: css('--good'), warn: css('--warn'),
+      font: css('--ui') || 'sans-serif', mono: css('--mono') || 'monospace',
+      dark: rgb(css('--surface')).reduce((s, v) => s + v, 0) < 300
+    };
+  };
+  // a smooth sequential scale through three palette colors (low → mid → high), t in [0, 1]
+  PG.seq = (t, C) => { C = C || PG.col(); t = Math.max(0, Math.min(1, t)); return t < 0.5 ? PG.mix(C.surface, C.teal, t * 2) : PG.mix(C.teal, C.purple, (t - 0.5) * 2); };
+  PG.onTheme = cb => {
+    const mq = matchMedia('(prefers-color-scheme: dark)'), mo = new MutationObserver(cb);
+    mq.addEventListener('change', cb); mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme'] });
+    return () => { mq.removeEventListener('change', cb); mo.disconnect(); };
+  };
+
+  /* ---------- numbers ---------- */
+  PG.fmt = (x, d) => { if (x === undefined || x === null || Number.isNaN(x)) return '–'; if (!isFinite(x)) return x > 0 ? '∞' : '−∞'; d = d == null ? 3 : d; const s = Math.abs(x) >= 1e5 || (Math.abs(x) < 1e-3 && x !== 0) ? x.toExponential(Math.max(1, d - 1)) : x.toFixed(d); return s.replace(/^-/, '−'); };
+  PG.tex = {
+    n: (x, d) => { if (!isFinite(x)) return x > 0 ? '\\infty' : '-\\infty'; d = d == null ? 3 : d; if (Math.abs(x) >= 1e5 || (Math.abs(x) < 1e-3 && x !== 0)) { const [m, e] = x.toExponential(Math.max(1, d - 1)).split('e'); return `${m}\\times 10^{${+e}}`; } return x.toFixed(d); },
+    vec: (v, d) => '\\begin{bmatrix}' + v.map(x => PG.tex.n(x, d)).join('\\\\') + '\\end{bmatrix}',
+    row: (v, d) => '\\begin{bmatrix}' + v.map(x => PG.tex.n(x, d)).join('&') + '\\end{bmatrix}',
+    mat: (A, d) => '\\begin{bmatrix}' + A.map(r => r.map(x => PG.tex.n(x, d)).join('&')).join('\\\\') + '\\end{bmatrix}'
+  };
+
+  /* ---------- layout ---------- */
+  PG.layout = (body, o) => {
+    o = o || {};
+    body.classList.add('pg-lab');
+    body.innerHTML = `<div class="pg-rail" role="group" aria-label="Settings"></div><div class="pg-stage"></div><aside class="pg-insp" aria-label="Inspector"></aside>${o.foot ? '<div class="pg-foot"></div>' : ''}`;
+    return { rail: body.querySelector('.pg-rail'), stage: body.querySelector('.pg-stage'), insp: body.querySelector('.pg-insp'), foot: body.querySelector('.pg-foot') };
+  };
+  PG.canvas = (parent, o) => {
+    o = o || {};
+    const wrap = document.createElement('div'); wrap.className = 'pg-cv' + (o.cls ? ' ' + o.cls : '');
+    const el = document.createElement('canvas'); el.tabIndex = o.focus === false ? -1 : 0;
+    el.setAttribute('role', 'img'); el.setAttribute('aria-label', o.label || 'Playground picture');
+    if (o.square) wrap.classList.add('sq');
+    if (o.height) wrap.style.height = o.height;
+    if (o.drag) el.style.touchAction = 'none';
+    wrap.appendChild(el); parent.appendChild(wrap);
+    if (o.caption) { const c = document.createElement('div'); c.className = 'pg-cap'; c.innerHTML = o.caption; wrap.appendChild(c); }
+    return {
+      el, wrap,
+      fit() {
+        const r = el.getBoundingClientRect(), dpr = Math.min(2.5, window.devicePixelRatio || 1);
+        const w = Math.max(10, r.width), h = Math.max(10, r.height);
+        if (el.width !== Math.round(w * dpr) || el.height !== Math.round(h * dpr)) { el.width = Math.round(w * dpr); el.height = Math.round(h * dpr); }
+        const ctx = el.getContext('2d'); ctx.setTransform(dpr, 0, 0, dpr, 0, 0); ctx.lineJoin = 'round'; ctx.lineCap = 'round';
+        return { ctx, w, h, dpr };
+      },
+      visible: () => !!el.offsetParent
+    };
+  };
+  // data box {x0, x1, y0, y1} → pixel box (keeps aspect when o.equal)
+  PG.view = (b, w, h, o) => {
+    o = o || {}; const pad = o.pad == null ? 0 : o.pad;
+    let sx = (w - 2 * pad) / (b.x1 - b.x0), sy = (h - 2 * pad) / (b.y1 - b.y0), ox = pad, oy = pad;
+    if (o.equal) { const s = Math.min(sx, sy); ox += ((w - 2 * pad) - s * (b.x1 - b.x0)) / 2; oy += ((h - 2 * pad) - s * (b.y1 - b.y0)) / 2; sx = sy = s; }
+    return { X: x => ox + (x - b.x0) * sx, Y: y => oy + (b.y1 - y) * sy, ix: px => b.x0 + (px - ox) / sx, iy: py => b.y1 - (py - oy) / sy, sx, sy, b, w, h };
+  };
+  // paint f(x, y) → [r, g, b] (or a CSS color) over the view at a coarse resolution, smoothed by the browser
+  PG.field = (ctx, v, f, o) => {
+    o = o || {}; const res = o.res || 3, W = Math.ceil(v.w / res), H = Math.ceil(v.h / res);
+    const off = PG._off || (PG._off = document.createElement('canvas')); off.width = W; off.height = H;
+    const oc = off.getContext('2d'), img = oc.createImageData(W, H), d = img.data;
+    for (let j = 0; j < H; j++) { const y = v.iy((j + 0.5) * res); for (let i = 0; i < W; i++) { const c = f(v.ix((i + 0.5) * res), y), k = 4 * (j * W + i); d[k] = c[0]; d[k + 1] = c[1]; d[k + 2] = c[2]; d[k + 3] = c[3] == null ? 255 : c[3]; } }
+    oc.putImageData(img, 0, 0);
+    ctx.save(); ctx.imageSmoothingEnabled = true; ctx.drawImage(off, 0, 0, W, H, 0, 0, W * res, H * res); ctx.restore();
+  };
+  // marching squares: the level-c contour of a grid of values g[j][i] sampled on the view at step px
+  PG.contour = (ctx, v, f, c, o) => {
+    o = o || {}; const step = o.step || 6, W = Math.ceil(v.w / step) + 1, H = Math.ceil(v.h / step) + 1, g = [];
+    for (let j = 0; j < H; j++) { const r = []; for (let i = 0; i < W; i++) r.push(f(v.ix(i * step), v.iy(j * step)) - c); g.push(r); }
+    ctx.beginPath();
+    const lerp = (a, b) => a / (a - b);
+    for (let j = 0; j < H - 1; j++) for (let i = 0; i < W - 1; i++) {
+      const a = g[j][i], b = g[j][i + 1], cc = g[j + 1][i + 1], d = g[j + 1][i], pts = [];
+      if ((a > 0) !== (b > 0)) pts.push([(i + lerp(a, b)) * step, j * step]);
+      if ((b > 0) !== (cc > 0)) pts.push([(i + 1) * step, (j + lerp(b, cc)) * step]);
+      if ((d > 0) !== (cc > 0)) pts.push([(i + lerp(d, cc)) * step, (j + 1) * step]);
+      if ((a > 0) !== (d > 0)) pts.push([i * step, (j + lerp(a, d)) * step]);
+      if (pts.length >= 2) { ctx.moveTo(pts[0][0], pts[0][1]); ctx.lineTo(pts[1][0], pts[1][1]); }
+      if (pts.length === 4) { ctx.moveTo(pts[2][0], pts[2][1]); ctx.lineTo(pts[3][0], pts[3][1]); }
+    }
+    ctx.stroke();
+  };
+  // a class marker: circle (0), square (1), triangle (2): shape as well as color tells the classes apart
+  PG.marker = (ctx, x, y, r, cls, fill, stroke, lw) => {
+    ctx.beginPath();
+    if (cls === 1) ctx.rect(x - r * 0.88, y - r * 0.88, r * 1.76, r * 1.76);
+    else if (cls === 2) { ctx.moveTo(x, y - r * 1.15); ctx.lineTo(x + r * 1.05, y + r * 0.75); ctx.lineTo(x - r * 1.05, y + r * 0.75); ctx.closePath(); }
+    else ctx.arc(x, y, r, 0, 2 * Math.PI);
+    if (fill) { ctx.fillStyle = fill; ctx.fill(); }
+    if (stroke) { ctx.strokeStyle = stroke; ctx.lineWidth = lw || 1.4; ctx.stroke(); }
+  };
+  PG.text = (ctx, s, x, y, o) => {
+    o = o || {}; const C = o.C || PG.col();
+    ctx.font = `${o.bold ? 700 : 600} ${o.size || 12}px ${o.mono ? C.mono : C.font}`; ctx.textAlign = o.align || 'left'; ctx.textBaseline = o.base || 'middle';
+    if (o.halo) { ctx.lineWidth = 3.5; ctx.strokeStyle = PG.rgba(C.surface, 0.9); ctx.strokeText(s, x, y); }
+    ctx.fillStyle = o.color || C.ink; ctx.fillText(s, x, y);
+  };
+  PG.arrow = (ctx, x0, y0, x1, y1, o) => {
+    o = o || {}; const a = Math.atan2(y1 - y0, x1 - x0), h = o.head || 7;
+    ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.strokeStyle = o.color; ctx.lineWidth = o.lw || 2; ctx.stroke();
+    ctx.beginPath(); ctx.moveTo(x1, y1); ctx.lineTo(x1 - h * Math.cos(a - 0.45), y1 - h * Math.sin(a - 0.45)); ctx.lineTo(x1 - h * Math.cos(a + 0.45), y1 - h * Math.sin(a + 0.45)); ctx.closePath(); ctx.fillStyle = o.color; ctx.fill();
+  };
+  // covariance ellipse (k standard deviations) of a 2-D Gaussian in data space
+  PG.ellipse = (ctx, v, m, S, k) => {
+    const a = S[0][0], b = S[0][1], d = S[1][1], tr = a + d, dt = a * d - b * b, disc = Math.sqrt(Math.max(0, tr * tr / 4 - dt));
+    const l1 = tr / 2 + disc, l2 = Math.max(1e-12, tr / 2 - disc), th = Math.abs(b) < 1e-15 ? (a >= d ? 0 : Math.PI / 2) : Math.atan2(l1 - a, b);
+    ctx.beginPath();
+    for (let i = 0; i <= 64; i++) { const t = 2 * Math.PI * i / 64, u = k * Math.sqrt(l1) * Math.cos(t), w = k * Math.sqrt(l2) * Math.sin(t); const x = m[0] + u * Math.cos(th) - w * Math.sin(th), y = m[1] + u * Math.sin(th) + w * Math.cos(th); i ? ctx.lineTo(v.X(x), v.Y(y)) : ctx.moveTo(v.X(x), v.Y(y)); }
+    ctx.closePath();
+  };
+
+  /* ---------- pointer: positions in CSS pixels of the canvas ---------- */
+  PG.pointer = (el, h) => {
+    let down = null, moved = false;
+    const pos = e => { const r = el.getBoundingClientRect(); return { x: e.clientX - r.left, y: e.clientY - r.top, e }; };
+    const onDown = e => { if (e.button > 0 && e.pointerType === 'mouse' && !h.context) return; down = pos(e); moved = false; if (h.down && h.down(down) === true) { el.setPointerCapture(e.pointerId); e.preventDefault(); } else down.free = true; };
+    const onMove = e => { const p = pos(e); if (down) { if (Math.hypot(p.x - down.x, p.y - down.y) > 4) moved = true; if (!down.free && h.drag) h.drag(p, down); } else if (h.hover && e.pointerType !== 'touch') h.hover(p); };
+    const onUp = e => { const p = pos(e); if (down) { if (!moved && h.click) h.click(p); if (!down.free && h.up) h.up(p); } down = null; };
+    const onLeave = () => { if (!down && h.leave) h.leave(); };
+    const onCtx = e => { if (h.context) { e.preventDefault(); h.context(pos(e)); } };
+    el.addEventListener('pointerdown', onDown); el.addEventListener('pointermove', onMove); el.addEventListener('pointerup', onUp); el.addEventListener('pointercancel', () => (down = null)); el.addEventListener('pointerleave', onLeave); el.addEventListener('contextmenu', onCtx);
+    return () => { el.removeEventListener('pointerdown', onDown); el.removeEventListener('pointermove', onMove); el.removeEventListener('pointerup', onUp); el.removeEventListener('pointerleave', onLeave); el.removeEventListener('contextmenu', onCtx); };
+  };
+
+  /* ---------- controls (host classes .ctl .btns .metrics inside the blue frame) ---------- */
+  const ui = (PG.ui = {});
+  const mk = (parent, tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; parent.appendChild(e); return e; };
+  PG.el = mk;
+  ui.group = (parent, title, o) => {
+    o = o || {}; const g = mk(parent, 'section', 'pg-grp' + (o.cls ? ' ' + o.cls : ''));
+    if (title) mk(g, 'h3', 'pg-gh', esc(title));
+    return g;
+  };
+  ui.note = (parent, html, cls) => mk(parent, 'p', 'pg-note' + (cls ? ' ' + cls : ''), html);
+  ui.slider = (parent, o) => {
+    const id = PG.id('pgs'), box = mk(parent, 'div', 'ctl');
+    box.innerHTML = `<div class="r"><label for="${id}">${o.label}</label><output for="${id}"></output></div><input type="range" id="${id}" min="${o.min}" max="${o.max}" step="${o.step || 1}">`;
+    const inp = box.querySelector('input'), out = box.querySelector('output'), fmt = o.fmt || (v => String(v));
+    const val = () => (o.map ? o.map(+inp.value) : +inp.value);
+    const show = () => (out.textContent = fmt(val()));
+    inp.value = o.unmap ? o.unmap(o.value) : o.value; show();
+    inp.addEventListener('input', () => { show(); o.onInput && o.onInput(val()); });
+    inp.addEventListener('change', () => { o.onChange && o.onChange(val()); });
+    return { el: box, input: inp, get: val, set(v, quiet) { inp.value = o.unmap ? o.unmap(v) : v; show(); if (!quiet) o.onInput && o.onInput(val()); }, show };
+  };
+  ui.select = (parent, o) => {
+    const id = PG.id('pgsel'), box = mk(parent, 'div', 'ctl pg-sel');
+    box.innerHTML = `<label for="${id}">${o.label}</label><select id="${id}">${o.options.map(([v, t]) => `<option value="${esc(v)}">${esc(t)}</option>`).join('')}</select>`;
+    const s = box.querySelector('select'); s.value = o.value;
+    s.addEventListener('change', () => o.onChange && o.onChange(s.value));
+    return { el: box, input: s, get: () => s.value, set(v, quiet) { s.value = v; if (!quiet) o.onChange && o.onChange(v); } };
+  };
+  // segmented buttons: one of a few choices, always visible
+  ui.seg = (parent, o) => {
+    const box = mk(parent, 'div', 'ctl pg-segw'), lid = PG.id('pgseg');
+    box.innerHTML = (o.label ? `<div class="r"><span id="${lid}">${o.label}</span></div>` : '') + `<div class="pg-seg" role="radiogroup"${o.label ? ` aria-labelledby="${lid}"` : ''}>${o.options.map(([v, t, tip]) => `<button type="button" role="radio" data-v="${esc(v)}"${tip ? ` title="${esc(tip)}"` : ''}>${t}</button>`).join('')}</div>`;
+    const bs = [...box.querySelectorAll('button')];
+    let cur = o.value;
+    const paint = () => bs.forEach(b => { const on = b.dataset.v === String(cur); b.setAttribute('aria-checked', on); b.tabIndex = on ? 0 : -1; });
+    bs.forEach((b, i) => {
+      b.addEventListener('click', () => { cur = b.dataset.v; paint(); o.onChange && o.onChange(cur); });
+      b.addEventListener('keydown', e => { const d = e.key === 'ArrowRight' || e.key === 'ArrowDown' ? 1 : e.key === 'ArrowLeft' || e.key === 'ArrowUp' ? -1 : 0; if (d) { e.preventDefault(); const nb = bs[(i + d + bs.length) % bs.length]; nb.focus(); nb.click(); } });
+    });
+    paint();
+    return { el: box, get: () => cur, set(v, quiet) { cur = String(v); paint(); if (!quiet) o.onChange && o.onChange(cur); } };
+  };
+  ui.check = (parent, o) => {
+    const id = PG.id('pgc'), box = mk(parent, 'label', 'chk pg-chk');
+    box.setAttribute('for', id); box.innerHTML = `<input type="checkbox" id="${id}"> <span>${o.label}</span>`;
+    const c = box.querySelector('input'); c.checked = !!o.value;
+    c.addEventListener('change', () => o.onChange && o.onChange(c.checked));
+    return { el: box, input: c, get: () => c.checked, set(v, quiet) { c.checked = !!v; if (!quiet) o.onChange && o.onChange(c.checked); } };
+  };
+  ui.buttons = (parent, list) => {
+    const box = mk(parent, 'div', 'btns');
+    const out = list.map(b => { const e = mk(box, 'button', 'btn' + (b.primary ? ' primary' : '')); e.type = 'button'; e.innerHTML = b.label; if (b.title) e.title = b.title; e.addEventListener('click', () => b.onClick(e)); return e; });
+    return { el: box, btns: out };
+  };
+  ui.metrics = (parent, labels) => {
+    const box = mk(parent, 'div', 'metrics pg-met');
+    const cells = labels.map(l => { const d = mk(box, 'div', 'pg-mt'); d.innerHTML = `<span>${l}</span><b>–</b>`; return d.querySelector('b'); });
+    return { el: box, set: (...vals) => vals.forEach((v, i) => { if (cells[i]) cells[i].textContent = v; }) };
+  };
+  // a legend row of colored swatches: [[color, label, shape]]
+  ui.legend = (parent, items) => {
+    const box = mk(parent, 'div', 'pg-leg');
+    const paint = its => (box.innerHTML = its.map(([c, l, s]) => `<span><i class="sh${s == null ? '' : s}" style="--c:${c}"></i>${l}</span>`).join(''));
+    paint(items); return { el: box, set: paint };
+  };
+
+  /* ---------- runner: Play / Pause, Step, Reset, speed ---------- */
+  PG.runner = (parent, o) => {
+    const box = mk(parent, 'div', 'pg-run');
+    const bPlay = mk(box, 'button', 'btn primary'); bPlay.type = 'button';
+    const bStep = mk(box, 'button', 'btn'); bStep.type = 'button'; bStep.textContent = o.stepLabel || 'Step';
+    const bReset = mk(box, 'button', 'btn'); bReset.type = 'button'; bReset.textContent = 'Reset';
+    const info = mk(box, 'span', 'pg-runinfo');
+    let sp = null;
+    if (o.speeds) sp = ui.seg(box, { label: '', options: o.speeds.map((s, i) => [String(i), s[0], 'Speed']), value: String(o.speed || 0), onChange: () => {} });
+    let playing = false, raf = 0, last = 0, acc = 0;
+    const per = () => (o.speeds ? o.speeds[+sp.get()][1] : (o.perFrame || 1));
+    const paint = () => { bPlay.innerHTML = playing ? '<span aria-hidden="true">❚❚</span> Pause' : '<span aria-hidden="true">▶</span> ' + (o.playLabel || 'Play'); bPlay.setAttribute('aria-pressed', playing); };
+    const stop = () => { playing = false; cancelAnimationFrame(raf); raf = 0; paint(); };
+    const frame = ts => {
+      raf = 0;
+      if (!playing) return;
+      if (o.visible && !o.visible()) { stop(); return; }
+      const n = per(); let more = true;
+      if (n < 1) { acc += n; if (acc >= 1) { acc -= 1; more = o.step(); } } else for (let i = 0; i < n && more; i++) more = o.step();
+      o.draw && o.draw();
+      if (more === false) { stop(); o.done && o.done(); return; }
+      raf = requestAnimationFrame(frame);
+    };
+    const play = () => {
+      if (PG.reduced() && o.toEnd) { o.toEnd(); o.draw && o.draw(); return; }   // reduced motion: jump to the end
+      playing = true; paint(); last = 0; raf = requestAnimationFrame(frame);
+    };
+    bPlay.addEventListener('click', () => (playing ? stop() : play()));
+    bStep.addEventListener('click', () => { stop(); o.step(); o.draw && o.draw(); });
+    bReset.addEventListener('click', () => { stop(); o.reset(); o.draw && o.draw(); });
+    paint();
+    return { el: box, stop, play, playing: () => playing, info: t => (info.textContent = t), destroy: stop };
+  };
+
+  /* ---------- Inspector ---------- */
+  /* A card: { kicker, title, body (HTML, may hold \( \) math), tex (display formula or list), rows ([[name, value]]),
+     steps ([html]), foot (HTML), mini(ctx, w, h) for a small drawing, color (a CSS color for the accent) }
+     The lab gives explain(sel) → card; sel is anything the lab uses to name a selected thing ({kind, id, ...}).
+     same(a, b) says whether two selections are the same thing (default: same kind and id). */
+  PG.inspector = (el, o) => {
+    el.classList.add('pg-insp');
+    el.innerHTML = '<div class="pg-ih"><span class="pg-ik">Inspector</span><span class="pg-ipin" hidden>Pinned · <button type="button" class="pg-iclr">clear</button></span></div><div class="pg-ib" aria-live="polite"></div>';
+    const body = el.querySelector('.pg-ib'), pinTag = el.querySelector('.pg-ipin');
+    let pinned = null, hovered = null, shown = '', tsq = Promise.resolve(), hoverT = 0;
+    const same = o.same || ((a, b) => a && b && a.kind === b.kind && a.id === b.id);
+    const render = sel => {
+      const c = sel ? o.explain(sel) : (o.idle ? o.idle() : null);
+      if (!c) return;
+      const tex = c.tex ? (Array.isArray(c.tex) ? c.tex : [c.tex]) : [];
+      const html = (c.kicker ? `<div class="pg-ikick"${c.color ? ` style="--ac:${c.color}"` : ''}>${c.kicker}</div>` : '')
+        + (c.title ? `<h4>${c.title}</h4>` : '')
+        + (c.body ? `<div class="pg-itx">${c.body}</div>` : '')
+        + tex.map(t => `<div class="pg-ieq">$$${t}$$</div>`).join('')
+        + (c.steps ? `<ol class="pg-isteps">${c.steps.map(s => `<li>${s}</li>`).join('')}</ol>` : '')
+        + (c.rows ? `<table class="pg-irows">${c.rows.map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table>` : '')
+        + (c.mini ? '<canvas class="pg-imini" aria-hidden="true"></canvas>' : '')
+        + (c.foot ? `<div class="pg-ifoot">${c.foot}</div>` : '');
+      if (html === shown && !c.mini) return;
+      shown = html; body.innerHTML = html;
+      if (c.mini) { const cv = body.querySelector('.pg-imini'), r = cv.getBoundingClientRect(), dpr = Math.min(2, devicePixelRatio || 1); cv.width = r.width * dpr; cv.height = r.height * dpr; const cx = cv.getContext('2d'); cx.setTransform(dpr, 0, 0, dpr, 0, 0); c.mini(cx, r.width, r.height); }
+      const mj = window.MathJax;
+      if (mj && mj.startup && mj.startup.promise && /\\\(|\$\$/.test(html)) {
+        const node = body;
+        tsq = tsq.then(() => mj.startup.promise).then(() => { if (node.isConnected && shown === html) { mj.typesetClear && mj.typesetClear([node]); return mj.typesetPromise([node]); } }).catch(() => {});
+      }
+    };
+    const api = {
+      pin(sel) { pinned = sel; pinTag.hidden = !sel; render(sel || hovered); o.onPin && o.onPin(sel); },
+      toggle(sel) { if (sel && pinned && same(sel, pinned)) api.pin(null); else api.pin(sel); },
+      hover(sel) {
+        if (sel && hovered && same(sel, hovered)) return;
+        hovered = sel; clearTimeout(hoverT);
+        if (pinned) return;
+        hoverT = setTimeout(() => render(hovered), sel ? 60 : 250);
+      },
+      refresh() { render(pinned || hovered); },
+      get pinned() { return pinned; },
+      get hovered() { return hovered; },
+      active: () => pinned || hovered,
+      destroy() { clearTimeout(hoverT); }
+    };
+    el.querySelector('.pg-iclr').addEventListener('click', () => api.pin(null));
+    el.addEventListener('keydown', e => { if (e.key === 'Escape' && pinned) { e.stopPropagation(); api.pin(null); } });
+    render(null);
+    return api;
+  };
+
+  /* ---------- resize: call redraw when the stage changes size ---------- */
+  PG.onResize = (el, cb) => { let t = 0; const ro = new ResizeObserver(() => { cancelAnimationFrame(t); t = requestAnimationFrame(cb); }); ro.observe(el); return () => ro.disconnect(); };
+})();
