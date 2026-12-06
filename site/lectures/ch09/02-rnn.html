@@ -245,7 +245,7 @@
 
 <section class="unit practice" data-id="c09-s02-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The five computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.8038" data-tol="0.005" data-label="\(h_2\) =">
       <p>One tanh unit has \(w_h = 0.8\), \(w_x = 1\), \(b = 0\) and starts from \(h_0 = 0\). It reads \(x_1 = 1\), then \(x_2 = 0.5\). What is the hidden state \(h_2\)?</p>
@@ -332,6 +332,47 @@ answer = 4 * (n_h * (n_h + n_x) + n_h)
       </ol>
       <ul class="trap"><li>    Wh = rng.normal(size=(n_h, n_h))<span class="why">new recurrent weights at every step break the sharing: an RNN uses the same \(W_h\), \(W_x\) and \(\mathbf{b}\) at every time step.</span></li></ul>
       <div class="why">Start from \(\mathbf{h}_0 = \mathbf{0}\), update the hidden state once per step with the same weights, and read the output from the last hidden state: a many-to-one task.</div>
+    </div>
+    <div class="pq" data-type="sort" data-bins="Bidirectional RNN fits|Needs a one-direction RNN">
+      <p>Can each task use a bidirectional recurrent neural network (RNN), or must it read left to right only?</p>
+      <ul>
+        <li data-bin="0">Tag every word of a finished sentence<span class="why">the whole sentence is available, and later words help explain earlier ones.</span></li>
+        <li data-bin="1">Forecast tomorrow's power demand<span class="why">the future is what you predict, so there is nothing to read backward from.</span></li>
+        <li data-bin="0">Mark faults in a recorded vibration signal<span class="why">the recording is complete, and seeing how the signal continues helps place a fault.</span></li>
+        <li data-bin="1">Control a motor from live sensor readings<span class="why">each decision must be made before the later readings exist.</span></li>
+        <li data-bin="0">Classify a finished review as positive or negative<span class="why">the whole text is there before the answer is needed.</span></li>
+        <li data-bin="1">Predict the next sample of a streaming signal<span class="why">streaming means the later samples have not arrived yet.</span></li>
+      </ul>
+      <div class="why">A bidirectional layer needs the whole sequence up front, because its second RNN starts from the last item. That rules it out for forecasting, control and anything real-time.</div>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="9100.438150002134" data-min="0" data-max="8" data-log>
+      <p>Estimate: one unit with no activation and \(w_h = 1.2\). Backpropagation through time goes back 50 steps. By what factor is the gradient multiplied?</p>
+      <div class="why">\(1.2^{50} \approx 9{,}100\). A factor only a little above 1 explodes over a long sequence; this is why recurrent networks are trained with gradient clipping.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Each step back multiplies the gradient by \(w_h f'(z_t) = 1.2 \cdot 1 = 1.2\), since with no activation \(f' = 1\).</span></li>
+          <li><span>Fifty steps: \(1.2^{50} = 10^{50 \log_{10} 1.2} = 10^{50 \cdot 0.0792} = 10^{3.96} \approx 9{,}100\).</span></li>
+          <li><span>A quick check: the factor doubles every \(\ln 2 / \ln 1.2 \approx 3.8\) steps, and \(2^{50/3.8} \approx 9{,}100\).</span></li>
+        </ol>
+        <p class="ex-ans">About 9,100: an exploding gradient.</p>
+      </div>
+      <script type="text/x-python" class="key">
+answer = 1.2 ** 50
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="2">
+      <p>A bidirectional layer built from the section's <code>rnn_forward</code>, which returns one row per step. The two calls to it are as intended, yet the joined states are wrong for almost every step. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="The forward RNN is fine: row t is the state after reading the first t inputs.">H_f = rnn_forward(X, h0, Wh_f, Wx_f, b_f)</li>
+        <li data-hint="Reversing the input is exactly how the second RNN reads right to left, starting from the last input. Look at what its rows mean afterward.">H_b = rnn_forward(X[::-1], h0, Wh_b, Wx_b, b_b)</li>
+        <li>H = np.concatenate([H_f, H_b], axis=1)</li>
+      </ol>
+      <div class="why">Row \(t\) of <code>H_b</code> is the backward state after reading \(\mathbf{x}_T, \dots, \mathbf{x}_{T-t+1}\), which belongs to step \(T - t + 1\), not step \(t\). Flip it back before joining: <code>np.concatenate([H_f, H_b[::-1]], axis=1)</code>. Only the middle step of an odd-length sequence happens to line up.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>In a long short-term memory (LSTM) cell, the <b class="gap">forget</b> gate scales the old cell state, the <b class="gap">input</b> gate scales the candidate values, and the <b class="gap">output</b> gate decides how much of the memory the hidden state shows.</p>
+      <div class="bank"><span>reset</span><span>update</span></div>
+      <div class="why">\(\mathbf{c}_t = \mathbf{f}_t \odot \mathbf{c}_{t-1} + \mathbf{i}_t \odot \mathbf{g}_t\) and \(\mathbf{h}_t = \mathbf{o}_t \odot \tanh(\mathbf{c}_t)\). The reset and update gates belong to the GRU (gated recurrent unit), which merges forgetting and writing into one update gate.</div>
     </div>
   </div>
 </section>

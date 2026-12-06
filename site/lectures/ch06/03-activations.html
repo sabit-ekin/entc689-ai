@@ -181,7 +181,7 @@
 
 <section class="unit practice" data-id="c06-s03-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="twotier" data-answer="0,1">
       <p>A regression network maps 2 inputs through three hidden layers of 50 units to 1 output. You set every hidden activation to the identity, \(f(z) = z\). Which functions of the inputs can it represent?</p>
@@ -256,6 +256,43 @@ answer = max(slopes)   # 0.135, the ELU (option index 2)
         <li>The largest grows and the others shrink: the output gets more confident<span class="why">That needs the gaps between the logits to grow, for example by multiplying the logits by a number above 1. Adding a constant leaves every gap unchanged.</span></li>
         <li>Each one is multiplied by \(e^{5}\)<span class="why">The factor \(e^{5}\) appears in the denominator too, so it cancels instead of multiplying the result.</span></li>
       </ol>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.00516" data-tol="0.0003" data-label="Product =">
+      <p>A gradient on its way back passes through three sigmoid units, with pre-activations \(z = 0\), \(z = 1\) and \(z = 2\). Ignoring the weights, it is multiplied by the three slopes \(\sigma'(z)\). What is the product of the three slopes?</p>
+      <div class="hint">The slope is \(\sigma(z)\bigl(1 - \sigma(z)\bigr)\), not \(\sigma(z)\) itself. At \(z = 0\) it is 0.25; the other two are smaller.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>\(z = 0\): \(\sigma = 0.5\), slope \(0.5 \cdot 0.5 = 0.25\).</span></li>
+          <li><span>\(z = 1\): \(\sigma = 0.7311\), slope \(0.7311 \cdot 0.2689 = 0.1966\).</span></li>
+          <li><span>\(z = 2\): \(\sigma = 0.8808\), slope \(0.8808 \cdot 0.1192 = 0.1050\).</span></li>
+          <li><span>Product: \(0.25 \cdot 0.1966 \cdot 0.1050 = 0.00516\).</span></li>
+        </ol>
+        <p class="ex-ans">About 0.005: half a percent of the gradient survives three layers, even though no unit is deep in saturation.</p>
+      </div>
+      <script type="text/x-python" class="key">
+sig = lambda z: 1 / (1 + np.exp(-z))
+answer = np.prod([sig(z) * (1 - sig(z)) for z in (0.0, 1.0, 2.0)])
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="2">
+      <p>This softmax prints <code>[nan nan 0.]</code> for the logits \((1000, 999, 0)\), whose probabilities are about \((0.73, 0.27, 0)\). Click the line to fix.</p>
+      <ol class="code">
+        <li data-hint="Large logits are legitimate input; softmax should handle them.">z = np.array([1000.0, 999.0, 0.0])</li>
+        <li data-hint="The function header is fine.">def softmax(z):</li>
+        <li>    e = np.exp(z)</li>
+        <li data-hint="Dividing by the sum is the softmax formula. The numbers were already broken when they arrived here.">    return e / e.sum()</li>
+        <li data-hint="Printing is fine.">print(softmax(z))</li>
+      </ol>
+      <div class="why">\(e^{1000}\) overflows to infinity, and infinity divided by infinity is <code>nan</code>. Adding the same constant to every logit leaves softmax unchanged, so subtract the largest first: <code>e = np.exp(z - z.max())</code>. Then no exponential exceeds 1 and the result is \((0.731, 0.269, 0)\).</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">Why do modern networks use the rectified linear unit (ReLU) instead of the sigmoid in hidden layers?</div>
+      <div class="reply"><span class="s">For every positive input the ReLU has slope exactly 1, so it does not shrink gradients the way a saturated sigmoid does.</span> <span class="s">It is also cheap: one comparison with zero.</span> <span class="s bad">Its outputs lie between 0 and 1, so they can be read as probabilities.<span class="why">The ReLU's range is \([0, \infty)\). The sigmoid is the one whose outputs lie between 0 and 1.</span></span> <span class="s bad">And because its slope is never zero, no ReLU unit can ever stop learning.<span class="why">The slope is 0 for every negative input. A unit whose input is negative for every example is dead and never recovers; Leaky ReLU and the exponential linear unit (ELU) fix this.</span></span></div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: why is tanh usually a better hidden activation than the sigmoid, and what problem do both still share?</p>
+      <div class="model">Tanh is a stretched sigmoid, \(\tanh z = 2\sigma(2z) - 1\). Its outputs are centered on zero, so the next layer's weights are not all pushed in the same direction, and its slope at the origin is 1 instead of 0.25, so it shrinks gradients four times less. Both still saturate: for large \(|z|\) their slopes are nearly zero and learning stalls.</div>
+      <ul class="ideas"><li>Tanh outputs are zero-centered; sigmoid outputs are all positive</li><li>Largest slope 1 for tanh against 0.25 for the sigmoid</li><li>Both flatten for large \(|z|\) (saturation), so gradients vanish there</li></ul>
     </div>
   </div>
 </section>

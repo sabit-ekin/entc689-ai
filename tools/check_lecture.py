@@ -207,8 +207,8 @@ def check_practice(src, errs, warns, run):
         errs.append('the Practice unit needs one <div class="practice" data-widget="practice">')
         return 0
     qs = _find(boxes[0], lambda n: "pq" in _cls(n), deep=False)
-    if not 4 <= len(qs) <= 8:
-        warns.append(f"Practice has {len(qs)} questions; aim for 5 or 6")
+    if not 8 <= len(qs) <= 10:
+        warns.append(f"Practice has {len(qs)} questions; aim for 10")
     nruns = 0
     for q in qs:
         a = q["a"]; ty = a.get("data-type", "choice"); where = f"practice question at line {q['line']} ({ty})"

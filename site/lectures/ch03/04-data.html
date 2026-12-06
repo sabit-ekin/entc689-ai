@@ -314,7 +314,7 @@
 </section>
 <section class="unit practice" data-id="c03-s04-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="twotier" data-answer="0,2">
       <p>The pump type column holds centrifugal, gear and piston. Should you code the types as 1, 2 and 3 before training?</p>
@@ -387,6 +387,44 @@ answer = np.sqrt((6 / 8) ** 2 + (1.5 / 1) ** 2)
     <div class="pq" data-type="tf" data-answer="false">
       <p>For 60 days of bearing temperatures, a <mark data-fix="split by time" data-alts="random 80/20 split|shuffled split with more test days">shuffled split</mark> tests the job the model does in use: predicting the days that come next.</p>
       <div class="why">A shuffled split puts later days in the training set, so the model is tested on filling gaps between known days. In the section's example the shuffled split gave a mean error of 0.51 °C and the split by time 1.49 °C: forecasting the last 12 days from the first 48 is the harder job the model really faces.</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="10" data-tol="0.01" data-label="\(d\) =">
+      <p>A table of 500 pumps has temperature, vibration and age (numbers), pump type (4 types), site (3 sites), and a failure column to predict. After one-hot encoding, how many columns \(d\) does the design matrix \(X\) have?</p>
+      <div class="hint">Each numeric feature is one column; each categorical feature becomes one 0/1 column per category. The label goes into \(y\), not into \(X\): counting it gives 11.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Numeric features: temperature, vibration, age: 3 columns.</span></li>
+          <li><span>Pump type, one-hot: 4 columns. Site, one-hot: 3 columns.</span></li>
+          <li><span>\(d = 3 + 4 + 3 = 10\). The failure column becomes \(y\).</span></li>
+        </ol>
+        <p class="ex-ans">\(d = 10\): <code>X.shape == (500, 10)</code> and <code>y.shape == (500,)</code>.</p>
+      </div>
+      <script type="text/x-python" class="key">
+numeric, types, sites = 3, 4, 3
+answer = numeric + types + sites
+</script>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of preparing and evaluating a model in the safe order.</p>
+      <ol>
+        <li>Remove duplicate records</li>
+        <li>Set the test set aside, by group or by time if the data call for it</li>
+        <li>Compute fill-in values, means and standard deviations from the training rows</li>
+        <li>Apply those fitted steps unchanged to the validation and test rows</li>
+        <li>Choose between model settings with the validation set</li>
+        <li>Report the final score on the test set, once</li>
+      </ol>
+      <ul class="trap"><li>Standardize all rows together so that every part has mean 0<span class="why">Statistics computed from all rows let the test rows shape the training inputs: preprocessing before splitting is a leak.</span></li></ul>
+      <div class="why">Split first, then fit every preprocessing step on the training rows only and apply it to the rest. The validation set makes the choices; the test set reports, once, so that nothing about it has influenced any decision.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>The <b class="gap">training</b> set is what the learning algorithm fits. The <b class="gap">validation</b> set compares model settings, such as how flexible to make the model. The <b class="gap">test</b> set stands in for the future and is used once, at the end.</p>
+      <div class="bank"><span>duplicate</span><span>feature</span><span>label</span></div>
+      <div class="why">Training set to fit, validation set to choose, test set to report. If the comparisons used the test set, it would have shaped the model, and its score would no longer be a fair estimate.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">Some vibration readings in my pump table are missing. What should I do?</div>
+      <div class="reply"><span class="s">First ask why they are missing: a sensor that drops out when the pump shakes hard is not missing at random.</span> <span class="s bad">Fill each hole with the mean of all rows, test rows included, so the fill-in value is as accurate as possible.<span class="why">The fill-in value must come from the training rows only, or the test rows leak into training. The median is also safer than the mean, because one wild reading cannot drag it away.</span></span> <span class="s">Adding a 0/1 column "was missing" lets the model use the hole itself as information.</span> <span class="s bad">A reading of −999 is not missing; it is just a very low value, so keep it as it is.<span class="why">Values such as 0 or −999 are often codes for "no reading". A model will treat them as real, extreme measurements.</span></span></div>
     </div>
   </div>
 </section>

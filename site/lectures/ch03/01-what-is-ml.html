@@ -274,7 +274,7 @@
 
 <section class="unit practice" data-id="c03-s01-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.4" data-tol="0.005" data-label="\(L(6)\) =">
       <p>A new toy set of ten messages, in links per 100 words. Spam: 2.5, 4.5, 5.0, 7.0, 8.0. Not spam: 0.5, 1.5, 3.0, 3.5, 6.5. The rule is "spam if links \(\gt t\)" and \(\ell\) is 1 for a mistake. What is the loss \(L(t)\) at \(t = 6\), as a fraction?</p>
@@ -342,6 +342,44 @@ answer = ts[int(np.argmin([np.mean((x > t).astype(int) != y) for t in ts]))]
     <div class="pq" data-type="critique">
       <div class="ask">What does it mean that a spam filter "learns"?</div>
       <div class="reply"><span class="s">Its performance at the task, measured by a number we choose, improves as it gets more experience: more marked messages.</span> <span class="s">Training searches for the parameters, such as the threshold \(t\), that make the loss on the marked messages small.</span> <span class="s bad">Once it reaches high accuracy it understands spam, so it stays accurate however the mail changes.<span class="why">A model reproduces patterns in its training data. When the mail changes, the rule goes stale: in the simulation a well-placed links rule falls from about 85% in week 1 to about 56% by week 4.</span></span> <span class="s bad">If the person who marked the messages was careless in a systematic way, a better algorithm will correct it.<span class="why">A learner imitates its labels. A systematic bias in them is the truth as far as the learner can tell, so no algorithm can undo it.</span></span> <span class="s">The trained filter is then used like any hand-written program: a message goes in, a decision comes out.</span></div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>A spam learner is trained on 200 marked messages. Those messages are the <b class="gap">data</b>. The family of rules "spam if links \(\gt t\)" is the <b class="gap">model</b>, and the threshold \(t\) is its <b class="gap">parameter</b>. The fraction of mistakes, which training makes small, is the <b class="gap">loss</b>.</p>
+      <div class="bank"><span>label</span><span>task</span><span>test set</span></div>
+      <div class="why">Every learning problem has three ingredients: data (inputs with their correct outputs), a model (a family of rules with adjustable numbers, the parameters) and a loss (how wrong the model is on the data). Training searches for the parameters with the smallest loss.</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.25" data-tol="0.005" data-label="\(L(t)\) =">
+      <p>A labeled set has 150 good messages and 50 spam. The rule is "spam if links \(\gt t\)", and \(t\) is set so high that no message is flagged. What is the loss \(L(t)\), the fraction of mistakes?</p>
+      <div class="hint">If nothing is flagged, every good message is right and every spam message is missed. Divide the missed spam by all 200 messages. Dividing by the 50 spam alone gives 1.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Nothing is flagged, so the 150 good messages are all classified correctly.</span></li>
+          <li><span>All 50 spam messages are missed: 50 mistakes.</span></li>
+          <li><span>\(L(t) = 50/200 = 0.25\), an accuracy of 75%.</span></li>
+        </ol>
+        <p class="ex-ans">\(L = 0.25\). A rule that does nothing is right 75% of the time here, which is why a high accuracy alone does not show that a model is good.</p>
+      </div>
+      <script type="text/x-python" class="key">
+good, spam = 150, 50
+answer = spam / (good + spam)
+</script>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of learning a spam threshold, and checking it, in order.</p>
+      <ol>
+        <li>Collect 200 messages that people have marked as spam or not spam</li>
+        <li>For each candidate \(t\), classify the marked messages with "spam if links \(\gt t\)"</li>
+        <li>Compute the fraction of mistakes \(L(t)\) for each candidate</li>
+        <li>Keep the threshold with the smallest \(L(t)\)</li>
+        <li>Measure its accuracy on new messages it has never seen</li>
+      </ol>
+      <ul class="trap"><li>Move \(t\) until the accuracy on the new messages is highest<span class="why">Then the new messages have been used for training, and their score no longer tells how the rule does on mail it has not seen.</span></li></ul>
+      <div class="why">Training is a search over the parameter on the marked data; the check comes last, on data the search never touched. That last step is what separates machine learning from plain curve fitting.</div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: an optimizer drives the training loss of a model to exactly zero. Why is that not, by itself, a success?</p>
+      <div class="model">The training loss is only a stand-in for what we care about, the error on data the model has not seen. A flexible model can pass through every training point and still miss new points badly, like the curve with zero error on 15 points whose error on 8 new ones was 2.70. Success is judged on held-back data, so optimization is the engine of machine learning, not its goal.</div>
+      <ul class="ideas"><li>The goal is a small error on new, unseen data (generalization)</li><li>Training loss is measured on the data used for fitting</li><li>A curve can fit every training point and still predict new points badly</li><li>Only held-back data can show whether the fit generalizes</li></ul>
     </div>
   </div>
 </section>

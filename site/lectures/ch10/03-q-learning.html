@@ -278,7 +278,7 @@
 
 <section class="unit practice" data-id="c10-s03-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="-67" data-tol="0.05" data-label="New \(Q(s, \text{down})\) =">
       <p>Cliff walking, Q-learning with \(\alpha = 0.5\) and \(\gamma = 1\). In a cell just above the cliff, \(Q(s, \text{down}) = -20\). Exploring, the agent steps down: reward −100, and it is sent back to the start, where the largest action value is −14. What is the new \(Q(s, \text{down})\)?</p>
@@ -353,6 +353,43 @@ answer = V
         <li data-hint="Moving on to the next state is fine.">s = s2</li>
       </ol>
       <div class="why">The target uses an epsilon-greedy action in the next state, so after a random pick it counts the cost of a move the greedy policy would never make. Q-learning's target is <code>r + gamma * Q[s2].max()</code>: the best next action, whatever the agent does next. With the epsilon-greedy action, and that same action then taken, it would be SARSA.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the lines of one SARSA step in order. The agent is in <code>s</code> and has already chosen <code>a</code> epsilon-greedily. One line is a trap.</p>
+      <ol class="code">
+        <li>s2, r, done = step(s, a)</li>
+        <li>a2 = eps_greedy(Q, s2, eps)</li>
+        <li>target = r if done else r + gamma * Q[s2, a2]</li>
+        <li>Q[s, a] += alpha * (target - Q[s, a])</li>
+        <li>s, a = s2, a2</li>
+      </ol>
+      <ul class="trap"><li>target = r if done else r + gamma * Q[s2].max()<span class="why">that is Q-learning's target. SARSA uses the next action the agent will actually take, <code>a2</code>.</span></li></ul>
+      <div class="why">SARSA needs \(S, A, R, S', A'\): take the step, choose the next action with the same epsilon-greedy policy, form the target with it, update, and then carry out that same action. Choosing \(A'\) before the update is what makes SARSA on-policy.</div>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="729000000" data-min="3" data-max="12" data-log>
+      <p>Estimate: a robot arm has 6 joints. You describe each joint angle by one of 10 levels, and each joint motor by one of 3 actions (less, hold, more). How many entries would its Q-table have?</p>
+      <div class="why">\(10^6\) states times \(3^6 = 729\) joint actions: \(7.29 \times 10^{8}\) entries, most of which would never be visited. That is why the table gives way to a neural network.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>States: each of the 6 angles takes one of 10 levels, \(10^6 = 1{,}000{,}000\) combinations.</span></li>
+          <li><span>Actions: each of the 6 motors takes one of 3 actions at once, \(3^6 = 729\) combinations.</span></li>
+          <li><span>One Q-value per state and action: \(10^6 \times 729 = 729{,}000{,}000\).</span></li>
+        </ol>
+        <p class="ex-ans">About \(7 \times 10^{8}\) entries, against 36 for the grid world, and the levels are still far too coarse for a real arm.</p>
+      </div>
+      <script type="text/x-python" class="key">
+joints, levels, actions = 6, 10, 3
+answer = levels ** joints * actions ** joints
+</script>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>Monte Carlo moves \(V(S_t)\) toward the <b class="gap">return</b> \(G_t\). Temporal-difference learning moves it toward \(R_{t+1} + \gamma V(S_{t+1})\), using one estimate to update another, which is called <b class="gap">bootstrapping</b>. The difference between that target and \(V(S_t)\) is the TD <b class="gap">error</b>.</p>
+      <div class="bank"><span>reward</span><span>exploration</span><span>step size</span></div>
+      <div class="why">Both methods nudge the estimate toward a target and differ only in the target. The return is known only when the episode has ended; the TD target is available after one step, at the price of leaning on an estimate that may still be wrong.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">On the cliff world with \(\varepsilon = 0.1\), how do SARSA and Q-learning differ?</div>
+      <div class="reply"><span class="s">Q-learning learns the values of the greedy policy, so its route runs right along the cliff edge.</span> <span class="s bad">Because its route is shorter, Q-learning also collects more reward per episode while it explores.<span class="why">It collects less: over the last 100 of 500 episodes, −51.6 against SARSA's −27.8, because a random step down from the edge is a fall.</span></span> <span class="s">SARSA's target includes the occasional random step, so it learns to keep away from the edge.</span> <span class="s bad">Even with \(\varepsilon = 0\), SARSA keeps a safer route than Q-learning.<span class="why">With no exploration the two targets are the same, and both learners take the 13-step route and score −13.</span></span> <span class="s">If exploration stops after learning, Q-learning's route is the better one.</span></div>
     </div>
   </div>
 </section>

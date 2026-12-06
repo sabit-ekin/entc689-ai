@@ -584,7 +584,7 @@
 
 <section class="unit practice" data-id="c13-s04-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="choice" data-answer="3">
       <p>In the eight-chunk handbook, the word "laser" appears in two chunks, H1 and H2. With the Lucene form of IDF used in this section, what is \(\text{IDF}(\text{laser})\)?</p>
@@ -658,6 +658,52 @@ answer = np.mean(rr)
     <div class="pq" data-type="critique">
       <div class="ask">Our RAG chatbot over the equipment manual gives wrong answers. How do we find and fix the problem?</div>
       <div class="reply"><span class="s">First measure recall@K on test questions whose relevant chunks you marked by hand: a chunk that never reaches the prompt cannot be used, however good the model.</span> <span class="s bad">Recall@K is the number of relevant chunks in the top K divided by K.<span class="why">That is precision@K. Recall@K divides by the number of relevant chunks for the question.</span></span> <span class="s">If users type part numbers such as "VX-4410", add BM25 keyword search and fuse its ranking with the dense one.</span> <span class="s bad">The most reliable way to add the manual's facts is to fine-tune the model on it; it will then cite the pages too.<span class="why">Fine-tuning changes behavior and style; facts learned that way are recalled unreliably, cannot be cited, and every change means training again.</span></span> <span class="s bad">Send the top 50 chunks instead of the top 5: more context can never hurt.<span class="why">Irrelevant chunks lower precision and can mislead the model, and models use the middle of a long prompt less reliably. A reranker and fewer, better chunks help more.</span></span></div>
+    </div>
+    <div class="pq" data-type="num" data-answer="1.761" data-tol="0.005" data-label="BM25 score =">
+      <p>The query is "laser". The word appears twice in chunk H2; take its length to be the average chunk length, and \(\text{IDF}(\text{laser}) = 1.281\). With \(k_1 = 1.2\) and \(b = 0.75\), what is H2's BM25 (Best Matching 25) score?</p>
+      <div class="hint">With \(|d| = \text{avgdl}\) the length factor \(1 - b + b\,|d|/\text{avgdl}\) is exactly 1. Leaving out the \((k_1 + 1)\) in the numerator gives 0.801.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Length factor: \(1 - 0.75 + 0.75 \times 1 = 1\), so the denominator is \(f + k_1 = 2 + 1.2 = 3.2\).</span></li>
+          <li><span>Word-count part: \(f\,(k_1 + 1)/(f + k_1) = 2 \times 2.2 / 3.2 = 1.375\).</span></li>
+          <li><span>Score: \(1.281 \times 1.375 = 1.761\).</span></li>
+        </ol>
+        <p class="ex-ans">About 1.761. Twice the word does not mean twice the score: one occurrence would give \(1.281 \times 2.2/2.2 = 1.281\). If H2 were twice the average length, the score would fall to 1.375.</p>
+      </div>
+      <script type="text/x-python" class="key">
+N, n, f, k1, b, ratio = 8, 2, 2, 1.2, 0.75, 1.0
+idf = math.log(1 + (N - n + 0.5) / (n + 0.5))
+answer = idf * f * (k1 + 1) / (f + k1 * (1 - b + b * ratio))
+</script>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of retrieval with hybrid search and a reranker in order.</p>
+      <ol>
+        <li>Rewrite the user's question into a clear search query</li>
+        <li>Fetch about 50 candidates each with BM25 (Best Matching 25) and with dense search</li>
+        <li>Merge the two lists with reciprocal rank fusion</li>
+        <li>Score each (query, chunk) pair with a cross-encoder</li>
+        <li>Paste the best three to five chunks into the prompt</li>
+      </ol>
+      <ul class="trap"><li>Run the cross-encoder over every chunk in the collection<span class="why">a cross-encoder reads query and chunk together, so nothing can be precomputed. It is far too slow for a whole collection, which is why it only reorders a short list.</span></li></ul>
+      <div class="why">Improve the question before the search; cheap and broad retrieval first; expensive and precise reranking second; only a few chunks reach the prompt.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="2,1">
+      <p>"Where is the machine that cannot cut vinyl?" One chunk says the laser cutter bans vinyl; another says the laser cutter is in room 114. Plain vector retrieval-augmented generation (RAG) fails. What helps most?</p>
+      <ol class="a"><li>Retrieve more chunks (larger k)</li><li>A reranker</li><li>Graph RAG</li></ol>
+      <ol class="r"><li>The answer chunk uses a code that embeddings miss</li><li>The answer must be assembled by following a relation across two chunks, and neither resembles the question</li><li>The chunks are too small to hold the answer</li><li>The prompt is too long for the model</li></ol>
+      <div class="why">Vector search finds passages that look like the question. Here the answer is a two-step chain: vinyl is banned on the laser cutter, and the laser cutter is in room 114. A knowledge graph links these facts as triples, and the system walks from "vinyl" to the machine to its room. More chunks or a reranker still score each chunk alone.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="2">
+      <p>This hybrid search ranks almost exactly like BM25 (Best Matching 25) alone, even for paraphrased questions. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="BM25 scores for every chunk. Fine on its own.">bm = bm25_scores(query, chunks)</li>
+        <li data-hint="Cosines with the stored, normalized chunk vectors. Fine on its own.">de = chunk_vecs @ embed([query])[0]</li>
+        <li>fused = bm + de</li>
+        <li data-hint="Sort from best to worst. Fine.">top = np.argsort(-fused)[:5]</li>
+        <li data-hint="Build the prompt from the kept chunks. Fine.">prompt = build_prompt(query, [chunks[i] for i in top])</li>
+      </ol>
+      <div class="why">The two scores live on different scales: BM25 can reach 4 or 5, while a cosine stays below 1, so the sum is dominated by BM25. Fuse by rank instead, with reciprocal rank fusion: each list adds \(1/(60 + \text{rank})\) to a chunk.</div>
     </div>
   </div>
 </section>

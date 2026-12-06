@@ -333,7 +333,7 @@
 
 <section class="unit practice" data-id="c12-s03-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.1824" data-tol="0.005" data-label="\(D^*(2)\) =">
       <p>Real data is \(\mathcal{N}(0, 1)\) and the generator makes \(\mathcal{N}(1, 1)\). What does the best discriminator \(D^*\) output at \(x = 2\)?</p>
@@ -407,6 +407,53 @@ answer = -np.log(4) + 2 * js
     <div class="pq" data-type="critique">
       <div class="ask">Why do GANs train the generator with \(-\log D(G(\mathbf{z}))\) instead of the minimax loss?</div>
       <div class="reply"><span class="s">Early in training the discriminator rejects the fakes easily, so \(D(G(\mathbf{z}))\) is close to 0.</span> <span class="s bad">There the minimax loss \(\log(1 - D)\) is very steep, so the generator's gradients explode.<span class="why">It is the other way round: near \(D = 0\) the curve \(\log(1 - D)\) is flat (slope \(-D\) with respect to the logit), so the generator gets almost no gradient.</span></span> <span class="s">The non-saturating loss is steepest exactly there: its slope with respect to the logit is \(-(1 - D)\), close to −1.</span> <span class="s bad">The switch also changes the goal: the generator now minimizes the Wasserstein distance instead of trying to fool \(D\).<span class="why">Both losses have the same goal, making \(D\) say "real". The Wasserstein GAN is a different change: it replaces the discriminator by a critic that outputs scores.</span></span> <span class="s bad">With it, a steadily falling generator loss tells you that the images are getting better.<span class="why">GAN losses describe the state of a game, not the quality of the samples. Judging the samples needs separate measures, such as the Fréchet Inception Distance of Section 12.6.</span></span></div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put one round of generative adversarial network (GAN) training in order, as in the original paper with \(k = 1\).</p>
+      <ol>
+        <li>Take \(m\) real examples, and make \(m\) fakes from \(m\) noise vectors</li>
+        <li>One gradient step for \(D\) on \(V\), with \(G\) frozen</li>
+        <li>Draw fresh noise vectors</li>
+        <li>One step for \(G\) on \(-\log D(G(\mathbf{z}))\), with \(D\) frozen</li>
+      </ol>
+      <ul class="trap"><li>Train \(D\) to the optimum \(D^*\) before each generator step<span class="why">far too slow, and a perfect discriminator makes the generator's gradients vanish. Each player gets a small step, then the other moves.</span></li></ul>
+      <div class="why">The players take turns. The discriminator learns from real and fake examples; the generator then learns through the frozen discriminator, using the non-saturating loss.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="3">
+      <p>After a few steps the discriminator says 1 for every input, and the generator stops improving. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="A minibatch of real images. Fine.">x_real = next_batch(data)</li>
+        <li data-hint="Noise in, fakes out. Fine.">z = rng.normal(size=(m, 100))</li>
+        <li data-hint="The generator makes the fakes. Fine.">x_fake = G(z)</li>
+        <li>d_loss = bce(D(x_real), 1) + bce(D(x_fake), 1)</li>
+        <li data-hint="One discriminator step. Fine.">step(D, d_loss)</li>
+        <li data-hint="bce against 1 is −log D: the non-saturating generator loss, as intended.">g_loss = bce(D(G(rng.normal(size=(m, 100)))), 1)</li>
+        <li data-hint="One generator step. Fine.">step(G, g_loss)</li>
+      </ol>
+      <div class="why">The discriminator must learn to say 1 on real data and 0 on fakes. Here the fakes are also labeled 1, so it learns to call everything real, and its verdict no longer tells the generator anything. Write <code>bce(D(x_fake), 0)</code>.</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="2" data-tol="0.01" data-label="\(W\) =">
+      <p>All real data sits at 0. Half the fakes sit at 1 and half at 3. What is the Wasserstein (earth mover's) distance between the two?</p>
+      <div class="hint">Wasserstein distance is the work to move one pile of probability onto the other: mass times distance, added over the piles. Each half carries mass 0.5.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Move the half at 1 to 0: mass 0.5 times distance 1 = 0.5.</span></li>
+          <li><span>Move the half at 3 to 0: mass 0.5 times distance 3 = 1.5.</span></li>
+          <li><span>Total work: \(0.5 + 1.5 = 2\).</span></li>
+        </ol>
+        <p class="ex-ans">\(W = 2\). Move the far half closer and \(W\) falls; the Jensen–Shannon divergence stays at \(\log 2\) as long as nothing overlaps, so only \(W\) tells the generator which way to go.</p>
+      </div>
+      <script type="text/x-python" class="key">
+mass = np.array([0.5, 0.5])
+dist = np.abs(np.array([1.0, 3.0]) - 0.0)
+answer = np.sum(mass * dist)
+</script>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,2">
+      <p>In a conditional generative adversarial network (GAN), suppose only the generator sees the label \(y\); the discriminator sees the image alone. Asked for a 7, will the generator reliably draw a 7?</p>
+      <ol class="a"><li>Yes</li><li>No</li></ol>
+      <ol class="r"><li>The noise \(\mathbf{z}\) already decides which digit comes out</li><li>The generator reads \(y\), so it must follow it</li><li>The discriminator cannot reject a perfect 3 handed in as a 7, so nothing rewards following the label</li><li>A conditional GAN needs paired training images</li></ol>
+      <div class="why">The generator obeys the label only because the discriminator judges the pair (image, label). If \(D\) never sees \(y\), any realistic digit fools it, and the generator is free to draw its favorite one.</div>
     </div>
   </div>
 </section>

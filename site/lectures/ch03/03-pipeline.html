@@ -283,7 +283,7 @@
 
 <section class="unit practice" data-id="c03-s03-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="choice" data-answer="3" data-confidence>
       <p>Of 400 test pumps, 52 fail within 30 days. A new model is right on 88% of the 400 pumps. How many percentage points does it add over the baseline "no pump ever fails"?</p>
@@ -362,6 +362,38 @@ answer = flagged_and_fail / fail
     <div class="pq" data-type="tf" data-answer="false">
       <p>A missed failure costs the plant far more than an inspection, so <mark data-fix="recall" data-alts="precision|the training error">accuracy</mark> is the number to watch.</p>
       <div class="why">Accuracy treats every mistake alike. Recall, the share of failing pumps that are flagged, counts exactly the costly mistakes: the failures the model misses.</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="5.25" data-tol="0.005" data-label="MSE =">
+      <p>A regression model predicts \(\hat y = (11, 12, 13, 24)\) for four pumps whose true values are \(y = (10, 12, 15, 20)\). What is the mean squared error (MSE)?</p>
+      <div class="hint">Square each error \(y - \hat y\) before averaging. Averaging the sizes of the errors gives the mean absolute error, 1.75; squaring the average error gives 0.5625.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Errors \(y - \hat y\): \(-1, 0, 2, -4\).</span></li>
+          <li><span>Squares: \(1, 0, 4, 16\), which add up to 21.</span></li>
+          <li><span>MSE \(= 21/4 = 5.25\). For comparison, the mean absolute error is \((1 + 0 + 2 + 4)/4 = 1.75\).</span></li>
+        </ol>
+        <p class="ex-ans">MSE = 5.25. The one miss of 4 contributes 16 of the 21: large misses count most.</p>
+      </div>
+      <script type="text/x-python" class="key">
+y = np.array([10.0, 12.0, 15.0, 20.0])
+y_hat = np.array([11.0, 12.0, 13.0, 24.0])
+answer = np.mean((y - y_hat) ** 2)
+</script>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,0">
+      <p>A model errs on 2% of its training rows and on 25% of the held-out test rows. What does that suggest?</p>
+      <ol class="a"><li>The model is too weak for the problem</li><li>The model has adapted to accidents of its training data</li><li>The test set must contain mistakes</li></ol>
+      <ol class="r"><li>The generalization gap, 25 − 2 = 23 points, is large</li><li>Both errors are high</li><li>A test error above the training error is never expected</li></ol>
+      <div class="why">The generalization gap is \(E_{\text{test}} - E_{\text{train}}\). A small gap with a high error means a model that is too weak; a large gap, as here, means the model fits its training data far better than new data. Some gap is normal, because the parameters were chosen to make the training error small.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">My pump-failure model is 99% accurate on the test set. Can I deploy it and move on?</div>
+      <div class="reply"><span class="s">First compare it with the baseline "no pump ever fails".</span> <span class="s bad">99% is excellent for any problem, so the model clearly works.<span class="why">If only 1% of pumps fail, the rule that never predicts a failure is also 99% accurate and finds none of them. A score means something only next to its baseline.</span></span> <span class="s">Check that the test pumps look like the pumps in use: all types and all seasons.</span> <span class="s bad">Once deployed, the model keeps its 99%, because nobody will change its parameters.<span class="why">The world changes even when the model does not: sensors are recalibrated, pumps age. Under distribution shift the accuracy falls, so the inputs and the error must be monitored.</span></span> <span class="s">Plan to monitor the inputs and, when the true outcomes arrive, the error.</span></div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>When the inputs a deployed model sees no longer look like its training inputs, that is <b class="gap">data</b> drift. When its error rises, that is <b class="gap">performance</b> drift. The inputs can be checked at once; the error only when the true <b class="gap">outcomes</b> arrive.</p>
+      <div class="bank"><span>sampling</span><span>baseline</span><span>gradient</span></div>
+      <div class="why">Both are forms of distribution shift. Monitoring watches the inputs every day, because the labels needed to measure the error can arrive weeks later, for example only after a 30-day failure window has passed.</div>
     </div>
   </div>
 </section>

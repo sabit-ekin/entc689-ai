@@ -248,7 +248,7 @@
 </section>
 <section class="unit practice" data-id="c01-s03-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.7624" data-tol="0.005" data-label="\(P(\text{a} \mid \text{asks}) =\)">
       <p>In the section's corpus, "asks" is followed by a word 5 times, and 4 of those times the word is "a". With smoothing \(\alpha = 0.01\) and \(V = 26\), what is \(P(\text{a} \mid \text{asks})\)?</p>
@@ -320,6 +320,41 @@ answer = 600 / 0.75
     <div class="pq" data-type="tf" data-answer="false">
       <p>After "the", raising the temperature from \(T = 1\) to \(T = 2\) <mark data-fix="lowers" data-alts="doubles|does not change">raises</mark> the probability of the top word, "student".</p>
       <div class="why">A higher temperature flattens the probabilities. P(student | the) falls from 22.6% to 15.9%, and the 18 never-seen pairs together rise from 0.4% to 9.0%: more variety, and more nonsense.</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.8311" data-tol="0.005" data-label="Average loss =">
+      <p>In pretraining, a model gave the tokens that actually came next the probabilities 0.8, 0.5, 0.1 and 0.9 at four positions. The loss at each position is \(-\ln p\). What is the average loss over the four positions?</p>
+      <div class="hint">Take \(-\ln p\) of each probability first, then average the four losses. Averaging the probabilities first gives 0.553; using \(\log_{10}\) instead of \(\ln\) gives 0.361.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>\(-\ln 0.8 = 0.223\), \(-\ln 0.5 = 0.693\), \(-\ln 0.1 = 2.303\), \(-\ln 0.9 = 0.105\).</span></li>
+          <li><span>Sum: \(0.223 + 0.693 + 2.303 + 0.105 = 3.324\).</span></li>
+          <li><span>Average: \(3.324 / 4 = 0.831\).</span></li>
+        </ol>
+        <p class="ex-ans">About 0.831. The one position at \(p = 0.1\) supplies more than two thirds of the total: the loss punishes a confident mistake far more than it rewards the easy cases.</p>
+      </div>
+      <script type="text/x-python" class="key">
+p = np.array([0.8, 0.5, 0.1, 0.9])
+answer = np.mean(-np.log(p))
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="1">
+      <p>This function should reshape next-word probabilities <code>p</code> with temperature <code>T</code>. At \(T = 2\) its output is sharper than at \(T = 1\), not flatter. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="The signature is fine.">def with_temperature(p, T):</li>
+        <li>    z = np.log(p) * T</li>
+        <li data-hint="Subtracting the largest value only protects np.exp from overflow.">    e = np.exp(z - z.max())</li>
+        <li data-hint="Dividing by the total makes the result sum to 1, as it should.">    return e / e.sum()</li>
+      </ol>
+      <div class="why">The scores must be divided by the temperature: <code>z = np.log(p) / T</code>. Dividing by \(T = 2\) shrinks the gaps between scores and flattens the probabilities; multiplying by 2 widens the gaps and sharpens them, which is what a low temperature should do.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>Before a language model sees any text, the text is cut into <b class="gap">tokens</b> from a fixed vocabulary, and each one is replaced by a <b class="gap">number</b>. Common words cost one token and rare words are split into pieces; in ordinary English a token averages roughly <b class="gap">three quarters</b> of a word.</p>
+      <div class="bank"><span>letters</span><span>sentences</span><span>one and a half</span></div>
+      <div class="why">Word pieces are the compromise between a vocabulary of whole words, which would need millions of entries and still meet unseen words, and single letters, which would make every sentence a very long sequence. Because the model sees only token numbers, it cannot see how a word is spelled, which is why counting letters can go wrong.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">How does a chatbot produce its answer to my question?</div>
+      <div class="reply"><span class="s">It cuts your question into tokens and turns each token into a number.</span> <span class="s bad">It then looks up the answer in a large database of facts it stored during training.<span class="why">The model stores which tokens tend to follow which, as billions of weights. It keeps no database of true statements, so a fluent false sentence and a fluent true one look the same to it.</span></span> <span class="s">At each step it outputs a probability for every possible next token, picks one, appends it and repeats.</span> <span class="s bad">Because it was pretrained on so much text, a fluent answer is almost certainly true.<span class="why">Fluent is not the same as true. Next-token prediction rewards text that is likely, not text that is correct; check important claims against a source.</span></span> <span class="s">The same pretrained model can serve many tasks, because it is a foundation model adapted by fine-tuning or by prompting.</span></div>
     </div>
   </div>
 </section>

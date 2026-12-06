@@ -267,7 +267,7 @@
 
 <section class="unit practice" data-id="c12-s01-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="-1.934" data-tol="0.005" data-label="Average log-likelihood =">
       <p>Fit a Gaussian \(\mathcal{N}(\mu, \sigma^2)\) to the five numbers 1, 4, 4, 5, 6 by maximum likelihood. What is the average log-likelihood per point at the fitted \(\hat\mu, \hat\sigma\)?</p>
@@ -347,6 +347,42 @@ answer = np.sum(p * np.log(p / q))
     <div class="pq" data-type="critique">
       <div class="ask">What is a generative model, and how is it different from a classifier?</div>
       <div class="reply"><span class="s">A classifier is discriminative: it learns \(p(y \mid \mathbf{x})\), which class an input belongs to.</span> <span class="s">A generative model learns \(p(\mathbf{x})\), what the data itself looks like, and makes new examples by sampling from it.</span> <span class="s bad">Every generative model can also tell you exactly how likely a given image is.<span class="why">A GAN can sample but cannot evaluate \(p_\theta(\mathbf{x})\), and VAEs and diffusion models give only a bound. Exact densities come from autoregressive models, flows and simple mixtures.</span></span> <span class="s bad">A good image model spreads its probability evenly over all possible images, so that it never misses one.<span class="why">Almost every possible image is noise. A good model puts nearly all its probability on the thin region where real images live.</span></span> <span class="s bad">The higher the log-likelihood on the training images, the better the samples will be.<span class="why">Spikes on the training points give a very high training score, a low score on new data and samples that copy the training set. Judge the model on held-out data.</span></span></div>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.368" data-tol="0.01" data-label="Fraction in the middle =">
+      <p>The target has two equal peaks at \(-2\) and \(+2\), each of width 0.6. Maximum likelihood fits one Gaussian: \(\mu = 0\), \(\sigma = \sqrt{2^2 + 0.6^2} = 2.09\). What fraction of its samples land in the empty middle, \(-1 &lt; x &lt; 1\)?</p>
+      <div class="hint">Standardize: the interval is \(\pm 1/\sigma = \pm 0.479\) standard deviations. The fraction is \(\Phi(0.479) - \Phi(-0.479) = 2\Phi(0.479) - 1\), not \(\Phi(0.479)\) alone (0.684).</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>The fitted Gaussian has \(\mu = 0\) and \(\sigma^2 = 2^2 + 0.6^2 = 4.36\), so \(\sigma = 2.088\).</span></li>
+          <li><span>In standard units the middle band is \(-1/\sigma &lt; z &lt; 1/\sigma\), that is \(|z| &lt; 0.479\).</span></li>
+          <li><span>The standard normal puts \(\Phi(0.479) = 0.684\) below 0.479, so the band holds \(2 \times 0.684 - 1 = 0.368\).</span></li>
+        </ol>
+        <p class="ex-ans">About 0.368: more than a third of the samples fall where the true distribution puts only 0.048. That is mode covering: forward KL spreads the model over both peaks and fills the gap.</p>
+      </div>
+      <script type="text/x-python" class="key">
+sigma = math.sqrt(2 ** 2 + 0.6 ** 2)
+answer = math.erf(1 / (sigma * math.sqrt(2)))   # P(-1 < x < 1) for N(0, sigma^2)
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>Minimizing the reverse divergence \(\mathrm{KL}(q\|p)\) with one Gaussian \(q\) and a two-peaked \(p\) puts \(q\) <mark data-fix="on one peak" data-alts="midway between the peaks|over both peaks at once">wide over both peaks</mark>.</p>
+      <div class="why">Reverse KL punishes \(q\) for putting mass where \(p\) has none, so \(q\) sits on one peak (\(\mu = \pm 2\), \(\sigma = 0.6\)) and ignores the other. That is mode seeking. The wide fit over both peaks comes from the forward divergence \(\mathrm{KL}(p\|q)\), which maximum likelihood minimizes.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>Draw a short <b class="gap">latent</b> vector \(\mathbf{z}\) from \(\mathcal{N}(\mathbf{0}, \mathbf{I})\) and pass it through a network called the <b class="gap">generator</b>. The vector \(\mathbf{z}\) usually has far <b class="gap">fewer</b> numbers than the image.</p>
+      <div class="bank"><span>discriminator</span><span>more</span><span>label</span></div>
+      <div class="why">Every model in this chapter writes \(\mathbf{x} = g_\theta(\mathbf{z})\): easy noise in, data out. The short \(\mathbf{z}\) matches the manifold hypothesis: real images vary along a few hundred factors, not hundreds of thousands. A discriminator judges images; it does not make them.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of building a generative model by maximum likelihood in order.</p>
+      <ol>
+        <li>Collect samples \(\mathbf{x}_1, \dots, \mathbf{x}_N\) from \(p_{\text{data}}\) and choose a model family \(p_\theta\)</li>
+        <li>Pick \(\theta\) that maximizes \(\sum_i \log p_\theta(\mathbf{x}_i)\) on the training samples</li>
+        <li>Score the fitted model's log-likelihood on held-out samples</li>
+        <li>If the held-out score is good, draw new samples \(\mathbf{x}_{\text{new}} \sim p_\theta\)</li>
+      </ol>
+      <ul class="trap"><li>Evaluate \(p_{\text{data}}(\mathbf{x})\) at each training point<span class="why">We never see \(p_{\text{data}}\) itself, only samples from it.</span></li></ul>
+      <div class="why">Have, learn, sample. Fit \(\theta\) on the training data, check on held-out data that the model did not just memorize the training set, then sample.</div>
     </div>
   </div>
 </section>

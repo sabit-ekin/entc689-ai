@@ -412,7 +412,7 @@
 
 <section class="unit practice" data-id="c12-s02-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="0.4431" data-tol="0.005" data-label="KL =" data-unit="nats">
       <p>For one image the encoder outputs \(\boldsymbol\mu = (0.5, 0)\) and \(\boldsymbol\sigma = (1, 0.5)\). What is its KL term \(\mathrm{KL}\big(\mathcal N(\boldsymbol\mu, \mathrm{diag}\,\boldsymbol\sigma^2) \,\|\, \mathcal N(\mathbf 0, I)\big)\)?</p>
@@ -495,6 +495,42 @@ answer = recon + beta * kl
       <ol class="a"><li>Yes, fully</li><li>No: it gives nearly the same image for any \(\mathbf z\)</li><li>Only for some digits</li></ol>
       <ol class="r"><li>A zero KL means every cloud has shrunk to a single point</li><li>A zero KL means the reconstruction error is zero too</li><li>\(q_\phi(\mathbf z \mid \mathbf x)\) equals N(0, I) for every image, so \(\mathbf z\) carries no information about it</li><li>The reparameterization trick blocks the gradient of the KL term</li></ol>
       <div class="why">This is posterior collapse. A zero KL to the prior means every cloud is N(0, I) itself; a cloud shrunk to a point would make the KL infinite. The code is then the same random noise for every image, and the decoder can only learn the average digit: its reconstruction error, 27.15, is the worst in the table.</div>
+    </div>
+    <div class="pq" data-type="num" data-answer="1.8076" data-tol="0.005" data-label="KL =" data-unit="nats">
+      <p>An encoder squeezes one code number to a narrow cloud: \(\mu = 0\), \(\sigma = 0.1\), close to a plain autoencoder's single point. What does that one coordinate add to the KL term?</p>
+      <div class="hint">One coordinate gives \(\tfrac12(\sigma^2 + \mu^2 - 1 - \log\sigma^2)\). Using \(\log\sigma\) in place of \(\log\sigma^2\) gives 0.656; forgetting the ½ gives 3.615.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>\(\sigma^2 = 0.01\), \(\mu^2 = 0\), \(\log\sigma^2 = \log 0.01 = -4.6052\).</span></li>
+          <li><span>The bracket is \(0.01 + 0 - 1 + 4.6052 = 3.6152\).</span></li>
+          <li><span>Halve it: \(\tfrac12 \times 3.6152 = 1.8076\).</span></li>
+        </ol>
+        <p class="ex-ans">1.808 nats for one number, although it sits right at the center. With \(\sigma = 0.01\) it would cost 4.105, and as \(\sigma \to 0\) the cost grows without limit: the KL term forbids a VAE from shrinking its clouds to points.</p>
+      </div>
+      <script type="text/x-python" class="key">
+mu, sigma = 0.0, 0.1
+answer = 0.5 * (sigma**2 + mu**2 - 1 - np.log(sigma**2))
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="5">
+      <p>This variational autoencoder (VAE) training loss trains badly: the codes fly far from the origin. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="The encoder outputs the mean and the log-variance; that is the usual choice.">mu, logvar = encoder(x)</li>
+        <li data-hint="exp(½ log σ²) is σ, always positive. This is right.">sigma = np.exp(0.5 * logvar)</li>
+        <li data-hint="The reparameterization trick: noise from outside, then a formula. Fine.">z = mu + sigma * np.random.randn(*mu.shape)</li>
+        <li data-hint="The decoder rebuilds the image from z. Fine.">x_hat = decoder(z)</li>
+        <li data-hint="This is the closed-form KL, with log σ² written as logvar. Fine.">kl = 0.5 * np.sum(sigma**2 + mu**2 - 1 - logvar)</li>
+        <li>loss = bce(x_hat, x) - kl</li>
+      </ol>
+      <div class="why">The loss to minimize is \(-\mathrm{ELBO}\) = reconstruction error \(+\) KL. With a minus sign, training makes the KL term as large as it can: the clouds run away from N(0, I), the opposite of what the prior is for. Write <code>loss = bce(x_hat, x) + kl</code>.</div>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>A linear autoencoder with a 2-number code, trained by gradient descent on the squared error, learns the same <mark data-fix="plane" data-alts="sorted directions|first component only">orthonormal axes</mark> as principal component analysis (PCA).</p>
+      <div class="why">It finds the same 2-dimensional subspace: on the digits both reach an error of 3.355 per image and the planes coincide. But its two code numbers can be any mix of the principal directions. PCA gives orthonormal axes sorted by variance; the autoencoder learns the right plane, not a unique set of axes.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">Why are a variational autoencoder's samples blurry, and what does the evidence lower bound (ELBO) have to do with it?</div>
+      <div class="reply"><span class="s">The ELBO is the reconstruction term minus \(\mathrm{KL}(q_\phi(\mathbf z\mid\mathbf x)\,\|\,p(\mathbf z))\).</span> <span class="s bad">It is an upper bound on \(\log p_\theta(\mathbf x)\).<span class="why">It is a lower bound: Jensen's inequality says the log of an average is at least the average of the logs. That is the "L" in ELBO.</span></span> <span class="s bad">The gap between \(\log p_\theta(\mathbf x)\) and the ELBO is the KL divergence from the encoder to the prior.<span class="why">The gap is the KL divergence from the encoder to the true posterior \(p_\theta(\mathbf z\mid\mathbf x)\). The KL to the prior is a term inside the ELBO.</span></span> <span class="s">When the decoder is unsure whether a pixel is dark or light, a gray in between gives the smallest reconstruction loss, so samples look soft.</span> <span class="s bad">Raising \(\beta\) above 1 is the standard fix that makes samples sharp.<span class="why">A larger \(\beta\) raises the reconstruction error (27.15 at \(\beta = 4\)) and can collapse the posterior, so every output is the same blur. Sharper images come from generative adversarial networks (GANs) or diffusion models.</span></span></div>
     </div>
   </div>
 </section>

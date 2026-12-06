@@ -417,7 +417,7 @@
 
 <section class="unit practice" data-id="c11-s08-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
-  <p class="notes-only">Six questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
     <div class="pq" data-type="num" data-answer="16.777" data-tol="0.01" data-label="Trainable =" data-unit="million numbers">
       <p>A model with \(d = 4{,}096\) and 32 layers gets LoRA with rank \(r = 16\) on all four \(d \times d\) attention matrices of every layer: the query, key, value and output projections. How many numbers are trained, in millions?</p>
@@ -482,6 +482,51 @@ answer = np.logaddexp(0, -margin)
     <div class="pq" data-type="critique">
       <div class="ask">Our support bot should answer in our house style and know our product manual, which changes every month. How should I fine-tune it?</div>
       <div class="reply"><span class="s">For the house style, SFT with LoRA on a few hundred to a few thousand good example answers is a sensible start.</span> <span class="s bad">Also fine-tune it on the manual every month: fine-tuning is the best way to teach a model new facts.<span class="why">Fine-tuning teaches facts poorly, and these change. Put the manual in the prompt with retrieval (13.4).</span></span> <span class="s">LoRA keeps the base weights frozen, so each version is only a small adapter.</span> <span class="s bad">Count the loss on every token, the customer's question too, so the model learns from more text.<span class="why">SFT masks the prompt. Otherwise most of the loss trains the model to predict users' questions: 91 % of it in the worked example.</span></span> <span class="s">Keep held-out questions and compare with the base model before and after.</span></div>
+    </div>
+    <div class="pq" data-type="num" data-answer="208" data-tol="1" data-label="Memory =" data-unit="GB">
+      <p>You fully fine-tune a 13-billion-parameter model with mixed-precision Adam. Counting only the weights, gradients and optimizer state (no activations), how many GB (\(10^9\) bytes) does it need?</p>
+      <div class="hint">Count all five numbers kept per weight: weight and gradient in bf16 (2 bytes each), master copy and the two moments in fp32 (4 bytes each). Only 2 bytes per weight gives 26 GB, the cost of running it.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Bytes per weight: \(2 + 2 + 4 + 4 + 4 = 16\).</span></li>
+          <li><span>Total: \(13 \times 10^9 \times 16 = 2.08 \times 10^{11}\) bytes \(= 208\) GB.</span></li>
+          <li><span>That is three 80 GB graphics processing units (GPUs) before any activations, against 26 GB of frozen bf16 weights for low-rank adaptation (LoRA).</span></li>
+        </ol>
+        <p class="ex-ans">208 GB, eight times the 26 GB needed just to run the model in bf16.</p>
+      </div>
+      <script type="text/x-python" class="key">
+P = 13e9
+bytes_per_weight = 2 + 2 + 4 + 4 + 4    # weight, gradient (bf16); master copy, m, v (fp32)
+answer = P * bytes_per_weight / 1e9
+</script>
+    </div>
+    <div class="pq" data-type="bug" data-answer="3">
+      <p>This code should compute the supervised fine-tuning (SFT) loss with the prompt masked: the mean of \(-\ln p\) over the answer tokens. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="The model's probability for each of seven predicted tokens: fine.">p = np.array([0.01, 0.3, 0.2, 0.9, 0.7, 0.8, 0.6])</li>
+        <li data-hint="1 marks the three answer tokens, 0 the prompt: fine.">mask = np.array([0, 0, 0, 0, 1, 1, 1])</li>
+        <li data-hint="Multiplying by the mask keeps only the answer tokens' losses: fine.">total = (-np.log(p) * mask).sum()</li>
+        <li>loss = total / len(mask)</li>
+        <li data-hint="Printing is fine; the number is already wrong.">print(loss)</li>
+      </ol>
+      <div class="why">The masked loss is an average over the answer tokens only, so divide by \(\sum_t m_t\), here 3: <code>loss = total / mask.sum()</code>. Dividing by all seven tokens shrinks the loss, and the shrink changes with the length of each prompt, so longer prompts would weigh their answers less.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of reinforcement learning from human feedback (RLHF), as InstructGPT ran it, in order. One step is a trap.</p>
+      <ol>
+        <li>People write good answers to a set of prompts</li>
+        <li>Fine-tune the base model on them: the supervised fine-tuning (SFT) model</li>
+        <li>The SFT model writes several answers; people rank them</li>
+        <li>Fit a reward model to the rankings with the Bradley–Terry loss</li>
+        <li>Train the policy with proximal policy optimization (PPO): reward minus \(\beta\) times the Kullback–Leibler (KL) divergence to the SFT model</li>
+      </ol>
+      <ul class="trap"><li>Drop the KL penalty once the reward stops rising<span class="why">without the penalty the policy drifts to answers the reward model overrates: reward hacking.</span></li></ul>
+      <div class="why">Demonstrations give the SFT model; comparisons of its answers give the reward model; reinforcement learning then raises the reward while the Kullback–Leibler (KL) penalty keeps the policy near the SFT model, where the reward model's scores can be trusted.</div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: in distillation, why train the student on the teacher's softened distribution (temperature \(T > 1\)) and not only on the true labels?</p>
+      <div class="model">The label says only which class is right, while the teacher's distribution also says which wrong classes are nearly right, for example that "art" is a closer mistake than "sports". At \(T = 1\) those small probabilities are almost invisible (0.007 for sports in the example); a temperature above 1 softens both distributions so they carry weight in the Kullback–Leibler (KL) term. The loss multiplies that term by \(T^2\) so that its gradients keep the same size as \(T\) changes.</div>
+      <ul class="ideas"><li>The teacher's probabilities hold more information than the label</li><li>A temperature \(T > 1\) makes the small probabilities visible</li><li>The KL term is scaled by \(T^2\) to keep the balance with the label term</li></ul>
     </div>
   </div>
 </section>
