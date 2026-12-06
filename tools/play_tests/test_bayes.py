@@ -242,6 +242,127 @@ const g = A.marginal('gauss', 0, 50); out.g = g;""")
     close(g["d"], d, 2e-3, "Gaussian marginal on the box")
 
 
+def test_coin_bayes_rule_pieces(js):
+    # the explain modes: evidence, its chain-rule factors, pseudo-counts that add up, Bayes' rule at a point
+    flips = [1, 0, 1, 1, 0, 1, 1, 1, 0, 1]
+    r = js(f"out = [A.coinBayes(2.5, 3, {flips}, 0.64), A.coinBayes(13.5, 6, [1], 0.7), A.coinBayes(2, 2, [], 0.3)];")
+    b, one, empty = r
+    h, t = sum(flips), len(flips) - sum(flips)
+    lev = special.betaln(2.5 + h, 3 + t) - special.betaln(2.5, 3)
+    assert abs(b["lev"] - lev) < 1e-12, "log evidence log B(a+h, b+t) - log B(a, b)"
+    # the evidence of this exact sequence by numerical integration of prior x likelihood
+    p = np.linspace(0, 1, 400001)
+    ev = np.trapz(stats.beta.pdf(p, 2.5, 3) * p ** h * (1 - p) ** t, p)
+    assert abs(np.exp(b["lev"]) / ev - 1) < 1e-6, "evidence by integration"
+    # chain rule: each factor is the predictive probability of that flip, and the logs add up to log p(D)
+    a1, b1, seq = 2.5, 3.0, []
+    for f in flips:
+        seq.append(np.log((a1 if f else b1) / (a1 + b1))); a1, b1 = a1 + f, b1 + (1 - f)
+    close(b["seq"], seq, 1e-13, "per-flip predictive log probabilities")
+    assert abs(sum(b["seq"]) - b["lev"]) < 1e-12, "chain-rule factors add up to log p(D)"
+    assert b["parts"]["a"] == [2.5, h] and b["parts"]["b"] == [3, t] and (b["a2"], b["b2"]) == (2.5 + h, 3 + t), "pseudo-counts add up"
+    assert abs(sum(b["parts"]["a"]) - b["a2"]) < 1e-12 and abs(sum(b["parts"]["b"]) - b["b2"]) < 1e-12, "a' = a + h, b' = b + t"
+    assert abs(b["mean"] - stats.beta.mean(2.5 + h, 3 + t)) < 1e-14, "posterior mean"
+    th = 0.64
+    close([b["lpr"], b["llk"], b["lpo"]], [stats.beta.logpdf(th, 2.5, 3), h * np.log(th) + t * np.log(1 - th), stats.beta.logpdf(th, 2.5 + h, 3 + t)], 1e-11, "prior, likelihood and posterior at theta")
+    assert abs(b["lpr"] + b["llk"] - b["lev"] - b["lpo"]) < 1e-11, "log prior + log likelihood - log evidence = log posterior"
+    # one step of the Storyteller: yesterday's posterior is today's prior; the evidence of one flip is its predictive probability
+    assert abs(one["lev"] - np.log(13.5 / 19.5)) < 1e-13 and abs(one["lpr"] + one["llk"] - one["lev"] - one["lpo"]) < 1e-11, "one-flip update"
+    assert empty["lev"] == 0 and empty["seq"] == [] and abs(empty["lpr"] - empty["lpo"]) < 1e-14, "no data: posterior = prior"
+
+
+def test_normal_bayes_rule_pieces(js):
+    xs = [0.8, 1.4, -0.3, 1.1, 0.9, 2.2]
+    r = js(f"out = [A.normalBayes(-1, 0.7, 0.5, {xs}, 0.6), A.normalBayes(0.4, 1.2, 0.9, [], -0.2)];")
+    b, empty = r
+    n = len(xs)
+    cov = 0.25 * np.eye(n) + 0.49 * np.ones((n, n))
+    lev = stats.multivariate_normal.logpdf(xs, np.full(n, -1.0), cov)
+    assert abs(b["lev"] - lev) < 1e-11, f"closed-form log evidence {b['lev']} vs multivariate normal {lev}"
+    # chain rule: N(x_t; mu_{t-1}, tau_{t-1}^2 + sigma^2), each from a fresh posterior on the first t-1 values
+    seq = []
+    for k in range(n):
+        q = js(f"out = A.normalPosterior(-1, 0.7, 0.5, {xs[:k]}, 0.95);")
+        seq.append(stats.norm.logpdf(xs[k], q["mu"], np.sqrt(q["tau"] ** 2 + 0.25)))
+    close(b["seq"], seq, 1e-12, "per-observation predictive log densities")
+    assert abs(sum(b["seq"]) - b["lev"]) < 1e-11, "chain-rule factors add up to log p(x)"
+    prec = 1 / 0.49 + n / 0.25
+    close(b["parts"]["prec"], [1 / 0.49, n / 0.25], 1e-12, "precision parts")
+    assert abs(sum(b["parts"]["prec"]) - 1 / b["tau"] ** 2) < 1e-10 and abs(prec - 1 / b["tau"] ** 2) < 1e-10, "precisions add up"
+    assert abs(sum(b["parts"]["w"]) - 1) < 1e-14, "weights add up to one"
+    assert abs(sum(b["parts"]["mean"]) - b["mu"]) < 1e-12, "w0 mu0 + (1 - w0) xbar = posterior mean"
+    assert abs(b["parts"]["w"][0] - (1 / 0.49) / prec) < 1e-14, "weight of the prior mean"
+    th = 0.6
+    lpr, llk = stats.norm.logpdf(th, -1, 0.7), stats.norm.logpdf(xs, th, 0.5).sum()
+    close([b["lpr"], b["llk"], b["lpo"]], [lpr, llk, stats.norm.logpdf(th, b["mu"], b["tau"])], 1e-11, "Bayes' rule terms")
+    assert abs(b["lpr"] + b["llk"] - b["lev"] - b["lpo"]) < 1e-10, "log prior + log likelihood - log evidence = log posterior"
+    assert empty["lev"] == 0 and abs(sum(empty["parts"]["mean"]) - 0.4) < 1e-14, "no data"
+
+
+def test_parse_own_observations(js):
+    r = js(r"""out = [A.parseObs('HHT ht, 1 0;1\nheads Tails x 2', 'coin'), A.parseObs('0.5, -1.2; 3e0\n−2.5 abc 7.25', 'mean'), A.parseObs('H'.repeat(1205), 'coin', 1000)];""")
+    c, m, big = r
+    assert c["values"] == [1, 1, 0, 1, 0, 1, 0, 1, 1, 0], f"coin parse {c['values']}"
+    assert c["bad"] == ["x", "2"], "unread coin entries are listed"
+    assert m["values"] == [0.5, -1.2, 3, -2.5, 7.25] and m["bad"] == ["abc"], f"number parse {m}"
+    assert m["outside"] == 1, "values outside the plot range are counted"
+    assert len(big["values"]) == 1000 and big["cut"] == 205, "capped at the maximum"
+
+
+def test_guess_options(js):
+    r = js("out = [A.guessOptions(0.62, [0.5, 0.7, 0.6, 0.61], 0.02), A.guessOptions(-1, [0.3, -1.005, NaN, null], 0.05)];")
+    a, b = r
+    assert [o["v"] for o in a] == sorted(o["v"] for o in a), "sorted"
+    assert [o["v"] for o in a] == [0.5, 0.6, 0.62, 0.7] and sum(o["right"] for o in a) == 1 and [o for o in a if o["right"]][0]["v"] == 0.62, "near-duplicates dropped, right answer kept"
+    assert [o["v"] for o in b] == [-1, 0.3], "a distractor too close to the answer, and missing values, are dropped"
+    for opts in r:
+        vs = [o["v"] for o in opts]
+        assert min(np.diff(vs)) >= 0.02 - 1e-12, "options far enough apart"
+
+
+def test_gp_mean_adds_up(js):
+    # the Detective's waterfall: the weights w = (K + s2 I)^-1 k* times y add up to the mean, and the variance is k(x,x) minus the reduction
+    r = js("""const D = A.gpData('sine', 4), th = {amp: 1.2, ell: 0.35, noise: 0.15}, m = A.gpFit(D.X, D.y, 'rbf', th);
+out = {X: D.X, y: D.y, ex: [-0.95, 0.1, 0.6, 1.05].map(x => m.explain(x)), e0: A.gpFit([], [], 'rbf', th).explain(0.2)};""")
+    X, y = np.array(r["X"]), np.array(r["y"])
+    k = lambda a, b: 1.44 * np.exp(-(a[:, None] - b[None, :]) ** 2 / (2 * 0.35 ** 2))
+    Kn = k(X, X) + 0.0225 * np.eye(len(X))
+    for x, e in zip([-0.95, 0.1, 0.6, 1.05], r["ex"]):
+        ks = k(np.array([x]), X)[0]
+        w = np.linalg.solve(Kn, ks)
+        close(e["w"], w, 1e-10, "weights w = (K + s2 I)^-1 k*")
+        close(e["contrib"], w * y, 1e-10, "contributions w_i y_i")
+        assert abs(sum(e["contrib"]) - e["mean"]) < 1e-10, "contributions add up to the posterior mean"
+        assert abs(e["kxx"] - e["reduce"] - e["var"]) < 1e-12, "variance = k(x,x) - k*'w"
+        assert abs(e["reduce"] - ks @ w) < 1e-10, "the reduction k*'w"
+    e0 = r["e0"]
+    assert e0["mean"] == 0 and abs(e0["var"] - 1.44) < 1e-12 and e0["contrib"] == [], "no data: the prior"
+
+
+def test_propose_commit_and_acceptance_terms(js):
+    # propose + commit is the same chain as step (same random numbers), and the named terms add up to log A
+    r = js("""const out2 = {};
+for (const [sm, ex] of [['mh', {sigma: 1.1}], ['mala', {epsM: 0.5}], ['hmc', {eps: 0.2, L: 10}], ['gibbs', {}]]) {
+  const o = Object.assign({target: sm === 'gibbs' ? 'gauss' : 'banana', sampler: sm, seed: 8}, ex), c1 = A.makeChain(o), c2 = A.makeChain(o);
+  for (let i = 0; i < 200; i++) c1.step();
+  const terms = [];
+  for (let i = 0; i < 200; i++) { const rec = c2.propose(); const before = c2.x.slice(); terms.push({t: A.acceptTerms(rec), logA: rec.logA, still: before[0] === c2.x[0] && before[1] === c2.x[1]}); c2.commit(rec); }
+  out2[sm] = {same: JSON.stringify(c1.samples) === JSON.stringify(c2.samples) && c1.acc === c2.acc, terms};
+}
+out = out2;""")
+    for sm, v in r.items():
+        assert v["same"], f"{sm}: propose + commit should give the same chain as step"
+        assert all(t["still"] for t in v["terms"]), f"{sm}: propose must not move the chain"
+        for t in v["terms"]:
+            if sm == "gibbs":
+                assert t["t"] == [] and t["logA"] == 0, "Gibbs: no terms, A = 1"
+                continue
+            vals = [x[1] for x in t["t"]]
+            if all(isinstance(x, (int, float)) for x in vals) and isinstance(t["logA"], (int, float)):
+                assert abs(sum(vals) - t["logA"]) < 1e-9 * max(1, abs(t["logA"])), f"{sm}: terms add up to log A"
+        assert len(v["terms"][0]["t"]) == {"mh": 2, "mala": 4, "hmc": 4, "gibbs": 0}[sm], f"{sm}: number of terms"
+
+
 def test_gp_leave_one_out_closed_form(js):
     # the Inspector's leave-one-out numbers equal a refit without that observation (predictive variance adds the noise)
     r = js("""const D = A.gpData('gap', 4), th = {amp: 1.1, ell: 0.4, noise: 0.12}, m = A.gpFit(D.X, D.y, 'matern', th);

@@ -240,3 +240,165 @@ out = res;
         assert abs(v["b"]) < 1e-4 and v["L"] < 1e-8 * max(1, v["L0"]), f"{key}: bias {v['b']}, loss {v['L']}"
     u = r["update"]
     close(np.array(u["w1"]), np.array(u["w0"]) - u["lr"] * np.array(u["g"]), 1e-12, "one step w <- w - eta * grad")
+
+
+# ---------- the explain modes (Inside a pixel, Step by step, Showdown, Guess first, your image) ----------
+
+def test_explain_pixel_stages_add_up(js):
+    """The diagram's stages: group sums add up to the dot product, + bias, ReLU, then the 2x2 pool window."""
+    r = js("""
+const g = A.makeImage('d3', 2), c = A.makeImage('color', 1), res = [];
+const cases = [
+  [g.ch, [A.KERNELS.sobelx.k], {stride: 1, pad: 1, dilation: 1, bias: -0.3}, {relu: true, pool: 'max'}],
+  [g.ch, [A.KERNELS.gauss5.k], {stride: 2, pad: 2, dilation: 1, bias: 0.1}, {relu: false, pool: 'avg'}],
+  [g.ch, [A.KERNELS.laplace.k], {stride: 1, pad: 0, dilation: 2, bias: 0}, {relu: true, pool: 'none'}],
+  [c.ch, [A.KERNELS.sobely.k, A.KERNELS.box.k, A.KERNELS.emboss.k], {stride: 1, pad: 1, dilation: 1, bias: 0.2}, {relu: true, pool: 'max'}],
+];
+for (const [X, Ks, o, cfg] of cases) {
+  const y = A.conv2dMulti(X, Ks, o), n = y.length;
+  for (const [i, j] of [[0, 0], [5, 8], [n - 1, n - 1], [Math.floor(n / 2), 3]]) res.push({X, Ks, o, cfg, i, j, e: A.explainPixel(X, Ks, o, i, j, cfg)});
+}
+out = res;
+""")
+    pools = 0
+    for c in r:
+        X, o, cfg, i, j, e = np.array(c["X"]), c["o"], c["cfg"], c["i"], c["j"], c["e"]
+        Ks = [np.array(K) for K in c["Ks"]]
+        y = sum(ref_conv(X[q], Ks[q], o["stride"], o["pad"], o["dilation"]) for q in range(len(X))) + o["bias"]
+        act = np.maximum(y, 0) if cfg["relu"] else y
+        what = f"pixel ({i}, {j}) of {len(X)} channel(s), {cfg}"
+        assert abs(e["total"] - y[i, j]) < 1e-12 and abs(e["dot"] + e["bias"] - e["total"]) < 1e-12, what + ": dot + bias"
+        sums = [gr["sum"] for gr in e["groups"]]
+        assert len(sums) == (len(X) if len(X) > 1 else len(Ks[0])), what + ": one group per row or channel"
+        assert abs(sum(sums) - e["dot"]) < 1e-12 and abs(e["groups"][-1]["cum"] - e["dot"]) < 1e-12, what + ": the groups add up"
+        assert all(abs(gr["cum"] - sum(sums[:q + 1])) < 1e-12 for q, gr in enumerate(e["groups"])), what + ": running sums"
+        if len(X) == 1:   # a row group is that row of the kernel times its patch row
+            for a, gr in enumerate(e["groups"]):
+                rows = [t for t in e["terms"] if t["a"] == a]
+                assert abs(gr["sum"] - sum(t["w"] * t["x"] for t in rows)) < 1e-12, what + f": row {a}"
+        assert abs(e["act"] - act[i, j]) < 1e-12, what + ": ReLU"
+        p = e["pool"]
+        if cfg["pool"] == "none":
+            assert p is None and abs(e["value"] - act[i, j]) < 1e-12, what + ": no pooling"
+            continue
+        I, J = i // 2, j // 2
+        if I >= act.shape[0] // 2 or J >= act.shape[1] // 2:
+            assert p["dropped"], what + ": this pixel is in the row or column pooling drops"
+            continue
+        pools += 1
+        win = act[2 * I:2 * I + 2, 2 * J:2 * J + 2]
+        ref = win.max() if cfg["pool"] == "max" else win.mean()
+        assert abs(p["value"] - ref) < 1e-12 and abs(e["value"] - ref) < 1e-12, what + f": pool {p['value']} vs {ref}"
+        if cfg["pool"] == "max":
+            flat = [act[2 * I + a, 2 * J + b] for a in range(2) for b in range(2)]
+            first = int(np.argmax(flat))
+            assert p["isWin"] == ((2 * I + first // 2, 2 * J + first % 2) == (i, j)), what + ": winner"
+    assert pools >= 4, "too few pooled pixels were checked"
+
+
+def test_waterfall_bars_add_up(js):
+    r = js("""
+const g = A.makeImage('d5', 3), c = A.makeImage('color', 1), res = [];
+for (const [X, Ks, o] of [[g.ch, [A.KERNELS.sobelx.k], {pad: 1, bias: 0.25}], [g.ch, [A.KERNELS.box5.k], {pad: 2, bias: -0.1}], [c.ch, [A.KERNELS.laplace.k, A.KERNELS.sobely.k, A.KERNELS.gauss.k], {pad: 1, bias: 0.05}]]) {
+  for (const [i, j] of [[0, 0], [9, 12], [14, 4]]) { const e = A.explainPixel(X, Ks, o, i, j, {}); res.push({prods: e.terms.map(t => t.prod), bias: e.bias, total: e.total, w: A.waterfall(e.terms, e.bias, 9)}); }
+}
+out = res;
+""")
+    for c in r:
+        prods, w = np.array(c["prods"]), c["w"]
+        bars = w["bars"]
+        n = min(9, len(prods))
+        assert len(bars) == n + (1 if len(prods) > 9 else 0) + 1, "bar count is fixed by the settings"
+        assert abs(sum(b["v"] for b in bars) - c["total"]) < 1e-12 and abs(w["total"] - c["total"]) < 1e-12, "the bars add up to the output"
+        assert all(abs(b["to"] - b["from"] - b["v"]) < 1e-15 for b in bars) and bars[0]["from"] == 0, "each bar starts where the last ended"
+        top = sorted(np.abs(prods), reverse=True)[:n]
+        assert np.allclose([abs(b["v"]) for b in bars[:n]], top, atol=1e-15), "the single bars are the largest products"
+        if len(prods) > 9:
+            assert bars[n]["rest"] == len(prods) - 9, "the rest bar counts the other products"
+        assert bars[-1]["bias"] and bars[-1]["v"] == c["bias"], "the last bar is the bias"
+
+
+def test_showdown_difference_and_firing(js):
+    """y_A - y_B = (w_A - w_B) * x with a 3x3 kernel set inside 5x5 zeros; the firing classes and counts."""
+    r = js("""
+const x = A.makeImage('lE', 2).ch[0], [KA, KB] = A.matchSize(A.KERNELS.sobelx.k, A.KERNELS.gauss5.k), o = {stride: 1, pad: 2, dilation: 1, bias: 0};
+const yA = A.conv2d(x, KA, o), yB = A.conv2d(x, KB, o), D = KA.map((r, a) => r.map((v, b) => v - KB[a][b]));
+const e = A.explainPixel([x], [D], o, 11, 9, {}), f = A.fireMap(yA, yB, 0.5);
+const small = A.conv2d(x, A.KERNELS.sobelx.k, {pad: 1});
+out = {x, KA, KB, yA, yB, e: e.total, cls: f.cls, cnt: [f.none, f.onlyA, f.onlyB, f.both], small};
+""")
+    x, KA, KB = np.array(r["x"]), np.array(r["KA"]), np.array(r["KB"])
+    assert KA.shape == KB.shape == (5, 5) and np.all(KA[[0, 4], :] == 0) and np.all(KA[:, [0, 4]] == 0), "3x3 kernel embedded in 5x5 zeros"
+    yA, yB = ref_conv(x, KA, 1, 2, 1), ref_conv(x, KB, 1, 2, 1)
+    close(r["yA"], yA, 1e-12, "map A")
+    close(r["yB"], yB, 1e-12, "map B")
+    close(r["small"], yA, 1e-12, "embedding a kernel in zeros (with 1 more padding) does not change its map")
+    assert abs(r["e"] - (yA - yB)[11, 9]) < 1e-12, "the difference kernel's sum is y_A - y_B"
+    tA, tB = 0.5 * yA.max(), 0.5 * yB.max()
+    cls = (yA > tA).astype(int) + 2 * (yB > tB).astype(int)
+    assert np.array_equal(np.array(r["cls"]), cls), "firing classes"
+    assert r["cnt"] == [int((cls == q).sum()) for q in range(4)] and sum(r["cnt"]) == yA.size, "firing counts"
+
+
+def test_guess_rounds(js):
+    r = js("""
+const res = [];
+for (const name of ['d3', 'lH', 'scene', 'checker']) {
+  const x = A.makeImage(name, 1).ch[0];
+  for (let s = 1; s <= 6; s++) { const g = A.guessRound(x, s), g2 = A.guessRound(x, s); res.push({x, opts: g.options.map(o => [o.kernel, o.family]), maps: g.options.map(o => o.map), answer: g.answer, gap: g.gap, same: JSON.stringify(g) === JSON.stringify(g2)}); }
+}
+const blank = A.guessRound(A.grid(28, 28), 3);
+out = {res, fam: A.FAMILIES.map(f => [f.key, f.ks]), blank: blank.flat};
+""")
+    fam = {k: ks for k, ks in r["fam"]}
+    answers = set()
+    for g in r["res"]:
+        assert g["same"], "a round is the same for the same seed"
+        kernels, fams = [o[0] for o in g["opts"]], [o[1] for o in g["opts"]]
+        assert len(set(fams)) == 3 and all(k in fam[f] for k, f in g["opts"]), "three kernels from three families"
+        assert 0 <= g["answer"] < 3, "the answer is one of the options"
+        answers.add(g["answer"])
+        x = np.array(g["x"])
+        for m, k in zip(g["maps"], kernels):
+            K = np.array(r_kernel(js, k))
+            close(m, correlate2d(x, K, mode="same"), 1e-12, f"option map of {k}")
+        norm = [np.array(m) / (np.abs(m).max() or 1) for m in g["maps"]]
+        gap = min(np.abs(norm[p] - norm[q]).max() for p in range(3) for q in range(p + 1, 3))
+        assert abs(gap - g["gap"]) < 1e-12 and gap >= 0.05, f"the three maps differ ({gap})"
+    assert answers == {0, 1, 2}, "the right answer is not always in the same place"
+    assert r["blank"], "a blank picture is reported as flat"
+
+
+_KCACHE = {}
+
+
+def r_kernel(js, key):
+    if not _KCACHE:
+        _KCACHE.update(js("out = Object.fromEntries(Object.entries(A.KERNELS).map(([k, v]) => [k, v.k]));"))
+    return _KCACHE[key]
+
+
+def test_image_from_rgba(js):
+    """Your image: block means of a 280x280 RGBA picture, alpha over black, luminance, and the color test."""
+    r = js("""
+const R = M.rng(21), S = 280, mk = f => { const d = new Array(S * S * 4); for (let r = 0; r < S; r++) for (let c = 0; c < S; c++) { const k = 4 * (r * S + c), v = f(r, c); d[k] = v[0]; d[k + 1] = v[1]; d[k + 2] = v[2]; d[k + 3] = v[3]; } return d; };
+const col = mk(() => [Math.floor(R() * 256), Math.floor(R() * 256), Math.floor(R() * 256), 128 + Math.floor(R() * 128)]);
+const gry = mk((r, c) => { const v = (r * 3 + c * 7) % 256; return [v, v, v, 255]; });
+const a = A.fromRGBA(col, S, 28), b = A.fromRGBA(gry, S, 28), inv = A.invert(b);
+out = {col, gry, a, b, inv: inv.ch[0]};
+""")
+    S, n = 280, 28
+    for key, data in (("a", r["col"]), ("b", r["gry"])):
+        d = np.array(data, float).reshape(S, S, 4)
+        rgb = d[..., :3] * (d[..., 3:] / 255) / 255
+        means = rgb.reshape(n, S // n, n, S // n, 3).mean(axis=(1, 3))
+        chroma = (rgb.max(-1) - rgb.min(-1)).mean()
+        got = r[key]
+        assert abs(got["chroma"] - chroma) < 1e-12, f"{key}: chroma"
+        assert got["color"] == (chroma > 0.08), f"{key}: color test"
+        if got["color"]:
+            close(np.array(got["ch"]), means.transpose(2, 0, 1), 1e-12, f"{key}: block means per channel")
+        else:
+            close(got["ch"][0], means @ np.array([0.299, 0.587, 0.114]), 1e-12, f"{key}: luminance")
+    assert r["a"]["color"] and not r["b"]["color"], "random colors stay in color, a gray ramp turns gray"
+    close(r["inv"], 1 - np.array(r["b"]["ch"][0]), 1e-15, "invert")

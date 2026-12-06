@@ -6,7 +6,8 @@
    or z^L itself with ½(ŷ − y)² (regression). Both give δ^L = ∂L/∂z^L = ŷ − y.
    Weights are nested arrays W[l][j][i] (layer l = 1..L, unit j of layer l, unit i of layer l − 1);
    W[0] and b[0] are unused so that the index matches the math.
-   The page (neural.js) draws and explains from these same objects: neuronTerms, edgeInfo, phases. */
+   The page (neural.js) draws and explains from these same objects: neuronTerms, edgeInfo, phases, and for the
+   explain modes anatomy (the forward pass and the output sum split into parts) and sgdOne (one step on one example). */
 (function (root, factory) {
   const node = typeof module === 'object' && module.exports;
   const A = factory(node ? require('./pgmath.js') : root.PGM);
@@ -70,10 +71,14 @@
       const r = rng(seed * 17 + 5), f = (REG[o.data] || REG.bump).f; X = []; y = [];
       for (let i = 0; i < n; i++) { const x = [1.96 * r() - 0.98, 1.96 * r() - 0.98]; X.push(x); y.push(f(x) + 0.5 * noise * r.normal()); }
     } else { const D = M.data2d(CLS_DATA[o.data] ? o.data : 'circles', { n, noise, seed }); X = D.X; y = D.y; }
-    const rs = rng(seed * 31 + 7), tf = o.testFrac == null ? 0.3 : o.testFrac;
-    let isTest = X.map(() => rs() < tf);
-    if (isTest.every(t => t)) isTest[0] = false;
-    return { X, y, isTest };
+    return { X, y, isTest: splitTest(X.length, seed, o.testFrac == null ? 0.3 : o.testFrac) };
+  }
+  // which of n points are held out for testing (the same draw for made-up data and for a table)
+  function splitTest(n, seed, frac) {
+    const rs = rng((seed || 1) * 31 + 7), isTest = [];
+    for (let i = 0; i < n; i++) isTest.push(rs() < frac);
+    if (n && isTest.every(t => t)) isTest[0] = false;
+    return isTest;
   }
 
   /* ---------- the network ---------- */
@@ -278,6 +283,30 @@
     out.push({ type: 'grad', l: 1, grads, deltas: d, acts: c.a });
     return { list: out, cache: c, deltas: d };
   }
+  // the forward pass at one input as the explain modes draw it: every unit's z and a, every connection's flow
+  // w_ji a_i (what it adds to the sum z_j of the unit it feeds), and the output's sum split into its parts:
+  // z^L = b + Σ_j w_j a_j over the last hidden layer (the features themselves when there is no hidden layer)
+  function anatomy(net, a0) {
+    const L = L_(net), c = forward(net, a0), flow = [null];
+    for (let l = 1; l <= L; l++) flow.push(net.W[l].map(row => row.map((w, i) => w * c.a[l - 1][i])));
+    const b = net.b[L][0], parts = flow[L][0].map((v, j) => ({ j, w: net.W[L][0][j], a: c.a[L - 1][j], c: v }));
+    // each part's share of all the evidence |b| + Σ|w_j a_j| (the shares, bias included, add up to 1)
+    const tot = parts.reduce((s, p) => s + Math.abs(p.c), Math.abs(b));
+    parts.forEach(p => (p.share = tot > 0 ? Math.abs(p.c) / tot : 0));
+    return { z: c.z, a: c.a, flow, out: { b, bShare: tot > 0 ? Math.abs(b) / tot : 0, parts, sum: parts.reduce((s, p) => s + p.c, b), z: c.z[L][0], yhat: c.a[L][0] } };
+  }
+  // one plain gradient descent step on a single example, on a copy of the network (the live one is untouched):
+  // w ← w − η δ_j a_i, b ← b − η δ_j (no batch, no optimizer state, no penalty). Output and loss before and after.
+  function sgdOne(net, a0, y, lr) {
+    const L = L_(net), c = forward(net, a0), d = backward(net, c, y), net2 = { sizes: net.sizes.slice(), act: net.act, task: net.task, init: net.init, W: [null], b: [null] };
+    let maxStep = 0;
+    for (let l = 1; l <= L; l++) {
+      net2.W.push(net.W[l].map((row, j) => row.map((w, i) => { const s = lr * d[l][j] * c.a[l - 1][i]; maxStep = Math.max(maxStep, Math.abs(s)); return w - s; })));
+      net2.b.push(net.b[l].map((v, j) => { maxStep = Math.max(maxStep, Math.abs(lr * d[l][j])); return v - lr * d[l][j]; }));
+    }
+    const c2 = forward(net2, a0);
+    return { net: net2, lr, maxStep, before: { z: c.z[L][0], yhat: c.a[L][0], loss: lossZ(net, c.z[L][0], y) }, after: { z: c2.z[L][0], yhat: c2.a[L][0], loss: lossZ(net2, c2.z[L][0], y) } };
+  }
   // a fast evaluator for drawing (preallocated buffers, no garbage): run(x) fills acts[l][j] for every layer
   // (acts[0] = the features) and returns the output. Same numbers as forward(); checked in the tests.
   function compile(net, keys) {
@@ -294,5 +323,5 @@
   }
   const paramCount = sizes => { let s = 0; for (let l = 1; l < sizes.length; l++) s += sizes[l] * (sizes[l - 1] + 1); return s; };
 
-  return { FEATURES, FEAT, features, ACTS, LEAK, INITS, initWeights, REG, CLS_DATA, makeData, createNet, forward, predict, lossZ, backward, dataLoss, objective, l2Sum, accuracy, r2, dropMasks, batchGrad, OPT_DEF, OPTS, optInit, optStep, trainer, neuronTerms, edgeInfo, phases, compile, paramCount };
+  return { FEATURES, FEAT, features, ACTS, LEAK, INITS, initWeights, REG, CLS_DATA, makeData, splitTest, anatomy, sgdOne, createNet, forward, predict, lossZ, backward, dataLoss, objective, l2Sum, accuracy, r2, dropMasks, batchGrad, OPT_DEF, OPTS, optInit, optStep, trainer, neuronTerms, edgeInfo, phases, compile, paramCount };
 });

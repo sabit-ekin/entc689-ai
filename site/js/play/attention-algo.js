@@ -165,11 +165,13 @@
     // the position vectors added to the token embeddings (row i), whatever the encoding
     function posRow(i) { if (c.pos === 'learned') return by.pos.w.subarray(i * d, (i + 1) * d); if (sinT) return sinT.subarray(i * d, (i + 1) * d); return new Float64Array(d); }
 
-    /* forward pass of one sequence x (length n ≤ T). o.noScale: scores not divided by √d_k (inference only).
+    /* forward pass of one sequence x (length n ≤ T). o.noScale: scores not divided by √d_k (inference only);
+       o.temp: every score also divided by this temperature τ (inference only, default 1); o.causal: override the mask.
        Returns everything the page shows and the backward pass needs. */
     function forward(x, o) {
       o = o || {};
-      const n = x.length, H = c.H, dk = c.dk, scale = o.noScale ? 1 : 1 / Math.sqrt(dk), causal = o.causal == null ? c.causal : o.causal;
+      const temp = o.temp > 0 ? o.temp : 1;
+      const n = x.length, H = c.H, dk = c.dk, scale = (o.noScale ? 1 : 1 / Math.sqrt(dk)) / temp, causal = o.causal == null ? c.causal : o.causal;
       const X0 = new Float64Array(n * d), E = new Float64Array(n * d), PE = new Float64Array(n * d);
       for (let i = 0; i < n; i++) { const pr = posRow(i); for (let j = 0; j < d; j++) { E[i * d + j] = by.tok.w[x[i] * d + j]; PE[i * d + j] = pr[j]; X0[i * d + j] = E[i * d + j] + PE[i * d + j]; } }
       let X = X0; const layers = [];
@@ -206,7 +208,7 @@
       const logits = mm(lnf.Y, by.Wout.w, n, d, vout, by.bout.w);
       const probs = [];
       for (let i = 0; i < n; i++) probs.push(softmaxRow(Array.from(logits.subarray(i * vout, (i + 1) * vout))));
-      return { x, n, d, H, dk, vout, scale, causal, noScale: !!o.noScale, E, PE, X0, layers, Xf: X, lnf, logits, probs };
+      return { x, n, d, H, dk, vout, scale, temp, causal, noScale: !!o.noScale, E, PE, X0, layers, Xf: X, lnf, logits, probs };
     }
 
     // cross-entropy summed over the scored positions (y_i ≥ 0) of one sequence; adds the gradients × w to p.g
@@ -322,6 +324,56 @@
     return { l, h, i, j, dk, q, k, v, dot, scale: f.scale, scaled: masked ? -Infinity : dot * f.scale, masked, scores, alphas, alpha,
       contrib: v.map(t => alpha * t), out, entropy: entropy(alphas), maxEntropy: Math.log(f.causal ? i + 1 : n), values };
   }
+  /* one query row of one head, every key at once (the explain modes of the page):
+     q_i, then for every key j: k_j, v_j, the raw dot product q·k_j, the score (scaled, −∞ when masked), the weight α_j,
+     the weighted value α_j v_j and its part of the output length, part_j = (α_j v_j)·o/‖o‖, so Σ_j part_j = ‖o‖ exactly.
+     Also the checks Σ α_j = 1 and max |Σ α_j v_j − o| (o read from the forward cache), the keys with the largest weight
+     (tops: every key within 1e-9 of the maximum, so exact ties all count), and the multi-head step after the head:
+     every head's output at i, their concatenation, the W_O projection and the residual add. */
+  function explainQuery(f, l, h, i) {
+    const C = f.layers[l], n = f.n, d = f.d, dk = f.dk, off = h * dk;
+    const q = sliceRow(C.Q, i, d, off, dk), out = sliceRow(C.Ocat, i, d, off, dk);
+    const nrm = v => Math.sqrt(v.reduce((s, t) => s + t * t, 0));
+    const oNorm = nrm(out), u = out.map(t => (oNorm > 0 ? t / oNorm : 0));
+    const sum = new Array(dk).fill(0), keys = [];
+    let alphaSum = 0, partsSum = 0;
+    for (let j = 0; j < n; j++) {
+      const k = sliceRow(C.K, j, d, off, dk), v = sliceRow(C.V, j, d, off, dk), masked = f.causal && j > i;
+      let dot = 0; for (let t = 0; t < dk; t++) dot += q[t] * k[t];
+      const alpha = C.att[h][i * n + j], contrib = v.map(t => alpha * t);
+      let part = 0; for (let t = 0; t < dk; t++) { part += contrib[t] * u[t]; sum[t] += contrib[t]; }
+      alphaSum += alpha; partsSum += part;
+      keys.push({ j, token: f.x[j], k, v, dot, scaled: masked ? -Infinity : dot * f.scale, score: C.S[h][i * n + j], masked, alpha, contrib, part, kNorm: nrm(k), vNorm: nrm(v), cNorm: nrm(contrib) });
+    }
+    let amax = -Infinity; keys.forEach(k => { if (k.alpha > amax) amax = k.alpha; });
+    const tops = keys.filter(k => !k.masked && k.alpha >= amax - 1e-9).map(k => k.j);
+    const maxDiff = Math.max(...sum.map((t, k) => Math.abs(t - out[k])));
+    const heads = Array.from({ length: f.H }, (_, hh) => sliceRow(C.Ocat, i, d, hh * dk, dk));
+    return { l, h, i, n, dk, scale: f.scale, temp: f.temp, causal: f.causal, token: f.x[i], q, qNorm: nrm(q), keys, out, oNorm, sum, alphaSum, partsSum, maxDiff,
+      top: tops[0], tops, amax, entropy: entropy(keys.map(k => k.alpha)), allowed: f.causal ? i + 1 : n,
+      xin: row(C.Xin, i, d), xln: row(C.ln1.Y, i, d), heads, concat: row(C.Ocat, i, d), attOut: row(C.attOut, i, d), after: row(C.X1, i, d) };
+  }
+  // two attention rows over the same keys: total variation distance ½ Σ|a − b|, both entropies and both largest keys
+  function compareRows(a, b) {
+    let tv = 0; for (let j = 0; j < a.length; j++) tv += Math.abs(a[j] - b[j]);
+    const top = r => { let k = 0; for (let j = 1; j < r.length; j++) if (r[j] > r[k]) k = j; return k; };
+    return { tv: tv / 2, entA: entropy(a), entB: entropy(b), topA: top(a), topB: top(b) };
+  }
+  // one query row (from explainQuery): the spread of its scores (largest − smallest, masked keys left out)
+  // and the total weight on the keys after the query (0 under a causal mask)
+  function rowStats(e) {
+    const s = e.keys.filter(k => !k.masked).map(k => k.score);
+    return { span: s.length ? Math.max(...s) - Math.min(...s) : 0, later: e.keys.filter(k => k.j > e.i).reduce((t, k) => t + k.alpha, 0) };
+  }
+  // two forward passes of the same input: the prediction (argmax) at every position, how many differ,
+  // and how many each gets right among the scored positions (target ≥ 0)
+  function comparePredictions(fA, fB, target) {
+    const am = p => { let k = 0; for (let c = 1; c < p.length; c++) if (p[c] > p[k]) k = c; return k; };
+    const pA = fA.probs.map(am), pB = fB.probs.map(am);
+    let changed = 0, rightA = 0, rightB = 0, scored = 0;
+    pA.forEach((v, i) => { if (v !== pB[i]) changed++; if (target[i] >= 0) { scored++; if (v === target[i]) rightA++; if (pB[i] === target[i]) rightB++; } });
+    return { pA, pB, changed, rightA, rightB, scored };
+  }
   // token i: its embedding and position vector, then the residual stream after every attention and MLP sublayer
   function explainToken(f, i) {
     const d = f.d, dk = f.dk;
@@ -398,5 +450,5 @@
     return tr;
   }
 
-  return { TASKS, TASK_ORDER, makeSet, explainCell, explainToken, createModel, Trainer, headPatterns, sinusoid, lnFwd, softmaxRow, entropy, gelu, LN_EPS };
+  return { TASKS, TASK_ORDER, makeSet, explainCell, explainQuery, compareRows, rowStats, comparePredictions, explainToken, createModel, Trainer, headPatterns, sinusoid, lnFwd, softmaxRow, entropy, gelu, LN_EPS };
 });

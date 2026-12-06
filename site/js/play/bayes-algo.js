@@ -87,6 +87,65 @@
       pred: { mean: mu, sd: Math.sqrt(tau * tau + sigma * sigma) }, weightPrior: (1 / (tau0 * tau0)) / prec };
   }
 
+  /* ---------- (a′) Bayes' rule piece by piece, for the explain modes (bayes.js Detective, Storyteller, Guess first) ---------- */
+  const normLogPdf = (x, m, s) => -0.5 * ((x - m) / s) ** 2 - Math.log(s) - 0.5 * Math.log(2 * Math.PI);
+  // coin, prior Beta(a, b) (or any earlier posterior), flips: the evidence p(D) = B(a + h, b + t) / B(a, b), its
+  // chain-rule factors log p(x_t | x_1..x_{t−1}) (they add up to log p(D)), the pseudo-counts that add up to the
+  // posterior's (a′ = a + h, b′ = b + t), and at a point θ the four terms of Bayes' rule: log prior + log likelihood
+  // − log evidence = log posterior
+  function coinBayes(a, b, flips, th) {
+    const n = flips.length, h = flips.reduce((s, v) => s + v, 0), t = n - h, seq = [];
+    let a1 = a, b1 = b;
+    for (const f of flips) { seq.push(Math.log((f ? a1 : b1) / (a1 + b1))); if (f) a1++; else b1++; }
+    const out = { n, h, t, a2: a + h, b2: b + t, mean: (a + h) / (a + b + n), lev: betaln(a + h, b + t) - betaln(a, b), seq, parts: { a: [a, h], b: [b, t] } };
+    if (th != null) {
+      const tc = M.clamp(th, 1e-9, 1 - 1e-9);
+      Object.assign(out, { th: tc, lpr: betaLogPdf(tc, a, b), llk: h * Math.log(tc) + t * Math.log1p(-tc), lpo: betaLogPdf(tc, a + h, b + t) });
+    }
+    return out;
+  }
+  // mean with known noise, prior N(mu0, tau0²): the evidence is a multivariate normal N(x; mu0·1, σ²I + τ0²·11ᵀ),
+  // written in closed form (Sherman–Morrison) and, separately, as the chain-rule factors N(x_t; μ_{t−1}, τ_{t−1}² + σ²).
+  // parts: precisions add (1/τn² = 1/τ0² + n/σ²) and the posterior mean is w0·μ0 + (1 − w0)·x̄
+  function normalBayes(mu0, tau0, sigma, xs, th) {
+    const n = xs.length, s2 = sigma * sigma, t2 = tau0 * tau0;
+    let S1 = 0, S2 = 0; for (const x of xs) { const d = x - mu0; S1 += d; S2 += d * d; }
+    const lev = -0.5 * (n * Math.log(2 * Math.PI) + 2 * n * Math.log(sigma) + Math.log1p(n * t2 / s2) + (S2 - t2 * S1 * S1 / (s2 + n * t2)) / s2);
+    const seq = []; let m = mu0, v = t2;
+    for (const x of xs) { const pv = v + s2; seq.push(-0.5 * Math.log(2 * Math.PI * pv) - (x - m) ** 2 / (2 * pv)); const pr = 1 / v + 1 / s2; m = (m / v + x / s2) / pr; v = 1 / pr; }
+    const q = normalPosterior(mu0, tau0, sigma, xs), w0 = q.weightPrior;
+    const out = { n, mu: q.mu, tau: q.tau, mean: q.mu, xbar: q.xbar, w0, lev, seq, parts: { prec: [1 / t2, n / s2], w: [w0, 1 - w0], mean: [w0 * mu0, n ? (1 - w0) * q.xbar : 0] } };
+    if (th != null) Object.assign(out, { th, lpr: normLogPdf(th, mu0, tau0), llk: xs.reduce((s, x) => s + normLogPdf(x, th, sigma), 0), lpo: normLogPdf(th, q.mu, q.tau) });
+    return out;
+  }
+  // the student's own observations. coin: H and T (or 1 and 0, or the words heads and tails), in any grouping;
+  // mean: numbers separated by spaces, commas, semicolons or new lines (a point for decimals). Unread entries are listed.
+  function parseObs(text, kind, max) {
+    max = max || 1000;
+    const out = { values: [], bad: [], cut: 0, outside: 0 };
+    for (const tk of String(text || '').split(/[\s,;]+/).filter(Boolean)) {
+      if (kind === 'coin') {
+        if (/^[HT]+$/i.test(tk) || /^[01]+$/.test(tk)) for (const c of tk) out.values.push(/[H1]/i.test(c) ? 1 : 0);
+        else if (/^heads?$/i.test(tk)) out.values.push(1);
+        else if (/^tails?$/i.test(tk)) out.values.push(0);
+        else out.bad.push(tk);
+      } else {
+        const v = Number(tk.replace(/^[−–]/, '-'));
+        if (isFinite(v)) out.values.push(v); else out.bad.push(tk);
+      }
+    }
+    if (out.values.length > max) { out.cut = out.values.length - max; out.values = out.values.slice(0, max); }
+    if (kind !== 'coin') out.outside = out.values.filter(v => Math.abs(v) > 5).length;
+    return out;
+  }
+  // the choices of a guessing round: the right value first, then the distractors that are at least tol away from every
+  // value kept; sorted by value, so the position of a button does not give the answer away
+  function guessOptions(right, others, tol) {
+    const vals = [right];
+    for (const v of others) if (v != null && isFinite(v) && vals.every(u => Math.abs(u - v) >= tol)) vals.push(v);
+    return vals.map((v, i) => ({ v, right: i === 0 })).sort((p, q) => p.v - q.v);
+  }
+
   /* ---------- (b) Gaussian process regression ---------- */
   const KERNELS = { rbf: 'RBF (squared exponential)', matern: 'Matérn 3/2', periodic: 'Periodic', linear: 'Linear', sum: 'Linear + periodic' };
   const KPARAMS = { rbf: ['amp', 'ell'], matern: ['amp', 'ell'], periodic: ['amp', 'ell', 'period'], linear: ['slope', 'bias'], sum: ['slope', 'bias', 'amp', 'ell', 'period'] };
@@ -109,7 +168,7 @@
   function gpFit(X, y, kind, th) {
     const n = X.length, k = kfun(kind, th), s2 = th.noise * th.noise;
     const m = { kind, th, X, y, n, k };
-    if (!n) { m.mean = () => 0; m.var = x => k(x, x); m.lml = 0; m.explain = x => ({ kstar: [], w: [], alpha: [], mean: 0, var: k(x, x), kxx: k(x, x) }); return m; }
+    if (!n) { m.mean = () => 0; m.var = x => k(x, x); m.lml = 0; m.explain = x => ({ kstar: [], w: [], alpha: [], contrib: [], mean: 0, var: k(x, x), kxx: k(x, x), reduce: 0 }); return m; }
     const K = X.map((a, i) => X.map((b, j) => k(a, b) + (i === j ? s2 : 0)));
     let L = null, jitter = 0;
     for (let t = 0; t < 8 && !L; t++) { try { L = cholesky(jitter ? K.map((r, i) => r.map((v, j) => v + (i === j ? jitter : 0))) : K); } catch (e) { jitter = jitter ? jitter * 10 : 1e-10 * Math.max(1, K[0][0]); } }
@@ -121,8 +180,8 @@
     Object.assign(m, { K, L, alpha, jitter, fwd, bwd, logdet: 2 * ld, fit: M.dot(y, alpha), lml: -0.5 * M.dot(y, alpha) - ld - n / 2 * Math.log(2 * Math.PI) });
     m.mean = x => { let s = 0; for (let i = 0; i < n; i++) s += k(x, X[i]) * alpha[i]; return s; };
     m.var = x => { const v = fwd(X.map(a => k(x, a))); return Math.max(0, k(x, x) - M.dot(v, v)); };
-    // μ(x) = k*ᵀα = Σ w_i y_i with w = (K + σ²I)⁻¹k*;  σ²(x) = k(x,x) − k*ᵀw
-    m.explain = x => { const ks = X.map(a => k(x, a)), w = bwd(fwd(ks)), kxx = k(x, x); return { kstar: ks, w, alpha, mean: M.dot(ks, alpha), var: Math.max(0, kxx - M.dot(ks, w)), kxx, reduce: M.dot(ks, w) }; };
+    // μ(x) = k*ᵀα = Σ w_i y_i with w = (K + σ²I)⁻¹k*;  σ²(x) = k(x,x) − k*ᵀw.  contrib[i] = w_i y_i (they add up to μ)
+    m.explain = x => { const ks = X.map(a => k(x, a)), w = bwd(fwd(ks)), kxx = k(x, x); return { kstar: ks, w, alpha, contrib: w.map((wi, i) => wi * y[i]), mean: M.dot(ks, alpha), var: Math.max(0, kxx - M.dot(ks, w)), kxx, reduce: M.dot(ks, w) }; };
     // leave-one-out predictive for observation i in closed form: μ₋ᵢ = yᵢ − αᵢ/[K⁻¹]ᵢᵢ, σ²₋ᵢ = 1/[K⁻¹]ᵢᵢ (noise included)
     m.loo = i => { const e = zeros(n); e[i] = 1; const kinv = bwd(fwd(e))[i]; return { kinv, alpha: alpha[i], mean: y[i] - alpha[i] / kinv, var: 1 / kinv }; };
     return m;
@@ -217,12 +276,14 @@
   }
   const energy = (T, x, p) => -T.logp(x) + 0.5 * (p[0] * p[0] + p[1] * p[1]);
   // a chain: o = { target, sampler, sigma (MH), eps, L (HMC), epsM (MALA), seed, start, maxRec }
+  //   ch.propose() makes the next proposal and decides it (all random numbers drawn) without moving the chain;
+  //   ch.commit(rec) applies it. ch.step() = commit(propose()). Commit each proposal before making the next.
   function makeChain(o) {
     const T = TARGETS[o.target], r = rng(o.seed || 1), maxRec = o.maxRec || 20000;
     const ch = { o, T, x: (o.start || T.start).slice(), recs: [], samples: [], t: 0, acc: 0, prop: 0 };
     ch.lp = T.logp(ch.x);
     ch.samples.push(ch.x.slice());
-    ch.step = function () {
+    ch.propose = function () {
       const x = ch.x, lp = ch.lp, rec = { t: ch.t, x: x.slice(), lp, kind: o.sampler };
       if (o.sampler === 'gibbs' && T.cond) {
         const i = ch.t % 2, c = T.cond(x, i), xp = x.slice(); xp[i] = c.mean + c.sd * r.normal();
@@ -242,6 +303,9 @@
         const xp = [x[0] + o.sigma * r.normal(), x[1] + o.sigma * r.normal()], lpp = T.logp(xp), u = r(), logA = isFinite(lpp) ? lpp - lp : -Infinity;
         Object.assign(rec, { xp, lpp, logA, u, acc: Math.log(u) < logA });
       }
+      return rec;
+    };
+    ch.commit = function (rec) {
       if (rec.acc) { ch.x = rec.xp.slice(); ch.lp = rec.lpp; ch.acc++; }
       ch.prop++; ch.t++;
       rec.state = ch.x.slice();
@@ -251,7 +315,17 @@
       ch.recs.push(rec); if (ch.recs.length > maxRec) ch.recs.shift();
       return rec;
     };
+    ch.step = () => ch.commit(ch.propose());
     return ch;
+  }
+  // the log acceptance ratio of a proposal as a sum of named terms (they add up to rec.logA when it is finite).
+  // Gibbs draws from the exact conditional: no terms, A = 1.
+  function acceptTerms(rec) {
+    if (rec.coord != null) return [];
+    const t = [['log π(x′)', rec.lpp], ['− log π(x)', -rec.lp]];
+    if (rec.kind === 'mala') t.push(['log q(x | x′)', rec.lqr], ['− log q(x′ | x)', -rec.lqf]);
+    if (rec.kind === 'hmc') t.push(['½‖p₀‖²', 0.5 * (rec.p0[0] ** 2 + rec.p0[1] ** 2)], ['− ½‖p_L‖²', -0.5 * (rec.p1[0] ** 2 + rec.p1[1] ** 2)]);
+    return t;
   }
   // autocorrelation and effective sample size (Geyer's initial positive sequence)
   function autocorr(a, maxLag) {
@@ -280,7 +354,8 @@
     return { lo, hi, d: out.map(v => v / tot) };
   }
 
-  return { lnGamma, betaln, betainc, betaPdf, betaLogPdf, betaQuantile, betaBinomPmf, gammp, erf, normCdf, normPdf, normQuantile, coinPosterior, normalPosterior,
+  return { lnGamma, betaln, betainc, betaPdf, betaLogPdf, betaQuantile, betaBinomPmf, gammp, erf, normCdf, normPdf, normLogPdf, normQuantile, coinPosterior, normalPosterior,
+    coinBayes, normalBayes, parseObs, guessOptions,
     KERNELS, KPARAMS, BOUNDS, kernelParts, kfun, gpFit, gpLML, gpAscentStep, gpOptimize, gpGridPosterior, gpSamples, GP_PRESETS, gpData,
-    TARGETS, SAMPLERS, leapfrog, energy, makeChain, autocorr, ess, marginal };
+    TARGETS, SAMPLERS, leapfrog, energy, makeChain, acceptTerms, autocorr, ess, marginal };
 });

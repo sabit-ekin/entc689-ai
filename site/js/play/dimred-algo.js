@@ -2,7 +2,10 @@
    against scikit-learn. Data sets (Swiss roll, S-curve, clusters, 8 x 8 digits), principal component analysis (PCA),
    classical multidimensional scaling (MDS), Isomap (k-nearest-neighbor graph, Dijkstra geodesics, classical MDS on
    them), t-distributed stochastic neighbor embedding (t-SNE, exact gradient), and the quality measures
-   (trustworthiness, neighbor preservation). The page (dimred.js) draws and explains from these same objects. */
+   (trustworthiness, neighbor preservation). Every method works in any number of dimensions d; view3 gives the 3-D view
+   of data with d ≠ 3. The explain modes add the parts that add up (pcaTerms, mdsTerms, centerParts), the per-point
+   comparison of two maps (showdown) and the answer of the guessing game (winners).
+   The page (dimred.js) draws and explains from these same objects. */
 (function (root, factory) {
   const node = typeof module === 'object' && module.exports;
   const A = factory(node ? require('./pgmath.js') : root.PGM);
@@ -274,7 +277,7 @@
     const E = sqdist(mds.Y); let sa = 0, sb = 0, saa = 0, sbb = 0, sab = 0, cnt = 0;
     for (let i = 0; i < n; i++) for (let j = i + 1; j < n; j++) { const a = sp.G[i * n + j], b = Math.sqrt(E[i * n + j]); sa += a; sb += b; saa += a * a; sbb += b * b; sab += a * b; cnt++; }
     const cov = sab / cnt - sa * sb / cnt / cnt, va = saa / cnt - (sa / cnt) ** 2, vb = sbb / cnt - (sb / cnt) ** 2;
-    return { k, adj: g.adj, knn: g.knn, pieces: fix.pieces, added: fix.added, edges, G: sp.G, pred: sp.pred, Y: mds.Y, values: mds.values, ritz: mds.ritz, trace: mds.trace, resVar: 1 - cov * cov / (va * vb) };
+    return { k, adj: g.adj, knn: g.knn, pieces: fix.pieces, added: fix.added, edges, G: sp.G, G2, B: mds.B, pred: sp.pred, Y: mds.Y, values: mds.values, ritz: mds.ritz, trace: mds.trace, resVar: 1 - cov * cov / (va * vb) };
   }
 
   /* ---------- t-SNE ---------- */
@@ -364,5 +367,55 @@
     return { rows, Z, attract: [ax, ay], repel: [rx, ry], grad: [ax + rx, ay + ry], sigma: T.sigma[i], beta: T.beta[i], Hbits: T.Hbits[i] };
   }
 
-  return { DATASETS, makeData, rollAngle, rollArc, digitImage, GLYPHS, sqdist, sqManhattan, sqdist2, neighborOrder, knnLists, trustworthiness, neighborDiff, preservation, pca, lanczos, classicalMDS, knnGraph, componentsOf, connect, dijkstraAll, path, isomap, tsneP, tsneGrad, tsneKL, tsneInit, tsneStep, tsnePoint };
+  /* ---------- the explain modes (Detective, Storyteller, Showdown, Guess first) ---------- */
+  // the three coordinates the 3-D view draws: the data itself when d = 3, otherwise its first three principal component
+  // scores (padded with zeros when d < 3), so a table with any number of columns can be shown
+  function view3(X, p) {
+    if (X[0].length === 3) return X;
+    return p.Z.map(z => [0, 1, 2].map(c => (c < z.length ? z[c] : 0)));
+  }
+  // keep the `top` largest terms (by size) of a sum and add the rest up in one bucket, so the bars still add up
+  function topTerms(all, top) {
+    const sorted = all.slice().sort((a, b) => Math.abs(b.term) - Math.abs(a.term) || a.key - b.key);
+    const rest = sorted.slice(top);
+    return { total: all.reduce((s, r) => s + r.term, 0), shown: sorted.slice(0, top), rest: { count: rest.length, sum: rest.reduce((s, r) => s + r.term, 0) } };
+  }
+  // why point x gets the score z_c: z_c = Σ_t w_ct (x_t − μ_t), one term per feature (loading × centered feature)
+  function pcaTerms(p, x, c, top) {
+    const w = p.comps[c];
+    return topTerms(x.map((v, t) => ({ key: t, t, w: w[t], v: v - p.mean[t], term: w[t] * (v - p.mean[t]) })), top == null ? x.length : top);
+  }
+  // double centering of one entry: B_ij = −½ (D²_ij − r_i − r_j + g), with r the row means of D² and g its grand mean
+  function centerParts(D2, n, i, j) {
+    let ri = 0, rj = 0, g = 0;
+    for (let t = 0; t < n; t++) { ri += D2[i * n + t]; rj += D2[j * n + t]; }
+    for (let t = 0; t < n * n; t++) g += D2[t];
+    ri /= n; rj /= n; g /= n * n;
+    const d2 = D2[i * n + j];
+    return { d2, ri, rj, g, b: -0.5 * (d2 - ri - rj + g) };
+  }
+  // why point i lands at y_ic in classical MDS (and so in Isomap): y_c = √λ_c v_c and B v_c = λ_c v_c give
+  // y_ic = Σ_j B_ij y_jc / λ_c, one term per point j (exact up to the eigenvector's tiny residual)
+  function mdsTerms(B, Y, lam, n, i, c, top) {
+    const all = []; for (let j = 0; j < n; j++) { const b = B[i * n + j]; all.push({ key: j, j, b, y: Y[j][c], term: b * Y[j][c] / lam }); }
+    return topTerms(all, top == null ? n : top);
+  }
+  // two maps compared point by point: of each point's k nearest neighbors in the data, which ones both maps keep,
+  // only map A, only map B, or neither
+  function showdown(origKnn, knnA, knnB) {
+    const per = origKnn.map((o, i) => {
+      const a = new Set(knnA[i]), b = new Set(knnB[i]), r = { both: [], onlyA: [], onlyB: [], neither: [] };
+      for (const j of o) { const x = a.has(j), y = b.has(j); (x && y ? r.both : x ? r.onlyA : y ? r.onlyB : r.neither).push(j); }
+      return r;
+    });
+    const n = per.length, k = origKnn[0].length;
+    return { per, k, presA: per.reduce((s, p) => s + (p.both.length + p.onlyA.length) / k, 0) / n, presB: per.reduce((s, p) => s + (p.both.length + p.onlyB.length) / k, 0) / n, gap: per.map(p => p.onlyA.length - p.onlyB.length) };
+  }
+  // the right answers of "which method scores highest": every method within tol of the best (ties count)
+  function winners(scores, tol) {
+    const best = Math.max(...Object.values(scores)), t = tol == null ? 1e-9 : tol;
+    return Object.keys(scores).filter(k => scores[k] >= best - t);
+  }
+
+  return { DATASETS, makeData, rollAngle, view3, topTerms, pcaTerms, centerParts, mdsTerms, showdown, winners, rollArc, digitImage, GLYPHS, sqdist, sqManhattan, sqdist2, neighborOrder, knnLists, trustworthiness, neighborDiff, preservation, pca, lanczos, classicalMDS, knnGraph, componentsOf, connect, dijkstraAll, path, isomap, tsneP, tsneGrad, tsneKL, tsneInit, tsneStep, tsnePoint };
 });

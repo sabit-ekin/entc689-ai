@@ -228,6 +228,17 @@ out = {X: D.X, y: D.y, l1, ldb: d.labels, km: km.labels, kmI: km.inertia,
     close(r["akm"], adjusted_rand_score(y, r["km"]), 1e-12, "adjusted Rand index (k-means)")
     close(r["same"], 1.0, 1e-12, "renamed clusters give ARI 1")
     close(r["w"], r["kmI"], 1e-10, "within-cluster sum of squares = k-means inertia")
+    # the Detective's silhouette boxes: a (mean distance within the own cluster) and b (to the nearest other cluster)
+    ab = js("""const D = A.makeData('smiley', {n: 150, noise: 0.3, seed: 2}), km = A.kmeans(D.X, A.seed(D.X, 4, 'plusplus', M.rng(2)).C), s = A.silhouette(D.X, km.labels);
+out = {a: s.a, b: s.b, s: s.s};""")
+    lab, Dm = np.array(r["km"]), np.sqrt(((X[:, None] - X[None]) ** 2).sum(-1))
+    for i in range(len(X)):
+        own = (lab == lab[i]) & (np.arange(len(X)) != i)
+        if not own.any():
+            continue
+        a = Dm[i, own].mean(); b = min(Dm[i, lab == c].mean() for c in set(lab) if c != lab[i])
+        close([ab["a"][i], ab["b"][i]], [a, b], 1e-12, f"silhouette a and b of point {i}")
+        close(ab["s"][i], (b - a) / max(a, b), 1e-12, f"s = (b - a) / max(a, b) for point {i}")
 
 
 def test_inspector_helpers(js):
@@ -249,3 +260,177 @@ out = {S, ax: S.map(A.axes2), X: D.X, kde: zs.map(z => A.kde(z, D.X, 0.15)), zs,
     for i, k, got in r["mo"]:
         hits = [s for s in range(n - k) if i in mem[n + s]]
         assert got["first"] == (hits[0] if hits else -1) and got["last"] == (hits[-1] if hits else -1), f"mergeOf({i}, k={k}) = {got}, brute force {hits[:1]}..{hits[-1:]}"
+
+
+# ---------- the explain modes (Detective, Storyteller, Showdown): every number they show, recomputed ----------
+def test_detective_kmeans_and_inertia_parts(js):
+    r = js("""const D = A.makeData('blobs', {n: 120, noise: 0.3, seed: 6}), m = A.kmeans(D.X, A.seed(D.X, 4, 'plusplus', M.rng(3)).C);
+const ip = A.inertiaParts(D.X, m.labels, m.C);
+out = {X: D.X, C: m.C, labels: m.labels, inertia: m.inertia, ip, why: [0, 17, 64, 119].map(i => A.kmWhy(D.X[i], m.C))};""")
+    X, C, lab = np.array(r["X"]), np.array(r["C"]), np.array(r["labels"])
+    for q, i in enumerate([0, 17, 64, 119]):
+        d2 = ((X[i] - C) ** 2).sum(1)
+        w = r["why"][q]
+        close(w["d2"], d2, 1e-12, "squared distances to every center")
+        o = np.argsort(d2, kind="stable")
+        assert w["best"] == o[0] == lab[i] and w["second"] == o[1], "nearest and second nearest center"
+        close(w["margin"], d2[o[1]] - d2[o[0]], 1e-12, "margin to the second nearest center")
+    parts = [((X[lab == c] - C[c]) ** 2).sum() for c in range(len(C))]
+    close(r["ip"]["parts"], parts, 1e-12, "inertia of each cluster")
+    close(sum(r["ip"]["parts"]), r["ip"]["total"], 1e-12, "the parts add up to the total")
+    close(r["ip"]["total"], r["inertia"], 1e-10, "total = k-means inertia")
+    assert r["ip"]["counts"] == [int((lab == c).sum()) for c in range(len(C))], "cluster sizes"
+
+
+def test_storyteller_kmeans_trace(js):
+    # the Storyteller replays assign / update half-steps; each step's summary (changed points, center moves, sizes)
+    # against NumPy, and the trace's end against A.kmeans
+    r = js("""const D = A.makeData('aniso', {n: 150, noise: 0.3, seed: 2}), C0 = A.seed(D.X, 3, 'plusplus', M.rng(8)).C;
+let C = C0.map(c => c.slice()), prevL = null, steps = [];
+for (let t = 0; t < 60; t++) {
+  const a = A.kmAssign(D.X, C), ia = A.kmStepInfo(prevL, a.labels, null, C);
+  const u = A.kmUpdate(D.X, a.labels, C), iu = A.kmStepInfo(a.labels, a.labels, C, u.C);
+  steps.push({C, labels: a.labels, inertia: a.inertia, changed: ia.changed, C1: u.C, moves: iu.moves, maxMove: iu.maxMove, counts: iu.counts});
+  if (prevL && ia.changed === 0) break;
+  prevL = a.labels; C = u.C;
+}
+out = {X: D.X, steps, ref: A.kmeans(D.X, C0)};""")
+    X, prev = np.array(r["X"]), None
+    for s in r["steps"]:
+        C = np.array(s["C"]); D = ((X[:, None] - C[None]) ** 2).sum(-1); lab = D.argmin(1)
+        assert list(lab) == s["labels"], "assign step"
+        close(s["inertia"], D.min(1).sum(), 1e-12, "inertia after assigning")
+        assert s["changed"] == (len(X) if prev is None else int((lab != prev).sum())), "points that changed cluster"
+        C1 = np.array([X[lab == c].mean(0) if (lab == c).any() else C[c] for c in range(len(C))])
+        close(s["C1"], C1, 1e-12, "update step")
+        close(s["moves"], np.sqrt(((C1 - C) ** 2).sum(1)), 1e-12, "how far each center moved")
+        close(s["maxMove"], np.sqrt(((C1 - C) ** 2).sum(1)).max(), 1e-12, "largest move")
+        assert s["counts"] == [int((lab == c).sum()) for c in range(len(C))] and sum(s["counts"]) == len(X), "cluster sizes add up to n"
+        prev = lab
+    assert r["steps"][-1]["labels"] == r["ref"]["labels"], "the replay ends where k-means ends"
+    close(r["steps"][-1]["C"], r["ref"]["C"], 1e-12, "final centers")
+
+
+def test_detective_gmm_parts(js):
+    r = js("""const D = A.makeData('aniso', {n: 120, noise: 0.3, seed: 4}); let G = A.gmmInit(D.X, A.seed(D.X, 3, 'plusplus', M.rng(2)).C);
+for (let t = 0; t < 8; t++) G = A.gmmM(D.X, A.gmmE(D.X, G).R, 1e-3);
+const e = A.gmmE(D.X, G);
+out = {X: D.X, G, R: e.R, lp: e.lp, why: [3, 40, 99].map(i => A.gmmWhy(D.X[i], G)), Nk: G.Nk};""")
+    X, G = np.array(r["X"]), r["G"]
+    for q, i in enumerate([3, 40, 99]):
+        w = r["why"][q]
+        dens = [multivariate_normal(G["mu"][k], G["S"][k]).pdf(X[i]) for k in range(3)]
+        close(w["dens"], dens, 1e-9, "Gaussian densities N(x | mu_k, Sigma_k)")
+        parts = np.array(G["pi"]) * dens
+        close(w["parts"], parts, 1e-9, "parts pi_k N_k")
+        close(w["p"], parts.sum(), 1e-9, "the parts add up to p(x)")
+        close(w["logp"], r["lp"][i], 1e-10, "log p(x) = the E-step's value")
+        close(w["gamma"], parts / parts.sum(), 1e-10, "responsibilities = part / p(x)")
+        close(w["gamma"], r["R"][i], 1e-10, "responsibilities = the E-step's")
+        close(sum(w["gamma"]), 1.0, 1e-12, "responsibilities add up to 1")
+    close(sum(r["Nk"]), len(X), 1e-9, "soft counts N_k add up to n")
+    close(np.array(r["R"]).sum(0).sum(), len(X), 1e-9, "the Storyteller's soft counts (column sums of the E-step's responsibilities) add up to n")
+    close(sum(G["pi"]), 1.0, 1e-12, "weights add up to 1")
+
+
+def test_detective_dbscan_roles(js):
+    r = js("""const D = A.makeData('smiley', {n: 200, noise: 0.4, seed: 5}), res = A.dbscan(D.X, 0.09, 6);
+out = {X: D.X, role: res.role, why: D.X.map((_, i) => A.dbWhy(res, i))};""")
+    X = np.array(r["X"])
+    sk = DBSCAN(eps=0.09, min_samples=6).fit(X)
+    core = np.zeros(len(X), bool); core[sk.core_sample_indices_] = True
+    D = np.sqrt(((X[:, None] - X[None]) ** 2).sum(-1)); nb = D <= 0.09
+    for i, w in enumerate(r["why"]):
+        assert w["count"] == nb[i].sum(), f"point {i}: epsilon-neighbor count"
+        assert w["core"] == core[i] == (nb[i].sum() >= 6), f"point {i}: core test"
+        assert w["by"]["core"] + w["by"]["border"] + w["by"]["noise"] == w["count"], f"point {i}: neighbor roles add up"
+        assert w["by"]["core"] == int(core[nb[i]].sum()), f"point {i}: core neighbors"
+        assert w["coreNb"] == int(core[nb[i]].sum() - core[i]), f"point {i}: core neighbors other than itself"
+        expect = "core" if core[i] else "border" if w["coreNb"] > 0 else "noise"
+        assert w["role"] == expect, f"point {i}: role {w['role']} but the rule says {expect}"
+
+
+def test_detective_merge_chain(js):
+    r = js("""const D = A.makeData('blobs', {n: 70, noise: 0.3, seed: 8}), L = A.linkage(D.X, 'ward');
+out = {X: D.X, Z: L.Z, ch: [[0, 3], [11, 5], [42, 2], [69, 70], [5, 1]].map(([i, k]) => [i, k, A.mergeChain(L, i, k)])};""")
+    X = np.array(r["X"]); n = len(X)
+    Z = linkage(X, "ward")
+    close(np.array(r["Z"])[:, 2], Z[:, 2], 1e-9, "merge heights (scipy)")
+    Zs = np.array(r["Z"])
+    for i, k, got in r["ch"]:
+        cur, chain, nxt = i, [], None
+        for s in range(n - 1):
+            a, b = int(Zs[s, 0]), int(Zs[s, 1])
+            if cur not in (a, b):
+                continue
+            o = b if a == cur else a
+            e = (s, Zs[s, 2], int(Zs[s, 3]), 1 if o < n else int(Zs[o - n, 3]))
+            if s < n - k:
+                chain.append(e); cur = n + s
+            else:
+                nxt = e; break
+        assert [(c["s"], c["size"], c["other"]) for c in got["chain"]] == [(c[0], c[2], c[3]) for c in chain], f"chain of point {i}, k={k}"
+        close([c["h"] for c in got["chain"]], [c[1] for c in chain], 1e-12, "heights along the chain")
+        assert (got["next"] is None) == (nxt is None) and (nxt is None or got["next"]["s"] == nxt[0]), "first merge above the cut"
+        assert 1 + sum(c["other"] for c in got["chain"]) == got["size"], "1 + the clusters taken in = the cluster's size"
+        lab = fcluster(Z, k, "maxclust") if k < n else np.arange(n)
+        assert got["size"] == int((lab == lab[i]).sum()), f"size of point {i}'s cluster at k={k} (scipy fcluster)"
+
+
+def test_detective_meanshift_and_affinity_parts(js):
+    r = js("""const D = A.makeData('moons', {n: 90, noise: 0.3, seed: 2}), z = [0.05, 0.1];
+out = {X: D.X, z, ms: A.msWhy(z, D.X, 0.2, 5), sh: A.msShift(z, D.X, 0.2).m, af: [4, 50].map(i => A.affWhy(D.X, i, 40, 5)), deg: A.spectralEmbed(D.X, 40, 2).deg};""")
+    X, z = np.array(r["X"]), np.array(r["z"])
+    w = np.exp(-((X - z) ** 2).sum(1) / (2 * 0.2 ** 2)); share = w / w.sum(); o = np.argsort(-w, kind="stable")
+    ms = r["ms"]
+    assert [t["j"] for t in ms["top"]] == list(o[:5]), "the five largest weights"
+    close([t["share"] for t in ms["top"]], share[o[:5]], 1e-12, "weight shares")
+    close(sum(t["share"] for t in ms["top"]) + ms["rest"], 1.0, 1e-12, "shares add up to 1")
+    close(ms["m"], share @ X, 1e-12, "m(z) = sum of share_j x_j")
+    close(ms["m"], r["sh"], 1e-12, "same as the mean-shift step")
+    close(ms["move"], np.linalg.norm(share @ X - z), 1e-12, "length of the move")
+    for q, i in enumerate([4, 50]):
+        W = np.exp(-40 * ((X - X[i]) ** 2).sum(1)); W[i] = 0
+        af = r["af"][q]
+        close([t["w"] for t in af["top"]], np.sort(W)[::-1][:5], 1e-12, "strongest affinities")
+        close(sum(t["w"] for t in af["top"]) + af["rest"], W.sum(), 1e-12, "affinities add up to the degree")
+        close(af["deg"], r["deg"][i], 1e-12, "degree = the embedding's")
+
+
+def test_showdown_agreement(js):
+    r = js("""const D = A.makeData('smiley', {n: 160, noise: 0.3, seed: 3}), km = A.kmeans(D.X, A.seed(D.X, 4, 'plusplus', M.rng(1)).C).labels;
+const db = A.dbscan(D.X, 0.1, 5).labels, ag = A.cutTree(A.linkage(D.X, 'single'), 4).labels;
+out = {y: D.y, km, db, ag, g: [[km, db], [db, km], [km, ag], [D.y, km], [km, km.map(v => 3 - v)]].map(([u, v]) => A.agree(u, v)), ari: [A.ari(km, db), A.ari(db, km), A.ari(km, ag), A.ari(D.y, km)]};""")
+    from sklearn.metrics.cluster import contingency_matrix
+    pairs = [(r["km"], r["db"]), (r["db"], r["km"]), (r["km"], r["ag"]), (r["y"], r["km"]), (r["km"], [3 - v for v in r["km"]])]
+    for q, (u, v) in enumerate(pairs):
+        g = r["g"][q]
+        Nm = contingency_matrix(u, v)
+        assert np.array_equal(np.array(g["N"]), Nm), "contingency table (scikit-learn)"
+        assert g["a"] == list(Nm.sum(1)) and g["b"] == list(Nm.sum(0)) and sum(g["a"]) == sum(g["b"]) == len(u), "row and column sums add up to n"
+        c2 = lambda x: x * (x - 1) / 2
+        close([g["same"], g["sa"], g["sb"], g["total"]], [c2(Nm).sum(), c2(Nm.sum(1)).sum(), c2(Nm.sum(0)).sum(), c2(len(u))], 1e-9, "pair counts")
+        close(g["expected"], g["sa"] * g["sb"] / g["total"], 1e-12, "expected index")
+        close(g["max"], (g["sa"] + g["sb"]) / 2, 1e-12, "maximum index = the mean of the two pair counts")
+        close(g["ari"], adjusted_rand_score(u, v), 1e-12, "adjusted Rand index from the pair counts (scikit-learn)")
+        if q < 4:
+            close(g["ari"], r["ari"][q], 1e-12, "same as A.ari")
+        # disagreements, brute force: match each v cluster to the u cluster it overlaps most (lowest u label on ties)
+        ru, cv = sorted(set(u)), sorted(set(v))
+        match = {b: ru[int(np.argmax(Nm[:, j]))] for j, b in enumerate(cv)}
+        mism = [match[b] != a for a, b in zip(u, v)]
+        assert g["mismatch"] == mism and g["nMismatch"] == sum(mism), "points where the two clusterings disagree"
+    assert r["g"][4]["nMismatch"] == 0 and r["g"][4]["ari"] == 1, "renamed clusters: no disagreement"
+
+
+def test_storyteller_meanshift_progress(js):
+    r = js("""const D = A.makeData('blobs', {n: 80, noise: 0.3, seed: 4}), res = A.meanShift(D.X, 0.15);
+out = {X: D.X, iters: res.iters, P: res.P.map(p => Array.from(p)), g: [0, 1, 2, 5, res.iters, res.iters + 3].map(t => A.msProgress(res, t, 5e-4))};""")
+    X, P, n = np.array(r["X"]), [np.array(p).reshape(-1, 2) for p in r["P"]], len(r["X"])
+    assert np.allclose(P[0], X), "the climb starts at the points"
+    for q, t in enumerate([0, 1, 2, 5, r["iters"], r["iters"] + 3]):
+        g, t = r["g"][q], min(t, r["iters"])
+        settled = 0 if t < 1 else int((np.linalg.norm(P[t] - P[t - 1], axis=1) < 5e-4).sum())
+        assert g["settled"] == settled, f"points settled after iteration {t}"
+        assert g["settled"] + g["moving"] == n, "settled + still moving = n"
+    assert r["g"][4]["settled"] == n or r["iters"] == 300, "at the end every point has settled (unless the cap stopped it)"

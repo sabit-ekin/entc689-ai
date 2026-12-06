@@ -31,8 +31,9 @@ def np_softmax(S):
     return E / E.sum(axis=-1, keepdims=True)
 
 
-def np_forward(wts, cfg, x, no_scale=False):
-    """The same model written with NumPy: pre-norm blocks, multi-head attention, GELU MLP, final layer norm."""
+def np_forward(wts, cfg, x, no_scale=False, temp=1.0):
+    """The same model written with NumPy: pre-norm blocks, multi-head attention, GELU MLP, final layer norm.
+    temp: every score also divided by this softmax temperature (rival B of the Showdown mode)."""
     d, H, L, T = cfg["d"], cfg["H"], cfg["L"], cfg["T"]
     dk = d // H
     n = len(x)
@@ -52,6 +53,7 @@ def np_forward(wts, cfg, x, no_scale=False):
             S = Q[:, sl] @ K[:, sl].T
             if not no_scale:
                 S = S / np.sqrt(dk)
+            S = S / temp
             if cfg["causal"]:
                 S = np.where(np.tril(np.ones((n, n))) > 0, S, -np.inf)
             att = np_softmax(S)
@@ -314,3 +316,205 @@ out = {{cfg: m.cfg, w: m.exportWeights(), cells: {json.dumps(cells)}.map(([l, h,
                 xin = np.array(b["ln1"]["xin"])
                 assert abs(b["ln1"]["mu"] - xin.mean()) < 1e-12 and abs(b["ln1"]["v"] - xin.var()) < 1e-12, "layer norm mean and variance"
             close(t["probs"], np_softmax(np.array(t["logits"])), 1e-12, "output softmax")
+
+
+def np_blocks(w, c, seq, causal=None):
+    """The residual stream through every block with NumPy, keeping LN1(x), Q, K, V, the head outputs and W_O's output."""
+    d, H = c["d"], c["H"]
+    dk, n = d // H, len(seq)
+    causal = c["causal"] if causal is None else causal
+    X = W(w, "tok")[seq] + (W(w, "pos")[:n] if c["pos"] == "learned" else W(w, "sin")[:n] if c["pos"] == "sin" else 0)
+    keep = []
+    for l in range(c["L"]):
+        p = lambda k: W(w, f"L{l}.{k}")
+        A1 = np_layernorm(X, p("ln1.g"), p("ln1.b"))
+        Q, K, V = A1 @ p("Wq"), A1 @ p("Wk"), A1 @ p("Wv")
+        heads = []
+        for h in range(H):
+            sl = slice(h * dk, (h + 1) * dk)
+            S = Q[:, sl] @ K[:, sl].T / np.sqrt(dk)
+            if causal:
+                S = np.where(np.tril(np.ones((n, n))) > 0, S, -np.inf)
+            heads.append(np_softmax(S) @ V[:, sl])
+        O = np.concatenate(heads, axis=1)
+        attOut = O @ p("Wo") + p("bo")
+        X1 = X + attOut
+        X2 = X1 + np_gelu(np_layernorm(X1, p("ln2.g"), p("ln2.b")) @ p("W1") + p("b1")) @ p("W2") + p("b2")
+        keep.append(dict(Xin=X, A1=A1, Q=Q, K=K, V=V, O=O, attOut=attOut, X1=X1))
+        X = X2
+    return keep
+
+
+def test_explain_query(js):
+    """explainQuery: every number of the Detective diagram, the Storyteller stages and the Guess-first answer,
+    recomputed with NumPy from the exported weights; the "adds up" views (weights to 1, parts to the length of o)."""
+    for cfg, seq, focus in [
+        ({"task": "reverse", "T": 6, "d": 16, "H": 2, "L": 2, "mlp": 2, "pos": "learned"}, [3, 1, 4, 1, 5, 9], [(0, 1, 2), (1, 0, 5), (1, 1, 0)]),
+        ({"task": "max", "T": 7, "d": 16, "H": 4, "L": 1, "mlp": 2, "pos": "sin"}, [2, 7, 1, 8, 2, 8, 1], [(0, 3, 4), (0, 2, 0), (0, 0, 6)]),
+    ]:
+        r = js(f"""
+const tr = A.Trainer({json.dumps(cfg)}, {{seed: 3, lr: 0.01, batch: 8}});
+for (let s = 0; s < 15; s++) tr.step();
+const m = tr.m, f = m.forward({json.dumps(seq)});
+const fix = v => (typeof v === 'number' && !isFinite(v) ? null : v);
+out = {{cfg: m.cfg, w: m.exportWeights(), qs: {json.dumps(focus)}.map(([l, h, i]) => {{ const e = A.explainQuery(f, l, h, i); e.keys.forEach(k => {{ k.score = fix(k.score); k.scaled = fix(k.scaled); }}); return e; }})}};""")
+        c, w = r["cfg"], r["w"]
+        dk, n = c["d"] // c["H"], len(seq)
+        keep = np_blocks(w, c, seq)
+        for e in r["qs"]:
+            l, h, i = e["l"], e["h"], e["i"]
+            k_, sl = keep[l], slice(h * dk, (h + 1) * dk)
+            q = k_["Q"][i, sl]
+            close(e["xin"], k_["Xin"][i], 1e-12, "query input x")
+            close(e["xln"], k_["A1"][i], 1e-12, "query input after LN1")
+            close(e["q"], q, 1e-12, "q_i")
+            assert abs(e["qNorm"] - np.linalg.norm(q)) < 1e-12, "|q|"
+            S = q @ k_["K"][:, sl].T / np.sqrt(dk)
+            masked = np.arange(n) > i if c["causal"] else np.zeros(n, bool)
+            S[masked] = -np.inf
+            a = np_softmax(S)
+            o = a @ k_["V"][:, sl]
+            u = o / np.linalg.norm(o)
+            for k in e["keys"]:
+                j = k["j"]
+                close(k["k"], k_["K"][j, sl], 1e-12, "k_j"); close(k["v"], k_["V"][j, sl], 1e-12, "v_j")
+                assert abs(k["dot"] - q @ k_["K"][j, sl]) < 1e-12, "q.k_j"
+                assert k["masked"] == bool(masked[j]), "mask"
+                if masked[j]:
+                    assert k["score"] is None and k["alpha"] == 0, "a masked key: score -inf, weight 0"
+                else:
+                    assert abs(k["score"] - S[j]) < 1e-12 and abs(k["scaled"] - S[j]) < 1e-12, "s_j = q.k_j / sqrt(d_k)"
+                assert abs(k["alpha"] - a[j]) < 1e-14, "alpha_j"
+                close(k["contrib"], a[j] * k_["V"][j, sl], 1e-12, "alpha_j v_j")
+                assert abs(k["part"] - (a[j] * k_["V"][j, sl]) @ u) < 1e-12, "part_j = (alpha_j v_j).o/|o|"
+                assert abs(k["kNorm"] - np.linalg.norm(k_["K"][j, sl])) < 1e-12 and abs(k["vNorm"] - np.linalg.norm(k_["V"][j, sl])) < 1e-12, "|k|, |v|"
+                assert abs(k["cNorm"] - np.linalg.norm(a[j] * k_["V"][j, sl])) < 1e-12, "|alpha v|"
+            # the softmax of the Storyteller card: e^s / sum e^s over the keys that are not masked
+            sc = np.array([k["score"] for k in e["keys"] if not k["masked"]])
+            close(np.exp(sc) / np.exp(sc).sum(), a[~masked], 1e-12, "alpha = e^s / sum e^s")
+            # the adds-up views
+            assert abs(e["alphaSum"] - 1) < 1e-12 and abs(sum(k["alpha"] for k in e["keys"]) - 1) < 1e-12, "the weights add to 1"
+            close(e["out"], o, 1e-12, "o = sum_j alpha_j v_j")
+            close(e["out"], k_["O"][i, sl], 1e-12, "o = this head's slice of the concatenation")
+            assert abs(e["oNorm"] - np.linalg.norm(o)) < 1e-12, "|o|"
+            assert abs(sum(k["part"] for k in e["keys"]) - np.linalg.norm(o)) < 1e-12, "the parts add to |o|"
+            assert abs(e["partsSum"] - np.linalg.norm(o)) < 1e-12, "partsSum = |o|"
+            assert e["maxDiff"] < 1e-12, "the shown check |sum alpha v - o|"
+            # the Guess-first answer and the row entropy
+            assert e["top"] == int(np.argmax(a)) and e["tops"] == [int(j) for j in np.flatnonzero(a >= a.max() - 1e-9)], "the key with the most attention"
+            assert abs(e["entropy"] + np.sum(a[a > 0] * np.log(a[a > 0]))) < 1e-12, "row entropy"
+            assert e["allowed"] == int((~masked).sum()), "keys the query can see"
+            # after the head: concatenation, W_O and the residual add
+            for hh, v in enumerate(e["heads"]):
+                close(v, k_["O"][i, hh * dk:(hh + 1) * dk], 1e-12, f"head {hh} output")
+            close(e["concat"], k_["O"][i], 1e-12, "concatenated heads")
+            close(e["attOut"], k_["O"][i] @ W(w, f"L{l}.Wo") + W(w, f"L{l}.bo"), 1e-12, "a = concat W_O + b_O")
+            close(e["after"], k_["Xin"][i] + k_["attOut"][i], 1e-12, "residual: x + a")
+
+
+def test_guess_counts_exact_ties(js):
+    """Without positions and with one repeated token every key looks the same: every key ties and counts as right."""
+    r = js("""
+const m = A.createModel({task: 'copy', T: 5, d: 16, H: 2, L: 1, mlp: 2, pos: 'none'}, 4);
+const e = A.explainQuery(m.forward([7, 7, 7, 7, 7]), 0, 1, 2);
+out = {tops: e.tops, alphas: e.keys.map(k => k.alpha)};""")
+    close(r["alphas"], np.full(5, 0.2), 1e-12, "uniform weights")
+    assert r["tops"] == [0, 1, 2, 3, 4], f"every tied key should count, got {r['tops']}"
+
+
+def test_showdown_rivals_match_numpy(js):
+    """Rival B of the Showdown: a softmax temperature, and the causal mask added to or removed from the trained model."""
+    cfg = {"task": "reverse", "T": 6, "d": 32, "H": 2, "L": 2, "mlp": 2, "pos": "learned"}
+    seq = [0, 9, 8, 2, 2, 5]
+    for tau in [0.5, 3.0]:
+        r = trained(js, cfg, 30, seq, opts=f"{{temp: {tau}}}")
+        atts, logits = np_forward(r["w"], r["cfg"], seq, temp=tau)
+        for l in range(2):
+            for h in range(2):
+                close(np.array(r["att"][l][h]).reshape(6, 6), atts[l][h], 1e-12, f"attention at temperature {tau}, block {l} head {h}")
+        close(np.array(r["logits"]).reshape(6, -1), logits, 1e-10, f"logits at temperature {tau}")
+    # the bidirectional model with a causal mask added at inference
+    r = trained(js, cfg, 30, seq, opts="{causal: true}")
+    c = dict(r["cfg"], causal=True)
+    atts, logits = np_forward(r["w"], c, seq)
+    close(np.array(r["att"][0][1]).reshape(6, 6), atts[0][1], 1e-12, "mask added: attention")
+    close(np.array(r["logits"]).reshape(6, -1), logits, 1e-10, "mask added: logits")
+    # a causal model with its mask removed
+    cm = {"task": "max", "T": 6, "d": 16, "H": 2, "L": 1, "mlp": 2, "pos": "learned"}
+    r = trained(js, cm, 20, [3, 1, 4, 1, 5, 9], opts="{causal: false}")
+    assert r["cfg"]["causal"], "running max trains with the mask"
+    atts, logits = np_forward(r["w"], dict(r["cfg"], causal=False), [3, 1, 4, 1, 5, 9])
+    close(np.array(r["att"][0][0]).reshape(6, 6), atts[0][0], 1e-12, "mask removed: attention")
+    assert np.max(np.triu(atts[0][0], 1)) > 0, "without the mask a query should see later keys"
+    close(np.array(r["logits"]).reshape(6, -1), logits, 1e-10, "mask removed: logits")
+
+
+def test_showdown_accuracy_and_row_comparison(js):
+    """The Showdown's numbers: token accuracy of A and B on evaluation sequences, and compareRows (total variation, entropies, top keys)."""
+    cfg = {"task": "reverse", "T": 5, "d": 16, "H": 2, "L": 1, "mlp": 2, "pos": "learned"}
+    r = js(f"""
+const tr = A.Trainer({json.dumps(cfg)}, {{seed: 2, lr: 0.01, batch: 16, nEval: 12}});
+for (let s = 0; s < 60; s++) tr.step();
+const m = tr.m, set = tr.evalSet, x = set[0].x;
+const fA = m.forward(x), fB = m.forward(x, {{noScale: true}});
+const rA = Array.from(fA.layers[0].att[1].subarray(2 * 5, 3 * 5)), rB = Array.from(fB.layers[0].att[1].subarray(2 * 5, 3 * 5));
+out = {{cfg: m.cfg, w: m.exportWeights(), set, accA: m.evaluate(set).acc, accB: m.evaluate(set, {{noScale: true}}).acc, accT: m.evaluate(set, {{temp: 2}}).acc,
+       rA, rB, cmp: A.compareRows(rA, rB), cmp2: A.compareRows([0.1, 0.6, 0.3], [0.5, 0.25, 0.25])}};""")
+    for key, kw in [("accA", {}), ("accB", {"no_scale": True}), ("accT", {"temp": 2.0})]:
+        ok = tot = 0
+        for b in r["set"]:
+            _, logits = np_forward(r["w"], r["cfg"], b["x"], **kw)
+            ok += int(np.sum(np.argmax(logits, axis=1) == np.array(b["y"])))
+            tot += len(b["y"])
+        assert abs(r[key] - ok / tot) < 1e-12, f"{key}: {r[key]} vs NumPy {ok / tot}"
+    for (a, b, c) in [(r["rA"], r["rB"], r["cmp"]), ([0.1, 0.6, 0.3], [0.5, 0.25, 0.25], r["cmp2"])]:
+        a, b = np.array(a), np.array(b)
+        assert abs(c["tv"] - 0.5 * np.abs(a - b).sum()) < 1e-12, "total variation distance"
+        ent = lambda p: -np.sum(p[p > 0] * np.log(p[p > 0]))
+        assert abs(c["entA"] - ent(a)) < 1e-12 and abs(c["entB"] - ent(b)) < 1e-12, "row entropies"
+        assert c["topA"] == int(np.argmax(a)) and c["topB"] == int(np.argmax(b)), "largest keys"
+    assert abs(r["cmp2"]["tv"] - 0.4) < 1e-12, "hand-checked total variation: (0.4 + 0.35 + 0.05) / 2"
+
+
+def test_showdown_row_stats_and_predictions(js):
+    """The Showdown verdict box: rowStats (spread of the scores, weight on later keys) and comparePredictions
+    (predictions of A and B, how many changed, how many each gets right), with the mask removed and with the scaling removed."""
+    cfg = {"task": "max", "T": 7, "d": 16, "H": 2, "L": 1, "mlp": 2, "pos": "learned"}
+    seq = [2, 7, 1, 8, 2, 8, 1]
+    rows = [0, 3, 6]
+    r = js(f"""
+const tr = A.Trainer({json.dumps(cfg)}, {{seed: 5, lr: 0.01, batch: 16}});
+for (let s = 0; s < 40; s++) tr.step();
+const m = tr.m, x = {json.dumps(seq)}, tgt = A.TASKS.max.target(x);
+const fA = m.forward(x), fB = m.forward(x, {{causal: false}}), fC = m.forward(x, {{noScale: true}});
+const st = f => {json.dumps(rows)}.map(i => A.rowStats(A.explainQuery(f, 0, 1, i)));
+out = {{cfg: m.cfg, w: m.exportWeights(), tgt, sA: st(fA), sB: st(fB), sC: st(fC),
+       pAB: A.comparePredictions(fA, fB, tgt), pAC: A.comparePredictions(fA, fC, tgt)}};""")
+    c, w, tgt = r["cfg"], r["w"], np.array(r["tgt"])
+    assert c["causal"], "running max trains with the mask"
+    dk, n = c["d"] // c["H"], len(seq)
+    X = W(w, "tok")[seq] + W(w, "pos")[:n]
+    A1 = np_layernorm(X, W(w, "L0.ln1.g"), W(w, "L0.ln1.b"))
+    Q, K = (A1 @ W(w, "L0.Wq"))[:, dk:], (A1 @ W(w, "L0.Wk"))[:, dk:]
+    for key, causal, no_scale in [("sA", True, False), ("sB", False, False), ("sC", True, True)]:
+        S = Q @ K.T / (1 if no_scale else np.sqrt(dk))
+        if causal:
+            S = np.where(np.tril(np.ones((n, n))) > 0, S, -np.inf)
+        a = np_softmax(S)
+        for s, i in zip(r[key], rows):
+            ok = np.isfinite(S[i])
+            assert abs(s["span"] - (S[i][ok].max() - S[i][ok].min())) < 1e-12, f"{key}: score span of query {i}"
+            assert abs(s["later"] - a[i, i + 1:].sum()) < 1e-12, f"{key}: weight on the keys after query {i}"
+    assert all(s["later"] == 0 for s in r["sA"]), "under the causal mask no weight falls on later keys"
+    assert r["sB"][0]["later"] > 0, "without the mask query 0 sees later keys"
+    _, la = np_forward(w, c, seq)
+    pa = np.argmax(la, axis=1)
+    sc = tgt >= 0
+    for key, kw in [("pAB", dict(c=dict(c, causal=False))), ("pAC", dict(c=c, no_scale=True))]:
+        _, lb = np_forward(w, kw["c"], seq, no_scale=kw.get("no_scale", False))
+        pb = np.argmax(lb, axis=1)
+        p = r[key]
+        assert p["pA"] == pa.tolist() and p["pB"] == pb.tolist(), f"{key}: predictions"
+        assert p["changed"] == int((pa != pb).sum()), f"{key}: changed predictions"
+        assert p["scored"] == int(sc.sum()), f"{key}: scored positions"
+        assert p["rightA"] == int((pa == tgt)[sc].sum()) and p["rightB"] == int((pb == tgt)[sc].sum()), f"{key}: right predictions"

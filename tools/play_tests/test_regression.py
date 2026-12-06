@@ -196,3 +196,105 @@ out = {x: D.x, y: D.y, B: P.B, lams};""")
     for lam, b in zip(r["lams"], r["B"]):
         sk = Lasso(alpha=lam, tol=1e-14, max_iter=1000000).fit(Z, y)
         close(b, sk.coef_, 1e-6, f"lasso path at lambda={lam}")
+
+
+# ---------- the explain modes (Detective, Showdown, Guess first) ----------
+
+Q = [-0.83, -0.31, 0.07, 0.52, 0.94]
+
+
+def parts_of(js, preset, n, noise, seed, params, top=6):
+    return js(f"""
+const D = A.makeData({preset!r}, {{n: {n}, noise: {noise}, seed: {seed}}});
+const m = A.fit(D.x, D.y, {params});
+out = {{x: D.x, y: D.y, P: {Q}.map(q => {{ const p = A.parts(m, q, {top}); return {{base: p.base.v, items: p.items.map(t => ({{id: t.id, v: t.v, n: t.n || 1}})), total: p.total, rows: p.rows, pred: m.predict(q)}}; }})}};
+""")
+
+
+def test_parts_add_up_linear(js):
+    # b + sum of beta_j z_j(x) (largest first, the rest lumped) = y-hat, term by term against scikit-learn
+    for params, deg, top in [("{method: 'ols', degree: 3}", 3, 6), ("{method: 'ridge', degree: 9, lambda: 0.01}", 9, 6), ("{method: 'lasso', degree: 5, lambda: 0.005}", 5, 6)]:
+        r = parts_of(js, "sine", 40, 0.2, 21, params, top)
+        Z, _, y = scaled(r, degree=deg)
+        n = len(y)
+        sk = (LinearRegression() if "ols" in params else Ridge(alpha=n * 0.01) if "ridge" in params else Lasso(alpha=0.005, tol=1e-12, max_iter=200000)).fit(Z, y)
+        sc = StandardScaler().fit(feats(r["x"], degree=deg))
+        for q, p in zip(Q, r["P"]):
+            assert abs(p["base"] + sum(t["v"] for t in p["items"]) - p["total"]) < 1e-12, "the parts must add up to the total"
+            assert abs(p["total"] - p["pred"]) < 1e-12, "the total is the prediction"
+            z = sc.transform(feats([q], degree=deg))[0]
+            close([p["total"]], sk.predict(z[None, :]), 1e-6, f"{params} prediction at {q}")
+            close([p["base"]], [sk.intercept_], 1e-6, "the intercept")
+            terms = sk.coef_ * z
+            single = [t for t in p["items"] if t["id"] != "wo"]
+            for t in single:
+                close([t["v"]], [terms[int(t["id"][1:])]], 1e-5, f"term {t['id']} at {q}")
+            assert [abs(t["v"]) for t in single] == sorted([abs(t["v"]) for t in single], reverse=True), "largest terms first"
+            assert len(p["items"]) == p["rows"] == min(deg, top) + (deg > top), "a fixed number of rows"
+
+
+def test_parts_add_up_knn(js):
+    # y-bar + sum over neighbors of w_i (y_i - y-bar) / sum(w) = the k-NN prediction of scikit-learn
+    for k, w in [(5, "uniform"), (9, "distance"), (3, "uniform")]:
+        r = parts_of(js, "sine", 40, 0.2, 22, f"{{method: 'knn', k: {k}, weights: '{w}'}}")
+        x, y = np.array(r["x"]), np.array(r["y"])
+        sk = KNeighborsRegressor(n_neighbors=k, weights=w).fit(x[:, None], y)
+        for q, p in zip(Q, r["P"]):
+            assert abs(p["base"] - y.mean()) < 1e-12, "the base is the mean of all training targets"
+            assert abs(p["base"] + sum(t["v"] for t in p["items"]) - p["total"]) < 1e-12, "the parts must add up to the total"
+            close([p["total"]], sk.predict([[q]]), 1e-12, f"k-NN k={k} {w} at {q}")
+            d, idx = sk.kneighbors([[q]])
+            wt = np.ones(k) if w == "uniform" else 1 / d[0]
+            share = wt * (y[idx[0]] - y.mean()) / wt.sum()
+            close([t["v"] for t in p["items"] if t["id"] != "nbo"], share[:6], 1e-12, "each neighbor's pull")
+            assert p["rows"] == min(k, 6) + (k > 6), "a fixed number of rows"
+
+
+def test_parts_add_up_tree(js):
+    # root mean + (child mean - parent mean) along the path = the leaf mean, node by node against scikit-learn
+    for depth, leaf in [(3, 1), (5, 2), (1, 1)]:
+        r = parts_of(js, "step", 60, 0.2, 11, f"{{method: 'tree', maxDepth: {depth}, minLeaf: {leaf}}}")
+        X = np.array(r["x"])[:, None]
+        sk = DecisionTreeRegressor(max_depth=depth, min_samples_leaf=leaf, random_state=0).fit(X, r["y"])
+        for q, p in zip(Q, r["P"]):
+            path = sk.decision_path([[q]]).indices
+            means = sk.tree_.value[path, 0, 0]
+            cum = np.cumsum([p["base"]] + [t["v"] for t in p["items"]])
+            close(cum, means, 1e-12, f"tree depth {depth}: the running sum is the mean of each node on the path")
+            assert abs(cum[-1] - p["total"]) < 1e-12 and abs(p["total"] - p["pred"]) < 1e-12, "the parts add up to the prediction"
+            assert p["rows"] == sk.get_depth(), "rows = the depth of the tree"
+
+
+def test_influence(js):
+    r = js("""const D = A.makeData('leverage', {n: 30, noise: 0.25, seed: 5});
+const ols = A.fit(D.x, D.y, {method: 'ols', degree: 1});
+out = {x: D.x, y: D.y, ols: A.influence(D.x, D.y, {method: 'ols', degree: 1}), cook: ols.cook, s2: ols.s2,
+  knn: A.influence(D.x, D.y, {method: 'knn', k: 4, weights: 'uniform'})};""")
+    x, y = np.array(r["x"]), np.array(r["y"])
+    n, p = len(x), 2
+    close(r["ols"], np.array(r["cook"]) * p * r["s2"] / n, 1e-10, "least-squares influence = Cook's D x p s^2 / n")
+    assert int(np.argmax(r["ols"])) == n - 1, "the lonely point at the right is the most influential"
+    full = KNeighborsRegressor(n_neighbors=4).fit(x[:, None], y).predict(x[:, None])
+    ref = []
+    for i in range(n):
+        keep = np.arange(n) != i
+        mo = KNeighborsRegressor(n_neighbors=4).fit(x[keep, None], y[keep])
+        ref.append(np.mean((full - mo.predict(x[:, None])) ** 2))
+    close(r["knn"], ref, 1e-12, "k-NN influence from leave-one-out refits")
+
+
+def test_showdown_gap_and_guess_score(js):
+    r = js("""const D = A.makeData('sine', {n: 30, noise: 0.2, seed: 7});
+const a = A.fit(D.x, D.y, {method: 'ols', degree: 1}), b = A.fit(D.x, D.y, {method: 'ols', degree: 5});
+const g = A.gap(a, b, 101);
+out = {x: D.x, y: D.y, g, s1: A.guessScore(0.3, 0.38, D.y), s2: A.guessScore(0.3, 0.6, D.y), s3: A.guessScore(0, 0.04, [0, 0.1])};""")
+    x, y = np.array(r["x"]), np.array(r["y"])
+    G = np.linspace(-1, 1, 101)
+    pa = LinearRegression().fit(feats(x, degree=1), y).predict(feats(G, degree=1))
+    pb = LinearRegression().fit(feats(x, degree=5), y).predict(feats(G, degree=5))
+    d = np.abs(pa - pb)
+    assert abs(r["g"]["mean"] - d.mean()) < 1e-9 and abs(r["g"]["max"] - d.max()) < 1e-9, "the gap between the two curves"
+    assert abs(r["g"]["at"] - G[np.argmax(d)]) < 1e-12, "where the gap is largest"
+    tol = 0.1 * (y.max() - y.min())
+    assert abs(r["s1"]["tol"] - tol) < 1e-12 and r["s1"]["ok"] == (0.08 <= tol) and r["s2"]["ok"] == (0.3 <= tol), "guess tolerance: a tenth of the spread of y"
+    assert r["s3"]["tol"] == 0.05 and r["s3"]["ok"], "the tolerance is at least 0.05"

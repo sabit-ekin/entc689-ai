@@ -94,14 +94,17 @@
       for (let i = 0; i < 2; i++) d[i] = -lr * (key === 'nesterov' ? g[i] + mu * v[i] : v[i]);
     } else if (key === 'adagrad') {
       const s = st.s || (st.s = [0, 0]);
+      info.sPrev = s.slice();
       for (let i = 0; i < 2; i++) { s[i] += g[i] * g[i]; d[i] = -lr * g[i] / (Math.sqrt(s[i]) + hp.eps); }
       info.s = s.slice();
     } else if (key === 'rmsprop') {
       const s = st.s || (st.s = [0, 0]);
+      info.sPrev = s.slice();
       for (let i = 0; i < 2; i++) { s[i] = hp.rho * s[i] + (1 - hp.rho) * g[i] * g[i]; d[i] = -lr * g[i] / (Math.sqrt(s[i]) + hp.eps); }
       info.s = s.slice();
     } else if (key === 'adam') {
       const m = st.m || (st.m = [0, 0]), v = st.v || (st.v = [0, 0]), mh = [0, 0], vh = [0, 0];
+      info.mPrev = m.slice(); info.vPrev = v.slice();
       for (let i = 0; i < 2; i++) {
         m[i] = hp.b1 * m[i] + (1 - hp.b1) * g[i]; v[i] = hp.b2 * v[i] + (1 - hp.b2) * g[i] * g[i];
         mh[i] = m[i] / (1 - Math.pow(hp.b1, t)); vh[i] = v[i] / (1 - Math.pow(hp.b2, t));
@@ -146,5 +149,84 @@
     return path;
   }
 
-  return { SURF, OPT, surface, step, run, REG, regMoments, regLoss, regGrad };
+  /* ---------- inside one update: every optimizer is step = −rate ⊙ direction ---------- */
+  // anatomy(key, path, k): update k (1 … path.length − 1) of optimizer key on a path from run(), as data for the
+  // block diagram, the Inspector and the "adds up" view. u = the direction, r = the rate per coordinate, d = −r ⊙ u
+  // (Newton: d = −η u with u = (H + λI)⁻¹ g). parts: the step (or AdaGrad's / RMSProp's scale s) as a sum of terms:
+  //   kind 'memory' (momentum, Nesterov, Adam): one term per past gradient g_j, weight w_j
+  //   kind 'scale' (AdaGrad, RMSProp): s as a sum of weighted squared gradients w_j g_j²
+  //   kind 'single' (gradient descent): only this step's gradient
+  //   kind 'eigen' (Newton): the step along each eigenvector of H
+  function anatomy(key, path, k) {
+    const q = path[k], prev = path[k - 1], I = q.info, hp = I.hp, lr = I.lr, g = I.g, t = I.t;
+    const a = { key, k, th0: prev.x.slice(), th1: q.x.slice(), f0: prev.f, f1: q.f, g: g.slice(), lr, hp, d: I.d.slice(), batch: I.batch, r: [lr, lr] };
+    const G = j => path[j].info.g;   // the gradient used by update j
+    let terms = [], kind = 'memory', total = a.d;
+    if (key === 'gd') { a.u = g.slice(); kind = 'single'; terms = [{ j: k, w: 1, c: a.d.slice() }]; }
+    else if (key === 'momentum' || key === 'nesterov') {
+      a.vPrev = I.vPrev.slice(); a.v = I.v.slice();
+      a.u = key === 'nesterov' ? g.map((gi, i) => gi + hp.mu * a.v[i]) : a.v.slice();
+      // v_k = Σ_j μ^(k−j) g_j (the buffer starts at g_1); Nesterov's g_k + μ v_k weighs g_k by 1 + μ and g_j by μ^(k−j+1)
+      for (let j = k; j >= 1; j--) { const w = key === 'nesterov' ? (j === k ? 1 + hp.mu : Math.pow(hp.mu, k - j + 1)) : Math.pow(hp.mu, k - j); terms.push({ j, w, c: G(j).map(x => -lr * w * x) }); }
+    } else if (key === 'adagrad' || key === 'rmsprop') {
+      a.sPrev = I.sPrev.slice(); a.s = I.s.slice(); a.u = g.slice();
+      a.r = a.s.map(s => lr / (Math.sqrt(s) + hp.eps));
+      kind = 'scale'; total = a.s;
+      for (let j = k; j >= 1; j--) { const w = key === 'adagrad' ? 1 : (1 - hp.rho) * Math.pow(hp.rho, k - j); terms.push({ j, w, c: G(j).map(x => w * x * x) }); }
+    } else if (key === 'adam') {
+      Object.assign(a, { mPrev: I.mPrev.slice(), vPrev: I.vPrev.slice(), m: I.m.slice(), v: I.v.slice(), mh: I.mh.slice(), vh: I.vh.slice() });
+      a.c1 = 1 - Math.pow(hp.b1, t); a.c2 = 1 - Math.pow(hp.b2, t);
+      a.u = a.mh.slice(); a.r = a.vh.map(v => lr / (Math.sqrt(v) + hp.eps));
+      // m̂_k = Σ_j w_j g_j with w_j = (1 − β₁) β₁^(k−j) / (1 − β₁^k): a weighted average (the weights add up to 1)
+      for (let j = k; j >= 1; j--) { const w = (1 - hp.b1) * Math.pow(hp.b1, k - j) / a.c1; terms.push({ j, w, c: G(j).map((x, i) => -a.r[i] * w * x) }); }
+    } else if (key === 'newton') {
+      a.H = I.H.map(r => r.slice()); a.lam = I.lam; a.eig = I.eig.slice();
+      a.Hd = [[a.H[0][0] + a.lam, a.H[0][1]], [a.H[1][0], a.H[1][1] + a.lam]];
+      a.u = M.solve(a.Hd, g);
+      const E = M.eigSym(a.H); a.vecs = [0, 1].map(i => [E.vectors[0][i], E.vectors[1][i]]);
+      kind = 'eigen';
+      // (H + λI)⁻¹ g = Σ_i (e_i · g) / (λ_i + λ) e_i: the step splits along the two curvature directions
+      terms = a.vecs.map((e, i) => { const w = (e[0] * g[0] + e[1] * g[1]) / (E.values[i] + a.lam); return { j: i, w, ev: E.values[i], e, c: e.map(x => -lr * w * x) }; });
+    }
+    a.parts = { kind, terms, total: total.slice() };
+    // the numbers the Inspector shows next to the step
+    a.gdStep = g.map(x => -lr * x);                                            // what plain gradient descent would do
+    a.eff = [0, 1].map(i => (Math.abs(g[i]) > 1e-12 ? -a.d[i] / g[i] : null));  // effective rate per coordinate
+    a.len = Math.hypot(a.d[0], a.d[1]); a.gnorm = Math.hypot(g[0], g[1]); a.df = a.f1 - a.f0;
+    if (key === 'newton') a.minEig = a.eig[1] + a.lam;                           // smallest eigenvalue of H + λI
+    a.rows = partRows(a.parts);
+    return a;
+  }
+  // the "adds up" view as seven rows: the five most recent parts, the older ones together, then the total
+  // (Newton: the two eigen-directions). n = how many parts a row holds, w = their total weight, c = their sum.
+  function partRows(P) {
+    const T = P.terms, rows = [], row = (id, ts, kind) => ({ id, kind, t: ts.length === 1 ? ts[0] : null, n: ts.length, j0: ts[0].j, j1: ts[ts.length - 1].j, w: ts.reduce((s, t) => s + t.w, 0), c: [0, 1].map(i => ts.reduce((s, t) => s + t.c[i], 0)) });
+    if (P.kind === 'eigen') T.forEach((t, i) => rows.push(row('p' + i, [t], 'eigen')));
+    else {
+      for (let i = 0; i < Math.min(5, T.length); i++) rows.push(row('p' + i, [T[i]], 'term'));
+      if (T.length > 5) rows.push(row('p5', T.slice(5), 'older'));
+    }
+    while (rows.length < 6) rows.push({ id: null, kind: 'empty', c: null });
+    rows.push({ id: 'ptot', kind: 'total', c: P.total.slice(), sum: [0, 1].map(i => rows.reduce((s, r) => s + (r.c ? r.c[i] : 0), 0)) });
+    return rows;
+  }
+
+  // rank(paths, fmin, t, o): the optimizers at step t. o.by 'loss' (lowest loss first, the leaderboard) or 'race'
+  // (first to come within o.tol of the lowest loss; diverged last; nobody there → lowest loss). winners: the keys tied first.
+  function rank(paths, fmin, t, o) {
+    o = o || {}; const tol = o.tol == null ? 1e-3 : o.tol, big = v => (isFinite(v) ? v : 1e300);
+    const rows = Object.keys(paths).map(k => {
+      const p = paths[k], n = Math.min(t, p.length - 1); let hit = -1;
+      for (let i = 0; i <= n; i++) if (p[i].f - fmin < tol) { hit = i; break; }
+      return { k, f: p[n].f, x: p[n].x, hit, div: !!(p.diverged && t >= p.diverged) };
+    });
+    if (o.by !== 'race') { rows.sort((a, b) => big(a.f) - big(b.f)); return { rows, winners: rows.length ? [rows[0].k] : [], tol }; }
+    const key = r => [r.div ? 1 : 0, r.hit < 0 ? 1e9 : r.hit, big(r.f)];
+    rows.sort((a, b) => { const A = key(a), B = key(b); for (let i = 0; i < 3; i++) if (A[i] !== B[i]) return A[i] - B[i]; return 0; });
+    const top = rows[0];
+    const winners = !top || top.div ? [] : rows.filter(r => !r.div && r.hit === top.hit && (top.hit >= 0 || Math.abs(big(r.f) - big(top.f)) <= 1e-12 * (1 + Math.abs(big(top.f))))).map(r => r.k);
+    return { rows, winners, tol };
+  }
+
+  return { SURF, OPT, surface, step, run, anatomy, partRows, rank, REG, regMoments, regLoss, regGrad };
 });

@@ -21,34 +21,78 @@
     gboost: [['rounds', 'Rounds', 'int', 40, [1, 150]], ['lr', 'Learning rate η', 'num', 0.3, [0.02, 1, 0.02]], ['depth', 'Depth of each tree', 'int', 2, [1, 4]]],
     svm: [['kernel', 'Kernel', 'seg', 'rbf', [['linear', 'Linear'], ['poly', 'Polynomial'], ['rbf', 'RBF']]], ['C', 'Penalty C', 'log', 1, [0.01, 1000]], ['gamma', 'Kernel width γ', 'log', 4, [0.1, 100]], ['degree', 'Degree (polynomial)', 'int', 3, [2, 5]]]
   };
+  // real tables for "Your data" (UCI Machine Learning Repository, CC BY 4.0; see tools/make_sample_data.py)
+  const SAMPLES = [
+    { id: 'iris', name: 'Iris flowers', file: 'data/samples/iris.csv', about: '150 flowers, 4 measurements, 3 species', spec: { label: 4, x: 2, y: 3 },
+      cite: 'Fisher, R. (1936). Iris. UCI Machine Learning Repository, <a href="https://doi.org/10.24432/C56C76" target="_blank" rel="noopener">doi:10.24432/C56C76</a>, CC BY 4.0; the copy bundled with scikit-learn, column names lightly edited.' },
+    { id: 'wine', name: 'Wine cultivars', file: 'data/samples/wine.csv', about: '178 wines, 13 chemical measurements, 3 cultivars', spec: { label: 13, x: 'pca' },
+      cite: 'Aeberhard, S. and Forina, M. (1992). Wine. UCI Machine Learning Repository, <a href="https://doi.org/10.24432/C5PC7J" target="_blank" rel="noopener">doi:10.24432/C5PC7J</a>, CC BY 4.0; the copy bundled with scikit-learn, column names lightly edited.' },
+    { id: 'cancer', name: 'Breast cancer diagnosis', file: 'data/samples/breast-cancer.csv', about: '569 tumors, 30 cell measurements, benign or malignant', spec: { label: 30, x: 20, y: 27 },
+      cite: 'Wolberg, W., Mangasarian, O., Street, N. and Street, W. (1993). Breast Cancer Wisconsin (Diagnostic). UCI Machine Learning Repository, <a href="https://doi.org/10.24432/C5DW2B" target="_blank" rel="noopener">doi:10.24432/C5DW2B</a>, CC BY 4.0; the copy bundled with scikit-learn, column names lightly edited.' }
+  ];
+  // the explain modes: [key, tab label, one-line description shown above the diagram (and as the tab's tooltip)]
+  const MIXES = [
+    ['classic', 'Classic', ''],
+    ['detective', 'Detective', 'The plane shows the geometry of the method, the block diagram how it is built, and the evidence adds up to the verdict at ◆. Click or drag on the plane to move ◆; click any box for its math.'],
+    ['story', 'Storyteller', 'Press Play and the prediction at ◆ unfolds one step at a time, in the diagram and on the plane, with the Inspector narrating each step.'],
+    ['explorer', 'Explorer', 'The ten methods, grouped by how they decide and linked by how one grows out of another. Click a method to switch to it; its block diagram follows.'],
+    ['showdown', 'Showdown', 'Two methods on the same points: purple shading marks where they disagree. Move ◆ into the purple and compare their reasoning. Choose the rival under Model B.'],
+    ['guess', 'Guess first', 'The regions and the reasoning are hidden. Move ◆, guess the class the method will predict there, then see why.']
+  ];
+  const isExt = d => d === 'own' || SAMPLES.some(s => s.id === d);
   const hpDefaults = m => Object.fromEntries(HP[m].map(h => [h[0], h[3]]));
   const fitParams = (m, p) => { const q = Object.assign({}, p); if (m === 'forest') q.maxFeatures = +q.maxFeatures; return q; };
 
   PG.register('classify', function (body, api) {
     const P = api.params;
     const st = {
-      data: M.DATASETS[P.d] || P.d === 'draw' ? P.d : 'moons', n: +P.n || 120, noise: P.noise != null ? +P.noise : 0.2, seed: +P.seed || 1,
+      data: M.DATASETS[P.d] || P.d === 'draw' || isExt(P.d) ? P.d : 'moons', n: +P.n || 120, noise: P.noise != null ? +P.noise : 0.2, seed: +P.seed || 1,
       view: ['one', 'two', 'all'].includes(P.view) ? P.view : 'one', A: ORDER.includes(P.m) ? P.m : 'svm', B: ORDER.includes(P.mb) ? P.mb : 'tree',
       hp: { A: hpDefaults(ORDER.includes(P.m) ? P.m : 'svm'), B: hpDefaults(ORDER.includes(P.mb) ? P.mb : 'tree') },
       hold: P.hold === '1', mode: 'inspect', addCls: 0,
-      show: { conf: true, line: true, inner: true }
+      show: { conf: true, line: true, inner: true },
+      // the explain mode (Classic: the plane and the Inspector only) and its place ◆, replay step, guess and score
+      mix: MIXES.some(x => x[0] === P.mx) ? P.mx : 'classic', q: [0.15, 0.1], rev: -1, guess: null, score: [0, 0], dis: 0
     };
+    if (st.mix !== 'classic') st.view = 'one';
     for (const s of ['A', 'B']) for (const h of HP[st[s]]) { const v = P[s.toLowerCase() + '_' + h[0]]; if (v != null) st.hp[s][h[0]] = h[2] === 'seg' ? v : +v; }
     let X = [], Y = [], K = 2, isTest = [], fit = { A: null, B: null }, all = {}, dragI = -1, dragging = false;
+    // EXT: a real or uploaded table { built (data-algo.js build), meta { name, text, spec, sample } }; SRC[i]: its row of point i (−1: added or moved)
+    let EXT = null, SRC = [], extMsg = '', loading = '';
+    if (isExt(st.data) && st.data !== 'own' && P.fx != null) st.spec = { label: +P.fl, x: P.fx === 'pca' ? 'pca' : +P.fx, y: +P.fy, scale: P.sc || undefined, keep: P.kc ? P.kc.split('|') : undefined };
 
     /* ---------- layout ---------- */
     const L = PG.layout(body);
+    const grow = PG.grow(body, { stick: st.mix === 'classic' });   // no scrolling inside: in a mode the lab grows with the explain panel
     const C0 = PG.col();
     const gData = PG.ui.group(L.rail, 'Data');
-    const selData = PG.ui.select(gData, { label: 'Dataset', value: st.data, options: Object.entries(M.DATASETS).concat([['draw', 'Draw your own (empty)']]), onChange: v => { st.data = v; newData(); } });
+    let prevData = st.data;
+    const selData = PG.ui.select(gData, { label: 'Dataset', value: st.data, options: [], onChange: v => pickData(v) });
+    selData.input.innerHTML = `<optgroup label="Made-up shapes">${Object.entries(M.DATASETS).map(([k, t]) => `<option value="${k}">${esc(t)}</option>`).join('')}<option value="draw">Draw your own (empty)</option></optgroup><optgroup label="Real data">${SAMPLES.map(s => `<option value="${s.id}">${esc(s.name)}</option>`).join('')}</optgroup><optgroup label="Yours"><option value="own">Your data (paste or upload)…</option></optgroup>`;
+    selData.input.value = st.data;
+    const srcCard = PG.el(gData, 'div', 'cl-src');
+    PG.ui.buttons(gData, [{ label: 'Your data…', primary: true, title: 'Paste or upload a table, or open a real dataset', onClick: () => openData() }, { label: 'Download CSV', title: 'Save the points on the plane as a table', onClick: () => exportCSV() }]);
     const sN = PG.ui.slider(gData, { label: 'Points', min: 20, max: 300, step: 10, value: st.n, onChange: v => { st.n = v; newData(); } });
     const sNoise = PG.ui.slider(gData, { label: 'Noise', min: 0, max: 0.6, step: 0.02, value: st.noise, fmt: v => v.toFixed(2), onChange: v => { st.noise = v; newData(); } });
-    PG.ui.buttons(gData, [{ label: 'New sample', onClick: () => { st.seed++; newData(); } }]);
+    const bNew = PG.ui.buttons(gData, [{ label: 'New sample', onClick: () => { st.seed++; newData(); } }]);
     const chkHold = PG.ui.check(gData, { label: 'Hold out 30% as test points', value: st.hold, onChange: v => { st.hold = v; split(); refit(); } });
     const segMode = PG.ui.seg(gData, { label: 'Clicking the plane', value: 'inspect', options: [['inspect', 'Inspect', 'Click to explain, drag a point to move it'], ['0', '+ ● A', 'Add a point of class A'], ['1', '+ ■ B', 'Add a point of class B'], ['2', '+ ▲ C', 'Add a point of class C'], ['erase', 'Erase', 'Remove the point you click']], onChange: v => { st.mode = v; } });
 
+    // the explain modes as a tab bar above the lab
+    const modeBar = PG.modes(body, MIXES, st.mix, v => setMix(v));
     const gView = PG.ui.group(L.rail, 'View');
     const segView = PG.ui.seg(gView, { value: st.view, options: [['one', 'One model'], ['two', 'Compare two'], ['all', 'All ten']], onChange: v => { st.view = v; insp.pin(null); buildStage(); syncRail(); refit(); } });
+    const mixOn = () => st.mix !== 'classic';
+    const twoModels = () => st.view === 'two' || st.mix === 'showdown';
+    function setMix(v) {
+      stopStory();
+      if (v !== 'classic' && st.mix === 'classic') { st.view0 = st.view; st.view = 'one'; segView.set('one', true); }
+      if (v === 'classic' && st.mix !== 'classic' && st.view0) { st.view = st.view0; segView.set(st.view, true); }
+      st.mix = v; st.rev = -1; st.guess = null; insp.hover(null);
+      modeBar.set(v); grow.stick(v === 'classic');
+      if (v === 'showdown' && st.B === st.A) { st.B = st.A === 'tree' ? 'logreg' : 'tree'; st.hp.B = hpDefaults(st.B); }
+      insp.pin(null); buildStage(); syncRail(); refit();
+    }
     const gA = PG.ui.group(L.rail, 'Model'), gB = PG.ui.group(L.rail, 'Second model');
     const gShow = PG.ui.group(L.rail, 'Show');
     PG.ui.check(gShow, { label: 'Confidence as shading', value: true, onChange: v => { st.show.conf = v; repaintAll(); } });
@@ -60,8 +104,8 @@
     function modelControls(slot) {
       const g = slot === 'A' ? gA : gB;
       g.innerHTML = '';
-      PG.el(g, 'h3', 'pg-gh', slot === 'A' ? (st.view === 'two' ? 'Model A' : 'Model') : 'Model B');
-      PG.ui.select(g, { label: 'Method', value: st[slot], options: ORDER.map(k => [k, A.MODELS[k].name]), onChange: v => { st[slot] = v; st.hp[slot] = hpDefaults(v); modelControls(slot); refit(); } });
+      PG.el(g, 'h3', 'pg-gh', slot === 'A' ? (twoModels() ? 'Model A' : 'Model') : st.mix === 'showdown' ? 'Model B (the rival)' : 'Model B');
+      PG.ui.select(g, { label: 'Method', value: st[slot], options: ORDER.map(k => [k, A.MODELS[k].name]), onChange: v => { st[slot] = v; st.hp[slot] = hpDefaults(v); if (slot === 'A') st.guess = null; modelControls(slot); refit(); } });
       for (const [key, label, type, def, o] of HP[st[slot]]) {
         const cur = st.hp[slot][key];
         if (type === 'seg') PG.ui.seg(g, { label, value: String(cur), options: o, onChange: v => { st.hp[slot][key] = v; refit(); } });
@@ -72,13 +116,26 @@
       if (st[slot] === 'lda') PG.ui.note(g, 'No settings: class means and one shared covariance come straight from the data.');
       if (st[slot] === 'svm') PG.ui.note(g, 'γ is used by the RBF and polynomial kernels; the degree only by the polynomial kernel.');
     }
-    function syncRail() { gB.hidden = st.view !== 'two'; gA.hidden = st.view === 'all'; modelControls('A'); if (st.view === 'two') modelControls('B'); }
+    function syncRail() { gView.hidden = mixOn(); gB.hidden = !twoModels(); gA.hidden = st.view === 'all'; modelControls('A'); if (twoModels()) modelControls('B'); }
 
     /* ---------- stage: one, two or ten canvases ---------- */
-    let cvs = [];   // { cv, slot, model key, cache }
+    let cvs = [], diag = null;   // cvs: { cv, slot, model key, cache }; diag: the explain panel of a mode
+    const oB = { slot: 'B' };   // the rival's probability grid in a showdown (drawn on the one plane)
+    // a wide stage puts the panel beside the plane, a tall one under it
+    const sideBySide = () => { if (diag) L.stage.classList.toggle('cl-side', L.stage.clientWidth > 860); };   // by width only: the height follows the panel
     function buildStage() {
-      L.stage.innerHTML = ''; cvs = [];
+      L.stage.innerHTML = ''; cvs = []; diag = null;
       L.stage.className = 'pg-stage cl-' + st.view;
+      if (mixOn()) {
+        // one plane, and beside or under it the panel with the diagram, the evidence, the map or the guess
+        L.stage.classList.add('cl-mixs');
+        const c = PG.canvas(L.stage, { label: 'The plane with the training points, the decision regions and the place ◆', drag: true });
+        cvs.push({ c, slot: 'A' }); attach(cvs[0]);
+        diag = PG.el(L.stage, 'div', 'cl-diag');
+        diag.setAttribute('aria-live', 'polite');
+        wireDiag(diag); sideBySide();
+        return;
+      }
       if (st.view === 'all') {
         ORDER.forEach(k => { const c = PG.canvas(L.stage, { label: A.MODELS[k].name + ' on the same points', caption: SHORT[k] }); c.el.classList.add('cl-mini'); cvs.push({ c, key: k, slot: null }); });
       } else {
@@ -89,15 +146,82 @@
     }
     if (!document.getElementById('cl-style')) {
       const s = document.createElement('style'); s.id = 'cl-style';
-      s.textContent = '.pg-stage.cl-two{grid-template-columns:1fr 1fr}.pg-stage.cl-all{grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:none;align-content:center}.pg-stage.cl-all .pg-cv{aspect-ratio:1}.pg-stage.cl-all .pg-cv{cursor:pointer}@media (max-width:760px){.pg-stage.cl-two{grid-template-columns:1fr}.pg-stage.cl-all{grid-template-columns:repeat(2,minmax(0,1fr))}.pg-stage.cl-all .pg-cv{min-height:0}}';
+      s.textContent = '.pg-stage.cl-two{grid-template-columns:1fr 1fr}.pg-stage.cl-all{grid-template-columns:repeat(5,minmax(0,1fr));grid-template-rows:none;align-content:center}.pg-stage.cl-all .pg-cv{aspect-ratio:1}.pg-stage.cl-all .pg-cv{cursor:pointer}@media (max-width:760px){.pg-stage.cl-two{grid-template-columns:1fr}.pg-stage.cl-all{grid-template-columns:repeat(2,minmax(0,1fr))}.pg-stage.cl-all .pg-cv{min-height:0}}'
+        + '.pg-stage.cl-mixs{grid-template-rows:22em auto;align-content:start}.pg-stage.cl-mixs.cl-side{grid-template-rows:minmax(26em,1fr);grid-template-columns:minmax(0,1fr) minmax(0,1.1fr);align-content:stretch}.pg-stage.cl-mixs.cl-side .pg-cv{position:sticky;top:var(--pg-top);align-self:start;height:min(calc(100vh - 54px - 1.6em),40em)}'
+        + '.cl-diag{min-width:0;align-self:start;border:1px solid var(--line);border-radius:8px;background:var(--surface);padding:.5em .75em .7em;font-size:.9em}'
+        + '.cl-dh{font:600 .74em var(--head);letter-spacing:.08em;text-transform:uppercase;color:var(--ink-2);margin:.5em 0 .2em}.cl-dh:first-child{margin-top:0}.cl-dh b{color:var(--ink)}'
+        + '.cl-sep{border-top:1px solid var(--line);margin:.7em 0 .4em}.cl-bar2{display:flex;gap:.4em;align-items:center;flex-wrap:wrap;margin:.1em 0 .4em;font-size:.9em;color:var(--ink-2)}'
+        + '.cl-verdict{padding:.45em .7em;border-radius:7px;margin:.1em 0 .5em;font-weight:600;line-height:1.4;background:color-mix(in srgb,var(--c) 14%,var(--surface))}'
+        + '.cl-gwrap{position:relative}.cl-ghide{visibility:hidden}.cl-gwrap .cl-guess{position:absolute;inset:0 0 auto 0}.cl-guess{text-align:center;padding:1.2em .5em}.cl-guess .btn{font-size:1em;padding:.5em 1.4em;margin:.3em;border:2px solid var(--c);color:var(--c);background:var(--surface)}.cl-guess .btn:hover{background:color-mix(in srgb,var(--c) 12%,var(--surface))}'
+        + '.cl-empty{color:var(--ink-2);padding:2em 1em;text-align:center}'
+        + '@media (max-width:760px){.pg-stage.cl-mixs{grid-template-rows:84vw auto}.pg-stage.cl-mixs .pg-cv{min-height:0}}'
+        + PG.clviews.CSS;
       document.head.appendChild(s);
     }
 
     /* ---------- data ---------- */
     function newData() {
-      if (st.data === 'draw') { X = []; Y = []; K = 2; }
-      else { const D = M.data2d(st.data, { n: st.n, noise: st.noise, seed: st.seed }); X = D.X; Y = D.y; K = D.k; }
+      const ext = isExt(st.data);
+      sN.el.hidden = sNoise.el.hidden = bNew.el.hidden = ext;
+      if (ext && (!EXT || (EXT.meta.sample || 'own') !== st.data)) { X = []; Y = []; SRC = []; loadExt(); }
+      else if (ext) { X = EXT.built.X.map(p => p.slice()); Y = EXT.built.y.slice(); SRC = EXT.built.rows.slice(); K = EXT.built.classes.length; }
+      else if (st.data === 'draw') { X = []; Y = []; SRC = []; K = 2; }
+      else { const D = M.data2d(st.data, { n: st.n, noise: st.noise, seed: st.seed }); X = D.X; Y = D.y; K = D.k; SRC = X.map(() => -1); }
+      if (!ext) EXT = null;
+      prevData = st.data; paintSrc(); extMsg = ''; st.guess = null;   // a message shows once, with the data it is about
       split(); save(); refit();
+    }
+    // a sample from its file, or your own table from this browser's storage (links never carry it)
+    function loadExt() {
+      const want = st.data, s = SAMPLES.find(x => x.id === want);
+      if (!s) {
+        const m = PG.data.recall('classify');
+        if (m && m.text) { const b = PGA.data.build(PGA.data.parse(m.text), m.spec); if (!b.error) { useExt(b, m); return; } }
+        extMsg = 'Your own table is not part of the link and was not remembered in this browser, so the lab opened Two moons. Choose “Your data…” to open it again.';
+        st.data = 'moons'; selData.input.value = 'moons'; newData(); return;
+      }
+      loading = s.name;
+      PG.data.sample(s).then(text => {
+        if (st.data !== want) return;
+        loading = '';
+        const spec = Object.assign({ maxClasses: 3, maxRows: 300, seed: 1 }, st.spec || s.spec), b = PGA.data.build(PGA.data.parse(text), spec);
+        if (b.error) { extMsg = b.error; st.spec = null; st.data = 'moons'; selData.input.value = 'moons'; newData(); return; }
+        useExt(b, { name: s.name, text, spec, sample: s.id });
+      }, () => { loading = ''; extMsg = `${s.name} could not be loaded. Check the connection and try again.`; st.data = 'moons'; selData.input.value = 'moons'; newData(); });
+    }
+    function useExt(b, meta) {
+      EXT = { built: b, meta }; st.data = meta.sample || 'own'; st.spec = meta.spec; selData.input.value = st.data;
+      insp.pin(null); newData();
+    }
+    function pickData(v) {
+      loading = '';
+      if (v === 'own' && !(EXT && !EXT.meta.sample) && !PG.data.recall('classify')) { selData.input.value = prevData; openData(); return; }
+      st.data = v; st.spec = null; newData();
+    }
+    function openData(file) {
+      PG.data.open({
+        host: body, title: 'Classifier studio needs a class label (up to three classes) and two number columns, or the principal components of many.',
+        samples: SAMPLES, maxClasses: 3, maxRows: 300, file,
+        current: EXT && !file ? Object.assign({ remembered: !EXT.meta.sample && !!PG.data.recall('classify') }, EXT.meta) : null,
+        onUse: (b, meta) => {
+          if (!meta.sample) { if (meta.remembered) { if (!PG.data.remember('classify', meta)) extMsg = 'This browser would not store the table (too large or private mode); it stays until you leave the page.'; } else PG.data.forget('classify'); }
+          useExt(b, meta);
+        }
+      });
+    }
+    function exportCSV() {
+      const ax = EXT ? EXT.built.axes : null, names = CLS.map((l, c) => (EXT && EXT.built.classes[c] != null ? EXT.built.classes[c] : l));
+      const head = ax ? [ax[0].name, ax[1].name, 'class'] : ['x1', 'x2', 'class'];
+      const rows = X.map((x, i) => (ax ? [PGA.data.unscale(ax[0], x[0]), PGA.data.unscale(ax[1], x[1])] : x).map(v => +v.toPrecision(6)).concat([names[Y[i]]]));
+      PG.data.download((EXT ? EXT.meta.name.replace(/\.\w+$/, '').replace(/\W+/g, '-').toLowerCase() : st.data) + '-points.csv', PGA.data.toCSV(head, rows));
+    }
+    function paintSrc() {
+      if (!EXT) { srcCard.hidden = !extMsg; srcCard.innerHTML = extMsg ? `<p class="pg-note">${esc(extMsg)}</p>` : ''; return; }
+      const b = EXT.built, C = PG.col();
+      srcCard.hidden = false;
+      srcCard.innerHTML = `<div><b>${esc(EXT.meta.name)}</b> <span class="pg-note">· ${b.X.length} of ${b.report.rows} rows</span></div>
+<div>${b.classes.map((c, k) => `<span class="cl-dot" style="--c:${C.cls[k]}">${['●', '■', '▲'][k]} ${CLS[k]}</span> ${esc(c)} <span class="pg-note">(${b.counts[k]})</span>`).join('<br>')}</div>
+<div class="pg-note">x₁: ${esc(b.axes[0].name)}<br>x₂: ${esc(b.axes[1].name)}</div>` + (extMsg ? `<p class="pg-note">${esc(extMsg)}</p>` : '');
     }
     function split() {
       const r = M.rng(st.seed * 31 + 7);
@@ -105,9 +229,11 @@
     }
     const trainIdx = () => X.map((_, i) => i).filter(i => !isTest[i]);
     function save() {
-      const o = { d: st.data, n: st.n, noise: st.noise, seed: st.seed, view: st.view, m: st.A, hold: st.hold ? 1 : '' };
+      const ext = isExt(st.data), o = { d: st.data, n: ext ? '' : st.n, noise: ext ? '' : st.noise, seed: ext ? '' : st.seed, view: st.view, m: st.A, hold: st.hold ? 1 : '' };
+      if (ext && st.data !== 'own' && st.spec) Object.assign(o, { fl: st.spec.label, fx: st.spec.x, fy: st.spec.x === 'pca' ? '' : st.spec.y, sc: st.spec.scale || '', kc: (st.spec.keep || []).join('|') });
       for (const [k, v] of Object.entries(st.hp.A)) o['a_' + k] = v;
-      if (st.view === 'two') { o.mb = st.B; for (const [k, v] of Object.entries(st.hp.B)) o['b_' + k] = v; }
+      if (st.mix !== 'classic') o.mx = st.mix;
+      if (twoModels()) { o.mb = st.B; for (const [k, v] of Object.entries(st.hp.B)) o['b_' + k] = v; }
       api.save(o);
     }
 
@@ -115,6 +241,7 @@
     let soon = 0;
     const refitSoon = () => { cancelAnimationFrame(soon); soon = requestAnimationFrame(refit); };
     function fitOne(key, hp) {
+      if (loading) return { err: `Loading ${loading}…` };
       const ids = trainIdx(), Xt = ids.map(i => X[i]), Yt = ids.map(i => Y[i]);
       const Kt = Math.max(2, ...Yt.map(v => v + 1));
       const present = new Set(Yt);
@@ -125,14 +252,20 @@
         const t0 = performance.now(), m = A.MODELS[key].fit(Xt, Yt, Kt, fitParams(key, hp));
         m.ms = performance.now() - t0; m.ids = ids; m.key = key; m.hp = hp; m.Kt = Kt;
         return m;
-      } catch (e) { return { err: 'This model could not be fitted to these points (' + e.message + ').' }; }
+      } catch (e) { return { err: /singular/i.test(e.message) && (key === 'lda' || key === 'qda') ? 'The covariance is singular: some class does not vary along one axis (or along a line).' + (key === 'qda' ? ' Raise the shrinkage r above 0.' : ' Try QDA with shrinkage, or other columns.') : 'This model could not be fitted to these points (' + e.message + ').' }; }
     }
     function refit() {
       K = Math.max(2, ...Y.map(v => v + 1));
       if (st.view === 'all') { all = {}; ORDER.forEach(k => (all[k] = fitOne(k, hpDefaults(k)))); fit.A = all[st.A]; }
-      else { fit.A = fitOne(st.A, st.hp.A); fit.B = st.view === 'two' ? fitOne(st.B, st.hp.B) : null; }
-      cvs.forEach(o => (o.cache = null));
-      save(); metrics(); draw(); insp.refresh();
+      else { fit.A = fitOne(st.A, st.hp.A); fit.B = twoModels() ? fitOne(st.B, st.hp.B) : null; }
+      cvs.forEach(o => (o.cache = null)); oB.cache = null;
+      if (mixOn()) {
+        stopStory(); st.rev = Math.min(st.rev, -1);
+        if (!dragging) mapFits = null;   // the map's ten fits wait for the end of a drag
+        const s = insp.pinned;   // a box that no longer exists (fewer neighbors, an earlier stop) falls back to the decision
+        if (s && s.kind === 'box') { const m = s.slot === 'B' ? fit.B : fit.A; if (!m || m.err || !PG.clviews.has(m, st.q, s.id)) insp.pin(null); }
+      }
+      save(); metrics(); draw(); renderMix(); insp.refresh();
     }
     const modelOf = o => (o.slot ? fit[o.slot] : all[o.key]);
     function metrics() {
@@ -141,12 +274,12 @@
       const te = X.map((_, i) => i).filter(i => isTest[i]);
       const accT = A.accuracy(m, m.ids.map(i => X[i]), m.ids.map(i => Y[i])), accV = te.length ? A.accuracy(m, te.map(i => X[i]), te.map(i => Y[i])) : NaN;
       met.set((100 * accT).toFixed(1) + '%', te.length ? (100 * accV).toFixed(1) + '%' : 'no test set', m.kind === 'svm' ? 'n/a' : F(A.logLoss(m, m.ids.map(i => X[i]), m.ids.map(i => Y[i])), 3));
-      let note = `${st.view === 'two' ? 'Model A: ' : ''}fitted in ${m.ms < 1 ? '<1' : m.ms.toFixed(0)} ms. `;
+      let note = `${twoModels() ? 'Model A: ' : ''}fitted in ${m.ms < 1 ? '<1' : m.ms.toFixed(0)} ms. `;
       if (m.kind === 'svm') { const nsv = new Set(m.pairs.flatMap(p => p.sv.map(t => t.i))).size; note += `${nsv} support vectors. ` + (m.pairs.every(p => p.converged) ? '' : 'The solver stopped before full convergence. '); }
       if (m.kind === 'tree') note += `Depth ${m.depth}, ${m.leaves} leaves. `;
       if (m.kind === 'logreg') note += `${m.names.length} features, ${m.iters} Newton steps. `;
       if (m.kind === 'svm') note += 'Log loss needs probabilities; an SVM gives scores.';
-      if (st.view === 'two' && fit.B && !fit.B.err && !fit.A.err) { const dis = X.filter((x) => A.predict(fit.A, x) !== A.predict(fit.B, x)).length; note += ` The two models disagree on ${dis} of ${X.length} points (ringed).`; }
+      if (twoModels() && fit.B && !fit.B.err && !fit.A.err) { const dis = X.filter((x) => A.predict(fit.A, x) !== A.predict(fit.B, x)).length; note += ` The two models disagree on ${dis} of ${X.length} points (ringed).`; }
       metNote.textContent = note;
     }
 
@@ -200,12 +333,12 @@
       ctx.stroke();
     }
     function drawPoints(ctx, v, C, o, r) {
-      const m = modelOf(o), other = st.view === 'two' ? (o.slot === 'A' ? fit.B : fit.A) : null;
+      const m = modelOf(o), other = twoModels() ? (o.slot === 'A' ? fit.B : fit.A) : null, hid = hidden();
       const sel = insp.active(), selPt = sel && sel.kind === 'pt' ? sel.id : -1;
       X.forEach((x, i) => {
         const px = v.X(x[0]), py = v.Y(x[1]), col = C.cls[Y[i]];
-        if (other && m && !m.err && !other.err && A.predict(m, x) !== A.predict(other, x)) { ctx.beginPath(); ctx.arc(px, py, r + 4.5, 0, 7); ctx.strokeStyle = C.purple; ctx.lineWidth = 2; ctx.stroke(); }
-        const wrong = m && !m.err && A.predict(m, x) !== Y[i];
+        if (other && !mixOn() && m && !m.err && !other.err && A.predict(m, x) !== A.predict(other, x)) { ctx.beginPath(); ctx.arc(px, py, r + 4.5, 0, 7); ctx.strokeStyle = C.purple; ctx.lineWidth = 2; ctx.stroke(); }
+        const wrong = !hid && m && !m.err && A.predict(m, x) !== Y[i];
         if (isTest[i]) PG.marker(ctx, px, py, r, Y[i], C.surface, col, 2);
         else PG.marker(ctx, px, py, r, Y[i], col, wrong ? C.ink : PG.rgba(C.surface, 0.9), wrong ? 1.8 : 1);
         if (i === selPt || i === dragI) { ctx.beginPath(); ctx.arc(px, py, r + 6, 0, 7); ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.stroke(); }
@@ -261,20 +394,75 @@
       ctx.beginPath(); ctx.arc(px, py, 9, 0, 7); ctx.fillStyle = PG.rgba(C.surface, 0.85); ctx.fill(); ctx.strokeStyle = C.purple; ctx.lineWidth = 2.4; ctx.stroke();
       PG.text(ctx, '?', px, py + 0.5, { C, bold: true, size: 12, align: 'center', color: C.purple });
     }
+    // the table's own names and units along the edges of the plane (the math uses the rescaled numbers)
+    const tick = (ax, s) => { const v = PGA.data.unscale(ax, s); return Math.abs(v) >= 1e5 || (v !== 0 && Math.abs(v) < 1e-4) ? v.toExponential(3) : String(+v.toPrecision(4)); };
+    function drawAxes(ctx, v, C) {
+      const ax = EXT.built.axes, o = { C, size: 11, halo: true, color: C.ink2 };
+      const yb = v.Y(-1) - 9, cx = (v.X(-1) + v.X(1)) / 2, cy = (v.Y(-1) + v.Y(1)) / 2;
+      ctx.strokeStyle = C.ink2; ctx.lineWidth = 1; ctx.beginPath();
+      for (const s of [-0.9, 0.9]) { ctx.moveTo(v.X(s), v.Y(-1)); ctx.lineTo(v.X(s), v.Y(-1) - 4); ctx.moveTo(v.X(-1), v.Y(s)); ctx.lineTo(v.X(-1) + 4, v.Y(s)); }
+      ctx.stroke();
+      PG.text(ctx, 'x₁ · ' + ax[0].name, cx, yb, Object.assign({}, o, { align: 'center' }));
+      for (const s of [-0.9, 0.9]) PG.text(ctx, tick(ax[0], s), v.X(s), yb, Object.assign({}, o, { align: s < 0 ? 'left' : 'right', size: 10.5 }));
+      ctx.save(); ctx.translate(v.X(-1) + 9, cy); ctx.rotate(-Math.PI / 2);
+      PG.text(ctx, 'x₂ · ' + ax[1].name, 0, 0, Object.assign({}, o, { align: 'center' }));
+      for (const s of [-0.9, 0.9]) PG.text(ctx, tick(ax[1], s), cy - v.Y(s), 0, Object.assign({}, o, { align: s < 0 ? 'left' : 'right', size: 10.5 }));
+      ctx.restore();
+    }
+    // ◆, the place the explain modes reason about
+    function drawDiamond(ctx, v, C, q) {
+      const px = v.X(q[0]), py = v.Y(q[1]);
+      ctx.beginPath(); ctx.moveTo(px, py - 9); ctx.lineTo(px + 9, py); ctx.lineTo(px, py + 9); ctx.lineTo(px - 9, py); ctx.closePath();
+      ctx.fillStyle = C.ink; ctx.fill(); ctx.strokeStyle = C.surface; ctx.lineWidth = 1.8; ctx.stroke();
+    }
+    // a showdown: purple where the two models disagree, and the rival's boundary dashed
+    function drawShowdown(ctx, v, C, step) {
+      const a = fit.A, b = fit.B;
+      st.dis = 0;
+      if (!a || a.err || !b || b.err) return;
+      const ga = grid(cvs[0], v, step), gb = grid(oB, v, step), sx = (v.X(1) - v.X(-1)) / (ga.W - 1), sy = (v.Y(-1) - v.Y(1)) / (ga.H - 1);
+      let n = 0;
+      ctx.fillStyle = PG.rgba(C.purple, 0.3);
+      for (let j = 0; j < ga.H; j++) for (let i = 0; i < ga.W; i++) if (M.argmax(ga.G[j][i]) !== M.argmax(gb.G[j][i])) { n++; ctx.fillRect(v.X(-1) + (i - 0.5) * sx, v.Y(1) + (j - 0.5) * sy, sx + 0.5, sy + 0.5); }
+      st.dis = n / (ga.W * ga.H);
+      ctx.strokeStyle = C.purple; ctx.lineWidth = 2.4; ctx.setLineDash([6, 4]);
+      for (let c = 0; c < (b.Kt === 2 ? 1 : b.Kt); c++) gridContour(ctx, gb, v, p => { let o2 = -1; p.forEach((q, cc) => { if (cc !== c && q > o2) o2 = q; }); return p[c] - o2; });
+      ctx.setLineDash([]);
+    }
+    // a replay: k-NN neighbors appear one by one, the tree's region shrinks question by question
+    function drawStory(ctx, v, C, m, q) {
+      const seen = new Set(PG.clviews.seq(m, q).slice(0, st.rev + 1));
+      if (m.kind === 'knn') {
+        m.explain(q).neighbors.forEach((t, j) => { if (!seen.has('nb' + j) && !(j >= 12 && seen.has('nbm'))) return; const x = X[m.ids[t.i]]; ctx.beginPath(); ctx.moveTo(v.X(q[0]), v.Y(q[1])); ctx.lineTo(v.X(x[0]), v.Y(x[1])); ctx.strokeStyle = PG.rgba(C.cls[t.c], 0.9); ctx.lineWidth = 1.8; ctx.stroke(); });
+        return;
+      }
+      if (m.kind === 'tree') {
+        const path = m.explain(q).path, b = [-1, 1, -1, 1];
+        path.forEach((n, i) => { if (!n.left || !seen.has('t' + path[i + 1].id)) return; const L = path[i + 1] === n.left; if (n.feature === 0) { if (L) b[1] = Math.min(b[1], n.threshold); else b[0] = Math.max(b[0], n.threshold); } else { if (L) b[3] = Math.min(b[3], n.threshold); else b[2] = Math.max(b[2], n.threshold); } });
+        if (st.rev >= 0) { ctx.strokeStyle = C.purple; ctx.lineWidth = 2.5; ctx.setLineDash([6, 4]); ctx.strokeRect(v.X(b[0]), v.Y(b[3]), v.X(b[1]) - v.X(b[0]), v.Y(b[2]) - v.Y(b[3])); ctx.setLineDash([]); }
+        return;
+      }
+      drawInner(ctx, v, C, m, st.rev >= 0 ? q : null);
+    }
     function draw() {
       const C = PG.col();
-      const sel = insp.active();
-      const q = sel ? (sel.kind === 'q' ? sel.x : sel.kind === 'pt' && X[sel.id] ? X[sel.id] : null) : null;
+      const sel = insp.active(), mix = mixOn(), hid = hidden();
+      const q = mix ? st.q : sel ? (sel.kind === 'q' ? sel.x : sel.kind === 'pt' && X[sel.id] ? X[sel.id] : null) : null;
       cvs.forEach(o => {
         if (!o.c.visible()) return;
         const { f, v } = pxBox(o.c), ctx = f.ctx;
         const step = st.view === 'all' ? 6 : dragging ? 9 : 4;
-        paintField(ctx, o, v, C, step);
+        if (hid) { ctx.fillStyle = C.surface; ctx.fillRect(0, 0, v.w, v.h); } else paintField(ctx, o, v, C, step);
         ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.strokeRect(v.X(-1), v.Y(1), v.X(1) - v.X(-1), v.Y(-1) - v.Y(1));
         const m = modelOf(o);
-        if (st.view !== 'all') drawInner(ctx, v, C, m, q);
+        if (st.mix === 'showdown') drawShowdown(ctx, v, C, step);
+        if (hid) { /* nothing of the model before the guess */ }
+        else if (st.mix === 'story' && m && !m.err) drawStory(ctx, v, C, m, q);
+        else if (st.view !== 'all') drawInner(ctx, v, C, m, q);
+        if (EXT && st.view !== 'all') drawAxes(ctx, v, C);
         drawPoints(ctx, v, C, o, st.view === 'all' ? 2.6 : 4.6);
-        if (q && sel.kind === 'q') drawQuery(ctx, v, C, q);
+        if (mix) drawDiamond(ctx, v, C, q);
+        else if (q && sel.kind === 'q') drawQuery(ctx, v, C, q);
         if (m && m.err) PG.text(ctx, m.err, v.w / 2, v.h / 2, { C, align: 'center', size: 13, halo: true, color: C.ink2 });
         if (st.view === 'two') PG.text(ctx, (o.slot === 'A' ? 'A · ' : 'B · ') + SHORT[st[o.slot]], 10, 14, { C, bold: true, size: 12.5, halo: true });
         if (st.view === 'all' && m && !m.err) {
@@ -297,20 +485,32 @@
         return;
       }
       PG.pointer(el, {
-        down: p => { if (st.mode !== 'inspect') return false; const i = nearest(p, 10); if (i < 0) return false; dragI = i; return true; },
-        drag: p => { if (dragI < 0) return; dragging = true; const t = toData(p); X[dragI] = t.x; refitSoon(); },
-        up: () => { if (dragging) { dragging = false; const i = dragI; dragI = -1; refit(); insp.pin({ kind: 'pt', id: i }); } dragI = -1; },
+        down: p => {
+          if (st.mode !== 'inspect') return false;
+          const i = nearest(p, 10), t = toData(p);
+          if (mixOn()) {   // in an explain mode: a point drags the point, anywhere else moves ◆ (and keeps moving it while dragged)
+            const { v } = pxBox(o.c), onQ = Math.hypot(v.X(st.q[0]) - p.x, v.Y(st.q[1]) - p.y) < 11;
+            if (i >= 0 && !onQ) { dragI = i; return true; }
+            if (!t.inside) return false;
+            dragQ = true; moveQ(t.x, true); return true;
+          }
+          if (i < 0) return false; dragI = i; return true;
+        },
+        drag: p => { if (dragQ) { moveQ(toData(p).x, true); return; } if (dragI < 0) return; dragging = true; const t = toData(p); X[dragI] = t.x; SRC[dragI] = -1; refitSoon(); },
+        up: () => { if (dragQ) { dragQ = false; moveQ(st.q); return; } if (dragging) { dragging = false; const i = dragI; dragI = -1; refit(); if (!mixOn()) insp.pin({ kind: 'pt', id: i }); } dragI = -1; },
         click: p => {
           const t = toData(p); if (!t.inside) return;
-          if (st.mode === 'inspect') { const i = nearest(p, 9); insp.toggle(i >= 0 ? { kind: 'pt', id: i } : { kind: 'q', id: t.x.map(a => a.toFixed(3)).join(','), x: t.x }); draw(); }
-          else if (st.mode === 'erase') { const i = nearest(p, 12); if (i >= 0) { X.splice(i, 1); Y.splice(i, 1); isTest.splice(i, 1); insp.pin(null); refit(); } }
-          else { X.push(t.x); Y.push(+st.mode); isTest.push(false); refit(); }
+          if (st.mode === 'inspect' && mixOn()) { const i = nearest(p, 9); if (i >= 0) moveQ(X[i].slice()); }
+          else if (st.mode === 'inspect') { const i = nearest(p, 9); insp.toggle(i >= 0 ? { kind: 'pt', id: i } : { kind: 'q', id: t.x.map(a => a.toFixed(3)).join(','), x: t.x }); draw(); }
+          else if (st.mode === 'erase') { const i = nearest(p, 12); if (i >= 0) { X.splice(i, 1); Y.splice(i, 1); SRC.splice(i, 1); isTest.splice(i, 1); insp.pin(null); refit(); } }
+          else { X.push(t.x); Y.push(+st.mode); SRC.push(-1); isTest.push(false); refit(); }
         },
-        hover: p => { if (st.mode !== 'inspect') return; const i = nearest(p, 9); const t = toData(p); insp.hover(i >= 0 ? { kind: 'pt', id: i } : t.inside ? { kind: 'q', id: t.x.map(a => a.toFixed(2)).join(','), x: t.x } : null); el.style.cursor = i >= 0 ? 'grab' : 'crosshair'; if (insp.pinned == null) drawSoon(); },
-        leave: () => { insp.hover(null); drawSoon(); }
+        hover: p => { if (st.mode !== 'inspect') return; if (mixOn()) { el.style.cursor = nearest(p, 9) >= 0 ? 'grab' : 'crosshair'; return; } const i = nearest(p, 9); const t = toData(p); insp.hover(i >= 0 ? { kind: 'pt', id: i } : t.inside ? { kind: 'q', id: t.x.map(a => a.toFixed(2)).join(','), x: t.x } : null); el.style.cursor = i >= 0 ? 'grab' : 'crosshair'; if (insp.pinned == null) drawSoon(); },
+        leave: () => { if (mixOn()) return; insp.hover(null); drawSoon(); }
       });
       el.addEventListener('keydown', e => {
         const s = insp.pinned, d = { ArrowLeft: [-0.05, 0], ArrowRight: [0.05, 0], ArrowUp: [0, 0.05], ArrowDown: [0, -0.05] }[e.key];
+        if (mixOn()) { if (d) { e.preventDefault(); moveQ([M.clamp(st.q[0] + d[0], -1, 1), M.clamp(st.q[1] + d[1], -1, 1)]); } return; }
         if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); insp.pin({ kind: 'q', id: '0,0', x: [0, 0] }); draw(); }
         else if (d) { e.preventDefault(); const x0 = s && s.x ? s.x : s && s.kind === 'pt' ? X[s.id] : [0, 0]; const x = [M.clamp(x0[0] + d[0], -1, 1), M.clamp(x0[1] + d[1], -1, 1)]; insp.pin({ kind: 'q', id: x.join(','), x }); draw(); }
       });
@@ -318,11 +518,115 @@
     let dsoon = 0;
     const drawSoon = () => { cancelAnimationFrame(dsoon); dsoon = requestAnimationFrame(draw); };
 
+    /* ---------- the explain modes: ◆, the panel, the replay, the guess ---------- */
+    let dragQ = false, mapFits = null, storyT = 0, msoon = 0;
+    const hidden = () => st.mix === 'guess' && st.guess == null;
+    // move ◆; while dragging, repaint the plane and the panel each frame and leave the Inspector's math for the release
+    function moveQ(x, live) {
+      st.q = x; stopStory(); st.rev = -1;
+      if (st.mix === 'guess' && st.guess != null) st.guess = null;
+      if (insp.pinned) insp.pin(null);
+      if (live) { cancelAnimationFrame(msoon); msoon = requestAnimationFrame(() => { draw(); renderMix(); }); return; }
+      draw(); renderMix(); insp.refresh();
+    }
+    function stopStory() { clearInterval(storyT); storyT = 0; }
+    const vctx = (slot) => {
+      const C = PG.col(), s = insp.active();
+      return {
+        X, Y, C, name: c => esc(clsName(c) != null ? (clsName(c).length > 13 ? clsName(c).slice(0, 12) + '…' : clsName(c)) : CLS[c]),
+        sel: s && s.kind === 'box' && (s.slot || 'A') === slot ? (slot === 'B' ? 'B|' : '') + s.id : null,
+        prefix: slot === 'B' ? 'B|' : '', unit: (f, v) => (EXT ? inUnits(f, v) : ''),
+        acc: k => mapAcc(k), fitOf: k => (mapFits ? mapFits[k] : k === st.A ? fit.A : null), cur: st.A
+      };
+    };
+    // the map's accuracy of each method with its default settings (on the test points when some are held out)
+    function mapAcc(k) {
+      if (!mapFits) return '…';
+      const m = mapFits[k]; if (!m || m.err) return 'n/a';
+      const te = X.map((_, i) => i).filter(i => isTest[i]);
+      const acc = te.length ? A.accuracy(m, te.map(i => X[i]), te.map(i => Y[i])) : A.accuracy(m, m.ids.map(i => X[i]), m.ids.map(i => Y[i]));
+      return `${(100 * acc).toFixed(0)}% ${te.length ? 'test' : 'train'}`;
+    }
+    const head = (t, extra) => `<p class="cl-dh">${t}${extra ? ` <span>· ${extra}</span>` : ''}</p>`;
+    function renderMix() {
+      if (!diag || !mixOn()) return;
+      const m = fit.A, about = MIXES.find(x => x[0] === st.mix)[2], keep = diag.scrollTop;
+      if (!m || m.err) { diag.innerHTML = `<p class="cl-hint">${about}</p><p class="cl-empty">${esc(m ? m.err : 'Add points of at least two classes.')}</p>`; return; }
+      const V = PG.clviews, cA = vctx('A'), C = cA.C, pred = A.predict(m, st.q), nm = c => `<span class="cl-dot" style="--c:${C.cls[c]}">${['●', '■', '▲'][c]} ${cA.name(c)}</span>`;
+      const name = A.MODELS[st.A].name;
+      let h = `<p class="cl-hint">${about}</p>`;
+      if (st.mix === 'detective') h += head(`Block diagram · <b>${name}</b>`, 'click any box') + V.diagram(m, st.q, cA) + `<div class="cl-sep"></div>` + head('Why this prediction · the evidence adds up') + V.waterfall(m, st.q, cA);
+      else if (st.mix === 'story') {
+        const s = V.seq(m, st.q); cA.dim = new Set(s.slice(st.rev + 1));
+        h += `<div class="cl-bar2"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : st.rev >= s.length - 1 ? 'Replay' : 'Play'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset">Reset</button><span>step ${Math.max(0, st.rev + 1)} of ${s.length}</span></div>`;
+        h += head(`Block diagram · <b>${name}</b>`) + V.diagram(m, st.q, cA);
+      } else if (st.mix === 'explorer') {
+        if (!mapFits && !dragging) { mapFits = {}; ORDER.forEach(k => (mapFits[k] = k === st.A && JSON.stringify(st.hp.A) === JSON.stringify(hpDefaults(k)) ? m : fitOne(k, hpDefaults(k)))); }
+        h += head('The ten methods', 'click one to switch') + V.map(cA) + `<div class="cl-sep"></div>` + head(`Block diagram · <b>${name}</b>`, 'click any box') + V.diagram(m, st.q, cA);
+      } else if (st.mix === 'showdown') {
+        const b = fit.B;
+        if (!b || b.err) h += `<p class="cl-empty">Model B: ${esc(b ? b.err : 'not fitted')}</p>`;
+        else {
+          const p2 = A.predict(b, st.q), same = pred === p2, cB = vctx('B'), nB = A.MODELS[st.B].name;
+          h += `<div class="cl-verdict" style="--c:${same ? C.green : C.purple}">At ◆: ${same ? `both say ${nm(pred)}` : `they disagree: A says ${nm(pred)}, B says ${nm(p2)}`}. They disagree on ${(100 * st.dis).toFixed(1)}% of the plane (purple).</div>`;
+          h += head(`A · <b>${name}</b>`, 'solid boundary') + V.diagram(m, st.q, cA) + head(`A · why`) + V.waterfall(m, st.q, cA);
+          h += `<div class="cl-sep"></div>` + head(`B · <b>${nB}</b>`, 'dashed purple boundary') + V.diagram(b, st.q, cB) + head(`B · why`) + V.waterfall(b, st.q, cB);
+        }
+      } else if (st.mix === 'guess') {
+        const ok = st.guess === pred, P = m.proba(st.q);
+        const verdict = (ok, txt) => `<div class="cl-verdict" style="--c:${ok ? C.green : C.rose}">${txt}${name} predicts ${nm(pred)}${m.kind === 'svm' ? '' : ` (${(100 * P[pred]).toFixed(P[pred] >= 0.995 ? 1 : 0)}% sure)`}. Score ${st.score[0]} of ${st.score[1]}. Move ◆ to try another place.</div>`;
+        const why = head(`Block diagram · <b>${name}</b>`, 'click any box') + V.diagram(m, st.q, cA) + `<div class="cl-sep"></div>` + head('Why this prediction · the evidence adds up') + V.waterfall(m, st.q, cA);
+        if (st.guess == null) {
+          // the answer is laid out but invisible under the guess card, so the reveal does not change the lab's height
+          h += `<div class="cl-gwrap"><div class="cl-ghide" aria-hidden="true" inert>${verdict(false, 'Not this time: ')}${why}</div><div class="cl-guess"><p class="cl-dh">Guess first</p><p>Which class will <b>${name}</b> predict at ◆?</p>${[...Array(m.Kt).keys()].map(c => `<button type="button" class="btn" data-guess="${c}" style="--c:${C.cls[c]}">${['●', '■', '▲'][c]} ${cA.name(c)}</button>`).join('')}<p class="cl-hint" style="margin-top:1em">Your score so far: ${st.score[0]} of ${st.score[1]}. The hardest places: near a boundary and far from the data.</p></div></div>`;
+        } else h += verdict(ok, ok ? 'Right: ' : 'Not this time: ') + why;
+      }
+      diag.innerHTML = h; diag.scrollTop = keep;
+    }
+    // the panel's clicks: a box pins its card, the replay buttons step, a guess button reveals
+    function wireDiag(el) {
+      const boxOf = t => { const g = t.closest('[data-id]'); if (!g || !el.contains(g)) return null; const id = g.getAttribute('data-id'), b = id.startsWith('B|'); return { kind: 'box', slot: b ? 'B' : 'A', id: b ? id.slice(2) : id }; };
+      el.addEventListener('click', e => {
+        const a = e.target.closest('[data-act]'), gs = e.target.closest('[data-guess]');
+        if (gs) { st.guess = +gs.dataset.guess; st.score[1]++; if (st.guess === A.predict(fit.A, st.q)) st.score[0]++; draw(); renderMix(); insp.refresh(); return; }
+        if (a) { story(a.dataset.act); return; }
+        const b = boxOf(e.target); if (!b) return;
+        if (b.id.startsWith('m_')) { const k = b.id.slice(2); if (k !== st.A) { st.A = k; st.hp.A = hpDefaults(k); st.guess = null; modelControls('A'); refit(); } insp.pin(b); renderMix(); return; }
+        if (st.mix === 'story') { stopStory(); const i = PG.clviews.seq(fit.A, st.q).indexOf(b.id); if (i >= 0) st.rev = i; draw(); }
+        insp.toggle(b); renderMix();
+      });
+      el.addEventListener('pointerover', e => { const b = boxOf(e.target); if (b) insp.hover(b); });
+      el.addEventListener('pointerleave', () => insp.hover(null));
+    }
+    function story(act) {
+      const s = PG.clviews.seq(fit.A, st.q), show = () => { if (st.rev >= 0) insp.pin({ kind: 'box', slot: 'A', id: s[st.rev] }); else insp.pin(null); renderMix(); };
+      if (act === 'play') {
+        if (storyT) { stopStory(); renderMix(); return; }
+        if (st.rev >= s.length - 1) st.rev = -1;
+        if (PG.reduced()) { st.rev = s.length - 1; show(); return; }
+        storyT = setInterval(() => { if (!diag || !diag.isConnected) { stopStory(); return; } st.rev++; show(); if (st.rev >= s.length - 1) { stopStory(); renderMix(); } }, 900);
+        st.rev++; show(); return;
+      }
+      stopStory();
+      if (act === 'reset') st.rev = -1;
+      if (act === 'fwd') st.rev = Math.min(s.length - 1, st.rev + 1);
+      if (act === 'back') st.rev = Math.max(-1, st.rev - 1);
+      show();
+    }
+
     /* ---------- Inspector ---------- */
-    const dotc = (c, C) => `<span class="cl-dot" style="--c:${C.cls[c]}">${['●', '■', '▲'][c]} ${CLS[c]}</span>`;
+    const clsName = c => (EXT && EXT.built.classes[c] != null ? EXT.built.classes[c] : null);
+    const dotc = (c, C) => `<span class="cl-dot" style="--c:${C.cls[c]}">${['●', '■', '▲'][c]} ${CLS[c]}</span>` + (clsName(c) != null ? ` <span class="cl-nm">${esc(clsName(c))}</span>` : '');
+    const inUnits = (f, s) => `${esc(EXT.built.axes[f].name)} = ${tick(EXT.built.axes[f], s)}`;
+    // where a point or a place is in the table's own columns
+    function tableFoot(sel, x) {
+      if (!EXT) return '';
+      const r = sel.kind === 'pt' ? SRC[sel.id] : -1;
+      return `<b>In the table${r >= 0 ? `, data row ${r + 1}` : sel.kind === 'pt' ? ' (a point you added or moved)' : ''}:</b> ${inUnits(0, x[0])}, ${inUnits(1, x[1])}. The math uses the rescaled x₁, x₂.`;
+    }
     if (!document.getElementById('cl-style2')) {
       const s = document.createElement('style'); s.id = 'cl-style2';
-      s.textContent = '.cl-dot{color:var(--c);font:700 1em var(--ui);white-space:nowrap}.cl-two{border-top:2px solid var(--line);margin-top:.8em;padding-top:.5em}.cl-bar{display:inline-block;height:.6em;background:var(--c);border-radius:2px;vertical-align:middle;margin-right:.3em}';
+      s.textContent = '.cl-dot{color:var(--c);font:700 1em var(--ui);white-space:nowrap}.cl-two{border-top:2px solid var(--line);margin-top:.8em;padding-top:.5em}.cl-bar{display:inline-block;height:.6em;background:var(--c);border-radius:2px;vertical-align:middle;margin-right:.3em}.cl-nm{font-weight:600}.cl-src{font-size:.86em;line-height:1.4;padding:.5em .6em;border:1px solid var(--line);border-radius:8px;background:var(--sunk);display:flex;flex-direction:column;gap:.3em}.cl-src[hidden]{display:none}.cl-src .pg-note{font-size:.95em}.cl-cite{font-size:.9em;color:var(--ink-2)}';
       document.head.appendChild(s);
     }
     const probRows = (p, C) => p.map((q, c) => [dotc(c, C), `<span class="cl-bar" style="--c:${C.cls[c]};width:${(q * 5).toFixed(2)}em"></span>${q.toFixed(3)}`]);
@@ -374,7 +678,7 @@
           const cn = nd.counts.map((v, c) => `${CLS[c]}:${v}`).join(' ');
           if (!nd.left) return `<b>Leaf</b> with ${nd.n} points (${cn}), ${crit} ${F(nd.impurity, 3)}: predicts ${dotc(pred, C)}.`;
           const f = nd.feature, go = x[f] <= nd.threshold;
-          return `Is \\(x_${f + 1}\\le ${T.n(nd.threshold, 3)}\\)? <b>${go ? 'Yes' : 'No'}</b> (\\(x_${f + 1}=${T.n(x[f], 3)}\\)). This node: ${nd.n} points (${cn}), ${crit} ${F(nd.impurity, 3)}; the split lowers it by ${F(nd.gain, 3)}.`;
+          return `Is \\(x_${f + 1}\\le ${T.n(nd.threshold, 3)}\\)${EXT ? ` (${inUnits(f, nd.threshold).replace(' = ', ' ≤ ')})` : ''}? <b>${go ? 'Yes' : 'No'}</b> (\\(x_${f + 1}=${T.n(x[f], 3)}\\)). This node: ${nd.n} points (${cn}), ${crit} ${F(nd.impurity, 3)}; the split lowers it by ${F(nd.gain, 3)}.`;
         });
         return { body: head + '<p>Follow the questions from the root. The leaf (purple box) predicts the share of each class among its training points.</p>', steps, tex: `p(c\\mid\\mathbf x)=\\frac{n_c(\\text{leaf})}{n(\\text{leaf})}`, rows: probRows(e.proba, C) };
       }
@@ -409,19 +713,49 @@
       }
       return { body: head };
     }
+    function extAbout() {
+      if (!EXT) return '';
+      const b = EXT.built, ax = b.axes, s = SAMPLES.find(x => x.id === EXT.meta.sample);
+      const sig = v => { const t = +v.toPrecision(4); return Math.abs(t) >= 1e5 || (t !== 0 && Math.abs(t) < 1e-3) ? T.n(t, 4) : String(t); };
+      const lin = j => `\\(x_${j + 1}=${sig(ax[j].a)}\\,v_${j + 1}${ax[j].b < 0 ? '-' : '+'}${sig(Math.abs(ax[j].b))}\\)`;
+      let h = `<p><b>Your data.</b> ${esc(EXT.meta.name)}: x₁ is ${esc(ax[0].name)} and x₂ is ${esc(ax[1].name)}, each rescaled so the points fit the plane: ${lin(0)} and ${lin(1)}, where \\(v_1, v_2\\) are the values in the table. Every number in the math is in these rescaled units; the table values appear under each explanation.</p>`;
+      if (b.pca) h += `<p>PC1 and PC2 are the two directions along which the standardized columns vary most. PC1 leans most on ${b.pca.W[0].map((w, j) => [w, b.pca.names[j]]).sort((p, q) => Math.abs(q[0]) - Math.abs(p[0])).slice(0, 3).map(t => `${esc(t[1])} (${F(t[0], 2)})`).join(', ')}.</p>`;
+      if (b.notes.length) h += `<p>${b.notes.map(esc).join(' ')}</p>`;
+      if (s) h += `<p class="cl-cite">${s.cite}</p>`;
+      return h;
+    }
+    // an explain mode with no box chosen: the decision at ◆ (or why there is none yet)
+    function mixIdle() {
+      if (!fit.A || fit.A.err) return { kicker: A.MODELS[st.A].name, title: 'No model yet', body: `<p>${esc((fit.A && fit.A.err) || 'Add points of at least two classes.')}</p>` };
+      if (hidden()) return { kicker: 'Guess first', title: 'Make your guess', body: '<p>The Inspector opens after you guess. Move ◆ anywhere, then choose a class in the panel.</p>' };
+      const c = PG.clviews.card(fit.A, st.q, null, vctx('A'));
+      c.foot = 'Click any box in the diagram (or any bar of the evidence) to see its math. Showing the decision at ◆.' + (EXT ? ' ' + tableFoot({ kind: 'q' }, st.q) : '') + extAbout();
+      return c;
+    }
     const insp = PG.inspector(L.insp, {
-      same: (a, b) => a && b && a.kind === b.kind && a.id === b.id,
+      same: (a, b) => a && b && a.kind === b.kind && a.id === b.id && (a.slot || 'A') === (b.slot || 'A'),
       idle: () => {
+        if (mixOn()) return mixIdle();
         const m = st.view === 'all' ? null : fit.A, key = st.view === 'all' ? null : st.A;
         if (!key) return { kicker: 'All ten models', title: 'The same points, ten ways', body: '<p>Each map shows one model with its default settings, with its accuracy in the corner (on the test points when some are held out). Hover a map to read about the model; click it to open it on its own.</p><p>Compare how each family draws boundaries: straight lines (logistic regression, LDA, linear SVM), conics (QDA, naive Bayes), rectangles (trees and their ensembles) and smooth curves (k-NN, kernel SVM).</p>' };
         const c = IDLE[key]();
         c.kicker = A.MODELS[key].name; c.title = 'How it decides';
-        c.foot = 'Click a point or anywhere on the plane to see the numbers behind that prediction. Drag a point to move it and watch the boundary react.' + (m && m.err ? ' ' + m.err : '');
+        c.foot = 'Click a point or anywhere on the plane to see the numbers behind that prediction. Drag a point to move it and watch the boundary react.' + (m && m.err ? ' ' + m.err : '') + extAbout();
         return c;
       },
       explain: sel => {
         const C = PG.col();
         if (sel.kind === 'model') { const c = IDLE[sel.id](); c.kicker = A.MODELS[sel.id].name; c.title = 'Click to open this model'; return c; }
+        if (mixOn() && sel.kind !== 'box') return mixIdle();   // a hover or pin left over from Classic
+        if (sel.kind === 'box') {
+          const m = sel.slot === 'B' ? fit.B : fit.A;
+          if (hidden() || !m || m.err) return mixIdle();
+          const c = PG.clviews.card(m, st.q, sel.id, vctx(sel.slot || 'A'));
+          if (!c) return mixIdle();
+          if (st.mix === 'showdown') c.kicker = (sel.slot === 'B' ? 'B · ' : 'A · ') + c.kicker;
+          if (st.mix === 'story') { const s = PG.clviews.seq(m, st.q), i = s.indexOf(sel.id); if (i >= 0) c.kicker = `Step ${i + 1} of ${s.length} · ` + c.kicker; }
+          return c;
+        }
         const x = sel.kind === 'pt' ? X[sel.id] : sel.x;
         if (!x) return null;
         const models = (st.view === 'two' ? [['A', fit.A], ['B', fit.B]] : [['', fit.A]]).filter(([, m]) => m && !m.err);
@@ -431,21 +765,25 @@
         const preds = models.map(([, m]) => A.predict(m, x));
         let title = models.length === 2 ? (preds[0] === preds[1] ? `Both models say ${CLS[preds[0]]}` : `A says ${CLS[preds[0]]}, B says ${CLS[preds[1]]}`) : `Why ${CLS[preds[0]]}`;
         if (sel.kind === 'pt' && models.length === 1 && preds[0] !== Y[sel.id]) title = `Misclassified: true ${CLS[Y[sel.id]]}, predicted ${CLS[preds[0]]}`;
-        if (models.length === 1) return Object.assign({ kicker, title, color: C.cls[preds[0]] }, parts[0]);
+        if (models.length === 1) return Object.assign({ kicker, title, color: C.cls[preds[0]] }, parts[0], { foot: tableFoot(sel, x) });
         // two models: stack both explanations
         const html = parts.map((p, i) => `<div class="${i ? 'cl-two' : ''}">${p.body}${(Array.isArray(p.tex) ? p.tex : p.tex ? [p.tex] : []).map(t => `<div class="pg-ieq">$$${t}$$</div>`).join('')}${p.steps ? `<ol class="pg-isteps">${p.steps.map(s => `<li>${s}</li>`).join('')}</ol>` : ''}${p.rows ? `<table class="pg-irows">${p.rows.map(r => `<tr><th>${r[0]}</th><td>${r[1]}</td></tr>`).join('')}</table>` : ''}</div>`).join('');
-        return { kicker, title, body: html, color: C.purple, foot: preds[0] !== preds[1] ? 'They disagree here: compare where each explanation leans the other way.' : '' };
+        return { kicker, title, body: html, color: C.purple, foot: (preds[0] !== preds[1] ? 'They disagree here: compare where each explanation leans the other way. ' : '') + tableFoot(sel, x) };
       },
       onPin: () => draw()
     });
 
     /* ---------- start ---------- */
     buildStage(); syncRail(); newData();
-    const offR = PG.onResize(L.stage, () => repaintAll()), offT = PG.onTheme(() => repaintAll());
+    L.stage.style.position = 'relative';
+    const offDrop = PG.data.dropTarget(L.stage, f => openData(f));
+    const offR = PG.onResize(L.stage, () => { sideBySide(); repaintAll(); }), offT = PG.onTheme(() => { repaintAll(); renderMix(); });
     api.about(`<h2>How to use this lab</h2>
 <ul><li><b>Inspect.</b> Hover anywhere to preview; click a point or an empty place to pin it. The Inspector shows the numbers behind that prediction for the chosen model; Esc clears the pin. With the keyboard, focus the plane and use the arrow keys to move the pinned place.</li>
 <li><b>Edit the data.</b> Drag any point to move it and watch every boundary react. Choose "+ A", "+ B" or "+ C" to add points of a class, or Erase to remove them. "Draw your own" starts from an empty plane.</li>
 <li><b>Compare.</b> "Compare two" fits two models on the same points and rings every point where they disagree; pin one of those to read both explanations side by side. "All ten" shows every model with its default settings.</li>
+<li><b>Explain modes.</b> The tabs above the lab pick a mode: "Classic" is the plane and the Inspector. The other modes add a panel about one place ◆ (click or drag on the plane to move it): <i>Detective</i> shows the method's block diagram and the evidence that adds up to its verdict; <i>Storyteller</i> replays the prediction step by step; <i>Explorer</i> maps the ten methods and how they are related; <i>Showdown</i> puts a rival method (Model B) on the same plane and shades where the two disagree; <i>Guess first</i> hides the answer until you guess. Click any box or bar for its math in the Inspector.</li>
+<li><b>Your data.</b> “Your data…” opens a table: choose a .csv file, drop it on the plane, paste it, or start from a real dataset (iris flowers, wine, breast cancer). Pick the class column and two number columns, or let principal component analysis (PCA) squeeze many columns into two. The table is read in your browser and never uploaded; “Download CSV” saves the points as they are now.</li>
 <li><b>Test honestly.</b> Tick "Hold out 30%" to keep some points (hollow) out of training, so the test accuracy measures generalization.</li></ul>
 <h2>Things to try</h2>
 <ul><li>Circles with logistic regression of degree 1, then 2: why does adding the squares \\(x_1^2, x_2^2\\) make a circle possible?</li>
@@ -455,6 +793,6 @@
 <li>LDA against QDA on three blobs: when do the straight boundaries of LDA cost accuracy?</li>
 <li>Gradient boosting with 1 round, then 5, then 150: pin a point and read the curve in the Inspector.</li></ul>
 <p>All ten models are written from scratch for this page and checked against scikit-learn: their probabilities match to many decimal places on the same data.</p>`);
-    return { destroy() { offR(); offT(); insp.destroy(); cancelAnimationFrame(soon); cancelAnimationFrame(dsoon); } };
+    return { destroy() { offR(); offT(); offDrop(); insp.destroy(); stopStory(); modeBar.destroy(); cancelAnimationFrame(soon); cancelAnimationFrame(dsoon); cancelAnimationFrame(msoon); } };
   });
 })();

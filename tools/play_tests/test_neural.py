@@ -1,6 +1,8 @@
 """Neural network lab (site/js/play/neural-algo.js) against NumPy: forward pass, gradients by central finite
 differences (every activation, with L2), PyTorch's SGD / momentum / Adam formulas, the numbers the Inspector
-shows (neuron terms, edge record, backprop phases), initial weight variances, XOR training and inverted dropout."""
+shows (neuron terms, edge record, backprop phases), initial weight variances, XOR training and inverted dropout;
+the explain modes: the output sum that adds up (Detective), one gradient step on one example (Storyteller), and the
+test split shared by made-up data and tables (Your data)."""
 import json
 import numpy as np
 
@@ -244,3 +246,85 @@ out = {mean1, plain: A.forward(net, x).a[1], keep: keep.reduce((s, v) => s + v, 
     assert abs(r["keep"] - 0.6) < 0.01, f"share of kept units {r['keep']}"
     plain = np.array(r["plain"]); mean1 = np.array(r["mean1"])
     close(mean1, plain, 0.03 * max(1e-9, plain.max()), "E[dropout activation] = activation (inverted scaling)")
+
+
+# ---------- the explain modes (Detective, Storyteller, Guess first) and Your data ----------
+
+def test_test_split_is_the_same_draw_for_tables(js):
+    """a table is split with splitTest; made-up data uses the same function, so the draw did not change."""
+    r = js("""const out2 = [];
+for (const [task, data, n, seed, frac] of [['cls', 'moons', 120, 3, 0.3], ['reg', 'wave', 80, 7, 0.45], ['cls', 'xor', 40, 1, 0], ['cls', 'circles', 5, 2, 1]]) {
+  const D = A.makeData({task, data, n, noise: 0.1, seed, testFrac: frac});
+  out2.push({D: D.isTest, S: A.splitTest(D.X.length, seed, frac), frac});
+}
+out = {cases: out2, big: A.splitTest(20000, 9, 0.3)};""")
+    for c in r["cases"]:
+        assert c["D"] == c["S"], "makeData and splitTest must hold out the same points"
+    assert not any(r["cases"][2]["S"]), "test fraction 0: no test points"
+    assert r["cases"][3]["S"][0] is False and all(r["cases"][3]["S"][1:]), "fraction 1: all test but the first point (one training point is kept)"
+    share = np.mean(r["big"])
+    assert abs(share - 0.3) < 0.01, f"share held out {share:.4f}, expected 0.3"
+
+
+def test_anatomy_output_sum_adds_up(js):
+    """Detective: every connection's flow is w_ji a_i, and the output sum z = b + sum_j w_j a_j (the waterfall's parts
+    add up to the bar 'output sum z'), with p = sigmoid(z) or y-hat = z; checked against an independent NumPy pass."""
+    for task in ["cls", "reg"]:
+        for hidden, feats in [("[]", "['x1', 'x2', 'x1x2']"), ("[4, 3]", "['x1', 'x2']"), ("[8, 8, 8, 8]", "['x1','x2','x1sq','x2sq','x1x2','sin1','sin2']")]:
+            r = js(NET + f"""const {{D, F, net}} = build('tanh', '{task}', {hidden}, 'xavier', 5, {feats});
+out = {{net, F: F.slice(0, 6), an: F.slice(0, 6).map(x => A.anatomy(net, x))}};""")
+            W, b = mats(r["net"]); L = len(W) - 1
+            for x, an in zip(r["F"], r["an"]):
+                a, z = np_forward(W, b, "tanh", task, x)
+                o = an["out"]
+                parts = np.array([p["c"] for p in o["parts"]])
+                close(parts, W[L][0] * a[L - 1], 1e-13, f"{task}/{hidden} parts w_j a_j")
+                close([p["w"] for p in o["parts"]], W[L][0], 1e-15, f"{task}/{hidden} part weights")
+                close([p["a"] for p in o["parts"]], a[L - 1], 1e-13, f"{task}/{hidden} part activations")
+                close(o["b"] + parts.sum(), o["z"], 1e-12, f"{task}/{hidden} bias + parts = z (adds up)")
+                close(o["sum"], o["z"], 1e-12, f"{task}/{hidden} the reported sum")
+                tot = abs(o["b"]) + np.abs(parts).sum()
+                close([p["share"] for p in o["parts"]] + [o["bShare"]], list(np.abs(parts) / tot) + [abs(o["b"]) / tot], 1e-13, f"{task}/{hidden} shares")
+                close(sum(p["share"] for p in o["parts"]) + o["bShare"], 1.0, 1e-12, f"{task}/{hidden} shares add up to 1")
+                close(o["z"], z[L][0], 1e-12, f"{task}/{hidden} z against NumPy")
+                close(o["yhat"], 1 / (1 + np.exp(-z[L][0])) if task == "cls" else z[L][0], 1e-13, f"{task}/{hidden} output")
+                for l in range(1, L + 1):
+                    close(an["flow"][l], W[l] * a[l - 1][None, :], 1e-13, f"{task}/{hidden} flows of layer {l}")
+                    close(np.array(an["flow"][l]).sum(axis=1) + b[l], z[l], 1e-12, f"{task}/{hidden} flows + bias = z of layer {l}")
+                    close(an["z"][l], z[l], 1e-12, f"{task}/{hidden} z of layer {l}")
+
+
+def test_one_gradient_step_on_one_example(js):
+    """Storyteller's last step: w <- w - eta * delta_j a_i on a copy; NumPy recomputes the gradient by finite
+    differences of the single-example loss, and the output and loss before and after."""
+    for act, task, lr in [("tanh", "cls", 0.03), ("relu", "cls", 3), ("sigmoid", "reg", 0.5), ("tanh", "reg", 0.01)]:
+        r = js(NET + f"""const {{D, F, net}} = build('{act}', '{task}', [4, 3], 'he', 6);
+const x = F[4], y = D.y[4], before = JSON.stringify(net), u = A.sgdOne(net, x, y, {lr});
+out = {{net, x, y, u, same: JSON.stringify(net) === before}};""")
+        W, b = mats(r["net"]); x = np.array(r["x"]); y = r["y"]; u = r["u"]
+        assert r["same"], f"{act}/{task}: the live network must not change"
+        def loss(Wm, bm):
+            a, z = np_forward(Wm, bm, act, task, x); zL = z[-1][0]
+            return 0.5 * (zL - y) ** 2 if task == "reg" else np.log1p(np.exp(-abs(zL))) + max(0.0, zL) - y * zL
+        h, steps = 1e-6, []
+        W2, b2 = mats(u["net"])
+        for l in range(1, len(W)):
+            g = np.zeros_like(W[l])
+            for idx in np.ndindex(W[l].shape):
+                Wp = [w if w is None else w.copy() for w in W]; Wp[l][idx] += h
+                Wm = [w if w is None else w.copy() for w in W]; Wm[l][idx] -= h
+                g[idx] = (loss(Wp, b) - loss(Wm, b)) / (2 * h)
+            gb = np.zeros_like(b[l])
+            for j in range(len(b[l])):
+                bp = [v if v is None else v.copy() for v in b]; bp[l][j] += h
+                bm = [v if v is None else v.copy() for v in b]; bm[l][j] -= h
+                gb[j] = (loss(W, bp) - loss(W, bm)) / (2 * h)
+            close(W2[l], W[l] - lr * g, 1e-7 * max(1, lr), f"{act}/{task} new W{l}")
+            close(b2[l], b[l] - lr * gb, 1e-7 * max(1, lr), f"{act}/{task} new b{l}")
+            steps += list(np.abs(lr * g).ravel()) + list(np.abs(lr * gb))
+        close(u["maxStep"], max(steps), 1e-7 * max(1, lr), f"{act}/{task} largest change")
+        a0, z0 = np_forward(W, b, act, task, x); a1, z1 = np_forward(W2, b2, act, task, x)
+        close([u["before"]["yhat"], u["after"]["yhat"]], [a0[-1][0], a1[-1][0]], 1e-12, f"{act}/{task} output before and after")
+        close([u["before"]["loss"], u["after"]["loss"]], [loss(W, b), loss(W2, b2)], 1e-12, f"{act}/{task} loss before and after")
+        if lr <= 0.03:
+            assert u["after"]["loss"] < u["before"]["loss"], f"{act}/{task}: a small step must lower the loss of its own example"
