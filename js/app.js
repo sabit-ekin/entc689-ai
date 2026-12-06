@@ -35,10 +35,21 @@
   const PKEY = 'course-progress-v2';
   let prog = {};
   try { prog = JSON.parse(localStorage.getItem(PKEY) || '{}') || {}; } catch (e) { prog = {}; }
+  // Progress can be switched off in this browser (instructor, Dec 2026: an instructor does not need it, students may).
+  // While it is off nothing is recorded or shown; what was recorded before is kept for when it is switched back on.
+  const PONKEY = 'course-progress-on';
+  let progOn = true;
+  try { progOn = localStorage.getItem(PONKEY) !== '0'; } catch (e) { /* ignore */ }
   window.Progress = {
-    mark(kind, id) { prog[kind] = prog[kind] || {}; if (prog[kind][id]) return; prog[kind][id] = Date.now(); try { localStorage.setItem(PKEY, JSON.stringify(prog)); } catch (e) { /* ignore */ } renderHome(); },
-    has(kind, id) { return !!(prog[kind] && prog[kind][id]); },
-    count(kind) { return Object.keys(prog[kind] || {}).length; }
+    mark(kind, id) { if (!progOn) return; prog[kind] = prog[kind] || {}; if (prog[kind][id]) return; prog[kind][id] = Date.now(); try { localStorage.setItem(PKEY, JSON.stringify(prog)); } catch (e) { /* ignore */ } renderHome(); renderOtpProg(); },
+    has(kind, id) { return progOn && !!(prog[kind] && prog[kind][id]); },
+    count(kind) { return progOn ? Object.keys(prog[kind] || {}).length : 0; },
+    on() { return progOn; },
+    set(on) {
+      progOn = !!on;
+      try { localStorage.setItem(PONKEY, progOn ? '1' : '0'); } catch (e) { /* ignore */ }
+      renderHome(); renderSideNav(); renderOtpProg();
+    }
   };
 
   /* ===== saving files ===== */
@@ -490,7 +501,7 @@
     const rail = $('otp'), menu = $('otpM');
     if (!sec || !subs.length) { rail.hidden = true; menu.hidden = true; return; }
     const list = subs.map(u => `<a href="#" data-u="${esc(u.dataset.id)}"><span class="tn">${esc(u.dataset.no)}</span><span>${esc(u.dataset.toc || u.dataset.title)}</span></a>`).join('');
-    rail.innerHTML = `<div class="otp-h">On this page</div><div class="otp-l">${list}</div><a href="#" class="otp-top">Back to top</a>`;
+    rail.innerHTML = `<div class="otp-prog" id="otpProg" hidden></div><div class="otp-h">On this page</div><div class="otp-l">${list}</div><a href="#" class="otp-top">Back to top</a>`;
     menu.innerHTML = `<summary><span class="otp-h">On this page</span><span class="otp-cur"></span></summary><div class="otp-l">${list}</div>`;
     rail.hidden = false; menu.hidden = false; menu.open = false;
     const links = [...rail.querySelectorAll('.otp-l a'), ...menu.querySelectorAll('.otp-l a')];
@@ -506,8 +517,26 @@
       const u = subs[k]; menu.querySelector('.otp-cur').textContent = u ? u.dataset.no + ' ' + u.dataset.title : '';
       const on = rail.querySelector('.otp-l a.on'); if (on && rail.scrollHeight > rail.clientHeight) { const r = on.getBoundingClientRect(), b = rail.getBoundingClientRect(); if (r.top < b.top + 40 || r.bottom > b.bottom - 40) rail.scrollTop += r.top - b.top - b.height / 3; }
     };
+    renderOtpProg();
     otpIO = new IntersectionObserver(es => es.forEach(e => { if (e.isIntersecting && !slides) mark(e.target.dataset.level === '2' ? e.target.dataset.id : e.target.classList.contains('py') ? (units.find(x => x.classList.contains('py') && x.dataset.level === '2') || {}).dataset?.id : null); }), { rootMargin: '-15% 0px -75% 0px' });
     units.forEach(u => otpIO.observe(u));
+  }
+
+  // Progress in the right column of a section (only while progress is on): this section, its chapter, the course.
+  function renderOtpProg() {
+    const box = $('otpProg'); if (!box) return;
+    if (!progOn || !sec) { box.hidden = true; box.innerHTML = ''; return; }
+    const c = sec.ch, nr = c.readySecs.length, nDone = c.readySecs.filter(s => Progress.has('read', s.pid)).length;
+    const nAll = READY.filter(s => Progress.has('read', s.pid)).length;
+    const bar = (a, b, lbl) => { const pct = b ? Math.round(100 * a / b) : 0; return `<div class="prog" role="progressbar" aria-label="${lbl}" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div>`; };
+    const read = Progress.has('read', sec.pid);
+    box.hidden = false;
+    box.innerHTML = `<div class="otp-h">Your progress</div>
+      <p class="op-sec ${read ? 'ok' : ''}">${read ? '✓ You have read this section' : 'This section: not read yet'}</p>
+      <p>Chapter ${c.n}: ${nDone} of ${nr} read</p>${bar(nDone, nr, 'Sections of this chapter read')}
+      <p>Course: ${nAll} of ${READY.length} read</p>${bar(nAll, READY.length, 'Sections of the course read')}
+      <p class="op-off"><a href="#home" data-progoff>Turn off progress</a></p>`;
+    box.querySelector('[data-progoff]').onclick = e => { e.preventDefault(); Progress.set(false); };
   }
 
   // Sidebar: two levels (chapter, section). Clicking the open chapter collapses it; clicking again expands it.
@@ -1482,22 +1511,39 @@
         $('wkSlides').textContent = 'View slides'; $('wkSlides').href = secHash(first, true);
       }
       const nr = c.readySecs.length, nDone = c.readySecs.filter(s => Progress.has('read', s.pid)).length;
-      $('wkChips').innerHTML = `<span class="chip m">${nr} section${nr === 1 ? '' : 's'}</span>${l ? `<span class="chip">${nDone} of ${nr} read</span>` : '<span class="chip m">interactives</span><span class="chip m">runnable Python</span><span class="chip">slides</span>'}`;
+      $('wkChips').innerHTML = `<span class="chip m">${nr} section${nr === 1 ? '' : 's'}</span>${l && progOn ? `<span class="chip">${nDone} of ${nr} read</span>` : l ? '' : '<span class="chip m">interactives</span><span class="chip m">runnable Python</span><span class="chip">slides</span>'}`;
     }
-    // schedule grouped by part, in the part colors of the sidebar. Materials = what is published; Status = this reader's progress.
+    // schedule grouped by part, in the part colors of the sidebar. Materials = what is published; this reader's progress is in the right column.
     const PCOL = ['--p-teal', '--p-blue', '--p-purple', '--p-orange', '--p-gold'];
-    const partRow = (p, pi) => `<tr class="part" style="--pc:var(${PCOL[pi % PCOL.length]})"><th colspan="3" scope="rowgroup">${esc(p.title)}</th></tr>`;
+    const partRow = (p, pi) => `<tr class="part" style="--pc:var(${PCOL[pi % PCOL.length]})"><th colspan="2" scope="rowgroup">${esc(p.title)}</th></tr>`;
     const schedRow = (x, pi) => {
       const nr = x.readySecs.length, total = (x.sections || []).length;
-      const nDone = x.readySecs.filter(s => Progress.has('read', s.pid)).length;
-      const status = !nr ? '' : nDone === nr ? '<span class="st read">✓ Done</span>' : nDone ? `<span class="st">${nDone} of ${nr} read</span>` : '<span class="st">Not started</span>';
       const chips = nr ? `<span class="chip">${nr < total ? nr + ' of ' + total : nr} section${total === 1 ? '' : 's'}</span><span class="chip">slides</span><span class="chip m">Python</span>${x.review ? '<span class="chip">self-paced review</span>' : x.selfStudy ? '<span class="chip">self-study</span>' : ''}` : '<span class="chip soon">Coming soon</span>';
-      return `<tr style="--pc:var(${PCOL[pi % PCOL.length]})"${nr ? '' : ' class="soon"'}><td class="tt">${x.n ? `<span class="cn">${x.n}</span>` : ''}${nr ? `<a href="#lecture-${x.n}">${esc(x.title)}</a>` : esc(x.title)}${x.topics ? `<div class="topics">${esc(x.topics)}</div>` : ''}</td><td class="mat"><div class="chips">${chips}</div></td><td class="stc">${status}</td></tr>`;
+      return `<tr style="--pc:var(${PCOL[pi % PCOL.length]})"${nr ? '' : ' class="soon"'}><td class="tt">${x.n ? `<span class="cn">${x.n}</span>` : ''}${nr ? `<a href="#lecture-${x.n}">${esc(x.title)}</a>` : esc(x.title)}${x.topics ? `<div class="topics">${esc(x.topics)}</div>` : ''}</td><td class="mat"><div class="chips">${chips}</div></td></tr>`;
     };
     $('schedBody').innerHTML = PLAN.parts.map((p, pi) => partRow(p, pi) + p.chapters.map(k => chByN(k)).filter(Boolean).map(x => schedRow(x, pi)).join('')).join('');
+    renderProgCard(PCOL);
+  }
+  // The "Your progress" card in the home page's right column: a switch, then (while on) the course total and every
+  // chapter's sections read, grouped by part. Off: one line saying so, and the switch to turn it back on.
+  function renderProgCard(PCOL) {
+    const card = $('progCard'), sw = $('progSw'), box = $('progBox');
+    sw.setAttribute('aria-checked', String(progOn));
+    sw.onclick = () => Progress.set(!progOn);
+    card.classList.toggle('off', !progOn);
+    if (!progOn) { box.innerHTML = '<p class="pc-off">Progress is off in this browser: nothing is recorded or shown. Turn it on to keep track of the sections you have read and the exercises you have passed.</p>'; return; }
     const nRead = READY.filter(s => Progress.has('read', s.pid)).length, nEx = Progress.count('ex');
     const pct = READY.length ? Math.round(100 * nRead / READY.length) : 0;
-    $('progBox').innerHTML = `<p style="margin:0;color:var(--ink-2)">${nRead} of ${READY.length} sections read · ${nEx} exercise${nEx === 1 ? '' : 's'} passed</p><div class="prog" role="progressbar" aria-label="Sections read" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div><p style="margin:8px 0 0;font-size:12px;color:var(--ink-2)">Saved in this browser.</p>`;
+    const rows = PLAN.parts.map((p, pi) => {
+      const chs = p.chapters.map(k => chByN(k)).filter(x => x && x.readySecs.length);
+      if (!chs.length) return '';
+      return `<div class="pc-part" style="--pc:var(${PCOL[pi % PCOL.length]})"><div class="pc-ph">${esc(p.title)}</div>` + chs.map(x => {
+        const nr = x.readySecs.length, nd = x.readySecs.filter(s => Progress.has('read', s.pid)).length, cp = Math.round(100 * nd / nr);
+        const st = nd === nr ? '<b class="pc-done">✓ Done</b>' : `${nd}/${nr}`;
+        return `<a class="pc-ch${nd === nr ? ' done' : ''}" href="#lecture-${x.n}" title="${esc(x.title)}: ${nd} of ${nr} sections read"><span class="cn">${x.n}</span><span class="pc-t">${esc(x.title)}</span><span class="pc-n">${st}</span><span class="pc-b"><i style="width:${cp}%"></i></span></a>`;
+      }).join('') + '</div>';
+    }).join('');
+    box.innerHTML = `<p class="pc-sum">${nRead} of ${READY.length} sections read · ${nEx} exercise${nEx === 1 ? '' : 's'} passed</p><div class="prog" role="progressbar" aria-label="Sections read" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div><div class="pc-list">${rows}</div><p class="pc-note">Saved in this browser.</p>`;
   }
   /* Hero animation: a small network. Each loop a new input passes forward layer by layer (neurons light up by
      activation, the strongest output is ringed), then an error signal flows back and the weights shift a little.
