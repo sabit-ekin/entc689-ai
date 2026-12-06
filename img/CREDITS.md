@@ -148,3 +148,13 @@ Images are credited in the caption where they are used. "Instructor's slides" im
 | ch11-transformer-simplified.png | Simplified transformer diagram, encoder and decoder with notes (Section 11.1) | instructor's slides (deck "Transformers-LLMs", slide 16); source noted there: https://sushant-kumar.com/blog/transformers | all rights reserved; used for teaching with citation at the instructor's request |
 | logos/vllm.svg | vLLM logo mark (the two colored shapes only; drop shadow and slide-export filters removed) | https://vllm.ai/vLLM-Logo.svg | trademark of the vLLM project; used only to identify the tool next to it |
 | logos/qwen.png | Qwen logo mark (resized to 128 px) | https://qwenlm.github.io/favicon.png | trademark of its owner (Alibaba Cloud, Qwen team); used only to identify the models next to it |
+
+# Data credits
+
+Sample tables offered by "Your data" in the playgrounds (site/data/samples/). Each is cited in the data dialog where it is offered. The files are the copies bundled with scikit-learn, written out by tools/make_sample_data.py with lightly edited column names.
+
+| File | Dataset | Source | License |
+|---|---|---|---|
+| ../data/samples/iris.csv | Iris (150 flowers, 4 measurements, 3 species) | R. A. Fisher, 1936, UCI Machine Learning Repository, https://doi.org/10.24432/C56C76 | CC BY 4.0 |
+| ../data/samples/wine.csv | Wine (178 wines, 13 chemical measurements, 3 cultivars) | S. Aeberhard and M. Forina, 1992, UCI Machine Learning Repository, https://doi.org/10.24432/C5PC7J | CC BY 4.0 |
+| ../data/samples/breast-cancer.csv | Breast Cancer Wisconsin (Diagnostic) (569 samples, 30 features, 2 classes) | W. Wolberg, O. Mangasarian, N. Street and W. Street, 1993, UCI Machine Learning Repository, https://doi.org/10.24432/C5DW2B | CC BY 4.0 |

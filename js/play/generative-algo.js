@@ -391,8 +391,46 @@
     return cur;
   }
 
+  /* ---------- the explain modes: one step taken apart, two runs compared, a guessing game ---------- */
+  // one reverse step written as a sum of three vectors: x_s = keep + remove + noise
+  // DDPM: keep = c1 x_t, remove = -c1 c2 eps, noise = sigma z (mean = keep + remove);
+  // DDIM: keep = sqrt(abar_s / abar_t) x_t, remove = (sqrt(1 - abar_s) - sqrt(abar_s (1 - abar_t) / abar_t)) eps, noise = 0.
+  // post = the DDPM mean written as the posterior mean of q(x_s | x_t, x0^): a x0^ + b x_t
+  function stepParts(sampler, c, x, eps, z) {
+    const ddim = sampler === 'ddim';
+    const k1 = ddim ? Math.sqrt(c.abS / c.abT) : c.c1, k2 = ddim ? Math.sqrt(1 - c.abS) - Math.sqrt(c.abS * (1 - c.abT) / c.abT) : -c.c1 * c.c2, s = ddim ? 0 : c.sigma;
+    const keep = [k1 * x[0], k1 * x[1]], remove = [k2 * eps[0], k2 * eps[1]], noise = [s * z[0], s * z[1]];
+    const mean = [keep[0] + remove[0], keep[1] + remove[1]], sum = [mean[0] + noise[0], mean[1] + noise[1]];
+    const x0 = [(x[0] - Math.sqrt(1 - c.abT) * eps[0]) / Math.sqrt(c.abT), (x[1] - Math.sqrt(1 - c.abT) * eps[1]) / Math.sqrt(c.abT)];
+    const post = { a: Math.sqrt(c.abS) * c.beta / (1 - c.abT), b: Math.sqrt(c.alpha) * (1 - c.abS) / (1 - c.abT) };
+    return { k1, k2, sigma: s, keep, remove, noise, mean, sum, x0, post };
+  }
+  // forward noising written as a sum: x_t = signal + noise, signal = sqrt(abar) x0, noise = sqrt(1 - abar) eps
+  function fwdParts(x0, eps, ab) {
+    const a = Math.sqrt(ab), b = Math.sqrt(1 - ab), signal = [a * x0[0], a * x0[1]], noise = [b * eps[0], b * eps[1]];
+    return { a, b, signal, noise, sum: [signal[0] + noise[0], signal[1] + noise[1]] };
+  }
+  // two runs from the same starting noise: the distance between the endpoints of each pair, its mean, and the share of pairs farther than thr apart
+  function pairStats(PA, PB, thr) {
+    const n = Math.min(PA.length, PB.length), d = [];
+    for (let i = 0; i < n; i++) d.push(Math.hypot(PA[i][0] - PB[i][0], PA[i][1] - PB[i][1]));
+    return { d, mean: n ? d.reduce((s, v) => s + v, 0) / n : NaN, far: n ? d.filter(v => v > thr).length / n : NaN, thr };
+  }
+  // a multiple-choice question: particle i ends at finals[i]; three decoys are the endpoints of other particles, each at least
+  // minSep from the answer and from each other (the closest-to-that rule relaxes if the run has too few far-apart endpoints).
+  // The order is shuffled by seed. Returns { opts: [[x, y] x 4], ids: [particle of each option], answer: index of the right one }.
+  function guessOptions(finals, i, seed, minSep) {
+    const r = rng(seed || 1), n = finals.length, picks = [i];
+    const far = (j, sep) => picks.every(p => Math.hypot(finals[j][0] - finals[p][0], finals[j][1] - finals[p][1]) >= sep);
+    const order = Array.from({ length: n }, (_, j) => j); for (let j = n - 1; j > 0; j--) { const q = r.int(j + 1); [order[j], order[q]] = [order[q], order[j]]; }
+    for (let sep = minSep || 0.5; picks.length < Math.min(4, n) && sep > 1e-6; sep /= 2) for (const j of order) { if (picks.length >= 4) break; if (!picks.includes(j) && far(j, sep)) picks.push(j); }
+    for (const j of order) { if (picks.length >= Math.min(4, n)) break; if (!picks.includes(j)) picks.push(j); }
+    const slots = picks.map((p, k) => [r(), k]).sort((a, b) => a[0] - b[0]).map(s => picks[s[1]]);
+    return { ids: slots, opts: slots.map(p => finals[p].slice()), answer: slots.indexOf(i) };
+  }
+
   return { TARGETS, RING_R, RING_S, ringCenters, target, energy, ringModes, nearestDist, copies, inv2, det2, chol2, logN2,
     gmmInit, gmmStep, gmmLogLik, gmmLogResp, gmmSample, gmmExplain, kdeSample, kdeLogDensity, kdeExplain, noiseBank,
     ACTS, mlp, adam, softplus, gan, vae, schedule, timesteps, noisy, mixScore, mixLogDensity, tFeat, epsNet, scoreModel,
-    stepCoef, reverseStep, sample, ddimInvert };
+    stepCoef, reverseStep, sample, ddimInvert, stepParts, fwdParts, pairStats, guessOptions };
 });

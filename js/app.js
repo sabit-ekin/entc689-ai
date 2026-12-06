@@ -1458,8 +1458,9 @@
     $('pgChips').innerHTML = c.methods.map(m => `<span>${esc(m)}</span>`).join('') + notes.map(s => `<a href="${secHash(s)}" title="${esc(s.title)}">In the notes: ${esc(s.pid)} ${esc(s.short || s.title)}</a>`).join('');
     $('pgAbout').innerHTML = '';
     const mnt = $('pgMount');
-    mnt.innerHTML = `<div class="bench pg-bench"><div class="bench-h"><b>Playground · ${esc(c.title)}</b><span class="pg-hint">Hover to preview, click to pin, Esc to clear</span></div><div class="pg-body"><p class="pg-note" style="padding:1em">Loading the lab…</p></div></div>`;
-    for (const f of ['js/play/pgmath.js', 'js/play/core.js', `js/play/${slug}-algo.js`, `js/play/${slug}.js`]) await loadScript(f);
+    // a full-page lab has no blue "Interactive" frame (instructor, Dec 2026): the page is the lab, so it fits the window
+    mnt.innerHTML = `<div class="pg-body" role="region" aria-label="Playground · ${esc(c.title)}"><p class="pg-note" style="padding:1em">Loading the lab…</p></div>`;
+    for (const f of ['js/play/pgmath.js', 'js/play/core.js', ...(c.uses || []).flatMap(u => [`js/play/${u}-algo.js`, `js/play/${u}.js`]), `js/play/${slug}-algo.js`, `js/play/${slug}.js`]) await loadScript(f);   // uses: shared extras such as 'data' (Your data)
     if (tok !== playToken) return;   // left the page while loading
     const body = mnt.querySelector('.pg-body');
     if (!window.PG || !PG.has(slug)) { body.innerHTML = '<div class="soon-note">This playground could not load.</div>'; return; }

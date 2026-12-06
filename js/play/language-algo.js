@@ -263,7 +263,7 @@ A small model trained on a small text repeats what it has seen. A large model tr
     const rp = renorm(i => keepK[i] && keepP[i]);
     if (o.minp > 0) { const mx = Math.max(...rp); for (let i = 0; i < V; i++) if (rp[i] < o.minp * mx) keepM[i] = false; }
     const keep = keepK.map((v, i) => v && keepP[i] && keepM[i]), q = renorm(i => keep[i]);
-    return { z, zp, pen, temp, rk, rp, keepK, keepP, keepM, keep, q, order, nKeep: keep.filter(Boolean).length, T, rep };
+    return { z, zp, pen, temp, rk, rp, keepK, keepP, keepM, keep, q, order, nKeep: keep.filter(Boolean).length, T, rep, topk: o.topk > 0 ? o.topk : 0, topp: o.topp == null ? 1 : o.topp, minp: o.minp > 0 ? o.minp : 0 };
   }
   // inverse-CDF sampling: walk the kept tokens from the most to the least likely and stop where the cumulative sum passes u
   function sampleIndex(q, u, order) {
@@ -291,6 +291,46 @@ A small model trained on a small text repeats what it has seen. A large model tr
     }
     return { ids: hist.slice(prompt.length), steps };
   }
+  // one decoding step (a step of generate) laid out for the block diagram, its table and its bar:
+  //   rows  = the K most likely tokens after the temperature (rank order); when the picked token ranks lower it
+  //           replaces the last row, so there are always K rows;
+  //   rest  = one row for every other token; total = the column sums over all tokens (each 1);
+  //   nK, nP, nKeep = tokens left after top-k, after top-p, after min-p; toppCum = the share top-p kept (≥ p);
+  //   minpCut = min-p × the largest share before min-p; keptTemp = the temperature mass the renormalization divides by;
+  //   bar   = the inverse-CDF segments [lo, hi) in rank order: q of the kept tokens (sampling), or the
+  //           probabilities after the penalty of every token (greedy, which takes the tallest).
+  function pipeline(s, K) {
+    const tr = s.tr, V = tr.q.length, greedy = s.u == null, order = tr.order, k2 = Math.min(K, V);
+    let ids = order.slice(0, k2);
+    if (!ids.includes(s.pick)) ids = ids.slice(0, k2 - 1).concat([s.pick]);
+    const val = greedy ? tr.pen : tr.q, seg = new Array(V).fill(null), bar = [];
+    let cum = 0;
+    for (const i of order) if (greedy || tr.keep[i]) { const lo = cum; cum += val[i]; seg[i] = [lo, cum]; bar.push({ i, lo, hi: cum }); }
+    const cols = { p: s.p, pen: tr.pen, temp: tr.temp, rk: tr.rk, rp: tr.rp, q: tr.q };
+    const inRows = new Set(ids), count = f => { let n = 0; for (let i = 0; i < V; i++) if (f(i)) n++; return n; };
+    const sum = (a, f) => { let t = 0; for (let i = 0; i < V; i++) if (f(i)) t += a[i]; return t; };
+    const rows = ids.map(i => {
+      const r = { i, rank: order.indexOf(i) + 1, z: tr.z[i], zp: tr.zp[i], keepK: tr.keepK[i], keepP: tr.keepP[i], keepM: tr.keepM[i], keep: tr.keep[i], seg: seg[i], pick: i === s.pick };
+      for (const c in cols) r[c] = cols[c][i];
+      return r;
+    });
+    const rest = { n: V - ids.length, kept: count(i => !inRows.has(i) && tr.keep[i]) }, total = {};
+    for (const c in cols) { rest[c] = sum(cols[c], i => !inRows.has(i)); total[c] = sum(cols[c], () => true); }
+    return {
+      greedy, V, K: k2, rows, rest, total, bar, pick: s.pick, u: s.u, pickSeg: seg[s.pick],
+      nK: count(i => tr.keepK[i]), nP: count(i => tr.keepK[i] && tr.keepP[i]), nKeep: tr.nKeep,
+      toppCum: sum(tr.rk, i => tr.keepK[i] && tr.keepP[i]), minpCut: tr.minp * Math.max(...tr.rp),
+      keptTemp: sum(tr.temp, i => tr.keep[i]), seen: count(i => tr.zp[i] !== tr.z[i])
+    };
+  }
+  // the choices of the "guess the next token" game: the n most likely tokens after the temperature, the picked token
+  // replacing the last one when it ranks lower, in token-id order (so the order does not give the answer away)
+  function guessOptions(s, n) {
+    const order = s.tr.order, m = Math.min(n, order.length);
+    let ids = order.slice(0, m);
+    if (!ids.includes(s.pick)) ids = ids.slice(0, m - 1).concat([s.pick]);
+    return ids.slice().sort((a, b) => a - b);
+  }
   // beam search on the sum of log probabilities (no penalty, no length normalization)
   function beam(lm, sm, prompt, B, L, show) {
     show = show == null ? 3 : show;
@@ -309,5 +349,5 @@ A small model trained on a small text repeats what it has seen. A large model tr
     return { ids: beams[0].ids, score: beams[0].score, levels, path, finals: beams };
   }
 
-  return { CORPORA, MAX_TEXT, normalize, chunks, trainBPE, encode, mergeSeq, ngram, explainProb, prob, dist, perplexity, corpusSeq, rank, transform, sampleIndex, uniforms, generate, beam };
+  return { CORPORA, MAX_TEXT, normalize, chunks, trainBPE, encode, mergeSeq, ngram, explainProb, prob, dist, perplexity, corpusSeq, rank, transform, sampleIndex, uniforms, generate, beam, pipeline, guessOptions };
 });

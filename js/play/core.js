@@ -1,7 +1,7 @@
 /* Playgrounds: the shared browser kit (window.PG). Loaded by app.js before a lab's own files.
 
    A lab file registers itself:   PG.register('slug', function mount(body, api) { ...; return { destroy() {} }; });
-   body  = the empty working area inside the lab's blue frame
+   body  = the empty working area of the lab (no frame: the page is the lab)
    api   = { params, save(obj), slug }   (params: the lab's settings from the link; save() writes them back)
 
    The kit gives every lab the same parts, so every lab looks and behaves the same:
@@ -17,6 +17,10 @@
      PG.field(ctx, ...)     → paints a function over the plane (decision regions, loss surfaces)
      PG.pointer(canvas, h)  → pointer events in canvas pixels (click, drag, hover)
      PG.fmt / PG.tex        → numbers for text and for MathJax
+     PG.modes(body, list, value, onChange) → the maroon mode tab bar above the lab (Classic first; link parameter mx)
+     PG.grow(body, o)       → no scrolling inside the lab: the rail shows everything, stage and Inspector stay in view
+     PG.dg(ctx), PG.dpanel(parent, o) → SVG block diagrams with clickable boxes, and the panel that holds them
+     PG.guessCard(o)        → the "guess first" card (buttons with data-guess)
 */
 (function () {
   'use strict';
@@ -326,6 +330,62 @@
     render(null);
     return api;
   };
+
+  /* ---------- explain modes: a maroon tab bar above the lab ---------- */
+  // PG.modes(body, list, value, onChange) → { get(), set(v) (no callback), destroy() }
+  //   list = [[key, label, tooltip], ...]; the first is "Classic" (the lab as it was). The lab keeps the mode in its own
+  //   state and writes it to the link as mx (left out for classic), so old links open unchanged.
+  PG.modes = (body, list, value, onChange) => {
+    let cur = list.some(x => x[0] === value) ? value : list[0][0];
+    const bar = document.createElement('nav');
+    bar.className = 'pg-top'; bar.setAttribute('aria-label', 'Modes');
+    bar.innerHTML = '<span>Mode</span>' + list.map(x => `<button type="button" data-mix="${esc(x[0])}" aria-pressed="${x[0] === cur}" title="${esc(x[2] || '')}">${esc(x[1])}</button>`).join('');
+    body.parentNode.insertBefore(bar, body);
+    const show = () => bar.querySelectorAll('[data-mix]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mix === cur)));
+    bar.addEventListener('click', e => { const b = e.target.closest('[data-mix]'); if (b && b.dataset.mix !== cur) { cur = b.dataset.mix; show(); onChange(cur); } });
+    return { el: bar, get: () => cur, set(v) { if (list.some(x => x[0] === v)) { cur = v; show(); } }, destroy() { bar.remove(); } };
+  };
+
+  /* ---------- no scrolling inside a lab ---------- */
+  // PG.grow(body, o): the rail shows all its controls (the page scrolls, not the rail) and the Inspector stays in view.
+  //   o.stick (default true): the stage keeps a fixed height that fits the window and stays in view while the rail
+  //     scrolls past, so canvases sized with fr rows keep their shape. Use o.stick = false when the stage holds
+  //     panels that must grow with their content (then give every canvas in it a fixed height or an aspect ratio).
+  PG.grow = (body, o) => {
+    o = o || {};
+    body.classList.add('pg-grow');
+    if (o.stick !== false) body.classList.add('pg-stick');
+    return { stick(on) { body.classList.toggle('pg-stick', !!on); } };
+  };
+
+  /* ---------- block diagrams (SVG, 640 units wide, scale to the panel) ---------- */
+  // const D = PG.dg({ sel, dim, prefix }) → { node(id, x, y, w, h, color, t1, t2, extra), edge(x1, y1, x2, y2, lit, width, color),
+  //   lab(x, y, text, cls ('h' header, 's' small), anchor, color), svg(height, body) }
+  //   color: a palette name (blue, orange, teal, purple, gold, rose, green, slate). Boxes carry data-id = prefix + id;
+  //   sel (the id shown selected) and dim (a Set of ids drawn faint, e.g. steps not reached yet in a replay).
+  // PG.dpanel(parent, { onBox(id), onHover(id or null) }) → a div.pg-dpanel that grows with its content; clicks on a
+  //   box (or any element with data-id) call onBox, pointer moves call onHover.
+  PG.dg = ctx => {
+    ctx = ctx || {}; const P = ctx.prefix || '';
+    const cc = c => (c ? ` pg-c-${c}` : '');
+    const node = (id, x, y, w, h, c, t1, t2, extra = '') => `<g class="pg-n${cc(c)}${ctx.sel === P + id ? ' on' : ''}${ctx.dim && ctx.dim.has(id) ? ' dim' : ''} ${extra}" data-id="${esc(P + id)}" tabindex="-1"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6"/>${t2 != null ? `<text x="${x + w / 2}" y="${y + h / 2 - 4}" text-anchor="middle">${t1}</text><text class="s" x="${x + w / 2}" y="${y + h / 2 + 10}" text-anchor="middle">${t2}</text>` : `<text x="${x + w / 2}" y="${y + h / 2 + 4}" text-anchor="middle">${t1}</text>`}</g>`;
+    const edge = (x1, y1, x2, y2, lit, sw, c) => `<path class="pg-e${lit ? ' lit' : ''}" d="M${x1} ${y1} C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}"${sw || c ? ` style="${sw ? `stroke-width:${sw.toFixed(2)};` : ''}${c ? `stroke:var(--p-${c});opacity:.85` : ''}"` : ''}/>`;
+    const lab = (x, y, t, cls = '', anchor = 'middle', c) => `<text class="pg-lb ${cls}" x="${x}" y="${y}" text-anchor="${anchor}"${c ? ` style="fill:var(--p-${c})"` : ''}>${t}</text>`;
+    const svg = (H, b, label) => `<svg class="pg-svg" viewBox="0 0 640 ${Math.ceil(H)}" role="img"${label ? ` aria-label="${esc(label)}"` : ''}>${b}</svg>`;
+    return { node, edge, lab, svg };
+  };
+  PG.dpanel = (parent, o) => {
+    o = o || {};
+    const el = mk(parent, 'div', 'pg-dpanel');
+    el.setAttribute('aria-live', 'polite');
+    el.addEventListener('click', e => { const g = e.target.closest('[data-id]'); if (g && el.contains(g) && o.onBox) o.onBox(g.getAttribute('data-id'), e); });
+    el.addEventListener('pointerover', e => { const g = e.target.closest('[data-id]'); if (o.onHover) o.onHover(g && el.contains(g) ? g.getAttribute('data-id') : null); });
+    el.addEventListener('pointerleave', () => o.onHover && o.onHover(null));
+    return el;
+  };
+  // a guessing game: PG.guessCard({ question (HTML), options: [[value, label, color]], score: [right, tries] })
+  //   → HTML string for the card; the lab puts the hidden answer under it (class pg-ghide) so revealing keeps the height
+  PG.guessCard = o => `<div class="pg-guess"><p class="pg-gq">${o.question}</p>${o.options.map(([v, t, c]) => `<button type="button" class="btn" data-guess="${esc(v)}"${c ? ` style="--c:var(--p-${c})"` : ''}>${t}</button>`).join('')}${o.score ? `<p class="pg-note" style="margin-top:.8em">Your score so far: ${o.score[0]} of ${o.score[1]}.</p>` : ''}</div>`;
 
   /* ---------- resize: call redraw when the stage changes size ---------- */
   PG.onResize = (el, cb) => { let t = 0; const ro = new ResizeObserver(() => { cancelAnimationFrame(t); t = requestAnimationFrame(cb); }); ro.observe(el); return () => ro.disconnect(); };
