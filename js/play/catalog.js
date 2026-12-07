@@ -5,12 +5,241 @@
    topic    one of TOPICS (the gallery filter)
    methods  what the lab covers (chips on the card, and the search index)
    notes    sections of the course notes that teach these methods (pids like '4.5')
-   thumb    a small inline SVG (viewBox 0 0 160 96) drawn with the palette tokens */
+   tagline  the one line under the card title (blurb is the lab page's intro and is searched)
+   thumb    the card image: an inline SVG (viewBox 0 0 160 96) drawn with the palette tokens, from TH below */
 (function () {
   const v = n => `var(--p-${n})`, s = n => `var(--p-${n}-soft)`;
-  const dots = (pts, c, r) => pts.map(([x, y]) => `<circle cx="${x}" cy="${y}" r="${r || 3.6}" fill="${v(c)}"/>`).join('');
-  const sq = (pts, c) => pts.map(([x, y]) => `<rect x="${x - 3.2}" y="${y - 3.2}" width="6.4" height="6.4" fill="${v(c)}"/>`).join('');
   const svg = b => `<svg viewBox="0 0 160 96" aria-hidden="true">${b}</svg>`;
+
+  /* ---- card images (style B, Dec 2026): each fills its frame and shows the method at work.
+     Hover animation (CSS in index.html): paths with class "an" and pathLength="1" draw in, marks with class "pop" (and --i
+     for the delay) pop in. Use "an" only on solid <path> strokes (a dash pattern would be lost while it draws). */
+  const R = i => { const x = Math.sin(i * 12.9898 + 78.233) * 43758.5453; return x - Math.floor(x); };
+  const HALO = 'var(--surface)';
+  const f1 = n => +n.toFixed(1);
+  const dot = (x, y, r, c, i) => `<circle class="pop" style="--i:${i}" cx="${f1(x)}" cy="${f1(y)}" r="${r}" fill="${v(c)}" stroke="${HALO}" stroke-width="1.2"/>`;
+  const box = (x, y, r, c, i) => `<rect class="pop" style="--i:${i}" x="${f1(x - r)}" y="${f1(y - r)}" width="${2 * r}" height="${2 * r}" rx="1" fill="${v(c)}" stroke="${HALO}" stroke-width="1.2"/>`;
+  const tx = (x, y, t, size, fill, extra) => `<text x="${f1(x)}" y="${f1(y)}" font-size="${size}" fill="${fill}" font-family="Open Sans, Arial, sans-serif"${extra ? ' ' + extra : ''}>${t}</text>`;
+  const pd = p => 'M' + p.map(q => f1(q[0]) + ' ' + f1(q[1])).join('L');
+  const draw = (d, c, w, extra) => `<path class="an" pathLength="1" d="${d}" fill="none" stroke="${v(c)}" stroke-width="${w}" stroke-linejoin="round" stroke-linecap="round"${extra ? ' ' + extra : ''}/>`;
+  const gauss = (mu, sg, amp, base) => { const p = []; for (let x = 6; x <= 154; x += 2) p.push([x, base - amp * Math.exp(-0.5 * ((x - mu) / sg) ** 2)]); return p; };
+  const grid = `<g opacity=".5">${Array.from({ length: 9 }, (_, i) => `<line x1="${16 * (i + 1)}" y1="0" x2="${16 * (i + 1)}" y2="96" stroke="var(--surface)" stroke-width=".6"/>`).join('')}</g>`;
+  const B = (bg, body) => svg(`<rect width="160" height="96" fill="${s(bg)}"/>` + grid + body);
+
+  const TH = {
+    classify: () => {
+      let o = `<path d="M0 0H88C70 30 96 62 76 96H0Z" fill="${s('orange')}"/>`;
+      o += `<path d="M88 0C70 30 96 62 76 96" fill="none" stroke="${v('slate')}" stroke-width="12" stroke-opacity=".1"/>`;
+      o += `<path d="M74 0C56 30 82 62 62 96" fill="none" stroke="${v('orange')}" stroke-opacity=".55" stroke-dasharray="3 3"/><path d="M102 0C84 30 110 62 90 96" fill="none" stroke="${v('blue')}" stroke-opacity=".55" stroke-dasharray="3 3"/>`;
+      o += draw('M88 0C70 30 96 62 76 96', 'slate', 2);
+      [[20, 18], [38, 40], [16, 58], [50, 72], [30, 84], [54, 22], [62, 50], [12, 36], [42, 60]].forEach(([x, y], i) => (o += dot(x, y, 3.8, 'orange', i)));
+      [[112, 16], [130, 38], [104, 56], [140, 70], [118, 84], [146, 22], [96, 34], [124, 60], [150, 50]].forEach(([x, y], i) => (o += box(x, y, 3.4, 'blue', i + 9)));
+      o += `<circle cx="66" cy="30" r="8" fill="none" stroke="${v('purple')}" stroke-width="1.8"/><circle cx="66" cy="30" r="2" fill="${v('purple')}"/>`;
+      o += `<rect class="pop" style="--i:18" x="74" y="8" width="30" height="13" rx="6.5" fill="${s('purple')}" stroke="${v('purple')}"/>` + tx(89, 17.4, '0.82', 7.5, v('purple'), 'text-anchor="middle" font-weight="700"');
+      return B('blue', o);
+    },
+    optimize: () => {
+      let o = '';
+      [50, 40, 31, 23, 15, 8].forEach(r => (o += `<ellipse cx="110" cy="56" rx="${r * 1.6}" ry="${r}" fill="${v('teal')}" fill-opacity=".1" stroke="${v('teal')}" stroke-opacity=".45"/>`));
+      const gd = [[14, 12], [36, 48], [48, 20], [64, 54], [74, 36], [86, 60], [96, 50], [110, 56]];
+      o += draw(pd(gd), 'orange', 2);
+      gd.slice(1, -1).forEach(([x, y], i) => (o += `<circle class="pop" style="--i:${i + 4}" cx="${x}" cy="${y}" r="2.2" fill="${v('orange')}"/>`));
+      o += draw('M14 12C40 18 58 74 92 64S106 54 110 56', 'purple', 2.2);
+      o += draw(pd([[14, 12], [44, 26], [72, 40], [96, 51], [110, 56]]), 'blue', 2.2);
+      o += `<circle cx="14" cy="12" r="4" fill="${v('slate')}" stroke="${HALO}" stroke-width="1.2"/>`;
+      o += `<path class="pop" style="--i:12" d="M110 49l2 4.6 5 .4-3.8 3.3 1.2 4.9-4.4-2.6-4.4 2.6 1.2-4.9-3.8-3.3 5-.4z" fill="${v('gold')}" stroke="${HALO}" stroke-width=".8"/>`;
+      [['GD', 'orange'], ['momentum', 'purple'], ['Adam', 'blue']].forEach(([t, c], i) => (o += `<rect x="112" y="${8 + i * 10}" width="7" height="2.4" fill="${v(c)}"/>` + tx(121, 11 + i * 10, t, 6.2, v(c), 'font-weight="700"')));
+      return B('teal', o);
+    },
+    neural: () => {
+      const L = [[22, [24, 48, 72]], [62, [14, 36, 58, 80]], [102, [14, 36, 58, 80]], [140, [36, 60]]];
+      let o = '', k = 0;
+      for (let i = 0; i < 3; i++) for (const a of L[i][1]) for (const b of L[i + 1][1]) {
+        const w = R(++k) * 2 - 1;
+        o += `<line x1="${L[i][0]}" y1="${a}" x2="${L[i + 1][0]}" y2="${b}" stroke="${v(w > 0 ? 'blue' : 'rose')}" stroke-opacity="${(0.3 + 0.6 * Math.abs(w)).toFixed(2)}" stroke-width="${(0.5 + 2.4 * Math.abs(w)).toFixed(2)}"/>`;
+      }
+      o += draw('M62 36L102 58', 'gold', 3.4);
+      k = 0;
+      L.forEach(([x, ys], i) => ys.forEach(y => {
+        const a = 0.3 + 0.7 * R(100 + k), c = ['blue', 'purple', 'purple', 'orange'][i];
+        o += `<g class="pop" style="--i:${k++}"><circle cx="${x}" cy="${y}" r="7.5" fill="${s(c)}" stroke="${v(c)}" stroke-width="1.6"/><circle cx="${x}" cy="${y}" r="${(2 + 4 * a).toFixed(1)}" fill="${v(c)}"/></g>`;
+      }));
+      return B('purple', o);
+    },
+    cluster: () => {
+      const C = [[42, 34, 'blue'], [118, 30, 'rose'], [86, 72, 'green']];
+      let o = `<path d="M80 0L76 52L0 92M76 52L160 70" fill="none" stroke="${v('slate')}" stroke-opacity=".35" stroke-dasharray="3 3"/>`;
+      C.forEach(([x, y, c]) => (o += `<ellipse cx="${x}" cy="${y}" rx="30" ry="20" fill="${v(c)}" fill-opacity=".1" stroke="${v(c)}" stroke-opacity=".5"/><ellipse cx="${x}" cy="${y}" rx="17" ry="11" fill="${v(c)}" fill-opacity=".14" stroke="${v(c)}" stroke-opacity=".6"/>`));
+      let k = 0;
+      C.forEach(([cx, cy, c], j) => { for (let i = 0; i < 9; i++) { const a = R(j * 50 + i) * 6.283, r = 4 + 16 * R(j * 50 + i + 20); o += dot(cx + r * Math.cos(a) * 1.3, cy + r * Math.sin(a) * 0.8, 2.8, c, k++); } });
+      C.forEach(([x, y]) => (o += `<g class="pop" style="--i:${k++}"><path d="M${x - 5} ${y - 5}l10 10m0-10l-10 10" stroke="${HALO}" stroke-width="5" stroke-linecap="round"/><path d="M${x - 5} ${y - 5}l10 10m0-10l-10 10" stroke="var(--ink)" stroke-width="2.4" stroke-linecap="round"/></g>`));
+      return B('gold', o);
+    },
+    dimred: () => {
+      // a Swiss roll seen end-on (a spiral), unrolled into a strip; colors follow the position along the roll
+      const C = ['blue', 'teal', 'green', 'gold', 'orange', 'rose'], N = 36;
+      const col = i => C[Math.min(5, Math.floor(i / N * 6))];
+      const sp = []; for (let i = 0; i <= 80; i++) { const t = 1.5 * Math.PI + i / 80 * 3 * Math.PI; sp.push([40 + 2.2 * t * Math.cos(t), 48 + 2.2 * t * Math.sin(t)]); }
+      let o = `<path d="${pd(sp)}" fill="none" stroke="${v('slate')}" stroke-opacity=".25" stroke-width="9" stroke-linecap="round"/>`;
+      for (let i = 0; i < N; i++) { const t = 1.5 * Math.PI + (i + 0.5) / N * 3 * Math.PI, j = (R(i) - 0.5) * 4; o += dot(40 + (2.2 * t + j) * Math.cos(t), 48 + (2.2 * t + j) * Math.sin(t), 2.4, col(i), i); }
+      o += draw('M76 48H90', 'slate', 2) + `<path d="M86 43l5 5-5 5" fill="none" stroke="${v('slate')}" stroke-width="2"/>`;
+      o += `<rect x="98" y="28" width="56" height="40" rx="3" fill="var(--surface)" fill-opacity=".5" stroke="${v('slate')}" stroke-opacity=".4"/>`;
+      for (let i = 0; i < N; i++) o += dot(102 + (i / (N - 1)) * 48, 34 + (i % 3) * 14 + (R(i + 9) - 0.5) * 6, 2.4, col(i), N + i);
+      o += tx(40, 92, '3-D roll', 6.5, 'var(--ink)', 'text-anchor="middle" font-weight="700"') + tx(126, 80, '2-D map', 6.5, 'var(--ink)', 'text-anchor="middle" font-weight="700"');
+      return B('green', o);
+    },
+    rl: () => {
+      // a real value iteration on a 7 x 4 grid: goal +1, trap -1, two walls, gamma 0.9; arrows follow the greedy policy
+      const W = 7, H = 4, G = [6, 0], T = [6, 1], wall = (i, j) => i === 3 && (j === 1 || j === 2);
+      const term = (i, j) => (i === G[0] && j === G[1]) || (i === T[0] && j === T[1]);
+      let V = Array.from({ length: W }, () => Array(H).fill(0));
+      const M = [[1, 0], [0, -1], [-1, 0], [0, 1]];
+      const nb = (i, j, m) => { const a = i + m[0], b = j + m[1]; return a < 0 || b < 0 || a >= W || b >= H || wall(a, b) ? [i, j] : [a, b]; };
+      const val = (i, j) => (i === G[0] && j === G[1] ? 1 : i === T[0] && j === T[1] ? -1 : V[i][j]);
+      for (let it = 0; it < 40; it++) V = V.map((c, i) => c.map((_, j) => (term(i, j) || wall(i, j) ? 0 : Math.max(...M.map(m => 0.9 * val(...nb(i, j, m)))))));
+      let o = '', k = 0;
+      for (let j = 0; j < H; j++) for (let i = 0; i < W; i++) {
+        const x = 10 + i * 20, y = 8 + j * 20;
+        if (wall(i, j)) { o += `<rect x="${x}" y="${y}" width="19" height="19" fill="${v('slate')}"/>`; continue; }
+        if (term(i, j)) { const g = i === G[0] && j === G[1]; o += `<rect class="pop" style="--i:${30}" x="${x}" y="${y}" width="19" height="19" fill="${v(g ? 'gold' : 'rose')}"/>` + tx(x + 9.5, y + 13, g ? '+1' : '−1', 7.5, 'var(--surface)', 'text-anchor="middle" font-weight="700"'); continue; }
+        o += `<rect class="pop" style="--i:${k++}" x="${x}" y="${y}" width="19" height="19" fill="${v('teal')}" fill-opacity="${(0.1 + 0.75 * Math.max(0, V[i][j])).toFixed(2)}"/>`;
+        let best = 0; M.forEach((m, q) => { if (val(...nb(i, j, m)) > val(...nb(i, j, M[best]))) best = q; });
+        const [dx, dy] = M[best], cx = x + 9.5, cy = y + 9.5;
+        o += `<path d="M${f1(cx - dx * 5)} ${f1(cy - dy * 5)}L${f1(cx + dx * 5)} ${f1(cy + dy * 5)}m${f1(-dx * 3 - dy * 3)} ${f1(-dy * 3 + dx * 3)}l${f1(dx * 3 + dy * 3)} ${f1(dy * 3 - dx * 3)}l${f1(-dx * 3 + dy * 3)} ${f1(-dy * 3 - dx * 3)}" fill="none" stroke="var(--ink)" stroke-opacity=".7" stroke-width="1.4" stroke-linecap="round" stroke-linejoin="round"/>`;
+      }
+      o += `<rect x="9.5" y="67.5" width="20" height="20" fill="none" stroke="${v('orange')}" stroke-width="1.8"/>` + tx(19.5, 94.5, 'V = ' + V[0][3].toFixed(2), 5.6, v('orange'), 'text-anchor="middle" font-weight="700"');
+      return B('slate', o);
+    },
+    search: () => {
+      // a real A* search (Manhattan heuristic) on a 10 x 6 grid with two walls: expanded cells, the frontier and the path
+      const W = 10, H = 6, S = [0, 5], Gl = [9, 0], wall = (i, j) => (i === 3 && j <= 3) || (i === 6 && j >= 2);
+      const h = (i, j) => Math.abs(i - Gl[0]) + Math.abs(j - Gl[1]), key = (i, j) => i + ',' + j;
+      const g = { [key(...S)]: 0 }, par = {}, closed = [], open = [S];
+      while (open.length) {
+        open.sort((a, b) => (g[key(...a)] + h(...a)) - (g[key(...b)] + h(...b)) || h(...a) - h(...b));
+        const [i, j] = open.shift(); if (closed.some(c => c[0] === i && c[1] === j)) continue;
+        closed.push([i, j]); if (i === Gl[0] && j === Gl[1]) break;
+        [[1, 0], [-1, 0], [0, 1], [0, -1]].forEach(([dx, dy]) => { const a = i + dx, b = j + dy, kk = key(a, b); if (a < 0 || b < 0 || a >= W || b >= H || wall(a, b)) return; if (g[kk] === undefined || g[key(i, j)] + 1 < g[kk]) { g[kk] = g[key(i, j)] + 1; par[kk] = [i, j]; open.push([a, b]); } });
+      }
+      const cx = i => 5 + i * 15 + 7, cy = j => 3 + j * 15 + 7;
+      let o = '';
+      for (let i = 0; i < W; i++) for (let j = 0; j < H; j++) {
+        const x = 5 + i * 15, y = 3 + j * 15;
+        if (wall(i, j)) o += `<rect x="${x}" y="${y}" width="14" height="14" fill="${v('slate')}"/>`;
+        else o += `<rect x="${x}" y="${y}" width="14" height="14" fill="var(--surface)" fill-opacity=".55"/>`;
+      }
+      closed.forEach(([i, j], n) => (o += `<rect class="pop" style="--i:${n}" x="${5 + i * 15}" y="${3 + j * 15}" width="14" height="14" fill="${v('orange')}" fill-opacity=".55"/>`));
+      open.filter(([i, j]) => !closed.some(c => c[0] === i && c[1] === j)).forEach(([i, j]) => (o += `<rect x="${5.8 + i * 15}" y="${3.8 + j * 15}" width="12.4" height="12.4" fill="${v('gold')}" fill-opacity=".35"/>`));
+      const path = []; let c = Gl; while (c) { path.unshift([cx(c[0]), cy(c[1])]); c = par[key(...c)]; }
+      o += draw(pd(path), 'purple', 3);
+      o += `<circle cx="${cx(S[0])}" cy="${cy(S[1])}" r="5" fill="${v('green')}" stroke="${HALO}" stroke-width="1.2"/><circle cx="${cx(Gl[0])}" cy="${cy(Gl[1])}" r="5" fill="${v('rose')}" stroke="${HALO}" stroke-width="1.2"/>`;
+      return B('orange', o);
+    },
+    generative: () => {
+      // noise particles flow to samples on the target (a ring)
+      let o = '';
+      for (let i = 0; i < 26; i++) o += `<circle cx="${f1(6 + 148 * R(i + 300))}" cy="${f1(4 + 88 * R(i + 400))}" r="1.6" fill="${v('slate')}" fill-opacity=".45"/>`;
+      for (let i = 0; i < 40; i++) { const t = i / 40 * 2 * Math.PI, r = 1 + 0.06 * (R(i) - 0.5); o += dot(96 + 46 * r * Math.cos(t), 48 + 32 * r * Math.sin(t), 2.3, 'purple', i); }
+      [[10, 22, 1], [24, 90, -1], [154, 8, 1]].forEach(([x0, y0, ang], n) => {
+        const a = Math.atan2((y0 - 48) / 32, (x0 - 96) / 46) + ang * 0.15, x1 = 96 + 46 * Math.cos(a), y1 = 48 + 32 * Math.sin(a), p = [];
+        for (let k = 0; k <= 10; k++) { const u = k / 10, jit = (1 - u) * 7; p.push([x0 + (x1 - x0) * u + jit * (R(n * 20 + k) - 0.5), y0 + (y1 - y0) * u + jit * (R(n * 20 + k + 50) - 0.5)]); }
+        o += draw(pd(p), 'orange', 1.6) + `<circle cx="${x0}" cy="${y0}" r="3" fill="${v('slate')}"/><circle cx="${f1(x1)}" cy="${f1(y1)}" r="3.2" fill="${v('orange')}" stroke="${HALO}" stroke-width="1.2"/>`;
+      });
+      o += tx(6, 10, 'noise → data', 6.8, v('orange'), 'font-weight="700"');
+      return B('rose', o);
+    },
+    cnn: () => {
+      // a real convolution: a vertical-edge kernel slides over a digit 7; the highlighted output cell is the sum in the box
+      const img = ['0111110', '0000010', '0000100', '0001000', '0001000', '0010000', '0010000'].map(r => [...r].map(Number));
+      const K = [[-1, 0, 1], [-1, 0, 1], [-1, 0, 1]];
+      const out = Array.from({ length: 5 }, (_, r) => Array.from({ length: 5 }, (_, c) => K.reduce((s0, kr, a) => s0 + kr.reduce((s1, kv, b) => s1 + kv * img[r + a][c + b], 0), 0)));
+      let o = '';
+      img.forEach((row, r) => row.forEach((p, c) => (o += `<rect x="${6 + c * 10}" y="${13 + r * 10}" width="9.4" height="9.4" fill="${v('slate')}" fill-opacity="${p ? 0.85 : 0.12}"/>`)));
+      K.forEach((row, r) => row.forEach((kv, c) => (o += `<rect x="${84 + c * 9}" y="${34 + r * 9}" width="8.4" height="8.4" fill="${kv > 0 ? v('teal') : kv < 0 ? v('rose') : 'var(--surface)'}" fill-opacity="${kv ? 0.8 : 1}"/>` + tx(88.2 + c * 9, 40.4 + r * 9, kv > 0 ? '1' : kv < 0 ? '−1' : '0', 4.6, kv ? 'var(--surface)' : 'var(--ink)', 'text-anchor="middle" font-weight="700"'))));
+      o += tx(97.5, 29, 'kernel', 6, 'var(--ink)', 'text-anchor="middle" font-weight="700"');
+      let k = 0;
+      out.forEach((row, r) => row.forEach((y, c) => (o += `<rect class="pop" style="--i:${k++}" x="${118 + c * 8}" y="${28 + r * 8}" width="7.4" height="7.4" fill="${v(y >= 0 ? 'teal' : 'rose')}" fill-opacity="${(0.12 + 0.88 * Math.min(1, Math.abs(y) / 3)).toFixed(2)}"/>`)));
+      const R0 = 1, C0 = 2;   // output row 1, column 2
+      o += `<rect x="${6 + C0 * 10 - 0.8}" y="${13 + R0 * 10 - 0.8}" width="31" height="31" fill="none" stroke="${v('orange')}" stroke-width="2"/>`;
+      o += `<rect x="${118 + C0 * 8 - 0.6}" y="${28 + R0 * 8 - 0.6}" width="8.6" height="8.6" fill="none" stroke="${v('orange')}" stroke-width="1.6"/>`;
+      o += draw(`M${6 + C0 * 10 + 30} ${13 + R0 * 10}L${118 + C0 * 8} ${28 + R0 * 8}`, 'orange', 1.2) + draw(`M${6 + C0 * 10 + 30} ${13 + R0 * 10 + 30}L${118 + C0 * 8} ${28 + R0 * 8 + 8}`, 'orange', 1.2);
+      o += tx(138, 78, 'sum = ' + out[R0][C0], 6, v('orange'), 'text-anchor="middle" font-weight="700"');
+      return B('blue', o);
+    },
+    language: () => {
+      const P = [['on', 0.46], ['down', 0.22], ['there', 0.14], ['up', 0.1], ['still', 0.08]];
+      let o = '';
+      [['the', 'blue'], ['cat', 'teal'], ['sat', 'orange']].forEach(([t, c], i) => (o += `<rect class="pop" style="--i:${i}" x="${10 + i * 34}" y="8" width="30" height="16" rx="4" fill="${v(c)}"/>` + tx(25 + i * 34, 19.6, t, 9, 'var(--surface)', 'text-anchor="middle" font-weight="700"')));
+      o += `<rect x="112" y="8" width="38" height="16" rx="4" fill="none" stroke="${v('purple')}" stroke-width="1.6" stroke-dasharray="3 2"/>` + tx(131, 19.6, '?', 9, v('purple'), 'text-anchor="middle" font-weight="700"');
+      P.forEach(([t, p], i) => { const y = 33 + i * 12; o += tx(36, y + 6.6, t, 7, 'var(--ink)', 'text-anchor="end"') + `<rect class="pop" style="--i:${i + 3}" x="40" y="${y}" width="${f1(p * 180)}" height="8" rx="1.5" fill="${v(i ? 'slate' : 'purple')}" fill-opacity="${i ? 0.5 : 1}"/>` + tx(44 + p * 180, y + 6.6, p.toFixed(2), 5.6, 'var(--ink)'); });
+      o += `<path d="M134 31.5h4v35h-4" fill="none" stroke="${v('orange')}" stroke-width="1.4"/>` + tx(141, 47, 'top-p', 6, v('orange'), 'font-weight="700"') + tx(141, 55, '0.82', 6, v('orange'), 'font-weight="700"');
+      return B('purple', o);
+    },
+    attention: () => {
+      const Tk = ['the', 'cat', 'sat', 'on', 'a', 'mat'], x0 = 34, y0 = 22, d = 11;
+      let o = '';
+      Tk.forEach((t, i) => { o += tx(x0 - 3, y0 + i * d + 7.6, t, 6.5, 'var(--ink)', 'text-anchor="end"'); o += tx(x0 + i * d + 5.5, y0 - 3, t, 5.6, 'var(--ink)', 'text-anchor="middle"'); });
+      const Wt = [];
+      for (let i = 0; i < 6; i++) { const r = []; let sum = 0; for (let j = 0; j <= i; j++) { const w = j === i - 1 ? 3 : j === i ? 1.2 : 0.3 + R(i * 7 + j); r.push(w); sum += w; } Wt.push(r.map(w => w / sum)); }
+      for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++)
+        o += j > i ? `<rect x="${x0 + j * d}" y="${y0 + i * d}" width="${d - 1}" height="${d - 1}" fill="${v('slate')}" fill-opacity=".1"/>`
+          : `<rect class="pop" style="--i:${i * 6 + j}" x="${x0 + j * d}" y="${y0 + i * d}" width="${d - 1}" height="${d - 1}" fill="${v('teal')}" fill-opacity="${(0.12 + 0.88 * Math.min(1, Wt[i][j] * 1.6)).toFixed(2)}"/>`;
+      o += `<rect x="${x0 - 1}" y="${y0 + 2 * d - 1}" width="${3 * d + 1}" height="${d + 1}" fill="none" stroke="${v('orange')}" stroke-width="1.8"/>`;
+      const bx = 112;
+      o += `<line x1="${bx - 4}" y1="84" x2="154" y2="84" stroke="${v('slate')}"/>`;
+      Wt[2].forEach((w, j) => (o += `<rect class="pop" style="--i:${36 + j}" x="${bx + j * 14}" y="${f1(84 - w * 70)}" width="10" height="${f1(w * 70)}" fill="${v(j === 1 ? 'orange' : 'teal')}"/>` + tx(bx + j * 14 + 5, 91.5, Tk[j], 5.4, 'var(--ink)', 'text-anchor="middle"')));
+      o += draw(`M${x0 + 3 * d + 2} ${y0 + 2.5 * d}C96 ${y0 + 2.5 * d} 100 40 ${bx + 4} 40`, 'orange', 1.4);
+      o += tx(bx + 20, 14, 'softmax', 6.5, v('orange'), 'text-anchor="middle" font-weight="700"');
+      return B('teal', o);
+    },
+    gpt: () => {
+      // prompt tokens join the residual stream, which passes an attention block and an MLP block, then the next-token probabilities
+      let o = '';
+      [['The', 'blue'], ['sky', 'teal'], ['is', 'gold'], ['so', 'purple']].forEach(([t, c], i) => {
+        const y = 14 + i * 18;
+        o += `<path d="M34 ${y + 5.5}C40 ${y + 5.5} 38 50 44 50" fill="none" stroke="${v(c)}" stroke-opacity=".6" stroke-width="1.2"/>`;
+        o += `<rect class="pop" style="--i:${i}" x="6" y="${y}" width="28" height="11" rx="3" fill="${v(c)}"/>` + tx(20, y + 8.2, t, 6.8, 'var(--surface)', 'text-anchor="middle" font-weight="700"');
+      });
+      o += draw('M44 50H118', 'purple', 3);
+      [[52, 'attention', 'teal'], [84, 'MLP', 'gold']].forEach(([x, t, c], i) => {
+        o += `<path d="M${x + 4} 50V34M${x + 24} 34V50" fill="none" stroke="${v(c)}" stroke-width="1.4"/>`;
+        o += `<rect class="pop" style="--i:${4 + i}" x="${x - 2}" y="18" width="32" height="16" rx="3" fill="${s(c)}" stroke="${v(c)}" stroke-width="1.4"/>` + tx(x + 14, 28.6, t, 6, 'var(--ink)', 'text-anchor="middle" font-weight="700"');
+        o += `<circle cx="${x + 24}" cy="50" r="4" fill="var(--surface)" stroke="${v('purple')}" stroke-width="1.4"/><path d="M${x + 21.6} 50h4.8M${x + 24} 47.6v4.8" stroke="${v('purple')}" stroke-width="1.2"/>`;
+      });
+      o += tx(81, 66, 'residual stream', 6, v('purple'), 'text-anchor="middle" font-weight="700"');
+      [['blue', 0.58], ['clear', 0.2], ['dark', 0.12]].forEach(([t, p], i) => { const x = 122 + i * 12; o += `<rect class="pop" style="--i:${6 + i}" x="${x}" y="${f1(84 - p * 90)}" width="9" height="${f1(p * 90)}" fill="${v(i ? 'slate' : 'orange')}" fill-opacity="${i ? 0.5 : 1}"/>`; });
+      o += tx(138, 92, 'blue · clear · dark', 4.8, 'var(--ink)', 'text-anchor="middle"');
+      return B('blue', o);
+    },
+    regression: () => {
+      // a real least-squares fit and a Huber fit (iteratively reweighted) on ten points with one outlier
+      const P = []; for (let i = 0; i < 10; i++) { const x = 16 + i * 14; P.push([x, 76 - 0.42 * (x - 16) + (R(i + 70) - 0.5) * 8]); }
+      P.push([128, 88]);
+      const fit = w => { let sw = 0, sx = 0, sy = 0, sxx = 0, sxy = 0; P.forEach(([x, y], i) => { sw += w[i]; sx += w[i] * x; sy += w[i] * y; sxx += w[i] * x * x; sxy += w[i] * x * y; }); const b = (sw * sxy - sx * sy) / (sw * sxx - sx * sx); return [(sy - b * sx) / sw, b]; };
+      const ls = fit(P.map(() => 1)); let hb = ls;
+      for (let it = 0; it < 30; it++) hb = fit(P.map(([x, y]) => { const r = Math.abs(y - hb[0] - hb[1] * x); return r <= 4 ? 1 : 4 / r; }));
+      const at = (m, x) => m[0] + m[1] * x;
+      let o = '';
+      P.forEach(([x, y]) => (o += `<line x1="${x}" y1="${f1(y)}" x2="${x}" y2="${f1(at(hb, x))}" stroke="${v('slate')}" stroke-opacity=".6"/>`));
+      o += `<path d="M8 ${f1(at(ls, 8))}L152 ${f1(at(ls, 152))}" stroke="${v('rose')}" stroke-width="2" stroke-dasharray="5 3"/>`;
+      o += draw(`M8 ${f1(at(hb, 8))}L152 ${f1(at(hb, 152))}`, 'green', 2.4);
+      P.forEach(([x, y], i) => (o += dot(x, y, i === 10 ? 4.4 : 3.4, i === 10 ? 'rose' : 'blue', i)));
+      o += tx(8, 12, 'least squares', 6.6, v('rose'), 'font-weight="700"') + tx(8, 21, 'Huber', 6.6, v('green'), 'font-weight="700"');
+      return B('gold', o);
+    },
+    bayes: () => {
+      const base = 82, prior = gauss(70, 34, 28, base), lik = gauss(104, 20, 40, base), post = gauss(94, 14, 62, base);
+      let o = `<rect x="67" y="10" width="54" height="${base - 10}" fill="${v('purple')}" fill-opacity=".07"/>`;
+      o += `<path d="M6 ${base}${pd(post).replace('M', 'L')}L154 ${base}Z" fill="${v('purple')}" fill-opacity=".22"/>`;
+      o += `<path d="${pd(prior)}" fill="none" stroke="${v('slate')}" stroke-width="1.8" stroke-dasharray="4 3"/>`;
+      o += draw(pd(lik), 'gold', 1.8) + draw(pd(post), 'purple', 2.6);
+      o += `<line x1="6" y1="${base}" x2="154" y2="${base}" stroke="${v('slate')}"/>`;
+      [86, 96, 104, 110, 100].forEach((x, i) => (o += `<circle class="pop" style="--i:${i}" cx="${x}" cy="${base + 6}" r="2.6" fill="${v('gold')}"/>`));
+      [['prior', 'slate', 10], ['likelihood', 'gold', 20], ['posterior', 'purple', 30]].forEach(([t, c, y]) => (o += tx(10, y, t, 6.8, v(c), 'font-weight="700"')));
+      return B('blue', o);
+    }
+  };
+
 
   window.PG_TOPICS = [
     ['supervised', 'Supervised learning'], ['optimization', 'Optimization'], ['unsupervised', 'Unsupervised learning'],
@@ -20,87 +249,101 @@
 
   window.PG_CATALOG = [
     { slug: 'classify', ready: true, topic: 'supervised', title: 'Classifier studio', uses: ['data', 'classify-views'],
+      tagline: 'Compare ten classifiers on the same points and see why each one decides.',
       blurb: 'Draw two or three classes, or bring your own table, then compare ten classifiers on the same points. Click any point or any place on the plane and the Inspector shows exactly why the model decided as it did; five explain modes add a block diagram of each method, the evidence behind a prediction, a step-by-step replay, a map of the methods, a two-method showdown and a guessing game.',
       methods: ['logistic regression', 'k-nearest neighbors', 'naive Bayes', 'LDA', 'QDA', 'decision tree', 'random forest', 'AdaBoost', 'gradient boosting', 'linear SVM', 'kernel SVM'],
       notes: ['4.3', '4.7', '4.8', '4.9', '4.10', '4.11'],
-      thumb: svg(`<rect width="160" height="96" fill="${s('blue')}"/><path d="M0 0H92C70 30 98 60 74 96H0Z" fill="${s('orange')}"/><path d="M92 0C70 30 98 60 74 96" fill="none" stroke="${v('slate')}" stroke-width="2"/>` + dots([[24, 20], [40, 44], [18, 62], [52, 74], [34, 84], [56, 26]], 'orange') + sq([[110, 18], [128, 40], [104, 58], [138, 72], [118, 84], [146, 26]], 'blue') + `<circle cx="56" cy="26" r="7" fill="none" stroke="${v('purple')}" stroke-width="1.6"/>`) },
+      thumb: TH.classify() },
 
     { slug: 'optimize', ready: true, topic: 'optimization', title: 'Optimizer arena',
+      tagline: 'Race seven optimizers across famous loss surfaces, one step at a time.',
       blurb: 'Race gradient descent, momentum, Nesterov, AdaGrad, RMSProp, Adam and Newton\'s method across famous loss surfaces in 2-D and 3-D. Click any step to see the update with its numbers. Three modes look inside one update as a block diagram, replay it box by box, or ask you to guess the winner before the race.',
       methods: ['gradient descent', 'stochastic gradient descent', 'momentum', 'Nesterov', 'AdaGrad', 'RMSProp', 'Adam', 'Newton\'s method'],
       notes: ['4.2', '7.2', '7.6', '7.7'],
-      thumb: svg(`<rect width="160" height="96" fill="${s('teal')}"/>` + [42, 32, 23, 14, 6].map((r, i) => `<ellipse cx="104" cy="54" rx="${r * 1.6}" ry="${r}" fill="none" stroke="${v('teal')}" stroke-opacity="${0.35 + i * 0.12}" stroke-width="1.4"/>`).join('') + `<polyline points="18,14 40,46 52,22 66,52 76,38 88,56 98,50 104,54" fill="none" stroke="${v('orange')}" stroke-width="2.2"/><polyline points="18,14 50,30 76,44 96,52 104,54" fill="none" stroke="${v('purple')}" stroke-width="2.2"/><circle cx="104" cy="54" r="3.5" fill="${v('gold')}"/>`) },
+      thumb: TH.optimize() },
 
     { slug: 'neural', ready: true, topic: 'deep', title: 'Neural network lab', uses: ['data'],
+      tagline: 'Build and train a network, and watch backpropagation step by step.',
       blurb: 'Build a network layer by layer and train it in your browser, on the given data or your own table. Click a neuron to see what it has learned, click a connection to see its weight and gradient, and watch backpropagation one step at a time. Three modes add a block diagram of the forward pass, backpropagation replayed step by step, and a guessing game.',
       methods: ['multilayer perceptron', 'activations', 'initialization', 'backpropagation', 'L2 and dropout', 'SGD, momentum and Adam', 'vanishing gradients'],
       notes: ['6.2', '6.3', '7.1', '7.4', '7.5', '8.1'],
-      thumb: svg(`<rect width="160" height="96" fill="${s('purple')}"/>` + (() => { let o = ''; const L = [[30, [24, 48, 72]], [80, [16, 38, 58, 80]], [130, [36, 60]]]; for (let i = 0; i < 2; i++) for (const a of L[i][1]) for (const b of L[i + 1][1]) o += `<line x1="${L[i][0]}" y1="${a}" x2="${L[i + 1][0]}" y2="${b}" stroke="${v(i ? 'orange' : 'blue')}" stroke-opacity=".55" stroke-width="1.4"/>`; L.forEach(([x, ys], i) => ys.forEach(y => (o += `<circle cx="${x}" cy="${y}" r="7" fill="${v(['blue', 'purple', 'orange'][i])}"/>`))); return o; })()) },
+      thumb: TH.neural() },
 
     { slug: 'cluster', ready: true, topic: 'unsupervised', title: 'Clustering lab', uses: ['data'],
+      tagline: 'Run six clustering methods on the same points, step by step.',
       blurb: 'Run k-means, Gaussian mixtures, DBSCAN (density-based clustering), agglomerative clustering, mean shift and spectral clustering on the same points, step by step. Click a point to see its distances, responsibilities or neighborhood, or load your own table. Four modes show why a point is in its cluster, replay each method step by step, pit two methods against each other and ask you to guess first.',
       methods: ['k-means', 'k-means++', 'Gaussian mixture (EM)', 'DBSCAN', 'agglomerative', 'mean shift', 'spectral clustering', 'silhouette and adjusted Rand index'],
       notes: ['5.1', '5.2', '5.3', '5.4'],
-      thumb: svg(`<rect width="160" height="96" fill="${s('gold')}"/><ellipse cx="44" cy="40" rx="26" ry="18" fill="${s('blue')}" stroke="${v('blue')}" stroke-width="1.4"/><ellipse cx="112" cy="58" rx="30" ry="20" fill="${s('rose')}" stroke="${v('rose')}" stroke-width="1.4"/>` + dots([[34, 36], [48, 44], [56, 34], [40, 48], [30, 42]], 'blue', 3) + dots([[100, 56], [118, 50], [124, 66], [108, 66], [130, 56]], 'rose', 3) + `<path d="M44 40l-4-4m4 4l4-4m-4 4l-4 4m4-4l4 4" stroke="${v('ink')}" stroke-width="2"/>`) },
+      thumb: TH.cluster() },
 
     { slug: 'dimred', ready: true, topic: 'unsupervised', title: 'Dimensionality reduction lab', uses: ['data'],
+      tagline: 'Flatten a Swiss roll and digits into two dimensions with four methods.',
       blurb: 'Unroll a Swiss roll and squeeze digits into two dimensions with principal component analysis (PCA), multidimensional scaling (MDS), Isomap and t-SNE (t-distributed stochastic neighbor embedding) side by side. Brush a neighborhood and see which neighbors each method keeps, loses or invents, or load your own table. Four modes open each method as a block diagram, replay it step by step, pit two methods against each other and ask you to guess which keeps the most neighbors.',
       methods: ['PCA', 'SVD reconstruction', 'MDS', 'Isomap', 't-SNE'],
       notes: ['5.6', '5.7'],
-      thumb: svg(`<rect width="160" height="96" fill="${s('green')}"/><path d="M22 70C10 40 40 14 62 30S58 70 40 58" fill="none" stroke="${v('purple')}" stroke-width="7" stroke-opacity=".7"/><path d="M78 48h16" stroke="${v('ink')}" stroke-width="2"/><path d="M90 43l6 5-6 5" fill="none" stroke="${v('ink')}" stroke-width="2"/><rect x="104" y="40" width="44" height="16" rx="3" fill="url(#)" /><g>${[0, 1, 2, 3, 4, 5].map(i => `<rect x="${104 + i * 7.3}" y="40" width="7.3" height="16" fill="${['var(--p-blue)', 'var(--p-teal)', 'var(--p-green)', 'var(--p-gold)', 'var(--p-orange)', 'var(--p-rose)'][i]}"/>`).join('')}</g>`) },
+      thumb: TH.dimred() },
 
     { slug: 'rl', ready: true, topic: 'rl', title: 'Grid world lab',
+      tagline: 'Paint a grid world and watch six reinforcement learning methods solve it.',
       blurb: 'Paint walls, traps, wind and rewards, then watch value iteration, policy iteration, Monte Carlo, SARSA (state, action, reward, state, action), Q-learning and Dyna-Q solve it. Click a cell to see its Bellman backup with the numbers. Four modes add the backup as a block diagram, a step-by-step replay, a two-method showdown and a game: guess the learned arrow.',
       methods: ['value iteration', 'policy iteration', 'Monte Carlo control', 'SARSA', 'Q-learning', 'expected SARSA', 'Dyna-Q', 'policy evaluation'],
       notes: ['10.1', '10.2', '10.3'],
-      thumb: svg(`<rect width="160" height="96" fill="${s('slate')}"/>` + (() => { let o = ''; for (let i = 0; i < 8; i++) for (let j = 0; j < 4; j++) { const t = (i + (3 - j)) / 10; o += `<rect x="${8 + i * 18}" y="${6 + j * 21}" width="17" height="20" fill="${v('teal')}" fill-opacity="${0.15 + 0.7 * t}"/>`; } return o; })() + `<rect x="62" y="27" width="17" height="41" fill="${v('slate')}"/><rect x="134" y="6" width="17" height="20" fill="${v('gold')}"/><path d="M20 80h14m-4-4 4 4-4 4M44 80V66m-4 4 4-4 4 4" stroke="${v('ink')}" stroke-width="2" fill="none"/>`) },
+      thumb: TH.rl() },
 
     { slug: 'search', ready: true, topic: 'rl', title: 'Search and planning lab',
+      tagline: 'Draw a maze and race five search algorithms, A* included, to the goal.',
       blurb: 'Draw a maze, place weights and mud, and race breadth-first, depth-first, uniform-cost, greedy best-first and A* search. Edit the heuristic and watch the frontier change; click a cell to see its f = g + h. A game-tree mode shows minimax and alpha-beta pruning. Four modes explain why each cell is expanded, replay the search step by step, race two searches on one maze and ask you to guess the next cell.',
       methods: ['breadth-first search', 'depth-first search', 'uniform-cost search', 'greedy best-first', 'A*', 'weighted A*', 'bidirectional BFS', 'minimax', 'alpha-beta pruning'],
       notes: ['1.1'],
-      thumb: svg(`<rect width="160" height="96" fill="${s('orange')}"/>` + (() => { let o = ''; for (let i = 0; i < 10; i++) for (let j = 0; j < 6; j++) { const d = Math.hypot(i - 1, j - 4); if (d < 5.5) o += `<rect x="${6 + i * 15}" y="${4 + j * 15}" width="14" height="14" fill="${v(d < 3.6 ? 'gold' : 'orange')}" fill-opacity="${d < 3.6 ? 0.45 : 0.3}"/>`; } return o; })() + `<polyline points="20,71 35,71 50,56 65,41 95,41 125,26 140,11" fill="none" stroke="${v('purple')}" stroke-width="3"/><circle cx="20" cy="71" r="5" fill="${v('green')}"/><circle cx="140" cy="11" r="5" fill="${v('rose')}"/>`) },
+      thumb: TH.search() },
 
     { slug: 'generative', ready: true, topic: 'generative', title: 'Diffusion and generative lab', uses: ['data'],
+      tagline: 'Generate 2-D samples five ways and follow a particle back through diffusion.',
       blurb: 'Pick a 2-D target shape, or bring your own 2-D table, and generate samples five ways: a Gaussian mixture, kernel density, a generative adversarial network (GAN), a variational autoencoder (VAE) and diffusion. Pin a particle and follow its reverse diffusion path, arrow by arrow. Four modes take one diffusion step apart, replay it, race two settings, or ask you to guess where a particle lands.',
       methods: ['Gaussian mixture sampling', 'kernel density', 'GAN', 'VAE', 'diffusion (DDPM, probability-flow ODE)', 'score function'],
       notes: ['12.1', '12.2', '12.3', '12.4'],
-      thumb: svg(`<rect width="160" height="96" fill="${s('rose')}"/>` + Array.from({ length: 40 }, (_, i) => { const t = i / 40 * 2 * Math.PI, r = 30 + (i % 3) * 2; return `<circle cx="${80 + r * Math.cos(t) * 1.4}" cy="${48 + r * Math.sin(t)}" r="2.2" fill="${v('purple')}"/>`; }).join('') + `<path d="M24 20C40 30 56 22 70 30" fill="none" stroke="${v('orange')}" stroke-width="2" stroke-dasharray="3 3"/><circle cx="24" cy="20" r="3" fill="${v('orange')}"/>`) },
+      thumb: TH.generative() },
 
     { slug: 'cnn', ready: true, topic: 'deep', title: 'Convolution lab',
+      tagline: 'Slide a kernel over an image and see every product behind an output pixel.',
       blurb: 'Draw a digit or pick an image, choose or edit a kernel, and set stride, padding and pooling. Click an output pixel to light up its receptive field and see every product in its sum. Four modes open one pixel\'s block diagram, replay it step by step, pit two kernels against each other and let you guess what a kernel finds; or load your own picture.',
       methods: ['2-D convolution', 'stride and padding', 'edge and blur kernels', 'max and average pooling', 'receptive fields', 'feature maps', 'dilation', 'learning a kernel'],
       notes: ['9.1'],
-      thumb: svg(`<rect width="160" height="96" fill="${s('blue')}"/>` + (() => { let o = ''; for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) o += `<rect x="${10 + i * 11}" y="${14 + j * 11}" width="10" height="10" fill="${v('slate')}" fill-opacity="${((i * 7 + j * 3) % 5) / 6 + 0.1}"/>`; for (let i = 0; i < 4; i++) for (let j = 0; j < 4; j++) o += `<rect x="${104 + i * 11}" y="${25 + j * 11}" width="10" height="10" fill="${v('teal')}" fill-opacity="${((i + j * 2) % 4) / 4 + 0.2}"/>`; return o; })() + `<rect x="21" y="25" width="32" height="32" fill="none" stroke="${v('orange')}" stroke-width="2.2"/><path d="M53 41L104 30" stroke="${v('orange')}" stroke-width="1.6"/><rect x="104" y="25" width="10" height="10" fill="none" stroke="${v('orange')}" stroke-width="2.2"/>`) },
+      thumb: TH.cnn() },
 
     { slug: 'language', ready: true, topic: 'language', title: 'Tokens and decoding lab',
+      tagline: 'Build a tokenizer, train a small model and generate text five ways.',
       blurb: 'Watch byte-pair encoding build a vocabulary merge by merge, train a small n-gram model on a text, then generate with greedy, beam search, temperature, top-k and top-p. Click a token to see the distribution it came from. Three modes take one decoding step apart: a block diagram from logits to the sampled token, a step-by-step replay, and a game where you guess the next token.',
       methods: ['byte-pair encoding', 'n-gram language model', 'greedy decoding', 'beam search', 'temperature', 'top-k', 'top-p (nucleus)', 'min-p', 'repetition penalty'],
       notes: ['11.1', '11.9'],
-      thumb: svg(`<rect width="160" height="96" fill="${s('purple')}"/>` + [['the', 10, 'blue'], ['cat', 42, 'teal'], ['sat', 74, 'orange']].map(([t, x, c]) => `<rect x="${x}" y="14" width="28" height="18" rx="4" fill="${v(c)}"/><text x="${x + 14}" y="27" text-anchor="middle" font-size="11" font-weight="700" fill="var(--surface)" font-family="sans-serif">${t}</text>`).join('') + [62, 40, 22, 12, 6].map((h, i) => `<rect x="${106 + i * 10}" y="${84 - h}" width="8" height="${h}" fill="${v(i ? 'slate' : 'purple')}" fill-opacity="${i ? 0.45 : 1}"/>`).join('') + `<rect x="106" y="14" width="40" height="18" rx="4" fill="none" stroke="${v('purple')}" stroke-width="1.6" stroke-dasharray="3 2"/>`) },
+      thumb: TH.language() },
 
     { slug: 'attention', ready: true, topic: 'language', title: 'Attention lab',
+      tagline: 'Train a small transformer and watch its attention learn the pattern.',
       blurb: 'Train a small transformer (one or two blocks) in your browser on a small task, such as reversing or sorting a sequence, and watch its attention learn the pattern. Click any attention cell to trace query, key, softmax and the weighted sum of values. Four modes follow one query through a head: a block diagram with the real numbers, a step-by-step replay, a showdown of two settings and a guessing game.',
       methods: ['queries, keys and values', 'scaled dot-product attention', 'softmax', 'causal mask', 'multi-head attention', 'positional encoding', 'layer norm', 'residual stream'],
       notes: ['11.2', '11.3', '11.4', '11.5'],
-      thumb: svg(`<rect width="160" height="96" fill="${s('teal')}"/>` + (() => { let o = ''; for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) { const a = i + j === 5 ? 0.95 : 0.08 + ((i * 3 + j) % 4) * 0.04; o += `<rect x="${44 + j * 12}" y="${10 + i * 12}" width="11" height="11" fill="${v('teal')}" fill-opacity="${a}"/>`; } return o; })() + `<rect x="44" y="10" width="72" height="72" fill="none" stroke="${v('slate')}" stroke-width="1"/>`) },
+      thumb: TH.attention() },
 
     { slug: 'gpt', ready: true, topic: 'language', title: 'Inside a GPT',
+      tagline: 'Follow your prompt through a real pretrained transformer in your browser.',
       blurb: 'Type a prompt and follow it through a real, pretrained generative pre-trained transformer (GPT) that runs in your browser: tokens, embeddings, every attention head, the multilayer perceptron, the residual stream and the next-token probabilities. Click anything to see its numbers. Four modes add a guided tour, a block diagram of one transformer block, why the model chose this token, and a game: guess the next token.',
       methods: ['byte-pair encoding', 'token and position embeddings', 'layer norm', 'queries, keys and values', 'causal multi-head attention', 'multilayer perceptron', 'residual stream', 'logits and softmax', 'temperature, top-k and top-p'],
       notes: ['11.1', '11.2', '11.3', '11.5', '11.9', '11.12'],
-      thumb: svg(`<rect width="160" height="96" fill="${s('blue')}"/>` + ['blue', 'teal', 'gold', 'purple', 'orange'].map((c, i) => `<rect x="${12 + i * 28}" y="8" width="22" height="11" rx="3" fill="${v(c)}"/>`).join('') + ['teal', 'purple', 'gold'].map((c, i) => `<rect x="10" y="${26 + i * 13}" width="140" height="9" rx="3" fill="${v(c)}" fill-opacity=".6"/>`).join('') + [20, 13, 8, 5, 3].map((w, i) => `<rect x="${22 + i * 26}" y="${90 - w}" width="16" height="${w}" fill="${v('orange')}"/>`).join('')) },
+      thumb: TH.gpt() },
 
     { slug: 'regression', ready: true, topic: 'supervised', title: 'Regression lab', uses: ['data'],
+      tagline: 'Drag points and outliers, and compare seven regression models.',
       blurb: 'Drag points and outliers, then compare least squares, ridge, lasso, Huber, polynomial, k-nearest-neighbor and tree regression. See the residuals, the leverage of each point and the bias and variance of each model, or load your own table. Four modes break a prediction into its parts, build it step by step, pit two models against each other and ask you to guess before they show.',
       methods: ['least squares', 'polynomial features', 'ridge', 'lasso', 'Huber (robust)', 'k-NN regression', 'regression tree', 'bias and variance', 'elastic net', 'radial basis features'],
       notes: ['4.1', '4.6', '4.12'],
-      thumb: svg(`<rect width="160" height="96" fill="${s('gold')}"/>` + dots([[16, 76], [30, 66], [44, 62], [58, 50], [72, 48], [86, 40], [100, 34], [114, 30], [128, 22], [142, 18]], 'blue') + `<circle cx="100" cy="82" r="4.5" fill="${v('rose')}"/><line x1="10" y1="80" x2="150" y2="14" stroke="${v('green')}" stroke-width="2.4"/><line x1="10" y1="74" x2="150" y2="30" stroke="${v('rose')}" stroke-width="2" stroke-dasharray="4 3"/>`) },
+      thumb: TH.regression() },
 
     { slug: 'bayes', ready: true, topic: 'probability', title: 'Bayesian inference and sampling lab',
+      tagline: 'Update a belief one observation at a time and sample hard distributions.',
       blurb: 'Update a belief one observation at a time, fit a Gaussian process and watch its uncertainty shrink, and sample hard distributions with Metropolis-Hastings, Gibbs and Hamiltonian Monte Carlo. Scrub to any proposal to see why it was accepted. Three modes add Bayes\' rule as a block diagram with the numbers, a step-by-step replay and a guessing game, and you can update on your own observations.',
       methods: ['Bayes\' rule', 'conjugate priors', 'Gaussian process regression', 'Metropolis-Hastings', 'Gibbs sampling', 'Hamiltonian Monte Carlo', 'Langevin (MALA)'],
       notes: ['2.4', '2.5', '4.11'],
-      thumb: svg(`<rect width="160" height="96" fill="${s('blue')}"/><path d="M10 70C40 70 50 20 80 20S120 70 150 70" fill="${s('purple')}" stroke="${v('purple')}" stroke-width="2"/><path d="M10 74C50 74 66 40 80 40S110 74 150 74" fill="none" stroke="${v('blue')}" stroke-width="1.6" stroke-dasharray="4 3"/><polyline points="40,60 52,48 50,36 66,30 78,24 90,30 96,42 110,52" fill="none" stroke="${v('orange')}" stroke-width="1.6"/>` + dots([[40, 60], [52, 48], [50, 36], [66, 30], [78, 24], [90, 30], [96, 42], [110, 52]], 'orange', 2.6)) }
+      thumb: TH.bayes() },
   ];
 })();
