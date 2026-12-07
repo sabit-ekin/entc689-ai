@@ -211,7 +211,7 @@
     function modelControls(slot) {
       const g = slot === 'A' ? gA : gB, h = st.hp[slot];
       g.innerHTML = ''; ctl[slot] = {};
-      PG.el(g, 'h3', 'pg-gh', slot === 'A' ? (st.view === 'one' ? 'Model' : 'Model A (blue)') : st.mx === 'showdown' ? 'Model B (the rival, orange)' : 'Model B (orange)');
+      PG.ui.abHead(g, st.view === 'one' ? null : slot, slot === 'A' ? (st.view === 'one' ? 'Model' : 'Model A (blue)') : st.mx === 'showdown' ? 'Model B (the rival, orange)' : 'Model B (orange)', slot === 'A' ? 'blue' : 'orange');
       PG.ui.select(g, { label: 'Method', value: h.method, options: ORDER.map(k => [k, A.METHODS[k].name]), onChange: v => { h.method = v; modelControls(slot); refit(); } });
       const keys = relevant(h);
       if (keys.includes('basis')) PG.ui.seg(g, { label: 'Features φ(x)', value: h.basis, options: [['poly', 'Polynomial'], ['rbf', 'Radial basis']], onChange: v => { h.basis = v; modelControls(slot); refit(); } });

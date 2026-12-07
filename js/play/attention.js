@@ -89,7 +89,7 @@
     /* ---------- rail ---------- */
     let storyT = 0, lastMix = 0, mixT = 0, sdCache = null;
     const modeBar = PG.modes(body, MIXES, st.mix, v => setMix(v));
-    const gFocus = PG.ui.group(L.rail, '');   // the query, block and head of the explain modes (rebuilt by buildFocus)
+    const gFocus = PG.ui.group(L.rail, '', { lead: true });   // the query, block and head of the explain modes (rebuilt by buildFocus)
     gFocus.hidden = !mixOn();
     const gTask = PG.ui.group(L.rail, 'Task');
     PG.ui.select(gTask, { label: 'Toy task', value: st.task, options: A.TASK_ORDER.map(k => [k, A.TASKS[k].name]), onChange: v => { st.task = pick(v, A.TASK_ORDER, 'reverse'); st.causal = tk().causal; chkMask.set(st.causal, true); newInput(); rebuild(); } });
@@ -105,7 +105,7 @@
     const chkMask = PG.ui.check(gModel, { label: 'Causal mask (decoder-style)', value: st.causal, onChange: v => { st.causal = v; rebuild(); } });
     const modelNote = PG.ui.note(gModel, '');
 
-    const gTrain = PG.ui.group(L.rail, 'Training');
+    const gTrain = PG.ui.group(L.rail, 'Training', { run: true });
     let frameT0 = null;
     const runner = PG.runner(gTrain, {
       speeds: [['Slow', 0.25], ['Normal', 1], ['Fast', 3]], speed: 1, playLabel: 'Train', stepLabel: 'Step',

@@ -137,7 +137,7 @@
     });
 
     /* ---------- rail ---------- */
-    const gP = PG.ui.group(L.rail, 'Prompt');
+    const gP = PG.ui.group(L.rail, 'Prompt', { lead: true });
     const prBox = PG.el(gP, 'div', 'gp-pr'), prId = PG.id('gp-pr');
     prBox.innerHTML = `<label for="${prId}">Type a prompt</label><textarea id="${prId}" maxlength="600" spellcheck="false" autocomplete="off"></textarea>`;
     const prEl = prBox.querySelector('textarea'); prEl.value = st.prompt;
@@ -147,7 +147,7 @@
     let prT = 0;
     prEl.addEventListener('input', () => { clearTimeout(prT); prT = setTimeout(() => { st.prompt = prEl.value; setPrompt(); }, 180); });
 
-    const gN = PG.ui.group(L.rail, 'Next token');
+    const gN = PG.ui.group(L.rail, 'Next token', { run: true });
     const sT = PG.ui.slider(gN, { label: 'Temperature T', min: 0, max: 2, step: 0.05, value: st.temp, fmt: v => (v === 0 ? '0 (greedy)' : v.toFixed(2)), onInput: v => { st.temp = v; redist(); } });
     const sK = PG.ui.slider(gN, { label: 'Top-k', min: 0, max: TOPK.length - 1, step: 1, value: st.k, map: v => TOPK[v], unmap: v => Math.max(0, TOPK.indexOf(v)), fmt: v => (v ? String(v) : 'off'), onInput: v => { st.k = v; redist(); } });
     const sP = PG.ui.slider(gN, { label: 'Top-p (nucleus)', min: 0.05, max: 1, step: 0.05, value: st.p, fmt: v => (v >= 1 ? 'off (1.00)' : v.toFixed(2)), onInput: v => { st.p = v; redist(); } });

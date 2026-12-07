@@ -151,6 +151,14 @@
     if (o.halo) { ctx.lineWidth = 3.5; ctx.strokeStyle = PG.rgba(C.surface, 0.9); ctx.strokeText(s, x, y); }
     ctx.fillStyle = o.color || C.ink; ctx.fillText(s, x, y);
   };
+  // PG.abBadge(ctx, 'A', x, y, color, label): the round A/B badge the rail's method sections also carry, then a label
+  PG.abBadge = (ctx, letter, x, y, color, label, o) => {
+    o = o || {}; const C = o.C || PG.col(), r = o.r || 10;
+    ctx.beginPath(); ctx.arc(x + r, y, r, 0, 7); ctx.fillStyle = color; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = PG.rgba(C.surface, 0.9); ctx.stroke();
+    PG.text(ctx, letter, x + r, y + 0.5, { C, bold: true, size: r * 1.25, align: 'center', color: '#fff' });
+    if (label) PG.text(ctx, label, x + 2 * r + 6, y, { C, bold: true, size: o.size || 12.5, halo: true, color: o.color });
+  };
   PG.arrow = (ctx, x0, y0, x1, y1, o) => {
     o = o || {}; const a = Math.atan2(y1 - y0, x1 - x0), h = o.head || 7;
     ctx.beginPath(); ctx.moveTo(x0, y0); ctx.lineTo(x1, y1); ctx.strokeStyle = o.color; ctx.lineWidth = o.lw || 2; ctx.stroke();
@@ -182,10 +190,36 @@
   const ui = (PG.ui = {});
   const mk = (parent, tag, cls, html) => { const e = document.createElement(tag); if (cls) e.className = cls; if (html != null) e.innerHTML = html; parent.appendChild(e); return e; };
   PG.el = mk;
+  // o.run: a Run section (Play, Step, Generate…), placed at the top of its panel, below any o.lead switcher, after
+  //   earlier Run sections (instructor, Dec 2026: "play/generate should be on top in all").
+  // o.lead: a switcher that stays above the Run section (Topic, Part).
+  // o.ab: 'A' or 'B', with o.color a palette name ('blue', 'purple', …) matching how the stage draws that method:
+  //   a colored edge and a lettered badge, so the two methods are easy to tell apart. Rename with ui.retitle.
   ui.group = (parent, title, o) => {
-    o = o || {}; const g = mk(parent, 'section', 'pg-grp' + (o.cls ? ' ' + o.cls : ''));
-    if (title) mk(g, 'h3', 'pg-gh', esc(title));
+    o = o || {};
+    // pg-slot, not pg-run: that class is the runner's own Play/Step/Reset row
+    const cls = ['pg-grp', o.cls, o.run && 'pg-slot', o.lead && 'pg-lead', o.ab && 'pg-ab'].filter(Boolean).join(' ');
+    const g = mk(parent, 'section', cls);
+    if (o.ab) { g.dataset.ab = o.ab; g.style.setProperty('--abc', `var(--p-${o.color || (o.ab === 'B' ? 'purple' : 'blue')})`); }
+    if (title || o.ab) { mk(g, 'h3', 'pg-gh'); ui.retitle(g, title); }
+    if (o.run) {
+      const before = [...parent.children].find(c => c !== g && c.classList.contains('pg-grp') && !c.classList.contains('pg-lead') && !c.classList.contains('pg-slot'));   // the first ordinary group
+      if (before) parent.insertBefore(g, before);
+    }
     return g;
+  };
+  // ui.abHead(g, ab, title, color): (re)write the heading of a group whose controls are rebuilt, with the A/B badge and
+  //   edge when ab is 'A' or 'B' and without them when ab is null (one method shown)
+  ui.abHead = (g, ab, title, color) => {
+    g.classList.toggle('pg-ab', !!ab);
+    if (ab) { g.dataset.ab = ab; g.style.setProperty('--abc', `var(--p-${color || (ab === 'B' ? 'purple' : 'blue')})`); }
+    else { delete g.dataset.ab; g.style.removeProperty('--abc'); }
+    if (!g.querySelector(':scope > .pg-gh')) g.insertBefore(document.createElement('h3'), g.firstChild).className = 'pg-gh';
+    ui.retitle(g, title);
+  };
+  ui.retitle = (g, title) => {
+    const h = g.querySelector(':scope > .pg-gh'); if (!h) return;
+    h.innerHTML = (g.dataset.ab ? `<span class="pg-abb" aria-hidden="true">${esc(g.dataset.ab)}</span>` : '') + esc(title || '');
   };
   ui.note = (parent, html, cls) => mk(parent, 'p', 'pg-note' + (cls ? ' ' + cls : ''), html);
   ui.slider = (parent, o) => {
@@ -247,6 +281,11 @@
   /* ---------- runner: Play / Pause, Step, Reset, speed ---------- */
   PG.runner = (parent, o) => {
     const box = mk(parent, 'div', 'pg-run');
+    // in a Run section (PG.ui.group o.run) Play/Step/Reset come first, right under the heading
+    if (parent.classList.contains('pg-slot')) {
+      const head = parent.querySelector(':scope > .pg-gh');
+      parent.insertBefore(box, head ? head.nextSibling : parent.firstChild);
+    }
     const bPlay = mk(box, 'button', 'btn primary'); bPlay.type = 'button';
     const bStep = mk(box, 'button', 'btn'); bStep.type = 'button'; bStep.textContent = o.stepLabel || 'Step';
     const bReset = mk(box, 'button', 'btn'); bReset.type = 'button'; bReset.textContent = 'Reset';
@@ -339,7 +378,7 @@
     let cur = list.some(x => x[0] === value) ? value : list[0][0];
     const bar = document.createElement('nav');
     bar.className = 'pg-top'; bar.setAttribute('aria-label', 'Modes');
-    bar.innerHTML = '<span>Mode</span>' + list.map(x => `<button type="button" data-mix="${esc(x[0])}" aria-pressed="${x[0] === cur}" title="${esc(x[2] || '')}">${esc(x[1])}</button>`).join('');
+    bar.innerHTML = list.map(x => `<button type="button" data-mix="${esc(x[0])}" aria-pressed="${x[0] === cur}" title="${esc(x[2] || '')}">${esc(x[1])}</button>`).join('');
     body.parentNode.insertBefore(bar, body);
     const show = () => bar.querySelectorAll('[data-mix]').forEach(b => b.setAttribute('aria-pressed', String(b.dataset.mix === cur)));
     bar.addEventListener('click', e => { const b = e.target.closest('[data-mix]'); if (b && b.dataset.mix !== cur) { cur = b.dataset.mix; show(); onChange(cur); } });
