@@ -34,7 +34,7 @@
   const MIXES = [
     ['classic', 'Classic', ''],
     ['detective', 'Detective', 'The plane shows the geometry of the method, the block diagram how it is built, and the evidence adds up to the verdict at ◆. Click or drag on the plane to move ◆; click any box for its math.'],
-    ['story', 'Storyteller', 'Press Play and the prediction at ◆ unfolds one step at a time, in the diagram and on the plane, with the Inspector narrating each step.'],
+    ['story', 'Storyteller', 'Press Replay and the prediction at ◆ unfolds one step at a time, in the diagram and on the plane, with the Inspector narrating each step.'],
     ['explorer', 'Explorer', 'The ten methods, grouped by how they decide and linked by how one grows out of another. Click a method to switch to it; its block diagram follows.'],
     ['showdown', 'Showdown', 'Two methods on the same points: purple shading marks where they disagree. Move ◆ into the purple and compare their reasoning. Choose the rival under Model B.'],
     ['guess', 'Guess first', 'The regions and the reasoning are hidden. Move ◆, guess the class the method will predict there, then see why.']
@@ -95,7 +95,7 @@
     }
     // training step by step (Classic, one model): the model as it is after k steps of its own training. Any other change
     // (data, a setting, the method) ends it and the full fit returns. train: { k, total, unit, first, chunk } or null
-    const gTrain = PG.ui.group(L.rail, 'Train step by step', { run: true });
+    const gTrain = PG.ui.group(L.rail, 'Run · train step by step', { run: true });
     let train = null, byRunner = false;
     const TRAIN_NOTE = {
       logreg: 'Training starts with every weight at 0 (50% everywhere). Each Newton step uses the slope and the curvature of the loss, so the boundary swings into place in a few steps.',
@@ -145,6 +145,8 @@
     PG.ui.check(gShow, { label: 'Decision boundary', value: true, onChange: v => { st.show.line = v; repaintAll(); } });
     PG.ui.check(gShow, { label: 'Inside the model (splits, support vectors, Gaussians)', value: true, onChange: v => { st.show.inner = v; draw(); } });
     const met = PG.ui.metrics(L.rail, ['Train accuracy', 'Test accuracy', 'Log loss']);
+    // two models: one row each, so B's scores are not left out (the tiles above then show A)
+    const metAB = PG.el(L.rail, 'div', 'pg-abt'); metAB.hidden = true;
     const metNote = PG.ui.note(L.rail, '');
 
     function modelControls(slot) {
@@ -319,10 +321,21 @@
     const modelOf = o => (o.slot ? fit[o.slot] : all[o.key]);
     function metrics() {
       const m = fit.A;
-      if (!m || m.err) { met.set('–', '–', '–'); metNote.textContent = m ? m.err : ''; return; }
+      if (!m || m.err) { met.set('–', '–', '–'); metAB.hidden = true; metNote.textContent = m ? m.err : ''; return; }
       const te = X.map((_, i) => i).filter(i => isTest[i]);
-      const accT = A.accuracy(m, m.ids.map(i => X[i]), m.ids.map(i => Y[i])), accV = te.length ? A.accuracy(m, te.map(i => X[i]), te.map(i => Y[i])) : NaN;
-      met.set((100 * accT).toFixed(1) + '%', te.length ? (100 * accV).toFixed(1) + '%' : 'no test set', m.kind === 'svm' ? 'n/a' : F(A.logLoss(m, m.ids.map(i => X[i]), m.ids.map(i => Y[i])), 3));
+      const scores = mm => {
+        if (!mm || mm.err) return null;
+        const accT = A.accuracy(mm, mm.ids.map(i => X[i]), mm.ids.map(i => Y[i])), accV = te.length ? A.accuracy(mm, te.map(i => X[i]), te.map(i => Y[i])) : NaN;
+        return [(100 * accT).toFixed(1) + '%', te.length ? (100 * accV).toFixed(1) + '%' : 'no test set', mm.kind === 'svm' ? 'n/a' : F(A.logLoss(mm, mm.ids.map(i => X[i]), mm.ids.map(i => Y[i])), 3)];
+      };
+      const sA = scores(m);
+      met.set(...sA);
+      const two = twoModels() && st.view !== 'all';
+      metAB.hidden = !two;
+      if (two) {
+        const n = m.ids.length, row = (k, col, s, mm) => `<tr><th><span class="pg-abb" style="--abc:var(--p-${col})" aria-hidden="true">${k}</span> ${mm && !mm.err ? esc(SHORT[mm.key] || A.MODELS[mm.key].name) : 'not fitted'}</th>${(s || ['–', '–', '–']).map(v => `<td>${v}</td>`).join('')}</tr>`;
+        metAB.innerHTML = `<table><caption>Both models: train on the same ${n} points${te.length ? `, test on the ${te.length} held out` : ' (no test set: tick “Hold out 30% as test points” to get one)'}</caption><tr><th></th><th>Train</th><th>Test</th><th>Log loss</th></tr>${row('A', 'slate', sA, m)}${row('B', 'purple', scores(fit.B), fit.B)}</table>`;
+      }
       let note = `${twoModels() ? 'Model A: ' : ''}fitted in ${m.ms < 1 ? '<1' : m.ms.toFixed(0)} ms. `;
       if (m.kind === 'svm') { const nsv = new Set(m.pairs.flatMap(p => p.sv.map(t => t.i))).size; note += `${nsv} support vectors. ` + (m.pairs.every(p => p.converged) ? '' : 'The solver stopped before full convergence. '); }
       if (m.kind === 'tree') note += `Depth ${m.depth}, ${m.leaves} leaves. `;
@@ -529,8 +542,13 @@
       const toData = p => { const { v } = pxBox(o.c); return { v, x: [M.clamp(v.ix(p.x), -1, 1), M.clamp(v.iy(p.y), -1, 1)], inside: Math.abs(v.ix(p.x)) <= 1.02 && Math.abs(v.iy(p.y)) <= 1.02 }; };
       const nearest = (p, rad) => { const { v } = pxBox(o.c); let b = -1, bd = rad; X.forEach((x, i) => { const d = Math.hypot(v.X(x[0]) - p.x, v.Y(x[1]) - p.y); if (d < bd) { bd = d; b = i; } }); return b; };
       if (st.view === 'all') {
-        PG.pointer(el, { click: () => { st.A = o.key; st.hp.A = hpDefaults(o.key); st.view = 'one'; segView.set('one', true); buildStage(); syncRail(); refit(); }, hover: () => insp.hover({ kind: 'model', id: o.key }), leave: () => insp.hover(null) });
+        const open = () => { st.A = o.key; st.hp.A = hpDefaults(o.key); st.view = 'one'; segView.set('one', true); buildStage(); syncRail(); refit(); };
+        PG.pointer(el, { click: open, hover: () => insp.hover({ kind: 'model', id: o.key }), leave: () => insp.hover(null) });
         el.title = 'Open ' + A.MODELS[o.key].name;
+        // keyboard: each thumbnail is a button (Enter or Space opens it; focus shows its card)
+        el.setAttribute('role', 'button'); el.setAttribute('aria-label', `Open ${A.MODELS[o.key].name} (its plane on the same points)`);
+        el.addEventListener('keydown', e => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } });
+        el.addEventListener('focus', () => insp.hover({ kind: 'model', id: o.key }));
         return;
       }
       PG.pointer(el, {
@@ -607,7 +625,7 @@
       if (st.mix === 'detective') h += head(`Block diagram · <b>${name}</b>`, 'click any box') + V.diagram(m, st.q, cA) + `<div class="cl-sep"></div>` + head('Why this prediction · the evidence adds up') + V.waterfall(m, st.q, cA);
       else if (st.mix === 'story') {
         const s = V.seq(m, st.q); cA.dim = new Set(s.slice(st.rev + 1));
-        h += `<div class="cl-bar2"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : st.rev >= s.length - 1 ? 'Replay' : 'Play'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset">Reset</button><span>step ${Math.max(0, st.rev + 1)} of ${s.length}</span></div>`;
+        h += `<div class="cl-bar2"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : 'Replay'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset">Reset</button><span>step ${Math.max(0, st.rev + 1)} of ${s.length}</span></div>`;
         h += head(`Block diagram · <b>${name}</b>`) + V.diagram(m, st.q, cA);
       } else if (st.mix === 'explorer') {
         if (!mapFits && !dragging) { mapFits = {}; ORDER.forEach(k => (mapFits[k] = k === st.A && JSON.stringify(st.hp.A) === JSON.stringify(hpDefaults(k)) ? m : fitOne(k, hpDefaults(k)))); }

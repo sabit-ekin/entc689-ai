@@ -73,7 +73,7 @@
       '.cn-gtop{display:grid;grid-template-columns:auto minmax(0,1fr);gap:.9em;align-items:center}.cn-gtop svg{width:9em}',
       '.cn-drop{outline:3px dashed var(--p-blue);outline-offset:-3px}',
       '.cn-msg{font-size:.86em;color:var(--ink-2);margin:.2em 0 0}.cn-msg[hidden]{display:none}',
-      '@media (max-width:760px){.pg-stage.cn-conv{grid-template-rows:auto auto}.cn-strip{grid-template-columns:1fr;height:auto}.cn-kbox{width:auto;align-items:center}.pg-stage.cn-mx{grid-template-rows:84vw auto}.cn-gtop{grid-template-columns:1fr}.cn-gtop svg{margin:0 auto}.cn-fix{min-height:4.4em}}'
+      '@media (max-width:760px){.pg-stage.cn-conv{grid-template-rows:auto auto}.cn-strip{grid-template-columns:1fr;height:auto}.cn-kbox{width:auto;align-items:center}.pg-stage.cn-mx{grid-template-rows:84vw auto}.cn-gtop{grid-template-columns:1fr}.cn-gtop svg{margin:0 auto}.cn-fix{min-height:4.4em}.pg-stage.cn-net:not(.cn-mx) .pg-cv{min-height:140vw}}'
     ].join('');
     document.head.appendChild(s);
   }
@@ -130,10 +130,10 @@
     const grow = PG.grow(body, { stick: st.mx === 'classic' });   // no scrolling inside: in a mode the lab grows with its panel
     const modeBar = PG.modes(body, MIXES, st.mx, v => setMx(v));
     const mixOn = () => st.mx !== 'classic';
-    const gView = PG.ui.group(L.rail, 'View');
+    const gView = PG.ui.group(L.rail, 'View', { lead: true });   // the lab's three parts: above Run, like a Topic switcher
     const segView = PG.ui.seg(gView, { value: st.mode, options: [['conv', 'Convolve'], ['net', 'CNN pipeline'], ['learn', 'Learn a kernel']], onChange: v => setMode(v) });
 
-    const gScan = PG.ui.group(L.rail, 'Sliding window', { run: true });
+    const gScan = PG.ui.group(L.rail, 'Run · sliding window', { run: true });
     PG.ui.note(gScan, 'Play slides the kernel over the input and fills the output one pixel at a time.');
     const runScan = PG.runner(gScan, {
       step: () => {   // after a full pass, Play or Step starts a new pass
@@ -242,7 +242,7 @@
     const gLearn = PG.ui.group(L.rail, 'Hidden kernel');
     PG.ui.select(gLearn, { label: 'Kernel to discover', value: st.lt, options: K3.map(k => [k, A.KERNELS[k].name]), onChange: v => { st.lt = v; newLearn(); } });
     PG.ui.check(gLearn, { label: 'Reveal the hidden kernel', value: st.reveal, onChange: v => { st.reveal = v; learnInfo(); drawLearn(); insp && insp.refresh(); } });
-    const gTrain = PG.ui.group(L.rail, 'Training', { run: true });
+    const gTrain = PG.ui.group(L.rail, 'Run · training', { run: true });
     PG.ui.seg(gTrain, { label: 'Training images', value: st.limg, options: [['noise', 'Random noise'], ['shapes', 'Digits and letters']], onChange: v => { st.limg = v; newLearn(); } });
     PG.ui.slider(gTrain, { label: 'Learning rate η', min: -40, max: 4, step: 1, value: st.lr, map: v => +Math.pow(10, v / 20).toPrecision(2), unmap: v => Math.round(Math.log10(v) * 20), fmt: v => String(v), onInput: v => { st.lr = v; if (learn) learn.lr = v; saveSoon(); insp && insp.refresh(); } });
     PG.ui.slider(gTrain, { label: 'Momentum β', min: 0, max: 0.95, step: 0.05, value: st.beta, fmt: v => v.toFixed(2), onInput: v => { st.beta = v; if (learn) learn.beta = v; saveSoon(); insp && insp.refresh(); } });
@@ -661,16 +661,23 @@
     }
 
     /* ---------- CNN pipeline view ---------- */
+    // the stages side by side; a narrow canvas (a phone) puts them on two rows so the maps stay big enough to read
+    //   (Codex review, Dec 2026). Each column keeps its own title and size-label heights (ty, by).
+    const netRows = w => (w < 560 && net.stages.length > 3 ? 2 : 1);
     function netGeo(w, h) {
-      const S = net.stages, units = S.map((s, t) => (t === 0 ? 1.7 : 1)), U = units.reduce((a, b) => a + b, 0), gap = 12, colW = (w - 16 - gap * (S.length - 1)) / U;
-      const top = 34, bot = 28, cols = []; let x = 8;
-      S.forEach((s, t) => {
-        const cw = colW * units[t], n = s.maps.length, mg = 6, avail = h - top - bot;
-        const ts = Math.max(8, Math.min(cw - 6, (avail - mg * (n - 1)) / n)), y0 = top + (avail - (n * ts + (n - 1) * mg)) / 2;
-        const maps = s.maps.map((m, c) => ({ x: x + (cw - ts) / 2, y: y0 + c * (ts + mg), ts, cs: m.length ? ts / m.length : 0 }));
-        cols.push({ x, cw, maps }); x += cw + gap;
-      });
-      return { cols, top, bot };
+      const S = net.stages, R = netRows(w), per = Math.ceil(S.length / R), rh = h / R, gap = 12, cols = [];
+      for (let k = 0; k < R; k++) {
+        const ids = S.map((_, t) => t).slice(k * per, (k + 1) * per), units = ids.map(t => (t === 0 ? 1.7 : 1)), U = units.reduce((a, b) => a + b, 0);
+        const colW = (w - 16 - gap * (ids.length - 1)) / U, oy = k * rh, top = oy + 34, bot = 28;
+        let x = 8;
+        ids.forEach((t, q) => {
+          const s = S[t], cw = colW * units[q], n = s.maps.length, mg = R > 1 ? 4 : 6, avail = rh - 34 - bot;
+          const ts = Math.max(8, Math.min(cw - 6, (avail - mg * (n - 1)) / n)), y0 = top + (avail - (n * ts + (n - 1) * mg)) / 2;
+          const maps = s.maps.map((m, c) => ({ x: x + (cw - ts) / 2, y: y0 + c * (ts + mg), ts, cs: m.length ? ts / m.length : 0 }));
+          cols[t] = { x, cw, maps, top, ty: oy + 14, by: oy + rh - 12, row: k, mid: top + avail / 2 }; x += cw + gap;
+        });
+      }
+      return { cols, top: 34, bot: 28, rows: R };
     }
     function stageScale(s) { let m = 0; for (const mp of s.maps) m = Math.max(m, A.absMax(mp)); return m || 1; }
     function drawNet() {
@@ -680,9 +687,9 @@
       const g = netGeo(w, h), sel = insp && insp.active();
       net.stages.forEach((s, t) => {
         const col = g.cols[t], vmax = stageScale(s);
-        PG.text(ctx, s.name, col.x + col.cw / 2, 14, { C, bold: true, size: 12, align: 'center', color: sel && sel.kind === 'stage' && sel.s === t ? C.purple : C.ink });
+        PG.text(ctx, s.name, col.x + col.cw / 2, col.ty, { C, bold: true, size: g.rows > 1 ? 11 : 12, align: 'center', color: sel && sel.kind === 'stage' && sel.s === t ? C.purple : C.ink });
         const m0 = s.maps[0], sz = m0.length;
-        PG.text(ctx, sz ? `${s.maps.length}×${sz}×${sz}` : 'empty', col.x + col.cw / 2, h - 12, { C, size: 11, align: 'center', mono: true, color: C.ink2 });
+        PG.text(ctx, sz ? `${s.maps.length}×${sz}×${sz}` : 'empty', col.x + col.cw / 2, col.by, { C, size: 11, align: 'center', mono: true, color: C.ink2 });
         s.maps.forEach((m, c) => {
           const r = col.maps[c];
           if (!m.length) { ctx.strokeStyle = C.line; ctx.strokeRect(r.x, r.y, r.ts, r.ts); return; }
@@ -691,7 +698,9 @@
           ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.strokeRect(r.x, r.y, r.ts, r.ts);
           if (t > 0) { ctx.fillStyle = C.P[c % 8]; ctx.fillRect(r.x - 4, r.y, 3, r.ts); }
         });
-        if (t < net.stages.length - 1) { const x1 = col.x + col.cw + 1, x2 = g.cols[t + 1].x - 1, ym = g.top + (h - g.top - g.bot) / 2; if (x2 - x1 > 6) PG.arrow(ctx, x1, ym, x2, ym, { color: PG.rgba(C.ink2, 0.6), lw: 1.4, head: 5 }); }
+        if (t < net.stages.length - 1) {
+          const nx = g.cols[t + 1];
+          if (nx.row === col.row) { const x1 = col.x + col.cw + 1, x2 = nx.x - 1, ym = col.mid; if (x2 - x1 > 6) PG.arrow(ctx, x1, ym, x2, ym, { color: PG.rgba(C.ink2, 0.6), lw: 1.4, head: 5 }); }        }
       });
       // receptive field of the selected pixel, on every earlier map that feeds it
       if (sel && sel.kind === 'px' && validPx(sel)) {
@@ -718,7 +727,7 @@
         const r0 = el.getBoundingClientRect(), g = netGeo(r0.width, r0.height);
         for (let t = 0; t < g.cols.length; t++) {
           const col = g.cols[t];
-          if (pt.y < g.top - 4 && pt.x >= col.x && pt.x < col.x + col.cw) return { kind: 'stage', id: 's' + t, s: t };
+          if (pt.y < col.top - 4 && pt.y > col.top - 34 && pt.x >= col.x && pt.x < col.x + col.cw) return { kind: 'stage', id: 's' + t, s: t };
           for (let c = 0; c < col.maps.length; c++) {
             const r = col.maps[c], m = net.stages[t].maps[c];
             if (m.length && pt.x >= r.x && pt.x < r.x + r.ts && pt.y >= r.y && pt.y < r.y + r.ts) { const i = Math.min(m.length - 1, Math.floor((pt.y - r.y) / r.cs)), j = Math.min(m.length - 1, Math.floor((pt.x - r.x) / r.cs)); return { kind: 'px', id: `${t},${c},${i},${j}`, s: t, ch: c, i, j, fr: (pt.y - r.y) / r.cs, fc: (pt.x - r.x) / r.cs }; }
@@ -947,7 +956,7 @@
       const yb = Math.max(24 + nC * (G + 26) - 10, cy(chain.length - 1) + bh) + 22, npad = e.terms.filter(t => t.pad).length / nC;
       let l1;
       if (P.diff) l1 = `y_A − y_B = Σ (w_A − w_B)·x = ${F(e.total, 3)}   (A: ${F(P.eA.total, 3)}, B: ${F(P.eB.total, 3)} before ReLU)`;
-      else if (story && rev < e.groups.length) l1 = rev < 0 ? 'Press Play or Step › to add the products, one ' + (multi ? 'channel' : 'row of the kernel') + ' at a time.' : `after ${rev + 1} of ${e.groups.length} ${multi ? 'channels' : 'rows'}: Σ so far = ${F(e.groups[rev].cum, 3)}`;
+      else if (story && rev < e.groups.length) l1 = rev < 0 ? 'Press Replay or Step › to add the products, one ' + (multi ? 'channel' : 'row of the kernel') + ' at a time.' : `after ${rev + 1} of ${e.groups.length} ${multi ? 'channels' : 'rows'}: Σ so far = ${F(e.groups[rev].cum, 3)}`;
       else l1 = `y = b + Σ w·x = ${F(e.bias, 2)} + (${F(e.dot, 3)}) = ${F(e.total, 3)}` + (st.relu ? ` → ReLU ${F(e.act, 3)}` : '') + (e.pool ? (e.pool.dropped ? ' → dropped by pooling' : ` → ${e.pool.type} pool ${F(e.pool.value, 3)}`) : '');
       const r0 = P.i * st.s - P.o.pad, c0 = P.j * st.s - P.o.pad;
       const l2 = `window's top-left tap at input (${r0}, ${c0}) · ${npad} of ${k * k} taps on padding (zeros)` + (st.d > 1 ? ` · taps ${st.d} pixels apart` : '');
@@ -1015,7 +1024,7 @@
           + '<div class="cn-sep"></div>' + dhd('The evidence adds up', P.e.terms.length > 9 ? `the 9 largest of ${P.e.terms.length} products, the rest, the bias` : 'every product, largest first, then the bias') + waterSVG(P, { sel });
       } else if (st.mx === 'story') {
         const s = storySeq();
-        h += `<div class="cn-bar2"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : 'Play'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset" title="Start this pixel over">Reset</button><span>pixel (${P.i}, ${P.j}) · step ${st.rev + 1} of ${s.length}</span></div>`;
+        h += `<div class="cn-bar2"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : 'Replay'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset" title="Start this pixel over">Reset</button><span>pixel (${P.i}, ${P.j}) · step ${st.rev + 1} of ${s.length}</span></div>`;
         h += dhd(`Block diagram · output pixel (${P.i}, ${P.j})`, 'click a box to jump to it') + diagramSVG(P, { sel, seq: s });
       } else if (st.mx === 'showdown') {
         const fr = sd.fire, tot = fr.none + fr.onlyA + fr.onlyB + fr.both, m = out.length, vA = P.eA.act, vB = P.eB.act, C = PG.col();

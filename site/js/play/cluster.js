@@ -33,7 +33,7 @@
   const MODES = [
     ['classic', 'Classic', ''],
     ['detective', 'Detective', 'Why is this point in its cluster? The diagram follows the method\'s decision for one point (click a point on the plane to pick it), with the real numbers, and the evidence adds up. Click any box for its math.'],
-    ['story', 'Storyteller', 'The method runs one step at a time. Press Play, or step forward and back: the stage just done lights up in the diagram, the plane follows, and the Inspector explains the step.'],
+    ['story', 'Storyteller', 'The method runs one step at a time. Press Replay, or step forward and back: the stage just done lights up in the diagram, the plane follows, and the Inspector explains the step.'],
     ['showdown', 'Showdown', 'Two methods on the same points. The table counts the points each pair of clusters shares, the adjusted Rand index (ARI) turns those counts into one agreement score, and ringed points are where the methods disagree.'],
     ['guess', 'Guess first', 'The clusters are hidden. Answer the question about the ringed point (or points), then see what the method did and why.']
   ];
@@ -675,6 +675,18 @@
         // Guess first, answered: the question's points stay ringed, and the starting centers show where the centers began
         if (st.mx === 'guess' && gq && slot === 'A') guessMarks(ctx, v, C, r, true);
       }
+      // membership without color alone: the selected point's (or center's) cluster gets rings and a numbered label
+      const hc = editing ? -1 : selPt >= 0 && X[selPt] ? lab(slot, selPt) : sel && sel.kind === 'cen' && sel.slot === slot ? sel.c : -1;
+      if (hc >= 0) {
+        let n = 0, sx = 0, sy = 0;
+        X.forEach((_, i) => { if (lab(slot, i) !== hc) return; const [px, py] = pr(i); n++; sx += px; sy += py; ctx.beginPath(); ctx.arc(px, py, rad + 2.5, 0, 7); ctx.strokeStyle = PG.rgba(C.ink, 0.65); ctx.lineWidth = 1.2; ctx.stroke(); });
+        if (n) {
+          const t = `cluster ${hc + 1} · ${n} point${n === 1 ? '' : 's'}`; ctx.font = `700 11.5px ${C.font}`;
+          const tw = ctx.measureText(t).width + 12, tx = Math.max(4, Math.min(f.w - tw - 4, sx / n - tw / 2)), ty = Math.max(4, sy / n - 34);
+          ctx.fillStyle = PG.rgba(C.surface, 0.94); ctx.fillRect(tx, ty, tw, 19); ctx.strokeStyle = cc(hc, C); ctx.lineWidth = 1.5; ctx.strokeRect(tx + 0.5, ty + 0.5, tw - 1, 18);
+          PG.text(ctx, t, tx + tw / 2, ty + 10, { C, size: 11.5, bold: true, align: 'center', color: C.ink });
+        }
+      }
       if (selPt >= 0 || dragI >= 0) { const i = dragI >= 0 ? dragI : selPt; if (X[i]) { ctx.beginPath(); ctx.arc(...pr(i), rad + 6, 0, 7); ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.stroke(); } }
       // captions
       if (st.view === 'two') PG.abBadge(ctx, slot, 8, 16, C[AB[slot]], 'Method ' + slot + ' · ' + SHORT[r.key], { C });
@@ -739,7 +751,11 @@
     function frame(ctx, w, h, C, title, sub) {
       ctx.fillStyle = C.surface; ctx.fillRect(0, 0, w, h);
       PG.text(ctx, title, 10, 13, { C, bold: true, size: 12.5 });
-      if (sub) PG.text(ctx, sub, w - 10, 13, { C, size: 11, align: 'right', color: C.ink2 });
+      if (!sub) return;
+      // a narrow chart has no room for both on top: the legend moves to the bottom left, next to the x label
+      ctx.font = `700 12.5px ${C.font}`; const tw = ctx.measureText(title).width; ctx.font = `11px ${C.font}`;
+      if (tw + ctx.measureText(sub).width + 30 <= w) PG.text(ctx, sub, w - 10, 13, { C, size: 11, align: 'right', color: C.ink2 });
+      else PG.text(ctx, sub, 10, h - 7, { C, size: 10.5, color: C.ink2 });
     }
     function axesBox(ctx, b, C) { ctx.strokeStyle = C.line; ctx.lineWidth = 1; ctx.beginPath(); ctx.moveTo(b.x0, b.y0); ctx.lineTo(b.x0, b.y1); ctx.lineTo(b.x1, b.y1); ctx.stroke(); }
     function drawSide() {
@@ -1411,7 +1427,7 @@
     /* ----- Storyteller: the method's block diagram, the stage just done lit ----- */
     function storyPanel() {
       const r = R.A, stg = stageOf(r), atEnd = doneOf(r) && story.pos >= story.hist.length - 1;
-      let h = `<div class="cu-bar2"><button type="button" class="btn primary" data-act="play" style="min-width:6.5em">${story.T ? 'Pause' : atEnd ? 'Replay' : 'Play'}</button><button type="button" class="btn" data-act="back"${story.pos > 0 ? '' : ' disabled'}>‹ Step</button><button type="button" class="btn" data-act="fwd"${atEnd ? ' disabled' : ''}>Step ›</button><button type="button" class="btn" data-act="reset">Reset</button></div>`;
+      let h = `<div class="cu-bar2"><button type="button" class="btn primary" data-act="play" style="min-width:6.5em">${story.T ? 'Pause' : 'Replay'}</button><button type="button" class="btn" data-act="back"${story.pos > 0 ? '' : ' disabled'}>‹ Step</button><button type="button" class="btn" data-act="fwd"${atEnd ? ' disabled' : ''}>Step ›</button><button type="button" class="btn" data-act="reset">Reset</button></div>`;
       h += `<p class="cu-say"><b>${esc(METH[r.key].status(r))}.</b> ${narrate(r, stg)}</p>`;
       h += dhead(`Block diagram · <b>${NAME[r.key]}</b>`, 'click any box') + storyDiagram(r, stg);
       return h;
@@ -1773,7 +1789,7 @@
 <li><b>Inspect.</b> Hover or click any point, center or merge. The Inspector shows the rule and the numbers: distances to every center, responsibilities π N(x | μ, Σ) and their normalization, the ε-neighbor count, the linkage distance of the merge, the mean-shift step, or the eigenvector coordinates. Esc clears the pin.</li>
 <li><b>Edit the data.</b> Drag points or centers; choose Paint or Erase to add or remove points; "Place centers" lets you choose the starting centers yourself. Shapes can show the true groups, and the adjusted Rand index (ARI) scores a clustering against them (1 = identical, about 0 = chance).</li>
 <li><b>Compare two methods</b> side by side on the same points; the points ringed in black are where they disagree.</li>
-<li><b>Modes</b> (the tabs above the lab). <b>Classic</b> is the lab described above. <b>Detective</b>: click a point and a block diagram shows why it sits in its cluster (its distances to every center, its responsibilities, the DBSCAN core test, the merges that grew its cluster, its mean-shift weights or its affinities), with the parts that add up and its silhouette. <b>Storyteller</b>: Play or Step through the method one stage at a time; the block diagram lights the stage just done, with its real numbers, and the plane follows. <b>Showdown</b>: two methods on the same points, their contingency table, the adjusted Rand index worked out from pair counts, and the points they disagree on. <b>Guess first</b>: predict where a point ends up, whether DBSCAN makes it core, border or noise, how many modes mean shift finds, or whether two points share a cluster; the answer, the scores and the Inspector stay hidden until you answer, and the lab keeps your score.</li>
+<li><b>Modes</b> (the tabs above the lab). <b>Classic</b> is the lab described above. <b>Detective</b>: click a point and a block diagram shows why it sits in its cluster (its distances to every center, its responsibilities, the DBSCAN core test, the merges that grew its cluster, its mean-shift weights or its affinities), with the parts that add up and its silhouette. <b>Storyteller</b>: Replay or Step through the method one stage at a time; the block diagram lights the stage just done, with its real numbers, and the plane follows. <b>Showdown</b>: two methods on the same points, their contingency table, the adjusted Rand index worked out from pair counts, and the points they disagree on. <b>Guess first</b>: predict where a point ends up, whether DBSCAN makes it core, border or noise, how many modes mean shift finds, or whether two points share a cluster; the answer, the scores and the Inspector stay hidden until you answer, and the lab keeps your score.</li>
 <li><b>Your data.</b> Choose Iris flowers, Wine cultivars or Breast cancer diagnosis under Real data, or "Your data…" to open a CSV (comma-separated values) file of your own (or drop one on the plane). Pick two number columns, or let the lab take the first two principal components of many. A group column is optional: with one, the shapes show the true groups and the ARI scores the clusters against them. Your table stays in this browser; "Download CSV" saves the points with their clusters.</li></ul>
 <h2>Things to try</h2>
 <ul><li><b>Stretched blobs, k-means, k = 3, then Gaussian mixture.</b> Why does k-means cut across the cigars while the mixture follows them? Look at the Voronoi cells, then at the ellipses.</li>

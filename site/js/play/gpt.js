@@ -30,7 +30,7 @@
   // the explain modes: [key, tab label, one line shown above the panel (and as the tab's tooltip)]
   const MODES = [
     ['classic', 'Classic', 'The model picture, the attention of one head and the next-token bars, with the Inspector.'],
-    ['tour', 'Tour', 'Press Play to follow the selected token through the model, one stage at a time. The stage lights up in the picture and the Inspector explains it with the numbers of this pass.'],
+    ['tour', 'Tour', 'Press Replay to follow the selected token through the model, one stage at a time. The stage lights up in the picture and the Inspector explains it with the numbers of this pass.'],
     ['block', 'Inside a block', 'One transformer block for the selected token, as a block diagram with its real numbers. Click any box for its math; choose the block above the diagram or in the rail.'],
     ['lens', 'Why this token', 'How the prediction forms with depth (the logit lens), and which sublayers push the chosen token ahead of its best rival. Click a row or a bar for its math.'],
     ['guess', 'Guess first', 'Which token will the model rank first? Pick one of its five favorites before the probabilities show.']
@@ -118,7 +118,7 @@
     strip.setAttribute('role', 'group'); strip.setAttribute('aria-label', 'The tokens of the prompt and of the generated text');
     const cvFlow = PG.canvas(L.stage, { label: 'The model for the selected token: embeddings, four transformer blocks, final layer norm and logits. Click any part to inspect it.', cls: 'gp-flow' });
     const cvAtt = PG.canvas(L.stage, { label: 'Attention weights of the selected block and head. Click a cell to see how it was computed.', cls: 'gp-att' });
-    const cvBars = PG.canvas(L.stage, { label: 'The ten most likely next tokens with the current temperature, top-k and top-p.', cls: 'gp-bars' });
+    const cvBars = PG.canvas(L.stage, { label: 'The ten most likely next tokens with the current temperature, top-k and top-p. Arrow keys step through them.', cls: 'gp-bars' });
     // Tour: Play / Step / Reset and a one-line caption (fixed height)
     const tourBar = document.createElement('div'); tourBar.className = 'gp-tour';
     tourBar.setAttribute('role', 'group'); tourBar.setAttribute('aria-label', 'Tour of the model');
@@ -147,7 +147,7 @@
     let prT = 0;
     prEl.addEventListener('input', () => { clearTimeout(prT); prT = setTimeout(() => { st.prompt = prEl.value; setPrompt(); }, 180); });
 
-    const gN = PG.ui.group(L.rail, 'Next token', { run: true });
+    const gN = PG.ui.group(L.rail, 'Run · next token', { run: true });
     const sT = PG.ui.slider(gN, { label: 'Temperature T', min: 0, max: 2, step: 0.05, value: st.temp, fmt: v => (v === 0 ? '0 (greedy)' : v.toFixed(2)), onInput: v => { st.temp = v; redist(); } });
     const sK = PG.ui.slider(gN, { label: 'Top-k', min: 0, max: TOPK.length - 1, step: 1, value: st.k, map: v => TOPK[v], unmap: v => Math.max(0, TOPK.indexOf(v)), fmt: v => (v ? String(v) : 'off'), onInput: v => { st.k = v; redist(); } });
     const sP = PG.ui.slider(gN, { label: 'Top-p (nucleus)', min: 0.05, max: 1, step: 0.05, value: st.p, fmt: v => (v >= 1 ? 'off (1.00)' : v.toFixed(2)), onInput: v => { st.p = v; redist(); } });
@@ -186,7 +186,11 @@
     /* ---------- model state ---------- */
     const full = () => ids.length - nPrompt >= MAXGEN;
     const winStart = () => Math.max(0, ids.length - cfg.T);
-    function save() { api.save({ pre: PRESETS.indexOf(st.prompt) > 0 ? PRESETS.indexOf(st.prompt) : '', t: st.temp === 0.8 ? '' : st.temp, k: st.k === 40 ? '' : st.k, tp: st.p === 0.95 ? '' : st.p, l: st.l ? st.l + 1 : '', h: st.h ? st.h + 1 : '', v: st.view === 'text' ? 'text' : '', seed: st.seed === 1 ? '' : st.seed, mx: st.mx === 'classic' ? '' : st.mx }); }
+    function save() {
+      // a typed prompt is not put in the link (it can be long or private): the button says so (Codex review, Dec 2026)
+      const own = PRESETS.indexOf(st.prompt) < 0;
+      if (api.share) api.share(own ? 'Copy settings link' : null, own ? 'The link keeps the settings and the mode. Your typed prompt is not in it: it stays in this browser.' : '');
+      api.save({ pre: PRESETS.indexOf(st.prompt) > 0 ? PRESETS.indexOf(st.prompt) : '', t: st.temp === 0.8 ? '' : st.temp, k: st.k === 40 ? '' : st.k, tp: st.p === 0.95 ? '' : st.p, l: st.l ? st.l + 1 : '', h: st.h ? st.h + 1 : '', v: st.view === 'text' ? 'text' : '', seed: st.seed === 1 ? '' : st.seed, mx: st.mx === 'classic' ? '' : st.mx }); }
     function compute() {
       const w = ids.slice(winStart());
       const t0 = performance.now();
@@ -612,6 +616,14 @@
       focus = i; redist(true); paintStrip();
       insp.pin({ kind: 'cell', id: `cell:${st.l}:${st.h}:${i}:${j}`, l: st.l, h: st.h, i, j }); draw(); metrics();
     });
+    // keyboard: the arrow keys walk the ten bars (each one pinned in the Inspector), Enter pins the first or the current one
+    cvBars.el.addEventListener('keydown', e => {
+      const B = hits.bars || [], d = { ArrowUp: -1, ArrowLeft: -1, ArrowDown: 1, ArrowRight: 1 }[e.key];
+      if (!B.length || (!d && e.key !== 'Enter' && e.key !== ' ')) return;
+      e.preventDefault();
+      const k = B.findIndex(t => insp.pinned && t.sel.id === insp.pinned.id);
+      insp.pin(B[!d ? Math.max(0, k) : k < 0 ? (d > 0 ? 0 : B.length - 1) : (k + d + B.length) % B.length].sel); drawBars(PG.col());
+    });
     const offBars = PG.pointer(cvBars.el, {
       click: p => { const t = hitAt(hits.bars, p); if (t) { insp.toggle(t.sel); drawBars(PG.col()); } },
       hover: p => { const t = hitAt(hits.bars, p); cvBars.el.style.cursor = t ? 'pointer' : 'default'; insp.hover(t ? t.sel : null); drawSoon(); },
@@ -644,9 +656,9 @@
     function paintTour() {
       if (st.mx !== 'tour') return;
       const N = TOUR.length, b = tourBar.querySelector('[data-t=play]'), cap = tourBar.querySelector('.gp-cap');
-      b.innerHTML = tourT ? '<span aria-hidden="true">❚❚</span> Pause' : st.rev >= N - 1 ? '<span aria-hidden="true">↺</span> Replay' : '<span aria-hidden="true">▶</span> Play';
+      b.innerHTML = tourT ? '<span aria-hidden="true">❚❚</span> Pause' : st.rev >= N - 1 ? '<span aria-hidden="true">↺</span> Replay' : '<span aria-hidden="true">▶</span> Replay';
       const tt = f ? `token ${focus} (“${esc(cut(tokStr(focus), 14))}”)` : '';
-      cap.innerHTML = !f ? 'Type a prompt first.' : st.rev < 0 ? `Press Play to follow ${tt} through the model: ${N} stages, about one a second.` : `<b>Stage ${st.rev + 1} of ${N}</b> · ${stageName(TOUR[st.rev])} · ${tt}`;
+      cap.innerHTML = !f ? 'Type a prompt first.' : st.rev < 0 ? `Press Replay to follow ${tt} through the model: ${N} stages, about one a second.` : `<b>Stage ${st.rev + 1} of ${N}</b> · ${stageName(TOUR[st.rev])} · ${tt}`;
     }
     function tourShow() {
       if (st.rev >= 0) {
@@ -1287,7 +1299,7 @@
 <li><b>When does the model make up its mind?</b> In <i>Why this token</i>, read the logit lens from top to bottom: after which sublayer does the final answer reach rank 1? Then look at the shares: is it one sublayer that decides, or many small pushes?</li>
 <li><b>Beat the model.</b> Play ten rounds of <i>Guess first</i> on a preset, then ten on a sentence of your own. Which is easier to predict, and why?</li></ul>
 <h2>Modes</h2>
-<ul><li><b>The tabs above the lab pick a mode.</b> <i>Classic</i> is the lab as described above. <i>Tour</i> walks the selected token through the model, one stage at a time (Play, ‹ Step, Step ›, Reset): the token, its embeddings, in each block the layer norm, the attention, the add, the second layer norm, the MLP and the add, then the final layer norm, the logits and the sampling. The stage lights up in the picture, the stages still to come are faded, and the Inspector explains each one with this pass's numbers. Click any part of the picture to jump to its stage.</li>
+<ul><li><b>The tabs above the lab pick a mode.</b> <i>Classic</i> is the lab as described above. <i>Tour</i> walks the selected token through the model, one stage at a time (Replay, ‹ Step, Step ›, Reset): the token, its embeddings, in each block the layer norm, the attention, the add, the second layer norm, the MLP and the add, then the final layer norm, the logits and the sampling. The stage lights up in the picture, the stages still to come are faded, and the Inspector explains each one with this pass's numbers. Click any part of the picture to jump to its stage.</li>
 <li><i>Inside a block</i> draws one transformer block for the selected token as a block diagram with its real numbers: the layer norm's scale σ, the lengths of the queries, keys and values, the token each head looks at most and how much, the concatenation of the heads, the output matrix \\(W_O\\), the add to the stream, the second layer norm and the MLP with how many of its ${cfg.F} hidden units are positive. The strips at the bottom show the add itself: x in, plus what attention adds, plus what the MLP adds, equals x out. Click any box for its math.</li>
 <li><i>Why this token</i> shows two views of the prediction at the selected token. The <b>logit lens</b> applies the final layer norm and the output layer to the stream after every sublayer, so you can see the prediction form with depth; each row normalizes the stream again, so the rows do not add up. The <b>shares</b> split the lead of the chosen token over its best rival (the gap between their logits) into one share per sublayer, plus the final layer norm's bias. They add up exactly, because the final layer norm's scale σ is held at its actual value. Choose the token to explain under “Explain the token”, including the token that really comes next.</li>
 <li><i>Guess first</i> hides the probabilities: pick the token the model ranks first among its five favorites (listed alphabetically), then see the answer and your score. Next round adds a token drawn with the sampling settings and asks again. Your data in this lab is your own prompt: type any text.</li></ul>

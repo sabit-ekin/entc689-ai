@@ -134,10 +134,14 @@
         if (m === 'dyna' || (cmpOn() && st.cmp === 'dyna')) sliders.n =PG.ui.slider(gOpts, { label: 'Planning steps n (Dyna-Q)', min: 0, max: 50, step: 1, value: st.n, onInput: v => { st.n = v; [LA, LB].forEach(l => l && (l.o.n = v)); save(); } });
         sliders.cap = PG.ui.slider(gOpts, { label: 'Step cap per episode', min: 50, max: 2000, step: 50, value: st.cap, onInput: v => { st.cap = v; [LA, LB].forEach(l => l && (l.o.maxSteps = v)); save(); } });
         // a second learner: in Classic (optional) and in Showdown (always); the single-grid modes leave st.cmp alone
-        if (st.mx === 'classic' || st.mx === 'showdown') PG.ui.select(gOpts, { label: st.mx === 'showdown' ? 'Rival B (same world, same seed)' : 'Compare with (same world, same seed)', value: st.cmp, options: (st.mx === 'showdown' ? [] : [['', 'No second learner']]).concat(LEARN.filter(x => x !== m).map(x => [x, NAMES[x]])), onChange: v => { st.cmp = v; if (st.sd) delete st.sd.cmp; methodControls(); buildStage(); resetRun(); insp.pin(null); } });
+        // with two learners the second one gets its own B card (orange, as on the grid), and the Method group becomes A
+        const two = cmpOn(), gB = two ? PG.ui.group(gOpts, st.mx === 'showdown' ? 'Method B (the rival)' : 'Method B', { ab: 'B', color: 'orange' }) : gOpts;
+        if (st.mx === 'classic' || st.mx === 'showdown') PG.ui.select(gB, { label: two ? 'Algorithm (same world, same seed)' : 'Compare with (same world, same seed)', value: st.cmp, options: (st.mx === 'showdown' ? [] : [['', 'No second learner']]).concat(LEARN.filter(x => x !== m).map(x => [x, NAMES[x]])), onChange: v => { st.cmp = v; if (st.sd) delete st.sd.cmp; methodControls(); buildStage(); resetRun(); insp.pin(null); } });
         PG.ui.buttons(gOpts, [{ label: '+1 episode', onClick: () => { runner.stop(); runEpisodes(1); } }, { label: '+100', title: 'Run 100 episodes', onClick: () => { runner.stop(); runEpisodes(100); } }, { label: 'New seed', title: 'Restart with another random seed', onClick: () => { st.seed++; resetRun(); } }]);
       }
       if (st.cmp && !LEARN.includes(m) && st.mx === 'classic') st.cmp = '';
+      if (cmpOn()) { const gB = gOpts.querySelector('.pg-ab'); gB && PG.ui.note(gB, 'B uses the same α, ε and step cap as A.'); }
+      PG.ui.abHead(gMeth, cmpOn() ? 'A' : null, cmpOn() ? 'Method A' : 'Method', 'blue');
     }
 
     /* ---------- runner ---------- */
@@ -370,6 +374,15 @@
       }
       if (selS >= 0 && sel.kind !== 'tri') { const x0 = G.ox + (selS % g.W) * cs, y0 = G.oy + Math.floor(selS / g.W) * cs, mx = mixOn(); ctx.strokeStyle = mx ? C.purple : C.ink; ctx.lineWidth = mx ? 3.5 : 2.5; ctx.strokeRect(x0 + 1.5, y0 + 1.5, cs - 3, cs - 3); }
       if (mixOn() && selS >= 0 && st.act != null && st.view === 'q' && !hid) { const x0 = G.ox + (selS % g.W) * cs, y0 = G.oy + Math.floor(selS / g.W) * cs, cx = x0 + cs / 2, cy = y0 + cs / 2, cor = [[x0, y0], [x0 + cs, y0], [x0 + cs, y0 + cs], [x0, y0 + cs]], p1 = cor[st.act], p2 = cor[(st.act + 1) % 4]; ctx.beginPath(); ctx.moveTo(cx, cy); ctx.lineTo(p1[0], p1[1]); ctx.lineTo(p2[0], p2[1]); ctx.closePath(); ctx.strokeStyle = C.purple; ctx.lineWidth = 2.5; ctx.stroke(); }
+      // small cells drop their four numbers: the selected cell gets a signed readout beside it (bold: the greedy action)
+      if (st.view === 'q' && selS >= 0 && cs < 52 && !hid && mdp.active[selS] && !mdp.term[selS]) {
+        const q = qOf(slot, selS), best = A.bestSet(q), flat = q.every(v => v === q[0]), x0 = G.ox + (selS % g.W) * cs, y0 = G.oy + Math.floor(selS / g.W) * cs, bw = 132, bh = 52;
+        const sg = v => (v > 0 ? '+' : v < 0 ? '−' : '') + Math.abs(v).toFixed(2);
+        let bx = x0 + cs + 6; if (bx + bw > f.w - 4) bx = x0 - bw - 6; bx = Math.max(4, bx);
+        const by = Math.max(4, Math.min(f.h - bh - 4, y0 + cs / 2 - bh / 2)), mx = bx + bw / 2, my = by + bh / 2;
+        ctx.fillStyle = PG.rgba(C.surface, 0.96); ctx.fillRect(bx, by, bw, bh); ctx.strokeStyle = C.ink; ctx.lineWidth = 1; ctx.strokeRect(bx + 0.5, by + 0.5, bw - 1, bh - 1);
+        [[0, mx, by + 10], [1, bx + bw - 32, my], [2, mx, by + bh - 10], [3, bx + 32, my]].forEach(([a, tx, ty]) => PG.text(ctx, `${GLY[a]} ${sg(q[a])}`, tx, ty, { C, size: 11, mono: true, bold: !flat && best.includes(a), align: 'center', color: C.ink }));
+      }
       if (cvs.length > 1) PG.text(ctx, `${slot} · ${NAMES[methodOf(slot)]}${l ? ` · episode ${l.ep}` : ''}`, 8, 11, { C, bold: true, size: 12.5, color: slot === 'A' ? C.blue : C.orange });
       if (st.view === 'n' && !l) PG.text(ctx, 'Visit counts come from a learning agent: choose a learning method.', f.w / 2, G.oy + 14, { C, align: 'center', size: 12.5, halo: true, color: C.ink2 });
       o.G = G;
@@ -820,13 +833,13 @@
       const s = cellNow(), i = st.rev;
       if (isDP()) {
         const d = dpData(s), P = d.parts, x = i >= 1 && i <= 4 ? P.acts[i - 1] : null;
-        if (i < 0) return `Press Play or Step › to rebuild the value of cell ${cellName(s)} box by box, from the values of ${prevV ? 'the previous sweep' : 'the start (all zero)'}.`;
+        if (i < 0) return `Press Replay or Step › to rebuild the value of cell ${cellName(s)} box by box, from the values of ${prevV ? 'the previous sweep' : 'the start (all zero)'}.`;
         if (i === 0) return `Cell ${cellName(s)}: its new value comes from its four actions.`;
         if (x) return `${GLY[x.a]} ${A.ANAME[x.a]}: ${x.terms.length} possible landing${x.terms.length > 1 ? 's' : ''} (dashed on the grid). Each pays its reward plus γ = ${F(g.gamma, 2)} times the value where it lands: Q = ${F(x.q, 3)}.`;
         return d.wmax ? `Value iteration keeps the best: V(s) = max Q = ${F(P.total, 3)} (${P.best.map(a => GLY[a]).join(' ')}).` : `The policy averages its actions: V(s) = Σ π(a|s) Q(s, a) = ${F(P.total, 3)}.`;
       }
       const r = st.srec;
-      if (!r) return 'Press Play or Step ›: the agent takes its next step, and its update is replayed box by box.';
+      if (!r) return 'Press Replay or Step ›: the agent takes its next step, and its update is replayed box by box.';
       const mc = r.kind === 'mc', at = mc ? `1/${r.Nk}` : F(r.alpha, 2);
       if (i < 0) return `The update of ${cellName(r.s)}, ${GLY[r.a]}. Step › replays it box by box; after the last box, Step › moves the agent on.`;
       if (i === 0) return r.kind === 'plan' ? `A planning step: Dyna-Q replays its memory of ${GLY[r.a]} in ${cellName(r.s)}.` : mc ? `The episode is over (${r.len} steps). Its first visit to ${cellName(r.s)} with ${GLY[r.a]} was step ${r.t}.` : `In ${cellName(r.s)} the agent picks ${GLY[r.a]} ${A.ANAME[r.a]} by ε-greedy (ε = ${F(r.eps, 2)}).`;
@@ -845,7 +858,7 @@
       if (st.mx === 'detective') h += explainBlock('A', o);
       else if (st.mx === 'story') {
         const seq = isDP() ? DSEQ : LSEQ, n = seq.length, dim = new Set(seq.slice(st.rev + 1).flatMap(k => STAGE_IDS[k]));
-        h += `<div class="rl-bar2"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : 'Play'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset">Reset</button><span>step ${Math.max(0, st.rev + 1)} of ${n}</span></div>`;
+        h += `<div class="rl-bar2"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : 'Replay'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset">Reset</button><span>step ${Math.max(0, st.rev + 1)} of ${n}</span></div>`;
         h += `<p class="rl-cap">${storyCap()}</p>` + explainBlock('A', o, dim);
       } else if (st.mx === 'showdown') {
         if (!LA || !LB) h += '<p class="pg-note">Choose a learning method and a rival.</p>';

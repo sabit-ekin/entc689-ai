@@ -36,7 +36,7 @@
   const MIXES = [
     ['classic', 'Classic', ''],
     ['detective', 'Detective', 'The block diagram shows how the method turns x into ŷ at ◆, and the bars show the prediction adding up. Click or drag on the plot to move ◆; click any box or bar for its math.'],
-    ['steps', 'Step by step', 'Press Play and the prediction at ◆ is built one box at a time: in the diagram, in the bars and on the plot.'],
+    ['steps', 'Step by step', 'Press Replay and the prediction at ◆ is built one box at a time: in the diagram, in the bars and on the plot.'],
     ['showdown', 'Showdown', 'Two methods on the same points. Purple shading is the gap between their curves; the bars compare their errors. Choose the rival under Model B.'],
     ['guess', 'Guess first', 'The answer is hidden until you guess: where the fitted curve passes at ◆, or which point moves the fit the most.']
   ];
@@ -192,6 +192,8 @@
     PG.ui.check(gShow, { label: 'Residuals as segments', value: st.show.resid, onChange: v => { st.show.resid = v; draw(); } });
     PG.ui.check(gShow, { label: 'Each term β·z(x) (linear models)', value: st.show.terms, onChange: v => { st.show.terms = v; draw(); } });
     const met = PG.ui.metrics(L.rail, ['Train MSE', '5-fold CV MSE', 'Test MSE']);
+    // two models: one row each, so B's scores are not left out (the tiles above then show A)
+    const metAB = PG.el(L.rail, 'div', 'pg-abt'); metAB.hidden = true;
     const metNote = PG.ui.note(L.rail, '');
 
     const mixOn = () => st.mx !== 'classic';
@@ -356,16 +358,31 @@
     const getTest = () => { if (!testSet || testSet.key !== truthPreset() + st.noise) testSet = Object.assign(A.makeData(truthPreset(), { n: 300, noise: st.noise, seed: 99991, clean: true }), { key: truthPreset() + st.noise }); return testSet; };
     function metrics(full) {
       const m = fit.A;
-      if (!m || m.err) { met.set('–', '–', '–'); metNote.textContent = m ? m.err : ''; return; }
-      const ext = isExt(st.preset), ts = getTest();
-      const cv = full && X.length >= 5 ? A.cvMSE(X, Y, Object.assign({}, st.hp.A, { maxIt: 400, tol: 1e-8 }), 5, 5) : NaN;
-      met.set(F(A.mse(m, X, Y), 4), full ? (X.length >= 5 ? F(cv, 4) : 'need 5') : '…', ext ? '–' : F(A.mse(m, ts.x, ts.y), 4));
+      if (!m || m.err) { met.set('–', '–', '–'); metAB.hidden = true; metNote.textContent = m ? m.err : ''; return; }
+      const ext = isExt(st.preset), truth = hasTruth(), ts = truth ? getTest() : null;
+      // an imported table: the fit runs on rescaled numbers, the scores are given back in the y column's own units
+      const ay = EXT && ext ? EXT.built.axes[1] : null, u = v => (ay ? v / (ay.a * ay.a) : v);
+      const scores = (mm, h) => {
+        if (!mm || mm.err) return null;
+        const cv = full && X.length >= 5 ? A.cvMSE(X, Y, Object.assign({}, h, { maxIt: 400, tol: 1e-8 }), 5, 5) : NaN;
+        return [F(u(A.mse(mm, X, Y)), 4), full ? (X.length >= 5 ? F(u(cv), 4) : 'need 5') : '…', truth ? F(A.mse(mm, ts.x, ts.y), 4) : 'none'];
+      };
+      const sA = scores(m, st.hp.A);
+      met.set(...sA);
+      const two = st.view !== 'one', sB = two ? scores(fit.B, st.hp.B) : null;
+      metAB.hidden = !two;
+      if (two) {
+        const row = (k, col, s, mm) => `<tr><th><span class="pg-abb" style="--abc:var(--p-${col})" aria-hidden="true">${k}</span> ${mm && !mm.err ? esc(A.METHODS[mm.method].name) : 'not fitted'}</th>${(s || ['–', '–', '–']).map(v => `<td>${v}</td>`).join('')}</tr>`;
+        metAB.innerHTML = `<table><caption>Both models, scored on the same points</caption><tr><th></th><th>Train</th><th>5-fold CV</th><th>Test</th></tr>${row('A', 'blue', sA, m)}${row('B', 'orange', sB, fit.B)}</table>`;
+      }
       let note = `${st.view === 'one' ? '' : 'Model A: '}${A.METHODS[m.method].name}, fitted in ${m.ms < 1 ? '<1' : m.ms.toFixed(0)} ms. Effective degrees of freedom ${F(m.df, 1)}. `;
       if (m.converged === false) note += 'The solver stopped at its iteration cap before full convergence; the fit shown is close but not exact. ';
       if (m.minNorm) note += 'More features than points: the least-squares answer is not unique, so the minimum-norm one is shown. ';
       if (m.method === 'lasso' || m.method === 'enet') note += `${m.nonzero} of ${m.p} coefficients are nonzero. `;
       if (m.method === 'huber') note += `Fitted scale σ = ${F(m.sigma, 3)}; ${m.weights.filter(w => w < 1).length} points are down-weighted. `;
-      note += ext ? 'Real data has no true curve, so there are no fresh test points: trust the five-fold CV estimate.' : st.preset === 'draw' ? 'The test set comes from the linear preset.' : 'Test points are fresh draws from the true curve.';
+      note += ext ? `Real data has no true curve, so there are no fresh test points: trust the five-fold CV estimate. MSE is in the units of ${EXT ? EXT.built.axes[1].name : 'y'}, squared.`
+        : st.preset === 'draw' ? 'Your own points have no true curve, so there are no fresh test points: trust the five-fold CV estimate (it needs 5 points).'
+        : 'Test points are fresh draws from the true curve. MSE is the mean squared error; train is on the points shown, CV holds out a fifth at a time.';
       metNote.textContent = note;
     }
 
@@ -607,7 +624,7 @@
       }
       if (st.panel === 'cx') {
         const cx = cache.cx; if (!cx) return msg('Computing…');
-        const ext = isExt(st.preset), rows = cx.rows, vals = [].concat(...rows.map(r => [r.train, r.cv].concat(ext ? [] : [r.test]))).filter(v => isFinite(v) && v > 0);
+        const ext = !hasTruth(), rows = cx.rows, vals = [].concat(...rows.map(r => [r.train, r.cv].concat(ext ? [] : [r.test]))).filter(v => isFinite(v) && v > 0);
         if (!vals.length) return msg('Not enough points.');
         const lo = Math.log10(Math.max(1e-6, Math.min(...vals))), hi = Math.log10(Math.min(1e3, Math.max(...vals)));
         const v = PG.view({ x0: -0.5, x1: rows.length - 0.5, y0: lo - 0.1, y1: hi + 0.15 }, w, h, { pad: 12 }); panel.pv = v;
@@ -738,8 +755,8 @@
       errs = {};
       for (const s of ['A', 'B']) {
         const m = fit[s]; if (!m || m.err) { errs[s] = null; continue; }
-        const ts = getTest();
-        errs[s] = { train: A.mse(m, X, Y), cv: X.length >= 5 ? A.cvMSE(X, Y, Object.assign({}, st.hp[s], { maxIt: 400, tol: 1e-8 }), 5, 5) : NaN, test: hasTruth() ? A.mse(m, ts.x, ts.y) : NaN };
+        const ts = getTest(), ay = EXT && isExt(st.preset) ? EXT.built.axes[1] : null, u = v => (ay ? v / (ay.a * ay.a) : v);   // a table: in its y column's units
+        errs[s] = { train: u(A.mse(m, X, Y)), cv: X.length >= 5 ? u(A.cvMSE(X, Y, Object.assign({}, st.hp[s], { maxIt: 400, tol: 1e-8 }), 5, 5)) : NaN, test: hasTruth() ? A.mse(m, ts.x, ts.y) : NaN };
       }
     }
     // the two models' errors side by side: training, five-fold cross-validation, fresh test points
@@ -792,7 +809,7 @@
       if (st.mx === 'detective') h += why(cA);
       else if (st.mx === 'steps') {
         const s = seq(m, st.q); cA.dim = new Set(s.slice(st.rev + 1));
-        h += `<div class="rg-bar2"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : st.rev >= s.length - 1 ? 'Replay' : 'Play'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset">Reset</button><span>step ${Math.max(0, st.rev + 1)} of ${s.length}</span></div>`;
+        h += `<div class="rg-bar2"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : 'Replay'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset">Reset</button><span>step ${Math.max(0, st.rev + 1)} of ${s.length}</span></div>`;
         h += why(cA);
       } else if (st.mx === 'showdown') {
         const b = fit.B;
@@ -1112,10 +1129,10 @@
         if (sel.kind === 'cx') {
           const cx = cache.cx, r = cx && cx.rows.find(t => t.v === sel.id); if (!r) return null;
           const best = cx.rows.reduce((a, t) => (t.cv < a.cv ? t : a), cx.rows[0]);
-          return { kicker: `${short(st.hp.A)} · ${cx.spec.label} = ${r.v}`, title: isExt(st.preset) ? `CV MSE ${F(r.cv, 4)}` : `Test MSE ${F(r.test, 4)}`, color: C.purple,
+          return { kicker: `${short(st.hp.A)} · ${cx.spec.label} = ${r.v}`, title: !hasTruth() ? `CV MSE ${F(r.cv, 4)}` : `Test MSE ${F(r.test, 4)}`, color: C.purple,
             body: `<p>Errors are mean squared errors (MSE). Training error always falls as the model gets more flexible; the error on new points falls, then rises once the model starts fitting the noise. Five-fold cross-validation (CV) estimates that test error from the data you have: each fifth is predicted by a model fitted to the other four.</p><p>The lowest CV error is at ${cx.spec.label} = ${best.v} (CV MSE ${F(best.cv, 4)}).</p>`,
             tex: `\\mathrm{CV}_5=\\frac1n\\sum_{k=1}^{5}\\sum_{i\\in\\text{fold }k}\\big(y_i-\\hat y^{(-k)}(x_i)\\big)^2=${T.n(r.cv, 4)}`,
-            rows: [['training MSE', F(r.train, 4)], ['5-fold CV MSE', F(r.cv, 4)], ['fresh test MSE (300 points)', isExt(st.preset) ? 'no true curve' : F(r.test, 4)], ['effective degrees of freedom', F(r.df, 1)], ['noise variance σ² (best possible)', isExt(st.preset) ? 'unknown' : st.preset === 'hetero' ? 'varies with x' : F(st.noise ** 2, 4)]] };
+            rows: [['training MSE', F(r.train, 4)], ['5-fold CV MSE', F(r.cv, 4)], ['fresh test MSE (300 points)', !hasTruth() ? 'no true curve' : F(r.test, 4)], ['effective degrees of freedom', F(r.df, 1)], ['noise variance σ² (best possible)', !hasTruth() ? 'unknown' : st.preset === 'hetero' ? 'varies with x' : F(st.noise ** 2, 4)]] };
         }
         if (!models.length) return { title: 'No model yet', body: `<p>${(fit.A && fit.A.err) || 'Add points.'}</p>` };
         if (sel.kind === 'pt') {
