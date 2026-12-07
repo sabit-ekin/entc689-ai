@@ -140,7 +140,7 @@
         PG.ui.buttons(gOpts, [{ label: '+1 episode', onClick: () => { runner.stop(); runEpisodes(1); } }, { label: '+100', title: 'Run 100 episodes', onClick: () => { runner.stop(); runEpisodes(100); } }, { label: 'New seed', title: 'Restart with another random seed', onClick: () => { st.seed++; resetRun(); } }]);
       }
       if (st.cmp && !LEARN.includes(m) && st.mx === 'classic') st.cmp = '';
-      if (cmpOn()) { const gB = gOpts.querySelector('.pg-ab'); gB && PG.ui.note(gB, 'B uses the same α, ε and step cap as A.'); }
+      if (cmpOn()) { const gB = gOpts.querySelector('.pg-ab'); gB && PG.ui.note(gB, 'The settings above apply to both learners' + (m === 'mc' || st.cmp === 'mc' ? ' (Monte Carlo has no α: it averages returns).' : '.')); }
       PG.ui.abHead(gMeth, cmpOn() ? 'A' : null, cmpOn() ? 'Method A' : 'Method', 'blue');
     }
 

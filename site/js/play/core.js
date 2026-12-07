@@ -144,11 +144,15 @@
   //   on the control that matches the one that had it (same tag and data-* attributes, else the same place)
   function keepFocus(root) {
     let key = null;
+    const HS = '.pg-dpanel, .pg-grp, .pg-insp, .pg-stage, .pg-dock, .pg-rail';
+    const labOf = e => (e.labels && e.labels[0] ? e.labels[0].textContent : e.getAttribute('aria-label') || '').trim();
     const keyOf = e => {
       const at = e.hasAttribute('data-id') ? [e.getAttributeNode('data-id')] : [...e.attributes].filter(a => a.name.startsWith('data-') || a.name === 'id');
-      const host = e.closest('.pg-dpanel, .pg-grp, .pg-insp, .pg-stage, .pg-dock, .pg-rail') || root;
+      // the hosts from the nearest out: a nested card rebuilt by its own control is gone, so the search widens
+      const hosts = []; for (let h = e.closest(HS); h && root.contains(h); h = h.parentElement && h.parentElement.closest(HS)) hosts.push(h);
+      hosts.push(root);
       const sel = e.tagName.toLowerCase() + at.map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join('');
-      return { el: e, sel, host, idx: [...host.querySelectorAll(e.tagName)].indexOf(e), tag: e.tagName };
+      return { el: e, sel, host: hosts[0], hosts, idx: [...hosts[0].querySelectorAll(e.tagName)].indexOf(e), tag: e.tagName, lab: labOf(e) };
     };
     root.addEventListener('focusin', e => { key = keyOf(e.target); });
     root.addEventListener('keydown', e => { if (e.target !== root && (!key || key.el !== e.target)) key = keyOf(e.target); }, true);   // also when the window had no focus event to give
@@ -156,9 +160,11 @@
     root.addEventListener('focusout', e => { const t = e.target; queueMicrotask(() => { if (key && key.el === t && t.isConnected) key = null; }); });
     new MutationObserver(() => {
       if (!key || key.el.isConnected || (document.activeElement && document.activeElement !== document.body)) return;
-      const host = key.host.isConnected ? key.host : root;
+      const host = key.hosts.find(h => h.isConnected) || root;
       let t = host.querySelector(key.sel);
-      if (!t && key.idx >= 0) { const same = host.querySelectorAll(key.tag); t = same[key.idx]; }
+      // a rebuilt control has a new id: find it by its label, then (only in the same host) by its position
+      if (!t && key.lab) t = [...host.querySelectorAll(key.tag)].find(x => labOf(x) === key.lab);
+      if (!t && host === key.host && key.idx >= 0) t = host.querySelectorAll(key.tag)[key.idx];
       const k = key; key = null;
       if (t && t.getClientRects().length && !t.disabled) t.focus({ preventScroll: true });
       else if (k.host.isConnected && k.host.tabIndex >= 0) k.host.focus({ preventScroll: true });
