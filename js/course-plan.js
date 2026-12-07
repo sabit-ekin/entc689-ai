@@ -7,7 +7,7 @@
    short: a few words for the slide footer, next to the page number.
    To add a section: create the file (copy lectures/_template.html) and add a line here. */
 window.COURSE_PLAN = {
-  course: { code: 'ENTC 689', title: 'From Machine Learning to Modern AI', instructor: 'Sabit Ekin', school: 'Texas A&M University' },
+  course: { code: 'ENTC 689', title: 'From Classical Machine Learning to Modern (Generative) AI', instructor: 'Sabit Ekin', school: 'Texas A&M University' },
   parts: [
     { title: 'Introduction', chapters: [1, 2] },
     { title: 'Machine learning', chapters: [3, 4, 5] },
