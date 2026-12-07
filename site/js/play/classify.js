@@ -93,6 +93,52 @@
       if (v === 'showdown' && st.B === st.A) { st.B = st.A === 'tree' ? 'logreg' : 'tree'; st.hp.B = hpDefaults(st.B); }
       insp.pin(null); buildStage(); syncRail(); refit();
     }
+    // training step by step (Classic, one model): the model as it is after k steps of its own training. Any other change
+    // (data, a setting, the method) ends it and the full fit returns. train: { k, total, unit, first, chunk } or null
+    const gTrain = PG.ui.group(L.rail, 'Train step by step', { run: true });
+    let train = null, byRunner = false;
+    const TRAIN_NOTE = {
+      logreg: 'Training starts with every weight at 0 (50% everywhere). Each Newton step uses the slope and the curvature of the loss, so the boundary swings into place in a few steps.',
+      tree: 'Splits are added level by level. Each one cuts a region where it lowers the impurity the most.',
+      forest: 'Each new tree is grown on its own bootstrap sample. The forest averages their votes, so the regions get smoother as trees are added.',
+      ada: 'Each round fits a small tree to the weighted points; the points it gets wrong weigh more in the next round.',
+      gboost: 'Training starts from the class shares. Each round fits a small tree to what the model still gets wrong (the residuals) and adds η times it.',
+      svm: 'The solver (SMO) changes two α at a time. Points whose α ends above 0 are the support vectors (ringed).',
+      knn: 'Nothing to train: k-nearest neighbors only stores the points. All the work happens when it predicts.',
+      gnb: 'Nothing to train step by step: naive Bayes computes each class’s means and variances in one pass.',
+      lda: 'Nothing to train step by step: LDA computes the class means and one shared covariance in one pass.',
+      qda: 'Nothing to train step by step: QDA computes each class’s mean and covariance in one pass.'
+    };
+    const startTrain = () => {
+      const full = train ? fitOne(st.A, st.hp.A) : fit.A, s = full && !full.err ? A.trainSteps(full) : null;
+      train = s ? Object.assign(s, { k: s.first, chunk: s.unit === 'SMO iteration' ? Math.max(1, Math.ceil(s.total / 50)) : 1 }) : null;
+      // every model takes about 4 s at Normal (1.3 s Fast, 12 s Slow), whether it has 5 steps or 50
+      if (train) { const per = Math.max(1, Math.ceil(train.total / train.chunk) - train.first) / 240; SPEEDS[0][1] = per / 3; SPEEDS[1][1] = per; SPEEDS[2][1] = per * 3; }
+    };
+    const SPEEDS = [['Slow', 0.01], ['Normal', 0.03], ['Fast', 0.1]];   // steps per frame; the runner reads them each frame
+    const upTo = () => Math.min(train.total, train.k * train.chunk);
+    const trainFit = () => { byRunner = true; refit(); byRunner = false; };
+    const trainRun = PG.runner(gTrain, {
+      playLabel: 'Train', stepLabel: 'Step', speeds: SPEEDS, speed: 1,
+      step: () => {
+        if (!train || upTo() >= train.total) { startTrain(); if (!train) return false; train.k--; }
+        train.k++; trainFit();
+        return upTo() < train.total;
+      },
+      reset: () => { startTrain(); if (train) trainFit(); },
+      toEnd: () => { train = null; refit(); },
+      visible: () => !!L.stage.offsetParent
+    });
+    const trainNote = PG.ui.note(gTrain, '');
+    function trainUI() {
+      const key = st.A, steps = !!A.trainSteps(fit.A);
+      gTrain.hidden = mixOn() || st.view !== 'one' || !fit.A || !!fit.A.err;
+      trainRun.el.hidden = !steps; trainNote.textContent = TRAIN_NOTE[key] || '';
+      if (!steps) return;
+      if (!train) { trainRun.info(`Fully trained: ${A.trainSteps(fit.A).total} ${A.trainSteps(fit.A).unit.toLowerCase()}s. Press Train to watch it learn.`); return; }
+      const k = upTo();
+      trainRun.info(k === 0 ? 'Before training' : `${train.unit} ${k} of ${train.total}` + (k >= train.total ? ' · fully trained' : ''));
+    }
     const gA = PG.ui.group(L.rail, 'Model'), gB = PG.ui.group(L.rail, 'Second model');
     const gShow = PG.ui.group(L.rail, 'Show');
     PG.ui.check(gShow, { label: 'Confidence as shading', value: true, onChange: v => { st.show.conf = v; repaintAll(); } });
@@ -256,9 +302,11 @@
       } catch (e) { return { err: /singular/i.test(e.message) && (key === 'lda' || key === 'qda') ? 'The covariance is singular: some class does not vary along one axis (or along a line).' + (key === 'qda' ? ' Raise the shrinkage r above 0.' : ' Try QDA with shrinkage, or other columns.') : 'This model could not be fitted to these points (' + e.message + ').' }; }
     }
     function refit() {
+      if (!byRunner && train) { train = null; trainRun.stop(); }   // any other change ends training step by step
       K = Math.max(2, ...Y.map(v => v + 1));
       if (st.view === 'all') { all = {}; ORDER.forEach(k => (all[k] = fitOne(k, hpDefaults(k)))); fit.A = all[st.A]; }
-      else { fit.A = fitOne(st.A, st.hp.A); fit.B = twoModels() ? fitOne(st.B, st.hp.B) : null; }
+      else { fit.A = fitOne(st.A, train ? Object.assign({}, st.hp.A, { upTo: upTo() }) : st.hp.A); fit.B = twoModels() ? fitOne(st.B, st.hp.B) : null; }
+      trainUI();
       cvs.forEach(o => (o.cache = null)); oB.cache = null;
       if (mixOn()) {
         stopStory(); st.rev = Math.min(st.rev, -1);

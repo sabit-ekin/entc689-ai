@@ -37,8 +37,10 @@
       let R = 0; for (let c = 0; c < C; c++) for (let j = 0; j < m; j++) R += t[c * D + j] ** 2;
       return L / n + 0.5 * lam * R;
     };
+    // p.upTo (training step by step): stop after that many Newton steps; the full fit's path is the same
     let it = 0, Lcur = loss(th);
-    for (; it < 60; it++) {
+    const maxIt = p.upTo == null ? 60 : Math.min(60, p.upTo);
+    for (; it < maxIt; it++) {
       const g = zeros(P), H = zeros(P, P);
       for (let i = 0; i < n; i++) {
         const f = phi(i), s = scores(th, f), pr = K === 2 ? [sigmoid(s[0])] : softmax(s);
@@ -192,10 +194,26 @@
     go(t, box.slice());
     return out;
   }
+  // the same tree with only its first k splits, counted level by level (breadth first), as if it were grown one split at a time
+  function firstSplits(t, k) {
+    const root = Object.assign({}, t), queue = [root];
+    let used = 0;
+    while (queue.length) {
+      const nd = queue.shift();
+      if (!nd.left) continue;
+      if (used >= k) { delete nd.left; delete nd.right; delete nd.feature; delete nd.threshold; delete nd.gain; delete nd.after; continue; }
+      used++;
+      nd.left = Object.assign({}, nd.left); nd.right = Object.assign({}, nd.right);
+      queue.push(nd.left, nd.right);
+    }
+    return root;
+  }
+  const treeSplits = t => (t.left ? 1 + treeSplits(t.left) + treeSplits(t.right) : 0);
   function fitTree(X, y, K, p) {
-    const tree = growTree(X, y, X.map((_, i) => i), { K, criterion: p.criterion || 'gini', maxDepth: p.maxDepth == null ? 4 : p.maxDepth, minLeaf: p.minLeaf || 1 });
+    let tree = growTree(X, y, X.map((_, i) => i), { K, criterion: p.criterion || 'gini', maxDepth: p.maxDepth == null ? 4 : p.maxDepth, minLeaf: p.minLeaf || 1 });
+    if (p.upTo != null) tree = firstSplits(tree, p.upTo);   // training step by step: one split at a time
     const model = {
-      kind: 'tree', K, tree, depth: treeDepth(tree), leaves: treeLeaves(tree),
+      kind: 'tree', K, tree, depth: treeDepth(tree), leaves: treeLeaves(tree), splits: treeSplits(tree),
       proba: x => leafProba(leafOf(tree, x).pop()),
       explain: x => { const path = leafOf(tree, x); return { path, proba: leafProba(path[path.length - 1]) }; },
       rects: box => treeRects(tree, box)
@@ -205,7 +223,8 @@
 
   /* ---------- random forest: bootstrap samples, one random feature tried per split ---------- */
   function fitForest(X, y, K, p) {
-    const r = rng(p.seed || 7), T = p.trees || 25, n = X.length, trees = [];
+    // p.upTo: only the first trees (each tree draws its sample from the same stream, so they match the full forest's)
+    const r = rng(p.seed || 7), T = p.upTo == null ? p.trees || 25 : Math.min(p.trees || 25, Math.max(1, p.upTo)), n = X.length, trees = [];
     for (let t = 0; t < T; t++) {
       const idx = Array.from({ length: n }, () => r.int(n));
       trees.push({ tree: growTree(X, y, idx, { K, criterion: p.criterion || 'gini', maxDepth: p.maxDepth == null ? 6 : p.maxDepth, minLeaf: p.minLeaf || 1, maxFeatures: p.maxFeatures == null ? 1 : p.maxFeatures, rng: r }), boot: idx });
@@ -221,7 +240,7 @@
 
   /* ---------- AdaBoost (SAMME) on decision stumps ---------- */
   function fitAdaBoost(X, y, K, p) {
-    const n = X.length, M = p.rounds || 30, lr = p.lr || 1, depth = p.depth || 1;
+    const n = X.length, M = p.upTo == null ? p.rounds || 30 : Math.min(p.rounds || 30, Math.max(1, p.upTo)), lr = p.lr || 1, depth = p.depth || 1;
     let w = new Array(n).fill(1 / n);
     const stumps = [];
     for (let m = 0; m < M; m++) {
@@ -279,7 +298,7 @@
     return node(idx, 0);
   }
   function fitGBoost(X, y, K, p) {
-    const n = X.length, Mx = p.rounds || 40, lr = p.lr == null ? 0.3 : p.lr, depth = p.depth || 2, nc = counts(y, K), idx = X.map((_, i) => i);
+    const n = X.length, Mx = p.upTo == null ? p.rounds || 40 : Math.min(p.rounds || 40, p.upTo), lr = p.lr == null ? 0.3 : p.lr, depth = p.depth || 2, nc = counts(y, K), idx = X.map((_, i) => i);
     const C = K === 2 ? 1 : K;
     const F0 = K === 2 ? [Math.log(nc[1] / nc[0])] : nc.map(v => Math.log(v / n));
     const F = X.map(() => F0.slice()), stages = [];
@@ -319,7 +338,7 @@
     const alpha = zeros(n), G = new Array(n).fill(-1);   // G = Q α − e, Q_ij = s_i s_j K_ij
     const up = t => (s[t] === 1 ? alpha[t] < C : alpha[t] > 0), low = t => (s[t] === 1 ? alpha[t] > 0 : alpha[t] < C);
     let it = 0, gap = Infinity;
-    for (; it < (maxIter || 100000); it++) {
+    for (; it < (maxIter == null ? 100000 : maxIter); it++) {
       let Gmax = -Infinity, i = -1;
       for (let t = 0; t < n; t++) { const v = -s[t] * G[t]; if (up(t) && v >= Gmax) { Gmax = v; i = t; } }
       let Gmax2 = -Infinity, j = -1, objMin = Infinity;
@@ -365,7 +384,8 @@
     const C = p.C == null ? 1 : p.C, kern = kernelFn(p), tol = p.tol || 1e-4, pairs = [];
     for (let a = 0; a < K; a++) for (let b = a + 1; b < K; b++) {
       const ids = X.map((_, i) => i).filter(i => y[i] === a || y[i] === b);
-      const Xs = ids.map(i => X[i]), s = ids.map(i => (y[i] === b ? 1 : -1)), r = smo(Xs, s, C, kern, tol);
+      // p.upTo: stop each one-vs-one solver after that many SMO iterations (training step by step)
+      const Xs = ids.map(i => X[i]), s = ids.map(i => (y[i] === b ? 1 : -1)), r = smo(Xs, s, C, kern, tol, p.upTo);
       const sv = []; r.alpha.forEach((al, t) => { if (al > 1e-9) sv.push({ i: ids[t], coef: al * s[t], alpha: al, bound: al >= C - 1e-9 }); });
       pairs.push({ a, b, sv, bias: r.b, iters: r.iters, gap: r.gap, converged: r.converged, dual: r.dual });
     }
@@ -401,5 +421,15 @@
   const accuracy = (m, X, y) => (X.length ? X.reduce((s, x, i) => s + (predict(m, x) === y[i] ? 1 : 0), 0) / X.length : NaN);
   const logLoss = (m, X, y) => (X.length ? -X.reduce((s, x, i) => s + Math.log(Math.max(1e-15, m.proba(x)[y[i]])), 0) / X.length : NaN);
 
-  return { MODELS, predict, accuracy, logLoss, polyFeatures, polyNames, growTree, leafOf, treeRects, smo, kernelFn, gini, entropy, oneHot };
+  // training step by step: how many steps a full fit took, and what one step is. Fitting with { upTo: k } stops after k
+  // of them. k-NN, naive Bayes, LDA and QDA have no steps: they are fitted in one pass (null).
+  const STEP = { logreg: 'Newton step', tree: 'Split', forest: 'Tree', ada: 'Round', gboost: 'Round', svm: 'SMO iteration' };
+  function trainSteps(m) {
+    if (!m || !STEP[m.kind]) return null;
+    const total = m.kind === 'logreg' ? m.iters : m.kind === 'tree' ? m.splits : m.kind === 'forest' ? m.trees.length
+      : m.kind === 'ada' ? m.stumps.length : m.kind === 'gboost' ? m.stages.length : Math.max(...m.pairs.map(q => q.iters));
+    return { total, unit: STEP[m.kind], first: m.kind === 'forest' || m.kind === 'ada' ? 1 : 0 };
+  }
+
+  return { MODELS, predict, accuracy, logLoss, trainSteps, firstSplits, polyFeatures, polyNames, growTree, leafOf, treeRects, smo, kernelFn, gini, entropy, oneHot };
 });

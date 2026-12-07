@@ -121,3 +121,28 @@ out = {p: m.proba(x), avg, same, acc: A.accuracy(m, D.X, D.y)};""")
     close(r["p"], r["avg"], 1e-12, "forest = mean of trees")
     assert r["same"], "each tree should equal CART grown on its bootstrap sample"
     assert r["acc"] > 0.9, f"training accuracy {r['acc']}"
+
+
+def test_training_step_by_step(js):
+    # fitting with {upTo: k} stops after k steps; k = the full count gives the full model, every partial model is a
+    # proper classifier, and a tree grown k splits has exactly k splits
+    r = js("""
+const D = M.data2d('moons', {n: 90, noise: 0.25, seed: 21}), G = [[0.1, 0.2], [-0.5, 0.3], [0.7, -0.4], [0, 0]];
+const cases = [['logreg', {degree: 3, lambda: 0.003}], ['tree', {maxDepth: 4}], ['forest', {trees: 8, maxDepth: 5}],
+  ['ada', {rounds: 10, lr: 1}], ['gboost', {rounds: 12, lr: 0.3, depth: 2}], ['svm', {kernel: 'rbf', C: 2, gamma: 4}]];
+out = cases.map(([key, p]) => {
+  const full = A.MODELS[key].fit(D.X, D.y, 2, p), s = A.trainSteps(full);
+  const atEnd = A.MODELS[key].fit(D.X, D.y, 2, Object.assign({}, p, {upTo: s.total}));
+  const parts = [s.first, Math.floor(s.total / 2)].map(k => A.MODELS[key].fit(D.X, D.y, 2, Object.assign({}, p, {upTo: k})));
+  const ok = parts.every(m => G.every(g => { const q = m.proba(g); return q.every(Number.isFinite) && Math.abs(q[0] + q[1] - 1) < 1e-9; }));
+  return {key, total: s.total, diff: Math.max(...G.map(g => Math.abs(full.proba(g)[1] - atEnd.proba(g)[1]))), ok,
+    splits: key === 'tree' ? [parts[1].splits, Math.floor(s.total / 2)] : null};
+});
+out.push({none: ['knn', 'gnb', 'lda', 'qda'].map(k => A.trainSteps(A.MODELS[k].fit(D.X, D.y, 2, {}))) });
+""")
+    for c in r[:-1]:
+        assert c["total"] >= 1, f"{c['key']}: no training steps"
+        assert c["diff"] < 1e-6, f"{c['key']}: fitting to the last step differs from the full fit by {c['diff']:.2e}"
+        assert c["ok"], f"{c['key']}: a partly trained model gave invalid probabilities"
+        if c["splits"]: assert c["splits"][0] == c["splits"][1], f"tree: {c['splits'][0]} splits, wanted {c['splits'][1]}"
+    assert r[-1]["none"] == [None] * 4, "one-pass models should have no training steps"
