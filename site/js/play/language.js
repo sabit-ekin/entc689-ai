@@ -143,7 +143,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
     const modeBar = PG.modes(body, MIXES, st.mx, v => setMix(v));
     const mixOn = () => st.mx !== 'classic';
     L.stage.classList.add('lg-stage');
-    const gPart = PG.ui.group(L.rail, 'Part');
+    const gPart = PG.ui.group(L.rail, 'Part', { lead: true });
     const segPart = PG.ui.seg(gPart, { value: st.part, options: PARTS, onChange: v => { st.part = v; insp.pin(null); stopAll(); buildStage(); syncRail(); save(); draw(); insp.refresh(); } });
     PG.ui.note(gPart, 'The three parts share one text: the merges learned in (a) give the tokens of (b), and the model of (b) writes in (c).');
 
@@ -177,7 +177,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
     const srcNote = PG.ui.note(gText, '');
 
     // (a) tokenizer controls
-    const gTok = PG.ui.group(L.rail, 'Byte-pair encoding');
+    const gTok = PG.ui.group(L.rail, 'Byte-pair encoding', { run: true });
     const sJ = PG.ui.slider(gTok, { label: 'Merges learned', min: 0, max: 400, step: 1, value: 0, onInput: v => setJ(v) });
     const runTok = PG.runner(gTok, {
       stepLabel: 'Merge', speeds: [['Slow', 0.12], ['Medium', 0.4], ['Fast', 2]], speed: 1,
@@ -198,7 +198,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
     const lmNote = PG.ui.note(gLM, '');
 
     // (c) decoding controls
-    const gDec = PG.ui.group(L.rail, 'Decoding');
+    const gDec = PG.ui.group(L.rail, 'Decoding', { run: true });
     const promptIn = textInput(gDec, 'Prompt', st.prompt == null ? '' : st.prompt, 120, v => { st.prompt = v; soon(() => { changedDec(); }); });
     const sLen = PG.ui.slider(gDec, { label: 'Tokens to generate', min: 5, max: 120, step: 1, value: st.len, onInput: v => { st.len = v; changedDec(true); } });
     PG.ui.buttons(gDec, [{ label: 'New random draws', title: 'A new fixed sequence of uniform numbers, shared by both settings', onClick: () => { st.seed++; changedDec(); } }]);

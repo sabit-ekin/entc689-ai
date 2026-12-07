@@ -133,7 +133,7 @@
     const gView = PG.ui.group(L.rail, 'View');
     const segView = PG.ui.seg(gView, { value: st.mode, options: [['conv', 'Convolve'], ['net', 'CNN pipeline'], ['learn', 'Learn a kernel']], onChange: v => setMode(v) });
 
-    const gScan = PG.ui.group(L.rail, 'Sliding window');
+    const gScan = PG.ui.group(L.rail, 'Sliding window', { run: true });
     PG.ui.note(gScan, 'Play slides the kernel over the input and fills the output one pixel at a time.');
     const runScan = PG.runner(gScan, {
       step: () => {   // after a full pass, Play or Step starts a new pass
@@ -221,7 +221,7 @@
     const gPool = PG.ui.group(L.rail, 'Pooling after the convolution');
     PG.ui.seg(gPool, { value: st.pl, options: [['none', 'None'], ['max', 'Max 2×2', 'Keep the largest of each 2×2 block (stride 2)'], ['avg', 'Average 2×2', 'Average each 2×2 block (stride 2)']], onChange: v => { st.pl = v; st.rev = -1; stopStory(); changed(); } });
     PG.ui.note(gPool, 'Pooling works on the output map, after the bias and the ReLU. The gold dashed square on the output is the pooling window of the chosen pixel.');
-    const gKerB = PG.ui.group(L.rail, 'Kernel B (the rival)');
+    const gKerB = PG.ui.group(L.rail, 'Kernel B (the rival)', { ab: 'B', color: 'orange' });
     PG.ui.select(gKerB, { label: 'Kernel B', value: st.kb, options: KN.filter(k => k !== 'identity').map(k => [k, A.KERNELS[k].name]), onChange: v => { st.kb = v; changed(); } });
     const kbNote = PG.ui.note(gKerB, '');
     PG.ui.note(gKerB, 'Both kernels share the stride, padding, dilation, bias, ReLU and color gains. When their sizes differ, the smaller one sits in the middle of a grid of zeros, so both windows cover the same pixels and the two maps line up.');
@@ -242,7 +242,7 @@
     const gLearn = PG.ui.group(L.rail, 'Hidden kernel');
     PG.ui.select(gLearn, { label: 'Kernel to discover', value: st.lt, options: K3.map(k => [k, A.KERNELS[k].name]), onChange: v => { st.lt = v; newLearn(); } });
     PG.ui.check(gLearn, { label: 'Reveal the hidden kernel', value: st.reveal, onChange: v => { st.reveal = v; learnInfo(); drawLearn(); insp && insp.refresh(); } });
-    const gTrain = PG.ui.group(L.rail, 'Training');
+    const gTrain = PG.ui.group(L.rail, 'Training', { run: true });
     PG.ui.seg(gTrain, { label: 'Training images', value: st.limg, options: [['noise', 'Random noise'], ['shapes', 'Digits and letters']], onChange: v => { st.limg = v; newLearn(); } });
     PG.ui.slider(gTrain, { label: 'Learning rate η', min: -40, max: 4, step: 1, value: st.lr, map: v => +Math.pow(10, v / 20).toPrecision(2), unmap: v => Math.round(Math.log10(v) * 20), fmt: v => String(v), onInput: v => { st.lr = v; if (learn) learn.lr = v; saveSoon(); insp && insp.refresh(); } });
     PG.ui.slider(gTrain, { label: 'Momentum β', min: 0, max: 0.95, step: 0.05, value: st.beta, fmt: v => v.toFixed(2), onInput: v => { st.beta = v; if (learn) learn.beta = v; saveSoon(); insp && insp.refresh(); } });
@@ -278,6 +278,7 @@
       gLearn.hidden = gTrain.hidden = metLearn.el.hidden = learnNote.hidden = m !== 'learn';
       gPool.hidden = !(mx === 'detective' || mx === 'story');
       gKerB.hidden = mx !== 'showdown';
+      PG.ui.abHead(gKer, mx === 'showdown' ? 'A' : null, mx === 'showdown' ? 'Kernel A' : 'Kernel', 'blue');
       gGuess.hidden = !gs;
       gKer.querySelector('.pg-gh').textContent = mx === 'showdown' ? 'Kernel A' : 'Kernel';
       kerNote.textContent = A.KERNELS[st.ker] ? 'This kernel ' + A.KERNELS[st.ker].what + '.' : mixOn() ? 'Your own numbers (set them in Classic, under the picture).' : 'Your own numbers: drag a weight up or down under the picture, or click it and type.';

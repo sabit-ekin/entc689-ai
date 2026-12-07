@@ -121,7 +121,7 @@
     const segMeth = PG.ui.seg(gMeth, { value: st.method, options: METHODS.map(([k, t]) => [k, t, NAME[k]]), onChange: v => { setMethod(v); } });
     const methNote = PG.ui.note(gMeth, 'The explain modes take diffusion apart. Choose Classic (the tab above) to compare all five methods.');
     const gOpt = PG.ui.group(L.rail, 'Settings');
-    const gRun = PG.ui.group(L.rail, 'Run');
+    const gRun = PG.ui.group(L.rail, 'Run', { run: true });
     const runOpts = { step: () => stepMethod(), reset: () => resetMethod(), draw: () => frameDraw(), toEnd: () => toEnd(), speeds: [['Slow', 1], ['Normal', 4], ['Fast', 12]], speed: 1, visible: () => cvMain.visible(), done: () => afterRun() };
     const runner = PG.runner(gRun, runOpts);
     const runNote = PG.ui.note(gRun, '');
