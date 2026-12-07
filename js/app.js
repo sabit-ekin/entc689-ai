@@ -157,7 +157,7 @@
     document.querySelectorAll('[data-nav]').forEach(a => { a.toggleAttribute('aria-current', a.dataset.nav === v); if (a.dataset.nav === v) a.setAttribute('aria-current', 'page'); });
     $('dock').hidden = v !== 'lecture';
     $('spk').hidden = !(slides && spkOn);
-    if (v === 'home') { renderHome(); heroKick(); }
+    if (v === 'home') renderHome();
     if (v !== 'play') closePlay();
     if (v === 'playgrounds') renderPlaygrounds();
     if (v === 'lab') renderLab();
@@ -1495,25 +1495,6 @@
     // the AI landscape map from 1.1 (instructor, Dec 2026): its chapter-1 script is loaded only when home opens
     const mapBox = $('homeMap'), mapEl = mapBox && mapBox.querySelector('[data-widget]');
     if (mapEl && !instances.has(mapEl)) loadScript('js/widgets-ch01d.js').then(() => initWidgets(mapBox));
-    const l = lastOpened(), c = l ? l.s.ch : featured;
-    if (c) {
-      const first = c.readySecs[0] || c.sections[0];
-      if (l) {
-        $('wkLbl').textContent = `Continue where you left off · Chapter ${c.n}`;
-        $('wkTitle').textContent = `${l.s.pid} ${l.s.title}`;
-        $('wkDesc').textContent = c.title;
-        $('wkNotes').textContent = `Continue ${l.s.pid}`; $('wkNotes').href = secHash(l.s, l.slides);
-        $('wkSlides').textContent = l.slides ? 'Open the notes' : 'View slides'; $('wkSlides').href = secHash(l.s, !l.slides);
-      } else {
-        $('wkLbl').textContent = `Start here · Chapter ${c.n}`;
-        $('wkTitle').textContent = c.title;
-        $('wkDesc').textContent = c.desc || '';
-        $('wkNotes').textContent = `Start section ${first.pid}`; $('wkNotes').href = secHash(first);
-        $('wkSlides').textContent = 'View slides'; $('wkSlides').href = secHash(first, true);
-      }
-      const nr = c.readySecs.length, nDone = c.readySecs.filter(s => Progress.has('read', s.pid)).length;
-      $('wkChips').innerHTML = `<span class="chip m">${nr} section${nr === 1 ? '' : 's'}</span>${l && progOn ? `<span class="chip">${nDone} of ${nr} read</span>` : l ? '' : '<span class="chip m">interactives</span><span class="chip m">runnable Python</span><span class="chip">slides</span>'}`;
-    }
     // schedule grouped by part, in the part colors of the sidebar. Materials = what is published; this reader's progress is in the right column.
     const PCOL = ['--p-teal', '--p-blue', '--p-purple', '--p-orange', '--p-gold'];
     const partRow = (p, pi) => `<tr class="part" style="--pc:var(${PCOL[pi % PCOL.length]})"><th colspan="2" scope="rowgroup">${esc(p.title)}</th></tr>`;
@@ -1546,90 +1527,6 @@
     }).join('');
     box.innerHTML = `<p class="pc-sum">${nRead} of ${READY.length} sections read · ${nEx} exercise${nEx === 1 ? '' : 's'} passed</p><div class="prog" role="progressbar" aria-label="Sections read" aria-valuemin="0" aria-valuemax="100" aria-valuenow="${pct}"><i style="width:${pct}%"></i></div><div class="pc-list">${rows}</div><p class="pc-note">Saved in this browser.</p>`;
   }
-  /* Hero animation: a small network. Each loop a new input passes forward layer by layer (neurons light up by
-     activation, the strongest output is ringed), then an error signal flows back and the weights shift a little.
-     Colors are the figure palette; reduced motion gets one still frame (instructor, Nov 2026: option 1). */
-  const flow = { raf: 0, paused: false, clock: 0, last: 0, cycle: -1 };
-  const NET = (() => {
-    let sd = 20261129 >>> 0; const rnd = () => { sd = (sd + 0x6D2B79F5) >>> 0; let t = sd; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-    const L = [4, 6, 6, 3], W = [], B = [];
-    for (let i = 0; i < L.length - 1; i++) { W.push(Array.from({ length: L[i + 1] }, () => Array.from({ length: L[i] }, () => rnd() * 2 - 1))); B.push(Array.from({ length: L[i + 1] }, () => rnd() - 0.5)); }
-    return { L, W, B, W0: W.map(m => m.map(r => r.slice())), rnd, act: [], x: [] };
-  })();
-  const PERIOD = 7000, LAYER_COL = ['--p-blue', '--p-teal', '--p-purple', '--p-orange'];
-  function netInput() {   // a fresh input, then the forward pass that the picture shows
-    NET.W0 = NET.W.map(m => m.map(r => r.slice()));
-    NET.x = Array.from({ length: NET.L[0] }, () => NET.rnd());
-    NET.act = [NET.x];
-    for (let i = 0; i < NET.W.length; i++) NET.act.push(NET.W[i].map((row, j) => 1 / (1 + Math.exp(-(2.2 * row.reduce((s, w, k) => s + w * NET.act[i][k], 0) + NET.B[i][j])))));
-    NET.Wn = NET.W.map(m => m.map(r => r.map(w => Math.max(-1, Math.min(1, w + (NET.rnd() - 0.5) * 0.5)))));   // where the update will take them
-  }
-  const ease = t => t < 0 ? 0 : t > 1 ? 1 : t * t * (3 - 2 * t);
-  function flowFrame(ts) {
-    const cv = $('heroFlow');
-    if (!cv.offsetParent) { flow.raf = 0; flow.last = 0; return; }
-    if (motion() && !flow.paused && ts) { if (flow.last) flow.clock += Math.min(64, ts - flow.last); flow.last = ts; }
-    const T = motion() ? flow.clock : 1450, cyc = Math.floor(T / PERIOD), u = (T % PERIOD) / PERIOD;
-    if (cyc !== flow.cycle) { if (flow.cycle >= 0) NET.W = NET.Wn; flow.cycle = cyc; netInput(); }
-    const fwd = u < 0.42 ? ease(u / 0.42) * 3 : 3, back = u < 0.55 ? 3 : u < 0.86 ? 3 - ease((u - 0.55) / 0.31) * 3 : 0, settle = ease((u - 0.86) / 0.14);
-    const W = NET.W.map((m, i) => m.map((r, j) => r.map((w, k) => w + (NET.Wn[i][j][k] - w) * settle)));
-    const A = G.fit(cv), ctx = A.ctx, w = A.w, h = A.h, col = LAYER_COL.map(t => G.css(t)), rose = G.css('--p-rose');
-    const bg = G.css('--surface'), sunk = G.css('--sunk'), ink2 = G.css('--ink-2'), line = G.css('--gray'), font = G.css('--ui') || 'sans-serif';
-    ctx.clearRect(0, 0, w, h); ctx.fillStyle = sunk; ctx.fillRect(0, 0, w, h);
-    const fs = Math.max(10, Math.min(12.5, w / 34)), padX = w * 0.11, top = fs * 2.4, bot = h - fs * 2.2, nL = NET.L.length;
-    const maxN = Math.max(...NET.L), r = Math.max(4.5, Math.min(11, (bot - top) / maxN * 0.32));
-    const P = NET.L.map((n, i) => Array.from({ length: n }, (_, j) => [padX + i * (w - 2 * padX) / (nL - 1), top + (bot - top) * (n === 1 ? 0.5 : (j + 0.5) / n)]));
-    const mix = (c1, c2, t) => { const a = G.rgb(c1), b = G.rgb(c2); return `rgb(${a.map((v, i) => Math.round(v + (b[i] - v) * t)).join(',')})`; };
-    // edges: faint by weight size, bright while a signal crosses them
-    for (let i = 0; i < nL - 1; i++) for (let j = 0; j < NET.L[i + 1]; j++) for (let k = 0; k < NET.L[i]; k++) {
-      const wt = W[i][j][k], a0 = P[i][k], a1 = P[i + 1][j];
-      const crossing = (fwd > i && fwd < i + 1) ? 1 - Math.abs(fwd - i - 0.5) * 2 : 0;
-      ctx.strokeStyle = crossing > 0 ? col[i] : line; ctx.globalAlpha = 0.12 + 0.3 * Math.abs(wt) + crossing * 0.35 * Math.abs(wt) * NET.act[i][k];
-      ctx.lineWidth = 0.7 + 1.8 * Math.abs(wt); ctx.beginPath(); ctx.moveTo(a0[0], a0[1]); ctx.lineTo(a1[0], a1[1]); ctx.stroke();
-    }
-    ctx.globalAlpha = 1;
-    // signal dots: forward in the source layer's color, backward in rose
-    const dots = (front, color, rad, backward) => {
-      const i = Math.floor(front); if (front <= 0 || front >= nL - 1 || (backward && back >= 3)) return;
-      const f = front - i;
-      for (let j = 0; j < NET.L[i + 1]; j++) for (let k = 0; k < NET.L[i]; k++) {
-        const s = Math.abs(W[i][j][k]) * (backward ? 1 : NET.act[i][k]); if (s < 0.28) continue;
-        const a0 = P[i][k], a1 = P[i + 1][j];
-        ctx.fillStyle = backward ? rose : color[i]; ctx.globalAlpha = 0.45 + 0.55 * Math.min(1, s);
-        ctx.beginPath(); ctx.arc(a0[0] + (a1[0] - a0[0]) * f, a0[1] + (a1[1] - a0[1]) * f, rad * (0.7 + 0.5 * Math.min(1, s)), 0, 7); ctx.fill();
-      }
-      ctx.globalAlpha = 1;
-    };
-    if (u < 0.45) dots(fwd, col, 2.6, false); else if (u > 0.55 && u < 0.86) dots(back, col, 2, true);
-    // neurons: filled by activation once the signal has reached their layer
-    const win = NET.act[nL - 1].indexOf(Math.max(...NET.act[nL - 1]));
-    P.forEach((layer, i) => layer.forEach(([x, y], j) => {
-      const lit = fwd >= i - 0.02 ? Math.min(1, (fwd - i + 0.35) / 0.35) : 0, a = NET.act[i][j];
-      ctx.fillStyle = mix(bg, col[i], 0.12 + 0.88 * a * lit); ctx.strokeStyle = col[i]; ctx.lineWidth = 2;
-      ctx.beginPath(); ctx.arc(x, y, r, 0, 7); ctx.fill(); ctx.stroke();
-      if (i === nL - 1 && j === win && u > 0.4 && u < 0.62) { ctx.strokeStyle = col[i]; ctx.lineWidth = 2.5; ctx.globalAlpha = 0.85; ctx.beginPath(); ctx.arc(x, y, r + 5, 0, 7); ctx.stroke(); ctx.globalAlpha = 1; }
-      if (u > 0.55 && u < 0.88 && Math.abs(back - i) < 0.4) { ctx.strokeStyle = rose; ctx.lineWidth = 2; ctx.beginPath(); ctx.arc(x, y, r + 3, 0, 7); ctx.stroke(); }
-    }));
-    // layer names and what is happening
-    ctx.font = `600 ${fs}px ${font}`; ctx.textBaseline = 'alphabetic'; ctx.textAlign = 'center';
-    ['input', 'hidden', 'hidden', 'output'].forEach((t, i) => { ctx.fillStyle = col[i]; ctx.fillText(t, P[i][0][0], h - fs * 0.7); });
-    ctx.textAlign = 'left'; ctx.fillStyle = u > 0.5 && u < 0.88 ? rose : ink2;
-    ctx.fillText(u < 0.5 ? 'forward pass: signals flow in' : u < 0.88 ? 'backward pass: the error flows back' : 'weights updated: next example', fs * 0.8, fs * 1.4);
-    flow.raf = motion() && !flow.paused ? requestAnimationFrame(flowFrame) : 0;
-  }
-  const heroKick = () => { if (!flow.raf) { flow.last = 0; flow.raf = requestAnimationFrame(flowFrame); } };
-  G.onTheme(() => setTimeout(() => { if (!flow.raf) flowFrame(); }, 50));   // repaint a paused or still frame in the new theme
-  // pause / play the hero animation (hidden when the reader asks for reduced motion: the picture is then static)
-  const heroBtn = $('heroPause');
-  heroBtn.hidden = !motion();
-  heroBtn.addEventListener('click', () => {
-    flow.paused = !flow.paused;
-    heroBtn.setAttribute('aria-pressed', String(flow.paused));
-    heroBtn.setAttribute('aria-label', flow.paused ? 'Play the animation' : 'Pause the animation');
-    heroBtn.title = heroBtn.getAttribute('aria-label');
-    if (!flow.paused) heroKick();
-  });
-
   /* ===== pen dock ===== */
   Ink.init([], { mode: () => (slides ? 'slides' : 'notes'), onChange: syncDock });
   const dock = $('dock'), WIDTHS = [2.5, 5, 9];
