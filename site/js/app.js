@@ -167,8 +167,11 @@
     if (v === 'icons') renderIcons();
     if (v === 'license') renderCredits();
     if (v === 'feedback') Feedback.renderPage($('v-feedback'), feedbackChapters());
+    // "Ask or comment" on every page, not only in the notes (instructor, Dec 2026); a lab and a review part set their own in renderPlay / renderReview
+    if (PAGE_FB[v]) Feedback.attachPage(v === 'home' ? document.querySelector('#v-home .home-brand > div') : document.querySelector('#v-' + v + ' .page'), { id: 'page:' + v, title: PAGE_FB[v] });
     if (v !== 'lecture') window.scrollTo(0, 0);
   }
+  const PAGE_FB = { home: 'Home page', playgrounds: 'Playgrounds', lab: 'Interactives', glossary: 'Glossary', references: 'References', resources: 'Resources', icons: 'Icons', license: 'License and credits', guide: 'Authoring guide' };
   const feedbackChapters = () => CHAPTERS.filter(c => c.n).map(c => ({ n: c.n, title: c.title, file: c.readySecs.length > 0 }));
   window.addEventListener('hashchange', route);
   const navCh = document.querySelector('[data-nav="lecture"]');
@@ -1301,6 +1304,7 @@
     const part = PLAN.parts[n - 1], box = $('revBody');
     if (!part) { box.innerHTML = '<p class="sub">There is no such part.</p>'; return; }
     $('revTitle').textContent = 'Mixed review · ' + part.title;
+    Feedback.attachPage(document.querySelector('#v-review .page'), { id: 'page:review-' + n, title: 'Mixed review · ' + part.title });
     const secs = part.chapters.map(k => chByN(k)).filter(Boolean).flatMap(c => c.readySecs || []);
     box.innerHTML = '<p class="sub">Collecting questions…</p>';
     const pool = [];
@@ -1454,6 +1458,7 @@
     playSlug = slug;
     document.title = `${c.title} · Playgrounds · ENTC 689`;
     $('pgCrumb').textContent = c.title; $('pgTitle').textContent = c.title; $('pgBlurb').textContent = c.blurb;
+    Feedback.attachPage(document.querySelector('#v-play .pg-hacts'), { id: 'pg:' + slug, title: c.title + ' · Playgrounds' }, 'append');
     const notes = (c.notes || []).map(pid => READY.find(s => s.pid === pid)).filter(Boolean);
     $('pgChips').innerHTML = c.methods.map(m => `<span>${esc(m)}</span>`).join('') + notes.map(s => `<a href="${secHash(s)}" title="${esc(s.title)}">In the notes: ${esc(s.pid)} ${esc(s.short || s.title)}</a>`).join('');
     $('pgAbout').innerHTML = '';
