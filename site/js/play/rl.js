@@ -32,7 +32,7 @@
   PG.register('rl', function (body, api) {
     const P = api.params;
     const st = {
-      preset: A.PRESETS[P.p] ? P.p : 'cliff', method: NAMES[P.m] ? P.m : 'q', cmp: NAMES[P.cmp] && LEARN.includes(P.cmp) ? P.cmp : '',
+      preset: A.PRESETS[P.p] ? P.p : 'maze', method: NAMES[P.m] ? P.m : 'q', cmp: NAMES[P.cmp] && LEARN.includes(P.cmp) ? P.cmp : '',
       alpha: P.a != null ? +P.a : 0.5, eps: P.e != null ? +P.e : 0.1, decay: P.dc != null ? +P.dc : 1, n: P.n != null ? +P.n : 10, cap: P.cap != null ? +P.cap : 500,
       view: ['v', 'q', 'n'].includes(P.v) ? P.v : 'v', pe: P.pe === 'custom' ? 'custom' : 'random', pie: P.pie === 'exact' ? 'exact' : 'sweeps',
       seed: +P.seed || 1, tool: 'inspect', nums: P.nums !== '0', path: P.path !== '0', edited: false,

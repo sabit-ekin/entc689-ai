@@ -62,6 +62,7 @@
 
   PG.register('neural', function (body, api) {
     const P = api.params;
+    const MAXL = 6;   // most hidden layers the lab allows (instructor, Dec 2026)
     const task = P.task === 'reg' ? 'reg' : 'cls';
     const okData = (t, d) => (t === 'reg' ? !!A.REG[d] : !!A.CLS_DATA[d] || (isExt(d) && hasData()));
     const st = {
@@ -69,7 +70,7 @@
       n: M.clamp(+P.n || 200, 40, 400), noise: P.noise != null ? M.clamp(+P.noise, 0, 0.6) : 0.15, test: P.test != null ? M.clamp(+P.test, 0, 0.6) : 0.3,
       seed: +P.seed || 1, wseed: +P.ws || 1,
       feats: (P.f ? P.f.split(',').filter(k => A.FEAT[k]) : ['x1', 'x2']),
-      hidden: P.h === 'none' ? [] : (P.h ? P.h.split('-').map(v => M.clamp(Math.round(+v) || 4, 1, 8)).slice(0, 4) : [4, 4]),
+      hidden: P.h === 'none' ? [] : (P.h ? P.h.split('-').map(v => M.clamp(Math.round(+v) || 4, 1, 8)).slice(0, MAXL) : [4, 4]),
       act: ACT_KEYS.includes(P.act) ? P.act : 'tanh', init: INIT_KEYS.includes(P.init) ? P.init : 'xavier',
       opt: A.OPTS[P.opt] ? P.opt : 'adam', lr: +P.lr > 0 ? nearest(LRS, +P.lr) : 0.03,
       batch: P.bs === 'all' ? 'all' : (BATCHES.includes(+P.bs) ? +P.bs : 10), l2: L2V.includes(+P.l2) ? +P.l2 : 0, drop: P.drop ? M.clamp(+P.drop, 0, 0.6) : 0,
@@ -280,9 +281,9 @@
     function changed() { if (st.mx !== 'classic') { st.guess = null; if (st.mx === 'story') { stopStory(); bpOff(); if (insp.pinned && insp.pinned.kind === 'bp') insp.pin(null); } } save(); drawAll(); }
     function syncArch() {
       archLabel.innerHTML = `Shape <b>${[st.feats.length].concat(st.hidden, [1]).join('–')}</b>`;
-      archBtns.btns[0].disabled = !st.hidden.length; archBtns.btns[1].disabled = st.hidden.length >= 4;
+      archBtns.btns[0].disabled = !st.hidden.length; archBtns.btns[1].disabled = st.hidden.length >= MAXL;
     }
-    function addLayer() { if (st.hidden.length >= 4) return; st.hidden.push(st.hidden.length ? st.hidden[st.hidden.length - 1] : 4); structural(); }
+    function addLayer() { if (st.hidden.length >= MAXL) return; st.hidden.push(st.hidden.length ? st.hidden[st.hidden.length - 1] : 4); structural(); }
     function removeLayer() { if (!st.hidden.length) return; st.hidden.pop(); structural(); }
     function neurons(l, d) { const k = l - 1, v = M.clamp(st.hidden[k] + d, 1, 8); if (v === st.hidden[k]) return; st.hidden[k] = v; structural(); }
 
@@ -644,15 +645,16 @@
       const nW = A.paramCount(net.sizes);
       PG.text(ctx, f.w < 460 ? net.sizes.join('–') : `${net.sizes.join('–')}  ·  ${nW} parameters  ·  ${A.ACTS[st.act].name}`, 10, 34, { C, size: 11, color: C.ink2, bold: true });
       btn(f.w - 150, 25, 68, 20, '− layer', { type: 'layer', d: -1 }, !st.hidden.length);
-      btn(f.w - 76, 25, 68, 20, '+ layer', { type: 'layer', d: 1 }, st.hidden.length >= 4);
-      const sp = g.cols[1].x - g.cols[0].x, bw2 = sp < 58 ? 12 : 16;
+      btn(f.w - 76, 25, 68, 20, '+ layer', { type: 'layer', d: 1 }, st.hidden.length >= MAXL);
+      // narrow columns (many layers on a phone): short names and smaller −/+ so neighbours do not overlap
+      const sp = g.cols[1].x - g.cols[0].x, tight = sp < 48, bw2 = sp < 40 ? 10 : sp < 58 ? 12 : 16, bo = sp < 40 ? 4 : 6;
       g.cols.forEach(col => {
-        const cx = col.x + s / 2, name = col.l === 0 ? 'Input' : col.l === Lx ? 'Output' : 'Hidden ' + col.l;
+        const cx = col.x + s / 2, name = col.l === 0 ? (tight ? 'In' : 'Input') : col.l === Lx ? (tight ? 'Out' : 'Output') : (tight ? 'H' : 'Hidden ') + col.l;
         PG.text(ctx, name, cx, 52, { C, size: 10.5, bold: true, align: 'center', color: C.ink });
         if (col.l > 0 && col.l < Lx) {
-          btn(cx - bw2 - 6, 59, bw2, 15, '−', { type: 'neur', l: col.l, d: -1 }, col.n <= 1);
+          btn(cx - bw2 - bo, 59, bw2, 15, '−', { type: 'neur', l: col.l, d: -1 }, col.n <= 1);
           PG.text(ctx, String(col.n), cx, 67, { C, size: 10.5, align: 'center', color: C.ink2, mono: true });
-          btn(cx + 6, 59, bw2, 15, '+', { type: 'neur', l: col.l, d: 1 }, col.n >= 8);
+          btn(cx + bo, 59, bw2, 15, '+', { type: 'neur', l: col.l, d: 1 }, col.n >= 8);
         }
       });
       // legend
@@ -1155,7 +1157,7 @@
     api.about(`<h2>How to use this lab</h2>
 <p>A multilayer perceptron (MLP) is a stack of layers of neurons; each neuron adds up its inputs times weights and applies an activation function. This lab trains one in your browser and lets you open every part of it.</p>
 <ul><li><b>Train.</b> Press Play to train the network live, several minibatch steps per frame; Step takes one step; Reset starts again from the same random weights. The map shows the output over the plane: filled points are for training, hollow points are held out to test it.</li>
-<li><b>Build.</b> Click − and + above a hidden layer to change its width, "+ layer" and "− layer" to change the depth (0 to 4 hidden layers). Switch input features, the activation (ReLU, short for rectified linear unit; leaky ReLU; tanh; sigmoid; linear), the initialization and the optimizer (SGD, short for stochastic gradient descent; SGD with momentum; Adam, short for adaptive moment estimation) in the panel on the left. Changes to the network re-initialize it; changes to the optimizer settings take effect on the next step.</li>
+<li><b>Build.</b> Click − and + above a hidden layer to change its width, "+ layer" and "− layer" to change the depth (0 to 6 hidden layers). Switch input features, the activation (ReLU, short for rectified linear unit; leaky ReLU; tanh; sigmoid; linear), the initialization and the optimizer (SGD, short for stochastic gradient descent; SGD with momentum; Adam, short for adaptive moment estimation) in the panel on the left. Changes to the network re-initialize it; changes to the optimizer settings take effect on the next step.</li>
 <li><b>Look inside.</b> Every neuron is a small heat map of its activation over the plane (orange positive, blue negative). Click a neuron for its weighted sum with numbers, a connection for its gradient and the optimizer's update, a point on the map for its forward pass. The clicked point stays pinned: every number in the diagram is for it.</li>
 <li><b>Backpropagation.</b> "Step through" walks one example forward layer by layer, then sends the error δ backward, with every formula filled in. Next ▶ and ◀ Back move through the steps.</li>
 <li><b>Gradient health.</b> The bars at the bottom right show how big the gradients are in each layer, on a log scale, so vanishing and exploding gradients are visible at a glance. With reduced motion, Play trains 500 steps at once.</li>
