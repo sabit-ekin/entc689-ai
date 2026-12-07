@@ -13,6 +13,12 @@
   <a href="https://creativecommons.org/licenses/by/4.0/"><img alt="Text and figures: CC BY 4.0" src="https://img.shields.io/badge/text_%26_figures-CC_BY_4.0-lightgrey"></a>
   <a href="LICENSE"><img alt="Code: MIT" src="https://img.shields.io/badge/code-MIT-lightgrey"></a>
   <img alt="Python runs in the browser" src="https://img.shields.io/badge/Python-runs_in_the_browser-3776AB?logo=python&logoColor=white">
+  <br>
+  <a href="https://sabit-ekin.github.io/entc689-ai/"><img alt="Course site status" src="https://img.shields.io/website?url=https%3A%2F%2Fsabit-ekin.github.io%2Fentc689-ai%2F&label=course%20site&up_message=online&down_message=offline"></a>
+  <a href="https://github.com/sabit-ekin/entc689-ai/deployments/github-pages"><img alt="Latest site deploy" src="https://img.shields.io/github/deployments/sabit-ekin/entc689-ai/github-pages?label=site%20deploy"></a>
+  <a href="https://github.com/sabit-ekin/entc689-ai/commits/main"><img alt="Last update" src="https://img.shields.io/github/last-commit/sabit-ekin/entc689-ai/main?label=last%20update"></a>
+  <a href="https://github.com/sabit-ekin/entc689-ai/commits/main"><img alt="Commits per month" src="https://img.shields.io/github/commit-activity/m/sabit-ekin/entc689-ai?label=updates"></a>
+  <a href="https://github.com/sabit-ekin/entc689-ai/discussions"><img alt="Discussions" src="https://img.shields.io/github/discussions/sabit-ekin/entc689-ai?label=questions%20%26%20discussions"></a>
 </p>
 
 Open course notes for **ENTC 689 at Texas A&M University**: from linear regression and gradient descent, through neural networks and reinforcement learning, to transformers, large language models, diffusion models and AI agents. Every section is a page of notes **and** a slide deck from the same source, with simulations to play with, Python that runs in your browser, and practice questions that check themselves. Nothing to install.
