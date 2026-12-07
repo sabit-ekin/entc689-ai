@@ -78,9 +78,92 @@
   PG.layout = (body, o) => {
     o = o || {};
     body.classList.add('pg-lab');
-    body.innerHTML = `<div class="pg-rail" role="group" aria-label="Settings"></div><div class="pg-stage"></div><aside class="pg-insp" aria-label="Inspector"></aside>${o.foot ? '<div class="pg-foot"></div>' : ''}`;
-    return { rail: body.querySelector('.pg-rail'), stage: body.querySelector('.pg-stage'), insp: body.querySelector('.pg-insp'), foot: body.querySelector('.pg-foot') };
+    body.innerHTML = `<div class="pg-dock" role="group" aria-label="Run"></div><div class="pg-rail" role="group" aria-label="Settings"></div><div class="pg-stage"></div><aside class="pg-insp" aria-label="Inspector"></aside>${o.foot ? '<div class="pg-foot"></div>' : ''}`;
+    const L = { rail: body.querySelector('.pg-rail'), stage: body.querySelector('.pg-stage'), insp: body.querySelector('.pg-insp'), foot: body.querySelector('.pg-foot'), dock: body.querySelector('.pg-dock') };
+    svgKeys(body); dock(L.rail, L.dock); keepFocus(body);
+    return L;
   };
+  // explain diagrams: every clickable box (an SVG <g data-id>) becomes a keyboard button with a name. Tab reaches one
+  //   box per diagram, the arrow keys move between its boxes, Enter or Space does what a click does (Codex review)
+  function svgKeys(root) {
+    const boxes = svg => [...svg.querySelectorAll('g[data-id]')].filter(g => g.getClientRects().length);
+    const up = () => {
+      // each diagram sits in its own sideways scroller: on a phone it keeps readable text instead of shrinking (CSS)
+      root.querySelectorAll('svg.pg-svg, svg.cl-svg').forEach(s => { const p = s.parentNode; if (p && !p.classList.contains('pg-svgx')) { const w = document.createElement('div'); w.className = 'pg-svgx'; p.insertBefore(w, s); w.appendChild(s); } });
+      const fresh = root.querySelectorAll('svg g[data-id]:not([tabindex])');
+      if (!fresh.length) return;
+      const svgs = new Set();
+      fresh.forEach(g => {
+        g.setAttribute('tabindex', '-1');
+        if (!g.hasAttribute('role')) g.setAttribute('role', 'button');
+        if (!g.hasAttribute('aria-label')) g.setAttribute('aria-label', (g.textContent || '').replace(/\s+/g, ' ').trim() || g.getAttribute('data-id'));
+        if (/(^|\s)on(\s|$)/.test(g.getAttribute('class') || '')) g.setAttribute('aria-pressed', 'true');
+        const s = g.ownerSVGElement; if (s) svgs.add(s);
+      });
+      svgs.forEach(s => {
+        if (s.getAttribute('role') === 'img') s.setAttribute('role', 'group');
+        if (s.querySelector('g[data-id][tabindex="0"]')) return;
+        const all = s.querySelectorAll('g[data-id]'), on = [...all].find(g => g.getAttribute('aria-pressed') === 'true');
+        (on || all[0]).setAttribute('tabindex', '0');
+      });
+    };
+    new MutationObserver(up).observe(root, { childList: true, subtree: true });
+    root.addEventListener('keydown', e => {
+      const t = e.target;
+      if (!(t instanceof SVGElement) || !t.hasAttribute('data-id') || t.getAttribute('role') !== 'button') return;
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); t.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true })); return; }
+      const d = { ArrowRight: 1, ArrowDown: 1, ArrowLeft: -1, ArrowUp: -1, Home: -1e9, End: 1e9 }[e.key];
+      if (!d || !t.ownerSVGElement) return;
+      e.preventDefault();
+      const all = boxes(t.ownerSVGElement), i = all.indexOf(t), n = all[Math.max(0, Math.min(all.length - 1, i + d))];
+      if (n && n !== t) { t.setAttribute('tabindex', '-1'); n.setAttribute('tabindex', '0'); n.focus(); }
+    });
+  }
+  // phones: the Run sections (and the switchers above them) move from the rail into a dock above the stage, so Play,
+  //   Step and Generate come before the pictures (Codex review, Dec 2026). A comment marks each section's place in the
+  //   rail: it goes back there on a wide screen, and leaves the dock when the lab rebuilds that part of the rail.
+  const PHONE = '(max-width: 760px)';
+  function dock(rail, box) {
+    const mq = matchMedia(PHONE);
+    let busy = false;
+    const sync = () => {
+      if (busy) return; busy = true;
+      try {
+        [...box.children].forEach(g => { if (!g._pgPh || !g._pgPh.isConnected) { g.remove(); return; } if (!mq.matches) g._pgPh.replaceWith(g); });
+        if (mq.matches) {
+          rail.querySelectorAll('.pg-slot, .pg-lead').forEach(g => { const ph = document.createComment('pg-dock'); g.before(ph); g._pgPh = ph; box.appendChild(g); });
+          const kids = [...box.children].sort((a, b) => (a._pgPh.compareDocumentPosition(b._pgPh) & Node.DOCUMENT_POSITION_FOLLOWING ? -1 : 1));
+          kids.forEach((g, i) => { if (box.children[i] !== g) box.insertBefore(g, box.children[i]); });
+        }
+      } finally { busy = false; }
+    };
+    new MutationObserver(sync).observe(rail, { childList: true, subtree: true });
+    mq.addEventListener('change', sync);
+  }
+  // a lab that rebuilds a panel (a replay toolbar, a diagram) would drop the keyboard focus on the page: put it back
+  //   on the control that matches the one that had it (same tag and data-* attributes, else the same place)
+  function keepFocus(root) {
+    let key = null;
+    const keyOf = e => {
+      const at = e.hasAttribute('data-id') ? [e.getAttributeNode('data-id')] : [...e.attributes].filter(a => a.name.startsWith('data-') || a.name === 'id');
+      const host = e.closest('.pg-dpanel, .pg-grp, .pg-insp, .pg-stage, .pg-dock, .pg-rail') || root;
+      const sel = e.tagName.toLowerCase() + at.map(a => `[${a.name}="${CSS.escape(a.value)}"]`).join('');
+      return { el: e, sel, host, idx: [...host.querySelectorAll(e.tagName)].indexOf(e), tag: e.tagName };
+    };
+    root.addEventListener('focusin', e => { key = keyOf(e.target); });
+    root.addEventListener('keydown', e => { if (e.target !== root && (!key || key.el !== e.target)) key = keyOf(e.target); }, true);   // also when the window had no focus event to give
+    // leaving the control on purpose (it is still on the page) ends the watch; a control removed by a rebuild keeps it
+    root.addEventListener('focusout', e => { const t = e.target; queueMicrotask(() => { if (key && key.el === t && t.isConnected) key = null; }); });
+    new MutationObserver(() => {
+      if (!key || key.el.isConnected || (document.activeElement && document.activeElement !== document.body)) return;
+      const host = key.host.isConnected ? key.host : root;
+      let t = host.querySelector(key.sel);
+      if (!t && key.idx >= 0) { const same = host.querySelectorAll(key.tag); t = same[key.idx]; }
+      const k = key; key = null;
+      if (t && t.getClientRects().length && !t.disabled) t.focus({ preventScroll: true });
+      else if (k.host.isConnected && k.host.tabIndex >= 0) k.host.focus({ preventScroll: true });
+    }).observe(root, { childList: true, subtree: true });
+  }
   PG.canvas = (parent, o) => {
     o = o || {};
     const wrap = document.createElement('div'); wrap.className = 'pg-cv' + (o.cls ? ' ' + o.cls : '');
@@ -88,7 +171,10 @@
     el.setAttribute('role', 'img'); el.setAttribute('aria-label', o.label || 'Playground picture');
     if (o.square) wrap.classList.add('sq');
     if (o.height) wrap.style.height = o.height;
-    if (o.drag) el.style.touchAction = 'none';
+    // a drag canvas lets a vertical swipe scroll the page; PG.pointer blocks the scroll only when a press starts a drag
+    if (o.drag) el.style.touchAction = 'pan-y pinch-zoom';
+    // o.passive: a picture with nothing to press or select is left out of the keyboard's tab order
+    if (o.passive) el.tabIndex = -1;
     wrap.appendChild(el); parent.appendChild(wrap);
     if (o.caption) { const c = document.createElement('div'); c.className = 'pg-cap'; c.innerHTML = o.caption; wrap.appendChild(c); }
     return {
@@ -156,7 +242,7 @@
     o = o || {}; const C = o.C || PG.col(), r = o.r || 10;
     ctx.beginPath(); ctx.arc(x + r, y, r, 0, 7); ctx.fillStyle = color; ctx.fill();
     ctx.lineWidth = 2; ctx.strokeStyle = PG.rgba(C.surface, 0.9); ctx.stroke();
-    PG.text(ctx, letter, x + r, y + 0.5, { C, bold: true, size: r * 1.25, align: 'center', color: '#fff' });
+    PG.text(ctx, letter, x + r, y + 0.5, { C, bold: true, size: r * 1.25, align: 'center', color: C.surface });   // white in light, near-black in dark: readable on the bright dark-theme fills
     if (label) PG.text(ctx, label, x + 2 * r + 6, y, { C, bold: true, size: o.size || 12.5, halo: true, color: o.color });
   };
   PG.arrow = (ctx, x0, y0, x1, y1, o) => {
@@ -182,8 +268,11 @@
     const onUp = e => { const p = pos(e); if (down) { if (!moved && h.click) h.click(p); if (!down.free && h.up) h.up(p); } down = null; };
     const onLeave = () => { if (!down && h.leave) h.leave(); };
     const onCtx = e => { if (h.context) { e.preventDefault(); h.context(pos(e)); } };
+    // touch: the page scrolls on a swipe unless the press started a drag (h.down returned true)
+    const onTouch = e => { if (down && !down.free && e.cancelable) e.preventDefault(); };
     el.addEventListener('pointerdown', onDown); el.addEventListener('pointermove', onMove); el.addEventListener('pointerup', onUp); el.addEventListener('pointercancel', () => (down = null)); el.addEventListener('pointerleave', onLeave); el.addEventListener('contextmenu', onCtx);
-    return () => { el.removeEventListener('pointerdown', onDown); el.removeEventListener('pointermove', onMove); el.removeEventListener('pointerup', onUp); el.removeEventListener('pointerleave', onLeave); el.removeEventListener('contextmenu', onCtx); };
+    el.addEventListener('touchstart', onTouch, { passive: false }); el.addEventListener('touchmove', onTouch, { passive: false });
+    return () => { el.removeEventListener('pointerdown', onDown); el.removeEventListener('pointermove', onMove); el.removeEventListener('pointerup', onUp); el.removeEventListener('pointerleave', onLeave); el.removeEventListener('contextmenu', onCtx); el.removeEventListener('touchstart', onTouch); el.removeEventListener('touchmove', onTouch); };
   };
 
   /* ---------- controls (host classes .ctl .btns .metrics inside the blue frame) ---------- */
@@ -407,18 +496,20 @@
   PG.dg = ctx => {
     ctx = ctx || {}; const P = ctx.prefix || '';
     const cc = c => (c ? ` pg-c-${c}` : '');
-    const node = (id, x, y, w, h, c, t1, t2, extra = '') => `<g class="pg-n${cc(c)}${ctx.sel === P + id ? ' on' : ''}${ctx.dim && ctx.dim.has(id) ? ' dim' : ''} ${extra}" data-id="${esc(P + id)}" tabindex="-1"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6"/>${t2 != null ? `<text x="${x + w / 2}" y="${y + h / 2 - 4}" text-anchor="middle">${t1}</text><text class="s" x="${x + w / 2}" y="${y + h / 2 + 10}" text-anchor="middle">${t2}</text>` : `<text x="${x + w / 2}" y="${y + h / 2 + 4}" text-anchor="middle">${t1}</text>`}</g>`;
-    const edge = (x1, y1, x2, y2, lit, sw, c) => `<path class="pg-e${lit ? ' lit' : ''}" d="M${x1} ${y1} C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}"${sw || c ? ` style="${sw ? `stroke-width:${sw.toFixed(2)};` : ''}${c ? `stroke:var(--p-${c});opacity:.85` : ''}"` : ''}/>`;
+    // each box is a keyboard button (Tab to it, Enter or Space to open its card) named by its own text
+    const name = (t1, t2) => esc([t1, t2].filter(t => t != null && t !== '').map(t => String(t).replace(/<[^>]*>/g, '').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&amp;/g, '&').replace(/&[a-z#0-9]+;/gi, ' ')).join(', '));
+    const node = (id, x, y, w, h, c, t1, t2, extra = '') => `<g class="pg-n${cc(c)}${ctx.sel === P + id ? ' on' : ''}${ctx.dim && ctx.dim.has(id) ? ' dim' : ''} ${extra}" data-id="${esc(P + id)}" role="button" aria-label="${name(t1, t2)}"><rect x="${x}" y="${y}" width="${w}" height="${h}" rx="6"/>${t2 != null ? `<text x="${x + w / 2}" y="${y + h / 2 - 4}" text-anchor="middle">${t1}</text><text class="s" x="${x + w / 2}" y="${y + h / 2 + 10}" text-anchor="middle">${t2}</text>` : `<text x="${x + w / 2}" y="${y + h / 2 + 4}" text-anchor="middle">${t1}</text>`}</g>`;
+    // dash: draw it dashed (a second cue next to color, e.g. a negative weight)
+    const edge = (x1, y1, x2, y2, lit, sw, c, dash) => `<path class="pg-e${lit ? ' lit' : ''}" d="M${x1} ${y1} C${(x1 + x2) / 2} ${y1} ${(x1 + x2) / 2} ${y2} ${x2} ${y2}"${sw || c || dash ? ` style="${sw ? `stroke-width:${sw.toFixed(2)};` : ''}${dash ? `stroke-dasharray:${Math.max(4, 2 * (sw || 1)).toFixed(1)} ${Math.max(3, 1.3 * (sw || 1)).toFixed(1)};` : ''}${c ? `stroke:var(--p-${c});opacity:.85` : ''}"` : ''}/>`;
     const lab = (x, y, t, cls = '', anchor = 'middle', c) => `<text class="pg-lb ${cls}" x="${x}" y="${y}" text-anchor="${anchor}"${c ? ` style="fill:var(--p-${c})"` : ''}>${t}</text>`;
-    const svg = (H, b, label) => `<svg class="pg-svg" viewBox="0 0 640 ${Math.ceil(H)}" role="img"${label ? ` aria-label="${esc(label)}"` : ''}>${b}</svg>`;
+    const svg = (H, b, label) => `<svg class="pg-svg" viewBox="0 0 640 ${Math.ceil(H)}" role="group"${label ? ` aria-label="${esc(label)}"` : ''}>${b}</svg>`;
     return { node, edge, lab, svg };
   };
   PG.dpanel = (parent, o) => {
     o = o || {};
     const el = mk(parent, 'div', 'pg-dpanel');
     el.setAttribute('aria-live', 'polite');
-    el.addEventListener('click', e => { const g = e.target.closest('[data-id]'); if (g && el.contains(g) && o.onBox) o.onBox(g.getAttribute('data-id'), e); });
-    el.addEventListener('pointerover', e => { const g = e.target.closest('[data-id]'); if (o.onHover) o.onHover(g && el.contains(g) ? g.getAttribute('data-id') : null); });
+    el.addEventListener('click', e => { const g = e.target.closest('[data-id]'); if (g && el.contains(g) && o.onBox) o.onBox(g.getAttribute('data-id'), e); });    el.addEventListener('pointerover', e => { const g = e.target.closest('[data-id]'); if (o.onHover) o.onHover(g && el.contains(g) ? g.getAttribute('data-id') : null); });
     el.addEventListener('pointerleave', () => o.onHover && o.onHover(null));
     return el;
   };

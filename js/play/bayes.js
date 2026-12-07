@@ -47,6 +47,9 @@
     const modeBar = PG.modes(body, MX, st.mx, v => setMx(v));
     const railBox = PG.el(L.rail, 'div', 'by-rail');
     let cur = null, offs = [], Q = {}, mountedOnce = false;
+    // each topic keeps its settings and its data (observations, points, the chain) while the student visits another
+    //   topic, so coming back finds them as they were (Codex review, Dec 2026)
+    const keep = {}; let curMode = null, RS = null;
     const mxOn = () => st.mx !== 'classic';
     const insp = PG.inspector(L.insp, {
       idle: () => (cur ? (mxOn() ? cur.mxIdle() : cur.idle()) : null),
@@ -61,13 +64,15 @@
     let saveT = 0, lastSaved = '';
     function save() { clearTimeout(saveT); saveT = setTimeout(() => { if (!cur) return; const o = Object.assign({ mode: st.mode, seed: st.seed }, cur.params()); if (st.mx !== 'classic') o.mx = st.mx; const k = JSON.stringify(o); if (k !== lastSaved) { lastSaved = k; api.save(o); } }, 350); }
     function mount() {
-      if (cur) cur.destroy();
+      if (cur) { if (cur.snap && curMode) keep[curMode] = Object.assign({ params: cur.params() }, cur.snap()); cur.destroy(); }
       cur = null; stopStory(); dp = null; st.guess = null;
       offs.forEach(f => f()); offs = [];
       railBox.innerHTML = ''; L.stage.innerHTML = ''; L.stage.className = 'pg-stage';
       insp.pin(null); insp.hover(null);
-      Q = !mountedOnce && (P.mode || 'update') === st.mode ? P : {}; mountedOnce = true;
+      RS = keep[st.mode] || null;
+      Q = RS ? RS.params : !mountedOnce && (P.mode || 'update') === st.mode ? P : {}; mountedOnce = true;
       cur = (st.mode === 'gp' ? mountGP : st.mode === 'mcmc' ? mountMCMC : mountUpdate)();
+      curMode = st.mode; RS = null;
       stageMx(); cur.onMx();
       save(); cur.draw(); renderMx(); insp.refresh();
     }
@@ -109,7 +114,7 @@
       renderMx(); save(); insp.refresh();
     }
     const head = (t, extra) => `<p class="pg-dh">${t}${extra ? ` <span>· ${extra}</span>` : ''}</p>`;
-    const bar2 = (n, label) => `<div class="by-bar2"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : n ? 'Replay' : 'Play'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset">Reset</button><span>${label}</span></div>`;
+    const bar2 = (n, label) => `<div class="by-bar2"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : 'Replay'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset">Reset</button><span>${label}</span></div>`;
     const verdict = (ok, html) => `<div class="pg-verdict by-gv" style="--c:var(--p-${ok == null ? 'slate' : ok ? 'green' : 'rose'})">${html}</div>`;
     // the guess card over the answer, which is laid out but invisible, so the reveal keeps the height
     const guessWrap = (answer, card) => `<div class="pg-gwrap"><div class="pg-ghide" aria-hidden="true" inert>${answer}</div>${card}</div>`;
@@ -314,6 +319,7 @@
       });
       listen(tl, { click: p => { const v = tl.v; if (!v) return; const t = Math.round(M.clamp(v.ix(p.x), 0, data.length)); insp.toggle({ kind: 'step', id: t }); draw(); },
         hover: p => { const v = tl.v; if (!v) return; insp.hover({ kind: 'step', id: Math.round(M.clamp(v.ix(p.x), 0, data.length)) }); if (!insp.pinned) drawSoon(); }, leave: () => { insp.hover(null); drawSoon(); } });
+      if (RS && RS.data) data = RS.data.slice();   // back from another topic: the observations made before
       rebuildHist(); metrics();
       main.el.addEventListener('keydown', e => { if (s.model !== 'coin') return; if (e.key === 'h' || e.key === 'H') add(1); if (e.key === 't' || e.key === 'T') add(0); });
       function postTex(q) { return s.model === 'coin' ? `\\mathrm{Beta}(a+h,\\ b+t)=\\mathrm{Beta}(${T.n(s.a, 1)}+${q.heads},\\ ${T.n(s.b, 1)}+${q.tails})=\\mathrm{Beta}(${T.n(q.a, 1)},\\ ${T.n(q.b, 1)})` : `\\frac{1}{\\tau_n^2}=\\frac{1}{\\tau_0^2}+\\frac{n}{\\sigma^2}=${T.n(1 / s.tau0 ** 2, 3)}+\\frac{${q.n}}{${T.n(s.sig ** 2, 3)}}=${T.n(q.prec, 3)},\\quad \\mu_n=\\tau_n^2\\Big(\\frac{\\mu_0}{\\tau_0^2}+\\frac{\\sum x_i}{\\sigma^2}\\Big)=${T.n(q.mu, 3)}`; }
@@ -470,7 +476,7 @@
       }
       return {
         draw, params: () => (s.model === 'coin' ? { um: 'coin', a: s.a, b: s.b, p: s.p, lv: s.level } : { um: 'normal', mu0: s.mu0, tau0: s.tau0, nsd: s.sig, mu: s.mu, lv: s.level }),
-        destroy() { runner.stop(); },
+        destroy() { runner.stop(); }, snap: () => ({ data: data.slice() }),
         panel: upPanel, card: upCard, act: upAct, guess: upGuess, mxIdle: upIdle,
         box(id) { if (ghid()) return; stopStory(); insp.toggle({ kind: 'box', id }); renderMx(); },
         onMx() { runner.el.parentNode.hidden = st.mx === 'guess'; if (st.mx === 'guess') runner.stop(); X2.rev = data.length; X2.res = null; X2.opts = null; draw(); },
@@ -539,7 +545,7 @@
       params();
       L.stage.className = 'pg-stage by-gp';
       const main = PG.canvas(L.stage, { label: 'Gaussian process: observations, posterior mean, 95% band and sampled functions', cls: 'by-main', drag: true });
-      const hm = PG.canvas(L.stage, { label: 'Covariance heat map: k(x, x′) or the posterior covariance on a grid', cls: 'by-small' });
+      const hm = PG.canvas(L.stage, { label: 'Covariance heat map: k(x, x′) or the posterior covariance on a grid. Arrow keys move between cells.', cls: 'by-small' });
       const lm = PG.canvas(L.stage, { label: 'Log marginal likelihood over two hyperparameters, with the path of the fit', cls: 'by-small' });
       function makeZ() { const r = M.rng(1000 + s.zseed); Z = Array.from({ length: 5 }, () => GRID.map(() => r.normal())); }
       function load() { const D = A.gpData(s.preset, st.seed); X = D.X; Y = D.y; ver++; stopFit(); trail = []; insp.pin(null); refit(true); }
@@ -683,10 +689,21 @@
       function near(p, rad) { const v = main.v; if (!v) return -1; let b = -1, bd = rad || 10; X.forEach((x, i) => { const d = Math.hypot(v.X(x) - p.x, v.Y(Y[i]) - p.y); if (d < bd) { bd = d; b = i; } }); return b; }
       const cellAt = p => { const g = hm.geo; if (!g) return null; const i = Math.floor((p.y - g.oy) / g.cs), j = Math.floor((p.x - g.ox) / g.cs); return i >= 0 && j >= 0 && i < g.n && j < g.n ? { kind: 'cell', id: i + ',' + j, i, j } : null; };
       listen(hm, { hover: p => { insp.hover(cellAt(p)); if (!insp.pinned) drawSoon(); }, click: p => { const c = cellAt(p); if (c) { insp.toggle(c); draw(); } }, leave: () => { insp.hover(null); drawSoon(); } });
+      // keyboard: the arrow keys move the pinned cell (Enter pins the middle one)
+      hm.el.addEventListener('keydown', e => {
+        const g = hm.geo; if (!g) return;
+        const d = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key];
+        if (!d && e.key !== 'Enter' && e.key !== ' ') return;
+        e.preventDefault();
+        const s0 = insp.pinned && insp.pinned.kind === 'cell' ? insp.pinned : null, m = g.n >> 1;
+        const i = s0 && d ? Math.max(0, Math.min(g.n - 1, s0.i + d[0])) : s0 ? s0.i : m, j = s0 && d ? Math.max(0, Math.min(g.n - 1, s0.j + d[1])) : s0 ? s0.j : m;
+        insp.pin({ kind: 'cell', id: i + ',' + j, i, j }); draw();
+      });
       const landAt = p => { const v = lm.v; if (!v || !land) return null; const a = v.ix(p.x), b = v.iy(p.y); if (a < land.la[0] || a > land.la[1] || b < land.lb[0] || b > land.lb[1]) return null; return { kind: 'lml', id: a.toFixed(2) + ',' + b.toFixed(2), a: Math.pow(10, a), b: Math.pow(10, b) }; };
       listen(lm, { hover: p => insp.hover(landAt(p)), leave: () => insp.hover(null),
         click: p => { const q = landAt(p); if (!q) return; stopFit(); s.th[land.pa] = +q.a.toPrecision(3); s.th[land.pb] = +q.b.toPrecision(3); [land.pa, land.pb].forEach(k => ctl[k] && ctl[k].set(s.th[k], true)); trail = []; refit(true); } });
-      makeZ(); load();
+      makeZ();
+      if (RS && RS.X) { X = RS.X.slice(); Y = RS.Y.slice(); ver++; refit(true); } else load();   // back from another topic: the same points
       function kernelTex() {
         const t = s.th, n = (v) => T.n(v, 3);
         const lin = `${n(t.bias)}^2+${n(t.slope)}^2\\,x x'`, per = `${n(t.amp)}^2\\exp\\!\\Big(-\\frac{2\\sin^2(\\pi|x-x'|/${n(t.period)})}{${n(t.ell)}^2}\\Big)`;
@@ -778,7 +795,7 @@
         box(id) { if (gHid()) return; stopStory(); insp.toggle({ kind: 'box', id }); renderMx(); },
         onMx() { X3.rev = X.length; X3.res = null; X3.cache = null; },
         draw, params: () => Object.assign({ gd: s.preset, k: s.kind, ns: s.ns, heat: s.heat }, ...A.KPARAMS[s.kind].concat(['noise']).map(p => ({ [p === 'period' ? 'per' : p]: s.th[p] }))),
-        destroy() { stopFit(); clearTimeout(landT); },
+        destroy() { stopFit(); clearTimeout(landT); }, snap: () => ({ X: X.slice(), Y: Y.slice() }),
         idle() {
           const C = PG.col(), m = model;
           return { kicker: 'Gaussian process regression', title: A.KERNELS[s.kind] + ' kernel', color: C.blue,
@@ -979,6 +996,8 @@
       });
       listen(tr, { click: p => { const g = tr.geo; if (!g || !ch.recs.length) return; const t = Math.round(g.from + (p.x - 34) / (g.w - 44) * Math.max(1, g.N - 1 - g.from)); const rec = ch.recs.slice().reverse().find(r => r.n <= t) || ch.recs[0]; runner.stop(); s.follow = false; chkF.set(false, true); s.scrub = rec.t; insp.pin({ kind: 'rec', id: rec.t }); after(); } });
       newChain();
+      // back from another topic: the same chain and its samples
+      if (RS && RS.ch && RS.params.tg === s.target && RS.params.sm === s.sampler) { ch = RS.ch; hist = RS.hist; }
       const SDESC = {
         mh: { body: 'Random-walk Metropolis–Hastings proposes x′ = x + σ·z with z standard normal (dashed circle: one σ), then accepts with probability A. The proposal is symmetric, so the q terms cancel. Too small a σ crawls (high acceptance, small steps); too large a σ is rejected almost always. Around 25–45% acceptance is a good target in two dimensions.', tex: 'A=\\min\\Big(1,\\frac{\\pi(x\')\\,q(x\\mid x\')}{\\pi(x)\\,q(x\'\\mid x)}\\Big)=\\min\\Big(1,\\frac{\\pi(x\')}{\\pi(x)}\\Big)' },
         gibbs: { body: 'Gibbs sampling updates one coordinate at a time, drawing it from its exact conditional distribution given the other (the gold bell curve). Every move is accepted, but on a strongly correlated target the axis-aligned moves are short, so the chain mixes slowly. One sample is recorded after each full sweep (both coordinates).', tex: 'x_1\\sim p(x_1\\mid x_2)=\\mathcal N(\\rho x_2,\\ s^2(1-\\rho^2))' },
@@ -1101,7 +1120,7 @@
           if (st.mx === 'detective' && ch && !ch.recs.length) { ch.step(); after(); }
         },
         draw, params: () => ({ tg: s.target, sm: s.sampler, sig: s.sigma, eps: s.eps, L: s.L, epsM: s.epsM }),
-        destroy() { runner.stop(); },
+        destroy() { runner.stop(); }, snap: () => ({ ch, hist }),
         idle() {
           const C = PG.col(), d = SDESC[s.sampler], last = ch && ch.recs.length ? ch.recs[ch.recs.length - 1] : null;
           const rows = [['proposals · accepted', ch ? `${ch.prop} · ${ch.acc}` : '–'], ['effective sample size x₁ · x₂', essC.n > 0 ? `${F(essC.v[0], 0)} · ${F(essC.v[1], 0)} of ${essC.m}` : 'needs more samples']];

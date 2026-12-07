@@ -1478,13 +1478,16 @@
         clearTimeout(playSaveT);
         playSaveT = setTimeout(() => { if (tok === playToken && location.hash.startsWith(`#play-${slug}`)) history.replaceState(null, '', `#play-${slug}${q ? '?' + q : ''}`); }, 250);
       },
-      about(html) { $('pgAbout').innerHTML = html; const mj = window.MathJax; if (mj && mj.startup && mj.startup.promise) mj.startup.promise.then(() => mj.typesetPromise([$('pgAbout')])).catch(() => {}); }
+      about(html) { $('pgAbout').innerHTML = html; const mj = window.MathJax; if (mj && mj.startup && mj.startup.promise) mj.startup.promise.then(() => mj.typesetPromise([$('pgAbout')])).catch(() => {}); },
+      // share(label, tip): rename the Copy link button when the link leaves something out (a typed prompt stays local)
+      share(label, tip) { const b = $('pgShare'); if (!b || tok !== playToken) return; b.dataset.label = label || ''; b.textContent = label || 'Copy link'; b.title = tip || ''; }
     };
+    api.share(null);
     body.innerHTML = '';
     try { playInst = PG.mount(slug, body, api) || {}; } catch (e) { console.error(e); body.innerHTML = '<div class="soon-note">This playground failed to start.</div>'; }
   }
   $('pgShare') && ($('pgShare').onclick = () => {
-    const b = $('pgShare'), done = t => { b.textContent = t; setTimeout(() => (b.textContent = 'Copy link'), 1600); };
+    const b = $('pgShare'), done = t => { b.textContent = t; setTimeout(() => (b.textContent = b.dataset.label || 'Copy link'), 1600); };
     if (navigator.clipboard) navigator.clipboard.writeText(location.href).then(() => done('Link copied'), () => done('Copy failed')); else done('Copy failed');
   });
 

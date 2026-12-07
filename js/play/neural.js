@@ -33,7 +33,7 @@
   const MIXES = [
     ['classic', 'Classic', ''],
     ['detective', 'Detective', 'The forward pass at ◆ as a block diagram with every number: each box is a neuron (its sum z and activation a), each line is weight × activation. Below it, the output sum adds up part by part. Click or drag on the plane to move ◆; click any box for its math.'],
-    ['story', 'Storyteller', 'Press Play: the network runs forward at ◆ layer by layer, measures the loss, sends the error δ backward, and takes one gradient step. ◆ sits on a training point, because the backward pass needs its true answer.'],
+    ['story', 'Storyteller', 'Press Replay: the network runs forward at ◆ layer by layer, measures the loss, sends the error δ backward, and takes one gradient step. ◆ sits on a training point, because the backward pass needs its true answer.'],
     ['guess', 'Guess first', 'The output map is hidden. Train the network (or not), move ◆, and guess what it predicts there. Then see the forward pass that decided it.']
   ];
 
@@ -98,7 +98,7 @@
     diag.hidden = true;
 
     // training (runner + metrics first: the most used controls)
-    const gTrain = PG.ui.group(L.rail, 'Train', { run: true });
+    const gTrain = PG.ui.group(L.rail, 'Run · training', { run: true });
     const runner = PG.runner(gTrain, {
       step: () => {
         if (st.bp != null) leaveBp();
@@ -417,7 +417,7 @@
           if (type === 'grad' || type === 'update') { v = deltas[l][j] * an.a[l - 1][i]; sw = 0.4 + 4.6 * Math.abs(v) / gmax; c = v >= 0 ? 'orange' : 'blue'; }
           else if (type === 'bwd' && l === ph.l + 1) { v = net.W[l][j][i] * deltas[l][j]; sw = 0.4 + 4.6 * Math.abs(v) / bmx; c = 'rose'; }
           else if (S && (l > fwdDone || type === 'bwd')) { sw = 0.6; c = null; }
-          h += Dg.edge(x1, y1, x2, y2, false, sw, c);
+          h += Dg.edge(x1, y1, x2, y2, false, sw, c, c === 'blue');
         }
       }
       const xo = xs(Lx) + bw, yo = ys(Lx, 0) + bh / 2, xf = xs(Lx + 1);
@@ -455,11 +455,11 @@
       }
       // two caption lines (always two, so stepping never changes the height)
       const yl = top + areaH + 22, act = A.ACTS[net.act].name;
-      let l1 = 'line width = |w × a|: what a connection adds to the next sum · orange adds, blue subtracts';
+      let l1 = 'line width = |w × a|: what a connection adds to the next sum · orange adds, blue dashed subtracts';
       if (S && (type === 'loss' || type === 'bwd')) l1 = 'rose: the error signal δ = ∂L/∂z goes back through the same weights (line width = |w × δ|)';
-      if (S && type === 'grad') l1 = 'line width = |∂L/∂w| = |δ × a| for this example · orange: the gradient is positive';
+      if (S && type === 'grad') l1 = 'line width = |∂L/∂w| = |δ × a| for this example · orange: the gradient is positive, blue dashed: negative';
       if (S && type === 'update') l1 = `one gradient step, η = ${st.lr}: ${cls ? 'p(B)' : 'ŷ'} at ◆ goes ${fx(S.upd.before.yhat, 3)} → ${fx(S.upd.after.yhat, 3)}, loss ${fx(S.upd.before.loss, 3)} → ${fx(S.upd.after.loss, 3)}`;
-      if (S && type === 'none') l1 = 'Press Play or Step ›: the numbers appear as the computation reaches them';
+      if (S && type === 'none') l1 = 'Press Replay or Step ›: the numbers appear as the computation reaches them';
       const l2 = `${sizes.join('–')} network · ${Lx > 1 ? act + ' hidden units · ' : 'no hidden layer · '}${A.paramCount(sizes)} parameters`;
       h += Dg.lab(320, yl, esc(l1), 's') + Dg.lab(320, yl + 15, esc(l2), 's');
       return Dg.svg(yl + 22, bg + h, 'The forward pass at the place ◆, layer by layer');
@@ -503,7 +503,7 @@
         if (!S) h += '<p class="pg-verdict">Click a training point on the plane.</p>';
         else {
           const Lx = TR.net.sizes.length - 1, name = S.k == null ? 'Not started' : S.type === 'update' ? 'One gradient step' : STEPNAME(S.ph, Lx);
-          h += `<div class="nn-bar"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : S.k != null && S.k >= S.n - 1 ? 'Replay' : 'Play'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset">Reset</button><span class="nn-stp">Step ${S.k == null ? 0 : S.k + 1} of ${S.n}: ${name}</span></div>`;
+          h += `<div class="nn-bar"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : 'Replay'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset">Reset</button><span class="nn-stp">Step ${S.k == null ? 0 : S.k + 1} of ${S.n}: ${name}</span></div>`;
           h += verdictLine() + head(`Block diagram · backpropagation at point #${probe.i}`, 'click any box') + netSVG(S);
         }
       } else if (st.mx === 'guess') {
@@ -604,8 +604,11 @@
           if (bp && bp.ph.type === 'grad') { w = bp.ph.grads[l][j][i]; width = 0.4 + 5 * Math.abs(w) / gmax; alpha = 0.25 + 0.65 * Math.abs(w) / gmax; }
           if (!hot) alpha *= 0.25;
           ctx.strokeStyle = PG.rgba(w >= 0 ? C.orange : C.blue, alpha); ctx.lineWidth = width;
+          // negative: dashed too, so the sign does not rest on color alone
+          ctx.setLineDash(w < 0 ? [Math.max(4, width * 2.2), Math.max(3, width * 1.4)] : []);
           ctx.beginPath(); ctx.moveTo(a.x + s, a.ys[i] + s / 2); ctx.lineTo(b.x, b.ys[j] + s / 2); ctx.stroke();
         }
+        ctx.setLineDash([]);
       }
       if (sel && sel.kind === 'edge' && sel.l <= Lx && g.cols[sel.l] && sel.j < g.cols[sel.l].n && sel.i < g.cols[sel.l - 1].n) {
         const a = g.cols[sel.l - 1], b = g.cols[sel.l];
@@ -658,7 +661,7 @@
         }
       });
       // legend
-      PG.text(ctx, 'orange > 0 · blue < 0 · line width = |w|', f.w - 8, f.h - 8, { C, size: 9.5, align: 'right', color: C.ink2 });
+      PG.text(ctx, 'orange solid > 0 · blue dashed < 0 · width = |w|', f.w - 8, f.h - 8, { C, size: 9.5, align: 'right', color: C.ink2 });
       if (bp) PG.text(ctx, bp.ph.type === 'grad' ? 'line width = |∂L/∂w| for this example' : (bp.ph.type === 'bwd' || bp.ph.type === 'loss') ? 'backward: error signals δ' : 'forward: activations', 10, f.h - 8, { C, size: 10, bold: true, color: (bp.ph.type === 'bwd' || bp.ph.type === 'loss') ? C.rose : C.purple });
       geo = g;
     }
@@ -1062,7 +1065,7 @@
       const C = PG.col();
       if (TR.diverged) return null;
       if (hidden()) return { kicker: 'Guess first', color: C.blue, title: 'Make your guess', body: '<p>The Inspector opens after you guess. Train the network with Play if you like (the map stays hidden), move ◆, then choose an answer in the panel.</p><p>The hardest places are near the boundary and far from the data, where the network has seen nothing.</p>' };
-      if (st.mx === 'story' && st.bp == null) return { kicker: 'Storyteller', color: C.purple, title: 'Backpropagation, one example', body: `<p>Press <b>Play</b> in the panel. The network first runs forward at ◆ (${probeLabel()}), layer by layer. Then the loss compares its output with the true answer, the error δ travels back through the same weights, every weight gets its gradient δ·a, and one gradient step moves them all.</p><p>Training does exactly this for every example of a batch, averages the gradients and lets the optimizer take the step.</p>`, foot: 'Click a box in the diagram to see its math at any time.' + extAbout() };
+      if (st.mx === 'story' && st.bp == null) return { kicker: 'Storyteller', color: C.purple, title: 'Backpropagation, one example', body: `<p>Press <b>Replay</b> in the panel. The network first runs forward at ◆ (${probeLabel()}), layer by layer. Then the loss compares its output with the true answer, the error δ travels back through the same weights, every weight gets its gradient δ·a, and one gradient step moves them all.</p><p>Training does exactly this for every example of a batch, averages the gradients and lets the optimizer take the step.</p>`, foot: 'Click a box in the diagram to see its math at any time.' + extAbout() };
       const c = explainPoint({ kind: 'pt', id: 'q', x: probe.x, i: probe.i });
       c.foot = 'Click any box in the diagram (or any bar of the sum) to see its math. Showing the forward pass at ◆.' + (EXT ? ' ' + tableFoot(probe.x, probe.i) : '') + extAbout();
       return c;

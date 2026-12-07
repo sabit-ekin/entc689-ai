@@ -47,7 +47,7 @@
     };
     const mixOn = () => st.mix !== 'classic';
     const ns = () => st.noScale && !mixOn();   // the "without √d_k" view option belongs to Classic; Showdown has its own
-    let tr = null, x = [], editPos = -1, inSeed = 17, patCache = null, hidden = new Set();
+    let tr = null, x = [], editPos = -1, inSeed = 17, patCache = null, hidden = new Set(), oneH = 0;
     const cur = { f: null, f1: null };
     const hits = { seq: [], att: [], cur: [] };
     const tk = () => A.TASKS[st.task];
@@ -76,8 +76,8 @@
     L.stage.classList.add('at-stage');
     L.stage.classList.toggle('at-mix', mixOn());
     const cvSeq = PG.canvas(L.stage, { label: 'The input sequence and the prediction at each position. Click a token to inspect and edit it.', cls: 'at-seq' });
-    const cvAtt = PG.canvas(L.stage, { label: 'Attention weights of every head in every block. Click a cell to see how it was computed.', cls: 'at-att' });
-    const cvCur = PG.canvas(L.stage, { label: 'Loss and accuracy on the evaluation sequences during training', cls: 'at-cur' });
+    const cvAtt = PG.canvas(L.stage, { label: 'Attention weights of every head in every block. Click a cell to see how it was computed; arrow keys move between cells, keys 1 to 4 pick the head.', cls: 'at-att' });
+    const cvCur = PG.canvas(L.stage, { label: 'Loss and accuracy on the evaluation sequences during training. Arrow keys step through the recorded evaluations.', cls: 'at-cur' });
     // the explain panel of a mode (block diagram, attention map, showdown, guess); hidden in Classic
     const panel = PG.dpanel(L.stage, { onBox: id => boxClick(id), onHover: id => { if (!storyT) insp.hover(id && !id.startsWith('q:') ? { kind: 'box', id } : null); } });
     panel.addEventListener('click', e => {
@@ -105,7 +105,7 @@
     const chkMask = PG.ui.check(gModel, { label: 'Causal mask (decoder-style)', value: st.causal, onChange: v => { st.causal = v; rebuild(); } });
     const modelNote = PG.ui.note(gModel, '');
 
-    const gTrain = PG.ui.group(L.rail, 'Training', { run: true });
+    const gTrain = PG.ui.group(L.rail, 'Run · training', { run: true });
     let frameT0 = null;
     const runner = PG.runner(gTrain, {
       speeds: [['Slow', 0.25], ['Normal', 1], ['Fast', 3]], speed: 1, playLabel: 'Train', stepLabel: 'Step',
@@ -251,11 +251,11 @@
       const { ctx, w, h } = c.fit(), f = cur.f, n = st.T, t = tk(), inL = t.inLabels, outL = t.outLabels(st.T), y = t.target(x), fo = focus();
       hits.seq = [];
       ctx.fillStyle = C.surface; ctx.fillRect(0, 0, w, h);
-      const lw = w < 520 ? 0 : 78, gx = lw + 6, colW = (w - gx - 6) / n, editing = editPos >= 0;
+      const nar = w < 520, lw = nar ? 34 : 78, gx = lw + 6, colW = (w - gx - 6) / n, editing = editPos >= 0;
       const hIdx = 13, yIn = hIdx + 4, hIn = Math.max(22, Math.min(34, h * 0.21)), hPal = editing ? Math.max(18, Math.min(24, h * 0.15)) : 0, hTgt = 15;
       const yPred = yIn + hIn + 6, hPred = Math.max(24, h - yPred - hTgt - hPal - (editing ? 10 : 4)), yTgt = yPred + hPred + 1, yPal = yTgt + hTgt + 5;
-      const lab = (s, yy) => lw && PG.text(ctx, s, 6, yy, { C, size: 11.5, color: C.ink2 });
-      lab('position', hIdx / 2 + 2); lab('input', yIn + hIn / 2); lab('prediction', yPred + 10); lab('target', yTgt + hTgt / 2);
+      const lab = (s, yy) => PG.text(ctx, s, 4, yy, { C, size: nar ? 10.5 : 11.5, color: C.ink2 });
+      lab(nar ? 'pos' : 'position', hIdx / 2 + 2); lab(nar ? 'in' : 'input', yIn + hIn / 2); lab(nar ? 'pred' : 'prediction', yPred + 10); lab(nar ? 'tgt' : 'target', yTgt + hTgt / 2);
       let right = 0, scored = 0;
       for (let i = 0; i < n; i++) {
         const x0 = gx + i * colW, cx = x0 + colW / 2, p = f.probs[i], k = PGM.argmax(p), sc = y[i] >= 0, ok = sc && k === y[i];
@@ -286,7 +286,7 @@
         hits.seq.push({ x: x0 + 2, y: yPred, w: colW - 4, h: hPred, sel: { kind: 'pred', id: 'p' + i, i } });
         PG.text(ctx, sc ? outL[y[i]] : '–', cx, yTgt + hTgt / 2, { C, mono: true, bold: true, size: 12, align: 'center', color: sc ? (ok ? C.green : C.rose) : C.ink2 });
       }
-      if (lw && scored) PG.text(ctx, `${right} of ${scored} right`, 6, yPred + 27, { C, size: 10.5, bold: true, color: right === scored ? C.green : C.ink2 });
+      if (scored) PG.text(ctx, nar ? `${right}/${scored}` : `${right} of ${scored} right`, nar ? 4 : 6, yPred + 27, { C, size: 10.5, bold: true, color: right === scored ? C.green : C.ink2 });
       // the selected cell as an arc from key j to query i (information flows from j into i)
       if (fo.cell && fo.cell.j !== fo.cell.i && !(cur.f.causal && fo.cell.j > fo.cell.i)) {
         const a = cur.f.layers[fo.cell.l].att[fo.cell.h][fo.cell.i * n + fo.cell.j];
@@ -315,12 +315,27 @@
       ctx.restore();
     }
     function drawHeat(ctx, w, h, C, fo) {
-      const f = cur.f, n = st.T, Lr = st.L, Hc = st.H, inL = tk().inLabels, top = ns() ? 18 : 2, foot = h > 260 ? 16 : 0;
-      const pw = (w - 8) / Hc, ph = (h - top - foot - 4) / Lr;
+      const f = cur.f, n = st.T, Lr = st.L, Hc = st.H, inL = tk().inLabels, foot = h > 260 ? 16 : 0;
+      // narrow screens: one head at a time (tabs on top), so the query and key labels stay readable
+      const one = Hc > 1 && (w - 8) / Hc - 30 < n * 11;
+      if (fo.h >= 0) oneH = Math.min(fo.h, Hc - 1); if (oneH >= Hc) oneH = 0;
+      const heads = one ? [oneH] : [...Array(Hc).keys()], top = (ns() ? 18 : 2) + (one ? 26 : 0);
+      if (one) {
+        let lx = 6; const tw = Math.min(64, (w - 12) / Hc - 4);
+        for (let hh = 0; hh < Hc; hh++) {
+          const on = hh === oneH, r = { x: lx, y: top - 24, w: tw, h: 19 }, col = headCol(C, hh);
+          ctx.fillStyle = on ? PG.rgba(col, 0.18) : C.sunk; ctx.fillRect(r.x, r.y, r.w, r.h);
+          ctx.strokeStyle = on ? col : C.line; ctx.lineWidth = on ? 2 : 1; ctx.strokeRect(r.x, r.y, r.w, r.h);
+          PG.text(ctx, tw > 50 ? `head ${hh + 1}` : `h${hh + 1}`, r.x + r.w / 2, r.y + r.h / 2 + 0.5, { C, size: 11, bold: true, align: 'center', color: on ? col : C.ink2 });
+          const l0 = fo.l >= 0 ? fo.l : 0;
+          hits.att.push(Object.assign({ sel: { kind: 'head', id: `${l0}.${hh}`, l: l0, h: hh } }, r)); lx += tw + 4;
+        }
+      }
+      const pw = (w - 8) / heads.length, ph = (h - top - foot - 4) / Lr;
       const cs = Math.max(6, Math.floor(Math.min((pw - 30) / n, (ph - 36) / n)));
-      for (let l = 0; l < Lr; l++) for (let hh = 0; hh < Hc; hh++) {
+      for (let l = 0; l < Lr; l++) heads.forEach((hh, ci) => {
         const col = headCol(C, hh), A_ = f.layers[l].att[hh];
-        const mw = 16 + n * cs, ox = 4 + hh * pw + (pw - mw) / 2 + 16, oy = top + l * ph + (ph - (n * cs + 32)) / 2 + 30;
+        const mw = 16 + n * cs, ox = 4 + ci * pw + (pw - mw) / 2 + 16, oy = top + l * ph + (ph - (n * cs + 32)) / 2 + 30;
         const title = fitText(ctx, C, [`Block ${l + 1} · head ${hh + 1}`, `B${l + 1} · h${hh + 1}`, `h${hh + 1}`], mw, 12, true);
         const isHead = fo.l === l && fo.h === hh && !fo.cell;
         PG.text(ctx, title, ox - 16, oy - 22, { C, size: 12, bold: true, color: col });
@@ -348,7 +363,7 @@
         }
         if (isHead) { ctx.setLineDash([]); ctx.strokeStyle = col; ctx.lineWidth = 3; ctx.strokeRect(ox - 2, oy - 2, n * cs + 4, n * cs + 4); }
         ctx.restore();
-      }
+      });
       if (foot) PG.text(ctx, fitText(ctx, C, ['Each row is one query: its softmax over the keys (columns). Darker = more attention.' + (st.causal ? ' Hatched: masked.' : ''), 'Row = query, column = key. Darker = more attention.' + (st.causal ? ' Hatched: masked.' : ''), 'Rows: queries. Columns: keys.'], w - 12, 11), w / 2, h - 9, { C, size: 11, align: 'center', color: C.ink2 });
     }
 
@@ -476,11 +491,14 @@
     });
     cvAtt.el.addEventListener('keydown', e => {
       const s = insp.pinned, n = st.T;
-      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); insp.pin({ kind: 'cell', id: '0.0.0.0', l: 0, h: 0, i: 0, j: 0 }); draw(); return; }
+      const h0 = Math.min(oneH, st.H - 1);
+      if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); insp.pin({ kind: 'cell', id: `0.${h0}.0.0`, l: 0, h: h0, i: 0, j: 0 }); draw(); return; }
+      // 1–4: go to that head (on a phone, the one head shown)
+      const hk = +e.key; if (hk >= 1 && hk <= st.H) { e.preventDefault(); const c = s && s.kind === 'cell' ? s : { l: 0, i: 0, j: 0 }; oneH = hk - 1; insp.pin({ kind: 'cell', id: `${c.l}.${hk - 1}.${c.i}.${c.j}`, l: c.l, h: hk - 1, i: c.i, j: c.j }); draw(); return; }
       const d = { ArrowLeft: [0, -1], ArrowRight: [0, 1], ArrowUp: [-1, 0], ArrowDown: [1, 0] }[e.key];
       if (!d) return;
       e.preventDefault();
-      const c0 = s && s.kind === 'cell' ? s : { l: 0, h: 0, i: 0, j: 0 }, i = (c0.i + d[0] + n) % n, j = (c0.j + d[1] + n) % n;
+      const c0 = s && s.kind === 'cell' ? s : { l: 0, h: h0, i: 0, j: 0 }, i = (c0.i + d[0] + n) % n, j = (c0.j + d[1] + n) % n;
       insp.pin({ kind: 'cell', id: `${c0.l}.${c0.h}.${i}.${j}`, l: c0.l, h: c0.h, i, j }); draw();
     });
     const curSel = p => { const g = hits.cur; if (!g || !g.X || p.x < g.x0 - 4 || p.x > g.x1 + 4) return null; let b = 0, bd = Infinity; tr.hist.forEach((r, k) => { const dd = Math.abs(g.X(r.s) - p.x); if (dd < bd) { bd = dd; b = k; } }); return { kind: 'curve', id: 's' + tr.hist[b].s, k: b }; };
@@ -488,6 +506,14 @@
       click: p => { const s = curSel(p); if (s) { insp.toggle(s); draw(); } },
       hover: p => { insp.hover(curSel(p)); drawSoon(); },
       leave: () => { insp.hover(null); drawSoon(); }
+    });
+    // keyboard: the arrow keys walk the recorded evaluations (Home and End jump to the first and the last)
+    cvCur.el.addEventListener('keydown', e => {
+      const H = tr.hist, n = H.length, s = insp.pinned, k0 = s && s.kind === 'curve' ? s.k : -1;
+      const k = { ArrowLeft: k0 < 0 ? n - 1 : k0 - 1, ArrowDown: k0 < 0 ? n - 1 : k0 - 1, ArrowRight: k0 < 0 ? n - 1 : k0 + 1, ArrowUp: k0 < 0 ? n - 1 : k0 + 1, Home: 0, End: n - 1, Enter: k0 < 0 ? n - 1 : k0, ' ': k0 < 0 ? n - 1 : k0 }[e.key];
+      if (!n || k == null) return;
+      e.preventDefault();
+      const j = Math.max(0, Math.min(n - 1, k)); insp.pin({ kind: 'curve', id: 's' + H[j].s, k: j }); draw();
     });
 
     /* ---------- the explain modes: focus, panel, replay, guess, showdown ---------- */
@@ -789,7 +815,7 @@
         h += dh(`Block diagram · <b>${where}</b>`, 'click any box') + diagramSvg(e, { sel }) + '<div class="at-sep"></div>' + dh('The attention map of this head · the output adds up', 'click a row to move the query') + mapSvg(e, cur.f, {}) + checkLine(e);
       } else if (st.mix === 'story') {
         const N = STAGES.length;
-        h += `<div class="at-bar2"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : st.rev >= N - 1 ? 'Replay' : 'Play'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset">Reset</button><span>step ${st.rev + 1} of ${N}</span></div>`;
+        h += `<div class="at-bar2"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : 'Replay'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset">Reset</button><span>step ${st.rev + 1} of ${N}</span></div>`;
         h += dh(`Block diagram · <b>${where}</b>`) + diagramSvg(e, { sel, story: true, rev: st.rev }) + '<div class="at-sep"></div>' + dh('The attention map, in sync with the replay') + mapSvg(e, cur.f, { story: true, rev: st.rev });
       } else if (st.mix === 'showdown') {
         const d = sdData();
@@ -941,7 +967,7 @@
         return c;
       }
       const c = oCard(qx());
-      c.foot = 'Click any box in the diagram, a cell of the map or a bar of the output to see its math.' + (st.mix === 'story' ? ' Press Play or Step › to replay the computation one stage at a time.' : '');
+      c.foot = 'Click any box in the diagram, a cell of the map or a bar of the output to see its math.' + (st.mix === 'story' ? ' Press Replay or Step › to replay the computation one stage at a time.' : '');
       return c;
     }
 

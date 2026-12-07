@@ -44,6 +44,10 @@
 .pg-stage.lg-lm{grid-template-columns:minmax(0,1.15fr) minmax(0,1fr);grid-template-rows:minmax(0,.95fr) minmax(0,1fr);grid-template-areas:"held held" "bars curve"}
 .pg-stage.lg-dec{grid-template-columns:minmax(0,1fr) minmax(0,1fr);grid-template-rows:minmax(0,.8fr) minmax(0,1.2fr);grid-template-areas:"a b" "view view"}
 .lg-pn{position:relative;min-width:0;min-height:0;display:flex;flex-direction:column;background:var(--surface);border:1px solid var(--line);border-radius:8px;overflow:hidden}
+.lg-pn.lg-ab{border-left:4px solid var(--abc)}
+.lg-pn.lg-ab .lg-ph{align-items:center;justify-content:flex-start;color:color-mix(in srgb,var(--abc) 75%,var(--ink))}
+.lg-pn.lg-ab .lg-ph .pg-abb{width:1.6em;height:1.6em;font-size:.95em;flex:none}
+.lg-pn.lg-ab .lg-pi{margin-left:auto}
 .lg-ph{display:flex;justify-content:space-between;gap:.6em;align-items:baseline;padding:.32em .6em;border-bottom:1px solid var(--line);font:700 .72em var(--ui);letter-spacing:.03em;color:var(--ink-2);white-space:nowrap;overflow:hidden}
 .lg-ph .lg-pi{font-weight:600;overflow:hidden;text-overflow:ellipsis}
 .lg-ph .lg-pt{min-width:0;overflow:hidden;text-overflow:ellipsis}
@@ -144,7 +148,8 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
     const mixOn = () => st.mx !== 'classic';
     L.stage.classList.add('lg-stage');
     const gPart = PG.ui.group(L.rail, 'Part', { lead: true });
-    const segPart = PG.ui.seg(gPart, { value: st.part, options: PARTS, onChange: v => { st.part = v; insp.pin(null); stopAll(); buildStage(); syncRail(); save(); draw(); insp.refresh(); } });
+    // opening (c) shows the prompt alone: Write and Next token then have something to do (Codex review, Dec 2026)
+    const segPart = PG.ui.seg(gPart, { value: st.part, options: PARTS, onChange: v => { st.part = v; insp.pin(null); stopAll(); if (v === 'dec') { st.shown = 0; st.sel.t = 0; } buildStage(); syncRail(); save(); draw(); insp.refresh(); } });
     PG.ui.note(gPart, 'The three parts share one text: the merges learned in (a) give the tokens of (b), and the model of (b) writes in (c).');
 
     const gText = PG.ui.group(L.rail, 'Text');
@@ -177,7 +182,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
     const srcNote = PG.ui.note(gText, '');
 
     // (a) tokenizer controls
-    const gTok = PG.ui.group(L.rail, 'Byte-pair encoding', { run: true });
+    const gTok = PG.ui.group(L.rail, 'Run · byte-pair encoding', { run: true });
     const sJ = PG.ui.slider(gTok, { label: 'Merges learned', min: 0, max: 400, step: 1, value: 0, onInput: v => setJ(v) });
     const runTok = PG.runner(gTok, {
       stepLabel: 'Merge', speeds: [['Slow', 0.12], ['Medium', 0.4], ['Fast', 2]], speed: 1,
@@ -198,26 +203,29 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
     const lmNote = PG.ui.note(gLM, '');
 
     // (c) decoding controls
-    const gDec = PG.ui.group(L.rail, 'Decoding', { run: true });
+    const gDec = PG.ui.group(L.rail, 'Run · decoding', { run: true });
     const promptIn = textInput(gDec, 'Prompt', st.prompt == null ? '' : st.prompt, 120, v => { st.prompt = v; soon(() => { changedDec(); }); });
     const sLen = PG.ui.slider(gDec, { label: 'Tokens to generate', min: 5, max: 120, step: 1, value: st.len, onInput: v => { st.len = v; changedDec(true); } });
     PG.ui.buttons(gDec, [{ label: 'New random draws', title: 'A new fixed sequence of uniform numbers, shared by both settings', onClick: () => { st.seed++; changedDec(); } }]);
-    const segEdit = PG.ui.seg(gDec, { label: 'Edit setting', value: st.edit, options: [['A', 'Setting A'], ['B', 'Setting B']], onChange: v => {
+    const segEdit = PG.ui.seg(gDec, { label: 'The controls below change', value: st.edit, options: [['A', 'Setting A'], ['B', 'Setting B']], onChange: v => {
       st.edit = v; syncDec();
       if (mixOn()) { resetPlay(); insp.pin(null); renderMix(); insp.refresh(); }
       save();
     } });
-    const segMeth = PG.ui.seg(gDec, { label: 'Method', value: st.dec[st.edit].m, options: [['greedy', 'Greedy'], ['beam', 'Beam'], ['sample', 'Sample']], onChange: v => { cur().m = v; syncDec(); changedDec(); } });
-    const sB = PG.ui.slider(gDec, { label: 'Beam width', min: 1, max: 8, step: 1, value: 3, onInput: v => { cur().b = v; changedDec(true); } });
-    const sT = PG.ui.slider(gDec, { label: 'Temperature T', min: -40, max: 28, step: 1, value: 1, map: v => +Math.pow(10, v / 40).toPrecision(2), unmap: v => Math.round(Math.log10(v) * 40), fmt: v => String(v), onInput: v => { cur().t = v; changedDec(true); } });
-    const sTK = PG.ui.slider(gDec, { label: 'Top-k (0 = off)', min: 0, max: 40, step: 1, value: 0, fmt: v => (v ? String(v) : 'off'), onInput: v => { cur().k = v; changedDec(true); } });
-    const sTP = PG.ui.slider(gDec, { label: 'Top-p (1 = off)', min: 0.05, max: 1, step: 0.05, value: 1, fmt: v => (v < 1 ? v.toFixed(2) : 'off'), onInput: v => { cur().p = v; changedDec(true); } });
-    const sMP = PG.ui.slider(gDec, { label: 'Min-p (0 = off)', min: 0, max: 0.5, step: 0.01, value: 0, fmt: v => (v ? v.toFixed(2) : 'off'), onInput: v => { cur().mp = v; changedDec(true); } });
-    const sR = PG.ui.slider(gDec, { label: 'Repetition penalty θ (1 = off)', min: 1, max: 3, step: 0.05, value: 1, fmt: v => (v > 1 ? v.toFixed(2) : 'off'), onInput: v => { cur().r = v; changedDec(true); } });
-    const decNote = PG.ui.note(gDec, '');
+    // the edited setting's own controls sit in its A or B card (A blue, B purple, as on the stage's two panels)
+    const abCol = s => (s === 'B' ? 'purple' : 'blue');
+    const gSet = PG.ui.group(gDec, 'Setting A', { ab: 'A', color: 'blue' });
+    const segMeth = PG.ui.seg(gSet, { label: 'Method', value: st.dec[st.edit].m, options: [['greedy', 'Greedy'], ['beam', 'Beam'], ['sample', 'Sample']], onChange: v => { cur().m = v; syncDec(); changedDec(); } });
+    const sB = PG.ui.slider(gSet, { label: 'Beam width', min: 1, max: 8, step: 1, value: 3, onInput: v => { cur().b = v; changedDec(true); } });
+    const sT = PG.ui.slider(gSet, { label: 'Temperature T', min: -40, max: 28, step: 1, value: 1, map: v => +Math.pow(10, v / 40).toPrecision(2), unmap: v => Math.round(Math.log10(v) * 40), fmt: v => String(v), onInput: v => { cur().t = v; changedDec(true); } });
+    const sTK = PG.ui.slider(gSet, { label: 'Top-k (0 = off)', min: 0, max: 40, step: 1, value: 0, fmt: v => (v ? String(v) : 'off'), onInput: v => { cur().k = v; changedDec(true); } });
+    const sTP = PG.ui.slider(gSet, { label: 'Top-p (1 = off)', min: 0.05, max: 1, step: 0.05, value: 1, fmt: v => (v < 1 ? v.toFixed(2) : 'off'), onInput: v => { cur().p = v; changedDec(true); } });
+    const sMP = PG.ui.slider(gSet, { label: 'Min-p (0 = off)', min: 0, max: 0.5, step: 0.01, value: 0, fmt: v => (v ? v.toFixed(2) : 'off'), onInput: v => { cur().mp = v; changedDec(true); } });
+    const sR = PG.ui.slider(gSet, { label: 'Repetition penalty θ (1 = off)', min: 1, max: 3, step: 0.05, value: 1, fmt: v => (v > 1 ? v.toFixed(2) : 'off'), onInput: v => { cur().r = v; changedDec(true); } });
+    const decNote = PG.ui.note(gSet, '');
     const runDec = PG.runner(gDec, {
       playLabel: 'Write', stepLabel: 'Next token', speeds: [['Slow', 0.07], ['Fast', 0.25]],
-      step: () => { if (st.shown >= st.len) return false; st.shown++; st.sel.t = st.shown - 1; return st.shown < st.len; },
+      step: () => { if (st.shown >= st.len) st.shown = 0; st.shown++; st.sel.t = st.shown - 1; return st.shown < st.len; },   // at the end: write again from the prompt
       reset: () => { st.shown = 0; st.sel.t = 0; }, toEnd: () => { st.shown = st.len; },
       draw: () => { renderDecText(); drawView(); insp.refresh(); },
       visible: () => st.part === 'dec' && !!L.stage.offsetParent
@@ -249,6 +257,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
     }
     function syncDec() {
       const o = cur();
+      PG.ui.abHead(gSet, st.edit, 'Setting ' + st.edit, abCol(st.edit));
       segMeth.set(o.m, true); sB.set(o.b, true); sT.set(o.t, true); sTK.set(o.k, true); sTP.set(o.p, true); sMP.set(o.mp, true); sR.set(o.r, true);
       sB.el.hidden = o.m !== 'beam';
       [sT, sTK, sTP, sMP].forEach(s => (s.el.hidden = o.m !== 'sample'));
@@ -341,6 +350,12 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
     /* ---------- stage ---------- */
     let V = {};   // the current part's panels and canvases
     // a panel; o.paged: its text is shown one page at a time (‹ › in the header) instead of scrolling
+    // an A or B output panel: the slot's colored edge and round badge, as on the rail's Setting card
+    function abPanel(pn, s) {
+      pn.el.classList.add('lg-ab'); pn.el.style.setProperty('--abc', `var(--p-${abCol(s)})`);
+      let b = pn.el.querySelector('.lg-ph > .pg-abb'); if (!b) { b = document.createElement('span'); b.className = 'pg-abb'; b.setAttribute('aria-hidden', 'true'); pn.title.before(b); }
+      b.textContent = s;
+    }
     function panel(area, title, o) {
       const el = PG.el(L.stage, 'div', 'lg-pn'); el.style.gridArea = area;
       el.innerHTML = `<div class="lg-ph"><span class="lg-pt">${title}</span><span class="lg-pi"></span></div><div class="lg-pb"></div>`;
@@ -670,9 +685,10 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
     function renderDecText() {
       if (V.part !== 'dec') return;
       const g = getGen();
+      runDec.info(st.shown <= 0 ? 'The prompt alone: press Write' : st.shown >= st.len ? `All ${st.len} tokens written · Write replays` : `Token ${st.shown} of ${st.len}`);
       for (const [pn, s] of [[V.a, 'A'], [V.b, 'B']]) {
         const r = g[s], toks = r.ids.slice(0, st.shown).map((t, i) => `<span class="lg-t h${bin(r.bits[i])}${st.sel.s === s && st.sel.t === i ? ' sel' : ''}" data-t="${i}" title="step ${i + 1}: ${r.bits[i].toFixed(2)} bits">${esc(bpe.tok(t))}</span>`).join('');
-        pn.title.textContent = `${s} · ${sideLabel(s)}`;
+        pn.title.textContent = sideLabel(s); abPanel(pn, s);
         const mb = r.bits.slice(0, st.shown); pn.info.textContent = st.shown ? `${(mb.reduce((x, y) => x + y, 0) / mb.length).toFixed(2)} bits per token` : '';
         pn.body.innerHTML = `<div class="lg-clip"><div class="lg-txt"><span class="lg-pr">${esc(g.pr.ids.map(t => bpe.tok(t)).join(''))}</span>${toks}</div></div>`;
         // the page that holds the selected step (or the newest token while writing)
@@ -819,7 +835,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
     const dhead = (t, extra) => `<p class="pg-dh">${t}${extra ? ` <span>· ${extra}</span>` : ''}</p>`;
     function renderMixText(m) {
       const pn = V.txt, g = m.g, r = m.r, pr = esc(g.pr.ids.map(t => bpe.tok(t)).join(''));
-      pn.title.textContent = `Setting ${st.edit} · ${sideLabel(st.edit)}`;
+      pn.title.textContent = `Setting ${st.edit}: ${sideLabel(st.edit)}`; abPanel(pn, st.edit);
       if (!m.s) {
         pn.info.textContent = '';
         pn.body.innerHTML = `<div class="lg-clip"><div class="lg-txt"><span class="lg-pr">${pr}</span>${r ? esc(r.ids.map(t => bpe.tok(t)).join('')) : ''}</div></div>`;
@@ -933,8 +949,8 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
           + `<p class="lg-st">Step ${m.t + 1} of ${st.len}: after "${esc(ctxTail(m.s))}" the rule wrote "${esc(tokLab(m.s.pick, 12))}". Click a token in the text to explain its step.</p>` + parts(m.seq.length - 1);
       } else if (st.mx === 'story') {
         const end = m.t >= m.r.steps.length - 1 && st.rs >= m.seq.length - 1;
-        h += `<div class="lg-btns"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : end ? 'Replay' : 'Play'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset">Reset</button></div>`
-          + `<p class="lg-st">Token ${m.t + 1} of ${st.len} · ${st.rs < 0 ? 'press Play or Step ›' : `stage ${st.rs + 1} of ${m.seq.length}: ${STAGE[m.seq[st.rs]]}`}</p>` + parts(st.rs);
+        h += `<div class="lg-btns"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : 'Replay'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset">Reset</button></div>`
+          + `<p class="lg-st">Token ${m.t + 1} of ${st.len} · ${st.rs < 0 ? 'press Replay or Step ›' : `stage ${st.rs + 1} of ${m.seq.length}: ${STAGE[m.seq[st.rs]]}`}</p>` + parts(st.rs);
       } else {
         const last = m.t >= m.r.steps.length - 1;
         const reveal = vd => vd + `<div class="lg-btns"><button type="button" class="btn primary" data-act="gnext"${last ? ' disabled' : ''}>Next token ›</button></div>`
@@ -1006,7 +1022,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
       const m = mixStep(), kick = MIXES.find(x => x[0] === st.mx)[1];
       if (!m.s) return { kicker: kick, title: m.r && m.r.m === 'beam' ? 'Beam search has no single draw' : 'Nothing to explain yet', body: '<p>Beam search keeps several partial texts and scores them all, so no single decoding step picks a token. Choose Greedy or Sample in the rail to take a step apart.</p>' };
       if (hiddenAns()) return { kicker: 'Guess first', title: 'Make your guess', body: `<p>The numbers open after you guess. Read the text so far, then choose the token you think setting ${st.edit} writes next.</p><p>${m.greedy ? 'Greedy decoding always writes the most likely token, so you are guessing what the model finds most likely.' : 'This setting samples: a token with share q wins with probability q, so even a perfect guesser misses sometimes.'}</p>` };
-      if (st.mx === 'story' && st.rs < 0) return { kicker: 'Storyteller', title: `Token ${m.t + 1}: press Play or Step ›`, body: '<p>Each step lights one box of the decoding step and pins its card here, with the numbers of this token. After the last box the token joins the text and the next token starts.</p>' };
+      if (st.mx === 'story' && st.rs < 0) return { kicker: 'Storyteller', title: `Token ${m.t + 1}: press Replay or Step ›`, body: '<p>Each step lights one box of the decoding step and pins its card here, with the numbers of this token. After the last box the token joins the text and the next token starts.</p>' };
       return { kicker: `${kick} · setting ${st.edit} · step ${m.t + 1}`, title: `${chip(m.s.pick)} ${m.greedy ? 'is the most likely token' : `was picked by u = ${m.s.u.toFixed(3)}`}`, color: PG.col().gold,
         body: '<p>The diagram follows the probabilities from the model to one token. Each box changes them in one way:</p>',
         steps: m.seq.map(id => `<b>${STAGE[id]}:</b> ${stageLine(id, m)}`), foot: 'Click any box in the diagram for its formula with the numbers of this step.' };
@@ -1239,7 +1255,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
     /* ---------- start ---------- */
     retrain();
     if (st.prompt == null) promptIn.input.value = defPrompt();
-    st.shown = st.len;
+    st.shown = st.part === 'dec' && !mixOn() ? 0 : st.len;   // decoding opens on the prompt; Write reveals the tokens
     buildStage(); syncRail(); save(); insp.refresh();
     // a new size: re-fit the pages and the "+ n more" lists as well as the canvases
     const offR = PG.onResize(L.stage, () => { tokKey = ''; renderStage(); }), offT = PG.onTheme(() => draw());
@@ -1247,7 +1263,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
 <ul><li><b>Pick a text</b> in the rail, or paste your own. The same text feeds all three parts: switch between them with the buttons at the top of the rail.</li>
 <li><b>(a) Tokenizer.</b> Press Play to watch byte-pair encoding (BPE) learn merges, or drag "Merges learned". The gold row of the pair table is the next merge; the newest token is underlined in gold in the text. Hover a token to light up all its copies; click a pair, a merge, a point on the chart or your own sentence to see the counts behind it.</li>
 <li><b>(b) Language model.</b> Choose characters or BPE tokens, the order n and the smoothing. The held-out text is shaded by how many bits each token cost the model; click a token to see the counts and the formula behind its probability, and the full next-token distribution as bars. The chart compares training and held-out perplexity for n = 1 to 4.</li>
-<li><b>(c) Decoding.</b> Two settings, A and B, write from the same prompt with the same model and the same uniform random numbers. "Edit setting" chooses which one the controls change. Click any generated token to see the distribution at that step after each transform, the cumulative bar and the u that picked it (or the beam tree for beam search). Write reveals the text one token at a time.</li>
+<li><b>(c) Decoding.</b> Two settings, A and B, write from the same prompt with the same model and the same uniform random numbers. "The controls below change" picks Setting A (blue card) or Setting B (purple card). Click any generated token to see the distribution at that step after each transform, the cumulative bar and the u that picked it (or the beam tree for beam search). Write reveals the text one token at a time.</li>
 <li><b>Modes.</b> The tabs above the lab pick a mode. "Classic" is the three parts above. The other modes take one decoding step apart, for the setting you are editing: <i>Detective</i> draws the step as a block diagram (context, model, repetition penalty, temperature, top-k, top-p, min-p, renormalizing, and the inverse of the cumulative distribution function (CDF) that turns u into a token), with a table of the most likely tokens at every stage and a bar where the kept probabilities add up to 1; <i>Storyteller</i> writes the text one token at a time and lights one box per step; <i>Guess first</i> asks you for the next token before showing the step, and keeps score. Click any box for its formula with the real numbers.</li>
 <li><b>Your text.</b> Choose "Your own text" as the corpus and paste a text, or open a plain-text (.txt) file or drop it on the box. The text stays in this page: nothing is uploaded, and it is not saved in the link. Your prompt and your sentence work the same way.</li></ul>
 <h2>Things to try</h2>

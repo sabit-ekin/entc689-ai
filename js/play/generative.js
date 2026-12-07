@@ -24,7 +24,7 @@
   ];
   const HINT = {
     detective: 'Click a particle on the plane to follow it. The diagram is one reverse step for it at the current t, with the real numbers; drag the step slider to change t. Click any box or bar for its math.',
-    story: 'Play walks through one step box by box (about one second each), then moves to the next step. The plane draws each piece as its box lights up. Click a particle to follow another one.',
+    story: 'Replay walks through one step box by box (about one second each), then moves to the next step. The plane draws each piece as its box lights up. Click a particle to follow another one.',
     showdown: 'Both panels start from the same noise and use the same random numbers; only one setting differs. Purple lines join the two endpoints of each pair that ends far apart.',
     guess: 'Four lettered places are marked on the plane. One is where the ringed particle will be at t = 0. Guess, then press Generate to watch it travel.'
   };
@@ -216,8 +216,10 @@
         PG.ui.slider(gOpt, { label: 'Components K', min: 1, max: 16, value: st.K, onChange: v => { st.K = v; insp.pin(null); fitGMM(true); update(true); } });
         PG.ui.note(gOpt, 'Changing K starts EM again from k-means++ starting means and runs it to convergence. Reset, then Step, to watch each E and M step.');
       } else if (m === 'kde') {
-        logSlider(gOpt, { label: 'Bandwidth h', lo: 0.01, hi: 0.8, value: st.h, fmt: v => v.toFixed(3), onInput: v => { st.h = v; update(true); } });
-        PG.ui.note(gOpt, 'Nothing to train: every sample is a training point plus Gaussian noise of width h. The lower chart scores each h by energy distance.');
+        // KDE has nothing to train, so its Run section holds the one control that changes the samples (Codex review)
+        logSlider(gExtra, { label: 'Bandwidth h', lo: 0.01, hi: 0.8, value: st.h, fmt: v => v.toFixed(3), onInput: v => { st.h = v; update(true); } });
+        PG.ui.note(gExtra, 'Nothing to train: move h and the samples change at once. Every sample is a training point plus Gaussian noise of width h.');
+        PG.ui.note(gOpt, 'The bandwidth h is in Run above. The lower chart scores each h by energy distance.');
       } else if (m === 'gan') {
         logSlider(gOpt, { label: 'Discriminator learning rate', lo: 1e-4, hi: 1e-2, value: st.lrD, onInput: v => { st.lrD = v; if (ganM) ganM.optD.lr = v; save(); } });
         logSlider(gOpt, { label: 'Generator learning rate', lo: 1e-4, hi: 1e-2, value: st.lrG, onInput: v => { st.lrG = v; if (ganM) ganM.optG.lr = v; save(); } });
@@ -412,7 +414,7 @@
       const m = st.method;
       const txt = m === 'gmm' ? `EM iteration ${gmmIt}` : m === 'gan' ? `D steps ${ganM ? ganM.it : 0} · G steps ${ganM ? ganM.optG.t : 0}` : m === 'vae' ? `step ${vaeM ? vaeM.it : 0}` : m === 'diff' ? `t = ${curT(st.k)} of ${st.T}` : '';
       runner.info(txt);
-      runNote.innerHTML = m === 'diff' && st.score === 'net' ? `Network: ${netM ? netM.it : 0} training steps${netTrain ? ' (training…)' : ''}.` : m === 'kde' ? 'Kernel density has nothing to train.' : '';
+      runNote.innerHTML = m === 'diff' && st.score === 'net' ? `Network: ${netM ? netM.it : 0} training steps${netTrain ? ' (training…)' : ''}.` : '';
     }
     // the diffusion network trains in its own loop, so you can scrub the timeline while it learns
     let netRaf = 0;
@@ -1055,7 +1057,7 @@
     }
     function storyBar() {
       const s = seq(), endK = st.proc === 'rev' ? lastIx() : st.T, done = st.rev >= s.length - 1 && st.k >= (st.proc === 'rev' ? endK - 1 : endK);
-      return `<div class="gn-bar2"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : done ? 'Replay' : 'Play'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset">Reset</button><span>box ${Math.max(0, st.rev + 1)} of ${s.length} · t = ${curT(st.k)}</span></div>`;
+      return `<div class="gn-bar2"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : 'Replay'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset">Reset</button><span>box ${Math.max(0, st.rev + 1)} of ${s.length} · t = ${curT(st.k)}</span></div>`;
     }
     panel.addEventListener('click', e => {
       const a = e.target.closest('[data-act]'), gs = e.target.closest('[data-guess]');

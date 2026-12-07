@@ -1492,12 +1492,18 @@ a.pg-card:hover { transform: translateY(-2px); border-color: var(--p-blue); }
 .pg-dh:first-child { margin-top: 0; }
 .pg-dh b { color: var(--ink); }
 .pg-svg { width: 100%; height: auto; display: block; }
+.pg-svgx { min-width: 0; overflow-x: auto; overflow-y: hidden; scrollbar-width: thin; }
 .pg-n { --c: var(--p-slate); cursor: pointer; }
 .pg-n rect { fill: color-mix(in srgb, var(--c) 11%, var(--surface)); stroke: var(--c); stroke-width: 1.4; }
 .pg-n:hover rect { fill: color-mix(in srgb, var(--c) 24%, var(--surface)); }
 .pg-n.on rect { fill: color-mix(in srgb, var(--c) 32%, var(--surface)); stroke-width: 3; }
 .pg-n.lit rect, .pg-n.cur rect { stroke-width: 2.6; }
 .pg-n.dim { opacity: .18; }
+/* diagram boxes are keyboard buttons (core.js svgKeys): a clear ring on the focused one */
+.pg-lab svg g[role="button"] { cursor: pointer; }
+.pg-lab svg g[role="button"]:focus { outline: none; }
+.pg-lab svg g[role="button"]:focus-visible { outline: 2.5px solid var(--p-blue); outline-offset: 2px; }
+.pg-lab svg g[role="button"]:focus-visible > rect { stroke: var(--p-blue); stroke-width: 3; }
 .pg-n text, .pg-lb { fill: var(--ink); font: 600 12px var(--ui); }
 .pg-n text.s, .pg-lb.s { fill: var(--ink-2); font: 500 10.5px var(--mono); }
 .pg-lb.h { font: 600 11px var(--head); letter-spacing: .08em; text-transform: uppercase; fill: var(--ink-2); }
@@ -1518,6 +1524,7 @@ a.pg-card:hover { transform: translateY(-2px); border-color: var(--p-blue); }
 .pg-about h2 { font: 700 17px var(--ui); margin: 1.4em 0 .4em; }
 .pg-about p, .pg-about li { margin: 0 0 .6em; }
 .pg-lab { --pg-h: min(76vh, 46em); display: grid; grid-template-columns: minmax(15em, 17.5em) minmax(0, 1fr) minmax(19em, 25em); grid-template-rows: var(--pg-h) auto; grid-template-areas: "rail stage insp" "foot foot foot"; gap: .8em; padding: .8em; font-size: 15px; }
+.pg-dock { display: none; }   /* phones only: the Run sections move here, above the stage (core.js dock) */
 .pg-rail { grid-area: rail; overflow: auto; display: flex; flex-direction: column; gap: .75em; padding-right: .35em; scrollbar-width: thin; }
 .pg-stage { grid-area: stage; min-width: 0; min-height: 0; display: grid; gap: .6em; grid-template-rows: minmax(0, 1fr); }
 .pg-insp { grid-area: insp; min-height: 0; display: flex; flex-direction: column; background: var(--sunk); border-radius: 10px; overflow: hidden; }
@@ -1537,7 +1544,7 @@ a.pg-card:hover { transform: translateY(-2px); border-color: var(--p-blue); }
 /* Method A / Method B: each in its own color with a lettered badge (core.js ui.group o.ab) */
 .pg-grp.pg-ab { border-top: 0; border-left: 4px solid var(--abc); padding: .55em .7em .65em .75em; background: color-mix(in srgb, var(--abc) 7%, var(--surface)); }
 .pg-grp.pg-ab > .pg-gh { display: flex; align-items: center; gap: .55em; color: color-mix(in srgb, var(--abc) 75%, var(--ink)); }
-.pg-abb { display: inline-grid; place-items: center; width: 1.75em; height: 1.75em; border-radius: 50%; background: var(--abc); color: #fff; font: 700 1.05em/1 var(--ui); letter-spacing: 0; }
+.pg-abb { display: inline-grid; place-items: center; width: 1.75em; height: 1.75em; border-radius: 50%; background: var(--abc); color: var(--surface); font: 700 1.05em/1 var(--ui); letter-spacing: 0; }   /* surface: white letters in light, dark letters on the bright dark-theme fills */
 .pg-note { margin: 0; font-size: .8em; line-height: 1.45; color: var(--ink-2); }
 .pg-sel select { width: 100%; font: 600 .95em var(--ui); padding: .35em .4em; border: 1px solid var(--line); border-radius: 6px; background: var(--surface); color: var(--ink); margin-top: .2em; }
 .pg-seg { display: flex; flex-wrap: wrap; gap: .25em; margin-top: .15em; }
@@ -1548,8 +1555,16 @@ a.pg-card:hover { transform: translateY(-2px); border-color: var(--p-blue); }
 .pg-chk input { accent-color: var(--p-blue); margin: 0; }
 .pg-met { grid-template-columns: repeat(auto-fit, minmax(5.2em, 1fr)); }
 .pg-mt { background: var(--sunk); border-radius: 6px; padding: .35em .5em; display: flex; flex-direction: column; min-width: 0; }
-.pg-mt span { font: 600 .68em var(--ui); color: var(--ink-2); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-.pg-mt b { font: 700 .98em var(--mono); color: var(--p-blue); }
+.pg-mt span { font: 600 .68em/1.2 var(--ui); color: var(--ink-2); overflow-wrap: anywhere; }   /* a long label wraps to a second line instead of being cut */
+.pg-mt b { font: 700 .98em var(--mono); color: var(--p-blue); margin-top: auto; padding-top: .1em; }
+/* two methods' scores side by side (regression, classifier): one row per method, its badge in front */
+.pg-abt table { width: 100%; border-collapse: collapse; font: 600 .78em var(--ui); }
+.pg-abt caption { text-align: left; font: 600 .95em var(--ui); color: var(--ink-2); padding-bottom: .25em; }
+.pg-abt th { text-align: left; font-weight: 600; color: var(--ink-2); padding: .2em .3em .2em 0; vertical-align: middle; }
+.pg-abt tr:first-of-type th { font-size: .92em; }
+.pg-abt td { text-align: right; font: 700 1em var(--mono); color: var(--ink); padding: .2em 0 .2em .3em; white-space: nowrap; }
+.pg-abt tr + tr { border-top: 1px solid var(--line); }
+.pg-abt .pg-abb { width: 1.5em; height: 1.5em; font-size: .9em; margin-right: .2em; vertical-align: middle; }
 .pg-leg { display: flex; flex-wrap: wrap; gap: .3em .8em; font: 600 .78em var(--ui); color: var(--ink-2); }
 .pg-leg span { display: inline-flex; align-items: center; gap: .35em; }
 .pg-leg i { width: .8em; height: .8em; background: var(--c); border-radius: 50%; display: inline-block; }
@@ -1588,7 +1603,17 @@ a.pg-card:hover { transform: translateY(-2px); border-color: var(--p-blue); }
 @media (max-width: 760px) {
   .pg-lab.pg-grow .pg-insp, .pg-lab.pg-grow.pg-stick .pg-stage { position: static; height: auto; top: auto; }   /* top: some labs set position: relative inline on the stage, which would keep the sticky offset and cover the rail */
   .pg-lab.pg-grow .pg-insp { align-self: stretch; max-height: none; }
-  .pg-lab, .pg-lab.pg-grow { --pg-h: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto 24em auto; grid-template-areas: "stage" "rail" "insp" "foot"; padding: .5em; font-size: 14px; }
+  .pg-lab, .pg-lab.pg-grow { --pg-h: auto; grid-template-columns: minmax(0, 1fr); grid-template-rows: auto auto auto auto auto; grid-template-areas: "dock" "stage" "rail" "insp" "foot"; padding: .5em; font-size: 14px; }
+  /* Run first: Play, Step, Generate sit above the pictures (core.js moves the sections here) */
+  .pg-dock { grid-area: dock; display: flex; flex-direction: column; gap: .6em; min-width: 0; }
+  .pg-dock:empty, .pg-dock:not(:has(> :not([hidden]))) { display: none; }
+  .pg-dock > .pg-grp { border-top: 0; padding-top: 0; }
+  .pg-dock > .pg-grp.pg-slot { padding: .6em .75em .7em; }
+  /* the Inspector grows with its card in the page: no second scroll area */
+  .pg-lab .pg-insp, .pg-lab.pg-grow .pg-insp { contain: none; overflow: visible; min-height: 12em; height: auto; }
+  .pg-lab .pg-ib { overflow: visible; flex: none; }
+  /* block diagrams keep readable text: each scrolls sideways in its own strip instead of shrinking */
+  .pg-svgx > svg { min-width: 540px; }
   .pg-stage { min-height: 0; }
   .pg-stage .pg-cv { min-height: 84vw; }
   .pg-rail { overflow: visible; }

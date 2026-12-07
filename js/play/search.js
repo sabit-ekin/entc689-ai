@@ -52,7 +52,7 @@
     const multi = () => keysNow().length > 1;
     // Guess first hides a cell's numbers until the guess (they would give the answer away); a finished search hides nothing
     const hidden = () => st.mx === 'guess' && st.guess === null && !(S0() && S0().done);
-    let g = null, edited = false, runs = [], opt = NaN, h2go = null, finishedBefore = false, algo0 = null;
+    let g = null, edited = false, runs = [], opt = NaN, h2go = null, finishedBefore = false, algo0 = null, mode0 = null, backTo = false;
     let T0 = null, AB = null, kEv = 0;
 
     /* ---------- layout ---------- */
@@ -83,11 +83,14 @@
       st.mx = v; st.dc = -1; st.ss = -1; st.guess = null; st.gk = null; st.gmsg = ''; st.gcur = -1;
       modeBar.set(v); grow.stick(v === 'classic');
       if (v !== 'classic') {
-        if (st.mode !== 'path') { st.mode = 'path'; segLab.set('path', true); }
+        if (st.mode !== 'path') { mode0 = st.mode; st.mode = 'path'; segLab.set('path', true); }   // remembered: Classic goes back to the game tree
         // these modes follow one frontier, so bidirectional search becomes BFS here and comes back in Classic
         if (v !== 'showdown' && !SOLO.includes(st.algo)) { algo0 = st.algo; st.algo = 'bfs'; }
-      } else if (algo0) { if (st.algo === 'bfs') st.algo = algo0; algo0 = null; }
-      modeUI();
+      } else {
+        if (algo0) { if (st.algo === 'bfs') st.algo = algo0; algo0 = null; }
+        if (mode0) { st.mode = mode0; segLab.set(mode0, true); mode0 = null; backTo = true; }   // and at the same step
+      }
+      modeUI(); backTo = false;
     }
 
     // path mode
@@ -125,8 +128,10 @@
       chkRace.el.hidden = mixOn(); raceBox.hidden = !raceOn();
       if (st.mx === 'showdown') {
         const opts = RACE.map(k => [k, k === 'wastar' ? 'Weighted A*' : A.ALGOS[k === 'wastar' ? 'astar' : k]]);
-        PG.ui.select(algBox, { label: 'Search A', value: st.sa, options: opts, onChange: v => { if (v === st.sb) st.sb = st.sa; st.sa = v; insp.pin(null); algUI(); resetRuns(); } });
-        PG.ui.select(algBox, { label: 'Search B', value: st.sb, options: opts, onChange: v => { if (v === st.sa) st.sa = st.sb; st.sb = v; insp.pin(null); algUI(); resetRuns(); } });
+        // the same A/B cards and colors as the grid: A teal, B purple (dashed path)
+        const gA = PG.ui.group(algBox, 'Search A', { ab: 'A', color: 'teal' }), gB = PG.ui.group(algBox, 'Search B (dashed path)', { ab: 'B', color: 'purple' });
+        PG.ui.select(gA, { label: 'Algorithm A', value: st.sa, options: opts, onChange: v => { if (v === st.sb) st.sb = st.sa; st.sa = v; insp.pin(null); algUI(); resetRuns(); } });
+        PG.ui.select(gB, { label: 'Algorithm B', value: st.sb, options: opts, onChange: v => { if (v === st.sa) st.sa = st.sb; st.sb = v; insp.pin(null); algUI(); resetRuns(); } });
       } else if (!raceOn()) PG.ui.select(algBox, { label: 'Search', value: st.algo, options: Object.entries(A.ALGOS).filter(([k]) => !mixOn() || SOLO.includes(k)), onChange: v => { st.algo = v; insp.pin(null); algUI(); resetRuns(); } });
       else {
         PG.ui.note(raceBox, 'Pick two to four:');
@@ -153,7 +158,7 @@
       const path = st.mode === 'path';
       gMaze.hidden = gAlg.hidden = !path; gTree.hidden = path; gMode.hidden = mixOn();
       makeRunner(); buildStage();
-      if (path) { if (!g) newGrid(); else { algUI(); resetRuns(); } } else newTree(true);
+      if (path) { if (!g) newGrid(); else { algUI(); resetRuns(); } } else newTree(true, backTo && !!T0);
       save();
     }
 
@@ -328,8 +333,8 @@
         terrArt(ctx, x0, y0, cs, c, C);
       }
       gridLines(ctx, G, C);
-      drawPath(ctx, G, SA.path, C.orange, false, C);
-      drawPath(ctx, G, SB.path, C.rose, true, C);
+      drawPath(ctx, G, SA.path, C.teal, false, C);
+      drawPath(ctx, G, SB.path, C.purple, true, C);
       drawEnds(ctx, G, C);
       if (cmp.split >= 0) { ring(ctx, G, cmp.a, C.teal, 3, 'A', C); ring(ctx, G, cmp.b, C.purple, 3, 'B', C); }
       if (hl >= 0) ring(ctx, G, hl, C.purple, 3.4, null, C);
@@ -340,11 +345,33 @@
 
     /* ---------- drawing: game tree ---------- */
     let treeGeo = null;
-    function treeLayout(f) {
-      const nL = T0.leaves.length, d = T0.d, mx = 48, top = 40, bot = 40, sp = (f.w - 2 * mx) / nL, pos = new Array(T0.nodes.length);
-      T0.leaves.forEach((id, i) => (pos[id] = [mx + (i + 0.5) * sp, top + (f.h - top - bot)]));
-      for (let i = T0.nodes.length - 1; i >= 0; i--) { const nd = T0.nodes[i]; if (nd.kids.length) { const xs = nd.kids.map(k => pos[k][0]); pos[i] = [(Math.min(...xs) + Math.max(...xs)) / 2, top + (f.h - top - bot) * nd.depth / d]; } }
-      return { pos, r: M.clamp(sp * 0.36, 8, 17) };
+    // a narrow canvas (a phone) shows one branch of the root at a time, so the leaves keep readable values; the other
+    //   branches stay as small stubs beside it (click one to open it). The branch follows the pinned node, else the
+    //   current event (Codex review, Dec 2026).
+    const branchOf = id => { if (id == null || id <= 0 || !T0.nodes[id]) return null; while (T0.nodes[id].parent > 0) id = T0.nodes[id].parent; return id; };
+    let lastB = null;
+    function treeLayout(f, cur) {
+      const nL = T0.leaves.length, d = T0.d, mx = 48, top = (f.w - 2 * mx) / nL < 24 && T0.nodes[0].kids.length > 1 ? 60 : 40, bot = 40, pos = new Array(T0.nodes.length).fill(null), kids0 = T0.nodes[0].kids;
+      const yOf = dp => top + (f.h - top - bot) * dp / d;
+      let leaves = T0.leaves, x0 = mx, x1 = f.w - mx, stub = null, focus = null;
+      if ((f.w - 2 * mx) / nL < 24 && kids0.length > 1) {
+        const pin = insp.pinned && insp.pinned.kind === 'node' ? insp.pinned.id : null;
+        focus = branchOf(pin) ?? branchOf(cur) ?? (kids0.includes(lastB) ? lastB : kids0[0]); lastB = focus;
+        const sub = new Set(); (function walk(i) { sub.add(i); T0.nodes[i].kids.forEach(walk); })(focus);
+        leaves = T0.leaves.filter(id => sub.has(id));
+        const bi = kids0.indexOf(focus), nLeft = bi, nRight = kids0.length - 1 - bi;
+        x0 = mx + 22 * nLeft; x1 = f.w - mx - 22 * nRight;
+        stub = new Set(kids0.filter(k => k !== focus));
+        kids0.forEach((k, j) => { if (k !== focus) pos[k] = [j < bi ? mx - 14 + 24 * j : f.w - mx + 14 - 24 * (kids0.length - 1 - j), yOf(1)]; });
+      }
+      const sp = (x1 - x0) / leaves.length;
+      leaves.forEach((id, i) => (pos[id] = [x0 + (i + 0.5) * sp, yOf(d)]));
+      for (let i = T0.nodes.length - 1; i >= 0; i--) {
+        const nd = T0.nodes[i]; if (!nd.kids.length || (stub && stub.has(i))) continue;
+        const xs = nd.kids.filter(k => pos[k] && !(stub && stub.has(k))).map(k => pos[k][0]); if (!xs.length) continue;
+        pos[i] = [i === 0 && stub ? f.w / 2 : (Math.min(...xs) + Math.max(...xs)) / 2, yOf(nd.depth)];
+      }
+      return { pos, r: M.clamp(sp * 0.36, 8, 17), stub, focus };
     }
     function nodeName(id) {
       const nd = T0.nodes[id]; if (nd.parent < 0) return 'root';
@@ -354,14 +381,15 @@
     }
     function drawTree(o) {
       if (!o.c.visible() || !T0) return;
-      const f = o.c.fit(), ctx = f.ctx, C = PG.col(), Lt = treeLayout(f), { pos, r } = Lt; treeGeo = Lt;
-      ctx.fillStyle = C.surface; ctx.fillRect(0, 0, f.w, f.h);
       const { st: ns, cur } = A.replay(T0, AB.events, kEv), sel = insp.active(), selId = sel && sel.kind === 'node' ? sel.id : -1;
+      const f = o.c.fit(), ctx = f.ctx, C = PG.col(), Lt = treeLayout(f, cur), { pos, r, stub } = Lt; treeGeo = Lt;
+      ctx.fillStyle = C.surface; ctx.fillRect(0, 0, f.w, f.h);
       // levels
-      for (let dpt = 0; dpt <= T0.d; dpt++) { const y = T0.nodes.find(nd => nd.depth === dpt); if (!y) continue; PG.text(ctx, dpt === T0.d ? 'leaves' : dpt % 2 === 0 ? 'MAX' : 'MIN', 6, pos[y.id][1], { C, size: 10.5, bold: true, color: dpt === T0.d ? C.ink2 : dpt % 2 === 0 ? C.blue : C.orange }); }
+      for (let dpt = 0; dpt <= T0.d; dpt++) { const y = T0.nodes.find(nd => nd.depth === dpt && pos[nd.id] && !(stub && stub.has(nd.id))); if (!y) continue; PG.text(ctx, dpt === T0.d ? 'leaves' : dpt % 2 === 0 ? 'MAX' : 'MIN', 6, pos[y.id][1], { C, size: 10.5, bold: true, color: dpt === T0.d ? C.ink2 : dpt % 2 === 0 ? C.blue : C.orange }); }
       // edges
       T0.nodes.forEach(nd => nd.kids.forEach((k, j) => {
         const a = pos[nd.id], b = pos[k], pr = ns[k].pruned;
+        if (!a || !b || (stub && stub.has(nd.id))) return;
         ctx.beginPath(); ctx.moveTo(a[0], a[1] + r * 0.6); ctx.lineTo(b[0], b[1] - r * 0.7);
         ctx.strokeStyle = pr ? PG.rgba(C.ink2, 0.25) : ns[k].visited ? C.ink2 : PG.rgba(C.ink2, 0.45); ctx.lineWidth = ns[k].visited && !pr ? 2 : 1.2; ctx.setLineDash(pr ? [3, 3] : []); ctx.stroke(); ctx.setLineDash([]);
         if (pr && !ns[nd.id].pruned) { const mxp = a[0] + (b[0] - a[0]) * 0.45, myp = a[1] + (b[1] - a[1]) * 0.45; ctx.strokeStyle = C.warn; ctx.lineWidth = 2.2; ctx.beginPath(); ctx.moveTo(mxp - 6, myp + 2); ctx.lineTo(mxp + 2, myp - 6); ctx.moveTo(mxp - 2, myp + 6); ctx.lineTo(mxp + 6, myp - 2); ctx.stroke(); }
@@ -369,6 +397,15 @@
       }));
       // nodes
       T0.nodes.forEach(nd => {
+        if (!pos[nd.id]) return;
+        if (stub && stub.has(nd.id)) {   // a folded branch: its name and value, click to open it
+          const [x, y] = pos[nd.id], s = ns[nd.id], col = nd.max ? C.blue : C.orange;
+          ctx.beginPath(); ctx.arc(x, y, 9, 0, 7); ctx.fillStyle = PG.mix(C.surface, col, s.done ? 0.5 : 0.15); ctx.fill(); ctx.setLineDash([3, 2]); ctx.strokeStyle = s.pruned ? PG.rgba(C.ink2, 0.4) : col; ctx.lineWidth = 1.4; ctx.stroke(); ctx.setLineDash([]);
+          PG.text(ctx, nodeName(nd.id), x, y + 0.5, { C, size: 9.5, bold: true, align: 'center' });
+          PG.text(ctx, s.visited ? inf(s.v) : '…', x, y + 20, { C, size: 10, bold: true, align: 'center', color: C.ink2 });
+          if (nd.id === selId) { ctx.beginPath(); ctx.arc(x, y, 13, 0, 7); ctx.strokeStyle = C.purple; ctx.lineWidth = 2; ctx.stroke(); }
+          return;
+        }
         const [x, y] = pos[nd.id], s = ns[nd.id], leaf = !nd.kids.length, col = leaf ? C.slate : nd.max ? C.blue : C.orange;
         const a = s.pruned ? 0.1 : leaf ? (s.done ? 0.42 : 0.14) : s.done ? 0.62 : s.visited ? 0.36 : 0.14;
         ctx.beginPath();
@@ -378,13 +415,14 @@
         ctx.fillStyle = PG.mix(C.surface, col, a); ctx.fill(); ctx.strokeStyle = s.pruned ? PG.rgba(C.ink2, 0.35) : col; ctx.lineWidth = leaf && s.done ? 2.2 : 1.4; ctx.stroke();
         const txt = leaf ? String(nd.value) : s.visited ? inf(s.v) : '';
         if (txt) PG.text(ctx, txt, x, y + (leaf ? 0.5 : nd.max ? r * 0.18 : -r * 0.18), { C, size: Math.max(9, Math.min(13, r * 0.8)), align: 'center', bold: true, color: s.pruned ? PG.rgba(C.ink2, 0.6) : C.ink });
-        if (!leaf && s.visited && st.gm === 'ab') PG.text(ctx, `α ${inf(s.alpha)} β ${inf(s.beta)}`, x + r * 1.2, y - r * 0.9, { C, size: 10, align: 'left', color: s.pruned ? PG.rgba(C.ink2, 0.5) : C.ink2, mono: true, halo: true });
+        if (!leaf && s.visited && st.gm === 'ab' && (!stub || nd.id === cur || nd.id === selId || nd.id === 0)) PG.text(ctx, `α ${inf(s.alpha)} β ${inf(s.beta)}`, x + r * 1.2, y - r * 0.9, { C, size: 10, align: 'left', color: s.pruned ? PG.rgba(C.ink2, 0.5) : C.ink2, mono: true, halo: true });
         if (nd.id === cur && kEv > 0 && kEv < AB.events.length) { ctx.beginPath(); ctx.arc(x, y, r * 1.45, 0, 7); ctx.strokeStyle = C.gold; ctx.lineWidth = 3; ctx.stroke(); }
         if (nd.id === selId) { ctx.beginPath(); ctx.arc(x, y, r * 1.7, 0, 7); ctx.strokeStyle = C.purple; ctx.lineWidth = 2.2; ctx.setLineDash([4, 3]); ctx.stroke(); ctx.setLineDash([]); }
       });
       const e = AB.events[kEv - 1];
       PG.text(ctx, kEv === 0 ? 'Press Next event or Play to start at the root.' : `Event ${kEv} of ${AB.events.length}: ${describe(e, true)}`, 10, 14, { C, size: 12, bold: true, color: C.ink });
-      if (st.gm === 'ab') PG.text(ctx, 'α: what MAX can already guarantee · β: what MIN can guarantee · cut once α ≥ β', 10, f.h - 12, { C, size: 10.5, color: C.ink2 });
+      if (stub) PG.text(ctx, `Branch ${nodeName(Lt.focus)} shown · tap a dashed circle to open another`, 10, 29, { C, size: 10.5, color: C.ink2 });
+      if (st.gm === 'ab') PG.text(ctx, f.w < 560 ? 'α: MAX’s guarantee · β: MIN’s · cut once α ≥ β' : 'α: what MAX can already guarantee · β: what MIN can guarantee · cut once α ≥ β', 10, f.h - 12, { C, size: 10.5, color: C.ink2 });
     }
     function describe(e, plain) {
       if (!e) return '';
@@ -472,7 +510,7 @@
     }
     function attachTree(o) {
       const el = o.c.el;
-      const at = p => { if (!treeGeo) return null; let b = -1, bd = treeGeo.r * 1.6; treeGeo.pos.forEach((q, i) => { const d = Math.hypot(q[0] - p.x, q[1] - p.y); if (d < bd) { bd = d; b = i; } }); return b >= 0 ? { kind: 'node', id: b } : null; };
+      const at = p => { if (!treeGeo) return null; let b = -1, bd = Math.max(13, treeGeo.r * 1.6); treeGeo.pos.forEach((q, i) => { if (!q) return; const d = Math.hypot(q[0] - p.x, q[1] - p.y); if (d < bd) { bd = d; b = i; } }); return b >= 0 ? { kind: 'node', id: b } : null; };
       PG.pointer(el, {
         click: p => { const s = at(p); insp.toggle(s); syncLeaf(); draw(); },
         hover: p => { insp.hover(at(p)); el.style.cursor = at(p) ? 'pointer' : 'default'; if (!insp.pinned) drawSoon(); },
@@ -629,7 +667,7 @@
     /* Storyteller: one expansion, step by step (the loop as boxes; one box per move, always 4 or 8) */
     function storyPanel(S) {
       const sg = stages(S), end = S.done && st.ss >= sg.length - 1;
-      return `<div class="se-bar"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : end ? 'Replay' : 'Play'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="next" title="Finish this expansion and show the next one whole">Next cell ››</button><button type="button" class="btn" data-act="reset">Reset</button><span>${S.seq.length ? `expansion ${S.seq.length} · step ${st.ss + 1} of ${sg.length}` : 'not started'}${S.done ? (S.found ? ' · goal reached' : ' · no path') : ''}</span></div>`
+      return `<div class="se-bar"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : 'Replay'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="next" title="Finish this expansion and show the next one whole">Next cell ››</button><button type="button" class="btn" data-act="reset">Reset</button><span>${S.seq.length ? `expansion ${S.seq.length} · step ${st.ss + 1} of ${sg.length}` : 'not started'}${S.done ? (S.found ? ' · goal reached' : ' · no path') : ''}</span></div>`
         + hd(`One expansion · <b>${esc(A.ALGOS[S.algo])}</b>`, 'click any box') + storySvg(S, sg);
     }
     function actText(rl, al, inf0) {
@@ -719,7 +757,7 @@
         c = same ? 'green' : 'purple';
       }
       const sw = (col, a, txt, ln) => `<span><i${ln ? ' class="ln"' : ''} style="--c:${ln ? `var(--p-${col})` : `color-mix(in srgb,var(--p-${col}) ${a}%,var(--surface))`}"></i>${txt}</span>`;
-      return `<div class="pg-verdict se-vd" style="--c:var(--p-${c})">${t}</div><div class="se-leg">${sw('teal', 50, 'only A')}${sw('slate', 40, 'both')}${sw('purple', 50, 'only B')}${sw('orange', 0, 'A’s path', 1)}${sw('rose', 0, 'B’s path (dashed)', 1)}</div>`
+      return `<div class="pg-verdict se-vd" style="--c:var(--p-${c})">${t}</div><div class="se-leg">${sw('teal', 50, 'only A')}${sw('slate', 40, 'both')}${sw('purple', 50, 'only B')}${sw('teal', 0, 'A’s path', 1)}${sw('purple', 0, 'B’s path (dashed)', 1)}</div>`
         + hd(`A · <b>${esc(name(ra))}</b> against B · <b>${esc(name(rb))}</b>`, 'click any box') + showSvg(ra, rb, cmp);
     }
     function showSvg(ra, rb, cmp) {

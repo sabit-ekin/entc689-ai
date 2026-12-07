@@ -35,7 +35,7 @@
   const MIXES = [
     ['classic', 'Classic', 'The lab as it was: the 3-D view, the chosen map, all four maps and the detail strip.'],
     ['detective', 'Detective', 'Click a point in either view. The block diagram shows how the chosen method computes its place on the map, with the real numbers; the bars below show the parts that add up to it. Click any box or bar for its math.'],
-    ['story', 'Storyteller', 'Press Play: the chosen method runs one stage at a time, in the diagram and in the pictures, and the Inspector narrates each stage. For t-SNE the steps go on through the optimization.'],
+    ['story', 'Storyteller', 'Press Replay: the chosen method runs one stage at a time, in the diagram and in the pictures, and the Inspector narrates each stage. For t-SNE the steps go on through the optimization.'],
     ['showdown', 'Showdown', 'Two methods on the same data, side by side. Compare their scores, see which neighbors of the chosen point each one keeps, and find the points where they disagree most. Choose the rival under "Rival method".'],
     ['guess', 'Guess first', 'The maps and the scores are hidden. Rotate the data, guess which method keeps the most neighbors (the highest trustworthiness), then see the maps.']
   ];
@@ -155,7 +155,7 @@
     const isoNote = PG.ui.note(gISO, '');
 
     const gT = PG.ui.group(L.rail, 't-SNE (runs live)');
-    const runner = PG.runner(PG.ui.group(L.rail, 'Run t-SNE', { run: true }), {
+    const runner = PG.runner(PG.ui.group(L.rail, 'Run · t-SNE', { run: true }), {
       speeds: [['Slow', 1], ['Normal', 4], ['Fast', 12]], speed: 1,
       step: () => { if (ts.iter >= MAXIT) return false; tstep(); if (ts.iter % 25 === 0) quality('tsne'); return ts.iter < MAXIT; },
       reset: () => { resetTsne(); },
@@ -322,7 +322,23 @@
     function restartTsne() { runner.stop(); stopStory(); resetTsne(); st.guess = null; save(); update(); autoPlay(); }
     // one t-SNE iteration; the Storyteller keeps a copy of the map at a few iterations
     function tstep() { A.tsneStep(ts, TP.P, { lr: st.lr, exag: st.ex, exagIters: EXIT }); if (SNAP.includes(ts.iter)) ts.snaps[ts.iter] = Float64Array.from(ts.Y); }
-    function finishTsne() { runner.stop(); if (ts.iter < MAXIT) { while (ts.iter < MAXIT) tstep(); quality('tsne'); } }
+    // the modes hold every number still, so t-SNE runs to its last iteration first: only when the view shows t-SNE,
+    //   and in short slices with a progress line, so opening a mode never freezes the page (Codex review, Dec 2026)
+    let finT = 0;
+    const needTsne = () => st.m === 'tsne' || (st.mix === 'showdown' && st.mb === 'tsne') || st.mix === 'guess';
+    const finishing = () => !!finT;
+    function finishTsne() {
+      runner.stop(); clearTimeout(finT); finT = 0;
+      if (ts.iter >= MAXIT || (mixOn() && !needTsne())) return;
+      const slice = () => {
+        finT = 0; const t0 = performance.now();
+        while (ts.iter < MAXIT && performance.now() - t0 < 24) tstep();
+        if (ts.iter < MAXIT) { finT = setTimeout(slice, 0); if (mixOn()) { drawAll(); renderMix(); } return; }
+        quality('tsne'); if (mixOn()) update();
+      };
+      if (PG.reduced()) { while (ts.iter < MAXIT) tstep(); quality('tsne'); return; }
+      slice();
+    }
     // t-SNE starts on its own (not under reduced motion, not in the modes); stop first so two animation loops never run at once
     function autoPlay() { if (mixOn()) { finishTsne(); return; } if (!PG.reduced()) { runner.stop(); runner.play(); } }
     function emb(m) {
@@ -343,16 +359,16 @@
       if (st.mix === 'showdown' && m === st.mb) st.mb = st.m;   // the rival takes the old method's place
       st.m = m; syncRail(); save();
       const a = insp.pinned; if (a && a.kind === 'pt' && a.j != null && m !== 'iso') insp.pin({ kind: 'pt', id: a.i + ':', i: a.i, j: null });
-      if (mixOn()) { stopStory(); st.rev = -1; st.fj = null; insp.pin(null); }
+      if (mixOn()) { stopStory(); st.rev = -1; st.fj = null; insp.pin(null); finishTsne(); }
       update();
     }
     function chooseRival(m) {
       if (m === st.m) { st.m = st.mb; }   // swap
-      st.mb = m; syncRail(); save(); update();
+      st.mb = m; syncRail(); save(); if (mixOn()) finishTsne(); update();
     }
     function update() { drawAll(); renderMix(); insp.refresh(); }
     function setMix(v) {
-      stopStory(); runner.stop();
+      stopStory(); runner.stop(); clearTimeout(finT); finT = 0;
       st.mix = v; st.rev = -1; st.guess = null; st.fj = null;
       modeBar.set(v); grow.stick(v === 'classic'); stageClass();
       if (v === 'showdown' && st.mb === st.m) st.mb = st.m === 'pca' ? 'iso' : 'pca';
@@ -496,7 +512,7 @@
       if (!cv.visible() || !D) return;
       if (hidden()) { placeholder(cv, name, big ? ['Hidden until you guess', 'Which method keeps the most neighbors?'] : ['?']); return; }
       const storyMap = st.mix === 'story' && name === 'big';
-      if (storyMap && !sOn('y')) { placeholder(cv, name, st.rev < 0 ? ['Press Play', `The ${NAME[m]} map appears at its stage.`] : ['No map yet', 'Step on: the map comes at its stage.']); return; }
+      if (storyMap && !sOn('y')) { placeholder(cv, name, st.rev < 0 ? ['Press Replay', `The ${NAME[m]} map appears at its stage.`] : ['No map yet', 'Step on: the map comes at its stage.']); return; }
       const snap = storyMap && m === 'tsne' ? storySnap() : null;
       const C = PG.col(), Y = snap ? snap.Y : emb(m), { f, v } = view2(cv, Y, big ? 16 : 7), ctx = f.ctx, rgb = pointRGB(C);
       ctx.fillStyle = C.surface; ctx.fillRect(0, 0, f.w, f.h);
@@ -1203,6 +1219,7 @@
       if (!mixOn() || !D) return;
       const about = MIXES.find(x => x[0] === st.mix)[2], i = st.fp, pin = insp.pinned, sel = pin && pin.kind === 'box' ? pin.id : null;
       let h = `<p class="pg-note dr-about">${about}</p>`;
+      if (finishing() && needTsne()) { panel.innerHTML = h + `<p class="dr-wait" role="status">Finishing t-SNE so every number holds still: iteration ${ts.iter} of ${MAXIT}…</p><progress max="${MAXIT}" value="${ts.iter}" style="width:100%"></progress>`; return; }
       if (st.mix === 'detective') {
         const m = st.m, y = m === 'pca' ? pcaF.Z[i] : m === 'tsne' ? null : (m === 'mds' ? mdsF : isoF).Y[i];
         h += head(`Block diagram · <b>${NAME[m]}</b> · point #${i}`, 'click any box') + diagram(m, { sel }) + '<div class="dr-sep"></div>'
@@ -1210,7 +1227,7 @@
       } else if (st.mix === 'story') {
         const s = storySeq(), cur = st.rev >= 0 ? s[st.rev] : null;
         const dim = new Set(BOXES[st.m].map(b => b[0]).filter(id => storyFirst(id) > st.rev));
-        h += `<div class="dr-bar2"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : st.rev >= s.length - 1 ? 'Replay' : 'Play'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset">Reset</button><span>step ${st.rev + 1} of ${s.length}</span></div>`;
+        h += `<div class="dr-bar2"><button type="button" class="btn primary" data-act="play">${storyT ? 'Pause' : 'Replay'}</button><button type="button" class="btn" data-act="back">‹ Step</button><button type="button" class="btn" data-act="fwd">Step ›</button><button type="button" class="btn" data-act="reset">Reset</button><span>step ${st.rev + 1} of ${s.length}</span></div>`;
         h += head(`<b>${NAME[st.m]}</b> · point #${i}`, cur && cur.it != null ? `the map at iteration ${cur.it}` : 'click a box to jump to its stage') + diagram(st.m, { sel, dim, cur: cur ? cur.box : null });
       } else if (st.mix === 'showdown') h += showdownHTML();
       else h += guessHTML();
@@ -1252,7 +1269,7 @@
     function mixIdle() {
       const C = PG.col();
       if (hidden()) return { kicker: 'Guess first', title: 'Make your guess', body: '<p>The maps, their scores and the explanations open after you guess. Rotate the 3-D view first: does the data lie on a curled sheet, in clusters, or in a cloud? Which method should keep each point\'s nearest neighbors together?</p>' };
-      if (st.mix === 'story' && st.rev < 0) return { kicker: LONG[st.m], title: 'Press Play', color: C[MCOL[st.m]], body: `<p>The ${NAME[st.m]} pipeline runs one stage at a time for point #${st.fp} (click another point to follow it instead). Each stage lights up in the diagram, the pictures follow, and this panel explains the stage with its numbers.</p>` + (st.m === 'tsne' ? `<p>After the first update the steps jump through the optimization: iterations ${SNAP.slice(2).join(', ')}.</p>` : '') };
+      if (st.mix === 'story' && st.rev < 0) return { kicker: LONG[st.m], title: 'Press Replay', color: C[MCOL[st.m]], body: `<p>The ${NAME[st.m]} pipeline runs one stage at a time for point #${st.fp} (click another point to follow it instead). Each stage lights up in the diagram, the pictures follow, and this panel explains the stage with its numbers.</p>` + (st.m === 'tsne' ? `<p>After the first update the steps jump through the optimization: iterations ${SNAP.slice(2).join(', ')}.</p>` : '') };
       if (st.mix === 'showdown') return showdownCard(C);
       const a = activePt(), c = a ? explainPt(a, C) : null;
       if (!c) return idleCard(st.m, C);
@@ -1448,7 +1465,7 @@
 <li><b>Select a group.</b> Drag in a map (or in the 3-D view with "Select", or Shift-drag) to lasso points; they stay highlighted in every view and the Inspector compares how each method keeps the group together.</li>
 <li><b>Read the details strip.</b> Under the maps: the scree chart and digit reconstructions for PCA, Shepard diagrams for MDS and Isomap, and the Kullback–Leibler (KL) curve and the Gaussian widths for t-SNE.</li>
 <li><b>Scores.</b> Trustworthiness (k = 10) is 1 when every map neighbor is also a true neighbor; "neighbors kept" is the share of true neighbors that stay neighbors. Both are computed exactly from all points.</li>
-<li><b>Modes (the tabs above the lab).</b> <i>Classic</i> is the lab as described above. <i>Detective</i> follows one point (click any point to choose it) through the chosen method as a block diagram with its real numbers, and shows why it lands where it does: for PCA and MDS the bars of each coordinate add up to its value on the map; for t-SNE you compare its neighbor probabilities in the data (p) with those on the map (q) and see the attraction and repulsion that move it. Click any box or bar for its math. <i>Storyteller</i> runs the method one stage at a time (Play, Step, Reset); for t-SNE it then steps through the optimization at iterations ${SNAP.slice(1).join(', ')}. <i>Showdown</i> sets two methods side by side and lists, point by point, which neighbors each map keeps. <i>Guess first</i> asks which method keeps the most neighbors before it shows the maps and the scores, and keeps your score. In the modes t-SNE runs all ${MAXIT} iterations at once, so the numbers hold still.</li>
+<li><b>Modes (the tabs above the lab).</b> <i>Classic</i> is the lab as described above. <i>Detective</i> follows one point (click any point to choose it) through the chosen method as a block diagram with its real numbers, and shows why it lands where it does: for PCA and MDS the bars of each coordinate add up to its value on the map; for t-SNE you compare its neighbor probabilities in the data (p) with those on the map (q) and see the attraction and repulsion that move it. Click any box or bar for its math. <i>Storyteller</i> runs the method one stage at a time (Replay, Step, Reset); for t-SNE it then steps through the optimization at iterations ${SNAP.slice(1).join(', ')}. <i>Showdown</i> sets two methods side by side and lists, point by point, which neighbors each map keeps. <i>Guess first</i> asks which method keeps the most neighbors before it shows the maps and the scores, and keeps your score. In the modes t-SNE runs all ${MAXIT} iterations at once, so the numbers hold still.</li>
 <li><b>Your data.</b> "Your data…" under the data set (or drop a CSV file on the pictures) loads a table: one of three real samples, or your own file, which never leaves your browser. The lab uses every number column, standardized, up to ${MAXROWS} rows; a group column, if you choose one, only colors the points. With more than three columns the 3-D view shows the first three principal components.</li></ul>
 <h2>Things to try</h2>
 <ul><li><b>Swiss roll, PCA against Isomap.</b> Pin a point on the PCA map: red lines go to neighbors on the next layer of the roll. Why can no linear projection unroll the sheet, while Isomap's colors come out in order?</li>
@@ -1459,6 +1476,6 @@
 <li><b>MDS with Manhattan distances.</b> Switch the MDS distance to Manhattan and look at the eigenvalues: why do negative ones mean that no set of points in any dimension has exactly these distances?</li>
 <li><b>Where t-SNE starts.</b> On the Swiss roll compare t-SNE started from random positions with t-SNE started from PCA. Which keeps the order of the colors along the roll, and what happens to trustworthiness?</li></ul>
 <p>Every method is written from scratch for this page and checked against scikit-learn and NumPy: PCA axes and variance shares, Isomap's geodesic distances and map, trustworthiness, and the t-SNE perplexity calibration and gradient. The digit images are synthetic, drawn for this lab.</p>`);
-    return { destroy() { runner.stop(); stopStory(); offR(); offT(); offDrop(); modeBar.destroy(); insp.destroy(); cancelAnimationFrame(dsoon); cancelAnimationFrame(d3soon); cancelAnimationFrame(pauseRaf); cancelAnimationFrame(rsoon); } };
+    return { destroy() { runner.stop(); stopStory(); clearTimeout(finT); offR(); offT(); offDrop(); modeBar.destroy(); insp.destroy(); cancelAnimationFrame(dsoon); cancelAnimationFrame(d3soon); cancelAnimationFrame(pauseRaf); cancelAnimationFrame(rsoon); } };
   });
 })();
