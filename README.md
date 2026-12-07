@@ -44,6 +44,22 @@ Open course notes for **ENTC 689 at Texas A&M University**: from linear regressi
 | 90+ sections | 2,200+ slides | 150+ simulations | 14 playgrounds | 210+ Python cells | 900+ practice questions | 300+ concepts in the Atlas |
 |:---:|:---:|:---:|:---:|:---:|:---:|:---:|
 
+### See it in action
+
+Recorded from the live site. Click a clip to open that slide and try it yourself.
+
+<p align="center">
+  <a href="https://sabit-ekin.github.io/entc689-ai/#lecture-6-2-slides"><img src=".github/readme/demo-neural-net.gif" alt="A small neural network learning to separate two interleaved spirals, reaching 100% accuracy" width="800"></a><br>
+  <sub><b>6.2 · Neural network playground.</b> Sixteen hidden units learn to separate two spirals; the decision boundary bends as training runs.</sub>
+</p>
+
+<table>
+  <tr>
+    <td width="50%"><a href="https://sabit-ekin.github.io/entc689-ai/#lecture-5-1-slides"><img src=".github/readme/demo-kmeans.gif" alt="k-means alternating between assigning points and moving centroids until it converges" width="100%"></a><br><sub><b>5.1 · k-means step by step.</b> Assign points, move centroids, repeat until nothing changes.</sub></td>
+    <td width="50%"><a href="https://sabit-ekin.github.io/entc689-ai/#lecture-4-2-slides"><img src=".github/readme/demo-gradient-descent.gif" alt="Gradient descent with momentum walking down a loss surface while the fitted line settles" width="100%"></a><br><sub><b>4.2 · Gradient descent with momentum.</b> The path down the loss surface and the fitted line, step by step.</sub></td>
+  </tr>
+</table>
+
 <table>
   <tr>
     <td width="50%"><a href="https://sabit-ekin.github.io/entc689-ai/"><img src=".github/readme/home.jpg" alt="Course home page"></a><br><b>Home.</b> The course at a glance, your progress, and the AI landscape on one map.</td>
