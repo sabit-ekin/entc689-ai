@@ -250,8 +250,9 @@
     function drawPath(ctx, G, p, col, dash, C) {
       if (p.length < 2) return; const cs = G.cs;
       ctx.beginPath(); p.forEach((s, i) => { const [x, y] = cxy(G, s); i ? ctx.lineTo(x, y) : ctx.moveTo(x, y); });
-      ctx.setLineDash(dash ? [cs * 0.55, cs * 0.35] : []);
-      ctx.strokeStyle = PG.rgba(C.surface, 0.9); ctx.lineWidth = Math.max(3, cs * 0.34); ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, cs * 0.2); ctx.stroke(); ctx.setLineDash([]);
+      // dashed: flat caps, so the gaps stay open and a path underneath (Showdown: A under B) shows through them
+      const cap = ctx.lineCap; ctx.setLineDash(dash ? [cs * 0.55, cs * 0.35] : []); if (dash) ctx.lineCap = 'butt';
+      ctx.strokeStyle = PG.rgba(C.surface, 0.9); ctx.lineWidth = Math.max(3, cs * 0.34); ctx.stroke(); ctx.strokeStyle = col; ctx.lineWidth = Math.max(2, cs * 0.2); ctx.stroke(); ctx.setLineDash([]); ctx.lineCap = cap;
     }
     function drawEnds(ctx, G, C) { const cs = G.cs; for (const [s, col, t] of [[g.start, C.green, 'S'], [g.goal, C.rose, 'G']]) { if (s < 0) continue; const [x, y] = cxy(G, s); ctx.beginPath(); ctx.arc(x, y, Math.max(5, cs * 0.42), 0, 7); ctx.fillStyle = col; ctx.fill(); ctx.strokeStyle = C.surface; ctx.lineWidth = 1.5; ctx.stroke(); if (cs >= 11) PG.text(ctx, t, x, y + 0.5, { C, size: Math.max(8, cs * 0.45), align: 'center', bold: true, color: C.surface }); } }
     function ring(ctx, G, s, col, lw, label, C) {
