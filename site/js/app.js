@@ -1434,7 +1434,7 @@
       list.sort((a, b) => (b.ready ? 1 : 0) - (a.ready ? 1 : 0));
       $('pgGrid').innerHTML = list.map(c => {
         const ms = c.methods.slice(0, 6).map(x => `<span>${esc(x)}</span>`).join('') + (c.methods.length > 6 ? `<span>+${c.methods.length - 6} more</span>` : '');
-        const inner = `<div class="pg-th">${c.thumb || ''}</div><div class="pg-cb"><span class="pg-tp">${esc(topicName[c.topic] || '')}</span><h2>${esc(c.title)}</h2><p>${esc(c.blurb)}</p><div class="pg-ms">${ms}</div><span class="pg-go">${c.ready ? 'Open the lab →' : 'Coming soon'}</span></div>`;
+        const inner = `<div class="pg-th">${c.thumb || ''}</div><div class="pg-cb"><span class="pg-tp">${esc(topicName[c.topic] || '')}</span><h2>${esc(c.title)}</h2><p>${esc(c.tagline || c.blurb)}</p><div class="pg-ms">${ms}</div><span class="pg-go">${c.ready ? 'Open the lab →' : 'Coming soon'}</span></div>`;
         return c.ready ? `<a class="pg-card" href="#play-${esc(c.slug)}">${inner}</a>` : `<div class="pg-card soon" aria-disabled="true">${inner}</div>`;
       }).join('') || '<p class="pg-empty">No playground matches. Try another word.</p>';
     }
