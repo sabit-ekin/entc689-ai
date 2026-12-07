@@ -42,7 +42,7 @@
         + '@media (max-width:760px){.pg-stage.by-rows,.pg-stage.by-gp{grid-template-columns:minmax(0,1fr);grid-template-rows:auto}.pg-stage.by-gp .by-main{grid-row:auto}.pg-stage .pg-cv.by-small{min-height:60vw}.pg-stage.by-mx{grid-template-rows:72vw auto!important}.pg-stage.by-mx .pg-cv{min-height:0}}';
       document.head.appendChild(s);
     }
-    const gMode = PG.ui.group(L.rail, 'Topic');
+    const gMode = PG.ui.group(L.rail, 'Topic', { lead: true });
     PG.ui.seg(gMode, { value: st.mode, options: [['update', 'Updating'], ['gp', 'Gaussian process'], ['mcmc', 'MCMC sampling']], onChange: v => { st.mode = v; mount(); } });
     const modeBar = PG.modes(body, MX, st.mx, v => setMx(v));
     const railBox = PG.el(L.rail, 'div', 'by-rail');
@@ -176,7 +176,7 @@
       PG.ui.seg(g0, { value: s.model, options: [['coin', 'Coin (Beta–Binomial)'], ['normal', 'Mean (Normal–Normal)']], onChange: v => { s.model = v; data = []; X2.th = null; rebuildHist(); controls(); insp.pin(null); refresh(); } });
       const gP = PG.ui.group(railBox, 'Prior'), gD = PG.ui.group(railBox, 'Data'), gY = PG.ui.group(railBox, 'Your data');
       const met = PG.ui.metrics(railBox, ['Observations', 'Posterior mean', 'Interval width']);
-      const runner = PG.runner(railBox, { playLabel: 'Play stream', stepLabel: 'One more', speeds: [['Slow', 0.12], ['Fast', 0.5], ['Faster', 3]], speed: 0,
+      const runner = PG.runner(PG.ui.group(railBox, 'Run', { run: true }), { playLabel: 'Play stream', stepLabel: 'One more', speeds: [['Slow', 0.12], ['Fast', 0.5], ['Faster', 3]], speed: 0,
         step: () => { stopStory(); return add(draw1()); }, reset: () => { data = []; r = M.rng(st.seed * 101 + 7); rebuildHist(); insp.pin(null); refresh(); },
         draw: () => {}, done: () => { renderMx(); insp.refresh(); }, toEnd: () => { for (let i = 0; i < 100; i++) if (!add(draw1())) break; }, visible: () => main.visible() });
       const streamNote = PG.ui.note(railBox, 'The stream draws observations from the true value you set; the model does not know it.');
@@ -473,7 +473,7 @@
         destroy() { runner.stop(); },
         panel: upPanel, card: upCard, act: upAct, guess: upGuess, mxIdle: upIdle,
         box(id) { if (ghid()) return; stopStory(); insp.toggle({ kind: 'box', id }); renderMx(); },
-        onMx() { runner.el.hidden = st.mx === 'guess'; if (st.mx === 'guess') runner.stop(); X2.rev = data.length; X2.res = null; X2.opts = null; draw(); },
+        onMx() { runner.el.parentNode.hidden = st.mx === 'guess'; if (st.mx === 'guess') runner.stop(); X2.rev = data.length; X2.res = null; X2.opts = null; draw(); },
         idle() {
           const q = hist[hist.length - 1];
           if (s.model === 'coin') return { kicker: 'Beta–Binomial updating', title: 'Belief about a coin\'s chance of heads', color: PG.col().purple,
@@ -845,7 +845,7 @@
       const segS = PG.ui.seg(g1, { label: 'Sampler', value: s.sampler, options: [['mh', 'Metropolis–Hastings'], ['gibbs', 'Gibbs'], ['hmc', 'Hamiltonian'], ['mala', 'Langevin']], onChange: v => { s.sampler = v; if (v === 'gibbs' && s.target !== 'gauss') { s.target = 'gauss'; selT.set('gauss', true); field = null; s.start = null; gnote.textContent = 'Gibbs sampling switched the target to the correlated Gaussian: it needs the conditional distributions.'; } else gnote.textContent = ''; samplerControls(); newChain(); } });
       const gnote = PG.ui.note(g1, '');
       const gS = PG.el(g1, 'div', 'by-rail');
-      const runner = PG.runner(railBox, { speeds: [['Slow', 0.06], ['Medium', 0.4], ['Fast', 8], ['Fastest', 80]], speed: 0,
+      const runner = PG.runner(PG.ui.group(railBox, 'Run', { run: true }), { speeds: [['Slow', 0.06], ['Medium', 0.4], ['Fast', 8], ['Fastest', 80]], speed: 0,
         step: () => { ch.step(); return ch.samples.length < 150000; }, reset: () => newChain(), draw: () => after(), done: () => insp.refresh(), toEnd: () => { for (let i = 0; i < 3000; i++) ch.step(); }, visible: () => main.visible() });
       const gScrub = PG.ui.group(railBox, 'Scrub through the proposals');
       const scrub = PG.ui.slider(gScrub, { label: 'Proposal', min: 0, max: 1, value: 0, fmt: v => (ch && ch.recs.length ? '#' + (ch.recs[0].t + v + 1) : '–'), onInput: v => { if (!ch || !ch.recs.length) return; runner.stop(); s.follow = false; chkF.set(false, true); s.scrub = ch.recs[0].t + v; insp.pin(mxOn() ? null : { kind: 'rec', id: s.scrub }); draw(); renderMx(); insp.refresh(); } });
@@ -1095,7 +1095,7 @@
         },
         box(id) { if (mHid()) return; stopStory(); if (st.mx === 'story') { const k = SEQ.indexOf(id); if (k >= 0) { X4.rev = Math.max(X4.rev, k); if (X4.rev === SEQ.length - 1) commitPend(); } } insp.toggle({ kind: 'box', id }); draw(); renderMx(); },
         onMx() {
-          const p = pendOn(); runner.el.hidden = p; gScrub.hidden = p; if (p) runner.stop();
+          const p = pendOn(); runner.el.parentNode.hidden = p; gScrub.hidden = p; if (p) runner.stop();
           X4.pend = null; X4.done = false; X4.rev = 0; X4.res = null;
           if (p) { s.follow = true; s.scrub = -1; chkF.set(true, true); ensurePend(); }
           if (st.mx === 'detective' && ch && !ch.recs.length) { ch.step(); after(); }

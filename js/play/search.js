@@ -73,7 +73,8 @@
         + '@media (max-width:760px){.pg-stage.se-race2,.pg-stage.se-race3,.pg-stage.se-race4{grid-template-columns:minmax(0,1fr);grid-template-rows:none}.pg-stage.se-race2 .pg-cv,.pg-stage.se-race3 .pg-cv,.pg-stage.se-race4 .pg-cv{min-height:62vw}.pg-stage.se-mx .pg-cv{min-height:0}}';
       document.head.appendChild(s);
     }
-    const gMode = PG.ui.group(L.rail, '');
+    const gMode = PG.ui.group(L.rail, '', { lead: true });
+    const gRun = PG.ui.group(L.rail, 'Run', { run: true });
     const segLab = PG.ui.seg(gMode, { label: 'Lab', value: st.mode, options: [['path', 'Path search on a grid'], ['game', 'Game tree: minimax and alpha-beta']], onChange: v => { st.mode = v; modeUI(); insp.pin(null); } });
     // a mode explains path search: picking one from the game tree switches the lab back to the grid
     function setMix(v) {
@@ -103,7 +104,7 @@
     const chkRace = PG.ui.check(gAlg, { label: 'Race mode: up to four side by side', value: st.race, onChange: v => { st.race = v; insp.pin(null); algUI(); buildStage(); resetRuns(); } });
     const algBox = PG.el(gAlg, 'div', 'se-alg'), raceBox = PG.el(gAlg, 'div', 'se-chips');
     const hBox = PG.el(gAlg, 'div', 'se-h');
-    const runBox = PG.el(gAlg, 'div', 'se-run');
+    const runBox = PG.el(gRun, 'div', 'se-run');
     PG.ui.check(gAlg, { label: 'Expansion order numbers', value: st.nums, onChange: v => { st.nums = v; save(); draw(); } });
 
     // game mode
@@ -114,7 +115,7 @@
     PG.ui.seg(gTree, { label: 'Move ordering', value: st.ord, options: [['given', 'As drawn'], ['best', 'Best first', 'Search the best child first (ideal ordering, using the true values)'], ['worst', 'Worst first']], onChange: v => { st.ord = v; newTree(true); } });
     const sLeaf = PG.ui.slider(gTree, { label: 'Value of the selected leaf', min: -20, max: 20, step: 1, value: 0, onInput: v => { const s = insp.pinned; if (s && s.kind === 'node' && T0.nodes[s.id] && !T0.nodes[s.id].kids.length) { st.leaves[T0.nodes[s.id].leaf] = v; newTree(false, true); } } });
     const leafNote = PG.ui.note(gTree, 'Click a leaf (square) to pin it, then set its value here.');
-    const runBox2 = PG.el(gTree, 'div', 'se-run2');
+    const runBox2 = PG.el(gRun, 'div', 'se-run2');
 
     const met = PG.ui.metrics(L.rail, ['', '', '']);
     const metNote = PG.ui.note(L.rail, '', 'se-mnote');
@@ -161,7 +162,8 @@
     function makeRunner() {
       if (runner) runner.stop();
       runBox.innerHTML = ''; runBox2.innerHTML = '';
-      runBox.hidden = st.mx === 'story' || st.mx === 'guess';   // these modes step from their own panel
+      runBox.hidden = st.mode !== 'path' || st.mx === 'story' || st.mx === 'guess';   // these modes step from their own panel
+      runBox2.hidden = st.mode === 'path'; gRun.hidden = runBox.hidden && runBox2.hidden;
       const vis = () => cvs.length && cvs[0].c.visible();
       runner = st.mode === 'path'
         ? PG.runner(runBox, { step: pathStep, reset: () => { finishedBefore = false; resetRuns(); }, draw: frame, toEnd: () => { runs.forEach(r => { let i = 0; while (r.S.step() && i++ < 1e6); }); }, visible: vis, speeds: [['Slow', 0.12], ['Normal', 0.5], ['Fast', 4], ['Max', 60]], speed: 1, stepLabel: 'Expand one' })

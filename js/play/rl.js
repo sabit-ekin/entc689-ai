@@ -98,7 +98,7 @@
     // Showdown compares two learners: the dynamic programming entries are switched off there
     const syncAlg = () => [...selAlg.input.options].forEach(o => (o.disabled = st.mx === 'showdown' && DP.includes(o.value)));
     const gOpts = PG.el(gMeth, 'div', 'rl-opts');
-    const runBox = PG.el(gMeth, 'div', 'rl-run');
+    const runBox = PG.el(PG.ui.group(L.rail, 'Run', { run: true }), 'div', 'rl-run');
     const met = PG.ui.metrics(L.rail, ['', '', '']);
     const metNote = PG.ui.note(L.rail, '', 'rl-metnote');
     const gShow = PG.ui.group(L.rail, 'Show');
