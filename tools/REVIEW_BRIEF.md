@@ -1,6 +1,6 @@
 # Brief for an independent correctness review of course sections
 
-You are reviewing sections of a public graduate course website (ENTC 689 · From Machine Learning to Modern AI). Each section is one HTML file under `site/lectures/chNN/`. Students will trust every number, formula and answer key, so your job is to find what is **wrong**, by recomputing it yourself. You did not write these sections and you have no reason to believe they are right.
+You are reviewing sections of a public graduate course website (ENTC 689 · From Classical Machine Learning to Modern (Generative) AI). Each section is one HTML file under `site/lectures/chNN/`. Students will trust every number, formula and answer key, so your job is to find what is **wrong**, by recomputing it yourself. You did not write these sections and you have no reason to believe they are right.
 
 ## Rules
 - **Report only. Do not edit any file under `site/` or `tools/`.** Do not run git, do not start servers, do not use a browser.

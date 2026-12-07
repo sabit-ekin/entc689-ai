@@ -1,6 +1,6 @@
 # Brief for writing course sections (shared by all section authors)
 
-You are writing sections of the interactive course notes for **ENTC 689 · From Machine Learning to Modern AI** (a graduate course for engineering-technology students: they know Python and basic calculus, linear algebra and probability; many are new to ML). The notes are a public website where every section is both readable notes and a slide deck, with simulations, runnable Python and auto-graded exercises.
+You are writing sections of the interactive course notes for **ENTC 689 · From Classical Machine Learning to Modern (Generative) AI** (a graduate course for engineering-technology students: they know Python and basic calculus, linear algebra and probability; many are new to ML). The notes are a public website where every section is both readable notes and a slide deck, with simulations, runnable Python and auto-graded exercises.
 
 ## Read first (in this order)
 1. `CLAUDE.md` — the authoring rules. Follow them exactly.

@@ -1,4 +1,4 @@
-# ENTC 689 · From Machine Learning to Modern AI: Fundamentals, Tools, and Applications
+# ENTC 689 · From Classical Machine Learning to Modern (Generative) AI: Fundamentals, Tools, and Applications
 
 Interactive lecture notes and slides with simulations, runnable Python, pen annotations, polls and student Q&A.
 
