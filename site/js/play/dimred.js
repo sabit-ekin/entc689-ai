@@ -135,7 +135,7 @@
 
     const gMeth = PG.ui.group(L.rail, 'Method in the large view');
     const segM = PG.ui.seg(gMeth, { value: st.m, options: METHODS.map(m => [m, NAME[m], LONG[m]]), onChange: v => chooseMethod(v) });
-    const gRival = PG.ui.group(L.rail, 'Rival method (Showdown)');
+    const gRival = PG.ui.group(L.rail, 'Method B (the rival)', { ab: 'B', color: 'orange' });
     const segB = PG.ui.seg(gRival, { value: st.mb, options: METHODS.map(m => [m, NAME[m], LONG[m]]), onChange: v => chooseRival(v) });
     const gPCA = PG.el(gMeth, 'div', 'pg-grp'), gMDS = PG.el(gMeth, 'div', 'pg-grp'), gISO = PG.el(gMeth, 'div', 'pg-grp');
     let sRk = null;
@@ -155,7 +155,7 @@
     const isoNote = PG.ui.note(gISO, '');
 
     const gT = PG.ui.group(L.rail, 't-SNE (runs live)');
-    const runner = PG.runner(gT, {
+    const runner = PG.runner(PG.ui.group(L.rail, 'Run t-SNE', { run: true }), {
       speeds: [['Slow', 1], ['Normal', 4], ['Fast', 12]], speed: 1,
       step: () => { if (ts.iter >= MAXIT) return false; tstep(); if (ts.iter % 25 === 0) quality('tsne'); return ts.iter < MAXIT; },
       reset: () => { resetTsne(); },
@@ -188,10 +188,11 @@
     function syncRail() {
       const ext = isExt(st.data);
       gPCA.hidden = st.m !== 'pca'; gMDS.hidden = st.m !== 'mds'; gISO.hidden = st.m !== 'iso'; gRival.hidden = st.mix !== 'showdown';
+      PG.ui.abHead(gMeth, st.mix === 'showdown' ? 'A' : null, st.mix === 'showdown' ? 'Method A' : 'Method in the large view', 'blue');
       sNoise.el.hidden = ext || !(st.data === 'roll' || st.data === 'scurve');
       sN.el.hidden = bNew.el.hidden = ext;
       chkImg.el.hidden = !D || !D.image;
-      runner.el.hidden = mixOn(); tNote.hidden = !mixOn();
+      runner.el.parentNode.hidden = mixOn(); tNote.hidden = !mixOn();
       METHODS.forEach(m => cvSm[m].wrap.classList.toggle('dr-on', m === st.m));
       segM.set(st.m, true); segB.set(st.mb, true);
     }

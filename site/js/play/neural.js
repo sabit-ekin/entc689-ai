@@ -98,7 +98,7 @@
     diag.hidden = true;
 
     // training (runner + metrics first: the most used controls)
-    const gTrain = PG.ui.group(L.rail, 'Train');
+    const gTrain = PG.ui.group(L.rail, 'Train', { run: true });
     const runner = PG.runner(gTrain, {
       step: () => {
         if (st.bp != null) leaveBp();
@@ -619,7 +619,7 @@
         const x = col.x;
         ctx.drawImage(neuronImg(col.l, j, K), x, y, s, s);
         const isSel = sel && sel.kind === 'neuron' && sel.l === col.l && sel.j === j;
-        ctx.strokeStyle = isSel ? C.ink : C.line; ctx.lineWidth = isSel ? 2.6 : 1; ctx.strokeRect(x, y, s, s);
+        ctx.strokeStyle = isSel ? C.ink : C.ink2; ctx.lineWidth = isSel ? 2.6 : 1.4; ctx.strokeRect(x, y, s, s);   // a dark frame on every node (instructor, Dec 2026)
         if (s >= 20) { ctx.beginPath(); ctx.arc(x + px, y + py, 2.6, 0, 7); ctx.strokeStyle = C.ink; ctx.lineWidth = 1.2; ctx.stroke(); }
         if (col.l === 0) PG.text(ctx, uname(0, j), x - 6, y + s / 2, { C, size: 11, align: 'right', color: C.ink2 });
         // the number under the tile: activation at the pinned point, or δ in the backward phases
@@ -893,7 +893,7 @@
         const off = document.createElement('canvas'); off.width = n; off.height = n; const oc = off.getContext('2d'), img = oc.createImageData(n, n);
         for (let k = 0; k < n * n; k++) { const c = divCol(isOut ? 2 * vals[k] - 1 : mx > 1e-12 ? vals[k] / mx : 0, K); img.data[4 * k] = c[0]; img.data[4 * k + 1] = c[1]; img.data[4 * k + 2] = c[2]; img.data[4 * k + 3] = 255; }
         oc.putImageData(img, 0, 0); ctx.imageSmoothingEnabled = true; ctx.drawImage(off, x0, y0, sz, sz);
-        ctx.strokeStyle = C.line; ctx.strokeRect(x0, y0, sz, sz);
+        ctx.strokeStyle = C.ink2; ctx.lineWidth = 1.4; ctx.strokeRect(x0, y0, sz, sz);
         D.X.forEach((x, i) => { if (D.isTest[i]) return; ctx.beginPath(); ctx.arc(x0 + sz * (x[0] + 1) / 2, y0 + sz * (1 - x[1]) / 2, 1.6, 0, 7); ctx.fillStyle = PG.rgba(C.ink, 0.45); ctx.fill(); });
         ctx.beginPath(); ctx.arc(x0 + sz * (probe.x[0] + 1) / 2, y0 + sz * (1 - probe.x[1]) / 2, 5, 0, 7); ctx.strokeStyle = C.purple; ctx.lineWidth = 2; ctx.stroke();
         const tx = x0 + sz + 10;

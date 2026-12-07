@@ -90,7 +90,8 @@
     const gView = PG.ui.group(L.rail, 'View');
     const segView = PG.ui.seg(gView, { value: st.view, options: [['one', 'One method + linked view'], ['two', 'Compare two methods']], onChange: v => { st.view = v; insp.pin(null); if (v === 'two') newRun('B'); buildStage(); syncRail(); after(); } });
     const gA = PG.ui.group(L.rail, 'Method'), gB = PG.ui.group(L.rail, 'Method B');
-    const gRun = PG.ui.group(L.rail, 'Run');
+    const AB = { A: 'blue', B: 'orange' };
+    const gRun = PG.ui.group(L.rail, 'Run', { run: true });
     const gShow = PG.ui.group(L.rail, 'Show');
     PG.ui.check(gShow, { label: 'Regions (Voronoi cells, Gaussian responsibilities, ε-disks, density)', value: true, onChange: v => { st.show.regions = v; drawAll(); } });
     PG.ui.check(gShow, { label: 'Shapes show the true groups', value: false, onChange: v => { st.show.truth = v; drawAll(); } });
@@ -424,7 +425,9 @@
     function methodControls(slot) {
       const g = slot === 'A' ? gA : gB, key = st[slot], c = (ctl[slot] = {});
       g.innerHTML = '';
-      PG.el(g, 'h3', 'pg-gh', st.view === 'two' ? 'Method ' + slot : 'Method');
+      // two methods: each section gets the colored A/B badge and edge its plane carries
+      const two = st.view === 'two';
+      PG.ui.abHead(g, two ? slot : null, two ? 'Method ' + slot : 'Method', AB[slot]);
       PG.ui.select(g, { label: 'Method', value: key, options: ORDER.map(k => [k, NAME[k]]), onChange: v => { st[slot] = v; insp.pin(null); newRun(slot); methodControls(slot); after(); } });
       const kLabel = key === 'agglo' ? 'Clusters k (where the tree is cut)' : key === 'gmm' ? 'Components K' : 'Clusters k';
       if (USES[key].includes('k')) c.k = PG.ui.slider(g, { label: kLabel, min: 1, max: KMAX, value: st.p.k, onInput: v => setP('k', v, slot) });
@@ -674,7 +677,7 @@
       }
       if (selPt >= 0 || dragI >= 0) { const i = dragI >= 0 ? dragI : selPt; if (X[i]) { ctx.beginPath(); ctx.arc(...pr(i), rad + 6, 0, 7); ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.stroke(); } }
       // captions
-      if (st.view === 'two') PG.text(ctx, `${slot} · ${SHORT[r.key]}`, 10, 14, { C, bold: true, size: 12.5, halo: true });
+      if (st.view === 'two') PG.abBadge(ctx, slot, 8, 16, C[AB[slot]], 'Method ' + slot + ' · ' + SHORT[r.key], { C });
       let hint = '';
       if (!X.length) hint = loading ? `Loading ${loading}…` : 'No points: choose Paint and click or drag on the plane.';
       else if (st.mode === 'place' && (r.key === 'kmeans' || r.key === 'gmm')) hint = 'Place centers: click to add one (up to k), or to move the nearest one.';

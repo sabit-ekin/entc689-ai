@@ -102,7 +102,7 @@
     PG.ui.slider(gH, { label: 'RMSProp ρ', min: 0, max: 0.999, step: 0.001, value: st.rho, fmt: v => v.toFixed(3), onInput: v => { st.rho = v; rebuild(); } });
     const sN = PG.ui.slider(gH, { label: 'Steps', min: 10, max: 1000, step: 10, value: st.N, onChange: v => { st.N = v; rebuild(true); } });
 
-    const gR = PG.ui.group(L.rail, 'Run');
+    const gR = PG.ui.group(L.rail, 'Run', { run: true });
     const run = PG.runner(gR, {
       speeds: [['Slow', 0.25], ['Normal', 1], ['Fast', 4]], speed: 1,
       step: () => { if (st.t >= st.N) st.t = 0; st.t++; scrub.set(st.t, true); return st.t < st.N; },   // Play at the end replays from step 0

@@ -104,7 +104,8 @@
     function modelControls(slot) {
       const g = slot === 'A' ? gA : gB;
       g.innerHTML = '';
-      PG.el(g, 'h3', 'pg-gh', slot === 'A' ? (twoModels() ? 'Model A' : 'Model') : st.mix === 'showdown' ? 'Model B (the rival)' : 'Model B');
+      // two models: A and B carry the badge colors their planes use (B is the dashed purple rival in the Showdown)
+      PG.ui.abHead(g, twoModels() ? slot : null, slot === 'A' ? (twoModels() ? 'Model A' : 'Model') : st.mix === 'showdown' ? 'Model B (the rival)' : 'Model B', slot === 'A' ? 'slate' : 'purple');
       PG.ui.select(g, { label: 'Method', value: st[slot], options: ORDER.map(k => [k, A.MODELS[k].name]), onChange: v => { st[slot] = v; st.hp[slot] = hpDefaults(v); if (slot === 'A') st.guess = null; modelControls(slot); refit(); } });
       for (const [key, label, type, def, o] of HP[st[slot]]) {
         const cur = st.hp[slot][key];
@@ -464,7 +465,7 @@
         if (mix) drawDiamond(ctx, v, C, q);
         else if (q && sel.kind === 'q') drawQuery(ctx, v, C, q);
         if (m && m.err) PG.text(ctx, m.err, v.w / 2, v.h / 2, { C, align: 'center', size: 13, halo: true, color: C.ink2 });
-        if (st.view === 'two') PG.text(ctx, (o.slot === 'A' ? 'A · ' : 'B · ') + SHORT[st[o.slot]], 10, 14, { C, bold: true, size: 12.5, halo: true });
+        if (st.view === 'two') PG.abBadge(ctx, o.slot, 8, 16, o.slot === 'A' ? C.slate : C.purple, 'Model ' + o.slot + ' · ' + SHORT[st[o.slot]], { C });
         if (st.view === 'all' && m && !m.err) {
           const te = X.map((_, i) => i).filter(i => isTest[i]);
           const acc = te.length ? A.accuracy(m, te.map(i => X[i]), te.map(i => Y[i])) : A.accuracy(m, m.ids.map(i => X[i]), m.ids.map(i => Y[i]));
