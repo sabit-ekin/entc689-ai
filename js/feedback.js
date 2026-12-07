@@ -10,6 +10,14 @@
   'use strict';
   const KINDS = { question: 'Question', confusing: 'Something is confusing', typo: 'Typo or error', idea: 'Suggestion' };
   const LS = 'course-feedback-local-v1';
+  /* Public site: questions and answers live in GitHub Discussions through giscus (instructor, Dec 2026).
+     One discussion per lecture unit or page, titled with its id (mapping "specific", strict). The giscus
+     script loads only when a student opens the panel. Off while categoryId is empty: the panel then
+     falls back to "this browser only". privateUrl: an optional private form for students who prefer not
+     to post publicly. On claude.ai the shared store below is used instead. */
+  const GISCUS = { repo: 'sabit-ekin/entc689-ai', repoId: 'R_kgDOV-5wfA', category: 'Q&A', categoryId: '', privateUrl: '' };
+  const DISCUSSIONS = 'https://github.com/' + GISCUS.repo + '/discussions';
+  const useGiscus = () => S.mode === 'local' && !!GISCUS.categoryId;
   const S = {
     mode: 'local', db: null, user: null, me: null, owner: false, canWrite: false,
     docs: {},           // uid -> items[]
@@ -102,6 +110,7 @@
       <div class="fb-scope"><label><input type="radio" name="fbscope" value="unit" checked> This section</label><label><input type="radio" name="fbscope" value="lec"> Whole lecture</label></div>
       <div class="fb-note"></div>
       <div class="fb-list" aria-live="polite"></div>
+      <div class="fb-gisc giscus" hidden></div>
       <form class="fb-form">
         <label for="fbKind">Type</label>
         <select id="fbKind">${Object.entries(KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select>
@@ -142,7 +151,35 @@
     if (ctx.page) panel.querySelector('[name=fbscope][value=unit]').checked = true;
     panel.hidden = false;
     renderPanel();
-    setTimeout(() => panel.querySelector('#fbText').focus(), 50);
+    if (!useGiscus()) setTimeout(() => panel.querySelector('#fbText').focus(), 50);
+  }
+
+  /* ---------- giscus (GitHub Discussions) ---------- */
+  const gTheme = () => document.documentElement.classList.contains('is-dark') ? 'dark' : 'light';
+  function loadGiscus(term) {
+    const box = panel.querySelector('.fb-gisc');
+    if (S.gTerm === term && box.querySelector('iframe')) return;
+    S.gTerm = term; box.innerHTML = '';
+    const s = document.createElement('script');
+    s.src = 'https://giscus.app/client.js'; s.async = true; s.crossOrigin = 'anonymous';
+    Object.entries({
+      repo: GISCUS.repo, 'repo-id': GISCUS.repoId, category: GISCUS.category, 'category-id': GISCUS.categoryId,
+      mapping: 'specific', term, strict: '1', 'reactions-enabled': '1', 'emit-metadata': '0',
+      'input-position': 'top', theme: gTheme(), lang: 'en'
+    }).forEach(([k, v]) => s.setAttribute('data-' + k, v));
+    box.appendChild(s);
+  }
+  // keep the thread in the site's light or dark theme
+  new MutationObserver(() => {
+    const f = panel && panel.querySelector('.fb-gisc iframe');
+    if (f) f.contentWindow.postMessage({ giscus: { setConfig: { theme: gTheme() } } }, 'https://giscus.app');
+  }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  function renderGiscus() {
+    ['.fb-scope', '.fb-list', '.fb-form'].forEach(q => (panel.querySelector(q).hidden = true));
+    panel.querySelector('.fb-gisc').hidden = false;
+    panel.querySelector('.fb-note').innerHTML = 'Questions and answers are public, in the course\'s <a href="' + DISCUSSIONS + '" target="_blank" rel="noopener">GitHub Discussions</a>. Sign in with GitHub to post; anyone can read.'
+      + (GISCUS.privateUrl ? ' <a href="' + esc(GISCUS.privateUrl) + '" target="_blank" rel="noopener">Prefer to ask privately?</a>' : '');
+    loadGiscus(S.panelUnit.id);
   }
   function close() { if (panel) panel.hidden = true; }
 
@@ -175,6 +212,7 @@
   }
   function renderPanel() {
     if (!panel || panel.hidden || !S.panelUnit) return;
+    if (useGiscus()) { renderGiscus(); return; }
     const scope = panel.querySelector('[name=fbscope]:checked').value;
     const items = scope === 'unit' || S.panelUnit.page ? forUnit(S.panelUnit.id) : forLecture(S.panelUnit.lec || 0);
     panel.querySelector('.fb-note').textContent = noteHTML();
@@ -215,6 +253,7 @@
     updateCounts();
   }
   function updateCounts() {
+    if (useGiscus()) return;   // the counts would only be this browser's; GitHub holds the real threads
     document.querySelectorAll('.unit').forEach(u => {
       const n = forUnit(u.dataset.id).length, el = u.querySelector('.fb-n');
       if (el) el.textContent = n ? String(n) : '';
@@ -231,6 +270,11 @@
     const ae = document.activeElement;
     if (ae && ae.tagName === 'TEXTAREA' && host.contains(ae)) return;   // don't wipe an answer being typed
     const f = host.querySelector('.fb-filters');
+    if (useGiscus()) {
+      f.innerHTML = ''; host.querySelector('.fb-all').innerHTML = '';
+      host.querySelector('.fb-sum').innerHTML = 'Students\' questions and comments are in the course\'s <a href="' + DISCUSSIONS + '" target="_blank" rel="noopener">GitHub Discussions</a>, one discussion per section or page, titled with its id (for example c04-s02-… or page:resources). GitHub notifies you of new comments; answer, mark answers and moderate there.';
+      return;
+    }
     if (!f.dataset.built) {
       f.dataset.built = '1';
       f.innerHTML = `
