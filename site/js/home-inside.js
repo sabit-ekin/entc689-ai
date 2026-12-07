@@ -398,7 +398,7 @@
     const LAY = ['Read', 'Explore', 'Practise'], seen = new Set();
     modeWatch(mode => {
       const nar = mode === 'nar', side = mode === 'side';
-      const W = nar ? 400 : side ? 600 : 1000, H = nar ? 790 : side ? 390 : 560, CX = side ? [22, 180, 350] : [60, 375, 690];
+      const W = nar ? 400 : side ? 600 : 1000, H = nar ? 790 : side ? 430 : 610, CX = side ? [22, 180, 350] : [60, 375, 690];
       const cols = LAY.map(g => feats.map((f, i) => i).filter(i => feats[i].g === g));
       const pos = [];
       cols.forEach((ids, l) => ids.forEach((i, k) => (pos[i] = nar ? [(W * (k + 0.5)) / ids.length, [90, 300, 580][l] + (l === 1 && k % 2 ? 90 : 0)] : [CX[l], (side ? 45 : 60) + ((k + 0.5) * (H - (side ? 55 : 80))) / ids.length])));
