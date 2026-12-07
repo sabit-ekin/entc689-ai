@@ -155,7 +155,9 @@
   }
 
   /* ---------- giscus (GitHub Discussions) ---------- */
-  const gTheme = () => document.documentElement.classList.contains('is-dark') ? 'dark' : 'light';
+  // the course page and the atlas page share one rule: data-theme when the student picked a theme, else the system setting
+  const sysDark = window.matchMedia ? matchMedia('(prefers-color-scheme: dark)') : { matches: false };
+  const gTheme = () => (document.documentElement.dataset.theme || (sysDark.matches ? 'dark' : 'light')) === 'dark' ? 'dark' : 'light';
   function loadGiscus(term) {
     const box = panel.querySelector('.fb-gisc');
     if (S.gTerm === term && box.querySelector('iframe')) return;
@@ -170,10 +172,12 @@
     box.appendChild(s);
   }
   // keep the thread in the site's light or dark theme
-  new MutationObserver(() => {
+  const syncTheme = () => {
     const f = panel && panel.querySelector('.fb-gisc iframe');
     if (f) f.contentWindow.postMessage({ giscus: { setConfig: { theme: gTheme() } } }, 'https://giscus.app');
-  }).observe(document.documentElement, { attributes: true, attributeFilter: ['class'] });
+  };
+  new MutationObserver(syncTheme).observe(document.documentElement, { attributes: true, attributeFilter: ['class', 'data-theme'] });
+  if (sysDark.addEventListener) sysDark.addEventListener('change', syncTheme);
   function renderGiscus() {
     ['.fb-scope', '.fb-list', '.fb-form'].forEach(q => (panel.querySelector(q).hidden = true));
     panel.querySelector('.fb-gisc').hidden = false;
