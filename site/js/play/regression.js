@@ -168,6 +168,53 @@
       document.head.appendChild(s);
     }
     const modeBar = PG.modes(body, MIXES, st.mx, v => setMix(v));
+    // training step by step (Classic; model A): A as it is after k steps of its own training, with the fully trained
+    // curve dashed. Any other change (data, a setting, the method) ends it and the full fit returns.
+    // train: { k, total, unit, first, reached, eta, chunk, full } or null
+    const gTrain = PG.ui.group(L.rail, 'Run · train step by step', { run: true });
+    let train = null, byRunner = false;
+    const TRAIN_NOTE = {
+      ols: 'Training starts with every coefficient at 0: a flat line at the mean of y. Each gradient step moves the coefficients downhill on the mean squared error. The dashed curve is the exact least-squares answer.',
+      ridge: 'Training starts with every coefficient at 0. Each gradient step moves downhill on the mean squared error plus the ridge penalty. The dashed curve is the exact ridge answer.',
+      lasso: 'Coordinate descent: each sweep updates the coefficients one at a time, and sets one to exactly 0 when its pull on the data is smaller than λ.',
+      enet: 'Coordinate descent: each sweep updates the coefficients one at a time, shrinking them with both penalties; small ones become exactly 0.',
+      huber: 'Training starts from least squares. Each round gives the points far from the line less weight (they fade), then refits with those weights.',
+      tree: 'The tree grows one level at a time. Each new split cuts a region where it lowers the squared error the most.',
+      knn: 'Nothing to train: k-nearest neighbors only stores the points. All the work happens when it predicts.'
+    };
+    const SPEEDS = [['Slow', 0.01], ['Normal', 0.03], ['Fast', 0.1]];   // steps per frame; the runner reads them each frame
+    const startTrain = () => {
+      const full = fitOne(st.hp.A), s = full && !full.err ? A.trainSteps(full) : null;
+      train = s && s.total > 0 ? Object.assign(s, { k: s.first, chunk: Math.max(1, Math.ceil(s.total / 120)), full }) : null;
+      // every model takes about 4 s at Normal (1.3 s Fast, 12 s Slow), whether it has 4 steps or 300
+      if (train) { const per = Math.max(1, Math.ceil(train.total / train.chunk) - train.first) / 240; SPEEDS[0][1] = per / 3; SPEEDS[1][1] = per; SPEEDS[2][1] = per * 3; }
+    };
+    const upTo = () => Math.min(train.total, train.k * train.chunk);
+    const trainFit = () => { byRunner = true; refit(); byRunner = false; };
+    const trainRun = PG.runner(gTrain, {
+      playLabel: 'Train', stepLabel: 'Step', speeds: SPEEDS, speed: 1,
+      step: () => {
+        if (!train || upTo() >= train.total) { startTrain(); if (!train) return false; train.k--; }
+        train.k++; trainFit();
+        return upTo() < train.total;
+      },
+      reset: () => { startTrain(); if (train) trainFit(); },
+      toEnd: () => { train = null; refit(); },
+      visible: () => !!L.stage.offsetParent
+    });
+    const trainNote = PG.ui.note(gTrain, '');
+    function trainUI() {
+      const m = train ? train.full : fit.A, s = m && !m.err ? A.trainSteps(m) : null, head = gTrain.querySelector('.pg-gh');
+      gTrain.hidden = mixOn() || !m || !!m.err;
+      if (head) head.textContent = st.view === 'one' ? 'Run · train step by step' : 'Run · train model A step by step';
+      trainRun.el.hidden = !s || !s.total; trainNote.textContent = TRAIN_NOTE[st.hp.A.method] || '';
+      if (!s || !s.total) { if (s && !s.total) trainNote.textContent = 'Nothing to train step by step with these settings: the fit takes a single step.'; return; }
+      const unit = s.unit.toLowerCase(), lr = s.eta ? ` Learning rate η = 0.5/L = ${s.eta.toPrecision(2)}.` : '';
+      if (!train) { trainRun.info(s.reached ? `Fully trained: ${s.total} ${unit}${s.total === 1 ? '' : 's'}. Press Train to watch it learn.` : `Shown: the exact fit. Gradient descent gets ${s.total} steps; press Train to see how far it gets.`); trainNote.textContent += lr; return; }
+      const k = upTo(), mse = fit.A && !fit.A.err ? A.mse(fit.A, X, Y) : NaN;
+      trainRun.info((k === 0 ? 'Before training' : `${train.unit} ${k} of ${train.total}`) + ` · training MSE ${isFinite(mse) ? mse.toFixed(4) : '–'}` + (k >= train.total ? (train.reached ? ' · fully trained' : ' · stopped') : ''));
+      trainNote.textContent += lr + (k >= train.total && !train.reached ? ` After ${train.total} steps gradient descent is still short of the exact answer (dashed): these features are badly conditioned, so some directions shrink very slowly. Try a lower degree or radial basis features.` : '');
+    }
     const gData = PG.ui.group(L.rail, 'Data');
     let prevData = st.preset;
     const selData = PG.ui.select(gData, { label: 'Preset', value: st.preset, options: Object.entries(A.PRESETS).concat([['draw', 'Draw your own (empty)']]), onChange: v => pickData(v) });
@@ -342,7 +389,8 @@
     let soon = 0;
     function refitSoon() { cancelAnimationFrame(soon); soon = requestAnimationFrame(() => refit(true)); }
     function refit(quick) {
-      fit.A = fitOne(st.hp.A, null, null, quick || dragging);
+      if (!byRunner && train) { train = null; trainRun.stop(); }   // any other change ends training step by step
+      fit.A = train ? fitOne(Object.assign({}, st.hp.A, { upTo: upTo() })) : fitOne(st.hp.A, null, null, quick || dragging);
       fit.B = st.view === 'one' ? null : fitOne(st.hp.B, null, null, quick || dragging);
       if (mixOn()) {
         stopStory(); st.rev = -1;
@@ -352,7 +400,7 @@
         const s = insp.pinned;   // a box that no longer exists (a lower degree, a smaller k, a shallower tree) falls back to the prediction
         if (s && s.kind === 'box') { const m = fit[s.slot]; if (!m || m.err || !(s.id[0] === 'e' && s.id[1] === '-') && !card(m, s.id, s.slot)) insp.pin(null); }
       }
-      save(); metrics(!dragging); if (!mixOn()) schedulePanel(); draw(); renderMix(); insp.refresh();
+      save(); metrics(!dragging && !byRunner); if (!mixOn()) schedulePanel(); draw(); renderMix(); insp.refresh(); trainUI();
     }
     let testSet = null;
     const getTest = () => { if (!testSet || testSet.key !== truthPreset() + st.noise) testSet = Object.assign(A.makeData(truthPreset(), { n: 300, noise: st.noise, seed: 99991, clean: true }), { key: truthPreset() + st.noise }); return testSet; };
@@ -505,6 +553,7 @@
         curve(ctx, v, () => m.b0, PG.rgba(C.ink2, 0.6), 1, [2, 3]);
       }
       if (st.show.resid && !hf) { const m = m0; if (m && !m.err) { ctx.lineWidth = 1.3; ctx.strokeStyle = PG.rgba(C.rose, 0.75); X.forEach((x, i) => { ctx.beginPath(); ctx.moveTo(v.X(x), v.Y(Y[i])); ctx.lineTo(v.X(x), v.Y(m.fitted[i])); ctx.stroke(); }); } }
+      if (train && !hf && !mix && slots.includes('A')) curve(ctx, v, train.full.predict, PG.rgba(slotCol('A', C), 0.5), 2, [7, 5]);   // where training is heading
       if (!hf) for (const s of slots) { const m = fit[s]; if (m && !m.err) curve(ctx, v, m.predict, ss ? PG.rgba(slotCol(s, C), 0.3) : slotCol(s, C), s === o.slot ? 2.8 : 2.4); }
       if (ss) drawStory(ctx, v, C, m0, ss);
       // points: size by leverage, halo by Cook's distance (least squares), fill by Huber weight
@@ -529,7 +578,8 @@
       // legend
       let ly = 14;
       if (!hf) for (const s of slots) { PG.text(ctx, (st.view === 'one' ? '' : s + ' · ') + short(st.hp[s]), 10, ly, { C, bold: true, size: 12.5, halo: true, color: slotCol(s, C) }); ly += 17; }
-      if (st.show.truth && hasTruth()) PG.text(ctx, '- - true curve f(x)', 10, ly, { C, size: 11, halo: true, color: C.green });
+      if (st.show.truth && hasTruth()) { PG.text(ctx, '- - true curve f(x)', 10, ly, { C, size: 11, halo: true, color: C.green }); ly += 15; }
+      if (train && !hf && !mix && slots.includes('A')) PG.text(ctx, '- - ' + (st.view === 'one' ? '' : 'A ') + 'fully trained', 10, ly, { C, size: 11, halo: true, color: slotCol('A', C) });
       if (lev) PG.text(ctx, 'point size = leverage' + (cook ? ' · red ring: Cook\'s D > 4/n' : ''), w - 8, 14, { C, size: 10.5, halo: true, align: 'right', color: C.ink2 });
       if (hw) PG.text(ctx, 'faded points = down-weighted by Huber', w - 8, 14, { C, size: 10.5, halo: true, align: 'right', color: C.ink2 });
       if (m0 && m0.err) PG.text(ctx, m0.err, w / 2, h / 2, { C, align: 'center', size: 13, halo: true, color: C.ink2 });
