@@ -94,7 +94,7 @@
     const n = Z.length, p = Z[0].length, cols = Array.from({ length: p }, (_, j) => Float64Array.from(Z, z => z[j]));
     const beta = o.warm ? o.warm.slice() : zeros(p), r = Float64Array.from(yc), sq = cols.map(c => { let s = 0; for (let i = 0; i < n; i++) s += c[i] * c[i]; return s / n; });
     for (let j = 0; j < p; j++) if (beta[j]) for (let i = 0; i < n; i++) r[i] -= cols[j][i] * beta[j];
-    const l1 = lam * rho, l2 = lam * (1 - rho), tol = o.tol || 1e-10, maxIt = o.maxIt || 20000;
+    const l1 = lam * rho, l2 = lam * (1 - rho), tol = o.tol || 1e-10, maxIt = o.maxIt != null ? o.maxIt : 20000;
     let it = 0;
     for (; it < maxIt; it++) {
       let dmax = 0, bmax = 0;
@@ -136,7 +136,7 @@
   }
   function huberSolve(Z, y, eps, alpha, o) {
     o = o || {};
-    const n = Z.length, p = Z[0].length, A = Z.map(z => [1].concat(z)), maxIt = o.maxIt || 3000, tol = o.tol || 1e-12;
+    const n = Z.length, p = Z[0].length, A = Z.map(z => [1].concat(z)), maxIt = o.maxIt != null ? o.maxIt : 3000, tol = o.tol || 1e-12;
     // start from (nearly) least squares
     let th = lstsq(A.map((r, i) => r).concat(Array.from({ length: p }, (_, j) => { const e = zeros(p + 1); e[j + 1] = 1e-6; return e; })), y.concat(zeros(p))).x;
     const resid = t => y.map((yi, i) => yi - M.dot(A[i], t));
@@ -155,14 +155,34 @@
     return { b0: th[0], beta: th.slice(1), sigma, iters: it + 1, converged: it < maxIt, weights: r.map(v => (Math.abs(v) <= eps * sigma ? 1 : eps * sigma / Math.abs(v))), loss: huberObjective(A, y, th, sigma, eps, alpha) };
   }
 
-  /* ---------- linear models on the features: least squares, ridge, lasso, elastic net, Huber ---------- */
+  /* ---------- gradient descent for least squares and ridge (training step by step) ----------
+     J(β) = (1/2n)‖yc − Zβ‖² + (l2/2)‖β‖², from β = 0, step η = 0.5/L with L the largest eigenvalue of ZᵀZ/n + l2.
+     The intercept is ȳ from the start (the features are centered). */
+  function gdSetup(Z, yc, l2) {
+    const n = Z.length, p = Z[0].length, G = zeros(p, p), c = zeros(p);
+    for (let i = 0; i < n; i++) for (let j = 0; j < p; j++) { c[j] += Z[i][j] * yc[i] / n; for (let k = 0; k < p; k++) G[j][k] += Z[i][j] * Z[i][k] / n; }
+    let u = Array(p).fill(1 / Math.sqrt(p)), L = 0;
+    for (let it = 0; it < 200; it++) { const w = G.map(r => M.dot(r, u)), nw = Math.hypot(...w); if (!(nw > 0)) break; L = nw; u = w.map(v => v / nw); }
+    return { G, c, l2, eta: 0.5 / (L + l2), L: L + l2 };
+  }
+  function gdStep(s, beta) { return beta.map((b, j) => b - s.eta * (M.dot(s.G[j], beta) - s.c[j] + s.l2 * b)); }
+  function gdRun(s, steps) { let beta = zeros(s.c.length); for (let t = 0; t < steps; t++) beta = gdStep(s, beta); return beta; }
+  const GD_MAX = 300, GD_TOL = 1e-3;
+
+  /* ---------- linear models on the features: least squares, ridge, lasso, elastic net, Huber ----------
+     p.upTo (training step by step): stop after that many steps of the model's own training: gradient steps (least
+     squares, ridge), coordinate-descent sweeps (lasso, elastic net) or reweighting rounds (Huber). See trainSteps. */
   function fitLinear(x, y, p) {
     const n = x.length, fm = featureMap(p), F = x.map(fm.phi), { mu, sd, Z } = standardize(F), k = fm.p, method = p.method || 'ols';
     const lam = p.lambda == null ? 0.01 : p.lambda, rho = method === 'lasso' ? 1 : method === 'enet' ? (p.rho == null ? 0.5 : p.rho) : 0;
     const ybar = y.reduce((s, v) => s + v, 0) / n, yc = y.map(v => v - ybar);
     const m = { kind: 'linear', method, basis: fm.basis, fm, names: fm.names, tex: fm.tex, mu, sd, n, p: k, lambda: lam, rho };
     let R = null;
-    if (method === 'ols' || method === 'ridge') {
+    m.Z = Z; m.yc = yc;
+    if ((method === 'ols' || method === 'ridge') && p.upTo != null) {
+      const s = gdSetup(Z, yc, method === 'ridge' ? lam : 0);
+      m.beta = gdRun(s, p.upTo); m.b0 = ybar; m.gd = { eta: s.eta, L: s.L, steps: p.upTo };
+    } else if (method === 'ols' || method === 'ridge') {
       const nl = method === 'ridge' ? n * lam : 0;
       let rows = Z, rhs = yc;
       const aug = v => { rows = Z.concat(Array.from({ length: k }, (_, j) => { const e = zeros(k); e[j] = Math.sqrt(v); return e; })); rhs = yc.concat(zeros(k)); };
@@ -171,10 +191,10 @@
       if (method === 'ols' && (!sol || sol.rank < k || n < k + 1)) { m.minNorm = true; aug(1e-9 * n); sol = lstsq(rows, rhs); }
       m.beta = sol.x; m.b0 = ybar; R = sol.R;
     } else if (method === 'lasso' || method === 'enet') {
-      const s = cdSolve(Z, yc, lam, rho, { warm: p.warm, tol: p.tol, maxIt: p.maxIt });
+      const s = cdSolve(Z, yc, lam, rho, { warm: p.warm, tol: p.tol, maxIt: p.upTo != null ? p.upTo : p.maxIt });
       m.beta = s.beta; m.b0 = ybar; m.iters = s.iters; m.converged = s.converged;
     } else if (method === 'huber') {
-      const eps = p.epsilon || 1.35, alpha = p.alpha == null ? 1e-4 : p.alpha, s = huberSolve(Z, y, eps, alpha, { maxIt: p.maxIt, tol: p.tol });
+      const eps = p.epsilon || 1.35, alpha = p.alpha == null ? 1e-4 : p.alpha, s = huberSolve(Z, y, eps, alpha, { maxIt: p.upTo != null ? p.upTo : p.maxIt, tol: p.tol });
       Object.assign(m, { beta: s.beta, b0: s.b0, sigma: s.sigma, weights: s.weights, epsilon: eps, alpha, iters: s.iters, loss: s.loss, converged: s.converged });
     }
     const feats = x0 => { const phi = fm.phi(x0); return { phi, z: phi.map((v, j) => (v - mu[j]) / sd[j]) }; };
@@ -218,7 +238,8 @@
 
   /* ---------- regression tree (CART with squared error) ---------- */
   function fitTree(x, y, p) {
-    const maxDepth = p.maxDepth == null ? 3 : p.maxDepth, minLeaf = p.minLeaf || 1;
+    // p.upTo (training step by step): grow only that many levels
+    const maxDepth = Math.min(p.maxDepth == null ? 3 : p.maxDepth, p.upTo != null ? p.upTo : Infinity), minLeaf = p.minLeaf || 1;
     let nid = 0;
     const node = (ids, depth, lo, hi) => {
       const n = ids.length; let s = 0; for (const i of ids) s += y[i];
@@ -263,6 +284,21 @@
     return fitLinear(x, y, p);
   }
   const mse = (m, x, y) => (x.length ? x.reduce((s, xi, i) => s + (y[i] - m.predict(xi)) ** 2, 0) / x.length : NaN);
+
+  /* ---------- training step by step: how many steps the full fit takes, and what one step is ----------
+     Fitting with { upTo: k } stops after k of them; k = total gives the full fit (gradient descent: within 0.1% of the
+     exact coefficients, or GD_MAX steps if the features are badly conditioned, reached false). k-NN has none (null). */
+  const STEP = { ols: 'Gradient step', ridge: 'Gradient step', lasso: 'Sweep', enet: 'Sweep', huber: 'Reweighting round', tree: 'Level' };
+  function trainSteps(m) {
+    if (!m || m.err || !STEP[m.method]) return null;
+    const unit = STEP[m.method];
+    if (m.kind === 'tree') return { total: m.depth, unit, first: 0, reached: true };
+    if (m.method !== 'ols' && m.method !== 'ridge') return { total: m.iters, unit, first: 0, reached: m.converged !== false };
+    const s = gdSetup(m.Z, m.yc, m.method === 'ridge' ? m.lambda : 0), nb = Math.hypot(...m.beta);
+    let beta = zeros(m.p), t = 0;
+    while (t < GD_MAX && Math.hypot(...beta.map((b, j) => b - m.beta[j])) > GD_TOL * (1 + nb)) { beta = gdStep(s, beta); t++; }
+    return { total: t, unit, first: 0, reached: t < GD_MAX, eta: s.eta, L: s.L };
+  }
 
   /* ---------- coefficient paths: standardized coefficients against log λ (warm starts from large λ) ---------- */
   const LAM_RANGE = [1e-5, 3];
@@ -373,5 +409,5 @@
     return { err, tol, ok: err <= tol };
   }
 
-  return { PRESETS, trueF, noiseSd, xRange, makeData, featureMap, standardize, lstsq, quadR, cdSolve, huberSolve, huberObjective, bestSigma, fitLinear, fitKNN, fitTree, METHODS, fit, mse, LAM_RANGE, lambdaGrid, coefPath, biasVariance, complexitySpec, folds, cvMSE, complexityCurve, parts, influence, gap, guessScore };
+  return { PRESETS, trueF, noiseSd, xRange, makeData, featureMap, standardize, lstsq, quadR, cdSolve, huberSolve, huberObjective, bestSigma, fitLinear, fitKNN, fitTree, METHODS, fit, mse, LAM_RANGE, lambdaGrid, coefPath, biasVariance, complexitySpec, folds, cvMSE, complexityCurve, parts, influence, gap, guessScore, trainSteps, gdSetup, gdRun, GD_MAX };
 });
