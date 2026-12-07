@@ -119,7 +119,8 @@
       const ta = panel.querySelector('#fbText'), text = ta.value.trim(), st = panel.querySelector('.fb-status');
       if (!text) { st.textContent = 'Write something first.'; return; }
       const u = S.panelUnit;
-      const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), lec: S.lecture ? S.lecture.n : 0, unit: u.id, unitTitle: u.title, kind: panel.querySelector('#fbKind').value, text, anon: panel.querySelector('#fbAnon').checked, ts: Date.now() };
+      const item = { id: Date.now().toString(36) + Math.random().toString(36).slice(2, 6), lec: u.lec || 0, unit: u.id, unitTitle: u.title, kind: panel.querySelector('#fbKind').value, text, anon: panel.querySelector('#fbAnon').checked, ts: Date.now() };
+      if (u.page) item.page = true;
       const mine = (S.docs[S.me] || []).slice();
       mine.push(item);
       st.textContent = 'Posting…';
@@ -129,10 +130,16 @@
     document.addEventListener('keydown', e => { if (e.key === 'Escape' && !panel.hidden) close(); });
     return panel;
   }
+  // A lecture unit, or a page of the site (Resources, a playground lab, a mixed review…): ctx = { id, title, lec, page }
   function open(unitEl) {
+    openCtx({ id: unitEl.dataset.id, title: unitEl.dataset.title || '', lec: S.lecture ? S.lecture.n : 0, page: false });
+  }
+  function openCtx(ctx) {
     ensurePanel();
-    S.panelUnit = { id: unitEl.dataset.id, title: unitEl.dataset.title || '' };
-    panel.querySelector('.fb-t').textContent = (S.lecture ? 'Chapter ' + S.lecture.n + ' · ' : '') + S.panelUnit.title;
+    S.panelUnit = ctx;
+    panel.querySelector('.fb-t').textContent = ctx.page ? ctx.title : (ctx.lec ? 'Chapter ' + ctx.lec + ' · ' : '') + ctx.title;
+    panel.querySelector('.fb-scope').hidden = !!ctx.page;
+    if (ctx.page) panel.querySelector('[name=fbscope][value=unit]').checked = true;
     panel.hidden = false;
     renderPanel();
     setTimeout(() => panel.querySelector('#fbText').focus(), 50);
@@ -144,7 +151,7 @@
     const mine = x.uid === S.me;
     return `<div class="fb-item ${a.resolved ? 'resolved' : ''}" data-key="${esc(x.key)}">
       <div class="fb-meta"><span class="chip ${x.kind === 'typo' ? 'due' : x.kind === 'question' ? 'm' : ''}">${esc(KINDS[x.kind] || x.kind)}</span>${a.resolved ? '<span class="chip ok">Resolved</span>' : ''}<span>${esc(author(x))}</span><span>${esc(when(x.ts))}</span></div>
-      ${withSection ? `<div class="fb-sec">${S.lecture && x.lec !== S.lecture.n ? 'Chapter ' + esc(x.lec) + ' · ' : ''}${esc(x.unitTitle)}</div>` : ''}
+      ${withSection ? `<div class="fb-sec">${x.lec && S.lecture && x.lec !== S.lecture.n ? 'Chapter ' + esc(x.lec) + ' · ' : ''}${esc(x.unitTitle)}</div>` : ''}
       <div class="fb-text"></div>
       ${a.text ? `<div class="fb-ans"><b>Instructor</b><div class="fb-ans-t"></div></div>` : ''}
       ${mine ? '<button class="linkbtn" data-del>Delete</button>' : ''}
@@ -169,7 +176,7 @@
   function renderPanel() {
     if (!panel || panel.hidden || !S.panelUnit) return;
     const scope = panel.querySelector('[name=fbscope]:checked').value;
-    const items = scope === 'unit' ? forUnit(S.panelUnit.id) : forLecture(S.lecture ? S.lecture.n : 0);
+    const items = scope === 'unit' || S.panelUnit.page ? forUnit(S.panelUnit.id) : forLecture(S.panelUnit.lec || 0);
     panel.querySelector('.fb-note').textContent = noteHTML();
     const list = panel.querySelector('.fb-list');
     list.innerHTML = items.length ? items.map(x => itemHTML(x, scope !== 'unit')).join('') : '<div class="fb-empty">No questions here yet. Be the first to ask.</div>';
@@ -191,10 +198,30 @@
     });
     updateCounts();
   }
+  // The same button on a page of the site. Called again when the page shows something else (another lab, another part).
+  function attachPage(host, ctx, where) {
+    if (!host) return;
+    let b = host.querySelector(':scope > .fb-page');
+    if (!b) {
+      b = document.createElement('button');
+      b.className = 'fb-btn fb-page'; b.type = 'button';
+      b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 12a8 8 0 01-11.6 7.1L4 20l1-4.6A8 8 0 1121 12z"/></svg><span class="fb-n"></span><span class="fb-l">Ask or comment</span>';
+      b.onclick = () => openCtx(b._ctx);
+      if (where === 'append') host.appendChild(b); else host.prepend(b);
+    }
+    b._ctx = Object.assign({ lec: 0, page: true }, ctx);
+    b.dataset.fbId = ctx.id;
+    b.setAttribute('aria-label', 'Questions and comments on ' + ctx.title);
+    updateCounts();
+  }
   function updateCounts() {
     document.querySelectorAll('.unit').forEach(u => {
       const n = forUnit(u.dataset.id).length, el = u.querySelector('.fb-n');
       if (el) el.textContent = n ? String(n) : '';
+    });
+    document.querySelectorAll('.fb-page').forEach(b => {
+      const n = forUnit(b.dataset.fbId).length;
+      b.querySelector('.fb-n').textContent = n ? String(n) : '';
     });
   }
 
@@ -207,14 +234,14 @@
     if (!f.dataset.built) {
       f.dataset.built = '1';
       f.innerHTML = `
-        <label>Lecture <select id="fbfL"><option value="">All</option>${lectures.filter(l => l.file).map(l => `<option value="${l.n}">${l.n} · ${esc(l.title)}</option>`).join('')}</select></label>
+        <label>Lecture <select id="fbfL"><option value="">All</option>${lectures.filter(l => l.file).map(l => `<option value="${l.n}">${l.n} · ${esc(l.title)}</option>`).join('')}<option value="0">Other pages</option></select></label>
         <label>Type <select id="fbfK"><option value="">All</option>${Object.entries(KINDS).map(([k, v]) => `<option value="${k}">${v}</option>`).join('')}</select></label>
         <label>Status <select id="fbfS"><option value="open">Open</option><option value="">All</option><option value="resolved">Resolved</option></select></label>
         <button class="btn" id="fbExport">Export CSV</button>`;
       f.querySelectorAll('select').forEach(s => (s.onchange = () => renderPage(host, lectures)));
       f.querySelector('#fbExport').onclick = () => {
         const rows = [['lecture', 'section', 'type', 'author', 'anonymous', 'time', 'text', 'answer', 'resolved']];
-        all().forEach(x => { const a = S.answers[x.key] || {}; rows.push([x.lec, x.unitTitle, KINDS[x.kind] || x.kind, S.mode === 'local' ? '' : (S.names[x.uid] || ''), x.anon ? 'yes' : 'no', new Date(x.ts).toISOString(), x.text, a.text || '', a.resolved ? 'yes' : 'no']); });
+        all().forEach(x => { const a = S.answers[x.key] || {}; rows.push([x.lec || 'page', x.unitTitle, KINDS[x.kind] || x.kind, S.mode === 'local' ? '' : (S.names[x.uid] || ''), x.anon ? 'yes' : 'no', new Date(x.ts).toISOString(), x.text, a.text || '', a.resolved ? 'yes' : 'no']); });
         const csv = rows.map(r => r.map(v => '"' + String(v).replace(/"/g, '""') + '"').join(',')).join('\n');
         window.CourseSave && window.CourseSave('course-feedback.csv', csv, 'text/csv');
       };
@@ -239,7 +266,7 @@
 
   S.listeners.push(() => { renderPanel(); updateCounts(); });
   window.Feedback = {
-    connect, attach, open, close, renderPage,
+    connect, attach, attachPage, open, close, renderPage,
     onChange(f) { S.listeners.push(f); },
     get isInstructor() { return S.owner; },
     get mode() { return S.mode; },
