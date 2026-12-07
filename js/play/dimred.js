@@ -1320,7 +1320,7 @@
       return null;
     }
     function mdsCard(id, i, C, m) {
-      const f = m === 'mds' ? mdsF : isoF, DDs = m === 'mds' ? mdsF.DD : isoF.G2, k = NAME[m] + ' · ', y = f.Y[i], lam = f.values, dl = m === 'iso' ? 'd_G' : '\\delta';
+      const f = m === 'mds' ? mdsF : isoF, DDs = m === 'mds' ? mdsF.DD : isoF.G2, k = NAME[m] + ' · ', y = f.Y[i], lam = f.values, dl = m === 'iso' ? '{d_G}' : '\\delta';   // braces: the formulas add their own subscript (d_G alone would be a double subscript)
       const ev = id.match(/^e(\d)_(\w+)$/);
       if (ev) {
         const c = +ev[1], e = A.mdsTerms(f.B, f.Y, lam[c], N, i, c, 5);
