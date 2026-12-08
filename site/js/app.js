@@ -65,22 +65,28 @@
 
   /* ===== files ===== */
   const cache = {};
-  const fetchText = path => (cache[path] = cache[path] || fetch(path + VER()).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); }));
+  // a failed fetch is dropped from the cache, so opening the page again retries it
+  const fetchText = path => (cache[path] = cache[path] || fetch(path + VER()).then(r => { if (!r.ok) throw new Error(r.status); return r.text(); })
+    .catch(e => { delete cache[path]; throw e; }));
   const fetchSection = s => fetchText(s.file);
   const coursePy = () => fetchText('py/course.py').catch(() => '# course.py could not be loaded\n');
   function parseMeta(html) {
     const m = html.match(/<script type="application\/json" class="lecture-meta">([\s\S]*?)<\/script>/);
     try { return m ? JSON.parse(m[1]) : {}; } catch (e) { console.warn('lecture-meta is not valid JSON'); return {}; }
   }
+  // resolves true when the script ran, false when it failed (callers carry on without it); a failure is not cached
+  // and its tag is removed, so the next call loads it again
   const loaded = {};
   const loadScript = src => (loaded[src] = loaded[src] || new Promise(res => {
     const s = document.createElement('script');
-    s.src = src + VER(); s.onload = res; s.onerror = () => { console.warn('Could not load ' + src); res(); };
+    s.src = src + VER(); s.onload = () => res(true);
+    s.onerror = () => { console.warn('Could not load ' + src); delete loaded[src]; s.remove(); res(false); };
     document.head.appendChild(s);
   }));
 
   /* ===== state ===== */
   let view = 'home', slides = false, sec = null, lecN = null, units = [], cur = 0, meta = {};
+  let loadTok = 0, loadFailed = null;   // the section load in flight (newest wins) and a section whose load failed
   const instances = new Map();   // element -> widget instance
   const ctx = { instanceOf: el => (el ? instances.get(el) : null) };
   // Inline formulas wider than a phone column (about 34ex, read from the SVG MathJax
@@ -185,6 +191,12 @@
     units.forEach((u, i) => { if (u.offsetParent && u.getBoundingClientRect().top <= line) k = i; });
     return k;
   }
+  // the unit a search result asked for (set by jumpTo), read once and cleared, so it never fires on a later page
+  function takeJump() {
+    let id = null;
+    try { id = sessionStorage.getItem('jump'); sessionStorage.removeItem('jump'); } catch (e) { /* ignore */ }
+    return (id && units.find(u => u.dataset.id === id)) || null;
+  }
   async function showSection(n, m, asSlides) {
     const c = chByN(n);
     const s = c && c.sections ? (m ? c.sections[m - 1] : (c.readySecs[0] || c.sections[0])) : null;
@@ -211,8 +223,9 @@
       + (s ? `${crSep}<a class="cr-sec" title="${esc(secTxt)}: go to its start" href="${secHash(s, slides)}" data-start="${esc(s.pid)}" aria-current="page"><b>${esc(s.pid)}</b><span>${esc(s.title)}</span></a>` : '');
     $('crumb').title = ['Home', chTxt, secTxt].filter(Boolean).join(' / ');
     const pid = s ? s.pid : 'ch' + n;
-    if (lecN !== pid) {
-      lecN = pid; sec = s;
+    if (lecN !== pid || loadFailed === pid) {   // a section whose file or scripts failed loads again when reopened
+      lecN = pid; sec = s; loadFailed = null;
+      const tok = ++loadTok;
       destroyWidgets($('chap')); $('chap').innerHTML = ''; units = []; meta = {};
       renderSideNav();
       const soon = msg => { $('chap').innerHTML = `<section class="unit" data-id="soon-${esc(pid)}" data-title="Coming soon"><h2>${s ? esc(s.pid + ' ' + s.title) : 'Chapter ' + n + (c ? ': ' + esc(c.title) : '')}</h2><p>${msg}</p></section>`; };
@@ -220,11 +233,16 @@
       else {
         $('chap').innerHTML = '<div class="soon-note">Loading…</div>';
         try {
-          const [html] = await Promise.all([fetchSection(s), ...(c.scripts || []).map(loadScript)]);
-          if (lecN !== pid) return;
+          const [html, ...ok] = await Promise.all([fetchSection(s), ...(c.scripts || []).map(loadScript)]);
+          if (tok !== loadTok) return;   // another route started while this one was loading
           meta = parseMeta(html);
           $('chap').innerHTML = html;
-        } catch (e) { soon('This section could not be loaded.'); }
+          if (!ok.every(Boolean)) loadFailed = pid;   // shown without some simulations; reopening retries their scripts
+        } catch (e) {
+          if (tok !== loadTok) return;
+          loadFailed = pid;
+          soon('This section could not be loaded. Check your connection, then open it again.');
+        }
       }
       setupSection(c, s);
       let saved = null;
@@ -232,16 +250,17 @@
       cur = saved === 'last' ? units.length - 1 : (+(saved || 0) || 0);   // 'last': arrived here with Previous from the next section
       if (cur >= units.length || cur < 0) cur = 0;
       if (!slides) {
-        let jump = null;
-        try { jump = sessionStorage.getItem('jump'); sessionStorage.removeItem('jump'); } catch (e) { /* ignore */ }
-        const target = jump && units.find(u => u.dataset.id === jump);
+        const target = takeJump();
         if (target) setTimeout(() => target.scrollIntoView(), 120); else window.scrollTo(0, 0);
       }
     } else renderSideNav();
+    // a search result in the open section (chosen from its slides) wins over the slide position the notes would restore
+    const jumpU = switchTo === 'notes' ? takeJump() : null;
+    if (jumpU) requestAnimationFrame(() => jumpU.scrollIntoView());
     if (switchTo === 'slides') cur = Math.max(0, Math.min(units.length - 1, fromUnit));
     if (slides) { sizeStage(); show(cur, switchTo === 'slides' ? 'all' : 'keep'); }
     else { units.forEach(u => { u.classList.remove('cur'); u.style.fontSize = ''; }); }
-    if (switchTo === 'notes' && units[fromUnit]) {
+    if (switchTo === 'notes' && !jumpU && units[fromUnit]) {
       const u = units[fromUnit];
       requestAnimationFrame(() => window.scrollTo({ top: u.getBoundingClientRect().top + scrollY - 120, behavior: 'auto' }));
     }
@@ -481,6 +500,20 @@
       instances.set(el, { redraw() {}, ex: api });
     });
     chap.querySelectorAll('.course-py').forEach(p => coursePy().then(t => (p.textContent = t)));
+    // looping animations (GIFs) show a still first: <img src="still.png" data-anim="anim.gif">. A Play / Pause
+    // button over the image swaps the two; with reduced motion there is no button and the still stays.
+    chap.querySelectorAll('img[data-anim]').forEach(img => {
+      if (G.reducedMotion() || img.dataset.animReady) return;
+      img.dataset.animReady = '1';
+      const still = img.getAttribute('src'), host = img.closest('figure') || img.parentNode;
+      host.classList.add('anim-host');
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'anim-btn';
+      const set = on => { img.src = on ? img.dataset.anim : still; b.textContent = on ? 'Pause' : 'Play'; b.setAttribute('aria-pressed', String(on)); b.setAttribute('aria-label', (on ? 'Pause' : 'Play') + ' the animation'); };
+      b.onclick = () => set(img.getAttribute('src') === still);
+      set(false);
+      img.insertAdjacentElement('afterend', b);
+    });
     initWidgets(chap);
     const mj = window.MathJax;
     if (mj && mj.startup && mj.startup.promise) mj.startup.promise.then(() => mj.typesetPromise([chap])).then(() => { markLongMath(chap); chap.dataset.typeset = lecN; Ink.redrawAll(); redrawIn(chap); }).catch(() => {});
@@ -824,11 +857,15 @@
     let ch;
     try { ch = new BroadcastChannel('course-poll'); } catch (e) { box.textContent = 'This browser cannot join the poll.'; return; }
     box.innerHTML = '<p>Connecting to the poll… Keep the lecture slides open in another window.</p>';
+    let built = false;
     ch.onmessage = e => {
       const d = e.data || {};
-      if (d.info !== pid) return;
-      box.innerHTML = `<div class="pk">Class poll</div><h2 class="pq" style="font-size:1.3em">${d.q}</h2>` + d.opts.map((o, k) => `<button data-k="${k}">${String.fromCharCode(65 + k)}. ${esc(o)}</button>`).join('') + '<p class="pstatus" id="vStat"></p>';
+      if (d.info !== pid || built) return;   // the question is asked twice: build the page once, so a vote already sent stays
+      built = true;
+      box.innerHTML = `<div class="pk">Class poll</div><h2 class="pq" style="font-size:1.3em">${d.q}</h2>` + d.opts.map((o, k) => `<button data-k="${k}">${String.fromCharCode(65 + k)}. ${esc(o)}</button>`).join('') + '<p class="pstatus" id="vStat" aria-live="polite"></p>';
       box.querySelectorAll('button').forEach(b => (b.onclick = () => { ch.postMessage({ poll: pid, k: +b.dataset.k }); box.querySelectorAll('button').forEach(x => (x.disabled = true)); b.classList.add('sent'); $('vStat').textContent = 'Vote recorded. Thank you!'; }));
+      const mj = window.MathJax;   // the question and options carry TeX: typeset them once they are on the page
+      if (mj && mj.startup && mj.startup.promise) mj.startup.promise.then(() => mj.typesetPromise([box])).catch(() => {});
     };
     ch.postMessage({ ask: pid });
     setTimeout(() => ch.postMessage({ ask: pid }), 800);
@@ -1465,7 +1502,8 @@
     const mnt = $('pgMount');
     // a full-page lab has no blue "Interactive" frame (instructor, Dec 2026): the page is the lab, so it fits the window
     mnt.innerHTML = `<div class="pg-body" role="region" aria-label="Playground · ${esc(c.title)}"><p class="pg-note" style="padding:1em">Loading the lab…</p></div>`;
-    for (const f of ['js/play/pgmath.js', 'js/play/core.js', ...(c.uses || []).flatMap(u => [`js/play/${u}-algo.js`, `js/play/${u}.js`]), `js/play/${slug}-algo.js`, `js/play/${slug}.js`]) await loadScript(f);   // uses: shared extras such as 'data' (Your data)
+    // scripts: other files a lab builds on, such as a section's widget file whose math it reuses (pinn: js/widgets-ch09b.js)
+    for (const f of [...(c.scripts || []), 'js/play/pgmath.js', 'js/play/core.js', ...(c.uses || []).flatMap(u => [`js/play/${u}-algo.js`, `js/play/${u}.js`]), `js/play/${slug}-algo.js`, `js/play/${slug}.js`]) await loadScript(f);   // uses: shared extras such as 'data' (Your data)
     if (tok !== playToken) return;   // left the page while loading
     const body = mnt.querySelector('.pg-body');
     if (!window.PG || !PG.has(slug)) { body.innerHTML = '<div class="soon-note">This playground could not load.</div>'; return; }

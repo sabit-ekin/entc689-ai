@@ -1,4 +1,4 @@
-<!-- Section 9.5 · Object detection and segmentation (Chapter 9, Deep learning architectures) -->
+<!-- Section 9.6 · Object detection and segmentation (Chapter 9, Deep learning architectures) -->
 <script type="application/json" class="lecture-meta">
 {
   "symbols": {
@@ -62,7 +62,7 @@
 }
 </script>
 
-<section class="unit section-head" data-id="c09-s05-head" data-title="Object detection and segmentation">
+<section class="unit section-head" data-id="c09-s06-head" data-title="Object detection and segmentation">
   <h2>Object detection and segmentation</h2>
   <p>A classifier (Section 9.1) answers "what is in this image?" with one label. Most engineering uses of vision need more: where every part on the belt is, how many there are, and exactly which pixels are corrosion. This section climbs from boxes to pixel masks, and shows how such systems are scored, so you can read a detector's report and train one on your own images.</p>
   <div class="goals f"><b>After this section you can</b>
@@ -77,16 +77,16 @@
   <div class="speaker">Open with a photo of any production line and ask: what would you want a camera to tell you here? Count parts, find defects, measure them. None of those is "one label per image". That is today's topic.</div>
 </section>
 
-<section class="unit" data-id="c09-s05-glance" data-title="The section at a glance">
+<section class="unit" data-id="c09-s06-glance" data-title="The section at a glance">
   <h3 class="sub">The section at a glance</h3>
   <figure>
-    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 9.5, Object detection and segmentation. Start here: the tasks, with Six tasks. Find objects: boxes, with IoU, Grids and anchors, Three families. Deduplicate: clean up, with The algorithm, Run NMS. Evaluate: scoring, with Precision and AP, AP vs IoU. Segment: pixels, with U-Net, IoU and Dice, Instance, SAM, In practice, Practice."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="235" x2="320" y2="82" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="250" y="127.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="196" y="2" width="248" height="80" rx="12" style="stroke-width:2"/><foreignObject x="208" y="9.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">The tasks</div></foreignObject><svg class="licon" x="384" y="8" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 4 20 8 12 12 4 8Z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/></svg></g><g class="p-slate"><foreignObject x="208" y="49.8" width="230" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-tasks"><span class="secno"></span>Six tasks</span></div></foreignObject></g></g><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="235" x2="206" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="189.4" y="169.9" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">find objects</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="104" width="200" height="126" rx="12" style="stroke-width:2"/><foreignObject x="18" y="111.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Boxes</div></foreignObject><svg class="licon" x="146" y="110" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="9.3" y="4" width="5.4" height="16"/><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9h17M3.5 14.5h17M9.3 4v16M14.7 4v16"/></svg></g><g class="p-blue"><foreignObject x="18" y="151.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-iou"><span class="secno"></span>IoU</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="174.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-anchors"><span class="secno"></span>Grids and anchors</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="197.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-families"><span class="secno"></span>Three families</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="235" x2="434" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="314.1" y="170.3" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">deduplicate</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="434" y="115.5" width="200" height="103" rx="12" style="stroke-width:2"/><foreignObject x="446" y="122.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Clean up</div></foreignObject><svg class="licon" x="574" y="121.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2.8h6v2.8H9zM8 10.5l1.2 1.2 2.3-2.2M13 10.6h3M8 15.6l1.2 1.2 2.3-2.2M13 15.7h3"/></svg></g><g class="p-teal"><foreignObject x="446" y="163.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-nms"><span class="secno"></span>The algorithm</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="186.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-nmssim"><span class="secno"></span>Run NMS</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="235" x2="206" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="178.2" y="279.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">evaluate</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="271.5" width="200" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="278.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Scoring</div></foreignObject><svg class="licon" x="146" y="277.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20.5h16"/><rect class="i-s" x="5" y="11" width="3.4" height="9.5" rx=".6"/><rect class="i-s" x="10.3" y="5.5" width="3.4" height="15" rx=".6"/><rect class="i-s" x="15.6" y="13.5" width="3.4" height="7" rx=".6"/></svg></g><g class="p-gold"><foreignObject x="18" y="319.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-ap"><span class="secno"></span>Precision and AP</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="342.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-apsim"><span class="secno"></span>AP vs IoU</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="235" x2="434" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="323" y="280.3" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">segment</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="434" y="248" width="200" height="150" rx="12" style="stroke-width:2"/><foreignObject x="446" y="255.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Pixels</div></foreignObject><svg class="licon" x="574" y="254" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="3" y="4.5" width="18" height="15" rx="2"/><circle class="i-f" cx="8.6" cy="9.4" r="1.8"/><path d="M3.6 17l5-5 3.4 3.4 3-3 5.4 5.2"/></svg></g><g class="p-purple"><foreignObject x="446" y="289.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-semseg"><span class="secno"></span>U-Net</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="309.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-segloss"><span class="secno"></span>IoU and Dice</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="328.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-instance"><span class="secno"></span>Instance, SAM</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="348.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-apply"><span class="secno"></span>In practice</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="367.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="235" rx="82.9" ry="43.5" style="stroke-width:2.4"/><foreignObject x="90" y="203.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">9.5</div></foreignObject><foreignObject x="90" y="221.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Detection and</div></foreignObject><foreignObject x="90" y="238.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">segmentation</div></foreignObject></g></svg>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 9.6, Object detection and segmentation. Start here: the tasks, with Six tasks. Find objects: boxes, with IoU, Grids and anchors, Three families. Deduplicate: clean up, with The algorithm, Run NMS. Evaluate: scoring, with Precision and AP, AP vs IoU. Segment: pixels, with U-Net, IoU and Dice, Instance, SAM, In practice, Practice."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="235" x2="320" y2="82" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="250" y="127.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="196" y="2" width="248" height="80" rx="12" style="stroke-width:2"/><foreignObject x="208" y="9.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">The tasks</div></foreignObject><svg class="licon" x="384" y="8" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 4 20 8 12 12 4 8Z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/></svg></g><g class="p-slate"><foreignObject x="208" y="49.8" width="230" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-tasks"><span class="secno"></span>Six tasks</span></div></foreignObject></g></g><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="235" x2="206" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="189.4" y="169.9" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">find objects</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="104" width="200" height="126" rx="12" style="stroke-width:2"/><foreignObject x="18" y="111.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Boxes</div></foreignObject><svg class="licon" x="146" y="110" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="9.3" y="4" width="5.4" height="16"/><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9h17M3.5 14.5h17M9.3 4v16M14.7 4v16"/></svg></g><g class="p-blue"><foreignObject x="18" y="151.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-iou"><span class="secno"></span>IoU</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="174.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-anchors"><span class="secno"></span>Grids and anchors</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="197.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-families"><span class="secno"></span>Three families</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="235" x2="434" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="314.1" y="170.3" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">deduplicate</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="434" y="115.5" width="200" height="103" rx="12" style="stroke-width:2"/><foreignObject x="446" y="122.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Clean up</div></foreignObject><svg class="licon" x="574" y="121.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2.8h6v2.8H9zM8 10.5l1.2 1.2 2.3-2.2M13 10.6h3M8 15.6l1.2 1.2 2.3-2.2M13 15.7h3"/></svg></g><g class="p-teal"><foreignObject x="446" y="163.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-nms"><span class="secno"></span>The algorithm</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="186.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-nmssim"><span class="secno"></span>Run NMS</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="235" x2="206" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="178.2" y="279.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">evaluate</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="271.5" width="200" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="278.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Scoring</div></foreignObject><svg class="licon" x="146" y="277.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20.5h16"/><rect class="i-s" x="5" y="11" width="3.4" height="9.5" rx=".6"/><rect class="i-s" x="10.3" y="5.5" width="3.4" height="15" rx=".6"/><rect class="i-s" x="15.6" y="13.5" width="3.4" height="7" rx=".6"/></svg></g><g class="p-gold"><foreignObject x="18" y="319.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-ap"><span class="secno"></span>Precision and AP</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="342.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-apsim"><span class="secno"></span>AP vs IoU</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="235" x2="434" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="323" y="280.3" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">segment</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="434" y="248" width="200" height="150" rx="12" style="stroke-width:2"/><foreignObject x="446" y="255.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Pixels</div></foreignObject><svg class="licon" x="574" y="254" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="3" y="4.5" width="18" height="15" rx="2"/><circle class="i-f" cx="8.6" cy="9.4" r="1.8"/><path d="M3.6 17l5-5 3.4 3.4 3-3 5.4 5.2"/></svg></g><g class="p-purple"><foreignObject x="446" y="289.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-semseg"><span class="secno"></span>U-Net</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="309.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-segloss"><span class="secno"></span>IoU and Dice</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="328.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-instance"><span class="secno"></span>Instance, SAM</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="348.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-apply"><span class="secno"></span>In practice</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="367.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="235" rx="82.9" ry="43.5" style="stroke-width:2.4"/><foreignObject x="90" y="203.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">9.6</div></foreignObject><foreignObject x="90" y="221.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Detection and</div></foreignObject><foreignObject x="90" y="238.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">segmentation</div></foreignObject></g></svg>
     <figcaption><b>Figure.</b> The section as a mind map: the tasks, boxes, clean up, scoring and pixels. Each entry shows its subsection number; click one to go there.</figcaption>
   </figure>
   <div class="speaker">The center shows first; each click adds one branch: start here, find objects, deduplicate, evaluate, segment. One sentence per branch, then move on.</div>
 </section>
 
-<section class="unit" data-id="c09-s05-tasks" data-title="Six vision tasks">
+<section class="unit" data-id="c09-s06-tasks" data-title="Six vision tasks">
   <h3 class="sub">From one label to every pixel: six vision tasks</h3>
   <p class="slides-only">One scene, six tasks. Each step down the ladder asks for more detail, and needs more expensive labels.</p>
   <div class="bench" data-widget="c9detladder" data-title="Explainer · Six tasks on one scene"></div>
@@ -96,7 +96,7 @@
   <div class="speaker">Click through the six views. Stop on semantic and ask: how many bolts are there? You cannot tell. Then instance. Then ask which task a part-counting robot needs.</div>
 </section>
 
-<section class="unit" data-id="c09-s05-iou" data-title="Boxes and IoU">
+<section class="unit" data-id="c09-s06-iou" data-title="Boxes and IoU">
   <h3 class="sub">Bounding boxes and intersection over union</h3>
   <figure>
     <svg class="fig big" viewBox="0 0 720 270" role="img" aria-label="A ground-truth box from (40, 30) to (140, 110) and a predicted box from (60, 40) to (160, 120), both 100 by 80 pixels. They share an 80 by 70 region of 5,600 square pixels; together they cover 10,400. IoU is 5,600 divided by 10,400, 0.54.">
@@ -122,7 +122,7 @@
   <div class="speaker">Do the arithmetic on the board. Then the surprise in the right column: a box one third off still passes the usual 0.5 test. Keep that in mind for the evaluation slides.</div>
 </section>
 
-<section class="unit" data-id="c09-s05-anchors" data-title="Grids and anchors">
+<section class="unit" data-id="c09-s06-anchors" data-title="Grids and anchors">
   <h3 class="sub">How a network outputs boxes: grid cells and anchors</h3>
   <figure>
     <svg class="fig big" viewBox="0 0 720 280" role="img" aria-label="Left: an image divided into a 4 by 3 grid of cells. The cell that contains the center of a part holds three anchor boxes of different shapes, drawn dashed, and the predicted box, drawn solid, which is the best-fitting anchor shifted and stretched. Right: what one anchor of one cell predicts: four box offsets, an objectness score and one score per class.">
@@ -156,21 +156,21 @@
   <div class="speaker">The key idea is on the slide: corrections to fixed boxes, everywhere at once. Work the anchor example from the notes if there is time: 64 by 32 at (100, 80) becomes 96 by 32 at (116, 64).</div>
 </section>
 
-<section class="unit" data-id="c09-s05-families" data-title="Three families of detectors">
+<section class="unit" data-id="c09-s06-families" data-title="Three families of detectors">
   <h3 class="sub">Two-stage, one-stage and transformer detectors</h3>
   <div class="ccards">
     <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="7" rx="1"/><rect x="13" y="13" width="8" height="7" rx="1"/><path d="M11 7.5h3.5v5.5"/><path d="M13 11l1.5 2 1.5-2"/></svg><b>Two-stage: propose, then classify</b>R-CNN (Regions with CNN features; CNN = convolutional neural network), Fast and Faster R-CNN. First find a few hundred candidate regions, then classify and refine each. Accurate; slower.</div>
     <div class="ccard p-teal f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/><path d="M13 13l6 6" style="stroke-width:2.4"/></svg><b>One-stage: one pass over a grid</b>YOLO (You Only Look Once), SSD (Single Shot MultiBox Detector). Predict boxes and classes at every grid cell at once. Fast enough for video.</div>
     <div class="ccard p-purple f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="6" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="5" cy="18" r="2"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="10" width="7" height="5" rx="1"/><rect x="14" y="17" width="7" height="4" rx="1"/><path d="M7 6l7 0M7 12l7 0M7 18l7 1"/></svg><b>Transformer: a set of boxes</b>DETR (DEtection TRansformer). Learned queries each output one box or "nothing"; a matching loss forbids duplicates, so no anchors and no NMS.</div>
   </div>
-  <p class="notes-only">The three families share the convolutional or transformer backbone, often pretrained on image classification (transfer learning, Section 9.4), and differ in how they turn its features into boxes.</p>
+  <p class="notes-only">The three families share the convolutional or transformer backbone, often pretrained on image classification (transfer learning, Section 9.5), and differ in how they turn its features into boxes.</p>
   <p class="notes-only"><b>Two-stage detectors.</b> <dfn>Two-stage detector</dfn>s first produce <dfn>region proposal</dfn>s, boxes that probably contain something, and then classify each one. R-CNN (Girshick and colleagues, 2014) took its proposals from a classic image-processing algorithm, cropped and resized each, and ran a convolutional neural network (CNN) on every crop: accurate for its time, and very slow. Fast R-CNN ran the CNN once on the whole image and cropped the feature map instead. Faster R-CNN (2015) replaced the slow proposal algorithm by a small region proposal network (RPN) on the shared features, the anchors of the previous slide; the paper reports 5 frames per second with the VGG-16 network (named after the Visual Geometry Group, Oxford) as backbone on a graphics processing unit (GPU) and only 300 proposals per image. Faster R-CNN with a feature pyramid is still a strong, well-documented baseline, available ready-made in torchvision.</p>
   <p class="notes-only"><b>One-stage detectors.</b> A <dfn>one-stage detector</dfn> drops the proposal step and predicts boxes and classes at every cell and anchor in one pass. The first YOLO (Redmon and colleagues, 2016) framed detection as a single regression problem and ran at 45 frames per second; its paper notes that it made more localization errors than two-stage methods but fewer false detections on background. SSD (Liu and colleagues, 2016) predicted from several feature maps of different resolutions, so small objects are found on the fine maps and large ones on the coarse maps. The YOLO models maintained by Ultralytics, used in the code at the end of this section, follow this one-stage design.</p>
   <p class="notes-only"><b>Transformer detectors.</b> DETR (Carion and colleagues, 2020) treats detection as predicting a <i>set</i>. A transformer (Chapter 11) reads the image features, and a fixed number of learned queries each output one box and class, or "no object". During training, a bipartite matching assigns each ground-truth box to exactly one prediction, so a second prediction of the same object is penalized; in the paper's words this removes the need for "a non-maximum suppression procedure".</p>
   <div class="speaker">One card per click. The one-line summary: two stages are careful, one stage is fast, the transformer predicts a set and needs no clean-up. Most of your projects will use a one-stage model.</div>
 </section>
 
-<section class="unit" data-id="c09-s05-nms" data-title="Non-maximum suppression">
+<section class="unit" data-id="c09-s06-nms" data-title="Non-maximum suppression">
   <h3 class="sub">Non-maximum suppression: one box per object</h3>
   <ol class="f">
     <li>Drop boxes whose score is below a <b>score threshold</b>.</li>
@@ -188,7 +188,7 @@
   <div class="speaker">Read the four steps, then vote. Don't reveal; the next slide does. Ask the class to name a scene where objects genuinely overlap.</div>
 </section>
 
-<section class="unit" data-id="c09-s05-nmssim" data-title="Playground: NMS">
+<section class="unit" data-id="c09-s06-nmssim" data-title="Playground: NMS">
   <h3 class="sub">Run NMS yourself</h3>
   <div class="bench reveal-target" data-widget="c9detnms" data-title="Playground · Score threshold and non-maximum suppression"></div>
   <p class="notes-only">The scene holds two brackets that touch (the IoU of their true boxes is 0.23) and a bolt, with 12 candidate boxes as a detector might return them. Dashed gray boxes are the ground truth. <b>Step</b> performs one round of NMS: the kept box turns green and the boxes it deletes turn rose. The tiles count the kept boxes, the parts matched at IoU ≥ 0.5, and the extra boxes that match no part.</p>
@@ -196,7 +196,7 @@
   <div class="speaker">First Step through once at the defaults. Then answer the vote: drag the IoU threshold to 0.2 and watch a bracket disappear. Then up to 0.8: a crowd of boxes.</div>
 </section>
 
-<section class="unit" data-id="c09-s05-ap" data-title="Precision, recall and AP">
+<section class="unit" data-id="c09-s06-ap" data-title="Precision, recall and AP">
   <h3 class="sub">Scoring a detector: precision, recall and average precision</h3>
   <div class="example f" data-title="Average precision of a ranked list">
     <div class="ex-prob"><p>A test set holds 5 objects of one class. The detector's 8 boxes, sorted by score, are matched to the objects at IoU ≥ 0.5 and come out as: hit, hit, miss, hit, miss, hit, miss, miss. What is the average precision?</p></div>
@@ -214,7 +214,7 @@
   <div class="speaker">Build the table on the board, one row per detection: hit or miss, precision, recall. Then draw the staircase and shade it. Ask why recall stops at 0.8.</div>
 </section>
 
-<section class="unit" data-id="c09-s05-apsim" data-title="Playground: AP at an IoU threshold">
+<section class="unit" data-id="c09-s06-apsim" data-title="Playground: AP at an IoU threshold">
   <h3 class="sub">How strict is "correct"? AP at different IoU thresholds</h3>
   <div class="bench" data-widget="c9detap" data-title="Playground · Precision–recall curve and AP at an IoU threshold"></div>
   <p class="notes-only">The playground holds 16 detections of one class on test images that contain 10 objects. Each detection lists its score and its IoU with the object it overlaps (a dash for boxes on background). Move the IoU threshold and watch the matches change: green dots are true positives, rose dots false positives, and the shaded staircase is the interpolated precision. The AP values in the tiles are computed the COCO way, by sampling that staircase at 101 recall levels, so they can differ from the exact shaded area in the third decimal.</p>
@@ -223,7 +223,7 @@
   <div class="speaker">Start at 0.5 and read the AP. Slide to 0.75 and ask who turned red: the loose boxes. Then 0.95. Then read the three tiles: a model card would print the last one as "mAP".</div>
 </section>
 
-<section class="unit" data-id="c09-s05-semseg" data-title="Semantic segmentation: U-Net">
+<section class="unit" data-id="c09-s06-semseg" data-title="Semantic segmentation: U-Net">
   <h3 class="sub">Semantic segmentation: an encoder–decoder with skip connections</h3>
   <figure>
     <svg class="fig big" viewBox="0 0 720 300" role="img" aria-label="A U-Net for a 256 by 256 color image. The encoder, on the left, goes down through four blocks: 256 by 256 with 64 channels, 128 by 128 with 128, 64 by 64 with 256, 32 by 32 with 512. The bottleneck is 16 by 16 with 1,024 channels. The decoder, on the right, goes back up through the same sizes with transposed convolutions. Skip connections copy each encoder map across to the decoder map of the same size, where the two are concatenated. A final 1 by 1 convolution gives one score per class at every pixel.">
@@ -264,7 +264,7 @@
   <div class="speaker">Trace one path down and up. Then point at a dashed line: without it, the decoder must reinvent the edges from a 16 by 16 map. That is the whole idea of the U-Net.</div>
 </section>
 
-<section class="unit" data-id="c09-s05-segloss" data-title="Losses and scores for masks">
+<section class="unit" data-id="c09-s06-segloss" data-title="Losses and scores for masks">
   <h3 class="sub">Scoring masks: per-pixel loss, IoU and Dice</h3>
   <figure>
     <svg class="fig big" viewBox="0 0 720 250" role="img" aria-label="Left: a true mask of 40 pixels and a predicted mask of 50 pixels that share 30 pixels. IoU is 30 over 60, 0.50; Dice is 60 over 90, 0.67. Right: a defect that covers 1 percent of an image. A model that predicts background everywhere is 99 percent accurate per pixel and has IoU 0 for the defect.">
@@ -288,7 +288,7 @@
   <div class="speaker">Do the left numbers, then the right panel: ask for the pixel accuracy of a model that does nothing. 99 percent. That's why nobody reports pixel accuracy for defects.</div>
 </section>
 
-<section class="unit" data-id="c09-s05-instance" data-title="Instance and promptable segmentation">
+<section class="unit" data-id="c09-s06-instance" data-title="Instance and promptable segmentation">
   <h3 class="sub">Instance and promptable segmentation</h3>
   <div class="ccards">
     <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="11" height="10" rx="1"/><path d="M6 11c1-3 4-4 6-2" /><rect x="10" y="10" width="11" height="10" rx="1"/><path d="M13 17c1.5-3 4.5-3 6-1"/></svg><b>Mask R-CNN</b>Faster R-CNN plus one more output: a mask for each detected box. Detect, then segment inside the box.</div>
@@ -300,7 +300,7 @@
   <div class="speaker">Three cards, three answers to "which pixels belong to which object?". Emphasize the last: SAM does not know what a bolt is, but it outlines one when you click on it. That is a labeling tool before it is anything else.</div>
 </section>
 
-<section class="unit" data-id="c09-s05-apply" data-title="In practice: labels, tools, uses">
+<section class="unit" data-id="c09-s06-apply" data-title="In practice: labels, tools, uses">
   <h3 class="sub">In practice: labels, tools and engineering uses</h3>
   <div class="ccards">
     <div class="ccard p-orange f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg><b>Labels cost time</b>About 35 s to draw one careful box the usual way, 7 s by clicking the object's four extreme points. Masks cost more.</div>
@@ -309,7 +309,7 @@
     <div class="ccard p-green f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V11M12 11c-4 0-6-3-6-6 3 0 6 2 6 6zM12 13c4 0 6-3 6-6-3 0-6 2-6 6z"/></svg><b>Agriculture, robots, traffic</b>Weeds versus crops, parts to pick from a bin, vehicles and people to count.</div>
   </div>
   <p class="notes-only">Labels are usually the expensive part of a detection or segmentation project. Papadopoulos and colleagues (2017) cite about 35 seconds for one high-quality box drawn the usual way on ImageNet and measured 7 seconds per box when annotators instead click the top, bottom, left-most and right-most points of the object ("extreme clicking"). Masks take longer than boxes, which is where promptable tools such as SAM help. Budget the labeling before choosing the task: if boxes answer your question, do not pay for masks. Write a short labeling guide (what counts as a defect, how tight a box, what to do with partly hidden objects), because disagreement between labelers caps the IoU any model can reach.</p>
-  <p class="notes-only">A sensible first project: label a few hundred images in a tool such as CVAT (Computer Vision Annotation Tool) or Label Studio, export them in the format your trainer reads (COCO JSON, JavaScript Object Notation, and the YOLO text format are the most common), start from a detector pretrained on COCO (Section 9.4 explains why pretrained weights help), fine-tune, and report AP50 and AP50:95 on a test set of images taken on different days from the training images. Ultralytics' YOLO library is licensed under the GNU Affero General Public License (AGPL-3.0), with a paid Enterprise license for use without open-sourcing your project; torchvision's detection models are part of PyTorch. The code at the end of this section shows both.</p>
+  <p class="notes-only">A sensible first project: label a few hundred images in a tool such as CVAT (Computer Vision Annotation Tool) or Label Studio, export them in the format your trainer reads (COCO JSON, JavaScript Object Notation, and the YOLO text format are the most common), start from a detector pretrained on COCO (Section 9.5 explains why pretrained weights help), fine-tune, and report AP50 and AP50:95 on a test set of images taken on different days from the training images. Ultralytics' YOLO library is licensed under the GNU Affero General Public License (AGPL-3.0), with a paid Enterprise license for use without open-sourcing your project; torchvision's detection models are part of PyTorch. The code at the end of this section shows both.</p>
   <div class="logo-grid compact notes-only" data-widget="logos">
     <a href="https://docs.ultralytics.com/" data-logo="ultralytics"><b>Ultralytics YOLO</b><span>train and run YOLO detectors and segmenters</span></a>
     <a href="https://docs.pytorch.org/vision/stable/models.html" data-logo="pytorch"><b>torchvision</b><span>Faster R-CNN, Mask R-CNN, DeepLabV3, FCN</span></a>
@@ -321,16 +321,16 @@
   <div class="speaker">The labeling number is the one to remember: five times faster with a smarter interface. Then the applications: ask each student which of the six tasks their own project idea needs.</div>
 </section>
 
-<section class="unit" data-id="c09-s05-check" data-title="Check your understanding">
+<section class="unit" data-id="c09-s06-check" data-title="Check your understanding">
   <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c09-s05-q1" data-answer="1">
+  <div data-widget="poll" data-poll="c09-s06-q1" data-answer="1">
     <p class="pq">A defect detector reaches mAP50 = 0.87 but mAP50:95 = 0.42 on its test set. What is the most likely explanation?</p>
     <ul><li>It misses most of the defects</li><li>It finds most defects, but many of its boxes are loosely placed</li><li>mAP50:95 was computed on a harder test set</li><li>The two numbers contradict each other, so one is a bug</li></ul>
   </div>
   <div class="speaker">B. At IoU 0.5 most defects count as found; at stricter thresholds the loose boxes become misses. A would lower both numbers. C: same test set, stricter matching. D: they measure different things, as the AP playground showed with exactly these values.</div>
 </section>
 
-<section class="unit" data-id="c09-s05-sum" data-title="Take-aways">
+<section class="unit" data-id="c09-s06-sum" data-title="Take-aways">
   <h3 class="sub">Take-aways</h3>
   <ul>
     <li class="f">Detection outputs a list of boxes, classes and scores; segmentation outputs a class (and an instance) per pixel. Use the cheapest task that answers the question.</li>
@@ -339,10 +339,10 @@
     <li class="f">AP is the area under the precision–recall staircase; mAP averages it over classes, and COCO (Common Objects in Context) also over IoU 0.50 to 0.95.</li>
     <li class="f">U-Net: an encoder–decoder with skip connections. Score masks with IoU or Dice, never with pixel accuracy alone.</li>
   </ul>
-  <div class="speaker">Next: Section 9.6 moves from images to time series.</div>
+  <div class="speaker">Next: Section 9.7 moves from images to time series.</div>
 </section>
 
-<section class="unit practice" data-id="c09-s05-practice" data-title="Practice">
+<section class="unit practice" data-id="c09-s06-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
   <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
@@ -457,10 +457,10 @@ answer = 7 * 7 * (2 * 5 + 20)
   </div>
 </section>
 
-<section class="unit py" data-id="c09-s05-pyboxes" data-title="IoU and NMS from scratch">
+<section class="unit py" data-id="c09-s06-pyboxes" data-title="IoU and NMS from scratch">
   <h3 class="sub">IoU and non-maximum suppression from scratch</h3>
   <p class="notes-only">The cell implements IoU for two boxes and greedy NMS, then reproduces the two worked examples of the section: the IoU of 0.54 between the prediction and the ground truth, and the five boxes A to E at three IoU thresholds.</p>
-  <div class="cell" data-cell="c09-s05-iounms"><script type="text/x-python">
+  <div class="cell" data-cell="c09-s06-iounms"><script type="text/x-python">
 import numpy as np
 
 def iou(a, b):
@@ -494,10 +494,10 @@ for thr in (0.05, 0.5, 0.8):
 </script></div>
 </section>
 
-<section class="unit py" data-id="c09-s05-pyap" data-title="Average precision from a ranked list">
+<section class="unit py" data-id="c09-s06-pyap" data-title="Average precision from a ranked list">
   <h3 class="sub">Average precision from a ranked list</h3>
   <p class="notes-only">The cell uses the 16 detections of the AP playground. It matches them to the 10 objects at each IoU threshold, builds the precision–recall staircase, and prints AP at 0.50, at 0.75 and averaged over 0.50 to 0.95, the three numbers a detection library reports as mAP50, mAP75 and mAP50-95 (for one class). Like the COCO evaluator, it samples the interpolated precision at 101 recall levels 0, 0.01, …, 1.</p>
-  <div class="cell" data-cell="c09-s05-ap"><script type="text/x-python">
+  <div class="cell" data-cell="c09-s06-ap"><script type="text/x-python">
 import numpy as np
 import matplotlib.pyplot as plt
 
@@ -534,10 +534,10 @@ plt.show()
 </script></div>
 </section>
 
-<section class="unit py" data-id="c09-s05-pyseg" data-title="Segment a noisy image">
+<section class="unit py" data-id="c09-s06-pyseg" data-title="Segment a noisy image">
   <h3 class="sub">Segment a noisy image, and score it honestly</h3>
   <p class="notes-only">The cell makes a noisy camera image of the course's test shapes (a square, a cross and a diagonal line, from <code>shapes_image</code>), segments it two ways, and scores each with pixel accuracy, IoU and Dice. The "all background" row shows why pixel accuracy misleads when objects are small.</p>
-  <div class="cell" data-cell="c09-s05-seg"><script type="text/x-python">
+  <div class="cell" data-cell="c09-s06-seg"><script type="text/x-python">
 import numpy as np
 import matplotlib.pyplot as plt
 from course import shapes_image
@@ -571,12 +571,12 @@ plt.show()
 </script></div>
 </section>
 
-<section class="unit py" data-id="c09-s05-morepy" data-title="More Python for this section">
+<section class="unit py" data-id="c09-s06-morepy" data-title="More Python for this section">
   <h3 class="sub">More Python: detection libraries</h3>
   <p>The notes hold two read-only listings:</p>
   <ul><li>Ultralytics YOLO: predict, fine-tune and validate,</li><li>torchvision: a pretrained Faster R-CNN, and <code>torchvision.ops.nms</code>.</li></ul>
   <p class="notes-only">Ultralytics YOLO is the quickest way to train a detector on your own labeled images. The calls below follow its documentation (predict, train and val modes); the model file names change with each release, so check the documentation for the current one. The library is under the AGPL-3.0 license (GNU Affero General Public License); using it in a closed-source product needs an Enterprise license from Ultralytics.</p>
-  <div class="cell notes-only" data-cell="c09-s05-yolo" data-static data-note="Ultralytics does not run in the browser. Install it with pip install ultralytics and run this in Colab or your own Python."><script type="text/x-python">
+  <div class="cell notes-only" data-cell="c09-s06-yolo" data-static data-note="Ultralytics does not run in the browser. Install it with pip install ultralytics and run this in Colab or your own Python."><script type="text/x-python">
 from ultralytics import YOLO
 
 model = YOLO("yolo26n.pt")                   # a small detector pretrained on COCO
@@ -591,7 +591,7 @@ metrics = model.val()
 print(metrics.box.map50, metrics.box.map75, metrics.box.map)   # mAP50, mAP75, mAP50-95
 </script></div>
   <p class="notes-only">torchvision ships Faster R-CNN, Mask R-CNN and segmentation models (DeepLabV3, FCN) with weights pretrained on COCO. A detection model takes a list of image tensors of shape [C, H, W] with values in 0 to 1 and, in eval mode, returns one dictionary per image with <code>boxes</code> in (x1, y1, x2, y2) format, <code>labels</code> and <code>scores</code>. <code>torchvision.ops.nms</code> is the same algorithm as the cell above and can run on the GPU; it ignores classes, so call it per class (or use <code>torchvision.ops.batched_nms</code>) when boxes of different classes may overlap.</p>
-  <div class="cell notes-only" data-cell="c09-s05-tvdet" data-static data-note="PyTorch does not run in the browser. Install torch and torchvision and run this in Colab or your own Python."><script type="text/x-python">
+  <div class="cell notes-only" data-cell="c09-s06-tvdet" data-static data-note="PyTorch does not run in the browser. Install torch and torchvision and run this in Colab or your own Python."><script type="text/x-python">
 import torch
 from torchvision.io import decode_image
 from torchvision.models.detection import fasterrcnn_resnet50_fpn_v2, FasterRCNN_ResNet50_FPN_V2_Weights
@@ -614,9 +614,9 @@ print(len(pred["boxes"]), "boxes ->", len(keep), "after NMS at 0.3")
   <div class="speaker">These listings are in the notes only. Open the notes to copy them.</div>
 </section>
 
-<section class="unit py" data-id="c09-s05-ex1" data-title="Exercise: IoU">
+<section class="unit py" data-id="c09-s06-ex1" data-title="Exercise: IoU">
   <h3 class="sub">Exercise: intersection over union</h3>
-  <div class="exercise" data-ex="c09-s05-ex1" data-title="Exercise · auto-graded">
+  <div class="exercise" data-ex="c09-s06-ex1" data-title="Exercise · auto-graded">
     <div class="ex-q"><p>Complete <code>iou(a, b)</code> for two boxes given as corners <code>[x1, y1, x2, y2]</code> with <code>x1 &lt; x2</code> and <code>y1 &lt; y2</code>. Return the area of the overlap divided by the area of the union, as a float. Boxes that do not overlap, or only touch along an edge, have IoU 0.</p></div>
     <script type="text/x-python" class="starter">
 def iou(a, b):
@@ -652,9 +652,9 @@ def iou(a, b):
   <div class="speaker">The disjoint test catches the classic bug: two negative sizes multiply to a positive area.</div>
 </section>
 
-<section class="unit py" data-id="c09-s05-ex2" data-title="Exercise: NMS">
+<section class="unit py" data-id="c09-s06-ex2" data-title="Exercise: NMS">
   <h3 class="sub">Exercise: non-maximum suppression</h3>
-  <div class="exercise" data-ex="c09-s05-ex2" data-title="Exercise · auto-graded">
+  <div class="exercise" data-ex="c09-s06-ex2" data-title="Exercise · auto-graded">
     <div class="ex-q"><p>Complete <code>nms(boxes, scores, thr)</code>. <code>boxes</code> is a list of <code>[x1, y1, x2, y2]</code>, <code>scores</code> a list of the same length. Return the list of indices kept, in order of decreasing score: repeatedly keep the highest-scoring box that is left and remove every remaining box whose IoU with it is greater than <code>thr</code>. <code>iou</code> is already written.</p></div>
     <script type="text/x-python" class="starter">
 def iou(a, b):

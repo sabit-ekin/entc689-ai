@@ -36,7 +36,7 @@ KIND = {
     'c3rules': P, 'c3sweep': E, 'c3project': E, 'c3rlloop': E, 'c3explore': P, 'c3bandit': P,
     'c3sort': PRACTICE, 'c3pipeline': E, 'c3drift': E, 'c3split': P, 'c3complexity': E, 'c3fit': P,
     # Chapter 4
-    'c4squares': E, 'c4lsq': P, 'c4search': P, 'c4gdsync': E, 'gdbench': P, 'c4sigmoid': P,
+    'gdstory': E, 'c4squares': E, 'c4lsq': P, 'c4search': P, 'c4gdsync': E, 'gdbench': P, 'c4sigmoid': P,
     'c4lrfit': E, 'logreg': P, 'c4softmax': P, 'c4metrics': P, 'c4cv': P, 'overfit': P,
     'c4valley': P, 'c4reg': P, 'c4knnwalk': E, 'c4knn': P, 'c4impurity': P, 'c4dtscan': E, 'c4tree': P,
     'c4bagwalk': E, 'c4svmlift': E, 'c4nbwalk': E, 'c4forest': P, 'c4boost': P, 'c4svm': P, 'c4nb': E, 'c4bv': P, 'c4lc': P, 'c4gallery': P,
@@ -48,7 +48,7 @@ KIND = {
     'c6perceptron': P, 'c6xor': P, 'c6forward': P, 'nnplay': P, 'c6act': P, 'c6loss': P,
     'c7graph': P, 'c7backprop': P, 'sgd': P, 'c7epochs': P, 'c7curves': P, 'c7depth': P,
     'c7init': P, 'c7race': P, 'c7sched': P, 'c8dropout': P, 'c8dd': P,
-    'c9conv': P, 'c9pool': P, 'c9rnn': P, 'c9lstm': P, 'c9gnn': P,
+    'c9conv': P, 'c9pool': P, 'c9rnn': P, 'c9lstm': P, 'c9gnn': P, 'c9pinn': P,
     # Reinforcement learning
     'c10return': P, 'c10policy': P, 'c10sweep': P, 'c10vi': P, 'c10cliff': P, 'c10qlearn': P,
     'c10replay': P, 'c10dqn': P, 'c10reinforce': P, 'c10ppo': P, 'c10hack': P, 'c10sim2real': P,

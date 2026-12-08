@@ -175,14 +175,28 @@
     };
   };
 
+  // reads a typed number; NaN when the whole entry is not one. Accepted: an optional sign (also the minus sign −),
+  // decimals (1.5, .5, 1.), scientific notation (2e-3), thousands commas only in groups of three (12,345.6),
+  // a simple fraction a/b (3/4, -1/2.5) and, when the answer is in percent, a trailing % (the number stays in percent).
+  // "1,5", "1garbage", "1/0" and "" are rejected rather than read as a wrong or partial number.
+  const NUM = /^[+-]?(?:\d{1,3}(?:,\d{3})+(?:\.\d*)?|\d+\.?\d*|\.\d+)(?:e[+-]?\d+)?$/i;
+  function parseNum(text, unit) {
+    let t = String(text == null ? '' : text).trim().replace(/[\u2212\u2012\u2013]/g, '-').replace(/\s*([/%])\s*/g, '$1');   // spaces only around / and %
+    if (unit === '%' && t.endsWith('%')) t = t.slice(0, -1);
+    const one = x => (NUM.test(x) ? Number(x.replace(/,/g, '')) : NaN);
+    const f = t.split('/');
+    if (f.length === 2) { const a = one(f[0]), b = one(f[1]); return b ? a / b : NaN; }
+    return f.length === 1 ? one(t) : NaN;
+  }
+
   R.num = (box, it, api) => {
     const id = 'pzn' + (++uid); let tries = 0, done = false;
     box.innerHTML = stem(it) + `<div class="pz-num"><label for="${id}">${it.label}</label><input id="${id}" inputmode="decimal" autocomplete="off" spellcheck="false"><span>${it.unit}</span><button type="button" class="btn primary pz-go">Check</button></div>` + FB;
     const inp = box.querySelector('input');
     const check = () => {
       if (done) return;
-      const v = parseFloat(inp.value.replace(/,/g, '').replace('−', '-'));
-      if (!isFinite(v)) { fb(box, 'Type a number.'); return; }
+      const v = parseNum(inp.value, it.unit);
+      if (!isFinite(v)) { fb(box, 'Please enter a number, such as 0.25, -3, 1,200, 2e-3 or 3/4.'); inp.focus(); return; }
       tries++; api.tried();
       const ok = Math.abs(v - it.ans) <= it.tol + 1e-12;
       if (ok) { done = true; inp.disabled = true; box.querySelector('.pz-go').disabled = true; }
@@ -364,10 +378,10 @@
     let lockCards = () => {};
     function run(idx) {
       const sc = {}, tried = {}; let i = 0;
-      live.innerHTML = `<div class="pz-h"><b>${esc(opt.title || 'Practice')}</b><span class="pz-dots">${idx.map((_, k) => `<i title="Question ${k + 1}"></i>`).join('')}<i class="sum" title="Summary"></i></span></div>
+      live.innerHTML = `<div class="pz-h"><b>${esc(opt.title || 'Practice')}</b><span class="pz-dots" role="group" aria-label="Questions">${idx.map((_, k) => `<button type="button" title="Question ${k + 1}" aria-label="Question ${k + 1}"></button>`).join('')}<button type="button" class="sum" title="Summary" aria-label="Summary"></button></span></div>
         <div class="pz-b"><div class="pz-cards"></div><div class="pz-solp" hidden role="region" aria-label="Detailed solution"><div class="pz-solh"><b>Detailed solution</b><button type="button" class="pz-x">Close</button></div><div class="pz-solb"></div></div>${opt.gen ? genPanelHTML() : ''}</div>
-        <div class="pz-f"><button type="button" class="btn pz-prev">Previous</button><button type="button" class="btn pz-sol" hidden>Show the detailed solution</button><span class="pz-cnt"></span><button type="button" class="btn primary pz-next">Next</button></div>${opt.gen ? '<div class="pz-g"><button type="button" class="pz-genb">Make new problems with your own chatbot</button><span>a ready prompt and how to use it</span></div>' : ''}`;
-      const cards = live.querySelector('.pz-cards'), dots = [...live.querySelectorAll('.pz-dots i')];
+        <div class="pz-f"><button type="button" class="btn pz-prev">Previous</button><button type="button" class="btn pz-sol" hidden>Show the detailed solution</button><span class="pz-cnt" aria-live="polite"></span><button type="button" class="btn primary pz-next">Next</button></div>${opt.gen ? '<div class="pz-g"><button type="button" class="pz-genb">Make new problems with your own chatbot</button><span>a ready prompt and how to use it</span></div>' : ''}`;
+      const cards = live.querySelector('.pz-cards'), dots = [...live.querySelectorAll('.pz-dots button')];
       const prev = live.querySelector('.pz-prev'), next = live.querySelector('.pz-next'), solB = live.querySelector('.pz-sol'), cnt = live.querySelector('.pz-cnt');
       const solP = live.querySelector('.pz-solp'), solBody = live.querySelector('.pz-solb');
       const cardEls = idx.map((n, k) => {
@@ -383,7 +397,12 @@
       const sum = document.createElement('div'); sum.className = 'pz-card pz-sum'; cards.appendChild(sum);
       const all = cardEls.concat([sum]);
       function paint() {
-        dots.forEach((d, k) => (d.className = (k === i ? 'on ' : '') + (k === idx.length ? 'sum' : sc[k] == null ? '' : sc[k] === 1 ? 'r' : sc[k] > 0 ? 'h' : 'w')));
+        dots.forEach((d, k) => {
+          d.className = (k === i ? 'on ' : '') + (k === idx.length ? 'sum' : sc[k] == null ? '' : sc[k] === 1 ? 'r' : sc[k] > 0 ? 'h' : 'w');
+          const state = k === idx.length ? '' : sc[k] == null ? (tried[k] ? ', tried' : '') : sc[k] === 1 ? ', right first try' : sc[k] > 0 ? ', right after a retry' : ', missed';
+          d.setAttribute('aria-label', (k === idx.length ? 'Summary' : `Question ${k + 1}`) + state);
+          if (k === i) d.setAttribute('aria-current', 'step'); else d.removeAttribute('aria-current');
+        });
         const it = items[idx[i]];
         solB.hidden = !(i < idx.length && it && it.sol && (tried[i] || sc[i] != null));
       }
@@ -523,5 +542,5 @@
     return { redraw: api.redraw, onSlide: api.redraw, destroy() { window.removeEventListener('resize', onResize); } };
   };
 
-  window.Practice = { parse, build, typeset, shuffle };
+  window.Practice = { parse, build, typeset, shuffle, parseNum };
 })();

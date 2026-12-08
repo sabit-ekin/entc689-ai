@@ -1,11 +1,10 @@
-/* Chapter 9 simulations (Section 9.8, deploying models).
-   c9depquant  Playground: quantize the hidden layer of a tiny classifier to 8, 6, 4, 3 or 2 bits, with one scale
-               for the whole layer or one scale per channel; see the weights snap to the grid and the accuracy change
-   c9depdrift  Playground: a live sensor stream whose distribution you shift; the population stability index (PSI)
-               and the Kolmogorov-Smirnov (KS) statistic of a sliding window against the training data cross an alarm
-               line, while the accuracy, measured on labels that arrive late, may or may not move
+/* Chapter 9 simulations (section 9.8, self-supervised and contrastive learning).
+   c9sslpipe   Explainer: the SimCLR pipeline, one stage at a time (image, two augmentations, encoder, projection, loss)
+   c9sslembed  Playground: views on a circle trained with real NT-Xent (InfoNCE) gradient steps; temperature, batch size,
+               and what happens without negatives
    Contract: Widgets.NAME(el, ctx) -> { redraw(), onSlide?(), destroy?() }
-   Pure logic lives in W.c9deplib so it can be tested with node:  require('./widgets-ch09f.js') */
+   Pure logic lives in W.c9ssllib so it can be tested with node. The worked example and the Python cells of Section 9.8
+   use the same loss: views 2k and 2k+1 are the two views of image k. */
 (function () {
   'use strict';
   const root = typeof window !== 'undefined' ? window : globalThis;
@@ -15,318 +14,274 @@
   function rng(seed) {
     let a = seed >>> 0;
     const u = () => { a = (a + 0x6D2B79F5) >>> 0; let t = a; t = Math.imul(t ^ (t >>> 15), t | 1); t ^= t + Math.imul(t ^ (t >>> 7), t | 61); return ((t ^ (t >>> 14)) >>> 0) / 4294967296; };
-    const n = () => { let p = 0; while (p === 0) p = u(); const q = u(); return Math.sqrt(-2 * Math.log(p)) * Math.cos(2 * Math.PI * q); };
-    return { u, n };
+    return { u };
   }
 
-  /* ---------------- the tiny model of the quantization playground ---------------- */
-  // Three classes in 6 dimensions (each class mean is 2.5 along two axes, unit noise). The model is
-  // 6 -> 16 ReLU units -> 3 scores: random hidden weights, output layer fitted by least squares (small ridge).
-  // Then every hidden channel j is multiplied by c_j (from 1 down to 1/30) and its output column divided by c_j.
-  // ReLU(c z) = c ReLU(z) for c > 0, so the float model computes exactly the same function, but the channels now
-  // have weight ranges that differ by a factor of 30, as channels of real convolutional layers do.
-  const QD = 6, QH = 16, QK = 3, SPREAD = 30;
-  function qdata(n, seed) {
-    const r = rng(seed), X = [], y = [];
-    const M = [[1, 0, 0, 0.5, 0, 0], [0, 1, 0, 0, 0.5, 0], [0, 0, 1, 0, 0, 0.5]].map(m => m.map(v => 2.5 * v));
-    for (let i = 0; i < n; i++) { const k = i % QK; X.push(M[k].map(v => v + r.n())); y.push(k); }
-    return { X, y };
-  }
-  function solve(A, B) {               // Gauss-Jordan with partial pivoting; A: n x n, B: n x m
-    const n = A.length, M = A.map((row, i) => row.concat(B[i]));
-    for (let c = 0; c < n; c++) {
-      let p = c;
-      for (let r = c + 1; r < n; r++) if (Math.abs(M[r][c]) > Math.abs(M[p][c])) p = r;
-      const t = M[c]; M[c] = M[p]; M[p] = t;
-      for (let r = 0; r < n; r++) { if (r === c) continue; const f = M[r][c] / M[c][c]; for (let k = c; k < M[r].length; k++) M[r][k] -= f * M[c][k]; }
+  /* ---------------- NT-Xent (the InfoNCE loss of SimCLR) ----------------
+     Z: 2N vectors of length 1; the partner of view i is i ^ 1 (views 0,1 come from image 0, views 2,3 from image 1, ...).
+     loss = mean over the 2N views of  -log( exp(s_ip / tau) / sum_{k != i} exp(s_ik / tau) ),  s = dot products.
+     neg = false keeps only the pull term  -s_ip / tau  (no negatives in the loss).
+     Returns { L, P (softmax rows, P[i][i] = 0), S (similarities), G (gradient dL/dz_i) }.
+     Gradient: dL/dz_i = ( sum_k (P_ik + P_ki) z_k  -  2 z_p(i) ) / (2N tau). */
+  function ntxent(Z, tau, neg = true) {
+    const M = Z.length, d = Z[0].length;
+    const S = Z.map(a => Z.map(b => a.reduce((s, v, k) => s + v * b[k], 0)));
+    const P = [], G = Z.map(() => new Array(d).fill(0));
+    let L = 0;
+    for (let i = 0; i < M; i++) {
+      const p = i ^ 1, row = new Array(M).fill(0);
+      let mx = -Infinity, den = 0;
+      for (let k = 0; k < M; k++) if (k !== i) mx = Math.max(mx, S[i][k] / tau);
+      for (let k = 0; k < M; k++) if (k !== i) { row[k] = Math.exp(S[i][k] / tau - mx); den += row[k]; }
+      for (let k = 0; k < M; k++) row[k] /= den;
+      P.push(row);
+      L += neg ? -(S[i][p] / tau - mx - Math.log(den)) : -S[i][p] / tau;
     }
-    return M.map((row, i) => row.slice(n).map(v => v / M[i][i]));
+    L /= M;
+    for (let i = 0; i < M; i++) {
+      const p = i ^ 1;
+      for (let k = 0; k < M; k++) {
+        const c = (neg ? P[i][k] + P[k][i] : 0) - (k === p ? 2 : 0);
+        if (c) for (let t = 0; t < d; t++) G[i][t] += c * Z[k][t] / (M * tau);
+      }
+    }
+    return { L, P, S, G };
   }
-  const relu = v => (v > 0 ? v : 0);
-  function hidden(W1, b1, x) { return W1.map((w, j) => relu(w.reduce((s, wi, i) => s + wi * x[i], 0) + b1[j])); }
-  function buildModel(seed = 7) {
-    const r = rng(seed), W1 = [], b1 = [];
-    for (let j = 0; j < QH; j++) { W1.push(Array.from({ length: QD }, () => r.n())); b1.push(0.5 * r.n()); }
-    const tr = qdata(600, 11), P = QH + 1;
-    const A = Array.from({ length: P }, () => new Array(P).fill(0)), B = Array.from({ length: P }, () => new Array(QK).fill(0));
-    tr.X.forEach((x, i) => {
-      const f = hidden(W1, b1, x).concat([1]);
-      for (let a = 0; a < P; a++) { for (let b = 0; b < P; b++) A[a][b] += f[a] * f[b]; B[a][tr.y[i]] += f[a]; }
+  const unit = th => th.map(a => [Math.cos(a), Math.sin(a)]);
+  // One gradient step on the angles of 2N points on the unit circle. The step of each point is capped at 0.12 rad so a
+  // small temperature (large gradients) stays stable; the step size is otherwise the same for every temperature.
+  const LR = 0.02, CAP = 0.12;
+  function circleStep(th, tau, neg = true) {
+    const r = ntxent(unit(th), tau, neg), M = th.length;
+    return th.map((a, i) => {
+      const g = -Math.sin(a) * r.G[i][0] + Math.cos(a) * r.G[i][1];
+      return a - Math.max(-CAP, Math.min(CAP, LR * M * g));
     });
-    for (let a = 0; a < QH; a++) A[a][a] += 1e-3 * tr.X.length;
-    const Wt = solve(A, B);
-    const order = Array.from({ length: QH }, (_, j) => j);
-    for (let i = QH - 1; i > 0; i--) { const k = Math.floor(r.u() * (i + 1)); const t = order[i]; order[i] = order[k]; order[k] = t; }
-    const c = order.map(o => Math.pow(SPREAD, -o / (QH - 1)));
-    return {
-      W1: W1.map((w, j) => w.map(v => v * c[j])), b1: b1.map((v, j) => v * c[j]), c,
-      W2: Array.from({ length: QK }, (_, k) => Array.from({ length: QH }, (_, j) => Wt[j][k] / c[j])),
-      b2: Array.from({ length: QK }, (_, k) => Wt[QH][k])
-    };
   }
-  // Symmetric weight quantization: q = round(w / s), clipped to [-(2^(b-1) - 1), 2^(b-1) - 1], w_hat = s q.
-  // perChannel: one scale per row (output channel), s_j = max|w_j| / qmax; otherwise one scale for the whole layer.
-  function quantize(Wm, bits, perChannel) {
-    const qmax = Math.pow(2, bits - 1) - 1, rowMax = Wm.map(r => Math.max.apply(null, r.map(Math.abs))), all = Math.max.apply(null, rowMax);
-    const scales = rowMax.map(m => (perChannel ? m : all) / qmax);
-    const Q = Wm.map((r, j) => r.map(v => Math.max(-qmax, Math.min(qmax, Math.round(v / scales[j])))));
-    return { Q, scales, What: Q.map((r, j) => r.map(q => q * scales[j])), qmax };
-  }
-  function accuracy(model, W1, data) {
-    let ok = 0;
-    data.X.forEach((x, i) => {
-      const h = hidden(W1, model.b1, x), z = model.W2.map((w, k) => w.reduce((s, wi, j) => s + wi * h[j], 0) + model.b2[k]);
-      let best = 0; z.forEach((v, k) => { if (v > z[best]) best = k; });
-      if (best === data.y[i]) ok++;
-    });
-    return ok / data.X.length;
-  }
-  // Everything the playground shows for one setting.
-  function quantReport(model, test, bits, perChannel) {
-    const q = quantize(model.W1, bits, perChannel);
-    let num = 0, den = 0, zeros = 0, total = 0;
-    model.W1.forEach((r, j) => r.forEach((v, i) => { const e = q.What[j][i] - v; num += e * e; den += v * v; total++; if (q.Q[j][i] === 0) zeros++; }));
-    const deadChannels = q.Q.filter(r => r.every(v => v === 0)).length;
-    return { acc: accuracy(model, q.What, test), relErr: Math.sqrt(num / den), zeros, total, deadChannels, scales: q.scales, What: q.What, qmax: q.qmax,
-      bytes: Math.ceil(total * bits / 8) + 4 * q.scales.filter((s, j, a) => perChannel || j === 0).length };
-  }
-
-  /* ---------------- drift statistics ---------------- */
-  // Bin edges at the reference data's quantiles (equal-frequency bins); the outer bins are open.
-  function quantileEdges(ref, bins) {
-    const s = ref.slice().sort((a, b) => a - b), e = [];
-    for (let k = 1; k < bins; k++) e.push(s[Math.floor(k * s.length / bins)]);
-    return e;
-  }
-  function binFractions(xs, edges) {
-    const c = new Array(edges.length + 1).fill(0);
-    xs.forEach(x => { let k = 0; while (k < edges.length && x >= edges[k]) k++; c[k]++; });
-    return c.map(v => v / xs.length);
-  }
-  // Population stability index: sum over bins of (a - e) ln(a / e). Empty bins get a small floor (1e-4).
-  function psi(expected, actual, eps = 1e-4) {
-    return expected.reduce((s, e, k) => { const ee = Math.max(e, eps), aa = Math.max(actual[k], eps); return s + (aa - ee) * Math.log(aa / ee); }, 0);
-  }
-  // Two-sample Kolmogorov-Smirnov statistic: the largest gap between the two empirical distribution functions.
-  function ksStat(a, b) {
-    const x = a.slice().sort((p, q) => p - q), y = b.slice().sort((p, q) => p - q);
-    let i = 0, j = 0, d = 0;
-    while (i < x.length && j < y.length) {
-      const v = Math.min(x[i], y[j]);
-      while (i < x.length && x[i] <= v) i++;
-      while (j < y.length && y[j] <= v) j++;
-      d = Math.max(d, Math.abs(i / x.length - j / y.length));
+  // Share of views whose nearest other view is their own partner.
+  function pairAcc(th) {
+    const M = th.length; let ok = 0;
+    for (let i = 0; i < M; i++) {
+      let best = -1, bs = -Infinity;
+      for (let k = 0; k < M; k++) if (k !== i) { const s = Math.cos(th[i] - th[k]); if (s > bs) { bs = s; best = k; } }
+      if (best === (i ^ 1)) ok++;
     }
-    return d;
+    return ok / M;
   }
-  // Large-sample 5% critical value of the two-sample KS statistic: 1.358 sqrt((n + m) / (n m)).
-  const ksCrit = (n, m) => 1.358 * Math.sqrt((n + m) / (n * m));
+  // Crowding: length of the mean vector, 1 when every point sits in one spot, 0 when they are spread evenly.
+  function crowding(th) { let c = 0, s = 0; th.forEach(a => { c += Math.cos(a); s += Math.sin(a); }); return Math.hypot(c, s) / th.length; }
+  // An untrained encoder: every view lands in a narrow arc around the top of the circle, in random order.
+  function start(n, seed) { const r = rng(seed); return Array.from({ length: 2 * n }, () => Math.PI / 2 + (r.u() - 0.5) * Math.PI * 0.6); }
+  function train(th, tau, neg, steps) { let t = th; for (let s = 0; s < steps; s++) t = circleStep(t, tau, neg); return t; }
 
-  // The stream: a bearing temperature, N(70, 4) in the training data. A pump fails within 30 days with probability
-  // sigmoid((t - theta) / 1.5), theta = 76; the model predicts "fail" when t > 76. Concept drift moves theta to 72:
-  // the same temperatures now mean more failures, while the input distribution does not change.
-  const S = { mu: 70, sd: 4, theta: 76, thetaDrift: 72, slope: 1.5, perTick: 25, window: 500, nRef: 2000, bins: 10, delay: 12, hist: 80 };
-  function makeStream(seed = 3) {
-    const r = rng(seed), ref = [];
-    for (let i = 0; i < S.nRef; i++) ref.push(S.mu + S.sd * r.n());
-    const edges = quantileEdges(ref, S.bins), eRef = binFractions(ref, edges);
-    const st = { r, ref, edges, eRef, ticks: [], t: 0 };
-    return st;
-  }
-  // One tick: perTick new readings with mean shift `shift` (deg C) and spread factor `spread`; labels drawn now but
-  // only "arrive" `delay` ticks later. Returns the monitor's numbers after the tick.
-  function tick(st, shift, spread, concept) {
-    const xs = [], ys = [], theta = concept ? S.thetaDrift : S.theta;
-    for (let i = 0; i < S.perTick; i++) {
-      const x = S.mu + shift + S.sd * spread * st.r.n();
-      xs.push(x); ys.push(st.r.u() < 1 / (1 + Math.exp(-(x - theta) / S.slope)) ? 1 : 0);
-    }
-    st.ticks.push({ xs, ys, t: st.t++ });
-    return monitor(st);
-  }
-  function monitor(st) {
-    const need = S.window / S.perTick, recent = st.ticks.slice(-need), live = [].concat.apply([], recent.map(k => k.xs));
-    const labeled = st.ticks.slice(0, Math.max(0, st.ticks.length - S.delay)).slice(-need);
-    let ok = 0, n = 0;
-    labeled.forEach(k => k.xs.forEach((x, i) => { n++; if ((x > S.theta ? 1 : 0) === k.ys[i]) ok++; }));
-    const a = binFractions(live, st.edges);
-    return { psi: psi(st.eRef, a), ks: ksStat(st.ref, live), crit: ksCrit(st.ref.length, live.length), acc: n ? ok / n : NaN, frac: a, n: live.length };
-  }
+  // The fixed batch of the pipeline explainer: three images, two views each, embedded at these angles (degrees).
+  const PIPE_DEG = [30, 60, 90, 140, 230, 270];
 
-  W.c9deplib = { rng, qdata, buildModel, quantize, accuracy, quantReport, quantileEdges, binFractions, psi, ksStat, ksCrit, S, makeStream, tick, monitor, QH, QD, SPREAD };
-  if (typeof document === 'undefined') return;
+  W.c9ssllib = { rng, ntxent, unit, circleStep, pairAcc, crowding, start, train, PIPE_DEG, LR, CAP };
+  if (typeof document === 'undefined') { if (typeof module !== 'undefined') module.exports = W.c9ssllib; return; }
 
   /* ---------------- shared DOM helpers ---------------- */
   let uid = 0;
   const esc = s => String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
   const reduced = () => (root.GD && root.GD.reducedMotion) ? root.GD.reducedMotion() : false;
-  const pct = v => (100 * v).toFixed(1) + '%';
+  const PAL = ['blue', 'orange', 'teal', 'rose', 'gold', 'purple', 'green', 'slate'];
 
-  if (!document.getElementById('c9dep-style')) {
-    const st = document.createElement('style'); st.id = 'c9dep-style';
+  if (!document.getElementById('c9ssl-style')) {
+    const st = document.createElement('style'); st.id = 'c9ssl-style';
     st.textContent = `
-.c9dep-svg { width: 100%; display: block; }
-html.slides .c9dep-svg { max-height: 15em; }
-.c9dep-svg text { font: 500 12px var(--ui); fill: var(--ink); }
-.c9dep-svg text.sm { font-size: 10.5px; fill: var(--ink-2); }
-.c9dep-svg text.b { font-weight: 700; }
-.c9dep-svg .ax { stroke: var(--line); stroke-width: 1; fill: none; }
-.c9dep-svg .grid { stroke: var(--line); stroke-width: 1; stroke-dasharray: 2 3; }
-.c9dep-seg { display: inline-flex; flex-wrap: wrap; border: 1px solid var(--line); border-radius: 8px; overflow: hidden; margin: .1em 0 .35em; }
-.c9dep-seg button { font: 600 .8em var(--ui); padding: .34em .6em; border: 0; border-right: 1px solid var(--line); background: var(--surface); color: var(--ink); cursor: pointer; }
-.c9dep-seg button:last-child { border-right: 0; }
-.c9dep-seg button.on { background: var(--p-blue); color: var(--surface); }
-.bench p.c9dep-lab, html.slides .unit .bench p.c9dep-lab { font: 600 .74em var(--ui); color: var(--ink-2); margin: .3em 0 0; }
-.c9dep-msg { font: 400 .84em/1.45 var(--ui); color: var(--ink); background: var(--sunk); border-radius: 8px; padding: .45em .65em; height: 5.9em; overflow: auto; margin-top: .4em; }
-html.slides .c9dep-msg { height: 4.7em; font-size: .8em; }
-.c9dep-msg b { color: var(--p-blue); }
-.c9dep-msg b.warn { color: var(--p-rose); }`;
+.c9ssl-svg { width: 100%; display: block; }
+html.slides .c9ssl-svg { max-height: 15em; }
+.c9ssl-svg .pf { fill: var(--ps); stroke: var(--pc); stroke-width: 1.6; }
+.c9ssl-svg .ps { stroke: var(--pc); fill: none; stroke-width: 2.4; }
+.c9ssl-svg .pd { fill: var(--pc); stroke: none; }
+.c9ssl-svg text { font: 500 12.5px var(--ui); fill: var(--ink); }
+.c9ssl-svg text.sm { font-size: 11px; fill: var(--ink-2); }
+.c9ssl-svg text.b { font-weight: 700; }
+.c9ssl-svg .ax { stroke: var(--line); stroke-width: 1; fill: none; }
+.c9ssl-svg .arr { stroke: var(--ink-2); stroke-width: 1.6; fill: none; }
+.c9ssl-svg .stage { transition: opacity .35s; }
+.c9ssl-svg .stage.off { opacity: .14; }
+.c9ssl-svg .stage.on .hl { stroke: var(--p-blue) !important; stroke-width: 2.6 !important; }
+.c9ssl-msg { font: 400 .84em/1.45 var(--ui); color: var(--ink); background: var(--sunk); border-radius: 8px; padding: .45em .65em; height: 5.2em; overflow: auto; }
+html.slides .c9ssl-msg { height: 4.7em; font-size: .8em; }
+.c9ssl-msg b { color: var(--p-blue); }
+.c9ssl-pills { display: flex; flex-wrap: wrap; gap: .3em; margin: .1em 0 .4em; }
+.c9ssl-pills span { font: 700 .7em var(--ui); padding: .28em .6em; border-radius: 999px; border: 1.5px solid var(--line); color: var(--ink-2); }
+.c9ssl-pills span.done { border-color: var(--p-blue); color: var(--p-blue); }
+.c9ssl-pills span.on { background: var(--p-blue); border-color: var(--p-blue); color: var(--surface); }
+.c9ssl-pad { padding: .5em .8em .8em; }
+.c9ssl-step { font: 600 .76em var(--mono); color: var(--ink-2); }`;
     document.head.appendChild(st);
-  }
-  function slider(label, min, max, step, val) {
-    const id = 'c9dep-' + (++uid);
-    return { id, html: `<div class="r"><label for="${id}">${label}</label><output for="${id}">${val}</output></div><input type="range" id="${id}" min="${min}" max="${max}" step="${step}" value="${val}">` };
   }
 
   /* ====================================================================
-     c9depquant: quantize the hidden layer, per tensor or per channel
+     c9sslpipe: the SimCLR pipeline, stage by stage
      ==================================================================== */
-  W.c9depquant = function (el) {
-    const L = W.c9deplib, model = L.buildModel(), test = L.qdata(600, 23), floatAcc = L.accuracy(model, model.W1, test);
-    const BITS = [8, 6, 4, 3, 2];
-    let bits = 8, perCh = false;
+  // A small picture (sky, sun, hill, tree) drawn in a 70 x 70 box. Colors come from palette tokens so a "color
+  // distortion" is a different set of tokens and "grayscale" is the slate token everywhere.
+  function picture(cols, flip) {
+    const [sky, sun, hill, tree] = cols;
+    const g = `<rect x="0" y="0" width="70" height="70" style="fill:var(--p-${sky}-soft)"/>` +
+      `<circle cx="52" cy="17" r="9" style="fill:var(--p-${sun})"/>` +
+      `<path d="M0,52 Q22,34 44,48 T70,44 V70 H0 Z" style="fill:var(--p-${hill})"/>` +
+      `<rect x="17" y="34" width="4" height="14" style="fill:var(--ink-2)"/><circle cx="19" cy="31" r="9" style="fill:var(--p-${tree})"/>`;
+    return flip ? `<g transform="translate(70,0) scale(-1,1)">${g}</g>` : g;
+  }
+  W.c9sslpipe = function (el) {
+    const L = W.c9ssllib, k = ++uid, cid = 'c9ssl-c' + k, fid = 'c9ssl-f' + k, mid = 'c9ssl-m' + k;
+    // similarities of the six views of the fixed batch, and the loss of view 0 at tau = 0.2
+    const Z = L.unit(L.PIPE_DEG.map(d => d * Math.PI / 180)), R = L.ntxent(Z, 0.2);
+    const p01 = R.P[0][1];
+    const STEPS = [
+      { t: '1 Image', cap: '<b>One unlabeled image.</b> No label, no caption: just pixels. The task will be made from the image itself.' },
+      { t: '2 Two views', cap: '<b>Two random augmentations.</b> One view is cropped, enlarged and recolored; the other is flipped, gray and blurred. Both still show the same scene, so they form a <b>positive pair</b>.' },
+      { t: '3 Encoder f', cap: '<b>The same encoder f</b> (for example a ResNet-50, shared weights) turns each view into a representation h, a vector of 2,048 numbers for that network.' },
+      { t: '4 Head g', cap: '<b>A small projection head g</b>, a multilayer perceptron (MLP) with one hidden layer, maps h to a shorter vector z, scaled to length 1. The loss is computed on z.' },
+      { t: '5 Pull', cap: `<b>Pull the pair together.</b> The cosine similarity of z and z′ should be high. Here it is ${R.S[0][1].toFixed(2)}.` },
+      { t: '6 Push', cap: `<b>Push every other view away.</b> A batch of N = 3 images gives 2N = 6 views. Each row of the matrix is one softmax over the 5 other views; the partner should win. Row 1 gives it ${(p01 * 100).toFixed(0)} % at τ = 0.2.` },
+      { t: '7 Keep f', cap: '<b>After training, keep f and throw g away.</b> The representation h is what you reuse: for a linear probe, k-nearest neighbors or fine-tuning on a small labeled set.' }
+    ];
     el.innerHTML = `
-      <div class="bench-h"><b>${esc(el.dataset.title || 'Quantizing a tiny model')}</b><span class="mini">16 hidden channels × 6 weights; 600 test points, 3 classes</span></div>
-      <div class="bench-b">
-        <svg class="c9dep-svg" viewBox="0 0 440 300" role="img" aria-label="Each row is one channel of the hidden layer. Hollow dots are the float weights, filled dots the quantized ones, tick marks the quantization grid."></svg>
-        <div class="panel">
-          <p class="c9dep-lab">Bits per weight</p>
-          <div class="c9dep-seg" role="group" aria-label="Bits">${BITS.map(b => `<button type="button" data-b="${b}">${b}</button>`).join('')}</div>
-          <p class="c9dep-lab">Scale</p>
-          <div class="c9dep-seg" role="group" aria-label="Scale"><button type="button" data-c="0">one per layer</button><button type="button" data-c="1">one per channel</button></div>
-          <div class="metrics"><div><span>Float accuracy</span><b data-o="f"></b></div><div><span>Quantized</span><b data-o="q"></b></div><div><span>Weights → 0</span><b data-o="z"></b></div></div>
-          <div class="c9dep-msg" aria-live="polite"></div>
-        </div>
+      <div class="bench-h"><b>${esc(el.dataset.title || 'The SimCLR pipeline')}</b><span class="mini">one positive pair, then the whole batch</span></div>
+      <svg class="c9ssl-svg" viewBox="0 0 720 270" role="img" aria-label="SimCLR: an image, two augmented views, a shared encoder f giving h, a projection head g giving z, and a contrastive loss over a batch of six views"></svg>
+      <div class="c9ssl-pad">
+        <div class="c9ssl-pills">${STEPS.map((s, i) => `<span data-s="${i}">${s.t}</span>`).join('')}</div>
+        <div class="c9ssl-msg" aria-live="polite"></div>
+        <div class="btns" style="margin-top:.5em"><button class="btn" data-a="back">Back</button><button class="btn" data-a="next">Next</button><button class="btn primary" data-a="play">Play</button></div>
       </div>`;
     const $ = s => el.querySelector(s), svg = $('svg');
-    const X0 = 96, X1 = 430;
-    function render() {
-      const R = L.quantReport(model, test, bits, perCh);
-      el.querySelectorAll('[data-b]').forEach(b => b.classList.toggle('on', +b.dataset.b === bits));
-      el.querySelectorAll('[data-c]').forEach(b => b.classList.toggle('on', +b.dataset.c === (perCh ? 1 : 0)));
-      const rowsSorted = model.c.map((c, j) => [c, j]).sort((a, b) => b[0] - a[0]).map(p => p[1]);
-      let out = `<text class="b" x="4" y="13">channel</text><text class="sm" x="${X0}" y="13">each row on its own scale: −max … +max of that channel</text>`;
-      rowsSorted.forEach((j, k) => {
-        const y = 30 + k * 16.4, w = model.W1[j], m = Math.max.apply(null, w.map(Math.abs)), sx = v => X0 + (v / m + 1) / 2 * (X1 - X0);
-        const dead = R.What[j].every(v => v === 0);
-        out += `<text class="sm" x="4" y="${y + 4}">×${model.c[j] < 0.1 ? model.c[j].toFixed(3) : model.c[j].toFixed(2)}</text>`;
-        out += `<line class="ax" x1="${X0}" y1="${y}" x2="${X1}" y2="${y}"/>`;
-        const s = R.scales[j];
-        const nLev = Math.floor(m / s + 1e-9);
-        if (nLev <= 40) for (let q = -nLev; q <= nLev; q++) { const x = sx(q * s); out += `<line x1="${x.toFixed(1)}" y1="${y - 4}" x2="${x.toFixed(1)}" y2="${y + 4}" style="stroke:var(--ink-2);stroke-width:${q === 0 ? 1.6 : 0.8}"/>`; }
-        else out += `<rect x="${X0}" y="${y - 3}" width="${X1 - X0}" height="6" style="fill:var(--line);opacity:.5"/>`;
-        w.forEach((v, i) => {
-          out += `<circle cx="${sx(v).toFixed(1)}" cy="${y}" r="4" style="fill:none;stroke:var(--p-teal);stroke-width:1.4"/>`;
-          out += `<circle cx="${sx(R.What[j][i]).toFixed(1)}" cy="${y}" r="2.6" style="fill:${dead ? 'var(--p-rose)' : 'var(--p-blue)'}"/>`;
-        });
-      });
-      out += `<text class="sm" x="${X0}" y="297">hollow: float weight · filled: quantized · ticks: the levels this channel can use</text>`;
-      svg.innerHTML = out;
-      $('[data-o=f]').textContent = pct(floatAcc); $('[data-o=q]').textContent = pct(R.acc);
-      $('[data-o=z]').textContent = R.zeros + ' / ' + R.total;
-      const drop = floatAcc - R.acc;
-      let msg = `<b>${bits} bits, ${perCh ? 'one scale per channel' : 'one scale for the layer'}.</b> Weight error ${pct(R.relErr)} (root mean square, relative); ${R.bytes} bytes for the layer instead of ${R.total * 4} in 32-bit floats. `;
-      if (!perCh && R.deadChannels > 0) msg += `<b class="warn">${R.deadChannels} of 16 channels</b> rounded to all zeros (rose dots): their weights are smaller than half of the layer's step, which the largest channel sets. `;
-      if (drop > 0.05) msg += `Accuracy fell by ${(100 * drop).toFixed(1)} points.` + (perCh ? '' : ' Try one scale per channel.');
-      else msg += perCh ? 'Every channel gets its own step, so each keeps its levels.' : 'Accuracy barely moves.';
-      $('.c9dep-msg').innerHTML = msg;
+    const arrow = (x1, y1, x2, y2) => `<line class="arr" x1="${x1}" y1="${y1}" x2="${x2}" y2="${y2}" marker-end="url(#${mid})"/>`;
+    const trap = (x, y, w, h, c, lab, sub) => `<path class="pf hl" d="M${x},${y} L${x + w},${y + h * 0.18} L${x + w},${y + h * 0.82} L${x},${y + h} Z" style="fill:var(--p-${c}-soft);stroke:var(--p-${c});stroke-width:1.5"/>` +
+      `<text class="b" x="${x + w / 2}" y="${y + h / 2 + 2}" text-anchor="middle" style="fill:var(--p-${c})">${lab}</text><text class="sm" x="${x + w / 2}" y="${y + h / 2 + 18}" text-anchor="middle">${sub}</text>`;
+    const vec = (x, y, n, c, lab) => { let s = ''; for (let i = 0; i < n; i++) s += `<rect x="${x}" y="${y + i * 9}" width="14" height="8" rx="1.5" style="fill:var(--p-${c});opacity:${0.35 + 0.65 * ((i * 37) % 10) / 10}"/>`; return s + `<text class="b" x="${x + 7}" y="${y - 6}" text-anchor="middle">${lab}</text>`; };
+    // matrix of the batch (right side)
+    function matrix() {
+      const x0 = 556, y0 = 70, c = 22;
+      let s = `<text class="b" x="${x0 + 3 * c}" y="${y0 - 26}" text-anchor="middle">batch of 6 views</text><text class="sm" x="${x0 + 3 * c}" y="${y0 - 10}" text-anchor="middle">softmax of each row, τ = 0.2</text>`;
+      for (let i = 0; i < 6; i++) for (let j = 0; j < 6; j++) {
+        const x = x0 + j * c, y = y0 + i * c, pos = j === (i ^ 1);
+        if (i === j) { s += `<rect x="${x}" y="${y}" width="${c - 2}" height="${c - 2}" rx="3" style="fill:var(--surface);stroke:var(--line)"/><path d="M${x + 4},${y + 4} L${x + c - 6},${y + c - 6}" style="stroke:var(--line)"/>`; continue; }
+        const p = R.P[i][j];
+        s += `<rect x="${x}" y="${y}" width="${c - 2}" height="${c - 2}" rx="3" style="fill:var(--p-${pos ? 'blue' : 'rose'});fill-opacity:${(0.08 + 0.9 * p).toFixed(2)};stroke:${pos ? 'var(--p-blue)' : 'var(--line)'};stroke-width:${pos ? 2 : 1}"/>`;
+      }
+      for (let i = 0; i < 6; i++) s += `<circle cx="${x0 - 10}" cy="${y0 + i * c + 10}" r="5" style="fill:var(--p-${PAL[i >> 1]})"/><circle cx="${x0 + i * c + 10}" cy="${y0 + 6 * c + 8}" r="5" style="fill:var(--p-${PAL[i >> 1]})"/>`;
+      s += `<text class="sm" x="${x0 + 3 * c}" y="${y0 + 6 * c + 30}" text-anchor="middle">blue frame: the partner</text>`;
+      return s;
     }
-    el.querySelectorAll('[data-b]').forEach(b => b.onclick = () => { bits = +b.dataset.b; render(); });
-    el.querySelectorAll('[data-c]').forEach(b => b.onclick = () => { perCh = b.dataset.c === '1'; render(); });
-    render();
-    return { redraw() {}, onSlide() {}, destroy() {} };
+    function render(step) {
+      const on = i => step >= i ? (step === i ? 'stage on' : 'stage') : 'stage off';
+      const pullOn = step >= 4 && step <= 5, keep = step === 6;
+      svg.innerHTML = `<defs><marker id="${mid}" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink-2)"/></marker>` +
+        `<clipPath id="${cid}"><rect x="0" y="0" width="70" height="70" rx="6"/></clipPath><filter id="${fid}"><feGaussianBlur stdDeviation="1.4"/></filter></defs>` +
+        // 1 image
+        `<g class="${on(0)}"><g transform="translate(10,100)"><g clip-path="url(#${cid})">${picture(['blue', 'gold', 'green', 'teal'])}</g><rect class="hl" x="0" y="0" width="70" height="70" rx="6" style="fill:none;stroke:var(--line)"/></g><text class="b" x="45" y="190" text-anchor="middle">image x</text></g>` +
+        // 2 views
+        `<g class="${on(1)}">${arrow(84, 125, 118, 72)}${arrow(84, 145, 118, 198)}` +
+        `<g transform="translate(122,30)"><g clip-path="url(#${cid})"><g transform="translate(-28,-12) scale(1.6)">${picture(['purple', 'orange', 'teal', 'rose'])}</g></g><rect class="hl" x="0" y="0" width="70" height="70" rx="6" style="fill:none;stroke:var(--line)"/></g>` +
+        `<g transform="translate(122,170)"><g clip-path="url(#${cid})"><g filter="url(#${fid})">${picture(['slate', 'slate', 'slate', 'slate'], true)}</g></g><rect class="hl" x="0" y="0" width="70" height="70" rx="6" style="fill:none;stroke:var(--line)"/></g>` +
+        `<text class="sm" x="157" y="18" text-anchor="middle">crop + color</text><text class="sm" x="157" y="258" text-anchor="middle">flip + gray + blur</text></g>` +
+        // 3 encoder
+        `<g class="${on(2)}">${arrow(196, 65, 222, 65)}${arrow(196, 205, 222, 205)}${trap(224, 30, 70, 70, 'green', 'f', 'encoder')}${trap(224, 170, 70, 70, 'green', 'f', 'same weights')}` +
+        `<path d="M259,104 V164" style="stroke:var(--p-green);stroke-dasharray:4 3;stroke-width:1.5"/>${arrow(296, 65, 314, 65)}${arrow(296, 205, 314, 205)}${vec(316, 38, 6, 'green', 'h')}${vec(316, 178, 6, 'green', 'h′')}</g>` +
+        // 4 head
+        `<g class="${on(3)}" style="opacity:${keep ? 0.14 : ''}">${arrow(334, 65, 352, 65)}${arrow(334, 205, 352, 205)}${trap(354, 40, 50, 50, 'purple', 'g', 'head')}${trap(354, 180, 50, 50, 'purple', 'g', 'head')}${arrow(406, 65, 424, 65)}${arrow(406, 205, 424, 205)}${vec(426, 47, 4, 'purple', 'z')}${vec(426, 187, 4, 'purple', 'z′')}</g>` +
+        // 5 pull
+        `<g class="${on(4)}" style="opacity:${keep ? 0.14 : ''}"><path d="M452,70 C492,90 492,180 452,200" style="fill:none;stroke:var(--p-blue);stroke-width:${pullOn ? 2.8 : 1.6}"/>` +
+        `<text class="b" x="486" y="132" style="fill:var(--p-blue)">pull</text><text class="sm" x="486" y="148">cos = ${R.S[0][1].toFixed(2)}</text></g>` +
+        // 6 push: the batch matrix
+        `<g class="${on(5)}" style="opacity:${keep ? 0.14 : ''}">${matrix()}</g>` +
+        // 7 keep f
+        (keep ? `<rect x="216" y="22" width="150" height="226" rx="10" style="fill:none;stroke:var(--p-blue);stroke-width:2.4;stroke-dasharray:7 4"/><text class="b" x="291" y="264" text-anchor="middle" style="fill:var(--p-blue)">keep f and h</text>` : '');
+      $('.c9ssl-msg').innerHTML = STEPS[step].cap;
+      el.querySelectorAll('[data-s]').forEach((p, i) => { p.classList.toggle('on', i === step); p.classList.toggle('done', i < step); });
+      $('[data-a=back]').disabled = step === 0; $('[data-a=next]').disabled = step === STEPS.length - 1;
+    }
+    let step = 0, timer = 0;
+    function stop() { clearInterval(timer); timer = 0; $('[data-a=play]').textContent = 'Play'; }
+    function play() {
+      if (timer) { stop(); return; }
+      if (reduced()) { step = STEPS.length - 1; render(step); return; }
+      step = step >= STEPS.length - 1 ? 0 : step + 1; render(step); $('[data-a=play]').textContent = 'Pause';
+      timer = setInterval(() => { if (!el.offsetParent || step >= STEPS.length - 1) { stop(); return; } step++; render(step); if (step >= STEPS.length - 1) stop(); }, 2400);
+    }
+    $('[data-a=back]').onclick = () => { stop(); step = Math.max(0, step - 1); render(step); };
+    $('[data-a=next]').onclick = () => { stop(); step = Math.min(STEPS.length - 1, step + 1); render(step); };
+    $('[data-a=play]').onclick = play;
+    render(0);
+    return { redraw() {}, onSlide() {}, destroy() { stop(); } };
   };
 
   /* ====================================================================
-     c9depdrift: a live stream, a reference, and two drift statistics
+     c9sslembed: pull pairs together, push the rest apart, on a circle
      ==================================================================== */
-  W.c9depdrift = function (el) {
-    const L = W.c9deplib, S = L.S;
-    const s0 = slider('Mean shift (°C)', -6, 8, 0.5, 0), s1 = slider('Spread factor', 0.6, 2, 0.1, 1);
+  const TAUS = [0.05, 0.1, 0.2, 0.3, 0.5, 0.7, 1];
+  W.c9sslembed = function (el) {
+    const L = W.c9ssllib, k = ++uid, idT = 'c9ssl-t' + k, idN = 'c9ssl-n' + k, idC = 'c9ssl-x' + k;
     el.innerHTML = `
-      <div class="bench-h"><b>${esc(el.dataset.title || 'Drift monitor')}</b><span class="mini">bearing temperature; reference: 2,000 training readings; window: last 500 live readings</span></div>
+      <div class="bench-h"><b>${esc(el.dataset.title || 'Contrastive learning on a circle')}</b><span class="mini">each color is one image; its two dots are its two views</span></div>
       <div class="bench-b">
-        <svg class="c9dep-svg" viewBox="0 0 440 300" role="img" aria-label="Top: histogram of the training readings and of the live window in ten equal-frequency bins. Middle: PSI over time with alarm lines at 0.1 and 0.25. Bottom: accuracy on labels that arrive 12 ticks late."></svg>
+        <svg class="c9ssl-svg" viewBox="0 0 300 300" role="img" aria-label="Embeddings of the views on the unit circle; a chord joins the two views of each image"></svg>
         <div class="panel">
-          <div class="ctl">${s0.html}</div><div class="ctl">${s1.html}</div>
-          <label class="chk"><input type="checkbox" data-a="concept"> Concept drift: same inputs, failures start at 72 °C</label>
-          <div class="btns"><button class="btn primary" data-a="run">Start</button><button class="btn" data-a="step">+10 ticks</button><button class="btn" data-a="reset">Reset</button></div>
-          <div class="metrics"><div><span>PSI</span><b data-o="psi"></b></div><div><span>KS statistic</span><b data-o="ks"></b></div><div><span>Accuracy (late labels)</span><b data-o="acc"></b></div></div>
-          <div class="c9dep-msg" aria-live="polite"></div>
+          <div class="ctl"><div class="r"><label for="${idT}">Temperature τ</label><output for="${idT}"></output></div><input type="range" id="${idT}" min="0" max="${TAUS.length - 1}" step="1" value="2"></div>
+          <div class="ctl"><div class="r"><label for="${idN}">Images in the batch N</label><output for="${idN}"></output></div><input type="range" id="${idN}" min="3" max="8" step="1" value="6"></div>
+          <label class="chk"><input type="checkbox" id="${idC}" checked> Push the negatives apart</label>
+          <div class="btns"><button class="btn primary" data-a="train">Train</button><button class="btn" data-a="step">10 steps</button><button class="btn" data-a="new">New start</button></div>
+          <div class="metrics"><div><span>Loss</span><b data-o="loss"></b></div><div><span>Pairs matched</span><b data-o="acc"></b></div><div><span>Crowding</span><b data-o="crowd"></b></div></div>
+          <div class="c9ssl-msg" aria-live="polite"></div>
         </div>
       </div>`;
-    const $ = s => el.querySelector(s), svg = $('svg'), i0 = el.querySelector('#' + s0.id), i1 = el.querySelector('#' + s1.id), cc = $('[data-a=concept]');
-    let st, hist, timer = 0;
-    function reset() { st = L.makeStream(3); hist = []; for (let k = 0; k < 30; k++) hist.push(L.tick(st, 0, 1, false)); }
-    function advance(n) {
-      for (let k = 0; k < n; k++) { hist.push(L.tick(st, +i0.value, +i1.value, cc.checked)); if (hist.length > S.hist) hist.shift(); }
-      render();
-    }
-    function render() {
-      i0.previousElementSibling.querySelector('output').textContent = (+i0.value).toFixed(1);
-      i1.previousElementSibling.querySelector('output').textContent = (+i1.value).toFixed(1);
-      const m = hist[hist.length - 1];
-      // histogram (equal-frequency bins: every reference bar is 0.10)
-      let out = `<text class="b" x="4" y="12">Live window vs training data, 10 bins</text>`;
-      const bw = 40, hy = 100, hs = v => Math.min(1, v / 0.4) * 78;
-      m.frac.forEach((a, k) => {
-        const x = 24 + k * bw;
-        out += `<rect x="${x}" y="${hy - hs(S.bins ? 1 / S.bins : 0)}" width="${bw - 6}" height="${hs(1 / S.bins)}" style="fill:var(--p-slate-soft);stroke:var(--p-slate);stroke-width:1"/>`;
-        out += `<rect x="${x + 6}" y="${hy - hs(a)}" width="${bw - 18}" height="${hs(a)}" style="fill:var(--p-orange);opacity:.75"/>`;
-      });
-      out += `<line class="ax" x1="20" y1="${hy}" x2="426" y2="${hy}"/><text class="sm" x="24" y="${hy + 12}">colder</text><text class="sm" x="424" y="${hy + 12}" text-anchor="end">hotter</text>`;
-      out += `<rect x="250" y="4" width="10" height="9" style="fill:var(--p-slate-soft);stroke:var(--p-slate)"/><text class="sm" x="264" y="12">training</text><rect x="320" y="4" width="10" height="9" style="fill:var(--p-orange);opacity:.75"/><text class="sm" x="334" y="12">live window</text>`;
-      // PSI timeline
-      const tx = k => 40 + k / (S.hist - 1) * 386, py0 = 204, pyh = 72, py = v => py0 - Math.min(0.6, v) / 0.6 * pyh;
-      out += `<text class="b" x="4" y="122">PSI over time</text><line class="ax" x1="40" y1="${py0}" x2="426" y2="${py0}"/>`;
-      [[0.1, 'watch 0.1'], [0.25, 'alarm 0.25']].forEach(([v, t]) => { out += `<line class="grid" x1="40" y1="${py(v)}" x2="426" y2="${py(v)}"/><text class="sm" x="36" y="${py(v) + 4}" text-anchor="end">${v}</text><text class="sm" x="424" y="${py(v) - 3}" text-anchor="end">${t}</text>`; });
-      out += `<path d="${hist.map((h, k) => (k ? 'L' : 'M') + tx(k).toFixed(1) + ',' + py(h.psi).toFixed(1)).join('')}" style="fill:none;stroke:var(--p-blue);stroke-width:2"/>`;
-      // values above the 0.6 top of the axis: an up-pointing marker at the top edge, and the largest value in words
-      const over = hist.map((h, k) => [k, h.psi]).filter(p => p[1] > 0.6);
-      out += `<text class="sm" x="36" y="${py(0.6) + 4}" text-anchor="end">0.6</text>`;
-      if (over.length) {
-        out += over.map(p => `<path d="M${tx(p[0]).toFixed(1)},${py(0.6) - 7} l-3.5,6 h7z" style="fill:var(--p-rose)"/>`).join('');
-        out += `<text class="sm" x="424" y="122" text-anchor="end" style="fill:var(--p-rose)">▲ off the scale: up to ${Math.max.apply(null, over.map(p => p[1])).toFixed(2)}</text>`;
-      }
-      // accuracy timeline
-      const ay0 = 290, ayh = 62, ay = v => ay0 - (Math.max(0.5, Math.min(1, v)) - 0.5) / 0.5 * ayh;
-      out += `<text class="b" x="4" y="220">Accuracy, labels ${S.delay} ticks late</text><line class="ax" x1="40" y1="${ay0}" x2="426" y2="${ay0}"/>`;
-      [0.5, 0.75, 1].forEach(v => { out += `<text class="sm" x="36" y="${ay(v) + 4}" text-anchor="end">${v}</text>`; });
-      out += `<line class="grid" x1="40" y1="${ay(0.75)}" x2="426" y2="${ay(0.75)}"/>`;
-      const okPts = hist.map((h, k) => [k, h.acc]).filter(p => !isNaN(p[1]));
-      if (okPts.length) out += `<path d="${okPts.map((p, k) => (k ? 'L' : 'M') + tx(p[0]).toFixed(1) + ',' + ay(p[1]).toFixed(1)).join('')}" style="fill:none;stroke:var(--p-teal);stroke-width:2"/>`;
-      svg.innerHTML = out;
-      $('[data-o=psi]').textContent = m.psi.toFixed(3); $('[data-o=ks]').textContent = m.ks.toFixed(3); $('[data-o=acc]').textContent = isNaN(m.acc) ? '…' : pct(m.acc);
+    const $ = s => el.querySelector(s), svg = $('svg'), iT = $('#' + idT), iN = $('#' + idN), iC = $('#' + idC);
+    let seed = 1, th = L.start(+iN.value, seed), steps = 0, raf = 0;
+    const tau = () => TAUS[+iT.value], neg = () => iC.checked;
+    function draw() {
+      const n = th.length / 2, r = L.ntxent(L.unit(th), tau(), true);   // always show the full NT-Xent loss
+      iT.previousElementSibling.querySelector('output').textContent = tau().toFixed(2);
+      iN.previousElementSibling.querySelector('output').textContent = n + ' (' + 2 * n + ' views)';
+      const cx = 150, cy = 150, R0 = 118, P = a => [cx + R0 * Math.cos(a), cy - R0 * Math.sin(a)];
+      let s = `<circle class="ax" cx="${cx}" cy="${cy}" r="${R0}"/><line class="ax" x1="${cx - 6}" y1="${cy}" x2="${cx + 6}" y2="${cy}"/><line class="ax" x1="${cx}" y1="${cy - 6}" x2="${cx}" y2="${cy + 6}"/>`;
+      for (let i = 0; i < n; i++) { const a = P(th[2 * i]), b = P(th[2 * i + 1]); s += `<line x1="${a[0].toFixed(1)}" y1="${a[1].toFixed(1)}" x2="${b[0].toFixed(1)}" y2="${b[1].toFixed(1)}" style="stroke:var(--p-${PAL[i]});stroke-width:2;opacity:.7"/>`; }
+      th.forEach((a, i) => { const p = P(a); s += `<circle cx="${p[0].toFixed(1)}" cy="${p[1].toFixed(1)}" r="${i % 2 ? 6 : 7.5}" style="fill:var(--p-${PAL[i >> 1]});stroke:var(--surface);stroke-width:${i % 2 ? 2.5 : 1.5}"/>`; });
+      // mean vector: the crowding arrow
+      const cr = L.crowding(th), mc = th.reduce((q, a) => [q[0] + Math.cos(a), q[1] + Math.sin(a)], [0, 0]).map(v => v / th.length);
+      s += `<line x1="${cx}" y1="${cy}" x2="${(cx + R0 * mc[0]).toFixed(1)}" y2="${(cy - R0 * mc[1]).toFixed(1)}" style="stroke:var(--ink-2);stroke-width:2;stroke-dasharray:4 3"/>`;
+      s += `<text class="sm" x="6" y="292">step ${steps}</text><text class="sm" x="294" y="292" text-anchor="end">dashed: mean vector</text>`;
+      svg.innerHTML = s;
+      const acc = L.pairAcc(th);
+      $('[data-o=loss]').textContent = r.L.toFixed(3).replace('-', '−');
+      $('[data-o=acc]').textContent = Math.round(acc * 100) + ' %';
+      $('[data-o=crowd]').textContent = cr.toFixed(2);
+      const floor = Math.log(2 * n - 1);
       let msg;
-      if (m.psi >= 0.25) msg = `<b class="warn">Alarm: PSI ${m.psi.toFixed(2)} ≥ 0.25.</b> The inputs no longer look like the training data. Check the sensor first, then whether the accuracy (late labels) has moved.`;
-      else if (m.psi >= 0.1) msg = `<b>Watch: PSI ${m.psi.toFixed(2)}.</b> A moderate shift. The KS statistic ${m.ks.toFixed(3)} is ${m.ks > m.crit ? 'above' : 'below'} its 5% critical value ${m.crit.toFixed(3)}.`;
-      else if (cc.checked) msg = `<b>Quiet inputs, PSI ${m.psi.toFixed(3)}.</b> Concept drift does not change the inputs, so no input monitor can see it. Only the accuracy, ${S.delay} ticks late, will show it.`;
-      else msg = `<b>No alarm: PSI ${m.psi.toFixed(3)}.</b> Even with no drift the PSI is not exactly 0: 500 readings are a sample. The KS statistic ${m.ks.toFixed(3)} ${m.ks > m.crit ? 'exceeds' : 'stays under'} its 5% critical value ${m.crit.toFixed(3)}.`;
-      $('.c9dep-msg').innerHTML = msg;
+      if (steps === 0) msg = `<b>Untrained.</b> The views of all ${n} images sit in one narrow arc, in random order. Press Train: every step is one real gradient step of the NT-Xent loss.`;
+      else if (!neg()) msg = acc === 1 ? `<b>Pairs match, but nothing spreads.</b> With only the pull term, the two views of each image meet, yet the images stay bunched (crowding ${cr.toFixed(2)}) and the full loss stays high (${r.L.toFixed(2)}). With a shared encoder this ends in collapse: one output for every input.`
+        : `<b>Only the pull term.</b> The two views of each image move toward each other. Nothing pushes different images apart.`;
+      else if (acc < 1) msg = `<b>Learning.</b> ${Math.round(acc * 100)} % of the views already have their partner as nearest neighbor. The negatives push the colors apart.`;
+      else if (tau() >= 0.7) msg = `<b>Every pair matches, yet the loss stays at ${r.L.toFixed(2)}.</b> At τ = ${tau().toFixed(1)} the scores differ by at most ${(2 / tau()).toFixed(1)}, so the softmax cannot put much weight on the partner. Random guessing among the ${2 * n - 1} other views would give ln(${2 * n - 1}) = ${floor.toFixed(2)}.`;
+      else if (cr > 0.3) msg = `<b>Aligned, but not spread evenly.</b> Every partner is the nearest neighbor (loss ${r.L.toFixed(3)}). At this small τ only the nearest negatives push, and their push fades once they are a little way off, so the images stop moving before they share the circle (crowding ${cr.toFixed(2)}).`;
+      else msg = `<b>Aligned and spread.</b> Each partner is the nearest neighbor and the images share the circle (crowding ${cr.toFixed(2)}). Loss ${r.L.toFixed(3)}; random guessing would give ln(${2 * n - 1}) = ${floor.toFixed(2)}.`;
+      $('.c9ssl-msg').innerHTML = msg;
     }
-    function stop() { clearInterval(timer); timer = 0; $('[data-a=run]').textContent = 'Start'; }
-    function start() {
-      if (timer) { stop(); return; }
-      if (reduced()) { advance(30); return; }
-      $('[data-a=run]').textContent = 'Pause';
-      timer = setInterval(() => { if (!el.offsetParent) { stop(); return; } advance(1); }, 350);
+    function stop() { if (raf) cancelAnimationFrame(raf); raf = 0; $('[data-a=train]').textContent = 'Train'; }
+    function run(total) {
+      if (raf) { stop(); return; }
+      if (reduced()) { th = L.train(th, tau(), neg(), total); steps += total; draw(); return; }
+      let left = total, last = 0;
+      $('[data-a=train]').textContent = 'Pause';
+      const tick = ts => {
+        if (!svg.isConnected || !el.offsetParent) { stop(); return; }
+        if (ts - last > 30) { th = L.circleStep(th, tau(), neg()); steps++; left--; last = ts; draw(); }
+        raf = left > 0 ? requestAnimationFrame(tick) : 0;
+        if (!raf) stop();
+      };
+      raf = requestAnimationFrame(tick);
     }
-    $('[data-a=run]').onclick = start;
-    $('[data-a=step]').onclick = () => advance(10);
-    $('[data-a=reset]').onclick = () => { stop(); i0.value = 0; i1.value = 1; cc.checked = false; reset(); render(); };
-    i0.oninput = i1.oninput = render;
-    cc.onchange = render;
-    reset(); render();
-    return { redraw() {}, onSlide() { stop(); }, destroy() { stop(); } };
+    function reset() { stop(); th = L.start(+iN.value, seed); steps = 0; draw(); }
+    $('[data-a=train]').onclick = () => run(150);
+    $('[data-a=step]').onclick = () => { stop(); th = L.train(th, tau(), neg(), 10); steps += 10; draw(); };
+    $('[data-a=new]').onclick = () => { seed++; reset(); };
+    iN.oninput = reset;
+    iT.oninput = draw; iC.onchange = reset;   // a new loss: start again from the same untrained state
+    draw();
+    return { redraw: draw, onSlide: draw, destroy() { stop(); } };
   };
 })();

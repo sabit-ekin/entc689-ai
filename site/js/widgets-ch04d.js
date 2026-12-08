@@ -90,6 +90,7 @@
     const st = document.createElement('style'); st.id = 'c4d-style';
     st.textContent = `
 .c4d-cv { width: 100%; display: block; }
+.c4d-cv:focus-visible { outline: 2px solid var(--ink-blue); outline-offset: 2px; }
 .c4d-msg { font: .86em/1.4 var(--ui); color: var(--ink-2); min-height: 4.2em; }
 @media (max-width: 760px) { .c4d-msg.c4ds-m { min-height: 5.6em; } }
 .c4d-bar { height: .9em; border-radius: .45em; background: var(--sunk); overflow: hidden; margin: .2em 0 .5em; }
@@ -486,9 +487,9 @@ html.slides .bench[data-widget=c4nbwalk] .c4d-msg { font-size: .8em; }
     $('[data-a=step]').onclick = () => { stop(); k = k >= STEPS ? 0 : k + 1; draw(); };
     $('[data-a=end]').onclick = () => { stop(); k = STEPS; draw(); };
     draw();
-    G().onTheme && G().onTheme(() => { heatKey = ''; draw(); });
+    const offTheme = G().onTheme ? G().onTheme(() => { heatKey = ''; draw(); }) : null;
     seen = whenSeen(el, play);   // play() jumps to the last step under reduced motion
-    return { redraw: draw, onSlide: play, destroy() { stop(); seen && seen.disconnect(); } };
+    return { redraw: draw, onSlide: play, destroy() { offTheme && offTheme(); stop(); seen && seen.disconnect(); } };
   };
   /* ====================================================================
      c4knnwalk: one k-NN prediction, step by step (deck slides 89, 93, 99)
@@ -501,15 +502,16 @@ html.slides .bench[data-widget=c4nbwalk] .c4d-msg { font-size: .8em; }
     const P = data.pts.map(p => ({ x: p[0], y: p[1], c: p[2] })), n = P.length;
     let q = data.q.slice(), k = 5, f = 0, timer = 0, seen = null, ord = [], dist = [], dmax = 1;
     el.innerHTML = `
-      <div class="bench-h"><b>${(el.dataset.title || 'Animation').replace(/</g, '&lt;')}</b><span class="mini">click the plot to move the query</span></div>
+      <div class="bench-h"><b>${(el.dataset.title || 'Animation').replace(/</g, '&lt;')}</b><span class="mini">click the plot, or focus it and use the arrow keys, to move the query</span></div>
       <div class="bench-b">
-        <div class="panel"><canvas class="c4d-cv" style="cursor:crosshair" aria-label="Stored points of two classes, stars for class A and triangles for class B, and a query point. The animation draws the distance to every point, sorts the distances on a strip below the plot, circles the k nearest and shows their vote."></canvas></div>
+        <div class="panel"><canvas class="c4d-cv" tabindex="0" style="cursor:crosshair" aria-describedby="${id}-q" aria-label="Stored points of two classes, stars for class A and triangles for class B, and a query point. The animation draws the distance to every point, sorts the distances on a strip below the plot, circles the k nearest and shows their vote. Arrow keys move the query; hold Shift for bigger steps."></canvas></div>
         <div class="panel">
           <ol class="c4d-steps c4d-g2"><li>Measure distances</li><li>Sort the distances</li><li>Keep the <i>k</i> nearest</li><li>Majority vote</li></ol>
           <div class="ctl"><div class="r"><label for="${id}-k">neighbors <i>k</i></label><output data-m="kv"></output></div><input type="range" id="${id}-k" min="1" max="9" step="2" value="${k}"></div>
           <div class="btns"><button class="btn primary" data-a="play">Replay</button><button class="btn" data-a="step">Step</button><button class="btn" data-a="end">Jump to end</button></div>
           <div class="metrics"><div><b data-m="d">-</b><span>distances</span></div><div><b data-m="v">-</b><span>vote A : B</span></div><div><b data-m="p">-</b><span>prediction</span></div></div>
           <p class="c4d-msg" data-m="msg"></p>
+          <p class="mini" id="${id}-q" data-m="q"></p>
         </div>
       </div>`;
     const cv = el.querySelector('canvas'), $ = s => el.querySelector(s), rng = $('input[type=range]'), lis = el.querySelectorAll('.c4d-steps li');
@@ -524,6 +526,9 @@ html.slides .bench[data-widget=c4nbwalk] .c4d-msg { font-size: .8em; }
     function votes(m) { const v = [0, 0]; for (let j = 0; j < m; j++) v[P[ord[j]].c]++; return v; }
     function star(ctx, x, y, r) { ctx.beginPath(); for (let i = 0; i < 10; i++) { const a = -Math.PI / 2 + i * Math.PI / 5, rr = i % 2 ? r * 0.45 : r; ctx.lineTo(x + rr * Math.cos(a), y + rr * Math.sin(a)); } ctx.closePath(); }
     function tri(ctx, x, y, r) { ctx.beginPath(); ctx.moveTo(x, y - r); ctx.lineTo(x + r * 0.9, y + r * 0.6); ctx.lineTo(x - r * 0.9, y + r * 0.6); ctx.closePath(); }
+    function lum(c) { const v = G().rgb(c).map(x => { x /= 255; return x <= 0.03928 ? x / 12.92 : Math.pow((x + 0.055) / 1.055, 2.4); }); return 0.2126 * v[0] + 0.7152 * v[1] + 0.0722 * v[2]; }
+    const contrast = (a, b) => { const x = lum(a), y = lum(b); return (Math.max(x, y) + 0.05) / (Math.min(x, y) + 0.05); };
+    function goldInk() { const g = tok('--p-gold'), a = tok('--ink'), b = tok('--surface'); return contrast(a, g) >= contrast(b, g) ? a : b; }
     function draw() {
       if (!cv.offsetParent || !n) return;
       const g = G(), { ctx, w, h } = g.fit(cv, 1.6), ink = tok('--ink'), ink2 = tok('--ink-2'), line = tok('--line'), sf = tok('--surface'), font = tok('--ui') || 'sans-serif';
@@ -562,7 +567,9 @@ html.slides .bench[data-widget=c4nbwalk] .c4d-msg { font-size: .8em; }
       const v = votes(take), win = st === 3 ? (v[1] > v[0] ? 1 : 0) : -1, qs = fs * 0.75;
       ctx.fillStyle = win < 0 ? GOLD : win ? CB : CA; ctx.strokeStyle = ink; ctx.lineWidth = 1.6;
       ctx.beginPath(); ctx.rect(qx - qs, qy - qs, 2 * qs, 2 * qs); ctx.fill(); ctx.stroke();
-      ctx.fillStyle = win < 0 ? '#1a1a1a' : '#fff'; ctx.font = `700 ${fs * 1.05}px ${font}`; ctx.textAlign = 'center';
+      // the letter: --surface on the rose or blue winner (at least 4.6:1 in light and 7.3:1 in dark), and on the
+      // gold "?" whichever of --ink and --surface contrasts more (ink in light, surface in dark)
+      ctx.fillStyle = win < 0 ? goldInk() : sf; ctx.font = `700 ${fs * 1.05}px ${font}`; ctx.textAlign = 'center';
       ctx.fillText(win < 0 ? '?' : win ? 'B' : 'A', qx, qy + 1); ctx.font = `${fs}px ${font}`;
       // the sorted strip
       const S0 = { x0: fs * 0.8, x1: w - fs * 0.8, y: h - fs * 2.2 }, SX = d => S0.x0 + d / (dmax * 1.02) * (S0.x1 - S0.x0);
@@ -577,6 +584,7 @@ html.slides .bench[data-widget=c4nbwalk] .c4d-msg { font-size: .8em; }
       }
       lis.forEach((li, j) => { li.className = f === 0 ? '' : j === st ? 'on' : j < st ? 'done' : ''; });
       $('[data-m=kv]').textContent = k;
+      $('[data-m=q]').textContent = `Query at x = ${q[0].toFixed(2)}, y = ${q[1].toFixed(2)}.`;
       $('[data-m=d]').textContent = `${shown} / ${n}`;
       $('[data-m=v]').textContent = take ? `${v[0]} : ${v[1]}` : '-';
       $('[data-m=p]').textContent = win < 0 ? '?' : win ? 'class B' : 'class A';
@@ -604,6 +612,15 @@ html.slides .bench[data-widget=c4nbwalk] .c4d-msg { font-size: .8em; }
       f = f >= F.vote ? 0 : [F.dist, F.sort, F.take, F.vote].find(e => e > f);
       draw();
     };
+    // keyboard: arrows move the query by 0.25 (Shift: 1) inside the box, then show the finished prediction
+    cv.addEventListener('keydown', e => {
+      const d = { ArrowLeft: [-1, 0], ArrowRight: [1, 0], ArrowUp: [0, 1], ArrowDown: [0, -1] }[e.key];
+      if (!d) return;
+      e.preventDefault(); e.stopPropagation();   // the arrows move the query, not the slides
+      const st = e.shiftKey ? 1 : 0.25;
+      q = [Math.min(XR[1], Math.max(XR[0], q[0] + d[0] * st)), Math.min(YR[1], Math.max(YR[0], q[1] + d[1] * st))];
+      compute(); end();
+    });
     cv.addEventListener('pointerdown', e => {
       const A = draw.A; if (!A || e.button > 0) return;
       const b = cv.getBoundingClientRect(), px = e.clientX - b.left, py = e.clientY - b.top;
@@ -612,9 +629,9 @@ html.slides .bench[data-widget=c4nbwalk] .c4d-msg { font-size: .8em; }
       q = [x, y]; compute(); end();
     });
     draw();
-    G().onTheme && G().onTheme(draw);
+    const offTheme = G().onTheme ? G().onTheme(draw) : null;
     seen = whenSeen(el, play);
-    return { redraw: draw, onSlide: play, destroy() { stop(); seen && seen.disconnect(); } };
+    return { redraw: draw, onSlide: play, destroy() { offTheme && offTheme(); stop(); seen && seen.disconnect(); } };
   };
   /* ---------- c4dtscan: grow a tree greedily. At each node try every threshold of x1, then of x2,
      keep the split with the largest Gini gain, cut the box in two, and repeat in each impure child (depth 2). ---------- */
@@ -773,9 +790,9 @@ html.slides .bench[data-widget=c4nbwalk] .c4d-msg { font-size: .8em; }
       f = k + 1; draw();
     };
     draw();
-    G().onTheme && G().onTheme(draw);
+    const offTheme = G().onTheme ? G().onTheme(draw) : null;
     seen = whenSeen(el, play);
-    return { redraw: draw, onSlide: play, destroy() { stop(); seen && seen.disconnect(); } };
+    return { redraw: draw, onSlide: play, destroy() { offTheme && offTheme(); stop(); seen && seen.disconnect(); } };
   };
   /* ---------- c4bagwalk: draw a bootstrap sample of N = 10 rows one draw at a time. Repeats are counted, the rows never
      drawn become out-of-bag. "New sample" draws again and keeps a running average of the share of distinct rows; the strip
@@ -898,9 +915,9 @@ html.slides .bench[data-widget=c4nbwalk] .c4d-msg { font-size: .8em; }
     $('[data-a=step]').onclick = () => { stop(); f = f >= N ? 0 : f + 1; draw(); };
     $('[data-a=new]').onclick = () => { stop(); sample++; draws = bootDraws(N, sample); hist.push(new Set(draws).size); play(); };
     draw();
-    G().onTheme && G().onTheme(draw);
+    const offTheme = G().onTheme ? G().onTheme(draw) : null;
     seen = whenSeen(el, play);
-    return { redraw: draw, onSlide: play, destroy() { stop(); seen && seen.disconnect(); } };
+    return { redraw: draw, onSlide: play, destroy() { offTheme && offTheme(); stop(); seen && seen.disconnect(); } };
   };
   /* ---------- c4svmlift: points inside a ring cannot be split by a line. Lift every point to z = x1^2 + x2^2 (3D view),
      a flat plane z = c separates the classes, and back in the plane the cut is the circle x1^2 + x2^2 = c. ---------- */
@@ -1005,9 +1022,9 @@ html.slides .bench[data-widget=c4nbwalk] .c4d-msg { font-size: .8em; }
     $('[data-a=prev]').onclick = () => { clearTimeout(timer); go(st - 1); };
     $('[data-a=next]').onclick = () => { clearTimeout(timer); go(st + 1); };
     draw();
-    G().onTheme && G().onTheme(draw);
+    const offTheme = G().onTheme ? G().onTheme(draw) : null;
     seen = whenSeen(el, play);
-    return { redraw: draw, onSlide: play, destroy() { stopAll(); seen && seen.disconnect(); } };
+    return { redraw: draw, onSlide: play, destroy() { offTheme && offTheme(); stopAll(); seen && seen.disconnect(); } };
   };
   /* ---------- c4nbwalk: naive Bayes on the deck's ten-day table (slides 174-176). Choose a day; the steps show the priors,
      the matching share of each class for the weather and for the wind, the two scores and the normalized posteriors.
@@ -1117,8 +1134,8 @@ html.slides .bench[data-widget=c4nbwalk] .c4d-msg { font-size: .8em; }
     el.querySelectorAll('[data-d]').forEach(b => { b.onclick = () => { dq = b.dataset.d; draw(); }; });
     chk.onchange = () => { lap = chk.checked; draw(); };
     draw();
-    G().onTheme && G().onTheme(draw);
+    const offTheme = G().onTheme ? G().onTheme(draw) : null;
     seen = whenSeen(el, play);
-    return { redraw: draw, onSlide: play, destroy() { stop(); seen && seen.disconnect(); } };
+    return { redraw: draw, onSlide: play, destroy() { offTheme && offTheme(); stop(); seen && seen.disconnect(); } };
   };
 })();

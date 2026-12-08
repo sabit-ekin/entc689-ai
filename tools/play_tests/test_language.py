@@ -385,3 +385,33 @@ out = sets.map(o => { const g = A.generate(lm, sm, prompt, o, U, 25);
                 opts = opts[:4] + [s["pick"]]
             assert s["opts"] == sorted(int(i) for i in opts), f"{what}: guess options {s['opts']}"
             assert s["pick"] in s["opts"] and s["opts"] == sorted(s["opts"])
+
+
+def test_heldout_does_not_shape_the_tokenizer(js):
+    # the model's tokenizer is fitted on the training chunks only (Codex review, Dec 2026): changing the held-out
+    # text must leave its alphabet, merges and training ids alone, unseen characters become the unknown id V - 1,
+    # and the held-out perplexity stays finite
+    r = js("""const t = A.CORPORA[2].text, b1 = A.trainBPE(t), cs1 = A.corpusSeq(b1, 80);
+const tail = ' zzqx zzqx zzqx 7 zebra quizzically jazz fuzz', b2 = A.trainBPE(t + tail), cs2 = A.corpusSeq(b2, 80);
+const pack = cs => ({base: cs.tk.base, merges: cs.tk.merges.map(m => [m.a, m.b, m.id]), J: cs.J, V: cs.V, unk: cs.unk, nUnk: cs.nUnk, split: cs.split, seq: cs.seq,
+  text: cs.seq.slice(cs.split).map(cs.tok).join(''), held: b1.chunks.slice(cs.cutChunk).join('')});
+const out1 = pack(cs1), out2 = pack(cs2), lm = A.ngram(cs2.seq, 3, cs2.V, cs2.split);
+const pp = [{type: 'addk', k: 0.1}, {type: 'abs', d: 0.75}].map(sm => A.perplexity(lm, cs2.seq, cs2.split, cs2.seq.length, sm).pp);
+out = {a: out1, b: out2, pp, cut2: cs2.cutChunk, n1: b1.nChunks, held2: b2.chunks.slice(cs2.cutChunk).join('')};""")
+    a, b = r["a"], r["b"]
+    assert a["unk"] == a["V"] - 1 and b["unk"] == b["V"] - 1, "the unknown symbol is the last id of the vocabulary"
+    if a["text"].count("�") == 0:
+        assert a["text"] == a["held"], "joined held-out tokens give back the held-out text"
+    assert all(math.isfinite(p) and p > 0 for p in r["pp"]), f"held-out perplexity must be finite: {r['pp']}"
+    # same training chunks, different held-out text: the model's tokenizer and training ids must not change
+    js_cut_same = js("""const t = A.CORPORA[2].text, b = A.trainBPE(t), nc = b.nChunks, cut = Math.floor(nc * 0.85);
+const tr = b.chunks.slice(0, cut).join(''), h1 = b.chunks.slice(cut).join(''), h2 = ' zzqx 7 jazz' + h1.slice(12);
+const f = h => { const bb = A.trainBPE(tr + h, {normalized: true}); const k = bb.nChunks; return {cs: A.corpusSeq(bb, 60, cut / k), bb}; };
+const x = f(h1), y = f(h2);
+const pk = o => ({cut: o.cs.cutChunk, base: o.cs.tk.base, merges: o.cs.tk.merges.map(m => [m.a, m.b, m.id]), train: o.cs.seq.slice(0, o.cs.split), nUnk: o.cs.nUnk, held: o.cs.seq.slice(o.cs.split)});
+out = {x: pk(x), y: pk(y), cut, wholeHasZ: y.bb.base.includes('z'), trainHasZ: tr.includes('z')};""")
+    x, y = js_cut_same["x"], js_cut_same["y"]
+    assert x["cut"] == y["cut"] == js_cut_same["cut"], (x["cut"], y["cut"], js_cut_same["cut"])
+    assert x["base"] == y["base"] and x["merges"] == y["merges"] and x["train"] == y["train"], "the held-out text changed the model's tokenizer"
+    if not js_cut_same["trainHasZ"]:
+        assert js_cut_same["wholeHasZ"] and y["nUnk"] > 0, "a character only in the held-out text is unknown to the model"

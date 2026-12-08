@@ -72,10 +72,10 @@
   <div class="tw f"><table class="tbl">
     <tr><th>Regime</th><th>Exact solutions</th><th>Training error</th></tr>
     <tr><td>\(p &lt; n\): under-parameterized</td><td>in general none</td><td>positive</td></tr>
-    <tr><td>\(p = n\): the threshold</td><td>exactly one</td><td>zero</td></tr>
-    <tr><td>\(p &gt; n\): over-parameterized</td><td>infinitely many</td><td>zero</td></tr>
+    <tr><td>\(p = n\): the threshold</td><td>exactly one (\(\Phi\) invertible)</td><td>zero</td></tr>
+    <tr><td>\(p &gt; n\): over-parameterized</td><td>infinitely many (full row rank)</td><td>zero</td></tr>
   </table></div>
-  <p class="notes-only">Fitting the training data exactly is called <dfn>interpolation</dfn>, and the smallest model that can do it sits at the <dfn>interpolation threshold</dfn>. For a linear model with independent features that is \(p = n\). For a neural network the threshold is not a simple count, but it exists in the same sense: the model size at which training error first reaches zero.</p>
+  <p class="notes-only">Fitting the training data exactly is called <dfn>interpolation</dfn>, and the smallest model that can do it sits at the <dfn>interpolation threshold</dfn>. For a linear model with independent features that is \(p = n\). The table assumes the generic case: a square \(\Phi\) that is invertible has exactly one interpolator, and a wide \(\Phi\) of full row rank (its \(n\) rows independent) has infinitely many. A singular \(\Phi\) can have none or infinitely many. For a neural network the threshold is not a simple count, but it exists in the same sense: the model size at which training error first reaches zero.</p>
   <p class="notes-only">The middle row is the dangerous one. With exactly as many unknowns as equations there is no freedom left. The single solution has to pass through every training point, noise included, whatever weights that takes. The last row is where modern networks live, and there the question "which of the infinitely many solutions do we get?" becomes the whole story.</p>
   <div class="speaker">Draw two points and a line through them (p = n = 2): one solution. Add a third parameter: now a whole family of parabolas passes through the two points. Which one? Hold that question.</div>
 </section>
@@ -114,11 +114,11 @@
 </section>
 <section class="unit" data-id="c08-s02-peak" data-title="Why the peak">
   <h3 class="sub">Why the error peaks at the threshold</h3>
-  <p class="f">At \(p = n\) there is one interpolating solution and no choice. It must absorb the noise in every label.</p>
+  <p class="f">At \(p = n\) there is (generically) one interpolating solution and no choice. It must absorb the noise in every label.</p>
   <p class="f">Doing so with barely enough features takes huge weights of opposite signs that nearly cancel at the training points and do not cancel in between.</p>
   <p class="f">A slightly different training set gives a completely different curve. That is variance, at its maximum.</p>
   <p class="notes-only">In the language of 4.12: bias falls steadily as features are added, as it always does. Variance rises toward the threshold, which is the classical part, and then it comes down again, which is the new part. The decomposition holds at every model size. What changes is the belief that variance is a monotone function of the number of parameters.</p>
-  <p class="notes-only">The peak needs noise to feed on. Lower the noise slider in the simulation and the peak shrinks. It also needs the freedom to produce huge weights, which is why any regularization flattens it.</p>
+  <p class="notes-only">The peak needs one more ingredient: a square \(\Phi\) with a tiny smallest singular value. Random features at \(p = n\) almost always have one, and the solution \(\Phi^{-1}\mathbf{y}\) multiplies the noise along that direction by its reciprocal. A well-conditioned square \(\Phi\) would interpolate without a sharp peak. The peak also needs noise to feed on. Lower the noise slider in the simulation and the peak shrinks. It also needs the freedom to produce huge weights, which is why any regularization flattens it.</p>
   <div class="speaker">Connect to linear algebra: at p = n the matrix Φ is square and nearly singular, so its inverse is huge and amplifies the label noise. The weight-norm tile in the simulation is that inverse at work.</div>
 </section>
 <section class="unit" data-id="c08-s02-minnorm" data-title="Why it comes down again">
@@ -284,9 +284,9 @@ answer = Phi.shape[1] - np.linalg.matrix_rank(Phi)
       <div class="why">Gradient descent only ever adds combinations of the rows of \(\Phi\). Started from zero, it stays in the space of the rows, and the only interpolator there is the minimum-norm one. Started from a random vector, it keeps the random part the data cannot see: in this setting it still fits the data exactly, but with norm about 7.6 instead of 4.1. The fix is <code>w = np.zeros(p)</code>.</div>
     </div>
     <div class="pq" data-type="cloze">
-      <p>At the interpolation threshold \(p = n\) there is exactly <b class="gap">one</b> interpolating solution, and the <b class="gap">variance</b> of the fit peaks. Beyond it, gradient descent from zero picks the <b class="gap">minimum</b>-norm solution.</p>
+      <p>At the interpolation threshold \(p = n\), with an invertible \(\Phi\), there is exactly <b class="gap">one</b> interpolating solution, and (with random features, which make \(\Phi\) nearly singular) the <b class="gap">variance</b> of the fit peaks. Beyond it, gradient descent from zero picks the <b class="gap">minimum</b>-norm solution.</p>
       <div class="bank"><span>no</span><span>bias</span><span>maximum</span></div>
-      <div class="why">With as many unknowns as equations, the single solution must pass through every noisy label, which takes huge weights: variance is at its maximum. Past the threshold there are many solutions, and the smallest one gives a smooth fit. Bias falls steadily the whole way.</div>
+      <div class="why">With as many unknowns as equations, the single solution must pass through every noisy label. For random features the square \(\Phi\) has a tiny smallest singular value, so this takes huge weights: variance is at its maximum. Past the threshold there are many solutions, and the smallest one gives a smooth fit. Bias falls steadily the whole way.</div>
     </div>
     <div class="pq" data-type="critique">
       <div class="ask">What does double descent tell us about very large networks?</div>

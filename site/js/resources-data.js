@@ -26,11 +26,11 @@ window.COURSE_RESOURCES = {
       id: 'start', title: 'Start here', color: 'gold',
       blurb: 'If you only open a few links, open these. Each one explains a big idea of the course visually.',
       items: [
-        ['video', 'Neural networks (series)', '3Blue1Brown', 'https://www.youtube.com/playlist?list=PLZHQObOWTQDNU6R1_67000Dx_ZCJB-3pi', 'Animated videos that go from one neuron to gradient descent, backpropagation, transformers and how LLMs store facts.'],
+        ['video', 'Neural networks (series)', '3Blue1Brown', 'https://www.youtube.com/playlist?list=PLZHQObOWTQDNU6R1_67000Dx_ZCJB-3pi', 'Animated videos that go from one neuron to gradient descent, backpropagation, transformers and how large language models (LLMs) store facts.'],
         ['video', 'Neural Networks / Deep Learning (playlist)', 'StatQuest with Josh Starmer', 'https://www.youtube.com/playlist?list=PLblh5JKOoLUIxGDQs4LFFD--41Vzf-ME1', 'Slow, clear explanations with small worked numbers, from the first neuron to transformers.'],
         ['playground', 'TensorFlow Playground', 'Google', 'https://playground.tensorflow.org/', 'Train a small neural network in your browser and watch the decision boundary form as you change layers and features.'],
         ['article', 'The Illustrated Transformer', 'Jay Alammar', 'https://jalammar.github.io/illustrated-transformer/', 'The classic picture-by-picture tour of attention and the transformer.'],
-        ['explainer', 'Transformer Explainer', 'Polo Club, Georgia Tech', 'https://poloclub.github.io/transformer-explainer/', 'A small GPT-2 running in your browser: type a prompt and follow it from tokens to next-token probabilities.'],
+        ['explainer', 'Transformer Explainer', 'Polo Club, Georgia Tech', 'https://poloclub.github.io/transformer-explainer/', 'A small GPT-2 (generative pre-trained transformer) running in your browser: type a prompt and follow it from tokens to next-token probabilities.'],
         ['video', 'Neural Networks: Zero to Hero', 'Andrej Karpathy', 'https://karpathy.ai/zero-to-hero.html', 'Build backpropagation, a character-level language model and finally GPT from scratch in Python.'],
         ['course', 'Hugging Face LLM Course', 'Hugging Face', 'https://huggingface.co/learn/llm-course', 'Free course on using, fine-tuning and sharing transformer models with the Hugging Face libraries.']
       ]
@@ -48,9 +48,9 @@ window.COURSE_RESOURCES = {
         ['playground', 'Linear Regression Simulator', 'MLaddict', 'https://www.mladdict.com/linear-regression-simulator', 'Watch linear regression fit a line to points in your browser.'],
         ['playground', 'Linear regression in Desmos', 'Desmos', 'https://www.desmos.com/calculator/pkxnkzztei', 'Type your own data into the table and Desmos fits the least-squares line y = mx + b.'],
         ['playground', 'Least-Squares Regression', 'PhET, University of Colorado Boulder', 'https://phet.colorado.edu/sims/html/least-squares-regression/latest/least-squares-regression_all.html', 'Guess a best-fit line, then compare it with the least-squares line and its residuals.'],
-        ['playground', 'Machine Learning Playground', 'ml-playground.com', 'https://ml-playground.com/', 'Click points of two classes, then train k-nearest neighbors, a perceptron, an SVM, a small neural network or a decision tree on them.'],
+        ['playground', 'Machine Learning Playground', 'ml-playground.com', 'https://ml-playground.com/', 'Click points of two classes, then train k-nearest neighbors, a perceptron, a support vector machine (SVM), a small neural network or a decision tree on them.'],
         ['playground', 'Classifier Playground', 'Chris Deotte', 'https://www.ccom.ucsd.edu/~cdeotte/programs/classify.html', 'Click points and compare k-nearest neighbors, a decision tree, naive Bayes, logistic regression and a linear SVM.'],
-        ['playground', 'MNIST digit recognizer', 'Chris Deotte', 'https://www.ccom.ucsd.edu/~cdeotte/programs/MNIST.html', 'Draw a digit and watch a trained network classify it.'],
+        ['playground', 'MNIST digit recognizer', 'Chris Deotte', 'https://www.ccom.ucsd.edu/~cdeotte/programs/MNIST.html', 'Draw a digit and watch a network trained on MNIST (Modified National Institute of Standards and Technology handwritten digits) classify it.'],
         ['playground', 'Teachable Machine', 'Google', 'https://teachablemachine.withgoogle.com/', 'Train an image, sound or pose classifier with your webcam, no code needed.'],
         ['explainer', 'Seeing Theory', 'Brown University', 'https://seeing-theory.brown.edu/', 'A visual introduction to probability and statistics, a good companion to the probability review.']
       ]
@@ -61,15 +61,15 @@ window.COURSE_RESOURCES = {
       items: [
         'Clustering',
         ['playground', 'Visualizing k-means clustering', 'Naftali Harris', 'https://www.naftaliharris.com/blog/visualizing-k-means-clustering/', 'Pick a dataset and a way to place the first centroids, then step through k-means one update at a time.'],
-        ['playground', 'Visualizing DBSCAN clustering', 'Naftali Harris', 'https://www.naftaliharris.com/blog/visualizing-dbscan-clustering/', 'Set epsilon and the minimum number of points, then watch DBSCAN grow clusters and leave noise points out.'],
+        ['playground', 'Visualizing DBSCAN clustering', 'Naftali Harris', 'https://www.naftaliharris.com/blog/visualizing-dbscan-clustering/', 'Set epsilon and the minimum number of points, then watch DBSCAN (density-based spatial clustering of applications with noise) grow clusters and leave noise points out.'],
         ['playground', 'k-means clustering demo', 'Akif Akkus, Middle East Technical University', 'https://user.ceng.metu.edu.tr/~akifakkus/courses/ceng574/k-means/', 'Draw your own 2D points, choose the number of clusters and iterate k-means step by step.'],
         ['playground', 'Clustering Visualizer', 'clustering-visualizer.web.app', 'https://clustering-visualizer.web.app/kmeans', 'Place points on a canvas and animate k-means, DBSCAN, hierarchical and mean-shift clustering on them.'],
         ['playground', 'Clustering comparison: k-means and DBSCAN', 'Cartography Playground', 'https://cartography-playground.gitlab.io/playgrounds/clustering-comparison/', 'Run k-means and DBSCAN on the same points and see where centroid-based and density-based clustering disagree.'],
         'Dimensionality reduction',
         ['explainer', 'Principal component analysis explained visually', 'Victor Powell and Lewis Lehe, Setosa', 'https://setosa.io/ev/principal-component-analysis/', 'Drag points in 2D and 3D and watch the principal components turn to follow the spread of the data.'],
-        ['playground', 'Interactive t-SNE online', 'JEFworks Lab', 'https://jefworks.github.io/tsne-online/', 'Run t-SNE on example or pasted data and see how perplexity and other settings change the picture.'],
+        ['playground', 'Interactive t-SNE online', 'JEFworks Lab', 'https://jefworks.github.io/tsne-online/', 'Run t-SNE (t-distributed stochastic neighbor embedding) on example or pasted data and see how perplexity and other settings change the picture.'],
         ['playground', 'A 3D playground for t-SNE', 'wedadanbtawi95.github.io', 'https://wedadanbtawi95.github.io/tsne/', 'Run t-SNE on 3D shapes such as a sphere, a torus or linked rings, and change perplexity and step size.'],
-        ['explainer', 'Understanding UMAP', 'Andy Coenen and Adam Pearce, Google PAIR', 'https://pair-code.github.io/understanding-umap/', 'An interactive article on how UMAP works, how its settings matter and how it compares with t-SNE.'],
+        ['explainer', 'Understanding UMAP', 'Andy Coenen and Adam Pearce, Google PAIR', 'https://pair-code.github.io/understanding-umap/', 'An interactive article on how UMAP (uniform manifold approximation and projection) works, how its settings matter and how it compares with t-SNE.'],
         ['playground', 'UMAP Playground', 'John Alexis Guerra Gómez', 'https://johnguerra.co/viz/umapPlayground/', 'Load your own table of data and run UMAP on it live in the browser.'],
         ['explainer', 'An interactive introduction to autoencoders', 'Donald Bertucci, Oregon State University', 'https://introduction-to-autoencoders.vercel.app/', 'Train a small autoencoder in your browser and see how it squeezes data down and rebuilds it.']
       ]
@@ -86,7 +86,7 @@ window.COURSE_RESOURCES = {
         ['video', 'Universal approximation theorem', 'Serrano Academy', 'https://www.youtube.com/watch?v=wen3221_3gU', 'Why one hidden layer with enough neurons can approximate any continuous function.'],
         ['video', 'Visualization of the universal approximation theorem', 'Hugo Mougard', 'https://www.youtube.com/watch?v=Ln8pV1AXAgQ', 'A short animation of the universal approximation theorem at work.'],
         ['video', 'Neural network 3D simulation', 'Denis Dmitriev', 'https://www.youtube.com/watch?v=3JQ3hYko51Y', 'A 3D view of the activations in a digit-recognition network.'],
-        ['video', 'The moment we stopped understanding AI [AlexNet]', 'Welch Labs', 'https://www.youtube.com/watch?v=UZDiGooFs54', 'What AlexNet learned in 2012 and why deep networks became hard to interpret.'],
+        ['video', 'The moment we stopped understanding AI [AlexNet]', 'Welch Labs', 'https://www.youtube.com/watch?v=UZDiGooFs54', 'What AlexNet learned in 2012 and why deep networks became hard to interpret, a turning point for artificial intelligence (AI).'],
         ['video', 'Neural Networks (playlist)', 'Serrano Academy', 'https://www.youtube.com/playlist?list=PLs8w1Cdi-zvavXlPXEAsWIh4Cgh83pZPO', 'Friendly, picture-first explanations of neural networks and how they train.'],
         'Try it in the browser',
         ['playground', 'A Machine Learning Playground', 'Scienxlab', 'https://playground.scienxlab.org/', 'An extended TensorFlow Playground with regression and a choice of loss functions.'],
@@ -94,7 +94,7 @@ window.COURSE_RESOURCES = {
         ['playground', 'Neural Network Simulator', 'MLaddict', 'https://www.mladdict.com/neural-network-simulator', 'A small feed-forward network trained by backpropagation in your browser.'],
         ['playground', 'Neural Network Playground (Hugging Face Space)', 'ameerazam08', 'https://huggingface.co/spaces/ameerazam08/neural-network-playground', 'Build a network by dragging in layers, change the settings and watch data flow forward and gradients flow back.'],
         ['explainer', 'Neural network animations', 'Neural Networks from Scratch (sentdex)', 'https://nnfs.io/neural_network_animations', 'Short animations of the forward pass, backpropagation and optimizers.'],
-        ['explainer', 'CNN Explainer', 'Polo Club, Georgia Tech', 'https://poloclub.github.io/cnn-explainer/', 'Click through every layer of a small convolutional network classifying an image.'],
+        ['explainer', 'CNN Explainer', 'Polo Club, Georgia Tech', 'https://poloclub.github.io/cnn-explainer/', 'Click through every layer of a small convolutional neural network (CNN) classifying an image.'],
         ['playground', '3D visualization of a convolutional network', 'Adam Harley', 'https://adamharley.com/nn_vis/cnn/3d.html', 'Draw a digit and fly around a 3D view of every activation in a small convolutional network that reads it.'],
         ['explainer', 'Loss Landscape', 'losslandscape.com', 'https://losslandscape.com/', 'Videos and images of the loss surfaces that training moves across, between research and art.'],
         'Reading and code',
@@ -103,15 +103,19 @@ window.COURSE_RESOURCES = {
         ['article', 'Neural network architecture visualization', 'Kaggle discussion', 'https://www.kaggle.com/discussions/general/442364', 'A community post listing tools for drawing network architectures.'],
         ['code', 'Tools to design or visualize the architecture of a neural network', 'Ashish Patel (GitHub)', 'https://github.com/ashishpatel26/Tools-to-Design-or-Visualize-Architecture-of-Neural-Network', 'A list of tools for drawing network diagrams for reports and slides.'],
         ['notes', 'Introduction to neural networks (slides)', 'Philipp Koehn, Johns Hopkins', 'http://mt-class.org/jhu/slides/lecture-nn-intro.pdf', 'Lecture slides on neurons, layers and training.'],
-        ['notes', 'Machine Translation (course)', 'Philipp Koehn, Johns Hopkins', 'http://mt-class.org/jhu/syllabus.html', 'A full course that goes from neural networks to attention and neural machine translation.']
+        ['notes', 'Machine Translation (course)', 'Philipp Koehn, Johns Hopkins', 'http://mt-class.org/jhu/syllabus.html', 'A full course that goes from neural networks to attention and neural machine translation.'],
+        'Physics-informed neural networks',
+        ['paper', 'Physics informed deep learning (Part I)', 'Raissi, Perdikaris and Karniadakis', 'https://arxiv.org/abs/1711.10561', 'The paper that named the method: one network fitted to data and to the residual of a differential equation at once.'],
+        ['code', 'DeepXDE', 'Lu Lu and contributors', 'https://deepxde.readthedocs.io/', 'A Python library for physics-informed networks: describe the equation, the region and the conditions, and it builds the loss and trains.'],
+        ['tool', 'PhysicsNeMo', 'NVIDIA', 'https://developer.nvidia.com/physicsnemo', 'An open-source framework for physics-informed models and neural operators on engineering-size problems.']
       ]
     },
     {
       id: 'rl', title: 'Reinforcement learning', color: 'green', sec: 'mdp',
-      blurb: 'An agent learns to act by trial and error from rewards: Markov decision processes, Q-learning and policy methods.',
+      blurb: 'In reinforcement learning (RL), an agent learns to act by trial and error from rewards: Markov decision processes, Q-learning and policy methods.',
       items: [
-        ['playground', 'The Beginner\'s RL Playground', 'Arthur Juliani', 'https://awjuliani.github.io/web-rl-playground/', 'Build a small grid world with goals and hazards, then watch Q-learning, SARSA, Monte Carlo or actor-critic learn it, changing the learning rate, discount and exploration as you go.'],
-        ['course', 'Deep Reinforcement Learning Course', 'Hugging Face', 'https://huggingface.co/learn/deep-rl-course', 'Free course from Q-learning to PPO, with hands-on agents.'],
+        ['playground', 'The Beginner\'s RL Playground', 'Arthur Juliani', 'https://awjuliani.github.io/web-rl-playground/', 'Build a small grid world with goals and hazards, then watch Q-learning, SARSA (state, action, reward, state, action), Monte Carlo or actor-critic learn it, changing the learning rate, discount and exploration as you go.'],
+        ['course', 'Deep Reinforcement Learning Course', 'Hugging Face', 'https://huggingface.co/learn/deep-rl-course', 'Free course from Q-learning to proximal policy optimization (PPO), with hands-on agents.'],
         ['book', 'Reinforcement Learning: An Introduction (2nd ed.)', 'Sutton & Barto, MIT Press, 2018', 'http://incompleteideas.net/book/the-book-2nd.html', 'The standard reinforcement-learning text; free PDF.']
       ]
     },
@@ -150,7 +154,7 @@ window.COURSE_RESOURCES = {
       blurb: 'How to write prompts that work, and the prompting methods behind reasoning and tool use.',
       items: [
         ['course', 'ChatGPT Prompt Engineering for Developers', 'DeepLearning.AI with OpenAI', 'https://www.deeplearning.ai/courses/chatgpt-prompt-eng', 'Short course on clear instructions, iterating on prompts and common tasks such as summarizing and transforming text.'],
-        ['course', 'Building Systems with the ChatGPT API', 'DeepLearning.AI with OpenAI', 'https://www.deeplearning.ai/courses/chatgpt-building-system', 'Short course on chaining prompts, checking outputs and evaluating a small LLM application.'],
+        ['course', 'Building Systems with the ChatGPT API', 'DeepLearning.AI with OpenAI', 'https://www.deeplearning.ai/courses/chatgpt-building-system', 'Short course on calling a model through its application programming interface (API): chaining prompts, checking outputs and evaluating a small LLM application.'],
         ['article', 'Prompt engineering overview', 'Anthropic (Claude documentation)', 'https://platform.claude.com/docs/en/build-with-claude/prompt-engineering/overview', 'Official guide to writing prompts for Claude models.'],
         ['code', 'Interactive prompt engineering tutorial', 'Anthropic (GitHub)', 'https://github.com/anthropics/prompt-eng-interactive-tutorial', 'Notebook lessons with exercises, from basic structure to complex prompts.'],
         ['article', 'Prompt engineering guide', 'OpenAI', 'https://developers.openai.com/api/docs/guides/prompt-engineering', 'Official guide to prompting OpenAI models.'],
@@ -161,24 +165,24 @@ window.COURSE_RESOURCES = {
     },
     {
       id: 'tune', title: 'Fine-tuning and alignment', color: 'green', sec: 'fine-tuning',
-      blurb: 'Adapting a pretrained model: parameter-efficient fine-tuning, instruction tuning, RLHF and preference optimization.',
+      blurb: 'Adapting a pretrained model: parameter-efficient fine-tuning, instruction tuning, reinforcement learning from human feedback (RLHF) and preference optimization.',
       items: [
         'Fine-tuning',
         ['course', 'Finetuning Large Language Models', 'DeepLearning.AI with Lamini', 'https://www.deeplearning.ai/courses/finetuning-large-language-models', 'Short course on when to fine-tune, preparing data, training and evaluating.'],
         ['paper', 'LoRA: low-rank adaptation of large language models', 'Hu et al., 2021', 'https://arxiv.org/abs/2106.09685', 'Freeze the model and train two small matrices per layer instead.'],
-        ['paper', 'QLoRA: efficient finetuning of quantized LLMs', 'Dettmers et al., 2023', 'https://arxiv.org/abs/2305.14314', 'LoRA on a 4-bit model, so large models fit on one GPU.'],
+        ['paper', 'QLoRA: efficient finetuning of quantized LLMs', 'Dettmers et al., 2023', 'https://arxiv.org/abs/2305.14314', 'LoRA on a 4-bit model, so large models fit on one graphics processing unit (GPU).'],
         ['paper', 'DoRA: weight-decomposed low-rank adaptation', 'Liu et al., 2024', 'https://arxiv.org/abs/2402.09353', 'Splits each weight into a size and a direction and adapts them separately.'],
         ['paper', 'The power of scale for parameter-efficient prompt tuning', 'Lester et al., 2021', 'https://arxiv.org/abs/2104.08691', 'Learn a few "soft prompt" vectors and keep the model frozen.'],
         ['paper', 'Scaling down to scale up: a guide to parameter-efficient fine-tuning', 'Lialin et al., 2023', 'https://arxiv.org/abs/2303.15647', 'A survey that sorts the many parameter-efficient methods into families.'],
         ['paper', 'On the effectiveness of parameter-efficient fine-tuning', 'Fu et al., 2022', 'https://arxiv.org/abs/2211.15583', 'Why tuning only a few parameters can still work well.'],
         ['paper', 'Scaling instruction-finetuned language models (Flan)', 'Chung et al., 2022', 'https://arxiv.org/abs/2210.11416', 'Fine-tuning on many tasks phrased as instructions makes models follow new instructions better.'],
-        ['article', 'Introducing FLAN: more generalizable language models with instruction fine-tuning', 'Google Research blog, 2021', 'https://research.google/blog/introducing-flan-more-generalizable-language-models-with-instruction-fine-tuning/', 'A readable summary of instruction tuning.'],
+        ['article', 'Introducing FLAN: more generalizable language models with instruction fine-tuning', 'Google Research blog, 2021', 'https://research.google/blog/introducing-flan-more-generalizable-language-models-with-instruction-fine-tuning/', 'A readable summary of instruction tuning and FLAN (Fine-tuned Language Net).'],
         'Learning from human feedback',
         ['course', 'Reinforcement Learning from Human Feedback', 'DeepLearning.AI with Google Cloud', 'https://www.deeplearning.ai/courses/reinforcement-learning-from-human-feedback', 'Short course on preference data, reward models and tuning an LLM with RLHF.'],
         ['video', 'Reinforcement learning from human feedback: from zero to ChatGPT', 'Hugging Face', 'https://www.youtube.com/watch?v=EAd4oQtEJOM', 'A recorded live session that walks through the whole RLHF pipeline.'],
-        ['video', 'RLHF for training language models (playlist)', 'Serrano Academy', 'https://www.youtube.com/playlist?list=PLs8w1Cdi-zvYviYYw_V3qe6SINReGF5M-', 'RLHF, PPO and DPO explained with pictures.'],
+        ['video', 'RLHF for training language models (playlist)', 'Serrano Academy', 'https://www.youtube.com/playlist?list=PLs8w1Cdi-zvYviYYw_V3qe6SINReGF5M-', 'RLHF, PPO and direct preference optimization (DPO) explained with pictures.'],
         ['video', 'Proximal policy optimization (PPO): how to train large language models', 'Serrano Academy', 'https://www.youtube.com/watch?v=TjHH_--7l8g', 'The reinforcement-learning algorithm used in classic RLHF.'],
-        ['article', 'Fine-tuning 20B LLMs with RLHF on a 24GB consumer GPU', 'Hugging Face blog', 'https://huggingface.co/blog/trl-peft', 'Combining the TRL and PEFT libraries to run RLHF on modest hardware.'],
+        ['article', 'Fine-tuning 20B LLMs with RLHF on a 24GB consumer GPU', 'Hugging Face blog', 'https://huggingface.co/blog/trl-peft', 'Combining the TRL (Transformer Reinforcement Learning) and PEFT (parameter-efficient fine-tuning) libraries to run RLHF on modest hardware.'],
         ['paper', 'Training language models to follow instructions with human feedback (InstructGPT)', 'Ouyang et al., 2022', 'https://arxiv.org/abs/2203.02155', 'The RLHF recipe behind ChatGPT: demonstrations, a reward model, then PPO.'],
         ['paper', 'Learning to summarize from human feedback', 'Stiennon et al., 2020', 'https://arxiv.org/abs/2009.01325', 'An early, clear use of a learned reward model to improve summaries.'],
         ['paper', 'Proximal policy optimization algorithms', 'Schulman et al., 2017', 'https://arxiv.org/abs/1707.06347', 'The PPO algorithm.'],
@@ -187,7 +191,7 @@ window.COURSE_RESOURCES = {
     },
     {
       id: 'gen', title: 'Generative models: VAEs, GANs and diffusion', color: 'rose', sec: 'diffusion',
-      blurb: 'Models that generate images and other data: variational autoencoders, adversarial networks and diffusion.',
+      blurb: 'Models that generate images and other data: variational autoencoders (VAEs), generative adversarial networks (GANs) and diffusion.',
       items: [
         ['paper', 'Auto-encoding variational Bayes (VAE)', 'Kingma & Welling, 2013', 'https://arxiv.org/abs/1312.6114', 'The paper that introduced the variational autoencoder.'],
         ['paper', 'Generative adversarial networks', 'Goodfellow et al., 2014', 'https://arxiv.org/abs/1406.2661', 'A generator and a discriminator trained against each other.'],
@@ -206,7 +210,7 @@ window.COURSE_RESOURCES = {
       blurb: 'Grounding answers in your own documents, giving models tools, and frameworks for building LLM applications.',
       items: [
         'Retrieval-augmented generation',
-        ['paper', 'Retrieval-augmented generation for knowledge-intensive NLP tasks', 'Lewis et al., 2020', 'https://arxiv.org/abs/2005.11401', 'The paper that named RAG: retrieve passages, then generate an answer from them.'],
+        ['paper', 'Retrieval-augmented generation for knowledge-intensive NLP tasks', 'Lewis et al., 2020', 'https://arxiv.org/abs/2005.11401', 'The paper that named retrieval-augmented generation (RAG) for natural language processing (NLP): retrieve passages, then generate an answer from them.'],
         ['course', 'Building Agentic RAG with LlamaIndex', 'DeepLearning.AI with LlamaIndex', 'https://www.deeplearning.ai/courses/building-agentic-rag-with-llamaindex', 'Short course on agents that decide what to retrieve and how to answer over your documents.'],
         ['course', 'LangChain: Chat with Your Data', 'DeepLearning.AI with LangChain', 'https://www.deeplearning.ai/courses/langchain-chat-with-your-data', 'Short course on loading, splitting, embedding and retrieving documents for a chatbot.'],
         ['course', 'Multimodal RAG: Chat with Videos', 'DeepLearning.AI with Intel', 'https://www.deeplearning.ai/courses/multimodal-rag-chat-with-videos', 'Short course on retrieval over video frames and transcripts.'],
@@ -215,7 +219,7 @@ window.COURSE_RESOURCES = {
         ['course', 'Techniques for Improving the Effectiveness of RAG Systems', 'NVIDIA Deep Learning Institute', 'https://learn.nvidia.com/courses/course-detail?course_id=course-v1:DLI+S-FX-20+V1', 'Self-paced course on making retrieval more accurate.'],
         'Agents',
         ['paper', 'ReAct: synergizing reasoning and acting in language models', 'Yao et al., 2022', 'https://arxiv.org/abs/2210.03629', 'The model alternates between reasoning steps and tool calls.'],
-        ['notes', 'Large Language Model Agents (MOOC, Fall 2024)', 'UC Berkeley', 'https://llmagents-learning.org/f24', 'Recorded lectures by researchers who build agents, with slides and readings.'],
+        ['notes', 'Large Language Model Agents (MOOC, Fall 2024)', 'UC Berkeley', 'https://llmagents-learning.org/f24', 'A massive open online course (MOOC): recorded lectures by researchers who build agents, with slides and readings.'],
         ['notes', 'LLM Agents Hackathon', 'Berkeley RDI', 'https://rdi.berkeley.edu/llm-agents-hackathon/', 'The hackathon that ran with the MOOC, with project tracks and resources.'],
         ['course', 'Hugging Face Agents Course', 'Hugging Face', 'https://huggingface.co/learn/agents-course', 'Free course on how agents work and how to build them with several frameworks.'],
         ['article', 'Model Context Protocol', 'modelcontextprotocol.io', 'https://modelcontextprotocol.io/', 'The open standard for connecting AI applications to tools and data sources.'],
@@ -235,7 +239,7 @@ window.COURSE_RESOURCES = {
         'Safety and operations',
         ['course', 'Red Teaming LLM Applications', 'DeepLearning.AI with Giskard', 'https://www.deeplearning.ai/courses/red-teaming-llm-applications', 'Short course on finding the ways an LLM application can be made to fail.'],
         ['course', 'Safe and Reliable AI via Guardrails', 'DeepLearning.AI with Guardrails AI', 'https://www.deeplearning.ai/courses/safe-and-reliable-ai-via-guardrails', 'Short course on validating inputs and outputs of an LLM application.'],
-        ['course', 'LLMOps', 'DeepLearning.AI with Google Cloud', 'https://www.deeplearning.ai/courses/llmops', 'Short course on pipelines for tuning, deploying and monitoring LLMs.']
+        ['course', 'LLMOps', 'DeepLearning.AI with Google Cloud', 'https://www.deeplearning.ai/courses/llmops', 'Short course on LLM operations (LLMOps): pipelines for tuning, deploying and monitoring LLMs.']
       ]
     },
     {
@@ -441,8 +445,8 @@ window.COURSE_RESOURCES = {
       blurb: 'Channels that explain machine learning and AI well. Many have playlists on the topics of this course.',
       items: [
         ['video', '3Blue1Brown', '', 'https://www.youtube.com/@3blue1brown', 'Visual math, including the neural-network series.', 'yt-3blue1brown'],
-        ['video', 'StatQuest', '', 'https://www.youtube.com/@statquest', 'Statistics and ML, one idea at a time.', 'yt-statquest'],
-        ['video', 'Serrano Academy', '', 'https://www.youtube.com/@SerranoAcademy', 'Friendly explanations of ML and LLMs.', 'yt-serrano'],
+        ['video', 'StatQuest', '', 'https://www.youtube.com/@statquest', 'Statistics and machine learning, one idea at a time.', 'yt-statquest'],
+        ['video', 'Serrano Academy', '', 'https://www.youtube.com/@SerranoAcademy', 'Friendly explanations of machine learning (ML) and LLMs.', 'yt-serrano'],
         ['video', 'Andrej Karpathy', '', 'https://www.youtube.com/@AndrejKarpathy', 'Build neural networks and GPT from scratch.', 'yt-karpathy'],
         ['video', 'Jay Alammar', '', 'https://www.youtube.com/@arp_ai', 'Illustrated explanations of transformers and LLMs.', 'yt-alammar'],
         ['video', 'sentdex', '', 'https://www.youtube.com/@sentdex', 'Python and neural networks from scratch.', 'yt-sentdex'],
@@ -481,7 +485,7 @@ window.COURSE_RESOURCES = {
       items: [
         ['article', 'Sebastian Raschka', 'sebastianraschka.com', 'https://sebastianraschka.com/', 'Books, articles and code on deep learning and LLMs.'],
         ['article', 'Ahead of AI (newsletter)', 'Sebastian Raschka', 'https://magazine.sebastianraschka.com/', 'Long, careful write-ups of new LLM research.'],
-        ['article', 'Jay Alammar\'s blog', 'jalammar.github.io', 'https://jalammar.github.io/', 'Illustrated guides to transformers, BERT, GPT and more.'],
+        ['article', 'Jay Alammar\'s blog', 'jalammar.github.io', 'https://jalammar.github.io/', 'Illustrated guides to transformers, BERT (Bidirectional Encoder Representations from Transformers), GPT and more.'],
         ['article', 'Maarten Grootendorst', 'maartengrootendorst.com', 'https://www.maartengrootendorst.com/', 'Visual guides to LLM topics such as quantization and mixtures of experts.'],
         ['article', 'Lil\'Log', 'Lilian Weng', 'https://lilianweng.github.io/', 'Thorough survey posts on agents, diffusion, RLHF and more.'],
         ['article', 'Chip Huyen\'s blog', 'Chip Huyen', 'https://huyenchip.com/blog/', 'Building and running real AI systems.'],

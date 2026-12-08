@@ -131,7 +131,7 @@ A small model trained on a small text repeats what it has seen. A large model tr
     const made = new Map();   // id → the first merge that made it
     merges.forEach((m, j) => { if (!made.has(m.id)) made.set(m.id, j); });
     const bpe = {
-      normalized: s, chunks: ch, words, order, base, vocab, merges, tables, tokensAt, vsize, made,
+      normalized: s, chunks: ch, words, order, base, vocab, merges, tables, tokensAt, vsize, made, opts: { maxMerges, minCount },
       nChars: s.length, nChunks: ch.length, nWordTypes: words.length,
       // the token ids of unique word i after j merges
       segAt(i, j) { const h = hist[i]; let q = h[0][1]; for (let t = 1; t < h.length && h[t][0] <= j; t++) q = h[t][1]; return q; },
@@ -234,12 +234,41 @@ A small model trained on a small text repeats what it has seen. A large model tr
     const N = to - from;
     return { pp: N ? Math.pow(2, bits / N) : NaN, bits, N, p };
   }
-  // the text as a token sequence (unit 'char' = 0 merges), split by chunks: the first 85 % trains, the rest is held out
+  // the text as a token sequence (unit 'char' = 0 merges), split by chunks: the first 85 % trains, the rest is held out.
+  // The split comes first: the tokenizer for the model is fitted on the training chunks only (its own alphabet and
+  // merges, with the same settings as bpe), then frozen and used to encode both parts, so nothing in the held-out text
+  // shapes the vocabulary. A held-out character the training text never used becomes the unknown symbol, id
+  // unk = V − 1; it is part of the vocabulary, so every smoothed model gives it a positive probability and the
+  // held-out perplexity stays finite. bpe itself (fitted on the whole text) is left alone for the tokenizer demo.
+  const UNK = '\uFFFD';
+  function splitTokenizer(bpe, cut) {
+    if (bpe._split && bpe._split.cut === cut) return bpe._split.tk;
+    const o = bpe.opts || {}, trainCh = bpe.nChunks > 1 ? bpe.chunks.slice(0, cut) : bpe.chunks;
+    const tk = trainBPE(trainCh.join(''), { normalized: true, maxMerges: o.maxMerges, minCount: o.minCount });
+    bpe._split = { cut, tk };
+    return tk;
+  }
   function corpusSeq(bpe, j, frac) {
-    const t = bpe.tokenize(j), nc = bpe.nChunks, cut = Math.max(1, Math.min(nc - 1, Math.floor(nc * (frac == null ? 0.85 : frac))));
-    const split = nc > 1 ? t.start[cut] : t.ids.length;
-    let chars = 0; for (let c = cut; c < nc; c++) chars += bpe.chunks[c].length;
-    return { seq: t.ids, start: t.start, split, cutChunk: cut, V: bpe.vsize[Math.min(j, bpe.vsize.length - 1)], heldChars: nc > 1 ? chars : 0 };
+    const nc = bpe.nChunks, cut = Math.max(1, Math.min(nc - 1, Math.floor(nc * (frac == null ? 0.85 : frac))));
+    const tk = splitTokenizer(bpe, cut), J = Math.max(0, Math.min(j || 0, tk.merges.length)), unk = tk.vsize[J], V = unk + 1;
+    const t = tk.tokenize(J), seq = t.ids.slice(), start = t.start.slice(), split = seq.length;
+    const ids = new Map(tk.base.map((c, i) => [c, i])), memo = new Map();
+    let chars = 0, nUnk = 0;
+    if (nc > 1) for (let c = cut; c < nc; c++) {
+      const w = bpe.chunks[c]; chars += w.length;
+      let q = memo.get(w);
+      if (!q) {
+        q = [...w].map(x => (ids.has(x) ? ids.get(x) : unk));
+        for (let m = 0; m < J; m++) { const g = tk.merges[m]; q = mergeSeq(q, g.a, g.b, g.id).seq; }
+        memo.set(w, q);
+      }
+      start.push(seq.length);
+      for (const x of q) { seq.push(x); if (x === unk) nUnk++; }
+    }
+    return {
+      seq, start, split, cutChunk: cut, V, heldChars: nc > 1 ? chars : 0, tk, J, unk, nUnk,
+      tok: id => (id === unk ? UNK : tk.tok(id))
+    };
   }
 
   /* ---------- decoding ---------- */
