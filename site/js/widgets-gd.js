@@ -25,12 +25,21 @@
     };
     Object.values(SC).forEach(s => { if (!s.path) s.path = G.run(Object.assign({}, START, s)); });
     const steps = [...el.querySelectorAll('.step')];
+    // in slides the story sits in the shared interactive frame with an Explainer title (hidden in the notes)
+    if (!el.querySelector(':scope > .bench-h')) {
+      const head = h('<div class="bench-h"><b></b></div>');
+      head.querySelector('b').textContent = el.dataset.title || 'Explainer · Gradient descent, step by step';
+      el.insertBefore(head, el.firstChild);
+    }
     const fig = h('<div class="fig"><canvas aria-label="Loss contour map with the optimizer path for the current step"></canvas><div class="info" aria-live="polite"></div></div>');
     el.appendChild(fig);
     const cv = fig.querySelector('canvas'), info = fig.querySelector('.info');
     let scene = 'start', n = 0, raf = 0;
     function draw() {
       if (!cv.offsetParent) return;
+      // slides: at most 19em tall, done by limiting the width (the drawing keeps its 1.3 aspect, nothing is squashed)
+      const slide = document.documentElement.classList.contains('slides');
+      cv.style.maxWidth = slide ? (19 * 1.3 * (parseFloat(getComputedStyle(cv).fontSize) || 16)).toFixed(1) + 'px' : '';
       const { ctx, w, h: H, dpr } = G.fit(cv, 1.3), c = C(), m = G.mapper(G.VIEW, w, H);
       G.contour(ctx, w, H, dpr, c); G.drawStar(ctx, m, c.ink);
       const s = SC[scene], p = vis(s.path);
@@ -300,10 +309,27 @@
       <div class="pnote">Click a bar to add a vote, or open the voting page in other windows. Votes from students' phones need a shared server (see the authoring guide).</div>`;
     const bars = el.querySelector('.bars');
     let revealed = false;
+    // the bars are built once (MathJax typesets their labels with the rest of the section) and then only their
+    // counts, widths, classes and labels for screen readers change, so math stays typeset and focus stays put
+    const letter = k => String.fromCharCode(65 + k);
+    const btns = opts.map((o, k) => {
+      const b = document.createElement('button');
+      b.type = 'button'; b.className = 'bar'; b.dataset.k = k;
+      b.innerHTML = '<span class="lab"></span><span class="fill"></span><span class="n"></span><span class="pv-sr"></span>';
+      b.querySelector('.lab').textContent = letter(k) + '. ' + o;
+      b.addEventListener('click', () => { counts[k]++; draw(); });
+      bars.appendChild(b);
+      return b;
+    });
     function draw() {
       const tot = counts.reduce((a, b) => a + b, 0) || 1;
-      bars.innerHTML = opts.map((o, k) => `<button class="bar ${revealed && k === ans ? 'right' : ''}" data-k="${k}"><span class="lab">${String.fromCharCode(65 + k)}. ${o}</span><span class="fill" style="width:${(counts[k] / tot * 100).toFixed(1)}%"></span><span class="n">${counts[k]}</span></button>`).join('');
-      bars.querySelectorAll('.bar').forEach(b => (b.onclick = () => { counts[+b.dataset.k]++; draw(); }));
+      btns.forEach((b, k) => {
+        const right = revealed && k === ans;
+        b.classList.toggle('right', right);
+        b.querySelector('.fill').style.width = (counts[k] / tot * 100).toFixed(1) + '%';
+        b.querySelector('.n').textContent = counts[k];
+        b.querySelector('.pv-sr').textContent = ` vote${counts[k] === 1 ? '' : 's'}${right ? ', the correct answer' : ''}`;   // read after the count, not shown
+      });
     }
     let ch = null;
     try { ch = new BroadcastChannel('course-poll'); ch.onmessage = e => { if (e.data && e.data.poll === pid && counts[e.data.k] != null) { counts[e.data.k]++; draw(); } if (e.data && e.data.ask === pid) ch.postMessage({ info: pid, q, opts }); }; } catch (e) { /* not supported */ }

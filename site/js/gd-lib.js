@@ -73,10 +73,14 @@
     const m = c.match(/[\d.]+/g);
     return m ? m.slice(0, 3).map(Number) : [128, 128, 128];
   }
+  // calls cb when the color theme may have changed; returns a function that removes both subscriptions
+  // (call it from a widget's destroy(), so removed widgets are not kept alive)
   function onTheme(cb) {
     const mq = matchMedia('(prefers-color-scheme: dark)');
     mq.addEventListener ? mq.addEventListener('change', cb) : mq.addListener(cb);
-    new MutationObserver(cb).observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
+    const mo = new MutationObserver(cb);
+    mo.observe(document.documentElement, { attributes: true, attributeFilter: ['data-theme', 'class'] });
+    return () => { mq.removeEventListener ? mq.removeEventListener('change', cb) : mq.removeListener(cb); mo.disconnect(); };
   }
   // while the page is being printed nothing starts to animate (widgets keep their complete state)
   const reducedMotion = () => document.documentElement.classList.contains('printing') || matchMedia('(prefers-reduced-motion: reduce)').matches;
