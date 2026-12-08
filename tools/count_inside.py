@@ -36,7 +36,9 @@ def count():
         c['predict'] += len(re.findall(r'data-widget="predict"', t))
         c['figures'] += len(re.findall(r'<svg class="fig[" ]', t)) + len(re.findall(r'<figure class="photo', t))
     cat = open(os.path.join(SITE, 'js', 'play', 'catalog.js'), encoding='utf-8').read()
-    c['playgrounds'] = len(re.findall(r"slug: '[\w-]+', ready: true", cat))
+    # every lab on the Playgrounds tab, coming-soon cards included (instructor, Dec 8, 2026); playgrounds_open = ready ones
+    c['playgrounds'] = len(re.findall(r"slug: '[\w-]+', ready: (?:true|false)", cat))
+    c['playgrounds_open'] = len(re.findall(r"slug: '[\w-]+', ready: true", cat))
     at = open(os.path.join(SITE, 'js', 'atlas-data.js'), encoding='utf-8').read()
     atlas = json.loads(at[at.index('{'):at.rindex('}') + 1])
     c['concepts'], c['paths'] = len(atlas['concepts']), len(atlas['paths'])
