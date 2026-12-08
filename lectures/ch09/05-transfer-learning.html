@@ -1,4 +1,4 @@
-<!-- Section 9.4 · Transfer learning: adapting a pretrained network (Chapter 9, Deep learning architectures) -->
+<!-- Section 9.5 · Transfer learning: adapting a pretrained network (Chapter 9, Deep learning architectures) -->
 <script type="application/json" class="lecture-meta">
 {
   "symbols": {
@@ -45,7 +45,7 @@
 }
 </script>
 
-<section class="unit section-head" data-id="c09-s04-head" data-title="Transfer learning: adapting a pretrained network">
+<section class="unit section-head" data-id="c09-s05-head" data-title="Transfer learning: adapting a pretrained network">
   <h2>Transfer learning: adapting a pretrained network</h2>
   <p>Almost nobody trains an image network from scratch any more. You download one that has already learned from more than a million photos, cut off its last layer, and teach it your task with a few hundred images. This section shows why that works, how much of the network to retrain, and the mistakes that quietly ruin the result.</p>
   <div class="goals f"><b>After this section you can</b>
@@ -60,16 +60,16 @@
   <div class="speaker">Start with a show of hands: who has a project with fewer than a thousand labeled images? Nearly everyone. That is the setting of this section.</div>
 </section>
 
-<section class="unit" data-id="c09-s04-glance" data-title="The section at a glance">
+<section class="unit" data-id="c09-s05-glance" data-title="The section at a glance">
   <h3 class="sub">The section at a glance</h3>
   <figure>
-    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 9.4, Transfer learning: adapting a pretrained network. Start here: why reuse, with Why pretrained?. Reuse: the recipe, with General to specific, Backbone, new head, Freeze, unfreeze. Adapt: how much, with Probe or fine-tune, Learning rates, Predict: 30 examples, How much to unfreeze. Choose: choosing, with Size and similarity, Preprocessing. Apply: in practice, with Four pitfalls, 300 photos, Practice."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="235" x2="320" y2="82" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="250" y="127.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="196" y="2" width="248" height="80" rx="12" style="stroke-width:2"/><foreignObject x="208" y="9.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Why reuse</div></foreignObject><svg class="licon" x="384" y="8" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 3.5a8 8 0 0 1 6.9 12l1.4 4.4-4.4-1.4A8 8 0 1 1 12 3.5z"/><path d="M9.8 9.6a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .7-1 1.4v.4"/><circle class="i-f" cx="12" cy="16.3" r="1"/></svg></g><g class="p-slate"><foreignObject x="208" y="49.8" width="230" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-why"><span class="secno"></span>Why pretrained?</span></div></foreignObject></g></g><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="235" x2="206" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="170.8" y="176.7" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">reuse</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="104" width="200" height="126" rx="12" style="stroke-width:2"/><foreignObject x="18" y="111.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">The recipe</div></foreignObject><svg class="licon" x="146" y="110" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 4 20 8 12 12 4 8Z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/></svg></g><g class="p-blue"><foreignObject x="18" y="151.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-what"><span class="secno"></span>General to specific</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="174.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-recipe"><span class="secno"></span>Backbone, new head</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="197.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-stages"><span class="secno"></span>Freeze, unfreeze</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="235" x2="434" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="329.2" y="176.7" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">adapt</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="434" y="92.5" width="200" height="149" rx="12" style="stroke-width:2"/><foreignObject x="446" y="99.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">How much</div></foreignObject><svg class="licon" x="574" y="98.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><circle class="i-s" cx="9.5" cy="10" r="4"/><path d="M9.5 3.5v2.2M9.5 14.3v2.2M3 10h2.2M13.8 10H16M4.9 5.4l1.5 1.5M12.6 13.1l1.5 1.5M4.9 14.6l1.5-1.5M12.6 6.9l1.5-1.5"/><circle class="i-s" cx="17.2" cy="17.2" r="2.6"/><path d="M17.2 13.4v1.2M17.2 19.8V21M13.4 17.2h1.2M19.8 17.2H21"/></svg></g><g class="p-teal"><foreignObject x="446" y="140.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-probe"><span class="secno"></span>Probe or fine-tune</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="163.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-lr"><span class="secno"></span>Learning rates</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="186.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-predict"><span class="secno"></span>Predict: 30 examples</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="209.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-sim"><span class="secno"></span>How much to unfreeze</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="235" x2="206" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="176.5" y="280.8" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">choose</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="271.5" width="200" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="278.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Choosing</div></foreignObject><svg class="licon" x="146" y="277.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="9.3" y="4" width="5.4" height="16"/><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9h17M3.5 14.5h17M9.3 4v16M14.7 4v16"/></svg></g><g class="p-gold"><foreignObject x="18" y="319.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-grid"><span class="secno"></span>Size and similarity</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="342.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-prep"><span class="secno"></span>Preprocessing</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="235" x2="434" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="324.7" y="281.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">apply</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="434" y="260" width="200" height="126" rx="12" style="stroke-width:2"/><foreignObject x="446" y="267.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">In practice</div></foreignObject><svg class="licon" x="574" y="266" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2.8h6v2.8H9zM8 10.5l1.2 1.2 2.3-2.2M13 10.6h3M8 15.6l1.2 1.2 2.3-2.2M13 15.7h3"/></svg></g><g class="p-purple"><foreignObject x="446" y="307.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-pitfalls"><span class="secno"></span>Four pitfalls</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="330.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-defect"><span class="secno"></span>300 photos</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="353.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="235" rx="70" ry="43.5" style="stroke-width:2.4"/><foreignObject x="90" y="203.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">9.4</div></foreignObject><foreignObject x="90" y="221.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Transfer</div></foreignObject><foreignObject x="90" y="238.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">learning</div></foreignObject></g></svg>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 9.5, Transfer learning: adapting a pretrained network. Start here: why reuse, with Why pretrained?. Reuse: the recipe, with General to specific, Backbone, new head, Freeze, unfreeze. Adapt: how much, with Probe or fine-tune, Learning rates, Predict: 30 examples, How much to unfreeze. Choose: choosing, with Size and similarity, Preprocessing. Apply: in practice, with Four pitfalls, 300 photos, Practice."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="235" x2="320" y2="82" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="250" y="127.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="196" y="2" width="248" height="80" rx="12" style="stroke-width:2"/><foreignObject x="208" y="9.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Why reuse</div></foreignObject><svg class="licon" x="384" y="8" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 3.5a8 8 0 0 1 6.9 12l1.4 4.4-4.4-1.4A8 8 0 1 1 12 3.5z"/><path d="M9.8 9.6a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .7-1 1.4v.4"/><circle class="i-f" cx="12" cy="16.3" r="1"/></svg></g><g class="p-slate"><foreignObject x="208" y="49.8" width="230" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-why"><span class="secno"></span>Why pretrained?</span></div></foreignObject></g></g><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="235" x2="206" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="170.8" y="176.7" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">reuse</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="104" width="200" height="126" rx="12" style="stroke-width:2"/><foreignObject x="18" y="111.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">The recipe</div></foreignObject><svg class="licon" x="146" y="110" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 4 20 8 12 12 4 8Z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/></svg></g><g class="p-blue"><foreignObject x="18" y="151.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-what"><span class="secno"></span>General to specific</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="174.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-recipe"><span class="secno"></span>Backbone, new head</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="197.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-stages"><span class="secno"></span>Freeze, unfreeze</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="235" x2="434" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="329.2" y="176.7" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">adapt</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="434" y="92.5" width="200" height="149" rx="12" style="stroke-width:2"/><foreignObject x="446" y="99.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">How much</div></foreignObject><svg class="licon" x="574" y="98.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><circle class="i-s" cx="9.5" cy="10" r="4"/><path d="M9.5 3.5v2.2M9.5 14.3v2.2M3 10h2.2M13.8 10H16M4.9 5.4l1.5 1.5M12.6 13.1l1.5 1.5M4.9 14.6l1.5-1.5M12.6 6.9l1.5-1.5"/><circle class="i-s" cx="17.2" cy="17.2" r="2.6"/><path d="M17.2 13.4v1.2M17.2 19.8V21M13.4 17.2h1.2M19.8 17.2H21"/></svg></g><g class="p-teal"><foreignObject x="446" y="140.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-probe"><span class="secno"></span>Probe or fine-tune</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="163.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-lr"><span class="secno"></span>Learning rates</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="186.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-predict"><span class="secno"></span>Predict: 30 examples</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="209.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-sim"><span class="secno"></span>How much to unfreeze</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="235" x2="206" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="176.5" y="280.8" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">choose</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="271.5" width="200" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="278.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Choosing</div></foreignObject><svg class="licon" x="146" y="277.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="9.3" y="4" width="5.4" height="16"/><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9h17M3.5 14.5h17M9.3 4v16M14.7 4v16"/></svg></g><g class="p-gold"><foreignObject x="18" y="319.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-grid"><span class="secno"></span>Size and similarity</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="342.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-prep"><span class="secno"></span>Preprocessing</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="235" x2="434" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="324.7" y="281.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">apply</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="434" y="260" width="200" height="126" rx="12" style="stroke-width:2"/><foreignObject x="446" y="267.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">In practice</div></foreignObject><svg class="licon" x="574" y="266" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2.8h6v2.8H9zM8 10.5l1.2 1.2 2.3-2.2M13 10.6h3M8 15.6l1.2 1.2 2.3-2.2M13 15.7h3"/></svg></g><g class="p-purple"><foreignObject x="446" y="307.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-pitfalls"><span class="secno"></span>Four pitfalls</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="330.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-defect"><span class="secno"></span>300 photos</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="353.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="235" rx="70" ry="43.5" style="stroke-width:2.4"/><foreignObject x="90" y="203.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">9.5</div></foreignObject><foreignObject x="90" y="221.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Transfer</div></foreignObject><foreignObject x="90" y="238.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">learning</div></foreignObject></g></svg>
     <figcaption><b>Figure.</b> The section as a mind map: why reuse, the recipe, how much, choosing and in practice. Each entry shows its subsection number; click one to go there.</figcaption>
   </figure>
   <div class="speaker">The center shows first; each click adds one branch: start here, reuse, adapt, choose, apply. One sentence per branch, then move on.</div>
 </section>
 
-<section class="unit" data-id="c09-s04-why" data-title="Why start from a pretrained network?">
+<section class="unit" data-id="c09-s05-why" data-title="Why start from a pretrained network?">
   <h3 class="sub">Why start from a pretrained network?</h3>
   <div class="ccards">
     <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><path d="M14 16.5h5"/></svg><b>Little data</b>A defect project may have 300 labeled photos. A network with millions of weights cannot learn from that alone.</div>
@@ -80,11 +80,11 @@
   <p class="f">Reuse what a network learned on a big <b>source</b> task for your small <b>target</b> task.</p>
   <p class="notes-only">Section 9.1 ended with a short preview of this idea; here it gets the full treatment. <dfn>Transfer learning</dfn> means starting the training of a model for your task from weights learned on another task, instead of from random numbers. The <dfn>source task</dfn> is usually large and general: the ImageNet classification benchmark has about 1.2 million labeled photos in 1,000 classes, from mushrooms to trucks. The <dfn>target task</dfn> is yours: telling good welds from bad ones, sorting recycled plastics, reading the dials on old instruments. A network trained on the source task and published for reuse is a <dfn>pretrained model</dfn>.</p>
   <p class="notes-only">Why should features learned on photos of dogs help with photos of welds? Because most of what an image network learns is not about dogs. It learns to find edges, corners, color contrasts, textures and shapes, and those are the building blocks of any picture. Learning them well needs a lot of varied data, which is exactly what the source task has and your task lacks. Only the last few layers turn those building blocks into the source task's 1,000 classes, and those are the layers you replace.</p>
-  <p class="notes-only">The practical effect is large. With a few hundred images, a network trained from scratch either overfits (Section 4.12) or, if you shrink it enough to avoid that, is too weak to see subtle defects. Starting from a pretrained network gives you a strong feature extractor for free. The same reasoning carries over to sound, to sensor signals and to text: large language models are pretrained on huge text corpora and then adapted to tasks (Sections 11.7 and 11.8), and self-supervised pretraining (Section 9.7) learns features without any labels at all.</p>
+  <p class="notes-only">The practical effect is large. With a few hundred images, a network trained from scratch either overfits (Section 4.12) or, if you shrink it enough to avoid that, is too weak to see subtle defects. Starting from a pretrained network gives you a strong feature extractor for free. The same reasoning carries over to sound, to sensor signals and to text: large language models are pretrained on huge text corpora and then adapted to tasks (Sections 11.7 and 11.8), and self-supervised pretraining (Section 9.8) learns features without any labels at all.</p>
   <div class="speaker">One card per click. Then the sentence at the bottom, which names the two tasks. Ask for examples of target tasks from the class's own projects.</div>
 </section>
 
-<section class="unit" data-id="c09-s04-what" data-title="What transfers">
+<section class="unit" data-id="c09-s05-what" data-title="What transfers">
   <h3 class="sub">What transfers: general features early, specific features late</h3>
   <figure>
     <svg class="fig big" viewBox="0 0 760 300" role="img" aria-label="Five boxes from left to right show what successive layers of an image network respond to: edges, colors and blobs, textures, object parts, whole objects. A colored bar below runs from general to specific. A third row says: reuse the early features as they are, adapt the middle and late ones if your images differ, and replace the last layer.">
@@ -111,7 +111,7 @@
   <div class="speaker">Walk left to right. Ask: which of these would still help on X-ray images? Edges and textures, yes; wheels and faces, much less. That is why how much you retrain depends on how different your images are.</div>
 </section>
 
-<section class="unit" data-id="c09-s04-recipe" data-title="The recipe: backbone and new head">
+<section class="unit" data-id="c09-s05-recipe" data-title="The recipe: backbone and new head">
   <h3 class="sub">The recipe: a pretrained backbone and a new head</h3>
   <figure>
     <svg class="fig big" viewBox="0 0 760 240" role="img" aria-label="A model hub, such as torchvision, timm or Hugging Face, supplies pretrained weights to a backbone drawn as four shrinking blocks. The backbone outputs a vector of 2,048 features. The old head with 1,000 ImageNet classes is crossed out; a new head with K classes, started at random, maps the features to your labels.">
@@ -146,7 +146,7 @@
     <tr><td>EfficientNet-B0</td><td>5.3 million</td><td>1,280</td><td>the model must run on a small device</td></tr>
     <tr><td>Vision Transformer (ViT-B/16)</td><td>86.6 million</td><td>768</td><td>you have more data and a GPU (Section 13.1)</td></tr>
   </table></div>
-  <p class="notes-only">Which backbone? Start small and standard, and change only if the validation results ask for it. Bigger backbones pretrained on more data usually transfer better, but they also cost more to fine-tune and to run. If the model must run on an embedded device, Section 9.8 discusses making it small.</p>
+  <p class="notes-only">Which backbone? Start small and standard, and change only if the validation results ask for it. Bigger backbones pretrained on more data usually transfer better, but they also cost more to fine-tune and to run. If the model must run on an embedded device, Section 9.9 discusses making it small.</p>
   <div class="logo-grid compact notes-only" data-widget="logos">
     <a href="https://docs.pytorch.org/vision/stable/models.html" data-logo="pytorch"><b>torchvision models</b><span>classic backbones with ImageNet weights</span></a>
     <a href="https://huggingface.co/docs/timm" data-logo="timm"><b>timm</b><span>hundreds of image backbones</span></a>
@@ -156,7 +156,7 @@
   <div class="speaker">Point at the two heads: the old one knows 1,000 ImageNet classes and none of yours, so it goes. Do the head count out loud: 2,048 times 3 plus 3.</div>
 </section>
 
-<section class="unit" data-id="c09-s04-stages" data-title="Freeze, replace, unfreeze">
+<section class="unit" data-id="c09-s05-stages" data-title="Freeze, replace, unfreeze">
   <h3 class="sub">Freeze, replace, unfreeze: the stages of adaptation</h3>
   <div class="bench" data-widget="c9tlstages" data-title="Explainer · Freeze, replace, unfreeze"></div>
   <p class="notes-only">The explainer walks through the adaptation of a ResNet-50 to a three-class inspection task. The parameter counts are exact; the labels of what each stage "sees" are a schematic summary of the trend in the previous subsection. A ResNet-50 has a stem (one 7 × 7 convolution and its batch normalization) and four stages of residual blocks; stage 4 alone holds 14,964,736 of its 25,557,032 weights, so "unfreeze the last stage" is not a small step. <dfn>Freezing</dfn> a weight means excluding it from the update: its gradient is not used, and in PyTorch it is usually not even computed.</p>
@@ -164,7 +164,7 @@
   <div class="speaker">Next through the five steps. On step 4, read the trainable count: one stage is almost two thirds of the network. On step 5, point at the learning rates shrinking toward the input.</div>
 </section>
 
-<section class="unit" data-id="c09-s04-probe" data-title="Feature extraction or fine-tuning">
+<section class="unit" data-id="c09-s05-probe" data-title="Feature extraction or fine-tuning">
   <h3 class="sub">Feature extraction or fine-tuning?</h3>
   <figure>
     <svg class="fig big" viewBox="0 0 760 250" role="img" aria-label="Left: feature extraction. A frozen backbone computes features once, which are cached; only the head is trained: 6,147 of 23,514,179 weights. Right: fine-tuning. Backbone and head are trained together with a small learning rate for the backbone: up to all 23,514,179 weights.">
@@ -196,7 +196,7 @@
   <div class="speaker">The bottom line is the procedure: probe first, always; fine-tune second, only if validation improves. It is cheap to try both.</div>
 </section>
 
-<section class="unit" data-id="c09-s04-lr" data-title="Small steps for pretrained weights">
+<section class="unit" data-id="c09-s05-lr" data-title="Small steps for pretrained weights">
   <h3 class="sub">Small steps for pretrained weights: per-layer learning rates and gradual unfreezing</h3>
   <figure>
     <svg class="fig big" viewBox="0 0 760 250" role="img" aria-label="Left: discriminative learning rates on a log scale. The head gets 0.001, stage 4 0.000385, stage 3 0.000148, stage 2 0.0000569, stage 1 0.0000219 and the stem 0.0000084: each group gets the rate of the group above divided by 2.6. Right: gradual unfreezing over six epochs. Epoch 1 trains only the head, epoch 2 also stage 4, and so on until epoch 6 trains every group.">
@@ -243,7 +243,7 @@
   <div class="speaker">Left panel: read off the rates and note the log scale; the stem moves about a hundred times more slowly than the head. Right panel: the staircase is the schedule. Neither is magic; both are ways of saying "trust the early layers most".</div>
 </section>
 
-<section class="unit" data-id="c09-s04-predict" data-title="Predict: 30 examples">
+<section class="unit" data-id="c09-s05-predict" data-title="Predict: 30 examples">
   <h3 class="sub">Predict: thirty labeled examples</h3>
   <p class="notes-only">The next slide runs a real experiment in your browser. A small network (three blocks of a dense layer and a rectified linear unit, then a head) is pretrained on task A: 6,000 examples in 20 classes. Task B has 3 new classes, built from the same hidden features as task A, and only 30 labeled examples.</p>
   <div data-widget="predict" data-answer="2" data-why="Head only reaches 73 % on 600 test examples (the average of three runs), from scratch only 55 %; always guessing the most common class gives 40 %. Thirty examples cannot teach 1,459 weights good features, but they are plenty for the 51 weights of a head on top of features that already fit the task.">
@@ -253,7 +253,7 @@
   <div class="speaker">Take the vote, then go to the next slide and press Train all five with the defaults (30 examples, same features).</div>
 </section>
 
-<section class="unit" data-id="c09-s04-sim" data-title="Playground: how much to unfreeze?">
+<section class="unit" data-id="c09-s05-sim" data-title="Playground: how much to unfreeze?">
   <h3 class="sub">Playground: how much to unfreeze?</h3>
   <div class="bench reveal-target" data-widget="c9tlunfreeze" data-title="Playground · How much to unfreeze?"></div>
   <p class="notes-only">What the playground does. Inputs are 16 random numbers per example, standing in for an image. The "world" computes 12 hidden features from them, and a task's label is whichever of its read-outs of those features is largest. Task A reads 20 classes from the 12 features; task B reads 3 new classes from features of which all, half, or none are task A's. The network (16 → 24 → 24 → 16 → head) is pretrained once on 6,000 task-A examples (78.9 % test accuracy on its 20 classes). For task B, five strategies are each trained three times, with Adam (Section 7.6) for 400 steps of 32 examples, and tested on 600 new examples: only the new head, the head plus the top block, the head plus the top two blocks, everything, and the same network from random weights. The numbers are illustrative of the trends, not of image networks; but they are computed, not drawn.</p>
@@ -271,7 +271,7 @@
   <div class="speaker">Run the default first and resolve the vote. Then 1,000 examples, same features: the best bar moves to the right. Then all new features: the head-only bar sinks and scratch wins. Click the strategy buttons to compare learning curves.</div>
 </section>
 
-<section class="unit" data-id="c09-s04-grid" data-title="Choose by size and similarity">
+<section class="unit" data-id="c09-s05-grid" data-title="Choose by size and similarity">
   <h3 class="sub">Choosing a strategy: dataset size and similarity</h3>
   <figure>
     <svg class="fig big" viewBox="0 0 760 320" role="img" aria-label="A two-by-two grid. Columns: few or many labeled examples. Rows: images similar to or very different from the pretraining photos. Few and similar: freeze the backbone and train the head. Many and similar: fine-tune the top stages, then more. Few and different: the hard case; adapt a little, augment a lot, or find a closer backbone. Many and different: fine-tune everything or train from scratch.">
@@ -294,12 +294,12 @@
   </figure>
   <p class="notes-only"><b>Few examples, similar images</b> (top left) is the most common case in engineering projects that photograph ordinary objects: parts, tools, produce, packaging. Feature extraction is the default. A probe is fast enough to tune properly, and with a few hundred images there is little to gain and much to lose by moving millions of weights.</p>
   <p class="notes-only"><b>Many examples, similar images</b> (top right): fine-tuning pays off, because there are enough examples to adapt the features without overfitting. Unfreeze from the top down, with discriminative learning rates, and stop when the validation score stops improving.</p>
-  <p class="notes-only"><b>Few examples, very different images</b> (bottom left) is the hard case: thermal images, ultrasound, spectrograms, microscope slides. The late features do not fit and there is not enough data to retrain them. Options, roughly in order of effort: fine-tune only the top stage with strong augmentation; take features from an earlier layer, which are more general; look for a backbone pretrained on images like yours (hubs host many domain-specific models); or pretrain your own backbone on unlabeled images of your domain, which are often plentiful even when labels are not (self-supervised learning, Section 9.7).</p>
+  <p class="notes-only"><b>Few examples, very different images</b> (bottom left) is the hard case: thermal images, ultrasound, spectrograms, microscope slides. The late features do not fit and there is not enough data to retrain them. Options, roughly in order of effort: fine-tune only the top stage with strong augmentation; take features from an earlier layer, which are more general; look for a backbone pretrained on images like yours (hubs host many domain-specific models); or pretrain your own backbone on unlabeled images of your domain, which are often plentiful even when labels are not (self-supervised learning, Section 9.8).</p>
   <p class="notes-only"><b>Many examples, very different images</b> (bottom right): fine-tune the whole network, and compare with training from scratch. Pretraining may still speed up training, but the final gain can be small. Raghu and colleagues (2019) found exactly that on two large medical imaging tasks: transfer from ImageNet gave little benefit in accuracy, and small, simple networks trained from scratch did about as well as standard ImageNet architectures.</p>
   <div class="speaker">Place two or three class projects on the grid. The playground numbers on each tile are from the table in the notes; they show the same pattern in a toy world.</div>
 </section>
 
-<section class="unit" data-id="c09-s04-prep" data-title="Match the preprocessing">
+<section class="unit" data-id="c09-s05-prep" data-title="Match the preprocessing">
   <h3 class="sub">Match the preprocessing; augment only the training set</h3>
   <figure>
     <svg class="fig big" viewBox="0 0 760 210" role="img" aria-label="The preprocessing pipeline of a torchvision ImageNet model: your photo of any size, resize so the short side is 256, center crop 224 by 224, scale to 0 to 1 by dividing by 255, normalize each channel with the ImageNet mean 0.485, 0.456, 0.406 and standard deviation 0.229, 0.224, 0.225, then the network. A branch under the crop step adds random crops, flips and color changes for training images only.">
@@ -336,7 +336,7 @@
   <div class="speaker">The figure is the pipeline; the worked example in the notes shows how silent the mistakes are. Ask: which of the two mistakes would you notice? Neither raises an error; the accuracy is just lower.</div>
 </section>
 
-<section class="unit" data-id="c09-s04-pitfalls" data-title="Pitfalls">
+<section class="unit" data-id="c09-s05-pitfalls" data-title="Pitfalls">
   <h3 class="sub">Four ways to ruin a transfer</h3>
   <div class="ccards">
     <div class="ccard p-rose f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="4"/><path d="M5 5l3 3M16 16l3 3"/></svg><b>Forgetting</b>A large learning rate on the backbone wipes out what pretraining learned. Train the head first, then take small steps.</div>
@@ -351,7 +351,7 @@
   <div class="speaker">One card per click. The batch-norm card surprises most people; say it twice: requires_grad equals False freezes the weights, not the running statistics.</div>
 </section>
 
-<section class="unit" data-id="c09-s04-defect" data-title="Worked example: 300 photos">
+<section class="unit" data-id="c09-s05-defect" data-title="Worked example: 300 photos">
   <h3 class="sub">Worked example: an inspection model from 300 photos</h3>
   <div class="example f" data-title="Planning a transfer for defect inspection">
     <div class="ex-prob"><p>You have 300 labeled photos of machined parts: 200 good, 60 with a scratch, 40 with a dent. Plan the split, the backbone, the two training stages, and count what each stage trains.</p></div>
@@ -368,16 +368,16 @@
   <div class="speaker">Do the arithmetic with the class: 70 % of 60 is 42, and so on. The punch line is step 4: six dents in the test set means each one is worth 17 points.</div>
 </section>
 
-<section class="unit" data-id="c09-s04-check" data-title="Check your understanding">
+<section class="unit" data-id="c09-s05-check" data-title="Check your understanding">
   <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c09-s04-q1" data-answer="1">
+  <div data-widget="poll" data-poll="c09-s05-q1" data-answer="1">
     <p class="pq">You fine-tune a pretrained backbone together with a new, randomly initialized head. Why should the backbone get a much smaller learning rate than the head?</p>
     <ul><li>The backbone has more layers, so its gradients are larger</li><li>Its weights are already good; large steps, driven at first by the random head's errors, would destroy useful features</li><li>Smaller learning rates always give higher accuracy</li><li>Frozen layers must have a smaller learning rate than trainable ones</li></ul>
   </div>
   <div class="speaker">B. The pretrained weights sit in a good region and the data are few; the head starts at random and needs big steps. A is false in general and not the reason. C: too small a rate just learns nothing. D confuses frozen with slow: a frozen layer has no learning rate at all.</div>
 </section>
 
-<section class="unit" data-id="c09-s04-sum" data-title="Take-aways">
+<section class="unit" data-id="c09-s05-sum" data-title="Take-aways">
   <h3 class="sub">Take-aways</h3>
   <ul>
     <li class="f">Early layers learn general features (edges, textures), late layers specific ones. Keep the backbone, replace the head (\(d\cdot K + K\) weights).</li>
@@ -386,10 +386,10 @@
     <li class="f">Few, similar images: freeze. Many or very different images: unfreeze more; with very different images, compare with training from scratch.</li>
     <li class="f">Use the pretrained model's own preprocessing, keep batch normalization in evaluation mode, and split by part, not by image.</li>
   </ul>
-  <div class="speaker">Next, Section 9.5 uses the same pretrained backbones to find and outline objects instead of naming the whole image.</div>
+  <div class="speaker">Next, Section 9.6 uses the same pretrained backbones to find and outline objects instead of naming the whole image.</div>
 </section>
 
-<section class="unit practice" data-id="c09-s04-practice" data-title="Practice">
+<section class="unit practice" data-id="c09-s05-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
   <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
@@ -492,10 +492,10 @@ answer = 14964736 + 6147
   </div>
 </section>
 
-<section class="unit py" data-id="c09-s04-pytransfer" data-title="Transfer in NumPy">
+<section class="unit py" data-id="c09-s05-pytransfer" data-title="Transfer in NumPy">
   <h3 class="sub">Transfer in NumPy: reuse a hidden layer</h3>
   <p class="notes-only">The cell repeats the playground's experiment with a smaller network and full-batch training, in plain NumPy. A two-hidden-layer network is pretrained on task A (4,000 examples, 20 classes). Then task B, with 3 new classes from the same hidden features and only 30 labeled examples, is learned three ways, five times each: from scratch, with a linear probe on the frozen hidden layers, and by fine-tuning everything with a smaller learning rate for the pretrained layers. Expect about 0.66 for the probe against 0.57 from scratch, averaged over the five runs.</p>
-  <div class="cell" data-cell="c09-s04-transfer"><script type="text/x-python">
+  <div class="cell" data-cell="c09-s05-transfer"><script type="text/x-python">
 import numpy as np
 
 rng = np.random.default_rng(0)
@@ -544,10 +544,10 @@ for name, start, lrs in [("from scratch", None, [0.01] * 3), ("linear probe (fro
   <p class="notes-only">Things to try: change the 30 to 300 and the gap shrinks, because 300 examples are enough to learn useful features from scratch. Or build task B from new hidden features (draw a second matrix like <code>H</code> for it) and watch the probe lose its advantage.</p>
 </section>
 
-<section class="unit py" data-id="c09-s04-pyprep" data-title="Preprocessing and parameter counts">
+<section class="unit py" data-id="c09-s05-pyprep" data-title="Preprocessing and parameter counts">
   <h3 class="sub">Preprocessing and parameter counts</h3>
   <p class="notes-only">The first cell applies the ImageNet normalization to one pixel and to a whole synthetic image, and shows what the two silent mistakes of the worked example do to the inputs the network sees.</p>
-  <div class="cell" data-cell="c09-s04-normalize"><script type="text/x-python">
+  <div class="cell" data-cell="c09-s05-normalize"><script type="text/x-python">
 import numpy as np
 
 MEAN, STD = np.array([0.485, 0.456, 0.406]), np.array([0.229, 0.224, 0.225])   # ImageNet, red-green-blue
@@ -567,7 +567,7 @@ for name, x in [("correct", normalize(img)), ("channels swapped", normalize(img[
     print(f"{name:17s} channel means {np.round(x.mean(axis=(0, 1)), 2)}")
 </script></div>
   <p class="notes-only">The second cell counts the weights of a ResNet-50 from its architecture: a 7 × 7 stem convolution, then 3, 4, 6 and 3 bottleneck blocks of three convolutions each, every convolution followed by batch normalization (two weights per channel). The total, 25,557,032, matches the count in the torchvision documentation, and the shares show why "unfreeze the last stage" trains most of the network.</p>
-  <div class="cell" data-cell="c09-s04-count"><script type="text/x-python">
+  <div class="cell" data-cell="c09-s05-count"><script type="text/x-python">
 def conv(c_in, c_out, k):
     return c_in * c_out * k * k                       # no bias: batch normalization follows
 
@@ -599,12 +599,12 @@ for name, n in [("head", head(3)), ("stage 4", stages[3]), ("stage 3", stages[2]
 </script></div>
 </section>
 
-<section class="unit py" data-id="c09-s04-pytorch" data-title="Fine-tuning in PyTorch">
+<section class="unit py" data-id="c09-s05-pytorch" data-title="Fine-tuning in PyTorch">
   <h3 class="sub">Fine-tuning in PyTorch: the full recipe</h3>
   <p>The notes hold two listings:</p>
   <ul><li>a torchvision ResNet-50 with its own transforms, a new head, two training stages, per-layer learning rates and batch normalization kept in evaluation mode,</li><li>the same start with timm, and cached features for a linear probe.</li></ul>
   <p class="notes-only">Section 9.1 showed the shortest version (freeze, replace the last layer, train). This listing adds what a real project needs. <code>weights.transforms()</code> returns the exact preprocessing of the chosen weights. The optimizer of stage 2 receives a list of parameter groups, each with its own learning rate, which is how discriminative learning rates are written in PyTorch. And <code>set_train_mode</code> puts the network in training mode but every batch normalization layer back in evaluation mode, so that its running statistics stay at their pretrained values.</p>
-  <div class="cell notes-only" data-cell="c09-s04-torch" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python. The first run downloads the ResNet-50 weights. Write the training loop and the image folders for your own data."><script type="text/x-python">
+  <div class="cell notes-only" data-cell="c09-s05-torch" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python. The first run downloads the ResNet-50 weights. Write the training loop and the image folders for your own data."><script type="text/x-python">
 import torch
 from torch import nn
 from torchvision import models
@@ -640,7 +640,7 @@ optimizer = torch.optim.AdamW([
 model.eval()                                           # for validation, testing and use
 </script></div>
   <p class="notes-only">timm loads a backbone with a new head in one call and records its preprocessing in the model's configuration. For feature extraction, <code>forward_features</code> skips the head and the pooling; with torchvision, replacing <code>model.fc</code> by <code>nn.Identity()</code> makes the model return the 2,048 pooled features, which you can compute once and feed to a scikit-learn logistic regression.</p>
-  <div class="cell notes-only" data-cell="c09-s04-timm" data-static data-note="timm and PyTorch do not run in the browser. Install them with pip install timm and run this in Colab or your own Python."><script type="text/x-python">
+  <div class="cell notes-only" data-cell="c09-s05-timm" data-static data-note="timm and PyTorch do not run in the browser. Install them with pip install timm and run this in Colab or your own Python."><script type="text/x-python">
 import timm
 import torch
 
@@ -663,9 +663,9 @@ probe = LogisticRegression(max_iter=2000).fit(F_train, labels_train)
   <div class="speaker">These cells are in the notes only. Open the notes to read them.</div>
 </section>
 
-<section class="unit py" data-id="c09-s04-ex" data-title="Exercises: a linear probe and layer rates">
+<section class="unit py" data-id="c09-s05-ex" data-title="Exercises: a linear probe and layer rates">
   <h3 class="sub">Exercises: a linear probe and per-layer learning rates</h3>
-  <div class="exercise" data-ex="c09-s04-ex1" data-title="Exercise · auto-graded">
+  <div class="exercise" data-ex="c09-s05-ex1" data-title="Exercise · auto-graded">
     <div class="ex-q"><p>Complete <code>fit_probe(F, y, n_classes, lr=0.5, steps=500)</code>, a linear probe: softmax regression trained by full-batch gradient descent on frozen features <code>F</code> (shape <code>(n, d)</code>) with integer labels <code>y</code>. Return <code>(W, b)</code> with shapes <code>(d, n_classes)</code> and <code>(n_classes,)</code>. The gradient of the mean cross-entropy is \(\nabla_W = F^\top (P - Y)/n\) and \(\nabla_b = \) the column sums of \((P - Y)/n\), where \(P\) holds the softmax probabilities and \(Y\) the one-hot labels. Do not change <code>F</code>. <code>softmax</code> and <code>predict</code> are already written.</p></div>
     <script type="text/x-python" class="starter">
 import numpy as np
@@ -724,7 +724,7 @@ def fit_probe(F, y, n_classes, lr=0.5, steps=500):
     return W, b
 </script>
   </div>
-  <div class="exercise" data-ex="c09-s04-ex2" data-title="Exercise · auto-graded">
+  <div class="exercise" data-ex="c09-s05-ex2" data-title="Exercise · auto-graded">
     <div class="ex-q"><p>Complete <code>layer_lrs(top_lr, n_groups, factor=2.6)</code> for discriminative fine-tuning. Return a list of <code>n_groups</code> learning rates ordered from the input to the head: the last entry is <code>top_lr</code>, and each entry is the next one divided by <code>factor</code>. For example, <code>layer_lrs(1e-3, 3)</code> is about <code>[1.48e-4, 3.85e-4, 1e-3]</code>.</p></div>
     <script type="text/x-python" class="starter">
 def layer_lrs(top_lr, n_groups, factor=2.6):

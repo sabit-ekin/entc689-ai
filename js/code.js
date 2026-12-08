@@ -69,8 +69,17 @@ def _course_figs():
     return pyPromise;
   }
 
+  // One Python interpreter serves every cell and exercise, with one stdout/stderr and one figure store, so jobs run
+  // one at a time: package loading, binding the output, running and collecting figures happen inside one turn.
+  let pyQueue = Promise.resolve(), pyBusy = false;
+  function execute(code, write, status, extra) {
+    if (pyBusy) status('Waiting for the code that is already running…');
+    const job = pyQueue.then(() => { pyBusy = true; return executeNow(code, write, status, extra); }).finally(() => { pyBusy = false; });
+    pyQueue = job.catch(() => {});   // a failed job does not block the next one
+    return job;
+  }
   // Run code in a fresh namespace; returns { ns, figs, error }.
-  async function execute(code, write, status, extra) {
+  async function executeNow(code, write, status, extra) {
     const py = await python(status);
     status(/matplotlib/.test(code) ? 'Loading packages…' : 'Running…');
     py.setStdout({ batched: write }); py.setStderr({ batched: write });

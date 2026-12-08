@@ -1,4 +1,4 @@
-<!-- Section 9.7 · Self-supervised and contrastive learning (Chapter 9, Deep learning architectures) -->
+<!-- Section 9.8 · Self-supervised and contrastive learning (Chapter 9, Deep learning architectures) -->
 <script type="application/json" class="lecture-meta">
 {
   "symbols": {
@@ -57,7 +57,7 @@
 }
 </script>
 
-<section class="unit section-head" data-id="c09-s07-head" data-title="Self-supervised and contrastive learning">
+<section class="unit section-head" data-id="c09-s08-head" data-title="Self-supervised and contrastive learning">
   <h2>Self-supervised and contrastive learning</h2>
   <p>Labels are slow and expensive; raw images, sounds and sensor logs pile up for free. This section shows how a network can learn useful features from unlabeled data alone: by predicting a hidden part of its input, or by learning which two pictures are views of the same thing. A few labels on top of such features then go a long way.</p>
   <div class="goals f"><b>After this section you can</b>
@@ -72,16 +72,16 @@
   <div class="speaker">Open with a question: you have 200,000 photos of welds and labels for 300 of them. What can the other 199,700 teach a network? This section's answer: a lot, if you invent the right question to ask them.</div>
 </section>
 
-<section class="unit" data-id="c09-s07-glance" data-title="The section at a glance">
+<section class="unit" data-id="c09-s08-glance" data-title="The section at a glance">
   <h3 class="sub">The section at a glance</h3>
   <figure>
-    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 9.7, Self-supervised and contrastive learning. Start here: why, with Labels are scarce. Hide it: hide, predict, with Pretext tasks, Masked modeling. Pull, push: contrast, with Same or different, SimCLR, InfoNCE loss. Avoid collapse: train it, with No negatives?, Try it, What matters, BYOL, DINO. Evaluate: use it, with Probe and k-NN, Where it leads, Practice."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="235" x2="320" y2="82" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="250" y="127.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="196" y="2" width="248" height="80" rx="12" style="stroke-width:2"/><foreignObject x="208" y="9.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Why</div></foreignObject><svg class="licon" x="384" y="8" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 3.5a8 8 0 0 1 6.9 12l1.4 4.4-4.4-1.4A8 8 0 1 1 12 3.5z"/><path d="M9.8 9.6a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .7-1 1.4v.4"/><circle class="i-f" cx="12" cy="16.3" r="1"/></svg></g><g class="p-slate"><foreignObject x="208" y="49.8" width="230" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-why"><span class="secno"></span>Labels are scarce</span></div></foreignObject></g></g><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="235" x2="206" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="172.8" y="174.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">hide it</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="115.5" width="200" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="122.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Hide, predict</div></foreignObject><svg class="licon" x="146" y="121.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="3" y="4.5" width="18" height="15" rx="2"/><circle class="i-f" cx="8.6" cy="9.4" r="1.8"/><path d="M3.6 17l5-5 3.4 3.4 3-3 5.4 5.2"/></svg></g><g class="p-blue"><foreignObject x="18" y="163.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-pretext"><span class="secno"></span>Pretext tasks</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="186.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-masked"><span class="secno"></span>Masked modeling</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="235" x2="434" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="317.5" y="170.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">pull, push</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="434" y="104" width="200" height="126" rx="12" style="stroke-width:2"/><foreignObject x="446" y="111.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Contrast</div></foreignObject><svg class="licon" x="574" y="110" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><circle class="i-s" cx="5" cy="12" r="2.7"/><circle class="i-f" cx="19" cy="12" r="2.7"/><path d="M7.8 12h7.8M13.6 9.6 16 12l-2.4 2.4"/><path class="i-d" d="M5 8.6C7 4 17 4 19 8.6"/></svg></g><g class="p-teal"><foreignObject x="446" y="151.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-contrast"><span class="secno"></span>Same or different</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="174.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-simclr"><span class="secno"></span>SimCLR</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="197.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-infonce"><span class="secno"></span>InfoNCE loss</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="235" x2="206" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="196.2" y="279.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">avoid collapse</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="248.5" width="200" height="149" rx="12" style="stroke-width:2"/><foreignObject x="18" y="255.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Train it</div></foreignObject><svg class="licon" x="146" y="254.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 4 20 8 12 12 4 8Z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/></svg></g><g class="p-gold"><foreignObject x="18" y="296.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-predict"><span class="secno"></span>No negatives?</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="319.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-embedsim"><span class="secno"></span>Try it</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="342.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-batch"><span class="secno"></span>What matters</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="365.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-noncontrast"><span class="secno"></span>BYOL, DINO</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="235" x2="434" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="322.4" y="279.9" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">evaluate</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="434" y="260" width="200" height="126" rx="12" style="stroke-width:2"/><foreignObject x="446" y="267.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Use it</div></foreignObject><svg class="licon" x="574" y="266" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="9" y="8" width="6" height="12.5" rx=".8"/><rect class="i-s" x="3" y="12" width="6" height="8.5" rx=".8"/><rect class="i-s" x="15" y="14.5" width="6" height="6" rx=".8"/><path class="i-f" d="M12 2.6l.9 1.9 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3z"/></svg></g><g class="p-purple"><foreignObject x="446" y="307.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-eval"><span class="secno"></span>Probe and k-NN</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="330.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-links"><span class="secno"></span>Where it leads</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="353.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="235" rx="93.5" ry="43.5" style="stroke-width:2.4"/><foreignObject x="90" y="203.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">9.7</div></foreignObject><foreignObject x="90" y="221.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Self-supervised</div></foreignObject><foreignObject x="90" y="238.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">learning</div></foreignObject></g></svg>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 9.8, Self-supervised and contrastive learning. Start here: why, with Labels are scarce. Hide it: hide, predict, with Pretext tasks, Masked modeling. Pull, push: contrast, with Same or different, SimCLR, InfoNCE loss. Avoid collapse: train it, with No negatives?, Try it, What matters, BYOL, DINO. Evaluate: use it, with Probe and k-NN, Where it leads, Practice."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="235" x2="320" y2="82" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="250" y="127.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="196" y="2" width="248" height="80" rx="12" style="stroke-width:2"/><foreignObject x="208" y="9.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Why</div></foreignObject><svg class="licon" x="384" y="8" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 3.5a8 8 0 0 1 6.9 12l1.4 4.4-4.4-1.4A8 8 0 1 1 12 3.5z"/><path d="M9.8 9.6a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .7-1 1.4v.4"/><circle class="i-f" cx="12" cy="16.3" r="1"/></svg></g><g class="p-slate"><foreignObject x="208" y="49.8" width="230" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-why"><span class="secno"></span>Labels are scarce</span></div></foreignObject></g></g><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="235" x2="206" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="172.8" y="174.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">hide it</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="115.5" width="200" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="122.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Hide, predict</div></foreignObject><svg class="licon" x="146" y="121.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="3" y="4.5" width="18" height="15" rx="2"/><circle class="i-f" cx="8.6" cy="9.4" r="1.8"/><path d="M3.6 17l5-5 3.4 3.4 3-3 5.4 5.2"/></svg></g><g class="p-blue"><foreignObject x="18" y="163.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-pretext"><span class="secno"></span>Pretext tasks</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="186.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-masked"><span class="secno"></span>Masked modeling</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="235" x2="434" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="317.5" y="170.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">pull, push</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="434" y="104" width="200" height="126" rx="12" style="stroke-width:2"/><foreignObject x="446" y="111.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Contrast</div></foreignObject><svg class="licon" x="574" y="110" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><circle class="i-s" cx="5" cy="12" r="2.7"/><circle class="i-f" cx="19" cy="12" r="2.7"/><path d="M7.8 12h7.8M13.6 9.6 16 12l-2.4 2.4"/><path class="i-d" d="M5 8.6C7 4 17 4 19 8.6"/></svg></g><g class="p-teal"><foreignObject x="446" y="151.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-contrast"><span class="secno"></span>Same or different</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="174.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-simclr"><span class="secno"></span>SimCLR</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="197.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-infonce"><span class="secno"></span>InfoNCE loss</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="235" x2="206" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="196.2" y="279.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">avoid collapse</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="248.5" width="200" height="149" rx="12" style="stroke-width:2"/><foreignObject x="18" y="255.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Train it</div></foreignObject><svg class="licon" x="146" y="254.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 4 20 8 12 12 4 8Z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/></svg></g><g class="p-gold"><foreignObject x="18" y="296.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-predict"><span class="secno"></span>No negatives?</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="319.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-embedsim"><span class="secno"></span>Try it</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="342.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-batch"><span class="secno"></span>What matters</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="365.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-noncontrast"><span class="secno"></span>BYOL, DINO</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="235" x2="434" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="322.4" y="279.9" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">evaluate</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="434" y="260" width="200" height="126" rx="12" style="stroke-width:2"/><foreignObject x="446" y="267.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Use it</div></foreignObject><svg class="licon" x="574" y="266" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="9" y="8" width="6" height="12.5" rx=".8"/><rect class="i-s" x="3" y="12" width="6" height="8.5" rx=".8"/><rect class="i-s" x="15" y="14.5" width="6" height="6" rx=".8"/><path class="i-f" d="M12 2.6l.9 1.9 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3z"/></svg></g><g class="p-purple"><foreignObject x="446" y="307.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-eval"><span class="secno"></span>Probe and k-NN</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="330.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-links"><span class="secno"></span>Where it leads</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="353.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="235" rx="93.5" ry="43.5" style="stroke-width:2.4"/><foreignObject x="90" y="203.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">9.8</div></foreignObject><foreignObject x="90" y="221.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Self-supervised</div></foreignObject><foreignObject x="90" y="238.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">learning</div></foreignObject></g></svg>
     <figcaption><b>Figure.</b> The section as a mind map: why, hide, predict, contrast, train it and use it. Each entry shows its subsection number; click one to go there.</figcaption>
   </figure>
   <div class="speaker">The center shows first; each click adds one branch: start here, hide it, pull, push, avoid collapse, evaluate. One sentence per branch, then move on.</div>
 </section>
 
-<section class="unit" data-id="c09-s07-why" data-title="Labels are expensive, raw data is cheap">
+<section class="unit" data-id="c09-s08-why" data-title="Labels are expensive, raw data is cheap">
   <h3 class="sub">Labels are expensive, raw data is cheap</h3>
   <div class="ccards">
     <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M3 17l5-4 4 3 3-2 6 4"/></svg><b>Unlabeled: plenty</b>Camera frames, vibration logs, audio, text: collected around the clock at almost no cost.</div>
@@ -95,7 +95,7 @@
   <div class="speaker">One card per click. On the last card, connect to transfer learning from Section 9.1: there the pretrained network came from labeled ImageNet. Here we drop the labels.</div>
 </section>
 
-<section class="unit" data-id="c09-s07-pretext" data-title="Pretext tasks">
+<section class="unit" data-id="c09-s08-pretext" data-title="Pretext tasks">
   <h3 class="sub">Pretext tasks: predict the part you hid</h3>
   <figure>
     <svg class="fig big" viewBox="0 0 760 236" role="img" aria-label="Four pretext tasks, each with a label that comes free from the data. Rotation: an image turned by 90 degrees; the network must say which of 0, 90, 180 or 270 degrees was applied. Colorization: a gray image in, the colored image out. Next frame: three video frames of a moving ball; predict the fourth. Masked patches: an image with most of its patches hidden; predict the hidden pixels.">
@@ -145,7 +145,7 @@
   <div class="speaker">For each panel ask: what does the network have to know to get this right? The answers (up and down, typical colors, motion, shapes) are exactly the features we want.</div>
 </section>
 
-<section class="unit" data-id="c09-s07-masked" data-title="Masked modeling: BERT and MAE">
+<section class="unit" data-id="c09-s08-masked" data-title="Masked modeling: BERT and MAE">
   <h3 class="sub">Masked modeling: hide most of the image, reconstruct it</h3>
   <figure>
     <svg class="fig big" viewBox="0 0 760 262" role="img" aria-label="A masked autoencoder. An image cut into 16 patches has 12 of them hidden. Only the 4 visible patches go through the encoder, a vision transformer. The decoder receives the 4 encoded patches plus 12 mask tokens and reconstructs all 16 patches. The loss is the squared error on the 12 hidden patches only.">
@@ -198,7 +198,7 @@
   <div class="speaker">Ask: why not hide 15 % of the patches as BERT does with words? Let them guess that neighboring patches are nearly copies of each other, so a small hole is easy to fill without understanding anything.</div>
 </section>
 
-<section class="unit" data-id="c09-s07-contrast" data-title="Contrastive learning: same or different?">
+<section class="unit" data-id="c09-s08-contrast" data-title="Contrastive learning: same or different?">
   <h3 class="sub">Contrastive learning: two views of the same image, or of different ones?</h3>
   <figure>
     <svg class="fig big" viewBox="0 0 760 280" role="img" aria-label="Left: two augmented views of the same landscape photo form a positive pair; a photo of a boat and a photo of a house are negatives. Right: their embeddings on a circle. The two landscape views are pulled together; the boat and the house are pushed away from them. Similarity is the cosine of the angle between two embeddings.">
@@ -228,7 +228,7 @@
   <div class="speaker">Point at the two landscape views: they look different pixel by pixel, yet should get the same embedding. Ask what the network must ignore (color, flips, crops) and what it must keep (the scene).</div>
 </section>
 
-<section class="unit" data-id="c09-s07-simclr" data-title="The SimCLR recipe">
+<section class="unit" data-id="c09-s08-simclr" data-title="The SimCLR recipe">
   <h3 class="sub">The SimCLR recipe, one stage at a time</h3>
   <div class="bench" data-widget="c9sslpipe" data-title="Explainer · The SimCLR pipeline"></div>
   <p class="notes-only">SimCLR (Chen, Kornblith, Norouzi and Hinton, 2020) put the pieces together in the simplest form, and its paper is a careful study of which pieces matter. For each image \(x\) in a batch of \(\class{sym-N}{N}\) images, two augmentations are drawn at random, giving \(2N\) views. The augmentations used for training are random cropping with resizing (and flipping), random color distortion and random Gaussian blur. Every view passes through the same <b>encoder</b> \(\class{sym-f}{f}\), a ResNet-50 in the paper, whose output after the final pooling layer is the representation \(\class{sym-h}{h}\) (2,048 numbers for that network). A <dfn>projection head</dfn> \(\class{sym-g}{g}\), a multilayer perceptron (MLP) with one hidden layer, maps \(h\) to \(\class{sym-z}{z}\), and \(z\) is scaled to length 1. The loss, on the next page, compares every \(z\) with every other \(z\) in the batch.</p>
@@ -236,7 +236,7 @@
   <div class="speaker">Step through the seven stages. At stage 6, read the first row of the matrix: the partner gets most of the probability, the nearby view of the second image (a hard negative) most of the rest. At stage 7, stress: you keep f and h, not z.</div>
 </section>
 
-<section class="unit" data-id="c09-s07-infonce" data-title="The InfoNCE loss">
+<section class="unit" data-id="c09-s08-infonce" data-title="The InfoNCE loss">
   <h3 class="sub">The InfoNCE loss: a softmax over the batch</h3>
   <div class="eq f">$$ \class{sym-ell}{\ell_i} \;=\; -\ln \frac{\exp\!\bigl(\class{sym-s}{s_{i\,i^+}}/\class{sym-tau}{\tau}\bigr)}{\displaystyle\sum_{k \ne i} \exp\!\bigl(s_{ik}/\tau\bigr)}, \qquad s_{ik} = \mathbf z_i \cdot \mathbf z_k, \qquad \mathcal L = \frac{1}{2N}\sum_{i=1}^{2N} \ell_i $$</div>
   <p class="f">SimCLR calls it NT-Xent: the normalized temperature-scaled cross-entropy.</p>
@@ -255,7 +255,7 @@
   <div class="speaker">Do the example on the board. Then ask: which number in the denominator is the loss most afraid of? The 0.50, a negative that looks almost like the partner. That is a hard negative.</div>
 </section>
 
-<section class="unit" data-id="c09-s07-predict" data-title="Predict: drop the negatives">
+<section class="unit" data-id="c09-s08-predict" data-title="Predict: drop the negatives">
   <h3 class="sub">Predict: what if the loss had no negatives?</h3>
   <div data-widget="predict" data-answer="1" data-why="Only the pull term remains, so each pair of views meets, but nothing pushes different images apart. In the playground with 6 images the crowding ends between 0.86 and 0.99 over 30 random starts, and the full NT-Xent loss stays between 1.6 and 2.3. With a shared encoder this goes all the way to collapse.">
     <p class="pq">Six images, two views each, all crowded in one small arc of the circle. You train with the pull term only: raise the similarity of each positive pair, no negatives. After training, what do you see?</p>
@@ -265,7 +265,7 @@
   <div class="speaker">Most students pick the first answer, because matched pairs feel like success. Leave the question open and go to the playground.</div>
 </section>
 
-<section class="unit" data-id="c09-s07-embedsim" data-title="Playground: pull and push on a circle">
+<section class="unit" data-id="c09-s08-embedsim" data-title="Playground: pull and push on a circle">
   <h3 class="sub">Pull and push on a circle</h3>
   <div class="bench reveal-target" data-widget="c9sslembed" data-title="Playground · Contrastive learning on a circle"></div>
   <p class="notes-only">Each color is one image and its two dots are its two views, embedded as points on the unit circle (2-D embeddings of length 1). They start crowded in a narrow arc in random order, the way an untrained encoder maps everything to similar vectors. Every press of Train runs 150 real gradient steps of the NT-Xent loss on the angles of the points; the step of each point is capped at 0.12 radian so that small temperatures stay stable. The three tiles are the full NT-Xent loss, the share of views whose nearest neighbor is their own partner, and the crowding, the length of the mean of all the embeddings: 1 when every view sits in one spot and 0 when they are spread evenly (the dashed arrow).</p>
@@ -274,7 +274,7 @@
   <div class="speaker">Resolve the vote: train with the negatives off. Pairs match, crowding stays near 1. Then turn negatives on and train again: the colors spread. Finally τ = 1: everything matches but the loss refuses to drop.</div>
 </section>
 
-<section class="unit" data-id="c09-s07-batch" data-title="What makes contrastive learning work">
+<section class="unit" data-id="c09-s08-batch" data-title="What makes contrastive learning work">
   <h3 class="sub">What makes contrastive learning work</h3>
   <div class="ccards">
     <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><b>Many negatives</b>SimCLR used batches of up to 8,192 images: 16,382 negatives for every view.</div>
@@ -288,7 +288,7 @@
   <div class="speaker">Four cards, four lessons from the SimCLR paper. Spend the most time on the color-histogram shortcut: it is the same kind of trap as a watermark that gives away a rotation.</div>
 </section>
 
-<section class="unit" data-id="c09-s07-noncontrast" data-title="Without negatives: BYOL, DINO and collapse">
+<section class="unit" data-id="c09-s08-noncontrast" data-title="Without negatives: BYOL, DINO and collapse">
   <h3 class="sub">Without negatives: collapse, and how BYOL and DINO avoid it</h3>
   <figure>
     <svg class="fig big" viewBox="0 0 760 270" role="img" aria-label="Left: a student and a teacher network. View 1 goes through the student, which ends in a predictor. View 2 goes through the teacher. The loss makes the student's output match the teacher's. No gradient flows into the teacher (stop-gradient); the teacher's weights are a moving average of the student's. Right: collapse. If every image is mapped to the same vector, a loss that only rewards agreement is perfect and the features are useless.">
@@ -323,7 +323,7 @@
   <div class="speaker">Ask: what is the easiest way to make two outputs agree? Output a constant. That is collapse. Then: negatives forbid it explicitly; BYOL and DINO make it unreachable in practice with an asymmetric teacher and student.</div>
 </section>
 
-<section class="unit" data-id="c09-s07-eval" data-title="Linear probe and k-NN">
+<section class="unit" data-id="c09-s08-eval" data-title="Linear probe and k-NN">
   <h3 class="sub">Is the representation any good? Linear probe and k-NN</h3>
   <figure>
     <svg class="fig big" viewBox="0 0 760 262" role="img" aria-label="Evaluating a frozen representation. A few labeled images go through the frozen encoder to give feature vectors. Top: a linear probe trains one linear layer on the features and reports test accuracy. Bottom: k-nearest neighbors classifies a test image by the labels of its k closest labeled features.">
@@ -364,15 +364,15 @@
   <div class="speaker">The key word is frozen. If you fine-tune the whole encoder, you measure the encoder plus your training; with a probe you measure the representation alone.</div>
 </section>
 
-<section class="unit" data-id="c09-s07-links" data-title="Where it leads">
+<section class="unit" data-id="c09-s08-links" data-title="Where it leads">
   <h3 class="sub">Where it leads: pretrained features everywhere</h3>
   <div class="ccards">
-    <div class="ccard p-green f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l6-6 4 4 6-8"/><path d="M15 7h5v5"/></svg><b>Transfer learning (9.4)</b>Start from a self-supervised encoder instead of a labeled one; fine-tune on your few labels.</div>
+    <div class="ccard p-green f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l6-6 4 4 6-8"/><path d="M15 7h5v5"/></svg><b>Transfer learning (9.5)</b>Start from a self-supervised encoder instead of a labeled one; fine-tune on your few labels.</div>
     <div class="ccard p-purple f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="8" height="8" rx="1"/><path d="M14 7h7M14 11h5"/><path d="M7 16v3h10v-3"/></svg><b>CLIP (13.1)</b>Contrastive Language–Image Pre-training: the same loss, with an image and its caption as the positive pair.</div>
     <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16"/></svg><b>Vision foundation models</b>DINOv2 features work for classification, retrieval and segmentation without fine-tuning.</div>
     <div class="ccard p-orange f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 10h10M4 14h16M4 18h7"/></svg><b>Language models (11.7)</b>Next-token prediction is a pretext task too, at the scale of trillions of tokens.</div>
   </div>
-  <p class="notes-only">Self-supervised pretraining is now the default first stage of large vision and language systems. The pattern is always the same: pretrain once on a large unlabeled corpus, then adapt with few labels. Section 9.4 covers the adaptation step. Section 13.1's CLIP is contrastive learning where the two views come from different modalities; Section 13.3's embedding search relies on the same kind of embedding space, in which cosine similarity means "similar content". Section 11.7 shows that next-token prediction for language models is self-supervised pretraining with the text as its own label.</p>
+  <p class="notes-only">Self-supervised pretraining is now the default first stage of large vision and language systems. The pattern is always the same: pretrain once on a large unlabeled corpus, then adapt with few labels. Section 9.5 covers the adaptation step. Section 13.1's CLIP is contrastive learning where the two views come from different modalities; Section 13.3's embedding search relies on the same kind of embedding space, in which cosine similarity means "similar content". Section 11.7 shows that next-token prediction for language models is self-supervised pretraining with the text as its own label.</p>
   <p class="notes-only">For your own project, the practical route is rarely to pretrain from scratch, which needs large data and compute. Start from published self-supervised weights such as DINOv2 on Hugging Face, extract frozen features, and try a k-NN or a linear probe on your labeled set first. If that is not enough, fine-tune. Pretraining on your own unlabeled data pays off when it differs strongly from internet photos (X-ray images, thermal images, spectrograms), and then a library that implements the standard methods saves weeks.</p>
   <div class="logo-grid compact notes-only" data-widget="logos">
     <a href="https://pytorch.org/" data-logo="pytorch"><b>PyTorch</b><span>where the reference implementations live</span></a>
@@ -383,16 +383,16 @@
   <div class="speaker">Four cards, four links to other sections. For projects: first try frozen DINOv2 features plus k-NN. It takes an afternoon and is often hard to beat.</div>
 </section>
 
-<section class="unit" data-id="c09-s07-check" data-title="Check your understanding">
+<section class="unit" data-id="c09-s08-check" data-title="Check your understanding">
   <h3 class="sub">Check your understanding</h3>
-  <div data-widget="poll" data-poll="c09-s07-q1" data-answer="2">
+  <div data-widget="poll" data-poll="c09-s08-q1" data-answer="2">
     <p class="pq">Why does SimCLR's loss need the negatives?</p>
     <ul><li>To give the network labels for the downstream classes</li><li>To make the batch larger so that training is faster</li><li>Without them, mapping every image to the same vector would be a perfect solution</li><li>To make the two views of an image look different</li></ul>
   </div>
   <div class="speaker">C. A: there are no class labels; negatives are just other images, some of them of the same class. B: bigger batches are slower, not faster. D: that is the job of the augmentations. Only C names the failure the negatives prevent: collapse.</div>
 </section>
 
-<section class="unit" data-id="c09-s07-sum" data-title="Take-aways">
+<section class="unit" data-id="c09-s08-sum" data-title="Take-aways">
   <h3 class="sub">Take-aways</h3>
   <ul>
     <li class="f">Self-supervised learning cuts the labels out of the data: a hidden part of the input, or which views belong together.</li>
@@ -402,10 +402,10 @@
     <li class="f">Without negatives, collapse threatens; BYOL and DINO avoid it with a moving-average teacher, a stop-gradient and a predictor or centering.</li>
     <li class="f">Judge the frozen features with a linear probe and a k-nearest-neighbors (k-NN) vote, not by the pretext loss.</li>
   </ul>
-  <div class="speaker">Next, Section 9.8 takes trained models out of the notebook and onto devices.</div>
+  <div class="speaker">Next, Section 9.9 takes trained models out of the notebook and onto devices.</div>
 </section>
 
-<section class="unit practice" data-id="c09-s07-practice" data-title="Practice">
+<section class="unit practice" data-id="c09-s08-practice" data-title="Practice">
   <h3 class="sub">Practice</h3>
   <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
   <div class="practice" data-widget="practice">
@@ -500,10 +500,10 @@ answer = (224 // 16) ** 2 // 4
   </div>
 </section>
 
-<section class="unit py" data-id="c09-s07-pyloss" data-title="The NT-Xent loss in NumPy">
+<section class="unit py" data-id="c09-s08-pyloss" data-title="The NT-Xent loss in NumPy">
   <h3 class="sub">The NT-Xent loss in NumPy</h3>
   <p class="notes-only">The function follows the formula of the section: stack the two views, scale them to length 1, divide all pairwise cosines by \(\tau\), mask each view's similarity with itself, and take minus the log of the softmax probability of the partner. The cell first repeats the worked example, then evaluates the batch of the SimCLR explainer (three images, two views each, as points on a circle) at four temperatures. Watch the second view: its partner has cosine 0.64 while a view of another image has 0.87, and a small temperature punishes that confusion hard.</p>
-  <div class="cell" data-cell="c09-s07-loss"><script type="text/x-python">
+  <div class="cell" data-cell="c09-s08-loss"><script type="text/x-python">
 import numpy as np
 
 def nt_xent(z1, z2, tau):
@@ -533,10 +533,10 @@ for tau in (0.05, 0.2, 0.5, 1.0):
 </script></div>
 </section>
 
-<section class="unit py" data-id="c09-s07-pytrain" data-title="Contrastive training, then a probe">
+<section class="unit py" data-id="c09-s08-pytrain" data-title="Contrastive training, then a probe">
   <h3 class="sub">Contrastive training on synthetic data, then a k-NN and a linear probe</h3>
   <p class="notes-only">Each example has 10 features: 2 "content" features that place it in one of four hidden classes, and 8 large "nuisance" features, like lighting or background, that say nothing about the class. A view keeps the content (with a little jitter) and redraws the nuisance features at random, so the augmentation tells the network what to ignore. A linear encoder maps the 10 features to a 4-dimensional embedding of length 1 and is trained with NT-Xent on 1,000 unlabeled examples; the gradient is written out by hand, including the step back through the normalization. Then 40 labeled examples (about 10 per class) are used for a 3-nearest-neighbor vote and a linear probe, on the raw features and on the embedding. Expect k-NN accuracy to jump from about 0.36 to about 0.97, and the linear probe from about 0.71 to about 0.95; with five other random seeds the learned embedding won every time (k-NN 0.94 to 0.97 against 0.32 to 0.41).</p>
-  <div class="cell" data-cell="c09-s07-train"><script type="text/x-python">
+  <div class="cell" data-cell="c09-s08-train"><script type="text/x-python">
 import numpy as np
 
 rng = np.random.default_rng(0)
@@ -578,10 +578,10 @@ print(f"learned embedding: k-NN {knn(emb(X_lab), emb(X_te)):.3f}   linear probe 
   <p class="notes-only">The loss falls from 7.15 to about 3.4 and then levels off, well below random guessing among 127 other views (\(\ln 127 = 4.84\)) but far from 0. That is expected: other examples of the same hidden class count as negatives even though their content is similar, so the loss can never be perfect. It does not need to be: the probes, not the loss, measure what the features are worth.</p>
 </section>
 
-<section class="unit py" data-id="c09-s07-pymask" data-title="Masked prediction on sensor data">
+<section class="unit py" data-id="c09-s08-pymask" data-title="Masked prediction on sensor data">
   <h3 class="sub">Masked prediction on vibration windows</h3>
   <p class="notes-only">A masked-modeling toy for an engineering signal. Each window of 24 samples is the sum of two tones with random frequencies, phases and sizes, plus noise. The middle 6 samples are hidden and a ridge regression (Section 4.6) learns to predict them from the 18 visible ones, trained on 2,000 unlabeled windows: the targets are cut out of the windows themselves. On new windows its mean squared error is 0.162, against 1.660 for a straight line drawn across the gap and 1.066 for predicting zero. A straight line fails because 6 samples are most of an oscillation; the learned predictor has picked up what tones look like. A deep network trained this way on real vibration data learns features that a fault detector can reuse.</p>
-  <div class="cell" data-cell="c09-s07-mask"><script type="text/x-python">
+  <div class="cell" data-cell="c09-s08-mask"><script type="text/x-python">
 import numpy as np
 import matplotlib.pyplot as plt
 
@@ -615,12 +615,12 @@ plt.show()
 </script></div>
 </section>
 
-<section class="unit py" data-id="c09-s07-morepy" data-title="More Python for this section">
+<section class="unit py" data-id="c09-s08-morepy" data-title="More Python for this section">
   <h3 class="sub">More Python: SimCLR in PyTorch and frozen DINOv2 features</h3>
   <p>The notes hold two more listings:</p>
   <ul><li>the SimCLR augmentations and NT-Xent loss in PyTorch,</li><li>frozen DINOv2 features from Hugging Face with a k-NN and a linear probe.</li></ul>
   <p class="notes-only">In PyTorch the loss is a cross-entropy whose "class" for view \(i\) is the index of its partner, the same trick as CLIP's pseudocode in Section 13.1. The augmentation pipeline uses <code>torchvision.transforms.v2</code>; the strengths below are typical values, so tune them for your data.</p>
-  <div class="cell notes-only" data-cell="c09-s07-torch" data-static data-note="PyTorch does not run in the browser. Install torch and torchvision and run this in Colab or your own Python."><script type="text/x-python">
+  <div class="cell notes-only" data-cell="c09-s08-torch" data-static data-note="PyTorch does not run in the browser. Install torch and torchvision and run this in Colab or your own Python."><script type="text/x-python">
 import torch
 import torch.nn.functional as F
 from torchvision.transforms import v2
@@ -647,7 +647,7 @@ def nt_xent(z1, z2, tau=0.1):
 # inside the training loop:  h1, h2 = encoder(x1), encoder(x2);  loss = nt_xent(head(h1), head(h2))
 </script></div>
   <p class="notes-only">For most projects the better start is a published self-supervised encoder. The listing extracts frozen DINOv2 features (the classification token of the last layer) and evaluates them with scikit-learn. Replace <code>images</code> and <code>labels</code> with your own data.</p>
-  <div class="cell notes-only" data-cell="c09-s07-dinov2" data-static data-note="Hugging Face Transformers does not run in the browser. Install transformers, torch and scikit-learn and run this in Colab or your own Python."><script type="text/x-python">
+  <div class="cell notes-only" data-cell="c09-s08-dinov2" data-static data-note="Hugging Face Transformers does not run in the browser. Install transformers, torch and scikit-learn and run this in Colab or your own Python."><script type="text/x-python">
 import torch
 from transformers import AutoImageProcessor, AutoModel
 from sklearn.linear_model import LogisticRegression
@@ -671,9 +671,9 @@ print("k-NN:", knn.score(X_te, y_te), " linear probe:", probe.score(X_te, y_te))
   <div class="speaker">These cells are in the notes only. Open the notes to read them.</div>
 </section>
 
-<section class="unit py" data-id="c09-s07-ex" data-title="Exercise: the NT-Xent loss">
+<section class="unit py" data-id="c09-s08-ex" data-title="Exercise: the NT-Xent loss">
   <h3 class="sub">Exercise: the NT-Xent loss for a batch</h3>
-  <div class="exercise" data-ex="c09-s07-ex1" data-title="Exercise · auto-graded">
+  <div class="exercise" data-ex="c09-s08-ex1" data-title="Exercise · auto-graded">
     <div class="ex-q"><p>Complete <code>nt_xent(z1, z2, tau)</code>. <code>z1</code> and <code>z2</code> have shape <code>(N, d)</code>; row <code>i</code> of <code>z1</code> and row <code>i</code> of <code>z2</code> are the two views of image <code>i</code>. The rows are not yet of length 1. Return the mean, over all \(2N\) views, of \(\ell_i = -\ln\bigl(e^{s_{i i^+}/\tau} / \sum_{k \ne i} e^{s_{ik}/\tau}\bigr)\), where \(s_{ik}\) is the cosine similarity of views \(i\) and \(k\) and \(i^+\) is the partner of view \(i\). Stacking and normalizing are already written.</p></div>
     <script type="text/x-python" class="starter">
 import numpy as np

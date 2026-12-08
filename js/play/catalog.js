@@ -5,6 +5,8 @@
    topic    one of TOPICS (the gallery filter)
    methods  what the lab covers (chips on the card, and the search index)
    notes    sections of the course notes that teach these methods (pids like '4.5')
+   uses     shared extras loaded before the lab (js/play/<use>-algo.js and <use>.js), e.g. 'data' for Your data
+   scripts  other files loaded first, e.g. a section's widget file whose math the lab reuses (pinn: js/widgets-ch09b.js)
    tagline  the one line under the card title (blurb is the lab page's intro and is searched)
    thumb    the card image: an inline SVG (viewBox 0 0 160 96) drawn with the palette tokens, from TH below */
 (function () {
@@ -237,6 +239,24 @@
       [86, 96, 104, 110, 100].forEach((x, i) => (o += `<circle class="pop" style="--i:${i}" cx="${x}" cy="${base + 6}" r="2.6" fill="${v('gold')}"/>`));
       [['prior', 'slate', 10], ['likelihood', 'gold', 20], ['posterior', 'purple', 30]].forEach(([t, c, y]) => (o += tx(10, y, t, 6.8, v(c), 'font-weight="700"')));
       return B('blue', o);
+    },
+    pinn: () => {
+      // the damped spring of section 9.4, u = e^(−1.5t)(cos ωt + (1.5/ω) sin ωt), ω = √(225 − 2.25): measured up to
+      // t = 0.36 (gold dots); the physics-informed curve (blue) follows the motion, the data-only one (orange) wanders off.
+      // DATA_ONLY: the lab's network A after its 30,000 steps (λ = 0, 10 measurements), sampled at t = 0, 1/24, …, 1
+      const DATA_ONLY = [1, 0.818, 0.367, -0.158, -0.574, -0.731, -0.604, -0.287, 0.09, 0.427, 0.675, 0.826, 0.896, 0.908, 0.887, 0.851, 0.809, 0.768, 0.731, 0.697, 0.668, 0.641, 0.618, 0.597, 0.579];
+      const om = Math.sqrt(225 - 2.25), U = t => Math.exp(-1.5 * t) * (Math.cos(om * t) + (1.5 / om) * Math.sin(om * t));
+      const X = t => 8 + 144 * t, Y = u => 50 - 30 * u, REACH = 0.36, N = 120;
+      const pts = f => { const p = []; for (let i = 0; i <= N; i++) { const t = i / N; p.push([X(t), Y(f(t))]); } return p; };
+      let o = `<rect x="${X(0)}" y="8" width="${f1(X(REACH) - X(0))}" height="80" fill="${v('gold')}" fill-opacity=".16"/>`;
+      o += `<line x1="6" y1="50" x2="154" y2="50" stroke="${v('slate')}" stroke-opacity=".45"/>`;
+      o += draw(pd(DATA_ONLY.map((u, i) => [X(i / 24), Y(u)])), 'orange', 2);
+      o += draw(pd(pts(U)), 'blue', 2.4);
+      for (let i = 0; i < 10; i++) { const t = REACH * i / 9; o += dot(X(t), Y(U(t)), 2.8, 'slate', i); }
+      for (let i = 0; i < 12; i++) { const x = X(i / 11); o += `<path class="pop" style="--i:${10 + i}" d="M${f1(x)} 85l-2.6 5h5.2z" fill="${v('blue')}"/>`; }
+      o += tx(152, 14, 'u″ + c u′ + k u = 0', 7.4, v('blue'), 'text-anchor="end" font-weight="700"');
+      o += tx(X(REACH) + 3, 22, 'measured', 6, 'var(--ink)', 'font-weight="600"');
+      return B('teal', o);
     }
   };
 
@@ -345,5 +365,13 @@
       methods: ['Bayes\' rule', 'conjugate priors', 'Gaussian process regression', 'Metropolis-Hastings', 'Gibbs sampling', 'Hamiltonian Monte Carlo', 'Langevin (MALA)'],
       notes: ['2.4', '2.5', '4.11', '8.3'],
       thumb: TH.bayes() },
+
+    // scripts: files loaded before the lab's own (the math of section 9.4, window.C9P)
+    { slug: 'pinn', ready: true, topic: 'deep', title: 'Physics-informed networks', uses: ['data'], scripts: ['js/widgets-ch09b.js'],
+      tagline: 'Teach a network the equation of a spring and watch it fill the gaps.',
+      blurb: 'A damped spring, a few measurements and two small networks: one learns from the data alone, the other also pays for breaking the equation of motion. Set the physics weight, the collocation points and the measurements, then train and see which one gets the motion right where nothing was measured. Switch to the inverse problem and the network learns the unknown damping, also from your own table of time and displacement. Two modes open the loss as a block diagram with a replay and ask you to guess before you train.',
+      methods: ['physics-informed neural network (PINN)', 'equation residual', 'collocation points', 'start conditions', 'inverse problem', 'Adam'],
+      notes: ['9.4'],
+      thumb: TH.pinn() },
   ];
 })();
