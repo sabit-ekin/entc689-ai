@@ -17,9 +17,9 @@ window.COURSE_PLAN = {
   ],
   chapters: [
     { n: 1, w: [1, 1], title: 'Foundations of AI, ML, generative AI and tools',
-      topics: 'AI vs ML vs DL vs generative AI · responsible AI · prompt engineering · Hugging Face · leaderboards · AI model APIs (OpenAI, Claude, Gemini, Grok, OpenRouter) · agent-building platforms · coding agents · GitHub repositories, code and data · generative AI at work across domains',
+      topics: 'AI vs ML vs DL vs generative AI · responsible AI · prompt engineering · Hugging Face · leaderboards · AI model APIs (OpenAI, Claude, Gemini, Grok, OpenRouter) · agent-building platforms · coding agents · GitHub repositories, code and data · generative AI at work across domains · AI policy, copyright and model licenses',
       desc: 'What AI, machine learning, deep learning and generative AI are, how we got here, and the tools you will use all semester, from prompts and APIs to agents.',
-      scripts: ['js/widgets-ch01.js', 'js/widgets-ch01b.js', 'js/widgets-ch01c.js', 'js/widgets-ch01d.js'],
+      scripts: ['js/widgets-ch01.js', 'js/widgets-ch01b.js', 'js/widgets-ch01c.js', 'js/widgets-ch01d.js', 'js/widgets-ch01e.js'],
       sections: [
         { slug: 'what-is-ai', title: 'AI, machine learning, deep learning and generative AI', short: 'What is AI' },
         { slug: 'history', title: 'A short history of AI', short: 'History of AI' },
@@ -32,7 +32,8 @@ window.COURSE_PLAN = {
         { slug: 'agent-platforms', title: 'Building AI agents: platforms and frameworks', short: 'Agent platforms' },
         { slug: 'vibe-coding', title: 'Vibe coding: building software with AI agents', short: 'Vibe coding' },
         { slug: 'github', title: 'GitHub: reusing code and data with AI agents', short: 'GitHub' },
-        { slug: 'applications', title: 'Generative AI at work: applications across domains', short: 'Applications' }
+        { slug: 'applications', title: 'Generative AI at work: applications across domains', short: 'Applications' },
+        { slug: 'ai-policy-law', title: 'AI policy and law: regulation, copyright and licenses', short: 'Policy and law' }
       ] },
     { n: 2, review: true, week: 'Review', title: 'Linear algebra and probability refreshers',
       topics: 'Vectors, matrices, eigenvalues · derivatives and gradients · probability, expectation, variance, common distributions',
@@ -58,9 +59,9 @@ window.COURSE_PLAN = {
         { slug: 'scoping', title: 'From idea to a project you can finish', short: 'Scoping a project' }
       ] },
     { n: 4, w: [3, 4], title: 'Supervised machine learning',
-      topics: 'Linear and logistic regression · loss functions and gradient descent · evaluation and cross-validation · ridge and lasso · k-NN, decision trees, random forests · XGBoost, SVM, naive Bayes · bias–variance and model comparison',
+      topics: 'Linear and logistic regression · loss functions and gradient descent · evaluation and cross-validation · ridge and lasso · k-NN, decision trees, random forests · XGBoost, SVM, naive Bayes · bias–variance and model comparison · class imbalance, missing values, feature engineering and leakage · explaining predictions (permutation importance, partial dependence, SHAP, LIME)',
       desc: 'Learning a mapping from inputs to labeled outputs: regression, classification, how to measure and regularize a model, the classic models every practitioner should know, and why models fail.',
-      scripts: ['js/widgets-ch04a.js', 'js/widgets-ch04b.js', 'js/widgets-ch04c.js', 'js/widgets-ch04d.js'],
+      scripts: ['js/widgets-ch04a.js', 'js/widgets-ch04b.js', 'js/widgets-ch04c.js', 'js/widgets-ch04d.js', 'js/widgets-ch04e.js', 'js/widgets-ch04f.js'],
       sections: [
         { slug: 'linear-regression', title: 'Linear regression and least squares', short: 'Linear regression' },
         { slug: 'gradient-descent', title: 'Gradient descent', short: 'Gradient descent' },
@@ -74,7 +75,9 @@ window.COURSE_PLAN = {
         { slug: 'svm', title: 'Support vector machines', short: 'SVMs' },
         { slug: 'naive-bayes', title: 'Naive Bayes', short: 'Naive Bayes' },
         { slug: 'bias-variance', title: 'The bias–variance tradeoff', short: 'Bias and variance' },
-        { slug: 'model-comparison', title: 'Comparing models, and other supervised models', short: 'Comparing models' }
+        { slug: 'model-comparison', title: 'Comparing models, and other supervised models', short: 'Comparing models' },
+        { slug: 'messy-data', title: 'Messy real-world data: imbalance, missing values, features and leakage', short: 'Messy data' },
+        { slug: 'explainability', title: 'Explaining predictions: feature importance, SHAP and LIME', short: 'Explainability' }
       ] },
     { exam: true, week: 'After W4', title: 'Exam 1 · Machine learning' },
     { n: 5, w: [5, 6], title: 'Unsupervised machine learning',
@@ -102,9 +105,9 @@ window.COURSE_PLAN = {
         { slug: 'losses', title: 'Loss functions', short: 'Loss functions' }
       ] },
     { n: 7, w: [8, 9], title: 'Training neural networks', due: 'Project proposal (Fri, W8)',
-      topics: 'Backpropagation · batch, stochastic and mini-batch GD · epochs and learning curves · vanishing/exploding gradients · initialization and normalization · momentum, RMSProp, Adam, schedules',
+      topics: 'Backpropagation · batch, stochastic and mini-batch GD · epochs and learning curves · vanishing/exploding gradients · initialization and normalization · momentum, RMSProp, Adam, schedules · federated learning and differential privacy',
       desc: 'How neural networks are actually trained, and the tricks that make deep ones trainable: backpropagation, mini-batches, healthy gradients, adaptive optimizers and schedules.',
-      scripts: ['js/widgets-ch07.js', 'js/widgets-ch07b.js'],
+      scripts: ['js/widgets-ch07.js', 'js/widgets-ch07b.js', 'js/widgets-ch07c.js'],
       sections: [
         { slug: 'backpropagation', title: 'Backpropagation', short: 'Backpropagation' },
         { slug: 'minibatch-sgd', title: 'Batch, stochastic and mini-batch gradient descent', short: 'Mini-batch SGD' },
@@ -112,24 +115,31 @@ window.COURSE_PLAN = {
         { slug: 'vanishing-gradients', title: 'Vanishing and exploding gradients', short: 'Vanishing gradients' },
         { slug: 'initialization', title: 'Weight initialization and normalization', short: 'Initialization' },
         { slug: 'optimizers', title: 'Momentum, RMSProp and Adam', short: 'Optimizers' },
-        { slug: 'lr-schedules', title: 'Learning-rate schedules', short: 'LR schedules' }
+        { slug: 'lr-schedules', title: 'Learning-rate schedules', short: 'LR schedules' },
+        { slug: 'private-learning', title: 'Learning without sharing data: federated learning and differential privacy', short: 'Private learning' }
       ] },
     { n: 8, w: [10, 10], title: 'Generalization in deep networks',
-      topics: 'Dropout, early stopping and data augmentation · overparameterization and double descent',
+      topics: 'Dropout, early stopping and data augmentation · overparameterization and double descent · uncertainty, calibration and conformal prediction',
       desc: 'The network trains; will it work on new data? Regularizers built for networks, and why very large networks can still generalize.',
-      scripts: ['js/widgets-ch04c.js'],
+      scripts: ['js/widgets-ch04c.js', 'js/widgets-ch08.js'],
       sections: [
         { slug: 'regularizing-networks', title: 'Regularizing neural networks: dropout, early stopping and augmentation', short: 'Regularizing networks' },
-        { slug: 'double-descent', title: 'Overparameterization and double descent', short: 'Double descent' }
+        { slug: 'double-descent', title: 'Overparameterization and double descent', short: 'Double descent' },
+        { slug: 'calibration', title: 'Uncertainty and calibration: when to trust a prediction', short: 'Calibration' }
       ] },
     { n: 9, w: [11, 11], title: 'Deep learning architectures',
-      topics: 'CNNs · RNNs, LSTMs, GRUs · graph neural networks',
-      desc: 'Architectures that build in structure: convolutions for images, recurrence for sequences, message passing for graphs.',
-      scripts: ['js/widgets-ch09.js'],
+      topics: 'CNNs · RNNs, LSTMs, GRUs · graph neural networks · transfer learning and fine-tuning · object detection and segmentation · time-series forecasting · self-supervised and contrastive learning · deployment: ONNX, quantization, TinyML, serving and drift',
+      desc: 'Architectures that build in structure: convolutions for images, recurrence for sequences, message passing for graphs. Then the working engineer\'s toolkit: adapting pretrained networks, finding objects in images, forecasting sensor data, learning without labels, and putting a model on a device and keeping it healthy.',
+      scripts: ['js/widgets-ch09.js', 'js/widgets-ch09b.js', 'js/widgets-ch09c.js', 'js/widgets-ch09d.js', 'js/widgets-ch09e.js', 'js/widgets-ch09f.js'],
       sections: [
         { slug: 'cnn', title: 'Convolutional neural networks', short: 'CNNs' },
         { slug: 'rnn', title: 'Recurrent networks: RNNs, LSTMs and GRUs', short: 'RNNs' },
-        { slug: 'gnn', title: 'Graph neural networks', short: 'GNNs' }
+        { slug: 'gnn', title: 'Graph neural networks', short: 'GNNs' },
+        { slug: 'transfer-learning', title: 'Transfer learning: adapting a pretrained network', short: 'Transfer learning' },
+        { slug: 'detection-segmentation', title: 'Object detection and segmentation', short: 'Detection and segmentation' },
+        { slug: 'time-series', title: 'Time-series forecasting', short: 'Time series' },
+        { slug: 'self-supervised', title: 'Self-supervised and contrastive learning', short: 'Self-supervised learning' },
+        { slug: 'deployment', title: 'Deploying models: export, edge devices, serving and drift', short: 'Deployment' }
       ] },
     { n: 10, selfStudy: true, week: 'Self-study', title: 'Reinforcement learning',
       topics: 'Markov decision processes · value functions and the Bellman equation · temporal difference and Q-learning · deep Q-networks · policy gradients, actor–critic and PPO · reinforcement learning in practice',
@@ -145,8 +155,8 @@ window.COURSE_PLAN = {
       ] },
     { exam: true, week: 'After W11', title: 'Exam 2 · Deep learning' },
     { n: 11, w: [12, 13], title: 'Transformers and large language models',
-      scripts: ['js/widgets-ch11a.js', 'js/widgets-ch11b.js', 'js/widgets-ch11c.js', 'js/widgets-ch11d.js', 'js/widgets-ch11e.js', 'js/widgets-ch11f.js', 'js/widgets-ch11g.js', 'js/widgets-ch11h.js', 'js/widgets-ch11i.js', 'js/widgets-ch11j.js', 'js/widgets-ch11k.js', 'js/widgets-ch11l.js'],
-      topics: 'Tokens and embeddings · self-attention (Q, K, V) and multi-head attention · positional encoding · the transformer block · encoder/decoder models · pretraining · fine-tuning and alignment · decoding · efficient inference · reasoning models · a tiny GPT',
+      scripts: ['js/widgets-ch11a.js', 'js/widgets-ch11b.js', 'js/widgets-ch11c.js', 'js/widgets-ch11d.js', 'js/widgets-ch11e.js', 'js/widgets-ch11f.js', 'js/widgets-ch11g.js', 'js/widgets-ch11h.js', 'js/widgets-ch11i.js', 'js/widgets-ch11j.js', 'js/widgets-ch11k.js', 'js/widgets-ch11l.js', 'js/widgets-ch11m.js'],
+      topics: 'Tokens and embeddings · self-attention (Q, K, V) and multi-head attention · positional encoding · the transformer block · encoder/decoder models · pretraining · fine-tuning and alignment · decoding · efficient inference · reasoning models · a tiny GPT · mixture-of-experts and state-space models (Mamba)',
       desc: 'How a transformer reads text and how a chatbot is built from it: tokens become vectors, attention lets every token look at every other, blocks stack into deep models trained on next-token prediction and tuned to follow instructions.',
       sections: [
         { slug: 'tokens-embeddings', title: 'Tokens and embeddings', short: 'Tokens and embeddings' },
@@ -160,7 +170,8 @@ window.COURSE_PLAN = {
         { slug: 'decoding', title: 'Decoding: temperature, top-k and top-p', short: 'Decoding' },
         { slug: 'efficient-inference', title: 'Efficient inference: KV cache, quantization and long context', short: 'Efficient inference' },
         { slug: 'reasoning-models', title: 'Reasoning models: thinking before answering', short: 'Reasoning models' },
-        { slug: 'tiny-gpt', title: 'Build a tiny GPT from scratch', short: 'Tiny GPT' }
+        { slug: 'tiny-gpt', title: 'Build a tiny GPT from scratch', short: 'Tiny GPT' },
+        { slug: 'moe-ssm', title: 'Beyond the dense transformer: mixture-of-experts and state-space models', short: 'MoE and Mamba' }
       ] },
     { n: 12, w: [14, 14], title: 'Generative models: VAEs, GANs and diffusion',
       topics: 'Learning a distribution and sampling from it · autoencoders and VAEs · GANs · diffusion models · guidance, latent diffusion and text-to-image · evaluating generated content',
@@ -199,5 +210,5 @@ window.COURSE_PLAN = {
       sections: [] }
   ],
   // Section files that exist. Generated by tools/update_ready.py; a section not listed here shows as "coming soon".
-  ready: ['1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '1.9', '1.10', '1.11', '1.12', '2.1', '2.2', '2.3', '2.4', '2.5', '3.1', '3.2', '3.3', '3.4', '3.5', '3.6', '4.1', '4.2', '4.3', '4.4', '4.5', '4.6', '4.7', '4.8', '4.9', '4.10', '4.11', '4.12', '4.13', '5.1', '5.2', '5.3', '5.4', '5.5', '5.6', '5.7', '5.8', '6.1', '6.2', '6.3', '6.4', '7.1', '7.2', '7.3', '7.4', '7.5', '7.6', '7.7', '8.1', '8.2', '9.1', '9.2', '9.3', '10.1', '10.2', '10.3', '10.4', '10.5', '10.6', '11.1', '11.2', '11.3', '11.4', '11.5', '11.6', '11.7', '11.8', '11.9', '11.10', '11.11', '11.12', '12.1', '12.2', '12.3', '12.4', '12.5', '12.6', '13.1', '13.2', '13.3', '13.4', '13.5', '13.6', '13.7']
+  ready: ['1.1', '1.2', '1.3', '1.4', '1.5', '1.6', '1.7', '1.8', '1.9', '1.10', '1.11', '1.12', '1.13', '2.1', '2.2', '2.3', '2.4', '2.5', '3.1', '3.2', '3.3', '3.4', '3.5', '3.6', '4.1', '4.2', '4.3', '4.4', '4.5', '4.6', '4.7', '4.8', '4.9', '4.10', '4.11', '4.12', '4.13', '4.14', '4.15', '5.1', '5.2', '5.3', '5.4', '5.5', '5.6', '5.7', '5.8', '6.1', '6.2', '6.3', '6.4', '7.1', '7.2', '7.3', '7.4', '7.5', '7.6', '7.7', '7.8', '8.1', '8.2', '8.3', '9.1', '9.2', '9.3', '9.4', '9.5', '9.6', '9.7', '9.8', '10.1', '10.2', '10.3', '10.4', '10.5', '10.6', '11.1', '11.2', '11.3', '11.4', '11.5', '11.6', '11.7', '11.8', '11.9', '11.10', '11.11', '11.12', '11.13', '12.1', '12.2', '12.3', '12.4', '12.5', '12.6', '13.1', '13.2', '13.3', '13.4', '13.5', '13.6', '13.7']
 };

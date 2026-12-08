@@ -240,12 +240,14 @@ window.COURSE_RESOURCES = {
     },
     {
       id: 'frontier', title: 'Scaling, efficiency and research frontiers', color: 'slate', sec: 'pretraining',
-      blurb: 'Why bigger models keep getting better, mixtures of experts, and a few papers worth knowing beyond the course.',
+      blurb: 'Why bigger models keep getting better, mixtures of experts, state-space models, and a few papers worth knowing beyond the course.',
       items: [
         ['paper', 'Scaling laws for neural language models', 'Kaplan et al., 2020', 'https://arxiv.org/abs/2001.08361', 'Loss falls as a smooth power law in model size, data and compute.'],
         ['video', "AI can't cross this line and we don't know why", 'Welch Labs', 'https://www.youtube.com/watch?v=5eqRuVp65eY', 'A visual tour of scaling laws and the compute-efficient frontier.'],
         ['video', 'A visual guide to mixture of experts (MoE) in LLMs', 'Maarten Grootendorst', 'https://www.youtube.com/watch?v=sOPDGQjFcuM', 'How a router sends each token to a few expert sub-networks.'],
         ['article', 'A visual guide to mixture of experts (MoE)', 'Maarten Grootendorst', 'https://newsletter.maartengrootendorst.com/p/a-visual-guide-to-mixture-of-experts', 'The same ideas as the video, as an illustrated article.'],
+        ['paper', 'Mamba: linear-time sequence modeling with selective state spaces', 'Gu and Dao, 2023', 'https://arxiv.org/abs/2312.00752', 'A recurrent state-space layer that scales linearly with sequence length.'],
+        ['article', 'A visual guide to Mamba and state space models', 'Maarten Grootendorst', 'https://newsletter.maartengrootendorst.com/p/a-visual-guide-to-mamba-and-state', 'From RNNs to state-space models and Mamba, in pictures.'],
         ['paper', 'A survey on mixture of experts in large language models', 'Cai et al., 2024', 'https://arxiv.org/abs/2407.06204', 'A map of MoE designs, training methods and applications.'],
         ['paper', 'On the opportunities and risks of foundation models', 'Bommasani et al., 2021', 'https://arxiv.org/abs/2108.07258', 'The Stanford report that named foundation models and surveyed their uses and risks.'],
         ['paper', 'Harnessing the power of LLMs in practice: a survey on ChatGPT and beyond', 'Yang et al., 2023', 'https://arxiv.org/abs/2304.13712', 'A practical guide to choosing and using LLMs for different tasks.'],
@@ -256,6 +258,104 @@ window.COURSE_RESOURCES = {
         ['video', 'The energy-based learning model', 'Yann LeCun, Mathematical Picture Language seminar', 'https://www.youtube.com/watch?v=4lthJd3DNTM', 'A talk on energy-based models and self-supervised learning.'],
         ['paper', 'TensorFlow: a system for large-scale machine learning', 'Abadi et al., OSDI 2016', 'https://www.usenix.org/conference/osdi16/technical-sessions/presentation/abadi', 'How a deep-learning framework is built to run on many machines.'],
         ['notes', 'Large Language Model Systems (11-868)', 'Carnegie Mellon University', 'https://llmsystem.github.io/llmsystem2025spring/docs/Syllabus/', 'A course on the systems side of LLMs: GPUs, distributed training and fast inference.']
+      ]
+    },
+    {
+      id: 'practice-data', title: 'Real-world data: imbalance, missing values and leakage', color: 'orange', sec: 'messy-data',
+      blurb: 'Most projects fail on the data, not on the choice of model. Guides to the traps and the tools that avoid them.',
+      items: [
+        ['article', 'Common pitfalls and recommended practices', 'scikit-learn', 'https://scikit-learn.org/stable/common_pitfalls.html', 'How preprocessing outside a pipeline leaks test information, with fixes.'],
+        ['article', 'Imputation of missing values', 'scikit-learn', 'https://scikit-learn.org/stable/modules/impute.html', 'Simple, nearest-neighbor and iterative ways to fill gaps, and missing-value indicators.'],
+        ['tool', 'imbalanced-learn', 'scikit-learn-contrib', 'https://imbalanced-learn.org/', 'Over- and under-sampling (including SMOTE) that plugs into scikit-learn pipelines.'],
+        ['article', 'Column transformer with mixed types', 'scikit-learn', 'https://scikit-learn.org/stable/auto_examples/compose/plot_column_transformer_mixed_types.html', 'One pipeline that scales numbers, encodes categories and fills gaps.']
+      ]
+    },
+    {
+      id: 'explain', title: 'Explainability, uncertainty and privacy', color: 'gold', sec: 'explainability',
+      blurb: 'Why a model decided something, how far to trust its confidence, and how to learn from data you cannot collect in one place.',
+      items: [
+        'Explaining predictions',
+        ['book', 'Interpretable Machine Learning', 'Christoph Molnar', 'https://christophm.github.io/interpretable-ml-book/', 'A free book on permutation importance, partial dependence, LIME, Shapley values and their limits.'],
+        ['tool', 'SHAP', 'Scott Lundberg and contributors', 'https://shap.readthedocs.io/', 'Shapley-value explanations for any model, with fast exact versions for tree ensembles.'],
+        ['article', 'Permutation feature importance', 'scikit-learn', 'https://scikit-learn.org/stable/modules/permutation_importance.html', 'Shuffle a column, watch the score drop, and the caveats with correlated features.'],
+        ['article', 'Partial dependence and individual conditional expectation', 'scikit-learn', 'https://scikit-learn.org/stable/modules/partial_dependence.html', 'How the prediction changes as one feature moves, on average and for each example.'],
+        ['tool', 'Captum', 'PyTorch', 'https://captum.ai/', 'Saliency maps, integrated gradients and other attributions for PyTorch models.'],
+        'Uncertainty and calibration',
+        ['article', 'Probability calibration', 'scikit-learn', 'https://scikit-learn.org/stable/modules/calibration.html', 'Reliability curves, Platt scaling and isotonic regression.'],
+        ['paper', 'On calibration of modern neural networks', 'Guo et al., 2017', 'https://arxiv.org/abs/1706.04599', 'Deep networks are overconfident, and one temperature parameter fixes much of it.'],
+        ['paper', 'A gentle introduction to conformal prediction', 'Angelopoulos and Bates', 'https://arxiv.org/abs/2107.07511', 'Prediction sets with a coverage guarantee, explained with code.'],
+        'Privacy-preserving learning',
+        ['paper', 'Communication-efficient learning of deep networks from decentralized data', 'McMahan et al., 2017', 'https://arxiv.org/abs/1602.05629', 'The paper that introduced federated averaging.'],
+        ['paper', 'Deep learning with differential privacy', 'Abadi et al., 2016', 'https://arxiv.org/abs/1607.00133', 'DP-SGD: clip each example\'s gradient, add noise, and count the privacy spent.'],
+        ['tool', 'Flower', 'Flower Labs', 'https://flower.ai/', 'An open-source framework for federated learning with PyTorch, TensorFlow and others.'],
+        ['tool', 'Opacus', 'PyTorch', 'https://opacus.ai/', 'Train PyTorch models with differential privacy in a few lines.'],
+        ['tool', 'InterpretML', 'Microsoft', 'https://interpret.ml/', 'Glass-box models (explainable boosting) and black-box explainers in one package.'],
+        ['tool', 'LIME', 'Ribeiro, Singh and Guestrin', 'https://github.com/marcotcr/lime', 'The reference code for local surrogate explanations.'],
+        ['tool', 'MAPIE', 'scikit-learn-contrib', 'https://mapie.readthedocs.io/', 'Conformal prediction intervals and sets for any scikit-learn model.'],
+        ['tool', 'OpenDP', 'OpenDP project', 'https://opendp.org/', 'Open-source building blocks for differentially private statistics.'],
+        ['tool', 'TensorFlow Federated', 'Google', 'https://www.tensorflow.org/federated', 'Federated learning experiments on TensorFlow.']
+      ]
+    },
+    {
+      id: 'vision', title: 'Computer vision in practice: transfer, detection and segmentation', color: 'blue', sec: 'transfer-learning',
+      blurb: 'Start from a pretrained network, find objects, outline them pixel by pixel, and learn features without labels.',
+      items: [
+        ['notes', 'Transfer learning', 'CS231n, Stanford University', 'https://cs231n.github.io/transfer-learning/', 'When to freeze a pretrained network and when to fine-tune it, by dataset size and similarity.'],
+        ['tool', 'torchvision models', 'PyTorch', 'https://pytorch.org/vision/stable/models.html', 'Pretrained classification, detection and segmentation networks with their preprocessing.'],
+        ['tool', 'timm (PyTorch Image Models)', 'Hugging Face', 'https://huggingface.co/docs/timm/index', 'Hundreds of pretrained image backbones behind one function call.'],
+        ['tool', 'Ultralytics YOLO', 'Ultralytics', 'https://docs.ultralytics.com/', 'Train and run YOLO detectors and segmenters; check its license before commercial use.'],
+        ['playground', 'Segment Anything demo', 'Meta AI', 'https://segment-anything.com/', 'Click on any photo and watch a promptable model outline the object.'],
+        ['paper', 'U-Net: convolutional networks for biomedical image segmentation', 'Ronneberger et al., 2015', 'https://arxiv.org/abs/1505.04597', 'The encoder-decoder with skip connections used far beyond medicine.'],
+        ['paper', 'A simple framework for contrastive learning of visual representations', 'Chen et al., 2020', 'https://arxiv.org/abs/2002.05709', 'SimCLR: two augmented views of one image should land close together.'],
+        ['article', 'Contrastive representation learning', 'Lilian Weng', 'https://lilianweng.github.io/posts/2021-05-31-contrastive/', 'A careful tour of contrastive losses and methods.'],
+        ['tool', 'CVAT', 'CVAT.ai', 'https://www.cvat.ai/', 'Open-source tool for labeling boxes, polygons and masks.'],
+        ['tool', 'Label Studio', 'HumanSignal', 'https://labelstud.io/', 'Open-source labeling for images, text and audio.'],
+        ['tool', 'LightlySSL', 'Lightly', 'https://docs.lightly.ai/self-supervised-learning/', 'Self-supervised learning (SimCLR, MoCo, BYOL, DINO) in PyTorch.'],
+        ['article', 'COCO detection evaluation', 'COCO consortium', 'https://cocodataset.org/#detection-eval', 'How AP and AP at different IoU thresholds are defined.']
+      ]
+    },
+    {
+      id: 'timeseries', title: 'Time-series forecasting', color: 'green', sec: 'time-series',
+      blurb: 'Baselines, lags, seasonality and honest backtesting for sensor and demand data.',
+      items: [
+        ['book', 'Forecasting: Principles and Practice (3rd ed.)', 'Hyndman and Athanasopoulos', 'https://otexts.com/fpp3/', 'The free standard text: decomposition, baselines, exponential smoothing, ARIMA and evaluation.'],
+        ['tool', 'statsmodels: time series analysis', 'statsmodels', 'https://www.statsmodels.org/stable/tsa.html', 'Autocorrelation, ARIMA and exponential smoothing in Python.'],
+        ['tool', 'sktime', 'sktime', 'https://www.sktime.net/', 'A unified scikit-learn-style interface for forecasting and time-series learning.'],
+        ['article', 'Time-related feature engineering', 'scikit-learn', 'https://scikit-learn.org/stable/auto_examples/applications/plot_cyclical_feature_engineering.html', 'Lags, calendar features and time-ordered cross-validation on bike-sharing demand.'],
+        ['tool', 'Darts', 'Unit8', 'https://unit8co.github.io/darts/', 'One interface for classical and neural forecasting models, with backtesting.'],
+        ['tool', 'Prophet', 'Meta', 'https://meta.github.io/prophet/', 'Additive trend-plus-seasonality forecasting for business series.']
+      ]
+    },
+    {
+      id: 'deploy', title: 'Deployment, edge AI and monitoring', color: 'teal', sec: 'deployment',
+      blurb: 'From a notebook to a device or a service: export, shrink, serve and watch a model once it is live.',
+      items: [
+        ['tool', 'ONNX', 'Linux Foundation AI and Data', 'https://onnx.ai/', 'An open file format for models, so one framework can train and another can run.'],
+        ['tool', 'ONNX Runtime', 'Microsoft', 'https://onnxruntime.ai/', 'Runs ONNX models fast on CPUs, GPUs, phones and the browser.'],
+        ['playground', 'Netron', 'Lutz Roeder', 'https://netron.app/', 'Open a saved model file and see its layers and shapes as a graph.'],
+        ['tool', 'LiteRT', 'Google AI Edge', 'https://ai.google.dev/edge/litert', 'The runtime formerly called TensorFlow Lite, for phones, embedded devices and microcontrollers.'],
+        ['tool', 'Edge Impulse', 'Edge Impulse', 'https://edgeimpulse.com/', 'Collect sensor data, train a small model and deploy it to a microcontroller.'],
+        ['tool', 'FastAPI', 'Sebastian Ramirez and contributors', 'https://fastapi.tiangolo.com/', 'Wrap a model in a web API with a few lines of Python.'],
+        ['tool', 'MLflow', 'Linux Foundation', 'https://mlflow.org/', 'Track experiments, version models and package them for serving.'],
+        ['tool', 'Evidently', 'Evidently AI', 'https://www.evidentlyai.com/', 'Reports and tests for data drift and model quality in production.'],
+        ['course', 'Made With ML', 'Goku Mohandas', 'https://madewithml.com/', 'A free course on designing, testing, deploying and monitoring ML systems.']
+      ]
+    },
+    {
+      id: 'policy', title: 'AI policy, law and licenses', color: 'slate', sec: 'ai-policy-law',
+      blurb: 'Official sources on AI regulation, copyright and licenses. Read the source, not a summary of a summary; none of this is legal advice.',
+      items: [
+        ['article', 'Regulation (EU) 2024/1689 (the AI Act)', 'EUR-Lex, European Union', 'https://eur-lex.europa.eu/eli/reg/2024/1689/oj', 'The official text of the EU Artificial Intelligence Act.'],
+        ['article', 'AI Act', 'European Commission', 'https://digital-strategy.ec.europa.eu/en/policies/regulatory-framework-ai', 'The Commission\'s overview of the risk tiers and the timeline.'],
+        ['article', 'AI Risk Management Framework', 'NIST', 'https://www.nist.gov/itl/ai-risk-management-framework', 'A voluntary US framework for mapping, measuring and managing AI risks.'],
+        ['article', 'Copyright and artificial intelligence', 'U.S. Copyright Office', 'https://www.copyright.gov/ai/', 'Reports and guidance on AI training data and the copyright of AI-assisted works.'],
+        ['article', 'The Open Source AI Definition', 'Open Source Initiative', 'https://opensource.org/ai/open-source-ai-definition', 'What a model must release to be called open source, beyond open weights.'],
+        ['tool', 'Choose a License', 'GitHub', 'https://choosealicense.com/', 'Plain-language summaries of software licenses: what each permits and requires.'],
+        ['article', 'About CC licenses', 'Creative Commons', 'https://creativecommons.org/share-your-work/cclicenses/', 'The six Creative Commons licenses used for data, images and text.'],
+        ['article', 'Model cards', 'Hugging Face', 'https://huggingface.co/docs/hub/model-cards', 'Where a model\'s license, training data and limits are written down.'],
+        ['article', 'Regulation (EU) 2026/1744 (the AI Act amendment)', 'EUR-Lex', 'https://eur-lex.europa.eu/eli/reg/2026/1744/oj', 'The 2026 amendment that moved the high-risk application dates.'],
+        ['tool', 'AI Act Service Desk', 'European Commission', 'https://ai-act-service-desk.ec.europa.eu/', 'Official guidance and a compliance checker for the AI Act.'],
+        ['article', 'SPDX License List', 'Linux Foundation', 'https://spdx.org/licenses/', 'Standard short identifiers for open-source licenses.']
       ]
     },
     {
