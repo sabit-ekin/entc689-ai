@@ -252,7 +252,7 @@
       tagline: 'Compare ten classifiers on the same points and see why each one decides.',
       blurb: 'Draw two or three classes, or bring your own table, then compare ten classifiers on the same points. Click any point or any place on the plane and the Inspector shows exactly why the model decided as it did; five explain modes add a block diagram of each method, the evidence behind a prediction, a step-by-step replay, a map of the methods, a two-method showdown and a guessing game.',
       methods: ['logistic regression', 'k-nearest neighbors', 'naive Bayes', 'LDA', 'QDA', 'decision tree', 'random forest', 'AdaBoost', 'gradient boosting', 'linear SVM', 'kernel SVM'],
-      notes: ['4.3', '4.7', '4.8', '4.9', '4.10', '4.11'],
+      notes: ['4.3', '4.7', '4.8', '4.9', '4.10', '4.11', '4.14'],
       thumb: TH.classify() },
 
     { slug: 'optimize', ready: true, topic: 'optimization', title: 'Optimizer arena',
@@ -343,7 +343,7 @@
       tagline: 'Update a belief one observation at a time and sample hard distributions.',
       blurb: 'Update a belief one observation at a time, fit a Gaussian process and watch its uncertainty shrink, and sample hard distributions with Metropolis-Hastings, Gibbs and Hamiltonian Monte Carlo. Scrub to any proposal to see why it was accepted. Three modes add Bayes\' rule as a block diagram with the numbers, a step-by-step replay and a guessing game, and you can update on your own observations.',
       methods: ['Bayes\' rule', 'conjugate priors', 'Gaussian process regression', 'Metropolis-Hastings', 'Gibbs sampling', 'Hamiltonian Monte Carlo', 'Langevin (MALA)'],
-      notes: ['2.4', '2.5', '4.11'],
+      notes: ['2.4', '2.5', '4.11', '8.3'],
       thumb: TH.bayes() },
   ];
 })();
