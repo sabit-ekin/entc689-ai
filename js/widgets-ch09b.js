@@ -204,7 +204,8 @@
 .c9b canvas { display: block; width: 100%; outline: 1px solid var(--line); outline-offset: -1px; background: var(--surface); }
 .c9b canvas + canvas { margin-top: .5em; }
 .c9b .metrics b { display: block; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-variant-numeric: tabular-nums; }
-.c9b-note { font: 400 .8em/1.45 var(--ui); color: var(--ink-2); min-height: 4.4em; }
+.c9b-note { font: 400 .8em/1.45 var(--ui); color: var(--ink-2); min-height: 5.9em; }
+.c9b-live { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
 .c9b-note b { color: var(--ink); }
 .c9b .ctl.c9b-off { opacity: .45; }
 `;
@@ -291,7 +292,7 @@
     if (!inverse) sl.lam = slider('lam', 'Physics weight λ', { min: 0, max: 5, step: 1, value: S.lamI, fmt: v => (LAMS[v] === 0 ? '0 (off)' : String(LAMS[v])) }, v => { S.lamI = v; reset(); });
     sl.nd = slider('nd', 'Measurements', { min: 2, max: 20, step: 1, value: S.nd, fmt: v => String(v) }, v => { S.nd = v; reset(); });
     sl.reach = slider('reach', 'Measured up to t', { min: 0.2, max: 1, step: 0.02, value: S.reach, fmt: v => v.toFixed(2) + ' s' }, v => { S.reach = v; reset(); });
-    if (inverse) sl.noise = slider('noise', 'Measurement noise', { min: 0, max: 0.2, step: 0.01, value: S.noise, fmt: v => '± ' + v.toFixed(2) }, v => { S.noise = v; reset(); });
+    if (inverse) sl.noise = slider('noise', 'Noise standard deviation', { min: 0, max: 0.2, step: 0.01, value: S.noise, fmt: v => v.toFixed(2) }, v => { S.noise = v; reset(); });
     else sl.nc = slider('nc', 'Collocation points', { min: 2, max: 60, step: 1, value: S.nc, fmt: v => String(v) }, v => { S.nc = v; reset(); });
 
     const btns = mk('div', 'btns');
@@ -303,7 +304,10 @@
       const d = mk('div'), s = mk('span'), b = mk('b', null, '–'); s.textContent = l; d.append(s, b); met.append(d); return b;
     });
     panel.append(met);
-    const note = mk('div', 'c9b-note'); note.setAttribute('aria-live', 'polite'); panel.append(note);
+    const note = mk('div', 'c9b-note'); panel.append(note);
+    // screen readers hear state changes only (start, pause, done), not every step count
+    const live = mk('div', 'c9b-live'); live.setAttribute('aria-live', 'polite'); panel.append(live);
+    const say = msg => { live.textContent = msg; };
 
     function reset() {
       stop();
@@ -313,6 +317,7 @@
       S.cHist = inverse ? [0] : [];
       S.done = false;
       bTrain.textContent = 'Train';
+      say('');
       draw();
     }
     const optsFor = (i) => ({
@@ -331,6 +336,10 @@
       if (S.raf) { cancelAnimationFrame(S.raf); clearTimeout(S.raf); S.raf = 0; }
       if (!S.done) bTrain.textContent = S.nets && S.nets[0].it > 0 ? 'Continue' : 'Train';
     }
+    function finished() {
+      S.running = false; S.raf = 0; bTrain.textContent = 'Done';
+      say('Training finished. ' + (inverse ? `Damping estimate ${fmt(S.nets[0].cc, 2)}.` : `Errors: data only ${fmt(P.error(S.nets[0]), 3)}` + (lam() > 0 ? `, with physics ${fmt(P.error(S.nets[1]), 3)}.` : '.')));
+    }
     function frame() {
       if (!S.running) return;
       if (!cv.offsetParent) { stop(); return; }
@@ -338,22 +347,25 @@
       const t0 = performance.now();
       do stepAll(20); while (!S.done && performance.now() - t0 < 14);
       draw();
-      if (S.done) { S.running = false; S.raf = 0; bTrain.textContent = 'Done'; return; }
+      if (S.done) { finished(); return; }
       S.raf = requestAnimationFrame(frame);
     }
     // reduced motion: train in chunks without animation, draw once at the end
     function chunk() {
       if (!S.running) return;
-      stepAll(1500);
-      if (S.done || !cv.offsetParent) { S.running = false; S.raf = 0; draw(); bTrain.textContent = S.done ? 'Done' : 'Continue'; return; }
+      if (!cv.offsetParent) { stop(); return; }
+      const t0 = performance.now();
+      do stepAll(20); while (!S.done && performance.now() - t0 < 12);
+      if (S.done) { draw(); finished(); return; }
       bTrain.textContent = 'Training… ' + Math.round(100 * S.nets[0].it / P.STEPS) + ' %';
       updateText();
       S.raf = setTimeout(chunk, 0);
     }
     function run() {
       if (S.done) return;
-      if (S.running) { stop(); draw(); return; }
+      if (S.running) { stop(); draw(); say('Paused.'); return; }
       S.running = true;
+      say('Training started.');
       if (reduced()) { S.raf = setTimeout(chunk, 0); return; }
       bTrain.textContent = 'Pause';
       S.raf = requestAnimationFrame(frame);
@@ -429,11 +441,13 @@
       const A = fit(cvC, 4.6, 6.4);
       if (!A) return;
       const c = A.c, fs = A.fs;
-      const L = 2.4 * fs, R = A.w - 0.7 * fs, T0 = 0.6 * fs, B = A.h - 1.3 * fs, CM = 8;
-      const X = i => L + (R - L) * i / (P.STEPS / 100), Y = v => T0 + (B - T0) * (1 - Math.max(0, Math.min(CM, v)) / CM);
+      const L = 2.4 * fs, R = A.w - 0.7 * fs, T0 = 0.6 * fs, B = A.h - 1.3 * fs;
+      // the axis always shows 0 and the true value, and grows to fit whatever the estimate does
+      const lo = Math.min(0, Math.floor(Math.min(...S.cHist))), hi = Math.max(8, Math.ceil(Math.max(...S.cHist)));
+      const X = i => L + (R - L) * i / (P.STEPS / 100), Y = v => T0 + (B - T0) * (hi - v) / (hi - lo);
       c.strokeStyle = t.line; c.lineWidth = 1;
       c.beginPath(); c.moveTo(L, B); c.lineTo(R, B); c.moveTo(L, T0); c.lineTo(L, B); c.stroke();
-      [0, 4, 8].forEach(v => label(A, t, String(v), L - 0.4 * fs, Y(v), t.ink2, 'right', 0.6, 500));
+      [lo, 0, P.C, hi].filter((v, i, a) => a.indexOf(v) === i).forEach(v => label(A, t, String(v).replace('-', '−'), L - 0.4 * fs, Y(v), t.ink2, 'right', 0.6, 500));
       label(A, t, 'training steps →', R, B + 0.65 * fs, t.ink2, 'right', 0.6, 600);
       label(A, t, 'damping estimate c', L + 0.4 * fs, B + 0.65 * fs, t.ink2, 'left', 0.6, 600);
       c.save(); c.setLineDash([5, 4]); c.strokeStyle = t.ink2; c.lineWidth = 1.4;
@@ -458,7 +472,7 @@
         ? 'Start: the damping guess is <b>c = 0</b>. The network must explain the measurements and obey u″ + c u′ + 225 u = 0, with c free. Press <b>Train</b>.'
         : (lam() > 0 ? 'Both networks start from the same weights. Press <b>Train</b> and watch what each does to the right of the shaded, measured stretch.' : 'λ = 0: the physics is switched off, so both networks are the same plain network. Press <b>Train</b>.');
       else if (inverse) s = `After ${it.toLocaleString('en-US')} steps the damping estimate is <b>${fmt(n.cc, 2)}</b> (true value 3). ` + (S.done ? 'Error is the RMS distance from the exact curve on 0 to 1 s.' : '');
-      else if (S.done) s = lam() > 0 ? 'Done. Inside the shaded stretch both fit the points. Beyond it, only the network that knows the equation keeps oscillating correctly.' : 'Done. With no physics the network only knows the measured points; past them it guesses.';
+      else if (S.done) s = lam() > 0 ? 'Done. Compare the two curves to the right of the shaded stretch, and the two error tiles. Does the physics help with these settings?' : 'Done. With no physics the network only knows the measured points; past them it guesses.';
       else s = 'Training… Error is the RMS distance from the exact curve over the whole 0 to 1 s.';
       note.innerHTML = s;
     }
