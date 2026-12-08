@@ -1651,6 +1651,14 @@
   $('tClear').onclick = () => Ink.clear(slides ? [units[cur]] : null);
   $('inkW').onclick = () => Ink.setWidth(WIDTHS[(WIDTHS.indexOf(Ink.width) + 1) % WIDTHS.length]);
   dock.querySelectorAll('.sw').forEach(b => (b.onclick = () => { Ink.setColor(b.dataset.color); Ink.setTool('pen'); dock.classList.remove('closed'); }));
+  // the notes pill's own buttons after the pen tools
+  $('dTheme').onclick = () => toggleTheme();
+  $('dSlides').onclick = () => $('mSlides').click();
+  $('dTop').onclick = () => {
+    const y0 = scrollY;
+    window.scrollTo({ top: 0, behavior: GD.reducedMotion() ? 'auto' : 'smooth' });
+    setTimeout(() => { if (scrollY && scrollY >= y0 - 2) window.scrollTo(0, 0); }, 500);   // where smooth scrolling does not run
+  };
 
   /* ===== slide control pill (K2) ===== */
   const pill = $('sPill'), pmenu = $('pMenu');
