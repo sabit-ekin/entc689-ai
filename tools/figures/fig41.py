@@ -217,7 +217,7 @@ g.append(mbox(350, 10, 270, 46, 'p-blue', r'\(\dfrac{\partial L}{\partial w} = 0
 g.append('<g class="f">' + '<g class="p-slate">' + arrow(155, 58, 155, 82, 'ps', 2) + '</g>' + mbox(20, 84, 270, 46, 'p-teal', r'\(\sum_i (w x_i + b - y_i) = 0\)', 14)
          + '<g class="p-slate">' + arrow(155, 132, 155, 156, 'ps', 2) + '</g>' + mbox(20, 158, 270, 50, 'p-gold', r'\(b = \bar y - w\,\bar x\)', 17, True) + '</g>')
 g.append('<g class="f">' + '<g class="p-slate">' + arrow(485, 58, 485, 82, 'ps', 2) + '</g>' + mbox(350, 84, 270, 46, 'p-blue', r'\(\sum_i (w x_i + b - y_i)\,x_i = 0\)', 14) + '</g>')
-g.append('<g class="f">' + '<g class="p-gold">' + arrow(292, 183, 420, 236, 'ps', 2.2) + M(318, 228, 'substitute', 'pt sm') + '</g>'
+g.append('<g class="f">' + '<g class="p-gold">' + arrow(292, 183, 420, 236, 'ps', 2.2) + M(330, 183, 'substitute', 'pt sm') + '</g>'
          + '<g class="p-slate">' + arrow(485, 132, 485, 222, 'ps', 2) + '</g>' + mbox(350, 224, 270, 50, 'p-blue', r'\(w \sum_i (x_i - \bar x)\,x_i = \sum_i (y_i - \bar y)\,x_i\)', 13.5) + '</g>')
 g.append('<g class="f">' + '<g class="p-slate">' + arrow(485, 276, 485, 296, 'ps', 2) + '</g>'
          + mbox(330, 298, 310, 70, 'p-gold', r'\(w^\star = \dfrac{\sum_i (x_i - \bar x)(y_i - \bar y)}{\sum_i (x_i - \bar x)^2}\)', 16, True)
