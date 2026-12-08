@@ -24,11 +24,12 @@
     "forward problem": "Computing the behavior of a system when the equation and all its coefficients are known."
   },
   "references": [
-    { "text": "M. Raissi, P. Perdikaris, G. E. Karniadakis, Physics informed deep learning (Part I): Data-driven solutions of nonlinear partial differential equations, arXiv, 2017. Published with Part II as: Physics-informed neural networks, Journal of Computational Physics 378, 2019.", "url": "https://arxiv.org/abs/1711.10561" },
+    { "text": "M. Raissi, P. Perdikaris, G. E. Karniadakis, Physics informed deep learning (Part I): Data-driven solutions of nonlinear partial differential equations, arXiv, 2017.", "url": "https://arxiv.org/abs/1711.10561" },
+    { "text": "M. Raissi, P. Perdikaris, G. E. Karniadakis, Physics-informed neural networks: A deep learning framework for solving forward and inverse problems involving nonlinear partial differential equations, Journal of Computational Physics 378, 686–707, 2019.", "url": "https://www.sciencedirect.com/science/article/pii/S0021999118307125" },
     { "text": "G. E. Karniadakis, I. G. Kevrekidis, L. Lu, P. Perdikaris, S. Wang, L. Yang, Physics-informed machine learning, Nature Reviews Physics 3, 422–440, 2021." },
     { "text": "I. E. Lagaris, A. Likas, D. I. Fotiadis, Artificial neural networks for solving ordinary and partial differential equations, IEEE Transactions on Neural Networks 9(5), 1998.", "url": "https://arxiv.org/abs/physics/9705023" },
     { "text": "A. S. Krishnapriyan, A. Gholami, S. Zhe, R. M. Kirby, M. W. Mahoney, Characterizing possible failure modes in physics-informed neural networks, Advances in Neural Information Processing Systems 34, 2021.", "url": "https://arxiv.org/abs/2109.01050" },
-    { "text": "S. Wang, Y. Teng, P. Perdikaris, Understanding and mitigating gradient pathologies in physics-informed neural networks, arXiv, 2020. Published in SIAM Journal on Scientific Computing 43(5), 2021.", "url": "https://arxiv.org/abs/2001.04536" },
+    { "text": "S. Wang, Y. Teng, P. Perdikaris, Understanding and mitigating gradient pathologies in physics-informed neural networks, arXiv, 2020. Published as: Understanding and mitigating gradient flow pathologies in physics-informed neural networks, SIAM Journal on Scientific Computing 43(5), 2021.", "url": "https://arxiv.org/abs/2001.04536" },
     { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 8 (Backpropagation, including automatic differentiation)." },
     { "text": "PyTorch documentation: torch.autograd.grad.", "url": "https://pytorch.org/docs/stable/generated/torch.autograd.grad.html" }
   ]
@@ -107,7 +108,7 @@
   <div class="eq f">$$ \class{sym-m}{m}\,\class{sym-u}{u}''(t) + \class{sym-c}{c}\,u'(t) + \class{sym-k}{k}\,u(t) = 0, \qquad u(0) = 1, \quad u'(0) = 0 $$</div>
   <p class="f">Newton's second law: mass × acceleration = spring force + damper force. Two <dfn>initial conditions</dfn> fix the start.</p>
   <p class="notes-only">The displacement \(u(t)\) is measured from the rest position. The spring pushes back with force \(-k\,u\) and the damper with force \(-c\,u'\), opposite to the velocity. Newton's second law, \(m\,u'' = -k\,u - c\,u'\), rearranged, is the equation above: an ordinary differential equation (ODE), meaning an equation that relates a function of one variable to its derivatives. The same equation, with other letters, describes a series RLC circuit (inductance, resistance, inverse capacitance), a building swaying in the wind and a car's suspension, so what follows carries over directly.</p>
-  <p class="notes-only">This equation has an exact solution, which we use to check every result: with \(\delta = c/(2m) = 1.5\) and \(\omega = \sqrt{k/m - \delta^2} = 14.92\) rad/s, \(u(t) = e^{-1.5t}\bigl(\cos 14.92t + 0.1005 \sin 14.92t\bigr)\). It oscillates with period \(2\pi/\omega = 0.42\) s, so about 2.4 times in the first second, and the envelope \(e^{-1.5t}\) shrinks the swings to 22 % of their size by \(t = 1\) s. For real systems such a formula is usually not available, which is why we want a method that needs only the equation.</p>
+  <p class="notes-only">This equation has an exact solution, which we use to check every result: with \(\delta = c/(2m) = 1.5\) and \(\omega = \sqrt{k/m - \delta^2} = \sqrt{222.75}\) rad/s, \(u(t) = e^{-1.5t}\bigl(\cos \omega t + \tfrac{1.5}{\omega} \sin \omega t\bigr)\), about \(e^{-1.5t}(\cos 14.92t + 0.1005 \sin 14.92t)\). Units: \(u\) in meters (from a 1 m release), \(t\) in seconds, \(m\) in kg, \(c\) in N·s/m and \(k\) in N/m. The loss works with these numbers made dimensionless, the residual divided by \(k\), so that its terms are comparable. It oscillates with period \(2\pi/\omega = 0.42\) s, so about 2.4 times in the first second, and the envelope \(e^{-1.5t}\) shrinks the swings to 22 % of their size by \(t = 1\) s. For real systems such a formula is usually not available, which is why we want a method that needs only the equation.</p>
   <div class="speaker">Keep it physical: spring pulls back, damper resists speed. Mention the RLC circuit for the electrical students: same equation, so the same network.</div>
 </section>
 
@@ -133,7 +134,7 @@
     <figcaption><b>Figure.</b> One network, three checks. The derivatives \(u'\) and \(u''\) are derivatives of the network's output with respect to its input \(t\).</figcaption>
   </figure>
   <div class="eq f">$$ L(\class{sym-th}{\theta}) = \underbrace{\frac{1}{\class{sym-N}{N}}\sum_{i=1}^{N}\bigl(u_\theta(t_i) - u_i\bigr)^2}_{\text{data}} \;+\; \class{sym-lam}{\lambda}\Bigl[\underbrace{\frac{1}{\class{sym-M}{M}}\sum_{j=1}^{M} \class{sym-r}{r}_\theta(\class{sym-tau}{\tau_j})^2}_{\text{equation}} + \underbrace{\bigl(u_\theta(0) - 1\bigr)^2 + u_\theta'(0)^2}_{\text{start}}\Bigr] $$</div>
-  <p class="notes-only">The network is an ordinary multi-layer perceptron (6.2) with one input, the time \(t\), and one output, the displacement \(u_\theta(t)\); \(\theta\) stands for all its weights and biases. The loss has three parts. The <b>data term</b> is the mean squared error of Chapter 6 on the \(N\) measurements \((t_i, u_i)\). The <b>equation term</b> puts the network's output into the equation and squares what is left over, the <dfn>residual</dfn> \(r_\theta(t) = m\,u_\theta''(t) + c\,u_\theta'(t) + k\,u_\theta(t)\). A true solution has residual zero at every \(t\), so this term is zero exactly when the network obeys the physics. The <b>start term</b> asks for the two initial conditions. Without it, the equation alone would allow every solution of the equation, including \(u = 0\).</p>
+  <p class="notes-only">The network is an ordinary multi-layer perceptron (6.2) with one input, the time \(t\), and one output, the displacement \(u_\theta(t)\); \(\theta\) stands for all its weights and biases. The loss has three parts. The <b>data term</b> is the mean squared error of Chapter 6 on the \(N\) measurements \((t_i, u_i)\). The <b>equation term</b> puts the network's output into the equation and squares what is left over, the <dfn>residual</dfn> \(r_\theta(t) = m\,u_\theta''(t) + c\,u_\theta'(t) + k\,u_\theta(t)\). A true solution has residual zero at every \(t\). The equation term only sees the collocation times, though: it is zero when the residual vanishes at those times, which is weaker than obeying the equation everywhere. With collocation points dense enough to follow the motion, a network that zeroes this term obeys the equation in between too, in practice. The <b>start term</b> asks for the two initial conditions. Without it, the equation alone would allow every solution of the equation, including \(u = 0\): only the equation holding throughout the interval, together with the starting conditions, singles out one motion.</p>
   <p class="notes-only">The <b>physics weight</b> \(\lambda\) sets how much the physics counts against the data. With \(\lambda = 0\) you are back to the plain network of the first figure. Everything else is the training you know: compute the loss, backpropagate (7.1), take an Adam step (7.6), repeat. In practice the residual is often divided by a typical size, here by \(k\), so that the equation term and the data term are on similar scales; the playground does this. Notice what the equation term does <i>not</i> need: any measured value. It only needs times at which to check the equation.</p>
   <div class="speaker">Read the loss left to right: data, equation, start. Stress the middle term needs no measurements. With lambda zero this is the network of the first slide.</div>
 </section>
@@ -147,7 +148,7 @@
         <li><span>Start: \(u_g(0) = \cos 0 = 1\) and \(u_g'(0) = -15\sin 0 = 0\). The start term is zero.</span></li>
         <li><span>Derivatives: \(u_g' = -15 \sin 15t\), \(u_g'' = -225 \cos 15t\).</span></li>
         <li><span>Residual: \(r = -225\cos 15t + 3(-15 \sin 15t) + 225\cos 15t = -45 \sin 15t\). The spring and mass terms cancel; the damper term is left.</span></li>
-        <li><span>At \(t = 0.1\): \(r = -45 \sin 1.5 = -44.9\). Divided by \(k = 225\), as in the playground: \(-0.200\).</span></li>
+        <li><span>At \(t = 0.1\): \(r = -45 \sin 1.5 \approx -44.9\). Divided by \(k = 225\), as in the playground: \(-44.89/225 \approx -0.20\).</span></li>
       </ol>
       <p class="ex-ans">\(r(0.1) = -44.9\). The candidate passes the start test but fails the equation, because it never loses energy. The equation term pushes training away from it, toward a decaying oscillation.</p>
     </div>
@@ -173,21 +174,21 @@
 
 <section class="unit" data-id="c09-s04-sim" data-title="Playground: data only vs. physics-informed">
   <h3 class="sub">Playground: data only vs. physics-informed</h3>
-  <p class="slides-only">Both networks see the same 10 measurements from the first 0.36 s. Only one is told the equation. Vote, then Train.</p>
+  <p class="slides-only">Both networks see the same 10 measurements from the first 0.36 s. Only one is told the equation. Predict aloud, then train.</p>
   <div class="notes-only" data-widget="predict" data-answer="1" data-why="After training, the data-only network is off by an RMS error of 0.60 over the second, the physics-informed one by 0.002: the equation, checked at 60 collocation points across the whole second, carries the oscillation on where the data stop.">
     <p class="pq">Two identical networks, started from the same weights, are trained on the same 10 measurements from the first 0.36 s. One also gets the equation term and the starting conditions. Over the whole first second, after training,</p>
     <ul><li>both follow the true motion, since both fit the same data</li><li>only the physics-informed network follows the true motion</li><li>neither does: 10 points are too few for any network</li></ul>
   </div>
-  <div class="bench" data-widget="c9pinn" data-title="Playground · Data only vs. physics-informed"></div>
+  <div class="bench reveal-target" data-widget="c9pinn" data-title="Playground · Data only vs. physics-informed"></div>
   <p class="notes-only">The plot shows the true motion (dashed), the measurements (dots, in the shaded stretch), the data-only network (orange) and the physics-informed network (blue). The small blue marks along the time axis are the collocation points. <b>Train</b> runs 30,000 Adam steps on both networks at once; the tiles show each one's RMS distance from the true motion over the whole second. With the defaults the data-only network ends at 0.60, the physics-informed one at 0.002.</p>
-  <p class="notes-only">Things to try. <b>Physics weight.</b> Set \(\lambda\) to 0 and the two networks become the same plain network. At 0.001 the physics barely counts (error 0.15), at 0.1 it helps (0.08), at 1 it wins (0.002); at 10 the data barely count, and the result is still good (0.011) because the equation and the starting conditions alone determine this motion. <b>Collocation points.</b> With 2 points the physics-informed network is worse than no physics at all (0.93): it obeys the equation at two instants and nowhere else. Four give 0.15, ten give 0.009. <b>Measurements.</b> Move "Measured up to" to 1 s with 20 points, and the data-only network does fine too (0.004): the physics matters most where data are missing. Drop to 2 measurements: the physics-informed network still finds the motion (0.016), because the start term and the equation carry it.</p>
-  <div class="speaker">Vote first. Train once with defaults; watch the orange curve flatten or drift after the band while the blue one keeps swinging. Then collocation points to 2: the class should see the blue curve go wrong between the two marks.</div>
+  <p class="notes-only">Things to try. <b>Physics weight.</b> Set \(\lambda\) to 0 and the two networks become the same plain network. At 0.001 the physics barely counts (error 0.15), at 0.1 it helps (0.08), at 1 it wins (0.002); at 10 the data barely count, and the result is still good (0.011) because the equation and the starting conditions alone determine this motion. <b>Collocation points.</b> With 2 points the physics-informed network is worse than no physics at all (0.93): it obeys the equation at two instants and nowhere else. Four give 0.15, ten give 0.009. <b>Measurements.</b> Move "Measured up to" to 1 s with 20 points, and the data-only network does fine too (0.004): the physics matters most where data are missing. Set "Measured up to" back to 0.36 s, then drop to 2 measurements: the physics-informed network still finds the motion (0.016), because the start term and the equation carry it.</p>
+  <div class="speaker">Predict aloud first. Train once with defaults; watch the orange curve flatten or drift after the band while the blue one keeps swinging. Then collocation points to 2: the class should see the blue curve go wrong between the two marks.</div>
 </section>
 
 <section class="unit" data-id="c09-s04-inverse" data-title="Finding an unknown damping">
   <h3 class="sub">Finding an unknown coefficient: the inverse problem</h3>
   <div class="bench" data-widget="c9pinn" data-mode="inverse" data-title="Playground · Learn the damping from noisy measurements"></div>
-  <p class="notes-only">So far the equation was fully known, a <dfn>forward problem</dfn>. Often one coefficient is not: you know a part is a spring and a damper, but not how strong the damping is. This is an <dfn>inverse problem</dfn>, and PINNs handle it with one change: \(c\) becomes a trainable parameter, updated by the same gradient steps as the weights. The derivative of the loss with respect to \(c\) comes from the equation term, since \(\partial r / \partial c = u'\). The two goals pull together: the network must fit the measurements, and it can obey the equation only if \(c\) takes the value that makes the measured decay physical.</p>
+  <p class="notes-only">So far the equation was fully known, a <dfn>forward problem</dfn>. Often one coefficient is not: you know a part is a spring and a damper, but not how strong the damping is. This is an <dfn>inverse problem</dfn>, and PINNs handle it with one change: \(c\) becomes a trainable parameter, updated by the same gradient steps as the weights. The derivative of the loss with respect to \(c\) comes from the equation term, since \(\partial r / \partial c = u'\). The two goals pull together: the network must fit the measurements, and it can obey the equation only if \(c\) takes the value that makes the measured decay physical. The classical engineering baseline does the same on the same data without a network: solve the oscillator for each candidate \(c\) and keep the one that minimizes the squared error at the sensors.</p>
   <p class="notes-only">The playground starts from the guess \(c = 0\) and uses 15 measurements over the whole second with noise of standard deviation 0.05. After 30,000 steps the estimate is 2.80, against a true value of 3. Set the noise to 0 and it reaches 3.01; at 0.1 it reaches 2.60 and at 0.2 only 2.20. Noise blurs the decay that \(c\) controls, so the estimate is only as good as the data. Restrict the measurements to the first 0.36 s and the estimate (3.57 with noise 0.05) is rougher still: less decay has been observed. In practice you would report such an estimate with an uncertainty, for example by repeating it on resampled data.</p>
   <div class="speaker">The engineering use: system identification. A coefficient you cannot measure directly is read off from motion you can measure, with the equation as the link. Watch the strip: the estimate wanders, then settles.</div>
 </section>
@@ -255,19 +256,19 @@ answer = d2u + 3 * du + 225 * u
       <ol>
         <li>The physics weight is too large, so the data are ignored<span class="why">The same \(\lambda = 1\) works very well with 10 or more points. The problem is where the equation is checked, not how much it counts.</span></li>
         <li>Two collocation points make the equation term impossible to satisfy<span class="why">It is easy to satisfy at two instants. That is exactly the trouble.</span></li>
-        <li>The equation is only checked at two instants, so between them the network can bend however it likes and still have zero equation loss<span class="why">Right. The equation only constrains the network where it is evaluated. The motion swings every 0.42 s, so the checks must be much closer together than that.</span></li>
+        <li>The equation is only checked at two instants, so between them the network can bend however it likes and still have zero equation loss<span class="why">Right. Zero equation loss only means a zero residual at the two sampled times. Only the equation holding throughout the interval, with the starting conditions, fixes the motion; the swings repeat every 0.42 s, so the checks must be much closer together than that.</span></li>
         <li>Collocation points need measured values, and two are not enough<span class="why">Collocation points need no measured values at all; they are only times at which the residual is computed.</span></li>
       </ol>
     </div>
     <div class="pq" data-type="tf" data-answer="false">
-      <p>To compute the equation term of a PINN, you need <mark data-fix="only the times" data-alts="a measured velocity|a solver's answer">a measured displacement</mark> at every collocation point.</p>
+      <p>At each collocation point, the residual uses <mark data-fix="the network prediction and its derivatives" data-alts="a measured velocity|a solver's answer">a measured displacement</mark>.</p>
       <div class="why">The residual uses only the network's own output and its derivatives, \(m u_\theta'' + c u_\theta' + k u_\theta\), at a chosen time. No measured value enters. That is why collocation points can be placed where there are no sensors.</div>
     </div>
     <div class="pq" data-type="twotier" data-answer="1,0">
-      <p>You have 20 accurate measurements spread over the whole second of motion. Will adding the physics loss reduce the error over that second by much?</p>
+      <p>In the playground you set 20 accurate measurements over the whole second (Measured up to 1 s) and keep the other defaults. Will adding the physics loss reduce the error over that second by much?</p>
       <ol class="a"><li>Yes, a lot</li><li>No, only a little</li></ol>
-      <ol class="r"><li>The data already pin the curve down everywhere in the range; the physics mainly helps where data are missing</li><li>A data-only network can never fit an oscillation</li><li>The physics loss only acts outside the measured range</li></ol>
-      <div class="why">In the playground, a data-only network with 20 points over 0 to 1 s already reaches an error of 0.004. Physics helps most when you must extrapolate or the data are sparse or noisy. The equation term acts at every collocation point, inside the measured range too.</div>
+      <ol class="r"><li>The measurements span the interval and the data-only fit already has low error; the physics mainly helps where data are missing</li><li>A data-only network can never fit an oscillation</li><li>The physics loss only acts outside the measured range</li></ol>
+      <div class="why">With these settings the RMS error goes from 0.00360 (data only) to 0.00356 (with physics). Physics helps most when you must extrapolate or the data are sparse or noisy. The equation term acts at every collocation point, inside the measured range too.</div>
     </div>
     <div class="pq" data-type="order">
       <p>Put one training step of a PINN in order.</p>
@@ -304,14 +305,14 @@ answer = d2u + 3 * du + 225 * u
       <div class="why">The second difference must be divided by \(h^2\), not \(h\): \(u'' \approx \bigl(u(t+h) - 2u(t) + u(t-h)\bigr)/h^2\). With \(h\) alone, \(u''\) comes out 1000 times too small, and the residual is dominated by \(k\,u\).</div>
     </div>
     <div class="pq" data-type="estimate" data-answer="2.375" data-min="0" data-max="10">
-      <p>Estimate: \(u'' + 3u' + 225u = 0\) oscillates with angular frequency \(\omega = \sqrt{225 - 1.5^2}\) rad/s. How many full swings does it make in the first second?</p>
+      <p>Estimate: \(u'' + 3u' + 225u = 0\) oscillates with angular frequency \(\omega = \sqrt{225 - 1.5^2}\) rad/s. How many cycles have elapsed by \(t = 1\) s, counting the final partial cycle as a fraction?</p>
       <div class="why">\(\omega = 14.92\) rad/s, so the frequency is \(\omega / 2\pi = 2.38\) swings per second, one every 0.42 s. Collocation points must be much denser than that.</div>
       <div class="sol">
         <ol class="ex-steps">
           <li><span>\(\omega = \sqrt{225 - 2.25} = \sqrt{222.75} = 14.92\) rad/s.</span></li>
           <li><span>Swings per second: \(14.92 / (2\pi) = 2.375\).</span></li>
         </ol>
-        <p class="ex-ans">About 2.4 swings in the first second.</p>
+        <p class="ex-ans">About 2.4 cycles: two full swings and most of a third.</p>
       </div>
       <script type="text/x-python" class="key">
 answer = round(math.sqrt(225 - 1.5 ** 2) / (2 * math.pi), 3)   # swings per second
@@ -323,8 +324,8 @@ answer = round(math.sqrt(225 - 1.5 ** 2) / (2 * math.pi), 3)   # swings per seco
     </div>
     <div class="pq" data-type="explain">
       <p>In two or three sentences: why does the physics-informed network keep oscillating correctly after the last measurement, while the data-only network does not?</p>
-      <div class="model">The data term constrains the network only at the measured times, so after the last one the plain network extrapolates however its weights happen to. The equation term is evaluated at collocation points across the whole range and is zero only for curves that obey the equation; together with the starting conditions this leaves essentially one curve, the true motion.</div>
-      <ul class="ideas"><li>Data constrain the network only where measurements exist</li><li>The equation is checked at collocation points beyond the data</li><li>Equation plus starting conditions determine the motion</li></ul>
+      <div class="model">The data term constrains the network only at the measured times, so after the last one the plain network extrapolates however its weights happen to. The equation term is evaluated at collocation points across the whole range. With points dense enough to follow the swings, driving it to zero makes the network obey the equation throughout the range, and the equation together with the starting conditions leaves only one curve, the true motion.</div>
+      <ul class="ideas"><li>Data constrain the network only where measurements exist</li><li>The equation is checked at collocation points beyond the data</li><li>Dense collocation points make the equation hold throughout; with the starting conditions that fixes one motion</li></ul>
     </div>
   </div>
 </section>
@@ -359,11 +360,14 @@ U, _, _ = features(t_data)                           # data rows: u(t_i) = u_i
 U0, U1, U2 = features(t_col)                         # equation rows: (m u'' + c u' + k u) / k = 0
 S0, S1, _ = features(np.zeros(1))                    # start rows: u(0) = 1, u'(0) = 0
 t = np.linspace(0, 1, 300)
+N, M = len(t_data), len(t_col)
 for lam, name in [(0, "data only"), (1, "with physics")]:
-    A, y = U, u_data
+    # each block is scaled so that the sum of squared rows is exactly the loss L of the section
+    A, y = U / np.sqrt(N), u_data / np.sqrt(N)
     if lam:
-        A = np.vstack([U, np.sqrt(lam) * (m * U2 + c * U1 + k * U0) / k, S0, S1])
-        y = np.concatenate([u_data, np.zeros(len(t_col)), [1.0], [0.0]])
+        A = np.vstack([A, np.sqrt(lam / M) * (m * U2 + c * U1 + k * U0) / k,
+                       np.sqrt(lam) * S0, np.sqrt(lam) * S1])
+        y = np.concatenate([y, np.zeros(M), [np.sqrt(lam)], [0.0]])
     theta = np.linalg.lstsq(A, y, rcond=None)[0]
     u = features(t)[0] @ theta
     print(f"{name:13s} RMS error over 0-1 s: {np.sqrt(np.mean((u - exact(t))**2)):.4f}")
@@ -379,7 +383,7 @@ plt.xlabel("t (s)"); plt.ylabel("u"); plt.ylim(-2, 2); plt.legend(); plt.show()
   <h3 class="sub">More Python for this section</h3>
   <p>The notes hold more code for these parts of the section:</p>
   <ul><li>Finding an unknown coefficient: the inverse problem</li><li>A full PINN in PyTorch</li></ul>
-  <p class="notes-only"><b>Finding an unknown coefficient: the inverse problem.</b> With the hidden layer frozen, the damping \(c\) cannot be solved for directly, because it multiplies the unknown weights. A simple way out for one unknown: try many values of \(c\), fit the network for each, and keep the \(c\) whose fit leaves the smallest total loss. The equation can be satisfied together with the noisy data only near the true damping.</p>
+  <p class="notes-only"><b>Finding an unknown coefficient: the inverse problem.</b> With the hidden layer frozen, the damping \(c\) cannot be solved for directly, because it multiplies the unknown weights. A simple way out for one unknown: try many values of \(c\), fit the network for each, and keep the \(c\) whose fit leaves the smallest PINN loss \(L\) (data, equation and start terms, \(\lambda = 1\)). The equation can be satisfied together with the noisy data only near the true damping.</p>
   <div class="cell notes-only" data-cell="c09-s04-scan"><script type="text/x-python">
 import numpy as np
 import matplotlib.pyplot as plt
@@ -403,13 +407,15 @@ def features(t):
 
 U = features(t_data)[0]
 U0, U1, U2 = features(t_col)
+S0, S1, _ = features(np.zeros(1))
+N, M = len(t_data), len(t_col)
 
 def total_loss(c):
-    """Fit the output weights for this damping c; return the mean squared misfit of all rows."""
-    A = np.vstack([U, (U2 + c * U1 + k * U0) / k])
-    y = np.concatenate([u_data, np.zeros(len(t_col))])
+    """Fit the output weights for this damping c; return the PINN loss L (data + equation + start, lambda = 1)."""
+    A = np.vstack([U / np.sqrt(N), (U2 + c * U1 + k * U0) / k / np.sqrt(M), S0, S1])
+    y = np.concatenate([u_data / np.sqrt(N), np.zeros(M), [1.0], [0.0]])
     theta = np.linalg.lstsq(A, y, rcond=None)[0]
-    return np.mean((A @ theta - y) ** 2)
+    return np.sum((A @ theta - y) ** 2)
 
 cs = np.arange(0, 8.01, 0.05)
 losses = [total_loss(c) for c in cs]
@@ -417,7 +423,7 @@ print(f"estimated damping c = {cs[np.argmin(losses)]:.2f}   (true value {c_true}
 plt.semilogy(cs, losses); plt.axvline(c_true, color="k", ls="--")
 plt.xlabel("damping c tried"); plt.ylabel("total loss after fitting"); plt.show()
 </script></div>
-  <p class="notes-only">The estimate is 3.10 against a true value of 3, from noisy data. With a different noise sample it moves by a few tenths, as in the playground: the estimate is only as good as the data. A full PINN learns \(c\) by gradient descent together with the weights instead of scanning, which also works when there are several unknowns.</p>
+  <p class="notes-only">The estimate is 2.95 against a true value of 3, from noisy data. With a different noise sample it moves by a few tenths, as in the playground: the estimate is only as good as the data. A full PINN learns \(c\) by gradient descent together with the weights instead of scanning, which also works when there are several unknowns.</p>
   <p class="notes-only"><b>A full PINN in PyTorch.</b> The listing trains every weight with Adam and gets \(u'\) and \(u''\) from <code>torch.autograd.grad</code>. The flag <code>create_graph=True</code> keeps the derivative itself differentiable, so the loss that contains \(u''\) can be backpropagated to the weights. Setting <code>learn_c=True</code> turns it into the inverse problem.</p>
   <div class="cell notes-only" data-cell="c09-s04-torch" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python; it trains in about a minute on a laptop CPU."><script type="text/x-python">
 import torch
