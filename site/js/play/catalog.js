@@ -311,6 +311,10 @@
   };
 
 
+  /* placeholder image for a lab that is not built yet (ready: false): a dashed frame in the lab's color */
+  const SOON = (c, t) => B(c, `<rect x="22" y="18" width="116" height="60" rx="8" fill="var(--surface)" fill-opacity=".55" stroke="${v(c)}" stroke-width="1.4" stroke-dasharray="4 3"/>` + tx(80, 45, t, 9, v(c), 'text-anchor="middle" font-weight="700"') + tx(80, 60, 'coming soon', 7, v(c), 'text-anchor="middle"'));
+
+
   window.PG_TOPICS = [
     ['supervised', 'Supervised learning'], ['optimization', 'Optimization'], ['unsupervised', 'Unsupervised learning'],
     ['deep', 'Deep learning'], ['rl', 'Reinforcement learning and search'], ['generative', 'Generative models'],
@@ -439,5 +443,62 @@
       methods: ['reliability diagram', 'expected calibration error (ECE)', 'Brier score', 'log loss', 'temperature scaling', 'Platt scaling', 'isotonic regression (PAV)', 'split conformal prediction', 'scaled conformal scores'],
       notes: ['4.3', '4.10', '8.3'],
       thumb: TH.calibrate() },
+
+    // coming soon (instructor, Dec 8, 2026): placeholders for labs to be built later, in build order
+    { slug: 'evaluate', ready: false, topic: 'supervised', title: 'Evaluation and overfitting lab',
+      tagline: 'Move a threshold, read the confusion matrix and watch overfitting appear.',
+      blurb: 'Move the decision threshold and read the confusion matrix, ROC and precision-recall curves; run k-fold cross-validation; drag a complexity slider to trace the bias-variance U-curve; and see how dropout and early stopping hold overfitting back.',
+      methods: ['threshold and confusion matrix', 'ROC curve', 'precision-recall curve', 'k-fold cross-validation', 'bias-variance trade-off', 'dropout', 'early stopping'],
+      notes: ['3.5', '4.4', '4.5', '4.12', '8.1', '8.2'],
+      thumb: SOON('blue', 'Evaluation') },
+
+    { slug: 'privacy', ready: false, topic: 'supervised', title: 'Privacy-preserving learning lab',
+      tagline: 'Train across clients without sharing data, and add noise with a privacy budget.',
+      blurb: 'Federated averaging (FedAvg) with clients whose data differ; the Laplace and Gaussian mechanisms with a privacy budget (epsilon) slider and a neighbouring-dataset toggle; and differentially private SGD (DP-SGD) with clipping and noise, with an optional membership-inference check.',
+      methods: ['federated averaging (FedAvg)', 'non-IID clients', 'differential privacy', 'Laplace and Gaussian mechanisms', 'DP-SGD', 'membership inference'],
+      notes: [],
+      thumb: SOON('slate', 'Privacy') },
+
+    { slug: 'rag', ready: false, topic: 'language', title: 'Retrieval and RAG lab',
+      tagline: 'Chunk and embed documents, search them, and see what goes into the prompt.',
+      blurb: 'Chunk and embed short documents, search an embedding map, choose the similarity and top-k, and see exactly what retrieval-augmented generation (RAG) puts into the prompt.',
+      methods: ['chunking', 'embeddings', 'cosine similarity', 'top-k retrieval', 'retrieval-augmented generation (RAG)'],
+      notes: ['13.3', '13.4'],
+      thumb: SOON('teal', 'Retrieval') },
+
+    { slug: 'sequence', ready: false, topic: 'deep', title: 'Sequence models lab',
+      tagline: 'Unroll an RNN, LSTM or GRU step by step and watch its gates and gradients.',
+      blurb: 'Unroll a recurrent neural network (RNN), a long short-term memory (LSTM) or a gated recurrent unit (GRU) step by step; watch the gates and the gradient norms; and train on memory and sine-wave tasks.',
+      methods: ['recurrent neural network (RNN)', 'LSTM', 'GRU', 'gates', 'vanishing and exploding gradients', 'backpropagation through time'],
+      notes: ['9.2', '7.4'],
+      thumb: SOON('purple', 'Sequences') },
+
+    { slug: 'agents', ready: false, topic: 'language', title: 'Agents and tool calling lab',
+      tagline: 'Run a plan, tool, observe loop and see what a broken tool or an injection does.',
+      blurb: 'A simulated agent loop: plan, call a tool, observe the result, repeat. Pick the tools it may use, then inject a tool error or a prompt injection and see how the agent copes.',
+      methods: ['agent loop', 'tool calling', 'planning', 'observations', 'tool errors', 'prompt injection'],
+      notes: ['13.5', '13.6', '13.7'],
+      thumb: SOON('orange', 'Agents') },
+
+    { slug: 'fairness', ready: false, topic: 'supervised', title: 'Fairness and bias lab',
+      tagline: 'Compare error rates across groups with one threshold or one per group.',
+      blurb: 'Compare per-group error rates, demographic parity and equalized odds, and see what changes when you use one threshold for everyone or one threshold per group.',
+      methods: ['per-group error rates', 'demographic parity', 'equalized odds', 'group thresholds'],
+      notes: ['1.4'],
+      thumb: SOON('rose', 'Fairness') },
+
+    { slug: 'graph', ready: false, topic: 'deep', title: 'Graph neural network lab',
+      tagline: 'Edit a small graph, step through message passing and train a node classifier.',
+      blurb: 'Edit a small graph, step through message passing layer by layer, train a node classifier, and see over-smoothing when the network gets too deep.',
+      methods: ['graph neural network (GNN)', 'message passing', 'node classification', 'over-smoothing'],
+      notes: ['9.3'],
+      thumb: SOON('green', 'Graphs') },
+
+    { slug: 'vaegan', ready: false, topic: 'generative', title: 'VAE and GAN lab',
+      tagline: 'Explore a VAE latent space and watch a GAN generator and discriminator compete.',
+      blurb: 'Deeper views of two generative models: the latent space of a variational autoencoder (VAE) with a beta slider and interpolation, and the generator and discriminator losses of a generative adversarial network (GAN) over training, with mode collapse.',
+      methods: ['VAE latent space', 'beta-VAE', 'latent interpolation', 'GAN losses', 'mode collapse'],
+      notes: ['12.2', '12.3'],
+      thumb: SOON('gold', 'VAE and GAN') },
   ];
 })();

@@ -1493,7 +1493,7 @@
     const tok = playToken;
     await loadPlayCatalog();
     const c = (window.PG_CATALOG || []).find(x => x.slug === slug);
-    if (!c) { location.hash = '#playgrounds'; return; }
+    if (!c || !c.ready) { location.hash = '#playgrounds'; return; }   // a coming-soon lab has no page yet
     playSlug = slug;
     document.title = `${c.title} · Playgrounds · ENTC 689`;
     $('pgCrumb').textContent = c.title; $('pgTitle').textContent = c.title; $('pgBlurb').textContent = c.blurb;
