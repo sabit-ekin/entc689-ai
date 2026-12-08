@@ -424,6 +424,13 @@ S('ch09/03-gnn', [
     ('p-gold', 'Depth', 'layers', 'stack', [('depth', 'Over-smoothing')]),
     ('p-purple', 'Uses', 'globe', 'apply', [('tasks', 'Node, edge, graph'), ('uses', 'Where used'), ('practice', 'Practice')]),
 ])
+S('ch09/04-pinns', [
+    ('p-slate', 'Why physics', 'qmark', 'start here', [('gap', 'Few measurements')]),
+    ('p-blue', 'The idea', 'icon:pinn', 'add the law', [('system', 'Spring and damper'), ('idea', 'Equation in the loss'), ('residual', 'Residual by hand')]),
+    ('p-teal', 'Training', 'loop', 'train', [('colloc', 'Collocation points'), ('sim', 'Try it')]),
+    ('p-gold', 'Inverse', 'gear', 'find c', [('inverse', 'Unknown damping')]),
+    ('p-purple', 'In practice', 'checklist', 'judge', [('limits', 'Help or struggle'), ('practice', 'Practice')]),
+])
 
 # ------------------------------------------------------------------ Chapter 10 (reinforcement learning)
 S('ch10/01-mdp', [

@@ -48,7 +48,7 @@ KIND = {
     'c6perceptron': P, 'c6xor': P, 'c6forward': P, 'nnplay': P, 'c6act': P, 'c6loss': P,
     'c7graph': P, 'c7backprop': P, 'sgd': P, 'c7epochs': P, 'c7curves': P, 'c7depth': P,
     'c7init': P, 'c7race': P, 'c7sched': P, 'c8dropout': P, 'c8dd': P,
-    'c9conv': P, 'c9pool': P, 'c9rnn': P, 'c9lstm': P, 'c9gnn': P,
+    'c9conv': P, 'c9pool': P, 'c9rnn': P, 'c9lstm': P, 'c9gnn': P, 'c9pinn': P,
     # Reinforcement learning
     'c10return': P, 'c10policy': P, 'c10sweep': P, 'c10vi': P, 'c10cliff': P, 'c10qlearn': P,
     'c10replay': P, 'c10dqn': P, 'c10reinforce': P, 'c10ppo': P, 'c10hack': P, 'c10sim2real': P,
