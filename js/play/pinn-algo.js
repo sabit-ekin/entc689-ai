@@ -77,7 +77,7 @@
     const t = rows.map(r => (r[0] - t0) / S), u = rows.map(r => r[1] / M);
     const z = [];
     for (let i = 1; i < t.length; i++) if (u[i - 1] * u[i] < 0) z.push(t[i - 1] + (t[i] - t[i - 1]) * u[i - 1] / (u[i - 1] - u[i]));
-    if (z.length < 3) return { error: `The displacement crosses 0 only ${z.length === 1 ? 'once' : z.length + ' times'}. The lab reads the stiffness from the crossings, so it needs a motion that swings through 0 at least three times (equilibrium at 0).` };
+    if (z.length < 3) return { error: `The displacement ${z.length ? `crosses 0 only ${z.length === 1 ? 'once' : 'twice'}` : 'never crosses 0'}. The lab reads the stiffness from the crossings, so it needs a motion that swings through 0 at least three times (equilibrium at 0).` };
     const omega = Math.PI * (z.length - 1) / (z[z.length - 1] - z[0]);
     let k = omega * omega;
     if (k > 1600) { notes.push('The motion swings more than about six times in the window; the small network cannot follow that many, so the stiffness was capped. Use a shorter stretch of time.'); k = 1600; }
