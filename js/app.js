@@ -804,7 +804,7 @@
     if (!slides) return;
     root.classList.add('mouse-live'); clearTimeout(liveT); liveT = setTimeout(() => root.classList.remove('mouse-live'), 2200);
     // (not while the pointer is in the bar or one of its menus, which reach below it)
-    if (slides) { const bar = document.querySelector('.lecbar'); if (e.clientY < 30) bar.classList.add('peek'); else if (e.clientY > bar.offsetHeight + 30 && !(e.target.closest && e.target.closest('.lecbar'))) { bar.classList.remove('peek'); syncPill(); } }
+    if (slides) { const bar = document.querySelector('.lecbar'); if (e.clientY < 30) bar.classList.add('peek'); else if (!bar.classList.contains('pin') && e.clientY > bar.offsetHeight + 30 && !(e.target.closest && e.target.closest('.lecbar'))) { bar.classList.remove('peek'); syncPill(); } }
   });
   // A touch screen has no mouse to reach the top edge: the pill's top-bar button or a swipe down from the top
   // of the slide shows the bar; a tap on the slide outside the bar hides it again.
@@ -817,13 +817,13 @@
   document.addEventListener('pointerdown', e => {
     if (!slides || e.pointerType === 'mouse' || !e.target.closest || e.target.closest('.lecbar, .spill, .menu')) return;
     const bar = document.querySelector('.lecbar');
-    if (bar.classList.contains('peek')) { bar.classList.remove('peek'); syncPill(); }
+    if (bar.classList.contains('peek')) { bar.classList.remove('peek', 'pin'); syncPill(); }
   }, true);
   document.addEventListener('fullscreenchange', () => setFs(!!document.fullscreenElement));
   $('sOver').onclick = () => overview();
   // Full screen: the browser's real full screen when it allows it; otherwise (embedded viewers, some app panes)
   // the same edge-to-edge presentation inside the window. Esc or F leaves it.
-  const setFs = on => { root.classList.toggle('fs', on); root.classList.toggle('fs-mac', on && !!document.fullscreenElement && /Mac/i.test(navigator.platform || navigator.userAgent)); document.querySelector('.lecbar').classList.remove('peek'); if (slides) { sizeStage(); fitSlide(units[cur]); onSlide(units[cur]); } syncPill(); };
+  const setFs = on => { root.classList.toggle('fs', on); root.classList.toggle('fs-mac', on && !!document.fullscreenElement && /Mac/i.test(navigator.platform || navigator.userAgent)); document.querySelector('.lecbar').classList.remove('peek', 'pin'); if (slides) { sizeStage(); fitSlide(units[cur]); onSlide(units[cur]); } syncPill(); };
   $('sFull').onclick = () => {
     if (document.fullscreenElement) { document.exitFullscreen().catch(() => {}); return; }
     if (root.classList.contains('fs')) { setFs(false); return; }
@@ -1719,7 +1719,7 @@
     wb: () => addWhiteboard(), wbdel: () => confirmClick(q2('wbdel'), Ink.count([units[cur]]) > 0, '', removeWhiteboard), hl: () => $('tHl').click(), er: () => $('tEr').click(), undo: () => Ink.undo(), clr: () => $('tClear').click(), full: () => $('sFull').click(), theme: () => toggleTheme(), notesview: () => { location.hash = $('mNotes').getAttribute('href'); },
     more: () => { pmenu.hidden = !pmenu.hidden; pill.querySelector('[data-p="more"]').setAttribute('aria-expanded', String(!pmenu.hidden)); },
     // the slide's own question thread (the same one as its "Ask or comment" button in the notes); an added blank page uses the slide before it
-    bar: () => { const b = document.querySelector('.lecbar'); b.classList.toggle('peek'); if (!b.classList.contains('peek')) closeMenus(); },
+    bar: () => { const b = document.querySelector('.lecbar'); const on = !b.classList.contains('peek'); b.classList.toggle('peek', on); b.classList.toggle('pin', on); if (!on) closeMenus(); },
     ask: () => { let i = cur; while (i > 0 && units[i].classList.contains('wb')) i--; Feedback.open(units[i]); } };
   const q2 = k => pill.querySelector(`[data-p="${k}"]`);
   pill.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); hidePillTip(); pact[b.dataset.p](); syncPill(); }));
