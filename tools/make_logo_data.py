@@ -6,7 +6,8 @@ import json, os, re, sys
 ICONS = """python pytorch tensorflow scikitlearn numpy pandas scipy keras jupyter googlecolab kaggle cursor windsurf replit
 github docker huggingface langchain langgraph crewai gradio streamlit weightsandbiases neptune plotly opencv anaconda pypi uv
 anthropic claude googlegemini githubcopilot mistralai perplexity deepseek meta ollama
-nvidia amd intel snowflake googlecloud youtube n8n zapier arxiv overleaf latex googlescholar ieee stackoverflow""".split()
+nvidia amd intel snowflake googlecloud youtube n8n zapier arxiv overleaf latex googlescholar ieee stackoverflow
+arduino creativecommons edgeimpulse fastapi flower mlflow onnx opensourceinitiative raspberrypi spdx ultralytics""".split()
 MONO = {"jax": ("JAX", "JAX", "5E97F6"), "vscode": ("VS Code", "VS", "007ACC"), "llamaindex": ("LlamaIndex", "LI", "7C3AED"),
         "chatgpt": ("ChatGPT", "GPT", "10A37F"), "openai": ("OpenAI", "OAI", "10A37F"), "aws": ("AWS", "AWS", "FF9900"),
         "azure": ("Microsoft Azure", "AZ", "0078D4"), "matplotlib": ("Matplotlib", "mpl", "11557C"), "dspy": ("DSPy", "DSPy", "334155"),
@@ -15,7 +16,8 @@ MONO = {"jax": ("JAX", "JAX", "5E97F6"), "vscode": ("VS Code", "VS", "007ACC"), 
         "dlai": ("DeepLearning.AI", "DL", "E5004B"), "autogen": ("AutoGen", "AG", "5C2D91"),
         "artificialanalysis": ("Artificial Analysis", "AA", "2563EB"), "arena": ("Arena", "AR", "1F2937"), "epochai": ("Epoch AI", "EP", "0F766E"), "swebench": ("SWE-bench", "SWE", "475569"), "livebench": ("LiveBench", "LB", "15803D"), "scaleai": ("Scale AI", "SC", "111111"), "openrouter": ("OpenRouter", "OR", "6366F1"),
         "langflow": ("Langflow", "LF", "334155"), "dify": ("Dify", "Dify", "334155"),
-        "jules": ("Jules", "J", "7B61FF"), "pgvector": ("pgvector", "pg", "336791"), "grok": ("Grok (xAI)", "xAI", "111111"), "v0": ("v0", "v0", "111111")}
+        "jules": ("Jules", "J", "7B61FF"), "pgvector": ("pgvector", "pg", "336791"), "grok": ("Grok (xAI)", "xAI", "111111"), "v0": ("v0", "v0", "111111"),
+        "lime": ("LIME", "LIME", "65A30D")}
 pkg = sys.argv[1]
 data = json.load(open(os.path.join(pkg, "data", "simple-icons.json")))
 data = data if isinstance(data, list) else data["icons"]

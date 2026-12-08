@@ -1,0 +1,852 @@
+<!-- Section 9.8 · Deploying models: export, edge devices, serving and drift (Chapter 9) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "r": "r: a real (floating-point) number to be stored, such as a weight or an activation.",
+    "q": "q: the integer that stores r. In 8 bits it runs from −128 to 127.",
+    "s": "s: the scale, the real-valued size of one integer step. For a range [r_min, r_max] in 8 bits, s = (r_max − r_min) / 255.",
+    "z": "z: the zero-point, the integer that stands for the real number 0, so that 0 (padding, ReLU outputs) is stored exactly.",
+    "psi": "PSI: the population stability index, the sum over bins of (a_i − e_i) ln(a_i / e_i). 0 means the live data fill the bins exactly as the reference data did.",
+    "e": "e_i: the fraction of the reference (training) data in bin i.",
+    "a": "a_i: the fraction of the live data in bin i.",
+    "D": "D: the Kolmogorov–Smirnov statistic, the largest vertical gap between the cumulative distribution functions of the reference data and the live data."
+  },
+  "glossary": {
+    "inference": "Running a trained model on new inputs to get predictions, as opposed to training it.",
+    "model export": "Saving a trained model in a form another program can run, ideally as a self-contained graph of operations plus its weights, without the training code.",
+    "computation graph": "A description of a model as named operations (matrix multiply, add, ReLU, convolution) connected by the tensors that flow between them.",
+    "ONNX": "Open Neural Network Exchange: an open file format for machine learning models. A .onnx file holds a computation graph, its weights and the operator-set version it uses.",
+    "opset": "Operator set version: the version of the ONNX operator definitions a model uses. A runtime must support that opset to run the model.",
+    "execution provider": "In ONNX Runtime, a plug-in that runs (parts of) the graph on a particular kind of hardware, such as a CPU, an NVIDIA GPU through CUDA or TensorRT, or an Intel chip through OpenVINO.",
+    "edge device": "A computer close to where the data are produced (a camera, a machine, a phone) that runs the model locally instead of sending the data to a server.",
+    "microcontroller": "A small single-chip computer with its processor, kilobytes of RAM and flash memory on one chip, often running without an operating system.",
+    "post-training quantization": "Converting a trained floating-point model to low-bit integers without retraining, using at most a small calibration set to choose the ranges.",
+    "scale": "In quantization, the real-valued size of one integer step: r ≈ s(q − z).",
+    "zero-point": "In quantization, the integer z that represents the real number 0 exactly.",
+    "per-channel quantization": "Giving every output channel (row) of a weight tensor its own scale, instead of one scale for the whole tensor.",
+    "calibration data": "A few hundred typical inputs run through the model before quantization to measure the range of each activation.",
+    "quantization-aware training": "Training or fine-tuning with simulated rounding in the forward pass, so the weights learn to tolerate the quantization they will meet on the device.",
+    "pruning": "Setting weights, channels or whole layers to zero and removing them, usually followed by fine-tuning to recover accuracy.",
+    "knowledge distillation": "Training a small student model to match the outputs of a large teacher model.",
+    "TinyML": "Machine learning on microcontrollers and other devices with kilobytes of memory and milliwatts of power.",
+    "keyword spotting": "Detecting a few spoken words, such as a wake word, in a continuous audio stream.",
+    "batch inference": "Scoring many stored inputs at once on a schedule, for example every night, and saving the predictions.",
+    "online inference": "Answering each request as it arrives, usually through a web API, within a latency budget.",
+    "latency": "The time from a request to its answer, for one request.",
+    "throughput": "The number of requests a system completes per second.",
+    "model server": "A program that loads models and answers prediction requests over the network, often batching requests together on the hardware.",
+    "container": "A packaged, isolated copy of an application with its exact libraries and settings, which runs the same way on any machine with a container runtime such as Docker.",
+    "data drift": "A change in the distribution of the inputs p(x) after deployment. Also called covariate shift.",
+    "concept drift": "A change in the relationship between inputs and outputs p(y | x): the same input now has a different correct answer.",
+    "population stability index": "A drift score: bin the reference data, compare the fraction of live data in each bin, and sum (a − e) ln(a / e). Abbreviated PSI.",
+    "Kolmogorov–Smirnov test": "A test of whether two samples come from the same distribution, based on the largest gap between their cumulative distribution functions. Abbreviated KS.",
+    "delayed labels": "True outcomes that become known only some time after the prediction, such as whether a pump failed within 30 days.",
+    "shadow deployment": "Running a new model next to the current one on live traffic, logging its answers without using them.",
+    "canary release": "Sending a small share of live traffic to a new model version and widening it only if the monitored numbers stay healthy.",
+    "model registry": "A store of trained model versions with their metadata, and names (aliases) that point to the version in use."
+  },
+  "references": [
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Section 12.1.4, Model compression.", "url": "https://www.deeplearningbook.org/contents/applications.html" },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Background on the networks being deployed; deployment itself is not covered in detail." },
+    { "text": "B. Jacob, S. Kligys, B. Chen, M. Zhu, M. Tang, A. Howard, H. Adam, D. Kalenichenko, Quantization and training of neural networks for efficient integer-arithmetic-only inference, CVPR 2018 (the scale and zero-point scheme).", "url": "https://arxiv.org/abs/1712.05877" },
+    { "text": "R. Krishnamoorthi, Quantizing deep convolutional networks for efficient inference: a whitepaper, 2018 (per-channel scales, quantization-aware training).", "url": "https://arxiv.org/abs/1806.08342" },
+    { "text": "S. Han, H. Mao, W. J. Dally, Deep compression: compressing deep neural networks with pruning, trained quantization and Huffman coding, ICLR 2016.", "url": "https://arxiv.org/abs/1510.00149" },
+    { "text": "G. Hinton, O. Vinyals, J. Dean, Distilling the knowledge in a neural network, 2015.", "url": "https://arxiv.org/abs/1503.02531" },
+    { "text": "P. Warden, Speech Commands: a dataset for limited-vocabulary speech recognition, 2018.", "url": "https://arxiv.org/abs/1804.03209" },
+    { "text": "C. Banbury et al., MLPerf Tiny benchmark, NeurIPS Datasets and Benchmarks, 2021.", "url": "https://arxiv.org/abs/2106.07597" },
+    { "text": "B. Yurdakul, Statistical properties of population stability index, PhD dissertation, Western Michigan University, 2018 (the 0.10 and 0.25 rules of thumb, and why they ignore sample size)." },
+    { "text": "ONNX documentation: ONNX concepts (graphs, operators, opsets).", "url": "https://onnx.ai/onnx/intro/concepts.html" },
+    { "text": "ONNX Runtime documentation: execution providers; quantization.", "url": "https://onnxruntime.ai/docs/execution-providers/" },
+    { "text": "PyTorch documentation: torch.onnx (export with dynamo=True) and torch.export.", "url": "https://docs.pytorch.org/docs/stable/onnx.html" },
+    { "text": "Google AI Edge: LiteRT and LiteRT for Microcontrollers documentation.", "url": "https://developers.google.com/edge/litert" },
+    { "text": "Google Developers Blog, TensorFlow Lite is now LiteRT, September 2024.", "url": "https://developers.googleblog.com/en/tensorflow-lite-is-now-litert/" },
+    { "text": "MLflow documentation: Model Registry (versions and aliases).", "url": "https://mlflow.org/docs/latest/ml/model-registry/" },
+    { "text": "SciPy documentation: scipy.stats.ks_2samp.", "url": "https://docs.scipy.org/doc/scipy/reference/generated/scipy.stats.ks_2samp.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c09-s08-head" data-title="Deploying models: export, edge devices, serving and drift">
+  <h2>Deploying models: export, edge devices, serving and drift</h2>
+  <p>A model that scores well in a notebook has not yet done any work. To do work it must leave the notebook: be saved in a form other software can run, fit the memory and power of the machine it runs on, answer requests fast enough, and be watched once it meets the real world. This section follows a model along that path, from an exported file to a microcontroller, a web service and a drift alarm.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>explain why a portable graph such as ONNX (Open Neural Network Exchange) is more useful for deployment than a file of weights,</li>
+      <li>place a model on the hardware ladder from a data-center graphics processing unit (GPU) to a microcontroller, by its size in bytes,</li>
+      <li>quantize numbers to 8-bit integers with a scale and a zero-point, and say why per-channel scales help,</li>
+      <li>choose between batch and online serving and reason about latency against throughput,</li>
+      <li>measure data drift with the population stability index (PSI) and the Kolmogorov–Smirnov (KS) statistic, and say what such monitors cannot see.</li>
+    </ul>
+  </div>
+  <div class="speaker">Ask: who has trained a model that someone else actually used? Usually few hands. Today is about the distance between those two things.</div>
+</section>
+
+<section class="unit" data-id="c09-s08-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+  <figure>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 9.8, Deploying models: export, edge devices, serving and drift. Start here: package, with Notebook to product, Export, ONNX, Hardware ladder. Fit the device: shrink, with Scale, zero-point, One scale?, Per channel, QAT, pruning, TinyML. Answer: serve, with Batch or online. Monitor: watch, with Two drifts, Drift monitor, Shadow, canary, Practice."><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="200" x2="216" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="195.9" y="136.5" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="36" width="210" height="126" rx="12" style="stroke-width:2"/><foreignObject x="18" y="43.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Package</div></foreignObject><svg class="licon" x="156" y="42" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 4 20 8 12 12 4 8Z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/></svg></g><g class="p-blue"><foreignObject x="18" y="83.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-gap"><span class="secno"></span>Notebook to product</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-export"><span class="secno"></span>Export, ONNX</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="129.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-hw"><span class="secno"></span>Hardware ladder</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="200" x2="424" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="293.8" y="142.5" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">fit the device</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="424" y="13" width="210" height="172" rx="12" style="stroke-width:2"/><foreignObject x="436" y="20.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Shrink</div></foreignObject><svg class="licon" x="574" y="19" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="9.3" y="4" width="5.4" height="16"/><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9h17M3.5 14.5h17M9.3 4v16M14.7 4v16"/></svg></g><g class="p-teal"><foreignObject x="436" y="60.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-quant"><span class="secno"></span>Scale, zero-point</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="83.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-quantpred"><span class="secno"></span>One scale?</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-quantsim"><span class="secno"></span>Per channel</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="129.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-shrink"><span class="secno"></span>QAT, pruning</span></div></foreignObject></g><g class="p-teal"><foreignObject x="436" y="152.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-tinyml"><span class="secno"></span>TinyML</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="200" x2="216" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="189.7" y="247.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">answer</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="261" width="210" height="80" rx="12" style="stroke-width:2"/><foreignObject x="18" y="268.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Serve</div></foreignObject><svg class="licon" x="156" y="267" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><circle class="i-s" cx="12" cy="12" r="8.6"/><ellipse cx="12" cy="12" rx="3.8" ry="8.6"/><path d="M3.4 12h17.2M5 7.6h14M5 16.4h14"/></svg></g><g class="p-gold"><foreignObject x="18" y="308.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-serve"><span class="secno"></span>Batch or online</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="200" x2="424" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="308.8" y="246.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">monitor</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="424" y="226.5" width="210" height="149" rx="12" style="stroke-width:2"/><foreignObject x="436" y="233.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Watch</div></foreignObject><svg class="licon" x="574" y="232.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><circle class="i-s" cx="12" cy="13" r="8"/><path d="M12 8.4V13l3 2M10 2.6h4M12 2.6V5"/></svg></g><g class="p-purple"><foreignObject x="436" y="274.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-drift"><span class="secno"></span>Two drifts</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="297.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-driftsim"><span class="secno"></span>Drift monitor</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="320.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-rollout"><span class="secno"></span>Shadow, canary</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="343.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s08-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="200" rx="70" ry="35" style="stroke-width:2.4"/><foreignObject x="90" y="176.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">9.8</div></foreignObject><foreignObject x="90" y="194.8" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Deployment</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: package, shrink, serve and watch. Each entry shows its subsection number; click one to go there.</figcaption>
+  </figure>
+  <div class="speaker">The center shows first; each click adds one branch: start here, fit the device, answer, monitor. One sentence per branch, then move on.</div>
+</section>
+
+<section class="unit" data-id="c09-s08-gap" data-title="From notebook to product">
+  <h3 class="sub">From a notebook to a product</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 250" role="img" aria-label="The life of a deployed model as a loop of five stages: train in a notebook, export to a portable file, shrink it to fit the target, serve it on a server, an edge device or a microcontroller, and monitor it for drift. Monitoring feeds new data back into training.">
+      <g class="p-slate"><rect class="pf" x="10" y="40" width="132" height="110" rx="12"/><text class="pt h" x="76" y="70" text-anchor="middle">Train</text><text class="sm" x="76" y="94" text-anchor="middle">notebook, GPU,</text><text class="sm" x="76" y="110" text-anchor="middle">float32 weights</text><text class="sm" x="76" y="134" text-anchor="middle">Chapters 4–9</text></g>
+      <g class="p-blue"><rect class="pf" x="162" y="40" width="132" height="110" rx="12"/><text class="pt h" x="228" y="70" text-anchor="middle">Export</text><text class="sm" x="228" y="94" text-anchor="middle">a portable graph:</text><text class="sm" x="228" y="110" text-anchor="middle">.onnx, .tflite</text><text class="sm" x="228" y="134" text-anchor="middle">no training code</text></g>
+      <g class="p-teal"><rect class="pf" x="314" y="40" width="132" height="110" rx="12"/><text class="pt h" x="380" y="70" text-anchor="middle">Shrink</text><text class="sm" x="380" y="94" text-anchor="middle">int8 quantization,</text><text class="sm" x="380" y="110" text-anchor="middle">pruning, distillation</text><text class="sm" x="380" y="134" text-anchor="middle">fit the device</text></g>
+      <g class="p-orange"><rect class="pf" x="466" y="40" width="132" height="110" rx="12"/><text class="pt h" x="532" y="70" text-anchor="middle">Serve</text><text class="sm" x="532" y="94" text-anchor="middle">web API, edge box</text><text class="sm" x="532" y="110" text-anchor="middle">or microcontroller</text><text class="sm" x="532" y="134" text-anchor="middle">latency budget</text></g>
+      <g class="p-rose"><rect class="pf" x="618" y="40" width="132" height="110" rx="12"/><text class="pt h" x="684" y="70" text-anchor="middle">Monitor</text><text class="sm" x="684" y="94" text-anchor="middle">inputs drift,</text><text class="sm" x="684" y="110" text-anchor="middle">labels arrive late</text><text class="sm" x="684" y="134" text-anchor="middle">alarm, retrain</text></g>
+      <g style="stroke:var(--ink-2);stroke-width:2;fill:none"><path d="M142,95 H160"/><path d="M294,95 H312"/><path d="M446,95 H464"/><path d="M598,95 H616"/><path d="M684,150 V210 H76 V152"/></g>
+      <g style="fill:var(--ink-2)"><path d="M160,90 l8,5 -8,5z"/><path d="M312,90 l8,5 -8,5z"/><path d="M464,90 l8,5 -8,5z"/><path d="M616,90 l8,5 -8,5z"/><path d="M71,160 l5,-9 5,9z"/></g>
+      <text class="sm" x="380" y="230" text-anchor="middle">new data and fresh labels go back into training</text>
+    </svg>
+    <figcaption><b>Figure.</b> The path a model takes after training. This section covers each arrow; Section 3.3 introduced the loop as the last stage of the pipeline.</figcaption>
+  </figure>
+  <p class="f">In the notebook, accuracy is the only number. In a product, size, speed, power and change over time count too.</p>
+  <p class="notes-only">A training notebook makes generous assumptions. The model runs in the same Python process that trained it, on a GPU with gigabytes of memory, in 32-bit floating point, on a fixed test set that never changes. <dfn>Inference</dfn> in a product breaks every one of them. The program that calls the model may be written in C++, Java or Swift and must not depend on your training code. The target may be a phone or a chip with 256 KB of memory. An answer may be needed within 50 ms, thousands of times a second. And the data keep changing after the model is frozen.</p>
+  <p class="notes-only">The figure lists the steps that close the gap. <b>Export</b> turns the model into a self-contained file. <b>Shrink</b> makes it fit the memory and power budget of the target, usually by storing numbers in 8 bits. <b>Serve</b> wraps it in a program that answers requests: a web service, an app on an edge device, or firmware on a microcontroller. <b>Monitor</b> watches the inputs and, when the true outcomes arrive, the accuracy, and starts a retraining when they move. Section 3.3 drew this loop as stage 8 of the pipeline and showed a model aging month by month; this section supplies the engineering for each step. Section 11.10 covers the special case of large language models (LLMs), whose size makes memory the main cost.</p>
+  <div class="speaker">Walk the arrows left to right. Then ask which box the students think fails most often in practice. Usually monitoring: nobody watches until a customer complains.</div>
+</section>
+
+<section class="unit" data-id="c09-s08-export" data-title="Export: a portable graph">
+  <h3 class="sub">Export: from weights to a portable graph</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 270" role="img" aria-label="Exporting through ONNX. PyTorch, TensorFlow and scikit-learn models are exported to one model.onnx file, which holds the computation graph, the weights and the opset version. ONNX Runtime loads the file and hands parts of the graph to execution providers: CPU, CUDA and TensorRT on NVIDIA GPUs, OpenVINO on Intel hardware, CoreML on Apple devices, and QNN on Qualcomm chips.">
+      <g class="p-slate"><text class="pt h" x="70" y="22" text-anchor="middle">trained in</text></g>
+      <g class="p-orange"><rect class="pf" x="10" y="36" width="120" height="44" rx="8"/><text class="pt h" x="70" y="63" text-anchor="middle">PyTorch</text></g>
+      <g class="p-gold"><rect class="pf" x="10" y="98" width="120" height="44" rx="8"/><text class="pt h" x="70" y="125" text-anchor="middle">TensorFlow</text></g>
+      <g class="p-teal"><rect class="pf" x="10" y="160" width="120" height="44" rx="8"/><text class="pt h" x="70" y="187" text-anchor="middle">scikit-learn</text></g>
+      <g style="stroke:var(--ink-2);stroke-width:2;fill:none"><path d="M130,58 C175,58 175,120 214,120"/><path d="M130,120 H214"/><path d="M130,182 C175,182 175,120 214,120"/><path d="M426,120 H468"/></g>
+      <g style="fill:var(--ink-2)"><path d="M214,115 l8,5 -8,5z"/><path d="M468,115 l8,5 -8,5z"/></g>
+      <g class="p-blue"><rect class="pf" x="224" y="40" width="202" height="160" rx="12"/><text class="pt h" x="325" y="66" text-anchor="middle">model.onnx</text>
+        <circle class="pd" cx="262" cy="98" r="7"/><circle class="pd" cx="310" cy="98" r="7"/><circle class="pd" cx="358" cy="98" r="7"/><circle class="pd" cx="388" cy="132" r="7"/>
+        <path class="ps" d="M269,98 H303 M317,98 H351 M363,103 L383,126" style="stroke-width:2"/>
+        <text class="sm" x="262" y="118" text-anchor="middle">MatMul</text><text class="sm" x="310" y="118" text-anchor="middle">Add</text><text class="sm" x="352" y="118" text-anchor="middle">Relu</text>
+        <text class="sm" x="236" y="158">graph of operators</text><text class="sm" x="236" y="174">+ weights (initializers)</text><text class="sm" x="236" y="190">+ opset version</text></g>
+      <g class="p-purple"><rect class="pf" x="478" y="40" width="130" height="160" rx="12"/><text class="pt h" x="543" y="98" text-anchor="middle">ONNX</text><text class="pt h" x="543" y="120" text-anchor="middle">Runtime</text><text class="sm" x="543" y="148" text-anchor="middle">Python, C++</text><text class="sm" x="543" y="164" text-anchor="middle">and more</text></g>
+      <g style="stroke:var(--ink-2);stroke-width:1.5;fill:none"><path d="M608,70 H628"/><path d="M608,100 H628"/><path d="M608,130 H628"/><path d="M608,160 H628"/><path d="M608,190 H628"/></g>
+      <g class="p-green"><text class="pt h" x="634" y="28">execution providers</text>
+        <text class="pt" x="634" y="75">CPU</text><text class="pt" x="634" y="105">CUDA, TensorRT</text><text class="pt" x="634" y="135">OpenVINO</text><text class="pt" x="634" y="165">CoreML</text><text class="pt" x="634" y="195">QNN</text></g>
+      <text class="sm" x="380" y="236" text-anchor="middle">Other routes: torch.export (PyTorch), LiteRT .tflite files (Google, formerly TensorFlow Lite)</text>
+    </svg>
+    <figcaption><b>Figure.</b> One exported file, many targets. The runtime does not need the code that trained the model.</figcaption>
+  </figure>
+  <p class="f">Ship the <b>graph</b>, not just the weights: a file any runtime can execute without your training code.</p>
+  <p class="notes-only">The quickest way to save a PyTorch model, <code>torch.save(model.state_dict(), "w.pt")</code>, stores only the numbers. To use them you need the Python class that defines the layers, the same version of PyTorch, and Python itself. That is fine for resuming training and fragile for a product. <dfn>Model export</dfn> instead records the <dfn>computation graph</dfn>: every operation (matrix multiply, add, ReLU, convolution) and how tensors flow between them, together with the weights, in one file that a runtime can execute.</p>
+  <p class="notes-only"><dfn>ONNX</dfn> (Open Neural Network Exchange) is the most widely used open format for this. A <code>.onnx</code> file is a graph of nodes, each applying a standard operator such as <code>MatMul</code> or <code>Relu</code>; fixed tensors such as weights are stored inside it as "initializers", and the whole graph is serialized with Protocol Buffers. Each file also records its <dfn>opset</dfn>, the version of the operator definitions it uses; a runtime must support that opset, which is why exporters let you choose one. Exporters exist for PyTorch (built in: <code>torch.onnx.export</code>, which since PyTorch 2.9 uses the <code>torch.export</code>-based exporter by default), for TensorFlow and for scikit-learn.</p>
+  <p class="notes-only">ONNX Runtime, Microsoft's open-source engine, loads the file and runs it from Python, C++ and other languages. It splits the graph among plug-ins for particular hardware, each an <dfn>execution provider</dfn>, tried in the order you list them: the default provider for the central processing unit (CPU), CUDA and TensorRT for NVIDIA GPUs, OpenVINO for Intel hardware, CoreML on Apple devices, QNN for Qualcomm chips, and others. The same file thus runs on a laptop CPU in testing and on a GPU in production. Two other routes are common. PyTorch's own <code>torch.export</code> captures a graph for PyTorch-based runtimes; its documentation marks the older TorchScript as deprecated in favor of it. Google's LiteRT, the new name (since 2024) of TensorFlow Lite, runs <code>.tflite</code> files on Android, iOS, embedded devices and microcontrollers, and converts from TensorFlow, JAX and PyTorch.</p>
+  <div class="box pit notes-only"><b>Pitfall · Check the exported model, not only the original</b>
+    <p>Export can change a model silently: an operator the target does not support, a preprocessing step (resizing, normalization) left behind in the Python code, a fixed input shape. Run the same test inputs through the original and the exported model and compare the outputs before you ship. The listing at the end of this section does exactly that.</p>
+  </div>
+  <div class="logo-grid compact notes-only" data-widget="logos">
+    <a href="https://onnx.ai/" data-logo="onnx"><b>ONNX</b><span>open model format</span></a>
+    <a href="https://onnxruntime.ai/" data-logo="onnxruntime"><b>ONNX Runtime</b><span>runs .onnx files on many kinds of hardware</span></a>
+    <a href="https://docs.pytorch.org/docs/stable/export.html" data-logo="pytorch"><b>torch.export</b><span>PyTorch's graph capture</span></a>
+    <a href="https://developers.google.com/edge/litert" data-logo="litert"><b>LiteRT</b><span>on-device runtime, formerly TensorFlow Lite</span></a>
+  </div>
+  <div class="speaker">Make the contrast concrete: a state_dict is a list of numbers; you also need the recipe. The ONNX file is recipe plus numbers. Then the right half: one file, five kinds of chips.</div>
+</section>
+
+<section class="unit" data-id="c09-s08-hw" data-title="The hardware ladder">
+  <h3 class="sub">The hardware ladder: from a data-center GPU to a microcontroller</h3>
+  <figure>
+<svg class="fig big" viewBox="0 0 760 298" role="img" aria-label="Memory of five kinds of deployment hardware on a logarithmic scale from 100 kilobytes to 100 gigabytes. NVIDIA H100 data-center GPU: 80 GB, up to 700 watts. Jetson Orin Nano Super developer kit: 8 GB, 7 to 25 watts. Raspberry Pi 5: 1 to 16 GB, powered by a 5 volt, 5 ampere supply. A phone neural processing unit shares the phone memory and battery. nRF52840 microcontroller: 256 KB of RAM and 1 MB of flash at 64 MHz. The GPU has about 300,000 times the memory of the microcontroller.">
+<text class="h" x="250" y="18">memory (log scale)</text>
+<line x1="250.0" y1="28" x2="250.0" y2="274" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="250.0" y="292" text-anchor="middle">100 KB</text>
+<line x1="323.3" y1="28" x2="323.3" y2="274" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="323.3" y="292" text-anchor="middle">1 MB</text>
+<line x1="396.7" y1="28" x2="396.7" y2="274" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="396.7" y="292" text-anchor="middle">10 MB</text>
+<line x1="470.0" y1="28" x2="470.0" y2="274" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="470.0" y="292" text-anchor="middle">100 MB</text>
+<line x1="543.3" y1="28" x2="543.3" y2="274" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="543.3" y="292" text-anchor="middle">1 GB</text>
+<line x1="616.7" y1="28" x2="616.7" y2="274" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="616.7" y="292" text-anchor="middle">10 GB</text>
+<line x1="690.0" y1="28" x2="690.0" y2="274" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="690.0" y="292" text-anchor="middle">100 GB</text>
+<g class="p-purple"><text class="pt h" x="10" y="48">Cloud GPU</text><text class="sm" x="10" y="64">NVIDIA H100 SXM</text>
+<rect class="pf" x="250" y="36" width="432.9" height="26" rx="4"/>
+<text class="pt h" x="690.9" y="54">80 GB</text>
+<text class="sm" x="256" y="76">up to 700 W (maximum)</text>
+</g>
+<g class="p-blue"><text class="pt h" x="10" y="96">Edge GPU</text><text class="sm" x="10" y="112">Jetson Orin Nano Super kit</text>
+<rect class="pf" x="250" y="84" width="359.6" height="26" rx="4"/>
+<text class="pt h" x="617.6" y="102">8 GB</text>
+<text class="sm" x="256" y="124">7–25 W</text>
+</g>
+<g class="p-teal"><text class="pt h" x="10" y="144">Single-board computer</text><text class="sm" x="10" y="160">Raspberry Pi 5</text>
+<rect class="pf" x="250" y="132" width="293.3" height="26" rx="4"/><rect class="pf" x="543.3" y="132" width="88.3" height="26" rx="4" style="fill-opacity:.35;stroke-dasharray:4 3"/>
+<text class="pt h" x="639.6" y="150">16 GB</text>
+<text class="sm" x="256" y="172">1–16 GB; 5 V, 5 A supply</text>
+</g>
+<g class="p-gold"><text class="pt h" x="10" y="192">Phone NPU</text><text class="sm" x="10" y="208">neural processing unit</text>
+<text class="pt" x="256" y="198">shares the phone’s memory and battery</text>
+</g>
+<g class="p-orange"><text class="pt h" x="10" y="240">Microcontroller</text><text class="sm" x="10" y="256">nRF52840 chip</text>
+<rect class="pf" x="250" y="228" width="30.7" height="26" rx="4"/>
+<text class="pt h" x="288.7" y="246">256 KB</text>
+<text class="sm" x="256" y="268">256 KB RAM, 1 MB flash, 64 MHz</text>
+</g>
+</svg>
+    <figcaption><b>Figure.</b> One example per rung, from the makers' specifications. Power: a maximum, a range of modes, or the supply rating, not typical draw.</figcaption>
+  </figure>
+  <p class="f">From the top rung to the bottom, memory shrinks about 300,000 times. The model must shrink with it.</p>
+  <p class="notes-only">Where a model can run is decided first by bytes. A data-center GPU such as the NVIDIA H100 has 80 GB of memory and a configurable maximum power of up to 700 W. An <dfn>edge device</dfn> sits next to the camera or machine: the Jetson Orin Nano Super developer kit, a small GPU board for robots and cameras, has 8 GB of memory and power modes from 7 to 25 W. A Raspberry Pi 5 single-board computer comes with 1 to 16 GB and is powered by a 5 V, 5 A USB-C supply. Phones carry a neural processing unit (NPU) that shares the phone's memory with every other app and is limited by battery and heat. At the bottom, a <dfn>microcontroller</dfn> such as the nRF52840 (used on the Arduino Nano 33 BLE Sense board) has a 64 MHz Arm Cortex-M4 processor, 256 KB of random-access memory (RAM) and 1 MB of flash memory for the program and the model.</p>
+  <p class="notes-only">Why not always use the cloud? Sending data costs bandwidth and time, needs a connection, and moves private data off the device. A camera that inspects welds on a production line cannot wait for a round trip to a data center, and a vibration sensor on a remote pump may have no network at all. The rule of thumb is to run the model as close to the data as its size allows. The next units show how to make the size allow more.</p>
+  <div class="speaker">Point at the two ends: 80 GB and 256 KB. Ask how big a model with 11.7 million parameters is in 32-bit floats. About 47 MB: it fits every rung except the bottom one.</div>
+</section>
+
+<section class="unit" data-id="c09-s08-quant" data-title="Integers instead of floats">
+  <h3 class="sub">Integers instead of floats: scale and zero-point</h3>
+  <div class="eq f">$$ \class{sym-r}{r} \;\approx\; \class{sym-s}{s}\,\bigl(\class{sym-q}{q} - \class{sym-z}{z}\bigr), \qquad s = \frac{r_{\max} - r_{\min}}{255}, \qquad z = -128 - \operatorname{round}\!\Bigl(\frac{r_{\min}}{s}\Bigr) $$</div>
+  <figure class="f">
+<svg class="fig big" viewBox="0 0 760 230" role="img" aria-label="Two number lines. Top: real values from minus 1 to 3. Bottom: 8-bit integers from minus 128 to 127. Minus 1 maps to minus 128, 0 maps to the zero-point minus 64, 1.234 maps to 15, 3 maps to 127. One integer step is the scale, 4 divided by 255, about 0.0157.">
+<g class="p-teal"><text class="pt h" x="10" y="40">real r</text></g>
+<g class="p-blue"><text class="pt h" x="10" y="160">int8 q</text></g>
+<line class="axis" x1="60" y1="44" x2="700" y2="44"/><line class="axis" x1="60" y1="156" x2="700" y2="156"/>
+<line x1="60.0" y1="38" x2="60.0" y2="50" style="stroke:var(--ink-2);stroke-width:1.4"/><text class="sm" x="60.0" y="28" text-anchor="middle">−1</text>
+<line x1="220.0" y1="38" x2="220.0" y2="50" style="stroke:var(--ink-2);stroke-width:1.4"/><text class="sm" x="220.0" y="28" text-anchor="middle">0</text>
+<line x1="380.0" y1="38" x2="380.0" y2="50" style="stroke:var(--ink-2);stroke-width:1.4"/><text class="sm" x="380.0" y="28" text-anchor="middle">1</text>
+<line x1="540.0" y1="38" x2="540.0" y2="50" style="stroke:var(--ink-2);stroke-width:1.4"/><text class="sm" x="540.0" y="28" text-anchor="middle">2</text>
+<line x1="700.0" y1="38" x2="700.0" y2="50" style="stroke:var(--ink-2);stroke-width:1.4"/><text class="sm" x="700.0" y="28" text-anchor="middle">3</text>
+<line x1="60.0" y1="152" x2="60.0" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="80.1" y1="152" x2="80.1" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="100.2" y1="152" x2="100.2" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="120.2" y1="152" x2="120.2" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="140.3" y1="152" x2="140.3" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="160.4" y1="152" x2="160.4" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="180.5" y1="152" x2="180.5" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="200.5" y1="152" x2="200.5" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="220.6" y1="152" x2="220.6" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="240.7" y1="152" x2="240.7" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="260.8" y1="152" x2="260.8" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="280.9" y1="152" x2="280.9" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="300.9" y1="152" x2="300.9" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="321.0" y1="152" x2="321.0" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="341.1" y1="152" x2="341.1" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="361.2" y1="152" x2="361.2" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="381.3" y1="152" x2="381.3" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="401.3" y1="152" x2="401.3" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="421.4" y1="152" x2="421.4" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="441.5" y1="152" x2="441.5" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="461.6" y1="152" x2="461.6" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="481.6" y1="152" x2="481.6" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="501.7" y1="152" x2="501.7" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="521.8" y1="152" x2="521.8" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="541.9" y1="152" x2="541.9" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="562.0" y1="152" x2="562.0" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="582.0" y1="152" x2="582.0" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="602.1" y1="152" x2="602.1" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="622.2" y1="152" x2="622.2" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="642.3" y1="152" x2="642.3" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="662.4" y1="152" x2="662.4" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="682.4" y1="152" x2="682.4" y2="160" style="stroke:var(--line);stroke-width:1"/>
+<line x1="60.0" y1="150" x2="60.0" y2="162" style="stroke:var(--ink-2);stroke-width:1.4"/><text class="sm" x="60.0" y="178" text-anchor="middle">−128</text>
+<line x1="220.6" y1="150" x2="220.6" y2="162" style="stroke:var(--ink-2);stroke-width:1.4"/><text class="sm" x="220.6" y="178" text-anchor="middle">−64</text>
+<line x1="381.3" y1="150" x2="381.3" y2="162" style="stroke:var(--ink-2);stroke-width:1.4"/><text class="sm" x="381.3" y="178" text-anchor="middle">0</text>
+<line x1="541.9" y1="150" x2="541.9" y2="162" style="stroke:var(--ink-2);stroke-width:1.4"/><text class="sm" x="541.9" y="178" text-anchor="middle">64</text>
+<line x1="700.0" y1="150" x2="700.0" y2="162" style="stroke:var(--ink-2);stroke-width:1.4"/><text class="sm" x="700.0" y="178" text-anchor="middle">127</text>
+<g class="p-slate"><line class="ps" x1="60.0" y1="50" x2="60.0" y2="150" style="stroke-width:2"/><circle class="pd" cx="60.0" cy="44" r="5"/><circle class="pd" cx="60.0" cy="156" r="5"/></g>
+<g class="p-rose"><line class="ps" x1="220.0" y1="50" x2="220.6" y2="150" style="stroke-width:2"/><circle class="pd" cx="220.0" cy="44" r="5"/><circle class="pd" cx="220.6" cy="156" r="5"/></g>
+<g class="p-gold"><line class="ps" x1="417.4" y1="50" x2="418.9" y2="150" style="stroke-width:2"/><circle class="pd" cx="417.4" cy="44" r="5"/><circle class="pd" cx="418.9" cy="156" r="5"/></g>
+<g class="p-slate"><line class="ps" x1="700.0" y1="50" x2="700.0" y2="150" style="stroke-width:2"/><circle class="pd" cx="700.0" cy="44" r="5"/><circle class="pd" cx="700.0" cy="156" r="5"/></g>
+<g class="p-rose"><text class="pt h" x="212.6" y="206" text-anchor="end">0 → zero-point z = −64</text></g>
+<g class="p-gold"><text class="pt h" x="426.9" y="206">1.234 → 15 → back to 1.239</text></g>
+<text class="sm" x="700" y="226" text-anchor="end">one integer step = scale s = 4 / 255 ≈ 0.0157</text>
+</svg>
+    <figcaption><b>Figure.</b> Activations between −1 and 3 stored as 8-bit integers. The zero-point makes 0 exact; every other value moves by at most half a step.</figcaption>
+  </figure>
+  <p class="notes-only">A model's size is its number of parameters times the bytes per parameter. ResNet-18 from torchvision has 11,689,512 parameters: 46.8 MB in 32-bit floats (4 bytes each), 11.7 MB in 8-bit integers. A keyword-spotting model with 20,000 parameters takes 80 KB in floats and 20 KB in 8 bits, small enough for the microcontroller of the last unit. Integer arithmetic is also cheaper in time and energy than floating point, and many small chips, NPUs among them, are built for 8-bit integers. Hence <dfn>post-training quantization</dfn>: convert a trained model's numbers to 8-bit integers, without retraining.</p>
+  <p class="notes-only">Section 11.10 quantized large-language-model weights with a symmetric scheme: one <dfn>scale</dfn> \(s\), integers around 0. Devices that run the whole network in integers also quantize the <i>activations</i>, the numbers flowing between layers, and those are often lopsided: after a ReLU they are never negative. The affine scheme of Jacob and colleagues (2018), used by LiteRT and ONNX Runtime, adds a <dfn>zero-point</dfn> \(z\) so that any range \([r_{\min}, r_{\max}]\) containing 0 maps onto all 256 integers from −128 to 127. The scale is the range divided by the 255 steps, and \(z\) is the integer that stands for 0. Storing 0 exactly matters because zero padding and ReLU outputs are everywhere. To quantize, compute \(q = \operatorname{clip}(\operatorname{round}(r/s) + z,\ -128,\ 127)\); to read the value back, \(\hat r = s(q - z)\).</p>
+  <div class="example notes-only" data-title="Eight bits for an activation range">
+    <div class="ex-prob"><p>A layer's activations, measured on calibration data, lie between \(r_{\min} = -1\) and \(r_{\max} = 3\). Find \(s\) and \(z\) for signed 8-bit integers, quantize \(r = 1.234\) and read it back. What happens to \(r = 0\)?</p></div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span><b>Scale.</b> \(s = (3 - (-1)) / 255 = 4/255 \approx 0.015686\).</span></li>
+      <li><span><b>Zero-point.</b> \(r_{\min}/s = -63.75\), which rounds to \(-64\), so \(z = -128 - (-64) = -64\).</span></li>
+      <li><span><b>Quantize.</b> \(1.234 / s = 78.67\), which rounds to 79, and \(q = 79 + (-64) = 15\).</span></li>
+      <li><span><b>Read back.</b> \(\hat r = s(15 - (-64)) = 79 \cdot 4/255 \approx 1.2392\), an error of 0.0052, less than half a step (\(s/2 \approx 0.0078\)).</span></li>
+      <li><span><b>Zero.</b> \(0/s + z = -64 = z\), and \(\hat r = s(-64 - (-64)) = 0\) exactly.</span></li>
+    </ol><p class="ex-ans">\(s = 4/255 \approx 0.0157\), \(z = -64\); \(1.234 \to q = 15 \to 1.2392\); 0 is stored as \(-64\) and read back as exactly 0.</p></div>
+  </div>
+  <p class="notes-only">The ranges come from <dfn>calibration data</dfn>: a few hundred typical inputs are run through the float model, and the minimum and maximum (or a percentile, to ignore rare outliers) of each activation are recorded. ONNX Runtime calls this static quantization; its dynamic quantization measures the activation ranges on the fly for every input instead, which costs time but needs no calibration set. Weights are usually quantized symmetrically (\(z = 0\)), and with <dfn>per-channel quantization</dfn>: one scale for each output channel instead of one for the whole tensor. The next units show why that matters.</p>
+  <div class="speaker">Do the example on the board: scale, zero-point, then 1.234. Stress the last step: 0 comes back as exactly 0, which is the whole point of the zero-point.</div>
+</section>
+
+<section class="unit" data-id="c09-s08-quantpred" data-title="Predict: one scale for all channels">
+  <h3 class="sub">Predict: one scale for all channels</h3>
+  <p class="f">A tiny classifier scores 93.0% on its test set. Its hidden layer has 16 channels whose weights differ in size by up to a factor of 30.</p>
+  <div class="f" data-widget="predict" data-answer="2" data-why="The largest channel sets the one scale: with 3 bits the step is its largest weight divided by 3, so most weights of the small channels round to 0. In the playground 7 of the 16 channels become all zeros and the accuracy falls to 61.2%. With one scale per channel it stays at 93.3%.">
+    <p class="pq">Quantize the hidden layer to 3 bits with <b>one scale for the whole layer</b>. What happens to the accuracy?</p>
+    <ul><li>It stays within a point of 93%</li><li>It drops by a few points, to about 88%</li><li>It falls to about 60%</li><li>It falls to chance, 33%</li></ul>
+  </div>
+  <p class="notes-only">Channels of real convolutional layers differ in size in just this way, partly because folding a batch-normalization layer into the convolution before export multiplies each channel's weights by its own factor. Vote, then try it on the next slide.</p>
+  <div class="speaker">Most students say "a few points". Do not resolve it here; the playground on the next slide does.</div>
+</section>
+
+<section class="unit" data-id="c09-s08-quantsim" data-title="Playground: quantizing a tiny model">
+  <h3 class="sub">One scale per layer or one per channel</h3>
+  <div class="bench reveal-target" data-widget="c9depquant" data-title="Playground · Quantizing a tiny model, per layer or per channel"></div>
+  <p class="notes-only">The model is small enough to compute in your browser: six inputs, a hidden layer of 16 ReLU channels with random weights, and an output layer fitted by least squares to separate three classes. Each hidden channel was then multiplied by its own factor, from 1 down to 1/30, and its outgoing weights divided by the same factor. Because \(\mathrm{ReLU}(c\,u) = c\,\mathrm{ReLU}(u)\) for \(c > 0\), the float model computes exactly the same function, 93.0% on 600 test points, but its channels now span very different ranges. Only the hidden layer's 96 weights are quantized (symmetrically, \(z = 0\)); the biases and the output layer stay in floating point, to isolate one effect.</p>
+  <p class="notes-only">Things to try. With 8 bits and one scale for the layer, accuracy is 92.8%: three tiny weights round to 0 and nothing else changes. Go down to 4 bits: 47 of 96 weights round to 0, three channels vanish completely (rose dots) and accuracy drops to 89.0%. At 3 bits seven channels vanish and accuracy falls to 61.2%, the answer to the vote. Now switch to one scale per channel: every channel gets a step matched to its own largest weight, and accuracy is 93.2% at 4 bits and 93.3% at 3 bits. The price is one stored scale per channel, 4 bytes each, which matters only for tiny layers like this one (the readout shows the bytes). This toy is forgiving: even 2-bit weights, three levels per channel, keep 92.0% here, with a weight error of 37%. Networks with millions of weights and many layers lose much more; Section 11.10 measures the error growth on a larger layer.</p>
+  <div class="speaker">Start at 8 bits, per layer, and step down: 8, 6, 4, 3. Stop at 3 and point at the rose rows. Then one click on "per channel". That click is why every modern int8 toolchain quantizes weights per channel.</div>
+</section>
+
+<section class="unit" data-id="c09-s08-shrink" data-title="More ways to shrink a model">
+  <h3 class="sub">More ways to shrink a model</h3>
+  <div class="ccards">
+    <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12h4l2-5 3 10 2-5h7"/><path d="M4 20h16"/></svg><b>Quantization-aware training</b>Simulate the rounding while fine-tuning, so the weights learn to live with it.</div>
+    <div class="ccard p-orange f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="19" cy="6" r="2"/><circle cx="19" cy="18" r="2"/><path d="M7 6h10M7 18h10M7 7l10 10"/><path d="M14 4l-4 4M10 4l4 4" style="stroke-width:1.6"/></svg><b>Pruning</b>Remove weights or whole channels that matter least, then fine-tune.</div>
+    <div class="ccard p-purple f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="7" cy="8" r="4"/><circle cx="17" cy="15" r="2.5"/><path d="M10.5 10l4.5 3.5"/><path d="M4 21h6M14 21h6"/></svg><b>Distillation</b>Train a small student to copy a large teacher (Section 11.8).</div>
+    <div class="ccard p-rose f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9z"/><path d="M4 9H2M4 15H2M22 9h-2M22 15h-2M9 4V2M15 4V2M9 22v-2M15 22v-2"/></svg><b>Operator support</b>Every layer must exist on the target chip, or it falls back to a slow path or fails.</div>
+  </div>
+  <p class="f">Try them in this order: post-training quantization, then quantization-aware training, then a smaller architecture.</p>
+  <p class="notes-only"><dfn>Quantization-aware training</dfn> (QAT) fine-tunes the model with "fake quantization" in the forward pass: every weight and activation is rounded to the grid it will have on the device, then used in floating point. The rounding has zero gradient almost everywhere, so the backward pass treats it as if it were the identity (the straight-through estimator) and lets the gradient pass unchanged. The weights then settle where rounding hurts least. QAT recovers most of the accuracy that post-training quantization loses at 8 bits in small, sensitive networks, and it matters most at lower bit widths (Krishnamoorthi, 2018).</p>
+  <p class="notes-only"><dfn>Pruning</dfn> removes weights. Unstructured pruning zeroes individual small weights; Han and colleagues (2016) pruned the connections of large image networks by a factor of 9 to 13 and, together with quantization and coding, cut their storage 35 to 49 times without losing accuracy. Zeros only save time if the hardware or the file format can skip them, so for ordinary chips structured pruning, which removes whole channels or layers, is the practical kind. <dfn>Knowledge distillation</dfn> (Hinton and colleagues, 2015) trains a small student network on the soft output probabilities of a large teacher; Section 11.8 shows it for language models, and Goodfellow and colleagues (Section 12.1.4) describe the older idea of model compression behind it. A distilled model is small from the start, so it benefits every rung of the ladder at once.</p>
+  <p class="notes-only">The last card is the one that most often costs a week. A runtime for a small chip implements a limited list of operators, often only for certain data types. A layer that is missing, or a shape that is not supported, is either run on a slower fallback (the CPU instead of the NPU) or makes the conversion fail. Check the target runtime's list of supported operators before you choose an architecture, not after you have trained it.</p>
+  <div class="speaker">One card per click. For the last card, describe a hypothetical: a model with one unusual activation function that the accelerator lacks, so that layer quietly runs on the CPU and the whole model is much slower. Ask how you would catch that before shipping (measure latency on the target).</div>
+</section>
+
+<section class="unit" data-id="c09-s08-tinyml" data-title="TinyML: models on a microcontroller">
+  <h3 class="sub">TinyML: models on a microcontroller</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 250" role="img" aria-label="A TinyML pipeline that runs entirely on a microcontroller. A microphone or an accelerometer produces a raw signal. The chip computes features such as a spectrogram or a vibration spectrum, runs a small 8-bit model of about 20 kilobytes, and outputs an event: the wake word heard, or abnormal vibration. Only the events leave the device, not the raw data.">
+      <g style="stroke:var(--ink-2);stroke-width:1.6;stroke-dasharray:6 4;fill:none"><rect x="150" y="22" width="460" height="176" rx="14"/></g>
+      <text class="sm" x="380" y="40" text-anchor="middle">on the microcontroller: kilobytes of RAM, milliwatts</text>
+      <g class="p-slate"><rect class="pf" x="10" y="70" width="120" height="96" rx="10"/><text class="pt h" x="70" y="98" text-anchor="middle">Sensor</text><text class="sm" x="70" y="122" text-anchor="middle">microphone or</text><text class="sm" x="70" y="138" text-anchor="middle">accelerometer</text></g>
+      <g class="p-slate"><path class="ps" d="M22,152 l8,-10 8,14 8,-18 8,22 8,-12 8,6 8,-4 8,2 8,-8 8,10 8,-6" style="stroke-width:1.4"/></g>
+      <g class="p-teal"><rect class="pf" x="170" y="70" width="130" height="96" rx="10"/><text class="pt h" x="235" y="98" text-anchor="middle">Features</text><text class="sm" x="235" y="122" text-anchor="middle">spectrogram or</text><text class="sm" x="235" y="138" text-anchor="middle">vibration spectrum</text></g>
+      <g class="p-blue"><rect class="pf" x="320" y="70" width="130" height="96" rx="10"/><text class="pt h" x="385" y="98" text-anchor="middle">int8 model</text><text class="sm" x="385" y="122" text-anchor="middle">about 20 KB</text><text class="sm" x="385" y="138" text-anchor="middle">small CNN</text></g>
+      <g class="p-rose"><rect class="pf" x="470" y="70" width="124" height="96" rx="10"/><text class="pt h" x="532" y="98" text-anchor="middle">Event</text><text class="sm" x="532" y="122" text-anchor="middle">"wake word"</text><text class="sm" x="532" y="138" text-anchor="middle">"abnormal vibration"</text></g>
+      <g class="p-green"><rect class="pf" x="630" y="70" width="120" height="96" rx="10"/><text class="pt h" x="690" y="98" text-anchor="middle">Out</text><text class="sm" x="690" y="122" text-anchor="middle">a few bytes,</text><text class="sm" x="690" y="138" text-anchor="middle">not the raw data</text></g>
+      <g style="stroke:var(--ink-2);stroke-width:2;fill:none"><path d="M130,118 H162"/><path d="M300,118 H312"/><path d="M450,118 H462"/><path d="M594,118 H622"/></g>
+      <g style="fill:var(--ink-2)"><path d="M162,113 l8,5 -8,5z"/><path d="M312,113 l8,5 -8,5z"/><path d="M462,113 l8,5 -8,5z"/><path d="M622,113 l8,5 -8,5z"/></g>
+      <text class="sm" x="380" y="230" text-anchor="middle">runs continuously, always on, often on a battery</text>
+    </svg>
+    <figcaption><b>Figure.</b> The shape of most TinyML applications: listen all the time, compute locally, report only events.</figcaption>
+  </figure>
+  <p class="f">Always-on sensing at milliwatts: the model must fit in tens of kilobytes.</p>
+  <p class="notes-only"><dfn>TinyML</dfn> (tiny machine learning) runs models on microcontrollers, the bottom rung of the ladder. The classic application is <dfn>keyword spotting</dfn>: a wake word such as "Hey ..." must be detected all the time, but sending every second of audio to a server would drain the battery and the user's privacy. A small convolutional neural network (CNN, Section 9.1) on a spectrogram of the last second of audio does it on the chip; Warden's Speech Commands dataset (2018) was built to train and compare such models. In industry the same pattern watches machines: an accelerometer on a pump or a motor, a spectrum of the vibration, and a small model or an anomaly score (Section 5.8) that raises an event when the vibration no longer looks normal. The MLPerf Tiny benchmark measures accuracy, latency and energy on four such tasks: keyword spotting, visual wake words (is a person in the image?), image classification and anomaly detection.</p>
+  <p class="notes-only">The constraints shape everything. There is often no operating system and no file system, so the model is compiled into the program as a byte array in flash memory, and all tensors live in one pre-allocated block of RAM. LiteRT for Microcontrollers, Google's runtime for this setting, needs no operating system, no standard C or C++ libraries and no dynamic memory allocation; its documentation says its core fits in 16 KB on an Arm Cortex-M3. Models are almost always int8, and the feature computation (the spectrogram) runs on the same chip, so it counts against the same time and memory budget. Edge Impulse is a platform for building, training, optimizing and deploying such models to microcontrollers and other edge hardware.</p>
+  <div class="logo-grid compact notes-only" data-widget="logos">
+    <a href="https://developers.google.com/edge/litert/microcontrollers/overview" data-logo="litert"><b>LiteRT for Microcontrollers</b><span>runtime for chips with kilobytes of memory</span></a>
+    <a href="https://edgeimpulse.com/" data-logo="edgeimpulse"><b>Edge Impulse</b><span>collect sensor data, train, deploy to boards</span></a>
+    <a href="https://www.arduino.cc/" data-logo="arduino"><b>Arduino</b><span>boards such as the Nano 33 BLE Sense</span></a>
+    <a href="https://www.raspberrypi.com/" data-logo="raspberrypi"><b>Raspberry Pi</b><span>single-board computers for edge inference</span></a>
+  </div>
+  <div class="speaker">Ask for examples in the room: smart watches counting steps, earbuds detecting speech, a vibration tag on a motor. All TinyML.</div>
+</section>
+
+<section class="unit" data-id="c09-s08-serve" data-title="Serving: batch or online">
+  <h3 class="sub">Serving: batch or online</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 260" role="img" aria-label="Two ways to serve a model. Batch: every night a job reads a table of inputs, scores all of them and writes the predictions back; throughput matters, latency does not. Online: a client sends a request over HTTP with the inputs as JSON to a web API; a model runtime inside a container answers within milliseconds; inputs and outputs are logged for monitoring. Latency matters.">
+      <g class="p-slate"><text class="pt h" x="10" y="26">Batch inference</text></g>
+      <g class="p-gold"><rect class="pf" x="10" y="40" width="150" height="56" rx="8"/><text class="pt h" x="85" y="64" text-anchor="middle">table of inputs</text><text class="sm" x="85" y="84" text-anchor="middle">all pumps, all customers</text></g>
+      <g class="p-blue"><rect class="pf" x="220" y="40" width="160" height="56" rx="8"/><text class="pt h" x="300" y="64" text-anchor="middle">nightly job</text><text class="sm" x="300" y="84" text-anchor="middle">score everything</text></g>
+      <g class="p-gold"><rect class="pf" x="440" y="40" width="150" height="56" rx="8"/><text class="pt h" x="515" y="64" text-anchor="middle">predictions</text><text class="sm" x="515" y="84" text-anchor="middle">read by dashboards</text></g>
+      <text class="sm" x="610" y="64">throughput</text><text class="sm" x="610" y="80">matters</text>
+      <g class="p-slate"><text class="pt h" x="10" y="134">Online inference</text></g>
+      <g class="p-teal"><rect class="pf" x="10" y="148" width="120" height="70" rx="8"/><text class="pt h" x="70" y="176" text-anchor="middle">client</text><text class="sm" x="70" y="196" text-anchor="middle">app or controller</text></g>
+      <g style="stroke:var(--ink-2);stroke-width:1.6;stroke-dasharray:6 4;fill:none"><rect x="200" y="142" width="330" height="82" rx="12"/></g>
+      <text class="sm" x="210" y="238">container: the exact libraries, the same everywhere</text>
+      <g class="p-orange"><rect class="pf" x="212" y="154" width="140" height="58" rx="8"/><text class="pt h" x="282" y="178" text-anchor="middle">web API</text><text class="sm" x="282" y="198" text-anchor="middle">POST /predict</text></g>
+      <g class="p-purple"><rect class="pf" x="376" y="154" width="142" height="58" rx="8"/><text class="pt h" x="447" y="178" text-anchor="middle">model runtime</text><text class="sm" x="447" y="198" text-anchor="middle">ONNX Runtime</text></g>
+      <g class="p-rose"><rect class="pf" x="590" y="148" width="160" height="70" rx="8"/><text class="pt h" x="670" y="176" text-anchor="middle">log</text><text class="sm" x="670" y="196" text-anchor="middle">inputs and outputs</text></g>
+      <g style="stroke:var(--ink-2);stroke-width:2;fill:none"><path d="M160,68 H212"/><path d="M380,68 H432"/><path d="M130,174 H204"/><path d="M204,194 H138"/><path d="M352,183 H368"/><path d="M530,183 H582"/></g>
+      <g style="fill:var(--ink-2)"><path d="M212,63 l8,5 -8,5z"/><path d="M432,63 l8,5 -8,5z"/><path d="M204,169 l8,5 -8,5z"/><path d="M138,189 l-8,5 8,5z"/><path d="M368,178 l8,5 -8,5z"/><path d="M582,178 l8,5 -8,5z"/></g>
+      <text class="sm" x="134" y="166">request</text><text class="sm" x="134" y="210">answer, ms</text>
+    </svg>
+    <figcaption><b>Figure.</b> Batch serving scores stored data on a schedule; online serving answers each request as it arrives. Both log what they see, for the monitor.</figcaption>
+  </figure>
+  <p class="f">Batch: <b>throughput</b> per hour. Online: <b>latency</b> per request, under load.</p>
+  <p class="notes-only">Most deployed models are served in one of two ways. <dfn>Batch inference</dfn> runs on a schedule: every night, score every pump in the plant and write the failure risks to a table that a maintenance dashboard reads. Nothing waits for an answer, so what matters is <dfn>throughput</dfn>, predictions per second, and the cost of the run. <dfn>Online inference</dfn> answers each request as it comes: a line controller sends the latest measurements and needs a decision before the next part arrives. Here <dfn>latency</dfn>, the time to one answer, is the budget, usually stated as a percentile ("95% of requests within 50 ms") because the slowest requests are the ones users notice.</p>
+  <p class="notes-only">The usual online design is a small web service: the client sends a Hypertext Transfer Protocol (HTTP) request with the inputs as JavaScript Object Notation (JSON) to an endpoint such as <code>POST /predict</code>, following the conventions called representational state transfer (REST); the service checks the inputs, runs the model in a runtime such as ONNX Runtime, and returns the prediction. In Python, FastAPI is a common way to write such an application programming interface (API) in a few lines; the listing at the end of this section shows one. The service is packaged in a <dfn>container</dfn> (Docker is the usual tool) so it runs with exactly the libraries it was tested with, on a laptop, a server or an edge box. For heavier loads, a dedicated <dfn>model server</dfn> loads many models, runs them on GPUs and groups requests into batches: NVIDIA's open-source Triton Inference Server, renamed Dynamo-Triton in 2025, is one. TorchServe, once common for PyTorch, was archived in August 2025 and receives no more updates or security patches, so do not start new projects on it. For large language models, Section 11.10 names servers built for them, such as vLLM.</p>
+  <p class="notes-only">Batching trades latency for throughput, a theme Section 11.10 met for language models; here it is in terms of a queue. Suppose requests arrive every 5 ms (200 per second) and one batch of \(B\) requests takes \(10 + B\) ms on the GPU, a fixed cost plus a small cost per request. One at a time, the server finishes only 91 requests per second, fewer than arrive, so the queue grows without limit. With \(B = 3\) it can finish 231 per second and a request waits on average 5 ms for its batch to fill, about 18 ms in all. With \(B = 32\) the server could finish 762 per second, but each request waits about 78 ms for the batch to fill, about 120 ms in all. Choose the smallest batch that keeps up with the traffic, and cap how long a request may wait for its batch. The code at the end of this section prints the whole table; its latencies are rough averages that ignore queueing.</p>
+  <div class="logo-grid compact notes-only" data-widget="logos">
+    <a href="https://fastapi.tiangolo.com/" data-logo="fastapi"><b>FastAPI</b><span>web APIs in Python</span></a>
+    <a href="https://www.docker.com/" data-logo="docker"><b>Docker</b><span>containers</span></a>
+    <a href="https://developer.nvidia.com/dynamo-triton" data-logo="nvidia"><b>Dynamo-Triton</b><span>NVIDIA's model server, formerly Triton Inference Server</span></a>
+    <a href="https://onnxruntime.ai/" data-logo="onnxruntime"><b>ONNX Runtime</b><span>the model runtime inside the service</span></a>
+  </div>
+  <div class="speaker">Ask which of the course's examples are batch and which online. Pump failure risk: batch, nightly. Weld inspection on a line: online, in milliseconds. Then the batching numbers: one at a time cannot keep up, 32 at a time is slow per request.</div>
+</section>
+
+<section class="unit" data-id="c09-s08-drift" data-title="Data drift and concept drift">
+  <h3 class="sub">Data drift and concept drift, and how to measure the first</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 230" role="img" aria-label="Left, data drift: the live inputs are shifted to the right of the training inputs; the correct decision boundary has not moved. Right, concept drift: the inputs look the same as in training, but the correct boundary has moved, so the old model is now wrong for some inputs.">
+      <g class="p-blue"><text class="pt h" x="10" y="22">Data drift: p(x) changes</text></g>
+      <line class="axis" x1="20" y1="180" x2="360" y2="180"/>
+      <g class="p-slate"><path class="pf" d="M30,180 C80,180 100,70 150,70 C200,70 220,180 270,180 Z" style="fill-opacity:.5"/></g>
+      <g class="p-orange"><path class="pf" d="M90,180 C140,180 160,90 210,90 C260,90 280,180 330,180 Z" style="fill-opacity:.45"/></g>
+      <line x1="230" y1="50" x2="230" y2="186" style="stroke:var(--ink);stroke-width:2;stroke-dasharray:6 4"/>
+      <text class="sm" x="236" y="60">boundary: unchanged</text>
+      <g class="p-slate"><text class="pt" x="40" y="204">training</text></g><g class="p-orange"><text class="pt" x="250" y="204">live</text></g>
+      <text class="sm" x="20" y="224">visible at once in the inputs: PSI, KS test</text>
+      <line x1="380" y1="14" x2="380" y2="220" style="stroke:var(--line);stroke-width:1.4"/>
+      <g class="p-rose"><text class="pt h" x="400" y="22">Concept drift: p(y | x) changes</text></g>
+      <line class="axis" x1="410" y1="180" x2="750" y2="180"/>
+      <g class="p-slate"><path class="pf" d="M450,180 C500,180 520,70 570,70 C620,70 640,180 690,180 Z" style="fill-opacity:.5"/></g>
+      <line x1="650" y1="50" x2="650" y2="186" style="stroke:var(--ink);stroke-width:2;stroke-dasharray:6 4"/>
+      <g class="p-rose"><line class="ps" x1="590" y1="50" x2="590" y2="186" style="stroke-width:3"/><path class="ps" d="M644,46 H598" style="stroke-width:2"/><path class="pd" d="M598,41 l-8,5 8,5z"/></g>
+      <text class="sm" x="656" y="60">old boundary</text><g class="p-rose"><text class="pt" x="490" y="44">new boundary</text></g>
+      <text class="sm" x="410" y="204">same inputs, new right answers</text>
+      <text class="sm" x="410" y="224">visible only when the true labels arrive</text>
+    </svg>
+    <figcaption><b>Figure.</b> Two kinds of change after deployment. Input monitors catch the left one; only late labels reveal the right one.</figcaption>
+  </figure>
+  <div class="eq f">$$ \class{sym-psi}{\mathrm{PSI}} \;=\; \sum_{i=1}^{k} \bigl(\class{sym-a}{a_i} - \class{sym-e}{e_i}\bigr)\,\ln\frac{a_i}{e_i} \qquad\text{(below 0.1: little shift; above 0.25: act)} $$</div>
+  <p class="notes-only">Section 3.3 defined distribution shift and watched a pump model age as its sensor drifted. Two kinds of change need to be kept apart. <dfn>Data drift</dfn> is a change in the inputs, \(p(x)\): a recalibrated sensor, a new supplier's material, summer instead of winter. <dfn>Concept drift</dfn> is a change in what the inputs mean, \(p(y \mid x)\): a new lubricant makes pumps fail at lower temperatures, or fraudsters change tactics, so the same input now has a different right answer. Data drift may or may not hurt accuracy. Concept drift usually does, though not always: with two equally common inputs whose failure rates move from 0.9 and 0.4 to 0.8 and 0.3, the classifier that says "fail" for the first and "no fail" for the second is right 75% of the time both before and after. Either way, no monitor of the inputs alone can see concept drift. The two kinds also blur in practice: a sensor that starts reading 2 °C high shifts the measured inputs (data drift) and also changes which outcome goes with each measured value, so it can show up in both monitors.</p>
+  <p class="notes-only">Data drift can be measured the moment the inputs arrive, without any labels. The <dfn>population stability index</dfn> (PSI), long used in credit scoring, bins one feature using the training data as reference, usually into 10 bins with 10% of the training data each, and compares the fraction of live data in each bin, \(a_i\), with the reference fraction, \(e_i\). Each bin adds \((a_i - e_i)\ln(a_i/e_i)\), which is never negative: when a bin gains data both factors are positive, when it loses data both are negative. Empty bins need a small floor such as \(10^{-4}\), or the logarithm is infinite. The common rules of thumb read PSI below 0.1 as little shift, 0.1 to 0.25 as worth watching and above 0.25 as a significant shift that needs action. They ignore the sample size: Yurdakul (2018) showed that the PSI of unchanged data depends on the number of samples and of bins, so the same threshold means different things for different monitors. With few live samples or many bins, PSI is clearly above 0 even when nothing has changed.</p>
+  <div class="example notes-only" data-title="PSI for four bins">
+    <div class="ex-prob"><p>The training data are split at their quartiles into four bins of 25% each. This week's live data fall into the bins as 10%, 20%, 30% and 40%. What is the PSI?</p></div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span>Bin 1: \((0.10 - 0.25)\ln(0.10/0.25) = (-0.15)(-0.916) = 0.1374\).</span></li>
+      <li><span>Bin 2: \((-0.05)\ln 0.8 = 0.0112\). Bin 3: \((0.05)\ln 1.2 = 0.0091\). Bin 4: \((0.15)\ln 1.6 = 0.0705\).</span></li>
+      <li><span>Sum: \(0.1374 + 0.0112 + 0.0091 + 0.0705 = 0.2282\).</span></li>
+    </ol><p class="ex-ans">PSI ≈ 0.228: a moderate shift toward the upper bins, just below the 0.25 action level.</p></div>
+  </div>
+  <p class="notes-only">The <dfn>Kolmogorov–Smirnov test</dfn> (KS) needs no bins. It compares the two cumulative distribution functions, the fraction of readings below each value, and reports their largest vertical gap \(\class{sym-D}{D}\). For a bearing temperature that is normal with standard deviation 4 °C in training and 2 °C warmer in use (half a standard deviation), the largest gap of the true distribution functions is 0.197, at the midpoint between the two means. <code>scipy.stats.ks_2samp</code> computes \(D\) and a p-value. Be careful with the p-value: with thousands of readings, the test declares tiny, harmless shifts "significant". Monitoring systems therefore alarm on the size of the change (\(D\) or PSI above a threshold chosen on past data) more than on p-values.</p>
+  <p class="notes-only">Accuracy itself can only be measured when the true outcome is known, and in engineering those are often <dfn>delayed labels</dfn>: whether a pump fails within 30 days is known 30 days later, and whether a part was truly defective may be known only after a customer return. So a deployed model is monitored in layers: input drift every hour, prediction drift (the share of "fail" predictions) every day, and accuracy as the labels trickle in. Section 5.8's anomaly detectors are useful here too: an input far from all training data deserves a flag even if the overall distribution has not moved.</p>
+  <div class="speaker">Left panel: the sensor reads hotter, the physics is the same. Right panel: the physics changed, the sensor did not. Ask which one a PSI alarm would catch. Then the formula: point out that each term is a product of two numbers with the same sign.</div>
+</section>
+
+<section class="unit" data-id="c09-s08-driftsim" data-title="Playground: a drift monitor">
+  <h3 class="sub">Watch a drift monitor</h3>
+  <div class="bench" data-widget="c9depdrift" data-title="Playground · A drift monitor on a live sensor stream"></div>
+  <p class="notes-only">The stream is a bearing temperature, normally distributed with mean 70 °C and standard deviation 4 °C in the 2,000 training readings. Every tick brings 25 new readings; the monitor compares the last 500 with the training data, using 10 bins at the training data's deciles. A pump's chance of failing within 30 days rises with temperature, and the model predicts "fail" above 76 °C. The labels arrive 12 ticks late, so the accuracy line always lags.</p>
+  <p class="notes-only">Things to try (the ranges below are from ten runs of 100 ticks per setting). Start the stream with no shift: PSI hovers around 0.02 and stayed below 0.1 in every window, while the KS statistic crosses its 5% critical value in about 8% of windows, a little more than a 5% test should, because neighboring windows share most of their readings. Move the mean by +1 °C: PSI wanders between about 0.02 and 0.17 (typically 0.08), so it sometimes enters the watch zone, while KS flags almost every window. At +2 °C, half a standard deviation, PSI sits right around the 0.25 line (typically 0.26) and flickers between watch and alarm; at +3 °C it is clearly in alarm (typically 0.55). Notice that the accuracy falls only by several points, from about 93% to about 86% at +3 °C: the model's rule is still correct, there are just more pumps near its threshold, where mistakes happen. Widen the spread to 1.5: PSI typically reaches about 0.22 though the mean has not moved. Finally reset, leave the inputs alone and tick "Concept drift": the PSI stays flat. The accuracy starts to fall 12 ticks later, when the first new labels arrive, and settles near 72% about 20 ticks after that, once the whole labeled window is new. That is the case input monitoring cannot catch.</p>
+  <div class="speaker">Run it once with no drift and ask: why is PSI not 0? Then +2 °C. Then the concept-drift box: everyone watches the PSI line, nothing happens, then the accuracy line falls. Good place to stop and discuss.</div>
+</section>
+
+<section class="unit" data-id="c09-s08-rollout" data-title="Release safely: shadow, canary, rollback">
+  <h3 class="sub">Release safely: shadow, canary, rollback and versions</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 260" role="img" aria-label="Three stages of releasing model version 2. Shadow: all requests go to version 1, which answers; a copy goes to version 2, whose answers are only logged. Canary: 95 percent of requests go to version 1 and 5 percent to version 2, both answer. Full rollout: all requests go to version 2, with a rollback path to version 1. Below, a model registry stores versions 1, 2 and 3 with the alias champion pointing to the version in use.">
+      <g class="p-slate"><text class="pt h" x="125" y="22" text-anchor="middle">1 · Shadow</text><text class="pt h" x="380" y="22" text-anchor="middle">2 · Canary</text><text class="pt h" x="635" y="22" text-anchor="middle">3 · Full rollout</text></g>
+      <g style="stroke:var(--ink-2);stroke-width:2;fill:none">
+        <path d="M30,80 H110"/><path d="M110,80 C140,80 140,60 168,60"/><path d="M110,80 C140,80 140,120 168,120" style="stroke-dasharray:5 4"/>
+        <path d="M285,80 H340"/><path d="M340,80 C370,80 370,60 398,60"/><path d="M340,80 C370,80 370,120 398,120"/>
+        <path d="M540,80 H600"/><path d="M600,80 C630,80 630,120 658,120"/><path d="M658,60 C630,60 630,60 620,60" style="stroke-dasharray:5 4"/>
+      </g>
+      <text class="sm" x="30" y="72">requests</text><text class="sm" x="285" y="72">requests</text><text class="sm" x="540" y="72">requests</text>
+      <g class="p-blue"><rect class="pf" x="170" y="44" width="70" height="32" rx="6"/><text class="pt h" x="205" y="65" text-anchor="middle">v1</text><text class="sm" x="246" y="65">answers</text></g>
+      <g class="p-teal"><rect class="pf" x="170" y="104" width="70" height="32" rx="6" style="stroke-dasharray:4 3"/><text class="pt h" x="205" y="125" text-anchor="middle">v2</text><text class="sm" x="246" y="125">logged only</text></g>
+      <g class="p-blue"><rect class="pf" x="400" y="44" width="70" height="32" rx="6"/><text class="pt h" x="435" y="65" text-anchor="middle">v1</text><text class="sm" x="476" y="65">95%</text></g>
+      <g class="p-teal"><rect class="pf" x="400" y="104" width="70" height="32" rx="6"/><text class="pt h" x="435" y="125" text-anchor="middle">v2</text><text class="sm" x="476" y="125">5%</text></g>
+      <g class="p-blue"><rect class="pf" x="660" y="44" width="70" height="32" rx="6" style="fill-opacity:.35;stroke-dasharray:4 3"/><text class="pt h" x="695" y="65" text-anchor="middle">v1</text></g>
+      <g class="p-teal"><rect class="pf" x="660" y="104" width="70" height="32" rx="6"/><text class="pt h" x="695" y="125" text-anchor="middle">v2</text><text class="sm" x="695" y="152" text-anchor="middle">100%</text></g>
+      <g class="p-rose"><text class="pt" x="560" y="44">rollback: one switch</text></g>
+      <line x1="20" y1="172" x2="740" y2="172" style="stroke:var(--line);stroke-width:1.4"/>
+      <g class="p-purple"><text class="pt h" x="20" y="198">model registry</text></g>
+      <g class="p-slate"><rect class="pf" x="170" y="184" width="120" height="44" rx="6"/><text class="pt" x="230" y="211" text-anchor="middle">version 1</text></g>
+      <g class="p-purple"><rect class="pf" x="310" y="184" width="120" height="44" rx="6" style="stroke-width:2.4"/><text class="pt h" x="370" y="211" text-anchor="middle">version 2</text></g>
+      <g class="p-slate"><rect class="pf" x="450" y="184" width="120" height="44" rx="6"/><text class="pt" x="510" y="211" text-anchor="middle">version 3</text></g>
+      <g class="p-purple"><text class="pt h" x="370" y="250" text-anchor="middle">@champion</text><path class="ps" d="M370,236 V230" style="stroke-width:2"/></g>
+      <text class="sm" x="600" y="204">each version: data, code,</text><text class="sm" x="600" y="220">metrics, exported file</text>
+    </svg>
+    <figcaption><b>Figure.</b> A new version earns live traffic step by step, and every version stays in the registry so the old one can come back at once.</figcaption>
+  </figure>
+  <p class="f">Never swap a model in one step: <b>shadow</b> it, then <b>canary</b> it, and keep the old one ready.</p>
+  <p class="notes-only">Retraining, when a drift alarm or a schedule calls for it, produces a new version, and a new version can be worse in ways the test set did not show. In a <dfn>shadow deployment</dfn> the new model receives a copy of the live requests and its answers are logged but not used; comparing them with the current model's answers and, later, with the true outcomes costs users nothing. In a <dfn>canary release</dfn> the new model then answers a small share of real requests, say 5%, while latency, error rates and the prediction distribution are watched; the share grows only while the numbers stay healthy. If anything goes wrong, rollback is one switch back to the previous version, which is still running or one command away.</p>
+  <p class="notes-only">That only works if every version is kept and identifiable: the training data snapshot, the code, the hyperparameters, the metrics and the exported file. A <dfn>model registry</dfn> stores them. In MLflow's Model Registry, for example, every model registered under the same name gets the next version number, and an alias such as <code>champion</code> points to the version in production; the serving code loads <code>models:/pump-risk@champion</code>, so moving the alias to another version changes the model without changing the code. Retraining triggers are of three kinds: a schedule (every month), a drift alarm on the inputs, and a drop in accuracy once labels arrive. Whatever starts it, the new version goes through the same tests, shadow and canary as the first.</p>
+  <div class="logo-grid compact notes-only" data-widget="logos">
+    <a href="https://mlflow.org/" data-logo="mlflow"><b>MLflow</b><span>experiment tracking and a model registry</span></a>
+    <a href="https://wandb.ai/" data-logo="weightsandbiases"><b>Weights &amp; Biases</b><span>experiment tracking and model artifacts</span></a>
+  </div>
+  <div class="speaker">Pose a hypothetical: v2 looks better on the test set, but in shadow mode it disagrees with v1 on night-shift data that the test set barely covered. Without shadowing, that is an outage; with it, a log entry.</div>
+</section>
+
+<section class="unit" data-id="c09-s08-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c09-s08-q1" data-answer="2">
+    <p class="pq">A defect classifier has been live for six months. The PSI of every input feature has stayed below 0.05, yet the returns of defective parts that passed inspection have doubled. What is the most likely explanation?</p>
+    <ul><li>The PSI threshold is too high; lower it to 0.01</li><li>The model was quantized to int8</li><li>Concept drift: the same inputs now go with different outcomes, which input monitors cannot see</li><li>Data drift in a feature the PSI did not check</li></ul>
+  </div>
+  <div class="speaker">C. Inputs that look the same but lead to different outcomes is concept drift; only labels (here, the returns) reveal it. A would just create false alarms. B would have shown up at deployment, not six months later. D is possible but the question says every feature was checked.</div>
+</section>
+
+<section class="unit" data-id="c09-s08-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Export a graph, not just weights: ONNX files run in ONNX Runtime on many kinds of hardware; check that the exported outputs match.</li>
+    <li class="f">Size is parameters × bytes. Memory falls about 300,000 times from a data-center GPU to a microcontroller.</li>
+    <li class="f">Int8 quantization: \(r \approx s(q - z)\). The zero-point stores 0 exactly; per-channel scales keep small channels alive.</li>
+    <li class="f">Quantization-aware training, pruning and distillation shrink further; check operator support on the target first.</li>
+    <li class="f">Batch serving optimizes throughput, online serving latency; batching trades one for the other.</li>
+    <li class="f">Monitor inputs (PSI, KS) at once and accuracy when labels arrive; release new versions by shadow and canary.</li>
+  </ul>
+  <div class="speaker">Close with the loop from the first figure: every box is now a skill they have seen once.</div>
+</section>
+
+<section class="unit practice" data-id="c09-s08-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="num" data-answer="-96" data-tol="0.5" data-label="\(z\) =">
+      <p>Activations range from \(r_{\min} = -0.5\) to \(r_{\max} = 3.5\). With signed 8-bit integers (−128 to 127), \(s = (r_{\max} - r_{\min})/255\) and \(z = -128 - \operatorname{round}(r_{\min}/s)\). What is the zero-point \(z\)?</p>
+      <div class="hint">First \(s = 4/255\). Then \(r_{\min}/s = -31.875\). Forgetting the −128 gives 32.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>\(s = (3.5 - (-0.5))/255 = 4/255 \approx 0.015686\).</span></li>
+          <li><span>\(r_{\min}/s = -0.5 \cdot 255/4 = -31.875\), which rounds to \(-32\).</span></li>
+          <li><span>\(z = -128 - (-32) = -96\). Check: \(0\) is stored as \(-96\) and read back as \(s(-96 - (-96)) = 0\).</span></li>
+        </ol>
+        <p class="ex-ans">\(z = -96\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+s = (3.5 - (-0.5)) / 255
+answer = -128 - round(-0.5 / s)
+</script>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.2408" data-tol="0.002" data-label="PSI =">
+      <p>The reference data fill three bins with fractions \(e = (0.5, 0.3, 0.2)\). The live data fill them with \(a = (0.3, 0.3, 0.4)\). Compute the population stability index, \(\sum (a_i - e_i)\ln(a_i/e_i)\).</p>
+      <div class="hint">Each term is positive. The middle bin adds 0. Use the natural logarithm.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Bin 1: \((0.3 - 0.5)\ln(0.3/0.5) = (-0.2)(-0.5108) = 0.1022\).</span></li>
+          <li><span>Bin 2: \(0 \cdot \ln 1 = 0\).</span></li>
+          <li><span>Bin 3: \((0.4 - 0.2)\ln 2 = 0.2 \cdot 0.6931 = 0.1386\).</span></li>
+          <li><span>Sum: \(0.1022 + 0 + 0.1386 = 0.2408\).</span></li>
+        </ol>
+        <p class="ex-ans">PSI ≈ 0.241, a moderate shift just below the 0.25 rule-of-thumb action level.</p>
+      </div>
+      <script type="text/x-python" class="key">
+import math
+e, a = [0.5, 0.3, 0.2], [0.3, 0.3, 0.4]
+answer = sum((ai - ei) * math.log(ai / ei) for ai, ei in zip(a, e))
+</script>
+    </div>
+    <div class="pq" data-type="num" data-answer="10.5" data-tol="0.05" data-label="MB saved =">
+      <p>An image model has 3.5 million parameters stored as 32-bit floats. How many megabytes (1 MB = 10⁶ bytes) do you save by storing them as 8-bit integers instead? Ignore the few bytes of scales.</p>
+      <div class="hint">32-bit floats take 4 bytes each, 8-bit integers 1 byte. Giving the int8 size (3.5) instead of the saving is a common slip.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Float: \(3.5\times10^6 \times 4 = 14\times10^6\) bytes = 14 MB.</span></li>
+          <li><span>Int8: \(3.5\times10^6 \times 1\) byte = 3.5 MB.</span></li>
+          <li><span>Saved: \(14 - 3.5 = 10.5\) MB, three quarters of the file.</span></li>
+        </ol>
+        <p class="ex-ans">10.5 MB.</p>
+      </div>
+      <script type="text/x-python" class="key">
+p = 3.5e6
+answer = (4 * p - 1 * p) / 1e6
+</script>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="312500" data-min="2" data-max="8" data-log>
+      <p>Estimate: an NVIDIA H100 has 80 GB of memory; the nRF52840 microcontroller has 256 KB of RAM. About how many times more memory does the GPU have? (Use 1 GB = 10⁹ and 1 KB = 10³ bytes.)</p>
+      <div class="why">80 × 10⁹ / (256 × 10³) = 312,500: about 300,000 times. With 1 KB = 1,024 bytes it is about 305,000, the same order of magnitude.</div>
+      <div class="sol"><p>\(80\times10^9 / (256\times10^3) = 312{,}500\). A model that fills a GPU must shrink by more than five orders of magnitude to fit a microcontroller, which is why TinyML models are designed small from the start rather than compressed from large ones.</p></div>
+      <script type="text/x-python" class="key">
+answer = 80e9 / 256e3
+</script>
+    </div>
+    <div class="pq" data-type="choice" data-answer="2">
+      <p>Requests arrive every 5 ms. A batch of \(B\) requests takes \(10 + B\) ms to run. What is the smallest batch size with which the server keeps up with the traffic?</p>
+      <ol>
+        <li>1<span class="why">One request takes 11 ms, but a new one arrives every 5 ms: the server finishes about 91 per second while 200 arrive.</span></li>
+        <li>2<span class="why">Two requests take 12 ms, about 167 per second, still fewer than the 200 that arrive.</span></li>
+        <li>3<span class="why">Right. Three requests take 13 ms, about 231 per second, more than the 200 that arrive.</span></li>
+        <li>8<span class="why">8 keeps up too, but it is not the smallest, and every request waits longer for its batch to fill.</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Arrivals: one every 5 ms, so 200 per second.</span></li>
+          <li><span>Capacity with batch \(B\): \(1000\,B/(10 + B)\) per second. Keeping up needs \(1000B/(10+B) \ge 200\), that is \(5B \ge 10 + B\), so \(B \ge 2.5\).</span></li>
+          <li><span>The smallest whole batch is 3 (capacity 231 per second).</span></li>
+        </ol>
+        <p class="ex-ans">\(B = 3\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+answer = min(B for B in range(1, 100) if 1000 * B / (10 + B) >= 200)
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>An ONNX model file <mark data-fix="can run on many kinds of hardware through ONNX Runtime's execution providers" data-alts="can only be run on Windows computers|can only be run on the machine it was exported on">can only be run on NVIDIA GPUs</mark>.</p>
+      <div class="why">ONNX Runtime hands the parts of a graph that each execution provider supports to that provider: CUDA and TensorRT for NVIDIA GPUs, OpenVINO for Intel, CoreML for Apple, QNN for Qualcomm and more, with the default central processing unit (CPU) provider running whatever a provider does not support. So one compatible file runs on many kinds of hardware, though how much of it is accelerated depends on the operators each provider supports.</div>
+    </div>
+    <div class="pq" data-type="sort" data-bins="Data drift: the inputs change|Concept drift: the right answers change">
+      <p>Sort each change after deployment.</p>
+      <ul>
+        <li data-bin="0">A new production line runs hotter, so more pumps operate at high temperatures; at any given temperature, pumps fail exactly as often as before<span class="why">the inputs move; the chance of failure at each temperature, p(y | x), has not changed.</span></li>
+        <li data-bin="1">A new lubricant makes pumps fail at lower temperatures than before<span class="why">the same temperature now goes with a different outcome.</span></li>
+        <li data-bin="0">The plant starts making a larger part, so the camera sees bigger objects<span class="why">the images look different; what counts as a defect is the same.</span></li>
+        <li data-bin="1">The quality team tightens the definition of "defective"<span class="why">the same part now gets a different label.</span></li>
+        <li data-bin="0">Summer brings higher ambient temperatures than the winter training data<span class="why">a seasonal shift in the inputs.</span></li>
+      </ul>
+      <div class="why">Data drift changes what the model sees and can be detected from the inputs alone. Concept drift changes what the right answer is for the same input; it shows up only in the labels, and it often, though not always, lowers accuracy.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of shipping an int8 model to an edge device in order.</p>
+      <ol><li>Train the float model and test it</li><li>Export it to a portable format such as ONNX</li><li>Check that the exported model gives the same outputs on test inputs</li><li>Quantize to int8 with a few hundred calibration inputs</li><li>Measure accuracy and latency on the target device</li><li>Release it to a few devices first, then to all, while monitoring</li></ol>
+      <ul class="trap"><li>Choose the quantization ranges from the test set<span class="why">ranges come from calibration data drawn from the training distribution; tuning anything on the test set makes its score optimistic.</span></li></ul>
+      <div class="why">Export, then verify, then shrink, then measure on the real hardware, then release gradually: each step catches a different failure.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="3">
+      <p>This code should quantize an array <code>r</code> to int8 and read it back. Click the line at fault.</p>
+      <ol class="code"><li data-hint="The scale is the range over 255 steps: fine.">s = (r.max() - r.min()) / 255</li><li data-hint="This maps r.min() to −128: fine.">z = int(-128 - round(r.min() / s))</li><li data-hint="Round, shift by z, clip to the int8 range: fine.">q = np.clip(np.round(r / s) + z, -128, 127)</li><li>r_hat = s * q + z</li></ol>
+      <div class="why">Dequantization is \(\hat r = s(q - z)\): subtract the zero-point first, then multiply by the scale. <code>s * q + z</code> adds an integer offset to a real number and gives nonsense for every \(z \ne 0\).</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">I need to serve my PyTorch model as a web service and also run it on a Raspberry Pi. What should I do?</div>
+      <div class="reply"><span class="s">Export the model to ONNX and run it with ONNX Runtime, which works on both the server and the Pi's Arm processor.</span> <span class="s bad">For the web service, use TorchServe, the standard PyTorch model server.<span class="why">TorchServe was archived in August 2025 and gets no more updates or security patches. A small FastAPI service around ONNX Runtime, or another maintained server, is a safer choice.</span></span> <span class="s">Quantizing to int8 shrinks the file about four times and usually speeds up inference on the Pi's CPU.</span> <span class="s bad">Int8 quantization never changes the predictions, so there is no need to test the quantized model.<span class="why">Rounding changes every weight a little and can change some predictions; channels with small weights can vanish with one scale per tensor. Always measure the quantized model's accuracy on held-out data.</span></span></div>
+    </div>
+  </div>
+</section>
+
+<section class="unit py" data-id="c09-s08-pyquant" data-title="Int8 quantization from scratch">
+  <h3 class="sub">Int8 quantization from scratch</h3>
+  <p class="notes-only">The cell implements the affine scheme of this section, checks it on the worked example, and then repeats the playground's experiment with its own random model: a hidden layer whose channels differ in size by a factor of 30, quantized with one scale for the layer or one per channel. With this seed the float model scores 0.940; one scale per layer falls to 0.875 at 4 bits and 0.592 at 3 bits, while one scale per channel stays at 0.938 and 0.942, and only 2 bits per channel cost real accuracy (0.818). A different seed moves the numbers, not the pattern.</p>
+  <div class="cell" data-cell="c09-s08-quant"><script type="text/x-python">
+import numpy as np
+
+def affine_params(rmin, rmax, bits=8):
+    """Scale and zero-point that map [rmin, rmax] (which must contain 0) onto the signed integers."""
+    qmin, qmax = -2 ** (bits - 1), 2 ** (bits - 1) - 1
+    s = (rmax - rmin) / (qmax - qmin)
+    z = int(qmin - round(rmin / s))
+    return s, z, qmin, qmax
+
+quantize = lambda r, s, z, qmin, qmax: np.clip(np.round(r / s) + z, qmin, qmax).astype(np.int32)
+dequantize = lambda q, s, z: s * (q - z)
+
+s, z, qmin, qmax = affine_params(-1.0, 3.0)                    # the worked example
+q = quantize(np.array([-1.0, 0.0, 1.234, 3.0]), s, z, qmin, qmax)
+print(f"s = {s:.5f}, z = {z}, q = {q}, back: {np.round(dequantize(q, s, z), 4)}")
+
+# A tiny classifier: 6 inputs -> 16 ReLU channels -> 3 classes, channels with very different weight ranges
+rng = np.random.default_rng(3)
+means = 2.5 * np.array([[1, 0, 0, .5, 0, 0], [0, 1, 0, 0, .5, 0], [0, 0, 1, 0, 0, .5]])
+def make(n):
+    y = np.arange(n) % 3
+    return means[y] + rng.normal(size=(n, 6)), y
+Xtr, ytr = make(600); Xte, yte = make(600)
+c = 30.0 ** (-rng.permutation(16) / 15)                        # channel scales from 1 down to 1/30
+W1 = rng.normal(size=(16, 6)); b1 = 0.5 * rng.normal(size=16)
+H = np.maximum(0, Xtr @ W1.T + b1)
+A = np.c_[H, np.ones(len(H))]
+W2 = np.linalg.solve(A.T @ A + 0.6 * np.diag([1] * 16 + [0]), A.T @ np.eye(3)[ytr])
+W1s, b1s, W2s = W1 * c[:, None], b1 * c, W2.copy(); W2s[:16] /= c[:, None]   # same function, uneven channels
+
+def acc(W):
+    h = np.maximum(0, Xte @ W.T + b1s)
+    return np.mean(np.argmax(np.c_[h, np.ones(len(h))] @ W2s, axis=1) == yte)
+
+def quant_sym(W, bits, per_channel):
+    qmax = 2 ** (bits - 1) - 1
+    m = np.abs(W).max(axis=1, keepdims=True) if per_channel else np.abs(W).max()
+    s = m / qmax
+    return s * np.clip(np.round(W / s), -qmax, qmax)
+
+print(f"float accuracy {acc(W1s):.3f}")
+for bits in (8, 4, 3, 2):
+    print(f"{bits} bits: one scale per layer {acc(quant_sym(W1s, bits, False)):.3f}, per channel {acc(quant_sym(W1s, bits, True)):.3f}")
+</script></div>
+</section>
+
+<section class="unit py" data-id="c09-s08-pydrift" data-title="Drift statistics and a batching toy">
+  <h3 class="sub">Drift statistics, model sizes and a batching toy</h3>
+  <p class="notes-only">The first cell uses SciPy, which is a larger download than NumPy the first time it runs in your browser. It computes PSI with equal-frequency bins from the training data and the KS statistic from scratch, compares the latter with <code>scipy.stats.ks_2samp</code>, and repeats the PSI worked example. Notice how small the p-values are for a 1 °C shift: with 2,500 readings almost any change is "significant".</p>
+  <div class="cell" data-cell="c09-s08-drift"><script type="text/x-python">
+import numpy as np
+from scipy.stats import ks_2samp
+
+def psi(reference, live, bins=10, eps=1e-4):
+    """Population stability index with equal-frequency bins taken from the reference data."""
+    edges = np.quantile(reference, np.linspace(0, 1, bins + 1)[1:-1])
+    e = np.bincount(np.searchsorted(edges, reference, side="right"), minlength=bins) / len(reference)
+    a = np.bincount(np.searchsorted(edges, live, side="right"), minlength=bins) / len(live)
+    e, a = np.maximum(e, eps), np.maximum(a, eps)
+    return np.sum((a - e) * np.log(a / e))
+
+def ks_statistic(x, y):
+    """Largest gap between the two empirical distribution functions."""
+    grid = np.sort(np.r_[x, y])
+    Fx = np.searchsorted(np.sort(x), grid, side="right") / len(x)
+    Fy = np.searchsorted(np.sort(y), grid, side="right") / len(y)
+    return np.max(np.abs(Fx - Fy))
+
+rng = np.random.default_rng(1)
+train = rng.normal(70, 4, 2000)                                   # bearing temperature in the training data
+cases = {"no drift": rng.normal(70, 4, 500), "+1 °C": rng.normal(71, 4, 500),
+         "+2 °C": rng.normal(72, 4, 500), "spread x1.5": rng.normal(70, 6, 500)}
+for name, live in cases.items():
+    r = ks_2samp(train, live)
+    print(f"{name:12s} PSI {psi(train, live):.3f}   KS {ks_statistic(train, live):.4f} (scipy {r.statistic:.4f}, p = {r.pvalue:.2g})")
+
+e, a = np.full(4, 0.25), np.array([0.10, 0.20, 0.30, 0.40])        # the worked example
+print("worked example PSI:", round(float(np.sum((a - e) * np.log(a / e))), 4))
+</script></div>
+  <p class="notes-only">The second cell does the size arithmetic of the hardware ladder and prints the batching table of the serving unit.</p>
+  <div class="cell" data-cell="c09-s08-size"><script type="text/x-python">
+# What a model weighs: parameters x bytes per parameter
+models = {"ResNet-18 (torchvision)": 11_689_512, "a 20,000-parameter keyword model": 20_000}
+for name, p in models.items():
+    print(f"{name:34s} float32 {4 * p / 1e6:8.3f} MB   int8 {p / 1e6:8.3f} MB")
+print("fits 256 KB of RAM in int8?", {name: p <= 256 * 1024 for name, p in models.items()})
+
+# A toy server: requests arrive every 5 ms (200 per second); one batch of B requests takes 10 ms + 1 ms per request.
+gap, fixed, per_item = 5.0, 10.0, 1.0
+print("\n  B  batch time  capacity/s  wait to fill  rough latency")
+for B in (1, 2, 3, 4, 8, 16, 32):
+    t = fixed + per_item * B                  # milliseconds to run one batch
+    capacity = 1000 * B / t                   # requests per second the server can finish
+    wait = (B - 1) / 2 * gap                  # average wait for the batch to fill
+    latency = f"{wait + t:6.1f} ms" if capacity >= 1000 / gap else "queue grows without limit"
+    print(f"{B:3d}  {t:7.1f} ms  {capacity:10.1f}  {wait:9.1f} ms  {latency}")
+</script></div>
+</section>
+
+<section class="unit py" data-id="c09-s08-morepy" data-title="More Python: export and serve">
+  <h3 class="sub">More Python: export to ONNX, convert for LiteRT, serve with FastAPI</h3>
+  <p>The notes hold three listings to run on your own computer:</p>
+  <ul><li>export a PyTorch model to ONNX, check it with ONNX Runtime, quantize it,</li><li>convert a PyTorch model to a LiteRT <code>.tflite</code> file,</li><li>a FastAPI web service around the ONNX model.</li></ul>
+  <p class="notes-only">The first listing follows the PyTorch and ONNX Runtime documentation. It exports a tiny network with the <code>torch.export</code>-based exporter (<code>dynamo=True</code>, the default since PyTorch 2.9), runs the file in ONNX Runtime on the CPU, compares the outputs with PyTorch's, and makes an int8 copy with ONNX Runtime's dynamic quantization.</p>
+  <div class="cell notes-only" data-cell="c09-s08-onnx" data-static data-note="PyTorch and ONNX Runtime do not run in the browser. Install them with pip install torch onnx onnxscript onnxruntime and run this in Colab or your own Python."><script type="text/x-python">
+import numpy as np
+import torch
+import onnxruntime as ort
+from onnxruntime.quantization import quantize_dynamic
+
+model = torch.nn.Sequential(torch.nn.Linear(6, 16), torch.nn.ReLU(), torch.nn.Linear(16, 3)).eval()
+x = torch.randn(1, 6)
+torch.onnx.export(model, (x,), "tiny.onnx", input_names=["input"], output_names=["scores"], dynamo=True)
+
+sess = ort.InferenceSession("tiny.onnx", providers=["CPUExecutionProvider"])   # list GPU providers first if you have them
+name = sess.get_inputs()[0].name
+onnx_out = sess.run(None, {name: x.numpy()})[0]
+torch_out = model(x).detach().numpy()
+print("largest difference:", np.abs(onnx_out - torch_out).max())            # should be tiny, around 1e-7
+
+quantize_dynamic("tiny.onnx", "tiny.int8.onnx")                               # int8 weights, activations scaled at run time
+</script></div>
+  <p class="notes-only">LiteRT converts PyTorch models with the <code>litert-torch</code> package. The model must be capturable by <code>torch.export</code>. The conversion below gives a float model; LiteRT's documentation now recommends quantizing the converted model with its separate quantization tools rather than during conversion, so follow its current quantization guide for the int8 step.</p>
+  <div class="cell notes-only" data-cell="c09-s08-litert" data-static data-note="Needs pip install litert-torch torchvision; run it on your own computer or in Colab."><script type="text/x-python">
+import torch
+import torchvision
+import litert_torch
+
+resnet18 = torchvision.models.resnet18(weights=torchvision.models.ResNet18_Weights.IMAGENET1K_V1)
+sample_inputs = (torch.randn(1, 3, 224, 224),)          # resize and normalize real images the same way as in training
+
+edge_model = litert_torch.convert(resnet18.eval(), sample_inputs)
+edge_model.export("resnet18.tflite")                    # a float32 LiteRT model; quantize it afterwards
+</script></div>
+  <p class="notes-only">A minimal online service: FastAPI checks that the request body has the right fields (through a Pydantic model, which here also requires exactly six numbers, so a request with the wrong number of features gets a 422 validation error instead of reaching the model), and ONNX Runtime runs the exported file. Start it with <code>fastapi dev main.py</code> and send a POST request to <code>/predict</code>; in production, run it with <code>fastapi run</code> inside a container.</p>
+  <div class="cell notes-only" data-cell="c09-s08-fastapi" data-static data-note="Save as main.py next to tiny.onnx. Needs pip install &quot;fastapi[standard]&quot; onnxruntime numpy."><script type="text/x-python">
+import numpy as np
+import onnxruntime as ort
+from typing import Annotated
+from fastapi import FastAPI
+from pydantic import BaseModel, Field
+
+sess = ort.InferenceSession("tiny.onnx", providers=["CPUExecutionProvider"])   # load once, at start-up
+input_name = sess.get_inputs()[0].name
+app = FastAPI()
+
+class Reading(BaseModel):
+    features: Annotated[list[float], Field(min_length=6, max_length=6)]   # exactly six numbers, same order and units as in training
+
+@app.post("/predict")
+def predict(reading: Reading):
+    x = np.asarray([reading.features], dtype=np.float32)
+    scores = sess.run(None, {input_name: x})[0][0]
+    return {"class": int(np.argmax(scores)), "scores": scores.tolist()}   # log inputs and outputs for the drift monitor
+</script></div>
+  <div class="speaker">These listings are in the notes only. Open the notes to copy them.</div>
+</section>
+
+<section class="unit py" data-id="c09-s08-exq" data-title="Exercise: int8 quantization">
+  <h3 class="sub">Exercise: quantize and read back</h3>
+  <div class="exercise" data-ex="c09-s08-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete the three functions for signed 8-bit affine quantization. <code>affine_params(rmin, rmax)</code> returns the scale \(s = (r_{\max} - r_{\min})/255\) and the integer zero-point \(z = -128 - \operatorname{round}(r_{\min}/s)\) (the range always contains 0). <code>quantize(r, s, z)</code> returns <code>round(r / s) + z</code> clipped to −128…127, as integers. <code>dequantize(q, s, z)</code> returns \(s(q - z)\).</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def affine_params(rmin, rmax):
+    s = 1.0      # TODO: the range over 255 steps
+    z = 0        # TODO: the integer that stands for 0
+    return s, z
+
+def quantize(r, s, z):
+    q = np.round(np.asarray(r) / s)     # TODO: shift by z and clip to the int8 range
+    return q.astype(np.int32)
+
+def dequantize(q, s, z):
+    return s * np.asarray(q)            # TODO: subtract the zero-point first
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+_s, _z = affine_params(-1.0, 3.0)
+check("scale for [-1, 3]", abs(_s - 4 / 255) < 1e-12, "s = (rmax - rmin) / 255")
+check("zero-point for [-1, 3] is -64", int(_z) == -64, "z = -128 - round(rmin / s): rmin / s = -63.75 rounds to -64")
+_q = quantize(_np.array([-1.0, 0.0, 1.234, 3.0]), _s, _z)
+check("worked example: q = [-128, -64, 15, 127]", list(_np.asarray(_q)) == [-128, -64, 15, 127], "add z after rounding: round(1.234 / s) = 79, plus z = -64 gives 15")
+check("values outside the range are clipped", list(_np.asarray(quantize(_np.array([-5.0, 9.0]), _s, _z))) == [-128, 127], "use np.clip(..., -128, 127)")
+check("0 comes back exactly", abs(float(dequantize(quantize(0.0, _s, _z), _s, _z))) < 1e-12, "dequantize is s * (q - z)")
+_r = _np.random.default_rng(2).uniform(-0.5, 3.5, 200)
+_s2, _z2 = affine_params(-0.5, 3.5)
+_err = _np.abs(dequantize(quantize(_r, _s2, _z2), _s2, _z2) - _r).max()
+check("round trip error at most half a step", int(_z2) == -96 and _err <= _s2 / 2 + 1e-12, "for [-0.5, 3.5] the zero-point is -96 and no value should move by more than s / 2")
+</script>
+    <script type="text/x-python" class="solution">
+def affine_params(rmin, rmax):
+    s = (rmax - rmin) / 255
+    z = int(-128 - round(rmin / s))
+    return s, z
+
+def quantize(r, s, z):
+    q = np.clip(np.round(np.asarray(r) / s) + z, -128, 127)
+    return q.astype(np.int32)
+
+def dequantize(q, s, z):
+    return s * (np.asarray(q) - z)
+</script>
+  </div>
+  <div class="speaker">The usual mistake is in dequantize: s * q + z, or forgetting z altogether. The "0 comes back exactly" test catches both.</div>
+</section>
+
+<section class="unit py" data-id="c09-s08-exp" data-title="Exercise: population stability index">
+  <h3 class="sub">Exercise: the population stability index</h3>
+  <div class="exercise" data-ex="c09-s08-ex2" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>psi(reference, live, bins=10)</code>. Cut the reference data into <code>bins</code> equal-frequency bins at its quantiles (the edges are given), find the fraction of the reference data \(e_i\) and of the live data \(a_i\) in each bin, floor both at <code>1e-4</code> so empty bins do not give an infinite logarithm, and return \(\sum_i (a_i - e_i)\ln(a_i/e_i)\).</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def psi(reference, live, bins=10, eps=1e-4):
+    reference, live = np.asarray(reference, float), np.asarray(live, float)
+    edges = np.quantile(reference, np.linspace(0, 1, bins + 1)[1:-1])     # inner bin edges
+    e = np.bincount(np.searchsorted(edges, reference, side="right"), minlength=bins) / len(reference)
+    a = np.zeros(bins)      # TODO: the fraction of the live data in each bin, the same way
+    # TODO: floor e and a at eps
+    return 0.0              # TODO: the sum of (a - e) * log(a / e)
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(r, l, bins=10, eps=1e-4):
+    r, l = _np.asarray(r, float), _np.asarray(l, float)
+    ed = _np.quantile(r, _np.linspace(0, 1, bins + 1)[1:-1])
+    e = _np.bincount(_np.searchsorted(ed, r, side="right"), minlength=bins) / len(r)
+    a = _np.bincount(_np.searchsorted(ed, l, side="right"), minlength=bins) / len(l)
+    e, a = _np.maximum(e, eps), _np.maximum(a, eps)
+    return float(_np.sum((a - e) * _np.log(a / e)))
+_g = _np.random.default_rng(7)
+_tr = _g.normal(70, 4, 2000)
+check("identical data give 0", abs(psi(_tr, _tr)) < 1e-9, "when live = reference every term is 0")
+_l1 = _g.normal(72, 4, 500)
+check("a 2-degree shift", abs(psi(_tr, _l1) - _ref(_tr, _l1)) < 1e-9 and psi(_tr, _l1) > 0.1, "a_i: count the live data in the same bins (np.searchsorted with the same edges) and divide by len(live)")
+_l2 = _np.full(300, 100.0)
+check("all live data in one bin: finite", _np.isfinite(psi(_tr, _l2)) and abs(psi(_tr, _l2) - _ref(_tr, _l2)) < 1e-6, "empty bins give log(0): floor a and e at eps with np.maximum")
+_l3 = _g.normal(70, 6, 500)
+check("four bins, wider spread", abs(psi(_tr, _l3, bins=4) - _ref(_tr, _l3, bins=4)) < 1e-9, "use the bins argument, not a fixed 10")
+</script>
+    <script type="text/x-python" class="solution">
+def psi(reference, live, bins=10, eps=1e-4):
+    reference, live = np.asarray(reference, float), np.asarray(live, float)
+    edges = np.quantile(reference, np.linspace(0, 1, bins + 1)[1:-1])
+    e = np.bincount(np.searchsorted(edges, reference, side="right"), minlength=bins) / len(reference)
+    a = np.bincount(np.searchsorted(edges, live, side="right"), minlength=bins) / len(live)
+    e, a = np.maximum(e, eps), np.maximum(a, eps)
+    return float(np.sum((a - e) * np.log(a / e)))
+</script>
+  </div>
+  <div class="speaker">The third test is the one that matters in practice: a sensor that fails and reports a constant puts everything in one bin.</div>
+</section>

@@ -1,0 +1,726 @@
+<!-- Section 9.7 · Self-supervised and contrastive learning (Chapter 9, Deep learning architectures) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "z": "z_i: the embedding of view i, the output of the projection head scaled to length 1. Two embeddings are compared by their dot product, which is then their cosine similarity.",
+    "s": "s_ik: the cosine similarity of the embeddings of views i and k, between −1 and 1.",
+    "tau": "τ (tau): the temperature. Similarities are divided by τ before the softmax; a small τ makes the softmax sharp, a large τ makes it flat.",
+    "N": "N: the number of images in a batch. With two views per image the batch holds 2N views, and each view has 2N − 2 negatives.",
+    "ip": "i⁺: the index of the partner of view i, the other view of the same image (the positive).",
+    "ell": "ℓ_i: the loss of view i, minus the log of the softmax probability that view i picks its partner among the 2N − 1 other views.",
+    "f": "f: the encoder, for example a ResNet-50 or a vision transformer. It maps a view to its representation h. It is kept after training.",
+    "g": "g: the projection head, a small multilayer perceptron that maps h to z. The loss is computed on z; g is thrown away after training.",
+    "h": "h: the representation, the output of the encoder f. This is what you reuse for new tasks."
+  },
+  "glossary": {
+    "self-supervised learning": "Learning from labels that are cut out of the data themselves, such as a hidden part of the input, instead of labels written by people.",
+    "pretext task": "A made-up prediction task whose labels come free from the data (the rotation applied to an image, its hidden patches, the next frame). It is solved only to learn a useful representation.",
+    "representation": "The vector a trained network computes for an input, used as features for other tasks. A good representation puts similar inputs close together and makes the task easy for a simple model.",
+    "downstream task": "The task you actually care about (classify defects, find similar parts), learned on top of a pretrained representation, usually with few labels.",
+    "masked image modeling": "A pretext task for images: hide part of the image, usually patches, and train the network to predict what is hidden.",
+    "masked autoencoder": "An autoencoder trained to reconstruct the hidden patches of an image from the visible ones. In MAE, the encoder sees only the visible patches and a small decoder fills in the rest.",
+    "contrastive learning": "Learning a representation by comparing examples: pull together the embeddings of two views of the same input and push apart the embeddings of different inputs.",
+    "view": "One randomly augmented copy of an input. Contrastive methods make two views of each image.",
+    "positive pair": "Two views of the same input. Their embeddings should be similar.",
+    "negative": "A view of a different input in the batch. Its embedding should be dissimilar to the anchor's.",
+    "InfoNCE": "A contrastive loss: a cross-entropy over one positive and many negatives, where the positive should get the largest similarity. The name comes from noise-contrastive estimation (NCE).",
+    "NT-Xent": "Normalized temperature-scaled cross-entropy, SimCLR's name for its InfoNCE loss: cosine similarities divided by a temperature, then a softmax over all other views in the batch.",
+    "temperature": "The number τ that similarities are divided by before a softmax. Small τ: a sharp softmax that concentrates on the hardest negatives. Large τ: a flat softmax.",
+    "projection head": "A small network placed between the encoder and a contrastive loss during training, and thrown away afterwards.",
+    "hard negative": "A negative whose embedding is very similar to the anchor's, such as a different image of the same kind of object. It receives most of the push.",
+    "collapse": "A failure of self-supervised training in which the encoder maps every input to the same vector (or to a few), which makes any similarity-only loss perfect and the representation useless.",
+    "momentum encoder": "A copy of the network whose weights are a slowly updated moving average of the trained network's weights. Used for targets or keys in MoCo, BYOL and DINO.",
+    "stop-gradient": "An operation that treats a value as a constant during backpropagation, so no gradient flows into the branch that produced it.",
+    "linear probe": "An evaluation of a frozen representation: train only one linear layer on top of it with the labels of a downstream task, and report its test accuracy.",
+    "k-NN evaluation": "An evaluation of a frozen representation: classify each test input by a vote of its k nearest labeled training inputs in the representation space.",
+    "frozen features": "Representations computed by a pretrained encoder whose weights are not changed during the downstream training.",
+    "alignment": "In contrastive learning, the property that the two views of an input have nearby embeddings.",
+    "uniformity": "In contrastive learning, the property that the embeddings of different inputs spread out over the whole sphere instead of bunching up."
+  },
+  "references": [
+    { "text": "T. Chen, S. Kornblith, M. Norouzi, G. Hinton, A simple framework for contrastive learning of visual representations (SimCLR), ICML 2020.", "url": "https://arxiv.org/abs/2002.05709" },
+    { "text": "A. van den Oord, Y. Li, O. Vinyals, Representation learning with contrastive predictive coding (CPC; introduces the InfoNCE loss), 2018.", "url": "https://arxiv.org/abs/1807.03748" },
+    { "text": "K. He, H. Fan, Y. Wu, S. Xie, R. Girshick, Momentum contrast for unsupervised visual representation learning (MoCo), CVPR 2020.", "url": "https://arxiv.org/abs/1911.05722" },
+    { "text": "J.-B. Grill et al., Bootstrap your own latent: a new approach to self-supervised learning (BYOL), NeurIPS 2020.", "url": "https://arxiv.org/abs/2006.07733" },
+    { "text": "X. Chen, K. He, Exploring simple Siamese representation learning (SimSiam), CVPR 2021.", "url": "https://arxiv.org/abs/2011.10566" },
+    { "text": "M. Caron, H. Touvron, I. Misra, H. Jégou, J. Mairal, P. Bojanowski, A. Joulin, Emerging properties in self-supervised vision transformers (DINO), 2021.", "url": "https://arxiv.org/abs/2104.14294" },
+    { "text": "M. Oquab et al., DINOv2: learning robust visual features without supervision, 2023.", "url": "https://arxiv.org/abs/2304.07193" },
+    { "text": "K. He, X. Chen, S. Xie, Y. Li, P. Dollár, R. Girshick, Masked autoencoders are scalable vision learners (MAE), 2021.", "url": "https://arxiv.org/abs/2111.06377" },
+    { "text": "S. Gidaris, P. Singh, N. Komodakis, Unsupervised representation learning by predicting image rotations, ICLR 2018.", "url": "https://arxiv.org/abs/1803.07728" },
+    { "text": "R. Zhang, P. Isola, A. A. Efros, Colorful image colorization, ECCV 2016.", "url": "https://arxiv.org/abs/1603.08511" },
+    { "text": "T. Wang, P. Isola, Understanding contrastive representation learning through alignment and uniformity on the hypersphere, ICML 2020.", "url": "https://arxiv.org/abs/2005.10242" },
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Chapter 15, Representation learning." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Background on representations, transformers and the softmax cross-entropy." },
+    { "text": "torchvision documentation: transforms v2.", "url": "https://docs.pytorch.org/vision/stable/transforms.html" },
+    { "text": "Hugging Face Transformers documentation: DINOv2.", "url": "https://huggingface.co/docs/transformers/model_doc/dinov2" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c09-s07-head" data-title="Self-supervised and contrastive learning">
+  <h2>Self-supervised and contrastive learning</h2>
+  <p>Labels are slow and expensive; raw images, sounds and sensor logs pile up for free. This section shows how a network can learn useful features from unlabeled data alone: by predicting a hidden part of its input, or by learning which two pictures are views of the same thing. A few labels on top of such features then go a long way.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>explain pretext tasks and masked modeling, from rotation prediction to the masked autoencoder (MAE),</li>
+      <li>describe the contrastive recipe of SimCLR (a simple framework for contrastive learning of visual representations): views, encoder, projection head, negatives,</li>
+      <li>compute the InfoNCE loss (named after noise-contrastive estimation) with a temperature by hand and say what the temperature and the batch size do,</li>
+      <li>explain collapse and how BYOL (Bootstrap Your Own Latent) and DINO (self-distillation with no labels) avoid it without negatives,</li>
+      <li>evaluate a frozen representation with a linear probe and with k-nearest neighbors (k-NN).</li>
+    </ul>
+  </div>
+  <div class="speaker">Open with a question: you have 200,000 photos of welds and labels for 300 of them. What can the other 199,700 teach a network? This section's answer: a lot, if you invent the right question to ask them.</div>
+</section>
+
+<section class="unit" data-id="c09-s07-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+  <figure>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 9.7, Self-supervised and contrastive learning. Start here: why, with Labels are scarce. Hide it: hide, predict, with Pretext tasks, Masked modeling. Pull, push: contrast, with Same or different, SimCLR, InfoNCE loss. Avoid collapse: train it, with No negatives?, Try it, What matters, BYOL, DINO. Evaluate: use it, with Probe and k-NN, Where it leads, Practice."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="235" x2="320" y2="82" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="250" y="127.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="196" y="2" width="248" height="80" rx="12" style="stroke-width:2"/><foreignObject x="208" y="9.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Why</div></foreignObject><svg class="licon" x="384" y="8" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 3.5a8 8 0 0 1 6.9 12l1.4 4.4-4.4-1.4A8 8 0 1 1 12 3.5z"/><path d="M9.8 9.6a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .7-1 1.4v.4"/><circle class="i-f" cx="12" cy="16.3" r="1"/></svg></g><g class="p-slate"><foreignObject x="208" y="49.8" width="230" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-why"><span class="secno"></span>Labels are scarce</span></div></foreignObject></g></g><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="235" x2="206" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="172.8" y="174.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">hide it</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="115.5" width="200" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="122.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Hide, predict</div></foreignObject><svg class="licon" x="146" y="121.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="3" y="4.5" width="18" height="15" rx="2"/><circle class="i-f" cx="8.6" cy="9.4" r="1.8"/><path d="M3.6 17l5-5 3.4 3.4 3-3 5.4 5.2"/></svg></g><g class="p-blue"><foreignObject x="18" y="163.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-pretext"><span class="secno"></span>Pretext tasks</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="186.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-masked"><span class="secno"></span>Masked modeling</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="235" x2="434" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="317.5" y="170.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">pull, push</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="434" y="104" width="200" height="126" rx="12" style="stroke-width:2"/><foreignObject x="446" y="111.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Contrast</div></foreignObject><svg class="licon" x="574" y="110" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><circle class="i-s" cx="5" cy="12" r="2.7"/><circle class="i-f" cx="19" cy="12" r="2.7"/><path d="M7.8 12h7.8M13.6 9.6 16 12l-2.4 2.4"/><path class="i-d" d="M5 8.6C7 4 17 4 19 8.6"/></svg></g><g class="p-teal"><foreignObject x="446" y="151.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-contrast"><span class="secno"></span>Same or different</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="174.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-simclr"><span class="secno"></span>SimCLR</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="197.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-infonce"><span class="secno"></span>InfoNCE loss</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="235" x2="206" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="196.2" y="279.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">avoid collapse</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="248.5" width="200" height="149" rx="12" style="stroke-width:2"/><foreignObject x="18" y="255.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Train it</div></foreignObject><svg class="licon" x="146" y="254.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 4 20 8 12 12 4 8Z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/></svg></g><g class="p-gold"><foreignObject x="18" y="296.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-predict"><span class="secno"></span>No negatives?</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="319.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-embedsim"><span class="secno"></span>Try it</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="342.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-batch"><span class="secno"></span>What matters</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="365.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-noncontrast"><span class="secno"></span>BYOL, DINO</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="235" x2="434" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="322.4" y="279.9" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">evaluate</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="434" y="260" width="200" height="126" rx="12" style="stroke-width:2"/><foreignObject x="446" y="267.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Use it</div></foreignObject><svg class="licon" x="574" y="266" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="9" y="8" width="6" height="12.5" rx=".8"/><rect class="i-s" x="3" y="12" width="6" height="8.5" rx=".8"/><rect class="i-s" x="15" y="14.5" width="6" height="6" rx=".8"/><path class="i-f" d="M12 2.6l.9 1.9 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3z"/></svg></g><g class="p-purple"><foreignObject x="446" y="307.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-eval"><span class="secno"></span>Probe and k-NN</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="330.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-links"><span class="secno"></span>Where it leads</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="353.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s07-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="235" rx="93.5" ry="43.5" style="stroke-width:2.4"/><foreignObject x="90" y="203.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">9.7</div></foreignObject><foreignObject x="90" y="221.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Self-supervised</div></foreignObject><foreignObject x="90" y="238.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">learning</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: why, hide, predict, contrast, train it and use it. Each entry shows its subsection number; click one to go there.</figcaption>
+  </figure>
+  <div class="speaker">The center shows first; each click adds one branch: start here, hide it, pull, push, avoid collapse, evaluate. One sentence per branch, then move on.</div>
+</section>
+
+<section class="unit" data-id="c09-s07-why" data-title="Labels are expensive, raw data is cheap">
+  <h3 class="sub">Labels are expensive, raw data is cheap</h3>
+  <div class="ccards">
+    <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="18" height="14" rx="2"/><circle cx="9" cy="10" r="2"/><path d="M3 17l5-4 4 3 3-2 6 4"/></svg><b>Unlabeled: plenty</b>Camera frames, vibration logs, audio, text: collected around the clock at almost no cost.</div>
+    <div class="ccard p-rose f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 12V4h8l9 9-8 8z"/><circle cx="7.5" cy="8" r="1.4"/></svg><b>Labeled: scarce</b>Every label needs a person, often an expert: an inspector, a radiologist, a technician.</div>
+    <div class="ccard p-teal f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="4"/></svg><b>The trick</b>Invent a task whose answers are already in the data. Solving it forces the network to learn what the data look like.</div>
+    <div class="ccard p-gold f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18h16M6 18V9M12 18V5M18 18v-6"/></svg><b>The payoff</b>Reuse the trained network as a feature extractor: a few hundred labels then suffice.</div>
+  </div>
+  <p class="notes-only">Supervised learning needs a label for every training example, and labels are the expensive part of most engineering projects. A defect classifier needs an inspector to mark thousands of images; a fault detector needs someone to say which vibration records came from a failing bearing. Meanwhile the cameras and accelerometers keep recording, and almost none of that stream is ever labeled.</p>
+  <p class="notes-only"><dfn>Self-supervised learning</dfn> uses that stream. Section 3.2 introduced the idea with text: hide a word and the hidden word is the label. Section 11.7 shows that a language model's pretraining, predicting the next token, is the same idea at enormous scale. This section is about the vision side and about a second idea, comparing examples instead of reconstructing them. In both cases the network is trained on a task nobody cares about for its own sake, and what you keep is the <dfn>representation</dfn> it learned along the way: the vector it computes for each input. A good representation puts similar inputs close together, so that a simple model trained with few labels can solve the <dfn>downstream task</dfn> you actually care about.</p>
+  <aside class="aside"><b>Self-supervised or unsupervised?</b> By the data it needs it is unsupervised: no labels. By the way it trains it is supervised: inputs, targets and a loss. Section 3.2 files it between the two.</aside>
+  <div class="speaker">One card per click. On the last card, connect to transfer learning from Section 9.1: there the pretrained network came from labeled ImageNet. Here we drop the labels.</div>
+</section>
+
+<section class="unit" data-id="c09-s07-pretext" data-title="Pretext tasks">
+  <h3 class="sub">Pretext tasks: predict the part you hid</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 236" role="img" aria-label="Four pretext tasks, each with a label that comes free from the data. Rotation: an image turned by 90 degrees; the network must say which of 0, 90, 180 or 270 degrees was applied. Colorization: a gray image in, the colored image out. Next frame: three video frames of a moving ball; predict the fourth. Masked patches: an image with most of its patches hidden; predict the hidden pixels.">
+      <g class="p-blue"><text class="pt h" x="10" y="20">Rotation</text></g>
+      <g transform="translate(16,34)"><g transform="rotate(90 35 35)"><rect width="70" height="70" rx="4" style="fill:var(--p-blue-soft)"/><circle cx="52" cy="17" r="9" style="fill:var(--p-gold)"/><path d="M0,52 Q22,34 44,48 T70,44 V70 H0 Z" style="fill:var(--p-green)"/><rect x="17" y="34" width="4" height="14" style="fill:var(--ink-2)"/><circle cx="19" cy="31" r="9" style="fill:var(--p-teal)"/></g></g>
+      <path d="M92,69 H108" style="stroke:var(--ink-2);stroke-width:1.5"/>
+      <text class="sm" x="114" y="44">0°</text>
+      <g class="p-blue"><rect class="pf" x="110" y="52" width="40" height="20" rx="4"/><text class="pt h" x="116" y="67">90°</text></g>
+      <text class="sm" x="114" y="90">180°</text><text class="sm" x="114" y="110">270°</text>
+      <text class="sm" x="10" y="134">label: the rotation applied</text>
+      <text class="sm" x="10" y="150">needs: which way is up</text>
+
+      <g class="p-orange"><text class="pt h" x="200" y="20">Colorization</text></g>
+      <g transform="translate(200,34)"><rect width="70" height="70" rx="4" style="fill:var(--p-slate-soft)"/><circle cx="52" cy="17" r="9" style="fill:var(--p-slate)"/><path d="M0,52 Q22,34 44,48 T70,44 V70 H0 Z" style="fill:var(--p-slate)"/><rect x="17" y="34" width="4" height="14" style="fill:var(--ink-2)"/><circle cx="19" cy="31" r="9" style="fill:var(--p-slate)"/></g>
+      <path d="M274,69 H290" style="stroke:var(--ink-2);stroke-width:1.5"/>
+      <g transform="translate(294,34)"><rect width="70" height="70" rx="4" style="fill:var(--p-blue-soft)"/><circle cx="52" cy="17" r="9" style="fill:var(--p-gold)"/><path d="M0,52 Q22,34 44,48 T70,44 V70 H0 Z" style="fill:var(--p-green)"/><rect x="17" y="34" width="4" height="14" style="fill:var(--ink-2)"/><circle cx="19" cy="31" r="9" style="fill:var(--p-teal)"/></g>
+      <text class="sm" x="200" y="134">label: the original colors</text>
+      <text class="sm" x="200" y="150">needs: what color things are</text>
+
+      <g class="p-teal"><text class="pt h" x="390" y="20">Next frame</text></g>
+      <g style="fill:var(--sunk);stroke:var(--line)"><rect x="390" y="50" width="38" height="38" rx="3"/><rect x="432" y="50" width="38" height="38" rx="3"/><rect x="474" y="50" width="38" height="38" rx="3"/></g>
+      <rect x="516" y="50" width="38" height="38" rx="3" style="fill:none;stroke:var(--p-teal);stroke-width:2;stroke-dasharray:4 3"/>
+      <g class="p-teal"><circle class="pd" cx="400" cy="78" r="6"/><circle class="pd" cx="451" cy="68" r="6"/><circle class="pd" cx="502" cy="62" r="6"/><text class="pt h" x="535" y="75" text-anchor="middle">?</text></g>
+      <text class="sm" x="390" y="134">label: the next frame</text>
+      <text class="sm" x="390" y="150">needs: how things move</text>
+
+      <g class="p-purple"><text class="pt h" x="580" y="20">Masked patches</text></g>
+      <g transform="translate(586,34)"><rect width="70" height="70" rx="4" style="fill:var(--p-blue-soft)"/><circle cx="52" cy="17" r="9" style="fill:var(--p-gold)"/><path d="M0,52 Q22,34 44,48 T70,44 V70 H0 Z" style="fill:var(--p-green)"/><rect x="17" y="34" width="4" height="14" style="fill:var(--ink-2)"/><circle cx="19" cy="31" r="9" style="fill:var(--p-teal)"/>
+        <g style="fill:var(--p-slate);stroke:var(--surface);stroke-width:1">
+          <rect x="0" y="0" width="17.5" height="17.5"/><rect x="17.5" y="0" width="17.5" height="17.5"/><rect x="52.5" y="0" width="17.5" height="17.5"/>
+          <rect x="17.5" y="17.5" width="17.5" height="17.5"/><rect x="35" y="17.5" width="17.5" height="17.5"/><rect x="52.5" y="17.5" width="17.5" height="17.5"/>
+          <rect x="0" y="35" width="17.5" height="17.5"/><rect x="17.5" y="35" width="17.5" height="17.5"/><rect x="35" y="35" width="17.5" height="17.5"/>
+          <rect x="0" y="52.5" width="17.5" height="17.5"/><rect x="35" y="52.5" width="17.5" height="17.5"/><rect x="52.5" y="52.5" width="17.5" height="17.5"/>
+        </g></g>
+      <path d="M660,69 H676" style="stroke:var(--ink-2);stroke-width:1.5"/>
+      <g transform="translate(680,48) scale(0.6)"><rect width="70" height="70" rx="4" style="fill:var(--p-blue-soft)"/><circle cx="52" cy="17" r="9" style="fill:var(--p-gold)"/><path d="M0,52 Q22,34 44,48 T70,44 V70 H0 Z" style="fill:var(--p-green)"/><rect x="17" y="34" width="4" height="14" style="fill:var(--ink-2)"/><circle cx="19" cy="31" r="9" style="fill:var(--p-teal)"/></g>
+      <text class="sm" x="580" y="134">label: the hidden pixels</text>
+      <text class="sm" x="580" y="150">needs: what objects look like</text>
+      <line x1="10" y1="176" x2="750" y2="176" style="stroke:var(--line)"/>
+      <text class="h" x="380" y="204" text-anchor="middle">In every case the label is cut out of the input itself: no person writes it.</text>
+      <text class="sm" x="380" y="224" text-anchor="middle">After training, the task is thrown away and the network's features are kept.</text>
+    </svg>
+    <figcaption><b>Figure.</b> Four pretext tasks. The first two are from Gidaris and colleagues (2018) and Zhang, Isola and Efros (2016); masked patches is the task of the masked autoencoder on the next page.</figcaption>
+  </figure>
+  <p class="notes-only">A <dfn>pretext task</dfn> is a prediction problem invented only because its labels are free. Rotate an image by 0°, 90°, 180° or 270° and ask the network which rotation was applied (Gidaris and colleagues, 2018): to answer, it has to recognize objects well enough to know which way is up, since sky goes on top and people stand on their feet. Remove the colors and ask the network to put them back (Zhang, Isola and Efros, 2016, who described colorization as "a powerful pretext task for self-supervised feature learning"): to color a gray photo plausibly, it has to recognize grass, sky and skin. Show three frames of a video and ask for the fourth: to predict motion, it has to track objects.</p>
+  <p class="notes-only">None of these answers is useful in itself. A rotation detector is not a product. What matters is that solving the task forces the early and middle layers to detect edges, textures, parts and objects, the same features a defect classifier or a scene recognizer needs. The art is choosing a task that cannot be solved by a shortcut. If every training photo had a watermark in its top-left corner, rotation could be read off the watermark, and the network would learn nothing about objects. Section 3.2 met the same idea with words; the next page shows its most successful image version.</p>
+  <div class="speaker">For each panel ask: what does the network have to know to get this right? The answers (up and down, typical colors, motion, shapes) are exactly the features we want.</div>
+</section>
+
+<section class="unit" data-id="c09-s07-masked" data-title="Masked modeling: BERT and MAE">
+  <h3 class="sub">Masked modeling: hide most of the image, reconstruct it</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 262" role="img" aria-label="A masked autoencoder. An image cut into 16 patches has 12 of them hidden. Only the 4 visible patches go through the encoder, a vision transformer. The decoder receives the 4 encoded patches plus 12 mask tokens and reconstructs all 16 patches. The loss is the squared error on the 12 hidden patches only.">
+      <g transform="translate(16,52)">
+        <g transform="scale(2)"><rect width="70" height="70" rx="4" style="fill:var(--p-blue-soft)"/><circle cx="52" cy="17" r="9" style="fill:var(--p-gold)"/><path d="M0,52 Q22,34 44,48 T70,44 V70 H0 Z" style="fill:var(--p-green)"/><rect x="17" y="34" width="4" height="14" style="fill:var(--ink-2)"/><circle cx="19" cy="31" r="9" style="fill:var(--p-teal)"/></g>
+        <g style="fill:var(--p-slate);stroke:var(--surface);stroke-width:1.5">
+          <rect x="0" y="0" width="35" height="35"/><rect x="35" y="0" width="35" height="35"/><rect x="105" y="0" width="35" height="35"/>
+          <rect x="35" y="35" width="35" height="35"/><rect x="70" y="35" width="35" height="35"/><rect x="105" y="35" width="35" height="35"/>
+          <rect x="0" y="70" width="35" height="35"/><rect x="35" y="70" width="35" height="35"/><rect x="70" y="70" width="35" height="35"/>
+          <rect x="0" y="105" width="35" height="35"/><rect x="70" y="105" width="35" height="35"/><rect x="105" y="105" width="35" height="35"/>
+        </g>
+      </g>
+      <text class="h" x="86" y="30" text-anchor="middle">input: 75 % hidden</text>
+      <path d="M162,122 H182" style="stroke:var(--ink-2);stroke-width:1.5"/>
+      <g class="p-green">
+        <rect class="pf" x="188" y="72" width="22" height="22" rx="3"/><rect class="pf" x="188" y="100" width="22" height="22" rx="3"/><rect class="pf" x="188" y="128" width="22" height="22" rx="3"/><rect class="pf" x="188" y="156" width="22" height="22" rx="3"/>
+        <path class="pf" d="M222,62 L322,82 L322,170 L222,190 Z"/><text class="pt h" x="272" y="122" text-anchor="middle">encoder</text><text class="sm" x="272" y="140" text-anchor="middle">(a ViT)</text>
+      </g>
+      <text class="sm" x="199" y="210" text-anchor="middle">4 visible</text><text class="sm" x="272" y="210" text-anchor="middle">sees only these</text>
+      <path d="M326,126 H346" style="stroke:var(--ink-2);stroke-width:1.5"/>
+      <g class="p-green"><rect class="pd" x="352" y="46" width="18" height="9" rx="2"/><rect class="pd" x="352" y="94" width="18" height="9" rx="2"/><rect class="pd" x="352" y="142" width="18" height="9" rx="2"/><rect class="pd" x="352" y="190" width="18" height="9" rx="2"/></g>
+      <g style="fill:var(--sunk);stroke:var(--line)">
+        <rect x="352" y="58" width="18" height="9" rx="2"/><rect x="352" y="70" width="18" height="9" rx="2"/><rect x="352" y="82" width="18" height="9" rx="2"/>
+        <rect x="352" y="106" width="18" height="9" rx="2"/><rect x="352" y="118" width="18" height="9" rx="2"/><rect x="352" y="130" width="18" height="9" rx="2"/>
+        <rect x="352" y="154" width="18" height="9" rx="2"/><rect x="352" y="166" width="18" height="9" rx="2"/><rect x="352" y="178" width="18" height="9" rx="2"/>
+        <rect x="352" y="202" width="18" height="9" rx="2"/><rect x="352" y="214" width="18" height="9" rx="2"/><rect x="352" y="226" width="18" height="9" rx="2"/>
+      </g>
+      <text class="sm" x="361" y="252" text-anchor="middle">+ 12 mask tokens</text>
+      <path d="M376,140 H394" style="stroke:var(--ink-2);stroke-width:1.5"/>
+      <g class="p-purple"><path class="pf" d="M400,96 L462,108 L462,172 L400,184 Z"/><text class="pt h" x="431" y="138" text-anchor="middle">decoder</text><text class="sm" x="431" y="156" text-anchor="middle">small</text></g>
+      <path d="M466,140 H486" style="stroke:var(--ink-2);stroke-width:1.5"/>
+      <g transform="translate(492,70)">
+        <g transform="scale(2)"><rect width="70" height="70" rx="4" style="fill:var(--p-blue-soft)"/><circle cx="52" cy="17" r="9" style="fill:var(--p-gold)"/><path d="M0,52 Q22,34 44,48 T70,44 V70 H0 Z" style="fill:var(--p-green)"/><rect x="17" y="34" width="4" height="14" style="fill:var(--ink-2)"/><circle cx="19" cy="31" r="9" style="fill:var(--p-teal)"/></g>
+        <g style="fill:none;stroke:var(--p-purple);stroke-width:1.4;stroke-dasharray:3 3">
+          <rect x="0" y="0" width="35" height="35"/><rect x="35" y="0" width="35" height="35"/><rect x="105" y="0" width="35" height="35"/>
+          <rect x="35" y="35" width="35" height="35"/><rect x="70" y="35" width="35" height="35"/><rect x="105" y="35" width="35" height="35"/>
+          <rect x="0" y="70" width="35" height="35"/><rect x="35" y="70" width="35" height="35"/><rect x="70" y="70" width="35" height="35"/>
+          <rect x="0" y="105" width="35" height="35"/><rect x="70" y="105" width="35" height="35"/><rect x="105" y="105" width="35" height="35"/>
+        </g>
+      </g>
+      <text class="h" x="562" y="56" text-anchor="middle">reconstruction</text>
+      <g class="p-purple"><text class="pt h" x="644" y="104">loss: squared</text><text class="pt h" x="644" y="122">error on the</text><text class="pt h" x="644" y="140">12 hidden</text><text class="pt h" x="644" y="158">patches only</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> A masked autoencoder (MAE) with 16 patches, 12 of them hidden. The encoder never sees the hidden patches or the mask tokens; the small decoder fills them in. A real MAE uses 196 patches of 16 × 16 pixels for a 224 × 224 image.</figcaption>
+  </figure>
+  <p class="f">BERT (Bidirectional Encoder Representations from Transformers) hides 15 % of the words; the MAE hides 75 % of the image.</p>
+  <p class="notes-only"><dfn>Masked image modeling</dfn> is the pretext task that scaled best for images. It copies the recipe of BERT, which Section 11.6 shows filling in masked words: hide part of the input, predict what was hidden. The <dfn>masked autoencoder</dfn> (MAE) of He and colleagues (2021) cuts an image into patches, as the vision transformer (ViT) of Section 13.1 does, hides a random 75 % of them, and asks the network to reconstruct the hidden pixels. Like the autoencoders of Section 12.2 it reconstructs its input, but from a deliberately incomplete version of it.</p>
+  <p class="notes-only">Two design choices make it work. First, the ratio is high. In text every word carries a lot of meaning, so hiding 15 % already makes a hard task; neighboring image patches are so similar that a model can fill a small hole by copying from next door. Hiding 75 % removes that shortcut and forces the network to understand the whole scene. Second, the design is asymmetric: the large encoder processes only the visible quarter of the patches, without any placeholder tokens, and a lightweight decoder takes the encoded patches plus a learned "mask token" for each hidden position and predicts the pixels. Since the encoder works on a quarter of the patches, the authors report training three times faster or more. The loss is the mean squared error between the reconstruction and the original, computed on the hidden patches only (the authors also normalize each target patch by its own mean and standard deviation, which improved the features).</p>
+  <p class="notes-only">After pretraining, the decoder is discarded and the encoder becomes the feature extractor. The code at the end of this section does masked prediction on vibration signals: hide 6 samples in the middle of a window of 24 and learn to fill them in from the rest.</p>
+  <div class="speaker">Ask: why not hide 15 % of the patches as BERT does with words? Let them guess that neighboring patches are nearly copies of each other, so a small hole is easy to fill without understanding anything.</div>
+</section>
+
+<section class="unit" data-id="c09-s07-contrast" data-title="Contrastive learning: same or different?">
+  <h3 class="sub">Contrastive learning: two views of the same image, or of different ones?</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 280" role="img" aria-label="Left: two augmented views of the same landscape photo form a positive pair; a photo of a boat and a photo of a house are negatives. Right: their embeddings on a circle. The two landscape views are pulled together; the boat and the house are pushed away from them. Similarity is the cosine of the angle between two embeddings.">
+      <g class="p-blue"><text class="pt h" x="10" y="22">positive pair: two views of one image</text></g>
+      <g transform="translate(14,34)"><rect width="70" height="70" rx="4" style="fill:var(--p-purple-soft)"/><circle cx="52" cy="17" r="9" style="fill:var(--p-orange)"/><path d="M0,52 Q22,34 44,48 T70,44 V70 H0 Z" style="fill:var(--p-teal)"/><rect x="17" y="34" width="4" height="14" style="fill:var(--ink-2)"/><circle cx="19" cy="31" r="9" style="fill:var(--p-rose)"/></g>
+      <g transform="translate(96,34)"><g transform="translate(70,0) scale(-1,1)"><rect width="70" height="70" rx="4" style="fill:var(--p-slate-soft)"/><circle cx="52" cy="17" r="9" style="fill:var(--p-slate)"/><path d="M0,52 Q22,34 44,48 T70,44 V70 H0 Z" style="fill:var(--p-slate)"/><rect x="17" y="34" width="4" height="14" style="fill:var(--ink-2)"/><circle cx="19" cy="31" r="9" style="fill:var(--p-slate)"/></g></g>
+      <text class="sm" x="49" y="120" text-anchor="middle">recolored crop</text><text class="sm" x="131" y="120" text-anchor="middle">flipped, gray</text>
+      <g class="p-rose"><text class="pt h" x="10" y="152">negatives: other images in the batch</text></g>
+      <g transform="translate(14,164)"><rect width="70" height="70" rx="4" style="fill:var(--p-blue-soft)"/><rect y="46" width="70" height="24" style="fill:var(--p-blue)"/><path d="M14,46 L56,46 L50,56 L20,56 Z" style="fill:var(--p-orange)"/><path d="M36,14 L36,44 L56,44 Z" style="fill:var(--surface);stroke:var(--ink-2)"/><line x1="36" y1="12" x2="36" y2="46" style="stroke:var(--ink-2);stroke-width:2"/></g>
+      <g transform="translate(96,164)"><rect width="70" height="70" rx="4" style="fill:var(--p-gold-soft)"/><rect x="16" y="34" width="38" height="30" style="fill:var(--p-rose)"/><path d="M10,36 L35,14 L60,36 Z" style="fill:var(--p-purple)"/><rect x="30" y="46" width="10" height="18" style="fill:var(--surface)"/><rect y="64" width="70" height="6" style="fill:var(--p-green)"/></g>
+      <text class="sm" x="49" y="250" text-anchor="middle">boat</text><text class="sm" x="131" y="250" text-anchor="middle">house</text>
+      <defs><marker id="c09s07-ar0" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink-2)"/></marker></defs><path d="M186,140 H226" style="stroke:var(--ink-2);stroke-width:1.5" marker-end="url(#c09s07-ar0)"/><text class="sm" x="206" y="132" text-anchor="middle">f, g</text>
+      <circle cx="420" cy="144" r="112" style="fill:none;stroke:var(--line);stroke-width:1.4"/>
+      <line x1="420" y1="144" x2="507.6" y2="74.2" style="stroke:var(--line);stroke-dasharray:3 3"/><line x1="420" y1="144" x2="476" y2="47" style="stroke:var(--line);stroke-dasharray:3 3"/>
+      <g class="p-blue"><circle class="pd" cx="507.6" cy="74.2" r="8"/><circle class="pd" cx="476" cy="47" r="8"/><path d="M498,64 Q494,54 486,54" style="fill:none;stroke:var(--p-blue);stroke-width:2.4" marker-end="url(#c09s07-ar0)"/><text class="pt h" x="520" y="58">pull together</text></g>
+      <g class="p-orange"><circle class="pd" cx="320.6" cy="196.6" r="8"/><path d="M311,204 L290,221" style="stroke:var(--p-orange);stroke-width:2.2" marker-end="url(#c09s07-ar0)"/><text class="pt" x="300" y="186" text-anchor="end">boat</text></g>
+      <g class="p-rose"><circle class="pd" cx="476" cy="241" r="8"/><path d="M475,251 L473,272" style="stroke:var(--p-rose);stroke-width:2.2" marker-end="url(#c09s07-ar0)"/><text class="pt" x="490" y="246">house</text></g>
+      <g class="p-rose"><text class="pt h" x="384" y="150">push apart</text></g>
+      <text class="sm" x="580" y="150">embedding space:</text><text class="sm" x="580" y="166">vectors of length 1,</text><text class="sm" x="580" y="182">similarity = cosine</text><text class="sm" x="580" y="198">of the angle</text>
+    </svg>
+    <figcaption><b>Figure.</b> Contrastive learning in one picture. Two random augmentations of the same photo should land close together; views of other photos should land far away. Real embeddings have 128 or more dimensions; the circle is a two-dimensional cartoon.</figcaption>
+  </figure>
+  <p class="f">No labels needed: "same image or not?" is known for every pair.</p>
+  <p class="notes-only">Reconstructing pixels is one route; comparing is the other. <dfn>Contrastive learning</dfn> does not ask the network to produce any part of the input. It asks a yes-or-no question about pairs: are these two inputs versions of the same thing? Make two random augmentations of a photo, for example a recolored crop and a flipped gray copy, and call each one a <dfn>view</dfn>. The two views of one photo form a <dfn>positive pair</dfn>; a view of any other photo in the batch is a <dfn>negative</dfn>. The network maps each view to an embedding of length 1, and training raises the cosine similarity of positive pairs while lowering it for negatives.</p>
+  <p class="notes-only">The augmentations define what the network learns to ignore. If two views that differ in color, crop and orientation must get the same embedding, then the embedding cannot depend on color, crop or orientation: it has to describe the content, the tree, the hill, the sun. This is the same augmentation toolbox as in Section 8.1, used in a new way. There it multiplied labeled examples; here it is the only source of supervision. The choice matters: an augmentation you do not apply is a property the representation is free to keep, and one you do apply is a property it must throw away. For defect images, a color jitter that hides a discoloration defect would teach the network to ignore exactly what matters.</p>
+  <p class="notes-only">CLIP (Contrastive Language–Image Pre-training) in Section 13.1 uses the same loss with a different kind of pair: a photo and its caption. That is why it can match images with sentences; this section develops the image-only version that came first.</p>
+  <div class="speaker">Point at the two landscape views: they look different pixel by pixel, yet should get the same embedding. Ask what the network must ignore (color, flips, crops) and what it must keep (the scene).</div>
+</section>
+
+<section class="unit" data-id="c09-s07-simclr" data-title="The SimCLR recipe">
+  <h3 class="sub">The SimCLR recipe, one stage at a time</h3>
+  <div class="bench" data-widget="c9sslpipe" data-title="Explainer · The SimCLR pipeline"></div>
+  <p class="notes-only">SimCLR (Chen, Kornblith, Norouzi and Hinton, 2020) put the pieces together in the simplest form, and its paper is a careful study of which pieces matter. For each image \(x\) in a batch of \(\class{sym-N}{N}\) images, two augmentations are drawn at random, giving \(2N\) views. The augmentations used for training are random cropping with resizing (and flipping), random color distortion and random Gaussian blur. Every view passes through the same <b>encoder</b> \(\class{sym-f}{f}\), a ResNet-50 in the paper, whose output after the final pooling layer is the representation \(\class{sym-h}{h}\) (2,048 numbers for that network). A <dfn>projection head</dfn> \(\class{sym-g}{g}\), a multilayer perceptron (MLP) with one hidden layer, maps \(h\) to \(\class{sym-z}{z}\), and \(z\) is scaled to length 1. The loss, on the next page, compares every \(z\) with every other \(z\) in the batch.</p>
+  <p class="notes-only">After training, the head \(g\) is thrown away and \(h\) is the representation you keep. The paper found that a nonlinear head improved linear-probe accuracy by more than 10 points over no head, and that \(h\), the layer before the head, was more than 10 points better than \(z\). Their explanation: the loss makes \(z\) invariant to the augmentations, so \(g\) can discard information such as color or orientation that a downstream task might need, while \(h\) keeps it.</p>
+  <div class="speaker">Step through the seven stages. At stage 6, read the first row of the matrix: the partner gets most of the probability, the nearby view of the second image (a hard negative) most of the rest. At stage 7, stress: you keep f and h, not z.</div>
+</section>
+
+<section class="unit" data-id="c09-s07-infonce" data-title="The InfoNCE loss">
+  <h3 class="sub">The InfoNCE loss: a softmax over the batch</h3>
+  <div class="eq f">$$ \class{sym-ell}{\ell_i} \;=\; -\ln \frac{\exp\!\bigl(\class{sym-s}{s_{i\,i^+}}/\class{sym-tau}{\tau}\bigr)}{\displaystyle\sum_{k \ne i} \exp\!\bigl(s_{ik}/\tau\bigr)}, \qquad s_{ik} = \mathbf z_i \cdot \mathbf z_k, \qquad \mathcal L = \frac{1}{2N}\sum_{i=1}^{2N} \ell_i $$</div>
+  <p class="f">SimCLR calls it NT-Xent: the normalized temperature-scaled cross-entropy.</p>
+  <div class="example f" data-title="One view's loss">
+    <div class="ex-prob"><p>A view has cosine similarity 0.87 with its partner and 0.50, −0.34, −0.94, −0.50 with the four other views of a batch of \(N = 3\) images. Temperature \(\tau = 0.2\). Find the probability the softmax gives the partner, and the loss \(\ell_i\).</p></div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span>Divide by \(\tau\): scores 4.35, 2.50, −1.70, −4.70, −2.50.</span></li>
+      <li><span>Exponentiate: 77.48, 12.18, 0.18, 0.01, 0.08; sum 89.94.</span></li>
+      <li><span>Partner: \(77.48 / 89.94 = 0.861\). Loss: \(-\ln 0.861 = 0.149\).</span></li>
+    </ol>
+    <p class="ex-ans">\(p = 0.861\), \(\ell_i = 0.149\). Guessing among the 5 others would give \(\ln 5 = 1.609\).</p></div>
+  </div>
+  <p class="notes-only">Read the loss as a classification problem. View \(i\) looks at the \(2N - 1\) other views in the batch and must pick out its partner \(\class{sym-ip}{i^+}\). The similarities \(s_{ik}\), divided by the <dfn>temperature</dfn> \(\tau\), are the logits; the softmax of Section 6.4 turns them into probabilities; and \(\ell_i\) is the cross-entropy with the right answer, minus the log of the probability given to the partner. The view itself is left out of the sum (\(k \ne i\)), since its similarity with itself is always 1. Every view takes a turn as the anchor, so each positive pair is counted in both directions, and \(\mathcal L\) is the average over all \(2N\) views.</p>
+  <p class="notes-only">This loss is called <dfn>InfoNCE</dfn>, the name van den Oord, Li and Vinyals (2018) gave it in their contrastive predictive coding (CPC) paper, after noise-contrastive estimation (NCE). SimCLR calls its version, with cosine similarities and a temperature, <dfn>NT-Xent</dfn>: the normalized temperature-scaled cross-entropy. CLIP's loss in Section 13.1 is the same formula with images on one side and captions on the other.</p>
+  <p class="notes-only">The temperature decides how the push is shared among the negatives. At \(\tau = 0.5\) the same similarities give the partner only 0.603 and a loss of 0.505: the softmax is flatter, and every negative gets a share of the push. At small \(\tau\) the softmax concentrates on the largest scores, so almost all of the push goes to the most similar negative, the <dfn>hard negative</dfn>. In the batch of the explainer, one view's partner has cosine 0.64 while a view of another image has cosine 0.87. At \(\tau = 0.2\) that view gives its partner 0.22; at \(\tau = 0.05\) only 0.01, and the batch loss rises from 0.423 to 0.862: most views now give their partner nearly all the probability, but the confused view's term, \(-\ln 0.01\), dominates the average (its neighbor at 60° is equally torn and gets 0.5). Small temperatures focus hard on such confusions; too small and training is dominated by them. In SimCLR's own comparison on the ImageNet image-classification benchmark (batch 4,096, 100 epochs), \(\tau = 0.1\) gave the best linear-probe accuracy among 0.05, 0.1, 0.5 and 1. The code at the end of this section computes all these numbers.</p>
+  <div class="speaker">Do the example on the board. Then ask: which number in the denominator is the loss most afraid of? The 0.50, a negative that looks almost like the partner. That is a hard negative.</div>
+</section>
+
+<section class="unit" data-id="c09-s07-predict" data-title="Predict: drop the negatives">
+  <h3 class="sub">Predict: what if the loss had no negatives?</h3>
+  <div data-widget="predict" data-answer="1" data-why="Only the pull term remains, so each pair of views meets, but nothing pushes different images apart. In the playground with 6 images the crowding ends between 0.86 and 0.99 over 30 random starts, and the full NT-Xent loss stays between 1.6 and 2.3. With a shared encoder this goes all the way to collapse.">
+    <p class="pq">Six images, two views each, all crowded in one small arc of the circle. You train with the pull term only: raise the similarity of each positive pair, no negatives. After training, what do you see?</p>
+    <ul><li>Every pair matches and the six images spread evenly around the circle</li><li>Every pair matches, but all the images stay bunched together</li><li>Training fails: the two views of an image never meet</li></ul>
+  </div>
+  <p class="f">Vote, then switch off "Push the negatives apart" in the playground on the next slide.</p>
+  <div class="speaker">Most students pick the first answer, because matched pairs feel like success. Leave the question open and go to the playground.</div>
+</section>
+
+<section class="unit" data-id="c09-s07-embedsim" data-title="Playground: pull and push on a circle">
+  <h3 class="sub">Pull and push on a circle</h3>
+  <div class="bench reveal-target" data-widget="c9sslembed" data-title="Playground · Contrastive learning on a circle"></div>
+  <p class="notes-only">Each color is one image and its two dots are its two views, embedded as points on the unit circle (2-D embeddings of length 1). They start crowded in a narrow arc in random order, the way an untrained encoder maps everything to similar vectors. Every press of Train runs 150 real gradient steps of the NT-Xent loss on the angles of the points; the step of each point is capped at 0.12 radian so that small temperatures stay stable. The three tiles are the full NT-Xent loss, the share of views whose nearest neighbor is their own partner, and the crowding, the length of the mean of all the embeddings: 1 when every view sits in one spot and 0 when they are spread evenly (the dashed arrow).</p>
+  <p class="notes-only">Things to try, with the default 6 images and \(\tau = 0.2\). Training takes the loss from 3.417 to 0.286, matches every pair and spreads the images (crowding from 0.86 to 0.00). Uncheck <b>Push the negatives apart</b>, press New start and train again: the pairs still match, but the crowding stays high (between 0.86 and 0.99 over 30 random starts) and the full loss stays between 1.6 and 2.3. That answers the vote: pulling alone makes pairs agree without making images different. Set \(\tau = 1\): the pairs match but the loss stays above 1.5 (1.524 even for perfectly merged pairs spread evenly; guessing among the 11 other views would give \(\ln 11 = 2.40\)), because scores of at most \(1/\tau = 1\) cannot make the softmax confident, and training is slower since the gradients are smaller. More images mean more negatives and a harder task: with 8 images the loss after training at \(\tau = 0.2\) is about 0.67, with 3 images about 0.01. At \(\tau = 0.05\) with 3 images, the pairs match after a few steps and then the push fades as soon as the images are a little apart, so they never spread around the circle: a small temperature attends only to the nearest negatives.</p>
+  <p class="notes-only">Wang and Isola (2020) named the two forces the playground shows. <dfn>Alignment</dfn>: the two views of an input should have nearby embeddings (the pull). <dfn>Uniformity</dfn>: the embeddings of different inputs should spread over the whole sphere (the push). They proved that the contrastive loss optimizes both as the number of negatives grows, and that both track the quality of the features on downstream tasks.</p>
+  <div class="speaker">Resolve the vote: train with the negatives off. Pairs match, crowding stays near 1. Then turn negatives on and train again: the colors spread. Finally τ = 1: everything matches but the loss refuses to drop.</div>
+</section>
+
+<section class="unit" data-id="c09-s07-batch" data-title="What makes contrastive learning work">
+  <h3 class="sub">What makes contrastive learning work</h3>
+  <div class="ccards">
+    <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="7" height="7" rx="1"/><rect x="14" y="3" width="7" height="7" rx="1"/><rect x="3" y="14" width="7" height="7" rx="1"/><rect x="14" y="14" width="7" height="7" rx="1"/></svg><b>Many negatives</b>SimCLR used batches of up to 8,192 images: 16,382 negatives for every view.</div>
+    <div class="ccard p-teal f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 7h12M4 12h12M4 17h12"/><path d="M18 5l3 2-3 2M18 15l3 2-3 2"/></svg><b>Or a queue</b>MoCo (Momentum Contrast) keeps negatives from earlier batches in a queue, encoded by a slowly updated copy of the network.</div>
+    <div class="ccard p-orange f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 4h10v10H4z"/><path d="M10 10h10v10H10z"/><circle cx="15" cy="15" r="2"/></svg><b>Strong augmentations</b>Crop together with color distortion: crops alone can be matched by their color histograms, a shortcut.</div>
+    <div class="ccard p-purple f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h5M15 12h5"/><path d="M9 7l6 5-6 5z"/></svg><b>A projection head</b>Compute the loss on z = g(h), but keep h: more than 10 points better in a linear probe.</div>
+  </div>
+  <p class="notes-only"><b>Negatives.</b> In SimCLR the negatives of a view are simply the other \(2(N - 1)\) views of its batch, with no separate sampling. The paper varied \(N\) from 256 to 8,192 and found that larger batches helped most when training was short (100 epochs); with longer training the gap between batch sizes shrank or disappeared. Such batches need many accelerator chips and a special optimizer, which is expensive. <b>MoCo</b> (He and colleagues, 2020) decouples the number of negatives from the batch size: it treats contrastive learning as a dictionary look-up, keeps the encoded views of recent batches in a queue, and encodes them with a <dfn>momentum encoder</dfn>, a copy of the network whose weights follow the trained weights as a slow moving average, so that keys encoded a few batches ago are still comparable with new ones.</p>
+  <p class="notes-only"><b>Augmentations.</b> SimCLR tested pairs of augmentations and found that one composition stands out: random cropping together with random color distortion. With cropping alone, two crops of one photo share its color distribution, and color histograms alone are enough to tell images apart, so the network can solve the task without looking at shapes. Contrastive learning also needed stronger color augmentation than supervised training did. The lesson carries over to engineering data: pick augmentations that destroy every shortcut but keep the property your downstream task depends on.</p>
+  <p class="notes-only"><b>Projection head.</b> See the explainer: the loss is computed on \(z = g(h)\), and \(h\) is kept.</p>
+  <div class="speaker">Four cards, four lessons from the SimCLR paper. Spend the most time on the color-histogram shortcut: it is the same kind of trap as a watermark that gives away a rotation.</div>
+</section>
+
+<section class="unit" data-id="c09-s07-noncontrast" data-title="Without negatives: BYOL, DINO and collapse">
+  <h3 class="sub">Without negatives: collapse, and how BYOL and DINO avoid it</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 270" role="img" aria-label="Left: a student and a teacher network. View 1 goes through the student, which ends in a predictor. View 2 goes through the teacher. The loss makes the student's output match the teacher's. No gradient flows into the teacher (stop-gradient); the teacher's weights are a moving average of the student's. Right: collapse. If every image is mapped to the same vector, a loss that only rewards agreement is perfect and the features are useless.">
+      <defs><marker id="c09s07-ar1" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink-2)"/></marker></defs>
+      <text class="h" x="10" y="44">view 1</text><text class="h" x="10" y="194">view 2</text>
+      <path d="M60,40 H86" style="stroke:var(--ink-2);stroke-width:1.5" marker-end="url(#c09s07-ar1)"/><path d="M60,190 H86" style="stroke:var(--ink-2);stroke-width:1.5" marker-end="url(#c09s07-ar1)"/>
+      <g class="p-blue"><rect class="pf" x="90" y="14" width="150" height="52" rx="8"/><text class="pt h" x="165" y="36" text-anchor="middle">student network</text><text class="sm" x="165" y="54" text-anchor="middle">encoder + projector</text>
+        <rect class="pf" x="270" y="18" width="92" height="44" rx="8"/><text class="pt h" x="316" y="45" text-anchor="middle">predictor</text></g>
+      <path d="M240,40 H266" style="stroke:var(--ink-2);stroke-width:1.5" marker-end="url(#c09s07-ar1)"/>
+      <g class="p-gold"><rect class="pf" x="90" y="164" width="150" height="52" rx="8"/><text class="pt h" x="165" y="186" text-anchor="middle">teacher network</text><text class="sm" x="165" y="204" text-anchor="middle">same shape, no predictor</text></g>
+      <path d="M362,40 H396" style="stroke:var(--ink-2);stroke-width:1.5" marker-end="url(#c09s07-ar1)"/>
+      <path d="M240,190 H396" style="stroke:var(--ink-2);stroke-width:1.5" marker-end="url(#c09s07-ar1)"/>
+      <g class="p-rose"><rect class="pf" x="300" y="176" width="70" height="28" rx="6"/><text class="pt h" x="335" y="195" text-anchor="middle">stop-grad</text></g>
+      <g class="p-purple"><rect class="pf" x="400" y="86" width="96" height="58" rx="8"/><text class="pt h" x="448" y="110" text-anchor="middle">match</text><text class="sm" x="448" y="128" text-anchor="middle">the two outputs</text></g>
+      <path d="M396,40 Q448,40 448,82" style="fill:none;stroke:var(--ink-2);stroke-width:1.5"/><path d="M396,190 Q448,190 448,148" style="fill:none;stroke:var(--ink-2);stroke-width:1.5"/>
+      <path d="M165,70 V160" style="stroke:var(--p-gold);stroke-width:2;stroke-dasharray:6 4" marker-end="url(#c09s07-ar1)"/>
+      <g class="p-gold"><text class="pt h" x="174" y="104">teacher weights =</text><text class="pt h" x="174" y="122">moving average</text><text class="pt h" x="174" y="140">of the student's</text></g>
+      <text class="sm" x="10" y="250">BYOL: online (student) and target (teacher) networks, a predictor and a stop-gradient.</text>
+      <text class="sm" x="10" y="266">DINO: centering and sharpening of the teacher's output instead of a predictor.</text>
+      <line x1="540" y1="14" x2="540" y2="262" style="stroke:var(--line)"/>
+      <g class="p-rose"><text class="pt h" x="556" y="30">Collapse</text></g>
+      <circle cx="650" cy="140" r="78" style="fill:none;stroke:var(--line);stroke-width:1.4"/>
+      <g><circle cx="712" cy="96" r="7" style="fill:var(--p-blue)"/><circle cx="714" cy="99" r="7" style="fill:var(--p-orange);opacity:.85"/><circle cx="710" cy="100" r="7" style="fill:var(--p-teal);opacity:.8"/><circle cx="713" cy="94" r="7" style="fill:var(--p-rose);opacity:.75"/><circle cx="716" cy="97" r="7" style="fill:var(--p-gold);opacity:.7"/></g>
+      <text class="sm" x="556" y="242">every image → the same vector:</text>
+      <text class="sm" x="556" y="258">perfect agreement, useless features</text>
+    </svg>
+    <figcaption><b>Figure.</b> Left: the teacher–student design shared by BYOL and DINO. Right: the trivial solution that negatives normally rule out.</figcaption>
+  </figure>
+  <p class="notes-only">The playground showed that pulling positive pairs together does not by itself push images apart. With a real encoder it is worse. The encoder can satisfy "the two views must agree" perfectly by ignoring its input and returning the same vector for every image. This failure is called <dfn>collapse</dfn>: the loss is at its best and the features carry no information. In a contrastive loss the negatives rule it out, since a collapsed encoder makes every negative as similar as the positive. The price is the large batches or the queue of the previous page.</p>
+  <p class="notes-only"><b>BYOL</b> (Bootstrap Your Own Latent, Grill and colleagues, 2020) showed that negatives are not strictly needed. It runs two networks. The <i>online</i> network (the student in the figure) sees one view and, through an extra small <i>predictor</i>, predicts the output of the <i>target</i> network (the teacher) on the other view. The gradient flows only into the online network; the target's output is treated as a constant, a <dfn>stop-gradient</dfn>, and the target's weights are an exponential moving average of the online weights. The paper states plainly that its objective admits collapsed solutions, and that the predictor together with the slowly moving target keeps training away from them in practice. BYOL reached 74.3 % top-1 accuracy with a linear probe on ImageNet with a ResNet-50, without any negative pairs. SimSiam (Chen and He, 2021) then showed that even the moving average can be dropped: a predictor and a stop-gradient alone avoid collapse, and the stop-gradient is essential.</p>
+  <p class="notes-only"><b>DINO</b> (Caron and colleagues, 2021), which the authors describe as self-distillation with no labels, uses the same student–teacher structure with vision transformers. The teacher is again a moving average of the student, and the student learns to match the teacher's output distribution. Instead of a predictor, DINO avoids collapse by <i>centering</i> the teacher's outputs (subtracting a running mean, which stops one output from dominating) and <i>sharpening</i> them with a low temperature (which stops the output from becoming uniform); the two pull in opposite directions and balance. DINO's features turned out to contain object boundaries that a supervised network's features did not show as clearly, and DINOv2 (Oquab and colleagues, 2023) scaled the recipe to a vision transformer with one billion parameters, distilled into smaller models, as "all-purpose visual features" usable without fine-tuning.</p>
+  <div class="speaker">Ask: what is the easiest way to make two outputs agree? Output a constant. That is collapse. Then: negatives forbid it explicitly; BYOL and DINO make it unreachable in practice with an asymmetric teacher and student.</div>
+</section>
+
+<section class="unit" data-id="c09-s07-eval" data-title="Linear probe and k-NN">
+  <h3 class="sub">Is the representation any good? Linear probe and k-NN</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 262" role="img" aria-label="Evaluating a frozen representation. A few labeled images go through the frozen encoder to give feature vectors. Top: a linear probe trains one linear layer on the features and reports test accuracy. Bottom: k-nearest neighbors classifies a test image by the labels of its k closest labeled features.">
+      <defs><marker id="c09s07-ar2" viewBox="0 0 10 10" refX="8" refY="5" markerWidth="6" markerHeight="6" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink-2)"/></marker></defs>
+      <text class="h" x="10" y="26">a few labeled images</text>
+      <g transform="translate(14,44)"><rect width="46" height="46" rx="4" style="fill:var(--p-blue-soft);stroke:var(--line)"/><circle cx="34" cy="12" r="6" style="fill:var(--p-gold)"/><path d="M0,34 Q14,22 29,31 T46,29 V46 H0 Z" style="fill:var(--p-green)"/></g>
+      <g transform="translate(14,100)"><rect width="46" height="46" rx="4" style="fill:var(--p-blue-soft);stroke:var(--line)"/><rect y="30" width="46" height="16" style="fill:var(--p-blue)"/><path d="M24,8 L24,28 L38,28 Z" style="fill:var(--surface);stroke:var(--ink-2)"/></g>
+      <g transform="translate(14,156)"><rect width="46" height="46" rx="4" style="fill:var(--p-gold-soft);stroke:var(--line)"/><rect x="10" y="22" width="26" height="20" style="fill:var(--p-rose)"/><path d="M6,24 L23,9 L40,24 Z" style="fill:var(--p-purple)"/></g>
+      <text class="sm" x="76" y="72">landscape</text><text class="sm" x="76" y="128">boat</text><text class="sm" x="76" y="184">house</text>
+      <path d="M140,124 H164" style="stroke:var(--ink-2);stroke-width:1.5" marker-end="url(#c09s07-ar2)"/>
+      <g class="p-green"><path class="pf" d="M168,64 L248,84 L248,164 L168,184 Z"/><text class="pt h" x="208" y="122" text-anchor="middle">encoder f</text><text class="sm" x="208" y="140" text-anchor="middle">frozen</text></g>
+      <g class="p-slate"><rect class="pf" x="196" y="194" width="24" height="18" rx="3"/><path class="ps" d="M201,194 v-6 a7,7 0 0 1 14,0 v6" style="fill:none;stroke-width:2"/></g>
+      <path d="M252,124 H276" style="stroke:var(--ink-2);stroke-width:1.5" marker-end="url(#c09s07-ar2)"/>
+      <g class="p-green"><rect class="pd" x="280" y="90" width="14" height="9" rx="2"/><rect class="pd" x="280" y="102" width="14" height="9" rx="2" style="opacity:.6"/><rect class="pd" x="280" y="114" width="14" height="9" rx="2" style="opacity:.8"/><rect class="pd" x="280" y="126" width="14" height="9" rx="2" style="opacity:.5"/><rect class="pd" x="280" y="138" width="14" height="9" rx="2" style="opacity:.9"/><rect class="pd" x="280" y="150" width="14" height="9" rx="2" style="opacity:.7"/></g>
+      <text class="h" x="287" y="80" text-anchor="middle">h</text>
+      <path d="M298,110 Q330,60 364,60" style="fill:none;stroke:var(--ink-2);stroke-width:1.5" marker-end="url(#c09s07-ar2)"/>
+      <path d="M298,138 Q330,190 364,190" style="fill:none;stroke:var(--ink-2);stroke-width:1.5" marker-end="url(#c09s07-ar2)"/>
+      <g class="p-blue"><rect class="pf" x="368" y="34" width="170" height="54" rx="8"/><text class="pt h" x="453" y="56" text-anchor="middle">linear probe</text><text class="sm" x="453" y="74" text-anchor="middle">train one linear layer</text></g>
+      <g class="p-teal"><rect class="pf" x="368" y="162" width="170" height="54" rx="8"/><text class="pt h" x="453" y="184" text-anchor="middle">k-NN vote</text><text class="sm" x="453" y="202" text-anchor="middle">k nearest labeled features</text></g>
+      <g transform="translate(560,20)">
+        <rect width="190" height="224" rx="8" style="fill:var(--sunk);stroke:var(--line)"/>
+        <g class="p-blue"><circle class="pd" cx="40" cy="50" r="6"/><circle class="pd" cx="58" cy="38" r="6"/><circle class="pd" cx="52" cy="66" r="6"/><circle class="pd" cx="30" cy="70" r="6"/></g>
+        <g class="p-orange"><circle class="pd" cx="140" cy="60" r="6"/><circle class="pd" cx="156" cy="80" r="6"/><circle class="pd" cx="132" cy="84" r="6"/></g>
+        <g class="p-purple"><circle class="pd" cx="70" cy="170" r="6"/><circle class="pd" cx="92" cy="184" r="6"/><circle class="pd" cx="58" cy="192" r="6"/><circle class="pd" cx="86" cy="160" r="6"/></g>
+        <circle cx="140" cy="100" r="46" style="fill:none;stroke:var(--p-teal);stroke-width:1.6;stroke-dasharray:4 3"/>
+        <circle cx="140" cy="100" r="7" style="fill:var(--surface);stroke:var(--ink);stroke-width:2"/>
+        <text class="sm" x="132" y="166" text-anchor="middle">test point: 3 nearest</text><text class="sm" x="132" y="180" text-anchor="middle">are boats → "boat"</text>
+        <path d="M18,128 L176,120" style="stroke:var(--p-blue);stroke-width:1.6;stroke-dasharray:6 4"/>
+        <text class="sm" x="12" y="216">dashed: a linear boundary</text>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> Two standard ways to test a frozen representation. Neither changes the encoder: they measure how well the features separate classes that the encoder never saw labels for.</figcaption>
+  </figure>
+  <p class="f">Good features: a straight line, or a few neighbors, already separate the classes.</p>
+  <p class="notes-only">The pretext loss says little about how useful the features are; a low NT-Xent loss is not the goal. The standard tests freeze the encoder and train something minimal on its outputs, the <dfn>frozen features</dfn>, using the labels of a downstream task. A <dfn>linear probe</dfn> trains one linear layer, a logistic regression (Section 4.3) on the features, and reports test accuracy: high accuracy means the classes are linearly separable in the representation. <dfn>k-NN evaluation</dfn> trains nothing at all: each test image gets the majority label of its \(k\) nearest labeled images in feature space, measured by cosine similarity, exactly the k-nearest-neighbors classifier of Section 4.7. DINO's paper reports a weighted vote of the 20 nearest neighbors.</p>
+  <p class="notes-only">Some published numbers on ImageNet, each from the paper's own abstract or tables. A linear probe on SimCLR features reached 69.3 % top-1 with a standard ResNet-50 and 76.5 % with a four times wider one, which matched a ResNet-50 trained with labels. DINO reached 78.3 % with k-NN alone for a small vision transformer and 80.1 % with a linear probe for a base-size one. The masked autoencoder is the instructive exception: its ViT-Large reaches 75.8 % in a linear probe, behind the contrastive MoCo v3 at 77.6 %, yet it does better when the last layers are fine-tuned. The MAE authors point out that linear-probe and fine-tuning results are "largely uncorrelated": masked modeling learns strong features that are not linearly separable. So report more than one protocol, and pick the one closest to how you will use the encoder.</p>
+  <p class="notes-only">The training cell at the end of this section runs the whole story on synthetic data: contrastive training of a small linear encoder on 1,000 unlabeled examples, then a k-NN vote and a linear probe with 40 labels, on the raw inputs and on the learned embedding.</p>
+  <div class="speaker">The key word is frozen. If you fine-tune the whole encoder, you measure the encoder plus your training; with a probe you measure the representation alone.</div>
+</section>
+
+<section class="unit" data-id="c09-s07-links" data-title="Where it leads">
+  <h3 class="sub">Where it leads: pretrained features everywhere</h3>
+  <div class="ccards">
+    <div class="ccard p-green f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 17l6-6 4 4 6-8"/><path d="M15 7h5v5"/></svg><b>Transfer learning (9.4)</b>Start from a self-supervised encoder instead of a labeled one; fine-tune on your few labels.</div>
+    <div class="ccard p-purple f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="8" height="8" rx="1"/><path d="M14 7h7M14 11h5"/><path d="M7 16v3h10v-3"/></svg><b>CLIP (13.1)</b>Contrastive Language–Image Pre-training: the same loss, with an image and its caption as the positive pair.</div>
+    <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4c3 3 3 13 0 16M12 4c-3 3-3 13 0 16"/></svg><b>Vision foundation models</b>DINOv2 features work for classification, retrieval and segmentation without fine-tuning.</div>
+    <div class="ccard p-orange f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 10h10M4 14h16M4 18h7"/></svg><b>Language models (11.7)</b>Next-token prediction is a pretext task too, at the scale of trillions of tokens.</div>
+  </div>
+  <p class="notes-only">Self-supervised pretraining is now the default first stage of large vision and language systems. The pattern is always the same: pretrain once on a large unlabeled corpus, then adapt with few labels. Section 9.4 covers the adaptation step. Section 13.1's CLIP is contrastive learning where the two views come from different modalities; Section 13.3's embedding search relies on the same kind of embedding space, in which cosine similarity means "similar content". Section 11.7 shows that next-token prediction for language models is self-supervised pretraining with the text as its own label.</p>
+  <p class="notes-only">For your own project, the practical route is rarely to pretrain from scratch, which needs large data and compute. Start from published self-supervised weights such as DINOv2 on Hugging Face, extract frozen features, and try a k-NN or a linear probe on your labeled set first. If that is not enough, fine-tune. Pretraining on your own unlabeled data pays off when it differs strongly from internet photos (X-ray images, thermal images, spectrograms), and then a library that implements the standard methods saves weeks.</p>
+  <div class="logo-grid compact notes-only" data-widget="logos">
+    <a href="https://pytorch.org/" data-logo="pytorch"><b>PyTorch</b><span>where the reference implementations live</span></a>
+    <a href="https://huggingface.co/docs/transformers/model_doc/dinov2" data-logo="huggingface"><b>DINOv2 on Hugging Face</b><span>pretrained self-supervised vision encoders</span></a>
+    <a href="https://docs.lightly.ai/self-supervised-learning/" data-logo="lightly"><b>LightlySSL</b><span>SimCLR, MoCo, BYOL, DINO, MAE in one library</span></a>
+    <a href="https://scikit-learn.org/stable/modules/neighbors.html" data-logo="scikitlearn"><b>scikit-learn</b><span>k-NN and logistic regression for probes</span></a>
+  </div>
+  <div class="speaker">Four cards, four links to other sections. For projects: first try frozen DINOv2 features plus k-NN. It takes an afternoon and is often hard to beat.</div>
+</section>
+
+<section class="unit" data-id="c09-s07-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c09-s07-q1" data-answer="2">
+    <p class="pq">Why does SimCLR's loss need the negatives?</p>
+    <ul><li>To give the network labels for the downstream classes</li><li>To make the batch larger so that training is faster</li><li>Without them, mapping every image to the same vector would be a perfect solution</li><li>To make the two views of an image look different</li></ul>
+  </div>
+  <div class="speaker">C. A: there are no class labels; negatives are just other images, some of them of the same class. B: bigger batches are slower, not faster. D: that is the job of the augmentations. Only C names the failure the negatives prevent: collapse.</div>
+</section>
+
+<section class="unit" data-id="c09-s07-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Self-supervised learning cuts the labels out of the data: a hidden part of the input, or which views belong together.</li>
+    <li class="f">Masked modeling hides part of the input and reconstructs it: 15 % of the words in BERT, 75 % of the patches in a masked autoencoder (MAE).</li>
+    <li class="f">Contrastive learning pulls two augmented views of an image together and pushes other images away; the augmentations decide what is ignored.</li>
+    <li class="f">InfoNCE, called NT-Xent (normalized temperature-scaled cross-entropy) in SimCLR, is a softmax cross-entropy over the batch; the temperature τ sets how hard the nearest negatives are pushed.</li>
+    <li class="f">Without negatives, collapse threatens; BYOL and DINO avoid it with a moving-average teacher, a stop-gradient and a predictor or centering.</li>
+    <li class="f">Judge the frozen features with a linear probe and a k-nearest-neighbors (k-NN) vote, not by the pretext loss.</li>
+  </ul>
+  <div class="speaker">Next, Section 9.8 takes trained models out of the notebook and onto devices.</div>
+</section>
+
+<section class="unit practice" data-id="c09-s07-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="num" data-answer="0.560" data-tol="0.005" data-label="\(\ell_i\) =">
+      <p>A view has cosine similarity 0.6 with its partner and 0.2 and 0.0 with the only two other views in a tiny batch. The temperature is \(\tau = 0.5\). What is its InfoNCE loss \(\ell_i\)?</p>
+      <div class="hint">Divide every similarity by τ before exponentiating. Forgetting to divide gives about 0.80.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Scores \(s/\tau\): 1.2, 0.4, 0.0.</span></li>
+          <li><span>Exponentials: 3.320, 1.492, 1.000; sum 5.812.</span></li>
+          <li><span>Partner probability \(3.320 / 5.812 = 0.571\); loss \(-\ln 0.571 = 0.560\).</span></li>
+        </ol>
+        <p class="ex-ans">\(\ell_i \approx 0.560\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+import math
+e = [math.exp(s / 0.5) for s in (0.6, 0.2, 0.0)]
+answer = -math.log(e[0] / sum(e))
+</script>
+    </div>
+    <div class="pq" data-type="num" data-answer="510" data-tol="0" data-label="negatives =">
+      <p>SimCLR trains with a batch of \(N = 256\) images and two views of each. How many negatives does each view have?</p>
+      <div class="hint">Count the other views in the batch, then remove the partner. 511 counts the partner as a negative.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>The batch holds \(2N = 512\) views.</span></li>
+          <li><span>Leave out the view itself (511 others) and its partner: \(510 = 2(N - 1)\).</span></li>
+        </ol>
+        <p class="ex-ans">510 negatives.</p>
+      </div>
+      <script type="text/x-python" class="key">
+answer = 2 * (256 - 1)
+</script>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="49" data-min="0" data-max="200">
+      <p>Estimate: a masked autoencoder cuts a 224 × 224 image into patches of 16 × 16 pixels and hides 75 % of them. How many patches does its encoder actually process?</p>
+      <div class="why">224 / 16 = 14 patches per side, 14 × 14 = 196 patches, and a quarter of them, 49, stay visible.</div>
+      <div class="sol"><p>\(224/16 = 14\), so the image has \(14^2 = 196\) patches. Hiding 75 % leaves \(196/4 = 49\). The encoder runs on 49 patches instead of 196, which is why the MAE trains several times faster than an encoder that sees everything.</p></div>
+      <script type="text/x-python" class="key">
+answer = (224 // 16) ** 2 // 4
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>After SimCLR training, the downstream task should use <mark data-fix="the representation h, before the projection head" data-alts="both h and z, averaged|the head g, fine-tuned">the output z of the projection head</mark>.</p>
+      <div class="why">The head is thrown away. In the SimCLR paper the layer before the head, h, was more than 10 points better in a linear probe than z, because the loss makes z discard information such as color and orientation.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>BYOL uses no <b class="gap">negatives</b>. Its online network predicts the output of a target network whose weights are a <b class="gap">moving average</b> of the online weights, and no gradient flows into the target because of a <b class="gap">stop-gradient</b>. Without such tricks, a similarity-only loss could be solved by <b class="gap">collapse</b>.</p>
+      <div class="bank"><span>labels</span><span>dropout</span><span>random copy</span><span>overfitting</span></div>
+      <div class="why">BYOL replaces the negatives with an asymmetric design: a predictor on the online side, a slowly moving target and a stop-gradient. Collapse, one output for every input, is the trivial solution they keep training away from.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put one SimCLR training step in order.</p>
+      <ol><li>Draw a batch of N unlabeled images</li><li>Make two random augmentations of each image</li><li>Encode every view with f, then project with g to z of length 1</li><li>Compute all pairwise cosine similarities and the NT-Xent loss</li><li>Backpropagate and update f and g</li></ol>
+      <ul class="trap"><li>Look up the class label of each image<span class="why">there are no labels: the positive pair is defined by "same image", which is known for free.</span></li></ul>
+      <div class="why">Batch, two views each, shared encoder and head, the loss over all 2N views, one update. Labels only appear later, in the linear probe.</div>
+    </div>
+    <div class="pq" data-type="sort" data-bins="Masked or pretext prediction|Contrastive (uses negatives)|Teacher–student, no negatives">
+      <p>Sort each method by how it learns.</p>
+      <ul>
+        <li data-bin="0">Masked autoencoder (MAE)<span class="why">it reconstructs hidden patches; there are no pairs to compare.</span></li>
+        <li data-bin="0">Predicting the rotation of an image<span class="why">a classic pretext task with a free label, the angle.</span></li>
+        <li data-bin="1">SimCLR<span class="why">the other views of the batch are its negatives.</span></li>
+        <li data-bin="1">MoCo<span class="why">its negatives come from a queue of earlier batches.</span></li>
+        <li data-bin="1">CLIP<span class="why">each caption is contrasted with every other image in the batch.</span></li>
+        <li data-bin="2">BYOL<span class="why">an online network predicts a moving-average target, with no negatives.</span></li>
+        <li data-bin="2">DINO<span class="why">a student matches a moving-average teacher; centering and sharpening prevent collapse.</span></li>
+      </ul>
+      <div class="why">Three families: reconstruct or predict something hidden; compare positives with negatives; match a slowly moving teacher without negatives.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,2">
+      <p>A masked autoencoder gets a lower linear-probe accuracy than a contrastive model, yet a higher accuracy after fine-tuning its last layers. Are its features worse?</p>
+      <ol class="a"><li>Yes, the linear probe shows it</li><li>Not necessarily</li></ol>
+      <ol class="r"><li>Fine-tuning accuracy is always meaningless</li><li>The MAE was trained with labels, so the comparison is unfair</li><li>A linear probe only measures linear separability; masked modeling can learn strong features that need a nonlinear layer to read</li><li>The linear probe was trained on the pretext task</li></ol>
+      <div class="why">The MAE paper found linear-probe and fine-tuning results "largely uncorrelated". Report more than one protocol and choose the one that matches how you will use the encoder.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="3">
+      <p>This NT-Xent loss returns infinity for every batch. Click the line at fault. (<code>z1</code>, <code>z2</code> have <code>N</code> rows; row <code>i</code> of each is a positive pair.)</p>
+      <ol class="code">
+        <li data-hint="Stacking both views is right.">Z = np.r_[z1, z2]; Z = Z / np.linalg.norm(Z, axis=1, keepdims=True)</li>
+        <li data-hint="Dividing by the temperature is right.">S = Z @ Z.T / tau; np.fill_diagonal(S, -np.inf)</li>
+        <li data-hint="A row-wise softmax is right.">P = np.exp(S - S.max(1, keepdims=True)); P /= P.sum(1, keepdims=True)</li>
+        <li>pos = np.arange(2 * N)</li>
+        <li data-hint="The mean of minus the log is right; look at which entries it reads.">loss = -np.mean(np.log(P[np.arange(2 * N), pos]))</li>
+      </ol>
+      <div class="why">The partner of view i is view i + N (and of i + N, view i): <code>pos = np.r_[np.arange(N, 2 * N), np.arange(N)]</code>. With <code>pos = np.arange(2 * N)</code> the loss reads the diagonal, which was set to minus infinity, so P there is 0 and minus its log is infinity. Without the mask the same mistake would read each view's similarity with itself, always the largest, and give a loss near 0 for any embeddings.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">We have 50,000 unlabeled photos of circuit boards and 400 labeled ones. Is self-supervised learning worth it?</div>
+      <div class="reply"><span class="s">Probably yes: you can pretrain or adapt an encoder on the 50,000 unlabeled photos and then train a classifier on the 400 labels.</span> <span class="s bad">Since self-supervised learning needs no labels at all, you can drop the 400 labeled photos entirely.<span class="why">The pretext task needs no labels, but the downstream task still does: you need them to train the probe or the fine-tuned head, and to measure accuracy.</span></span> <span class="s">Choose augmentations with care: a color jitter could hide a discolored solder joint, which may be the very defect you look for.</span> <span class="s bad">A masked autoencoder works best when about 15 % of the image is hidden, as in BERT.<span class="why">The MAE hides 75 % of the patches. Neighboring patches are so similar that a small hole can be filled by copying, which teaches little.</span></span> <span class="s">Before pretraining from scratch, try frozen features from a published self-supervised model with a k-NN or linear probe.</span></div>
+    </div>
+  </div>
+</section>
+
+<section class="unit py" data-id="c09-s07-pyloss" data-title="The NT-Xent loss in NumPy">
+  <h3 class="sub">The NT-Xent loss in NumPy</h3>
+  <p class="notes-only">The function follows the formula of the section: stack the two views, scale them to length 1, divide all pairwise cosines by \(\tau\), mask each view's similarity with itself, and take minus the log of the softmax probability of the partner. The cell first repeats the worked example, then evaluates the batch of the SimCLR explainer (three images, two views each, as points on a circle) at four temperatures. Watch the second view: its partner has cosine 0.64 while a view of another image has 0.87, and a small temperature punishes that confusion hard.</p>
+  <div class="cell" data-cell="c09-s07-loss"><script type="text/x-python">
+import numpy as np
+
+def nt_xent(z1, z2, tau):
+    """z1, z2: (N, d) arrays; row i of z1 and row i of z2 are two views of image i."""
+    Z = np.r_[z1, z2]
+    U = Z / np.linalg.norm(Z, axis=1, keepdims=True)          # length 1: dot product = cosine
+    S = U @ U.T / tau
+    np.fill_diagonal(S, -np.inf)                              # a view is never compared with itself
+    P = np.exp(S - S.max(axis=1, keepdims=True))
+    P /= P.sum(axis=1, keepdims=True)                         # softmax of each row over the 2N - 1 others
+    n = len(z1)
+    pos = np.r_[np.arange(n, 2 * n), np.arange(n)]            # the partner of view i
+    p_pos = P[np.arange(2 * n), pos]
+    return -np.mean(np.log(p_pos)), p_pos
+
+# One row by hand: the worked example (partner 0.87, four negatives), tau = 0.2
+s = np.array([0.87, 0.50, -0.34, -0.94, -0.50])
+p = np.exp(s / 0.2) / np.exp(s / 0.2).sum()
+print("worked example: p(partner) =", round(p[0], 3), " loss =", round(-np.log(p[0]), 3), " guessing:", round(np.log(5), 3))
+
+# The batch of the SimCLR explainer: 3 images, two views each, as angles on a circle
+deg1, deg2 = np.radians([30, 90, 230]), np.radians([60, 140, 270])
+z1, z2 = np.c_[np.cos(deg1), np.sin(deg1)], np.c_[np.cos(deg2), np.sin(deg2)]
+for tau in (0.05, 0.2, 0.5, 1.0):
+    L, p_pos = nt_xent(z1, z2, tau)
+    print(f"tau {tau:4.2f}: batch loss {L:.3f}   p(partner) per view {np.round(p_pos, 2)}")
+</script></div>
+</section>
+
+<section class="unit py" data-id="c09-s07-pytrain" data-title="Contrastive training, then a probe">
+  <h3 class="sub">Contrastive training on synthetic data, then a k-NN and a linear probe</h3>
+  <p class="notes-only">Each example has 10 features: 2 "content" features that place it in one of four hidden classes, and 8 large "nuisance" features, like lighting or background, that say nothing about the class. A view keeps the content (with a little jitter) and redraws the nuisance features at random, so the augmentation tells the network what to ignore. A linear encoder maps the 10 features to a 4-dimensional embedding of length 1 and is trained with NT-Xent on 1,000 unlabeled examples; the gradient is written out by hand, including the step back through the normalization. Then 40 labeled examples (about 10 per class) are used for a 3-nearest-neighbor vote and a linear probe, on the raw features and on the embedding. Expect k-NN accuracy to jump from about 0.36 to about 0.97, and the linear probe from about 0.71 to about 0.95; with five other random seeds the learned embedding won every time (k-NN 0.94 to 0.97 against 0.32 to 0.41).</p>
+  <div class="cell" data-cell="c09-s07-train"><script type="text/x-python">
+import numpy as np
+
+rng = np.random.default_rng(0)
+centers = 2.0 * np.array([[1, 0], [0, 1], [-1, 0], [0, -1]])      # 4 hidden classes in 2 "content" features
+def make(n):
+    c = rng.integers(0, 4, n)
+    return c, centers[c] + 0.6 * rng.normal(size=(n, 2))
+def augment(content):                     # a view: jitter the content, redraw 8 large "nuisance" features
+    return np.c_[content + 0.3 * rng.normal(size=content.shape), 3.0 * rng.normal(size=(len(content), 8))]
+
+_, unlabeled = make(1000)                 # the labels of these 1,000 examples are never used
+W = 0.1 * rng.normal(size=(10, 4))        # linear encoder: 10 inputs -> 4-D embedding, then length 1
+tau, lr, B = 0.2, 0.5, 64
+for step in range(301):
+    c = unlabeled[rng.integers(0, 1000, B)]
+    X = np.r_[augment(c), augment(c)]                       # rows i and i + B are a positive pair
+    Z = X @ W; n = np.linalg.norm(Z, axis=1, keepdims=True); U = Z / n
+    S = U @ U.T / tau; np.fill_diagonal(S, -np.inf)
+    P = np.exp(S - S.max(1, keepdims=True)); P /= P.sum(1, keepdims=True)
+    pos = np.r_[np.arange(B, 2 * B), np.arange(B)]
+    if step % 100 == 0: print(f"step {step:3d}  NT-Xent loss {-np.mean(np.log(P[np.arange(2 * B), pos])):.3f}")
+    G = (P - np.eye(2 * B)[pos]) / (2 * B)                  # gradient of the loss with respect to the scores
+    dU = (G + G.T) @ U / tau
+    W -= lr * X.T @ ((dU - U * np.sum(dU * U, 1, keepdims=True)) / n)   # back through the normalization
+
+y_lab, c_lab = make(40); y_te, c_te = make(500)             # now 40 labeled examples, 10 per class on average
+X_lab, X_te = augment(c_lab), augment(c_te)
+emb = lambda X: (X @ W) / np.linalg.norm(X @ W, axis=1, keepdims=True)
+def knn(F_tr, F_te, k=3):
+    idx = np.argsort(((F_te[:, None] - F_tr[None]) ** 2).sum(-1), axis=1)[:, :k]
+    return np.mean([np.bincount(y_lab[i].astype(np.intp), minlength=4).argmax() == t for i, t in zip(idx, y_te)])
+def probe(F_tr, F_te):                                      # linear probe: least squares on one-hot labels
+    A = np.c_[F_tr, np.ones(len(F_tr))]
+    w = np.linalg.solve(A.T @ A + np.eye(A.shape[1]), A.T @ np.eye(4)[y_lab])
+    return np.mean((np.c_[F_te, np.ones(len(F_te))] @ w).argmax(1) == y_te)
+print(f"raw 10 features:   k-NN {knn(X_lab, X_te):.3f}   linear probe {probe(X_lab, X_te):.3f}")
+print(f"learned embedding: k-NN {knn(emb(X_lab), emb(X_te)):.3f}   linear probe {probe(emb(X_lab), emb(X_te)):.3f}")
+</script></div>
+  <p class="notes-only">The loss falls from 7.15 to about 3.4 and then levels off, well below random guessing among 127 other views (\(\ln 127 = 4.84\)) but far from 0. That is expected: other examples of the same hidden class count as negatives even though their content is similar, so the loss can never be perfect. It does not need to be: the probes, not the loss, measure what the features are worth.</p>
+</section>
+
+<section class="unit py" data-id="c09-s07-pymask" data-title="Masked prediction on sensor data">
+  <h3 class="sub">Masked prediction on vibration windows</h3>
+  <p class="notes-only">A masked-modeling toy for an engineering signal. Each window of 24 samples is the sum of two tones with random frequencies, phases and sizes, plus noise. The middle 6 samples are hidden and a ridge regression (Section 4.6) learns to predict them from the 18 visible ones, trained on 2,000 unlabeled windows: the targets are cut out of the windows themselves. On new windows its mean squared error is 0.162, against 1.660 for a straight line drawn across the gap and 1.066 for predicting zero. A straight line fails because 6 samples are most of an oscillation; the learned predictor has picked up what tones look like. A deep network trained this way on real vibration data learns features that a fault detector can reuse.</p>
+  <div class="cell" data-cell="c09-s07-mask"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(0)
+T = 24
+t = np.arange(T)
+def windows(n):                            # vibration snippets: two tones, random frequency, phase, size, plus noise
+    f, ph, a = rng.uniform(0.05, 0.25, (n, 2, 1)), rng.uniform(0, 2 * np.pi, (n, 2, 1)), rng.uniform(0.5, 1.5, (n, 2, 1))
+    return (a * np.sin(2 * np.pi * f * t + ph)).sum(axis=1) + 0.1 * rng.normal(size=(n, T))
+
+hid = np.arange(10, 16)                    # hide 6 samples in the middle of every window
+vis = np.setdiff1d(t, hid)
+X_tr, X_te = windows(2000), windows(500)   # unlabeled: the targets are cut out of the windows themselves
+
+A = np.c_[X_tr[:, vis], np.ones(len(X_tr))]
+W = np.linalg.solve(A.T @ A + 0.01 * np.eye(A.shape[1]), A.T @ X_tr[:, hid])   # ridge regression, visible -> hidden
+pred = np.c_[X_te[:, vis], np.ones(len(X_te))] @ W
+
+interp = np.array([np.interp(hid, vis, w[vis]) for w in X_te])
+mse = lambda P: np.mean((P - X_te[:, hid]) ** 2)
+print(f"mean squared error on the hidden samples: learned {mse(pred):.3f}   straight line {mse(interp):.3f}   predict 0 {mse(0 * pred):.3f}")
+
+i = 3
+plt.plot(t, X_te[i], "o-", color="lightgray", label="true signal")
+plt.plot(vis, X_te[i, vis], "o", color="tab:blue", label="visible")
+plt.plot(hid, pred[i], "s-", color="tab:red", label="predicted hidden part")
+plt.plot(hid, interp[i], "--", color="tab:orange", label="straight line")
+plt.axvspan(9.5, 15.5, color="tab:red", alpha=0.08)
+plt.xlabel("sample"); plt.legend(); plt.title("Masked prediction on a vibration window")
+plt.show()
+</script></div>
+</section>
+
+<section class="unit py" data-id="c09-s07-morepy" data-title="More Python for this section">
+  <h3 class="sub">More Python: SimCLR in PyTorch and frozen DINOv2 features</h3>
+  <p>The notes hold two more listings:</p>
+  <ul><li>the SimCLR augmentations and NT-Xent loss in PyTorch,</li><li>frozen DINOv2 features from Hugging Face with a k-NN and a linear probe.</li></ul>
+  <p class="notes-only">In PyTorch the loss is a cross-entropy whose "class" for view \(i\) is the index of its partner, the same trick as CLIP's pseudocode in Section 13.1. The augmentation pipeline uses <code>torchvision.transforms.v2</code>; the strengths below are typical values, so tune them for your data.</p>
+  <div class="cell notes-only" data-cell="c09-s07-torch" data-static data-note="PyTorch does not run in the browser. Install torch and torchvision and run this in Colab or your own Python."><script type="text/x-python">
+import torch
+import torch.nn.functional as F
+from torchvision.transforms import v2
+
+augment = v2.Compose([                                    # one random view; call it twice per image
+    v2.RandomResizedCrop(224),
+    v2.RandomHorizontalFlip(),
+    v2.RandomApply([v2.ColorJitter(0.4, 0.4, 0.4, 0.1)], p=0.8),
+    v2.RandomGrayscale(p=0.2),
+    v2.RandomApply([v2.GaussianBlur(kernel_size=23)], p=0.5),
+    v2.ToImage(), v2.ToDtype(torch.float32, scale=True),
+])
+
+def nt_xent(z1, z2, tau=0.1):
+    """z1, z2: (N, d) projections of the two views; row i of each comes from image i."""
+    z = F.normalize(torch.cat([z1, z2]), dim=1)
+    sim = z @ z.T / tau
+    n = z1.shape[0]
+    self_mask = torch.eye(2 * n, dtype=torch.bool, device=z.device)
+    sim = sim.masked_fill(self_mask, float("-inf"))       # never compare a view with itself
+    target = torch.cat([torch.arange(n, 2 * n), torch.arange(n)]).to(z.device)
+    return F.cross_entropy(sim, target)                   # mean over all 2N views
+
+# inside the training loop:  h1, h2 = encoder(x1), encoder(x2);  loss = nt_xent(head(h1), head(h2))
+</script></div>
+  <p class="notes-only">For most projects the better start is a published self-supervised encoder. The listing extracts frozen DINOv2 features (the classification token of the last layer) and evaluates them with scikit-learn. Replace <code>images</code> and <code>labels</code> with your own data.</p>
+  <div class="cell notes-only" data-cell="c09-s07-dinov2" data-static data-note="Hugging Face Transformers does not run in the browser. Install transformers, torch and scikit-learn and run this in Colab or your own Python."><script type="text/x-python">
+import torch
+from transformers import AutoImageProcessor, AutoModel
+from sklearn.linear_model import LogisticRegression
+from sklearn.neighbors import KNeighborsClassifier
+from sklearn.model_selection import train_test_split
+
+processor = AutoImageProcessor.from_pretrained("facebook/dinov2-small")
+model = AutoModel.from_pretrained("facebook/dinov2-small").eval()
+
+@torch.no_grad()
+def features(images):                                     # images: a list of PIL images
+    out = model(**processor(images=images, return_tensors="pt"))
+    return out.last_hidden_state[:, 0].numpy()            # the classification token: one vector per image
+
+X = features(images)                                      # frozen features
+X_tr, X_te, y_tr, y_te = train_test_split(X, labels, test_size=0.3, random_state=0)
+knn = KNeighborsClassifier(n_neighbors=20, metric="cosine").fit(X_tr, y_tr)
+probe = LogisticRegression(max_iter=2000).fit(X_tr, y_tr)
+print("k-NN:", knn.score(X_te, y_te), " linear probe:", probe.score(X_te, y_te))
+</script></div>
+  <div class="speaker">These cells are in the notes only. Open the notes to read them.</div>
+</section>
+
+<section class="unit py" data-id="c09-s07-ex" data-title="Exercise: the NT-Xent loss">
+  <h3 class="sub">Exercise: the NT-Xent loss for a batch</h3>
+  <div class="exercise" data-ex="c09-s07-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>nt_xent(z1, z2, tau)</code>. <code>z1</code> and <code>z2</code> have shape <code>(N, d)</code>; row <code>i</code> of <code>z1</code> and row <code>i</code> of <code>z2</code> are the two views of image <code>i</code>. The rows are not yet of length 1. Return the mean, over all \(2N\) views, of \(\ell_i = -\ln\bigl(e^{s_{i i^+}/\tau} / \sum_{k \ne i} e^{s_{ik}/\tau}\bigr)\), where \(s_{ik}\) is the cosine similarity of views \(i\) and \(k\) and \(i^+\) is the partner of view \(i\). Stacking and normalizing are already written.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def nt_xent(z1, z2, tau):
+    Z = np.r_[z1, z2]                                     # 2N views: view i and view i + N are partners
+    U = Z / np.linalg.norm(Z, axis=1, keepdims=True)
+    n = len(z1)
+    # TODO: similarities divided by tau, leave out k = i, softmax of each row,
+    #       then the mean of -log(probability of the partner)
+    return 0.0
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(z1, z2, tau):
+    Z = _np.r_[z1, z2].astype(float); U = Z / _np.linalg.norm(Z, axis=1, keepdims=True); n = len(z1)
+    S = U @ U.T / tau; _np.fill_diagonal(S, -_np.inf)
+    L = S - S.max(1, keepdims=True); L = L - _np.log(_np.exp(L).sum(1, keepdims=True))
+    pos = _np.r_[_np.arange(n, 2 * n), _np.arange(n)]
+    return -_np.mean(L[_np.arange(2 * n), pos])
+_d1, _d2 = _np.radians([30, 90, 230]), _np.radians([60, 140, 270])
+_a, _b = _np.c_[_np.cos(_d1), _np.sin(_d1)], _np.c_[_np.cos(_d2), _np.sin(_d2)]
+_r = nt_xent(_a, _b, 0.2)
+check("the section's batch at tau = 0.2 gives 0.423", abs(float(_r) - 0.4225) < 1e-3, "divide the cosines by tau, set the diagonal to -inf before the softmax, and pick the partner i + N (or i - N)")
+check("the temperature matters: 0.862 at tau = 0.05", abs(float(nt_xent(_a, _b, 0.05)) - _ref(_a, _b, 0.05)) < 1e-6, "use the tau argument, not a fixed number")
+_g = _np.random.default_rng(3)
+_x1, _x2 = _g.normal(size=(5, 8)) * 3, _g.normal(size=(5, 8)) * 0.2
+check("rows of any length are normalized first", abs(float(nt_xent(_x1, _x2, 0.5)) - _ref(_x1, _x2, 0.5)) < 1e-6, "compute the similarities from U (length 1), not from z1 and z2")
+_y = _g.normal(size=(6, 4))
+check("identical views: a view is not its own partner", abs(float(nt_xent(_y, _y, 0.1)) - _ref(_y, _y, 0.1)) < 1e-6, "leave out k = i (set the diagonal to -inf); the partner of view i is view i + N, not view i")
+_p1, _p2 = _g.normal(size=(16, 3)), _g.normal(size=(16, 3))
+check("both directions are averaged (2N views)", abs(float(nt_xent(_p1, _p2, 0.3)) - _ref(_p1, _p2, 0.3)) < 1e-6, "average over all 2N rows: view i + N has partner i as well")
+_big = _g.normal(size=(4, 2))
+check("stable for a tiny temperature", _np.isfinite(float(nt_xent(_big, _big + 0.01, 0.01))), "subtract the row maximum before exp, as in a stable softmax")
+</script>
+    <script type="text/x-python" class="solution">
+def nt_xent(z1, z2, tau):
+    Z = np.r_[z1, z2]
+    U = Z / np.linalg.norm(Z, axis=1, keepdims=True)
+    n = len(z1)
+    S = U @ U.T / tau
+    np.fill_diagonal(S, -np.inf)
+    S = S - S.max(axis=1, keepdims=True)
+    logP = S - np.log(np.exp(S).sum(axis=1, keepdims=True))
+    pos = np.r_[np.arange(n, 2 * n), np.arange(n)]
+    return -np.mean(logP[np.arange(2 * n), pos])
+</script>
+  </div>
+  <div class="speaker">The two usual mistakes are forgetting to mask the diagonal and pairing view i with itself; the fourth test names both.</div>
+</section>

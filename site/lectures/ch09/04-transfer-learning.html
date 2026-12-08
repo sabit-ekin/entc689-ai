@@ -1,0 +1,748 @@
+<!-- Section 9.4 · Transfer learning: adapting a pretrained network (Chapter 9, Deep learning architectures) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "eta": "η_ℓ: the learning rate of layer group ℓ. Groups are counted from the input; the new head is the top group.",
+    "d": "d: the number of features the backbone hands to the head (512 for ResNet-18, 2,048 for ResNet-50).",
+    "K": "K: the number of classes of your task, which is the number of outputs of the new head.",
+    "mu": "μ_c: the mean of color channel c over the pretraining images, after scaling pixels to 0 to 1 (0.485, 0.456, 0.406 for red, green, blue on ImageNet).",
+    "sigma": "σ_c: the standard deviation of color channel c over the pretraining images (0.229, 0.224, 0.225 on ImageNet).",
+    "v": "v: a raw pixel value of one color channel, an integer from 0 to 255."
+  },
+  "glossary": {
+    "transfer learning": "Training a model for a new task by starting from a model already trained on a different, usually much larger, task, instead of from random weights.",
+    "source task": "The task a network was originally trained on, such as classifying ImageNet photos into 1,000 classes.",
+    "target task": "The new task you want to solve by transfer learning, usually with far fewer labeled examples than the source task.",
+    "pretrained model": "A network whose weights were already trained on a source task and are published for others to reuse.",
+    "backbone": "The part of a pretrained network that turns an input into a feature vector: everything except the final task-specific layer.",
+    "head": "The last layer or layers of a network, which map the backbone's features to the outputs of one task, such as class scores.",
+    "model hub": "An online library of pretrained models with their weights, documentation and licenses, such as torchvision, timm or the Hugging Face Hub.",
+    "feature extraction": "Using a frozen pretrained backbone only to compute features, and training just a new head on them.",
+    "linear probe": "A linear classifier trained on the frozen features of a pretrained network. Its accuracy measures how useful those features are for a task.",
+    "freezing": "Keeping some weights fixed during training, so that their gradients are not used to update them.",
+    "fine-tuning": "Continuing to train some or all pretrained weights on the target task, usually with small learning rates, after the new head has been trained.",
+    "discriminative learning rates": "Giving each group of layers its own learning rate, smaller for the early, general layers and larger for the later, task-specific ones.",
+    "gradual unfreezing": "Unfreezing a pretrained network one layer group at a time, from the top down, instead of all at once.",
+    "negative transfer": "When starting from pretrained weights gives a worse model than training from scratch, because the source task's features do not suit the target task.",
+    "domain shift": "A difference between the data a model was trained on and the data it is used on, such as natural photos versus X-ray images.",
+    "catastrophic forgetting": "Losing what a network learned on one task when it is trained further on another, because the same weights are overwritten.",
+    "running statistics": "The averages of the mean and variance that a batch normalization layer keeps during training and uses in place of batch statistics at prediction time."
+  },
+  "references": [
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Chapter 15 (representation learning), including its section on transfer learning and domain adaptation." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapters 6 (deep neural networks) and 10 (convolutional networks)." },
+    { "text": "J. Yosinski, J. Clune, Y. Bengio, H. Lipson, How transferable are features in deep neural networks?, Advances in Neural Information Processing Systems 27, 2014.", "url": "https://arxiv.org/abs/1411.1792" },
+    { "text": "M. D. Zeiler, R. Fergus, Visualizing and understanding convolutional networks, 2013.", "url": "https://arxiv.org/abs/1311.2901" },
+    { "text": "J. Howard, S. Ruder, Universal language model fine-tuning for text classification (ULMFiT), ACL 2018. Discriminative fine-tuning and gradual unfreezing.", "url": "https://arxiv.org/abs/1801.06146" },
+    { "text": "A. Kumar, A. Raghunathan, R. Jones, T. Ma, P. Liang, Fine-tuning can distort pretrained features and underperform out-of-distribution, ICLR 2022.", "url": "https://arxiv.org/abs/2202.10054" },
+    { "text": "K. He, R. Girshick, P. Dollár, Rethinking ImageNet pre-training, 2018.", "url": "https://arxiv.org/abs/1811.08883" },
+    { "text": "M. Raghu, C. Zhang, J. Kleinberg, S. Bengio, Transfusion: understanding transfer learning for medical imaging, NeurIPS 2019.", "url": "https://arxiv.org/abs/1902.07208" },
+    { "text": "torchvision documentation: Models and pre-trained weights (weights, their transforms and parameter counts).", "url": "https://docs.pytorch.org/vision/stable/models.html" },
+    { "text": "PyTorch tutorial: Transfer learning for computer vision.", "url": "https://docs.pytorch.org/tutorials/beginner/transfer_learning_tutorial.html" },
+    { "text": "Keras developer guide: Transfer learning and fine-tuning.", "url": "https://keras.io/guides/transfer_learning/" },
+    { "text": "timm (PyTorch Image Models) documentation: Quickstart.", "url": "https://huggingface.co/docs/timm/quickstart" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c09-s04-head" data-title="Transfer learning: adapting a pretrained network">
+  <h2>Transfer learning: adapting a pretrained network</h2>
+  <p>Almost nobody trains an image network from scratch any more. You download one that has already learned from more than a million photos, cut off its last layer, and teach it your task with a few hundred images. This section shows why that works, how much of the network to retrain, and the mistakes that quietly ruin the result.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>explain which features of a pretrained network transfer and why,</li>
+      <li>replace the head of a backbone and count what is trained,</li>
+      <li>choose between feature extraction and fine-tuning from dataset size and similarity,</li>
+      <li>set per-layer learning rates and unfreeze in stages,</li>
+      <li>avoid the usual traps: wrong preprocessing, batch normalization statistics, forgetting and leakage.</li>
+    </ul>
+  </div>
+  <div class="speaker">Start with a show of hands: who has a project with fewer than a thousand labeled images? Nearly everyone. That is the setting of this section.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+  <figure>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 9.4, Transfer learning: adapting a pretrained network. Start here: why reuse, with Why pretrained?. Reuse: the recipe, with General to specific, Backbone, new head, Freeze, unfreeze. Adapt: how much, with Probe or fine-tune, Learning rates, Predict: 30 examples, How much to unfreeze. Choose: choosing, with Size and similarity, Preprocessing. Apply: in practice, with Four pitfalls, 300 photos, Practice."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="235" x2="320" y2="82" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="250" y="127.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="196" y="2" width="248" height="80" rx="12" style="stroke-width:2"/><foreignObject x="208" y="9.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Why reuse</div></foreignObject><svg class="licon" x="384" y="8" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 3.5a8 8 0 0 1 6.9 12l1.4 4.4-4.4-1.4A8 8 0 1 1 12 3.5z"/><path d="M9.8 9.6a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .7-1 1.4v.4"/><circle class="i-f" cx="12" cy="16.3" r="1"/></svg></g><g class="p-slate"><foreignObject x="208" y="49.8" width="230" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-why"><span class="secno"></span>Why pretrained?</span></div></foreignObject></g></g><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="235" x2="206" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="170.8" y="176.7" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">reuse</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="104" width="200" height="126" rx="12" style="stroke-width:2"/><foreignObject x="18" y="111.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">The recipe</div></foreignObject><svg class="licon" x="146" y="110" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 4 20 8 12 12 4 8Z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/></svg></g><g class="p-blue"><foreignObject x="18" y="151.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-what"><span class="secno"></span>General to specific</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="174.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-recipe"><span class="secno"></span>Backbone, new head</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="197.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-stages"><span class="secno"></span>Freeze, unfreeze</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="235" x2="434" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="329.2" y="176.7" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">adapt</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="434" y="92.5" width="200" height="149" rx="12" style="stroke-width:2"/><foreignObject x="446" y="99.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">How much</div></foreignObject><svg class="licon" x="574" y="98.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><circle class="i-s" cx="9.5" cy="10" r="4"/><path d="M9.5 3.5v2.2M9.5 14.3v2.2M3 10h2.2M13.8 10H16M4.9 5.4l1.5 1.5M12.6 13.1l1.5 1.5M4.9 14.6l1.5-1.5M12.6 6.9l1.5-1.5"/><circle class="i-s" cx="17.2" cy="17.2" r="2.6"/><path d="M17.2 13.4v1.2M17.2 19.8V21M13.4 17.2h1.2M19.8 17.2H21"/></svg></g><g class="p-teal"><foreignObject x="446" y="140.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-probe"><span class="secno"></span>Probe or fine-tune</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="163.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-lr"><span class="secno"></span>Learning rates</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="186.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-predict"><span class="secno"></span>Predict: 30 examples</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="209.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-sim"><span class="secno"></span>How much to unfreeze</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="235" x2="206" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="176.5" y="280.8" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">choose</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="271.5" width="200" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="278.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Choosing</div></foreignObject><svg class="licon" x="146" y="277.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="9.3" y="4" width="5.4" height="16"/><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9h17M3.5 14.5h17M9.3 4v16M14.7 4v16"/></svg></g><g class="p-gold"><foreignObject x="18" y="319.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-grid"><span class="secno"></span>Size and similarity</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="342.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-prep"><span class="secno"></span>Preprocessing</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="235" x2="434" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="324.7" y="281.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">apply</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="434" y="260" width="200" height="126" rx="12" style="stroke-width:2"/><foreignObject x="446" y="267.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">In practice</div></foreignObject><svg class="licon" x="574" y="266" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2.8h6v2.8H9zM8 10.5l1.2 1.2 2.3-2.2M13 10.6h3M8 15.6l1.2 1.2 2.3-2.2M13 15.7h3"/></svg></g><g class="p-purple"><foreignObject x="446" y="307.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-pitfalls"><span class="secno"></span>Four pitfalls</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="330.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-defect"><span class="secno"></span>300 photos</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="353.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="235" rx="70" ry="43.5" style="stroke-width:2.4"/><foreignObject x="90" y="203.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">9.4</div></foreignObject><foreignObject x="90" y="221.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Transfer</div></foreignObject><foreignObject x="90" y="238.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">learning</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: why reuse, the recipe, how much, choosing and in practice. Each entry shows its subsection number; click one to go there.</figcaption>
+  </figure>
+  <div class="speaker">The center shows first; each click adds one branch: start here, reuse, adapt, choose, apply. One sentence per branch, then move on.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-why" data-title="Why start from a pretrained network?">
+  <h3 class="sub">Why start from a pretrained network?</h3>
+  <div class="ccards">
+    <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="7" height="7" rx="1"/><rect x="13" y="4" width="7" height="7" rx="1"/><rect x="4" y="13" width="7" height="7" rx="1"/><path d="M14 16.5h5"/></svg><b>Little data</b>A defect project may have 300 labeled photos. A network with millions of weights cannot learn from that alone.</div>
+    <div class="ccard p-teal f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="6" y="6" width="12" height="12" rx="2"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></svg><b>Little compute</b>Pretraining took many GPU (graphics processing unit) hours. Adapting the result can take minutes.</div>
+    <div class="ccard p-gold f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M10 20V6M16 20v-8M22 20H2"/><path d="M15 6l3-3 3 3M18 3v8"/></svg><b>Better accuracy</b>Features learned from a million photos beat what a few hundred images can teach.</div>
+    <div class="ccard p-purple f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5.3M20 12a8 8 0 0 1-14 5.3"/><path d="M18 3v4h-4M6 21v-4h4"/></svg><b>One recipe everywhere</b>Images, sound, text: language models are adapted the same way (Section 11.8).</div>
+  </div>
+  <p class="f">Reuse what a network learned on a big <b>source</b> task for your small <b>target</b> task.</p>
+  <p class="notes-only">Section 9.1 ended with a short preview of this idea; here it gets the full treatment. <dfn>Transfer learning</dfn> means starting the training of a model for your task from weights learned on another task, instead of from random numbers. The <dfn>source task</dfn> is usually large and general: the ImageNet classification benchmark has about 1.2 million labeled photos in 1,000 classes, from mushrooms to trucks. The <dfn>target task</dfn> is yours: telling good welds from bad ones, sorting recycled plastics, reading the dials on old instruments. A network trained on the source task and published for reuse is a <dfn>pretrained model</dfn>.</p>
+  <p class="notes-only">Why should features learned on photos of dogs help with photos of welds? Because most of what an image network learns is not about dogs. It learns to find edges, corners, color contrasts, textures and shapes, and those are the building blocks of any picture. Learning them well needs a lot of varied data, which is exactly what the source task has and your task lacks. Only the last few layers turn those building blocks into the source task's 1,000 classes, and those are the layers you replace.</p>
+  <p class="notes-only">The practical effect is large. With a few hundred images, a network trained from scratch either overfits (Section 4.12) or, if you shrink it enough to avoid that, is too weak to see subtle defects. Starting from a pretrained network gives you a strong feature extractor for free. The same reasoning carries over to sound, to sensor signals and to text: large language models are pretrained on huge text corpora and then adapted to tasks (Sections 11.7 and 11.8), and self-supervised pretraining (Section 9.7) learns features without any labels at all.</p>
+  <div class="speaker">One card per click. Then the sentence at the bottom, which names the two tasks. Ask for examples of target tasks from the class's own projects.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-what" data-title="What transfers">
+  <h3 class="sub">What transfers: general features early, specific features late</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 300" role="img" aria-label="Five boxes from left to right show what successive layers of an image network respond to: edges, colors and blobs, textures, object parts, whole objects. A colored bar below runs from general to specific. A third row says: reuse the early features as they are, adapt the middle and late ones if your images differ, and replace the last layer.">
+      <g class="p-blue"><rect class="pf" x="20" y="30" width="128" height="128" rx="10"/><text class="pt h" x="84" y="54" text-anchor="middle">edges</text><path class="ps" d="M56,86 H112 M60,124 L90,96 M100,126 V96" style="stroke-width:3;fill:none"/></g>
+      <g class="p-gold"><rect class="pf" x="166" y="30" width="128" height="128" rx="10"/><text class="pt h" x="230" y="54" text-anchor="middle">colors, blobs</text><circle class="pd" cx="212" cy="96" r="11" style="opacity:.8"/></g>
+      <g class="p-rose"><circle class="pd" cx="244" cy="90" r="9" style="opacity:.8"/></g><g class="p-teal"><circle class="pd" cx="234" cy="120" r="12" style="opacity:.8"/></g>
+      <g class="p-purple"><rect class="pf" x="312" y="30" width="128" height="128" rx="10"/><text class="pt h" x="376" y="54" text-anchor="middle">textures</text><path class="ps" d="M344,84 q8,-9 16,0 t16,0 t16,0 t16,0 M344,104 q8,-9 16,0 t16,0 t16,0 t16,0 M344,124 q8,-9 16,0 t16,0 t16,0 t16,0" style="stroke-width:2.4;fill:none"/></g>
+      <g class="p-orange"><rect class="pf" x="458" y="30" width="128" height="128" rx="10"/><text class="pt h" x="522" y="54" text-anchor="middle">parts</text><circle class="ps" cx="502" cy="106" r="16" style="stroke-width:2.6;fill:none"/><circle class="ps" cx="502" cy="106" r="5" style="stroke-width:2.4;fill:none"/><ellipse class="ps" cx="548" cy="100" rx="16" ry="9" style="stroke-width:2.6;fill:none"/><circle class="pd" cx="548" cy="100" r="4.5"/></g>
+      <g class="p-rose"><rect class="pf" x="604" y="30" width="128" height="128" rx="10"/><text class="pt h" x="668" y="54" text-anchor="middle">objects</text><path class="ps" d="M636,116 h64 v-12 l-10,-4 l-8,-13 h-26 l-8,13 l-12,4 z" style="stroke-width:2.4;fill:none"/><circle class="ps" cx="652" cy="118" r="6" style="stroke-width:2.4;fill:var(--surface)"/><circle class="ps" cx="686" cy="118" r="6" style="stroke-width:2.4;fill:var(--surface)"/></g>
+      <text class="sm" x="84" y="146" text-anchor="middle">first layers</text><text class="sm" x="376" y="146" text-anchor="middle">middle layers</text><text class="sm" x="668" y="146" text-anchor="middle">last layers</text>
+      <defs><linearGradient id="c9tl-gen-spec" x1="0" x2="1" y1="0" y2="0"><stop offset="0" style="stop-color:var(--p-teal)"/><stop offset="1" style="stop-color:var(--p-rose)"/></linearGradient></defs>
+      <rect x="20" y="172" width="712" height="12" rx="6" style="fill:url(#c9tl-gen-spec);opacity:.75"/>
+      <text class="h" x="20" y="204">general: useful for almost any image</text><text class="h" x="732" y="204" text-anchor="end">specific: tuned to the source classes</text>
+      <g class="p-teal"><rect class="pf" x="20" y="220" width="274" height="46" rx="8"/><text class="pt h" x="157" y="241" text-anchor="middle">reuse as they are</text><text class="sm" x="157" y="258" text-anchor="middle">freeze</text></g>
+      <g class="p-gold"><rect class="pf" x="312" y="220" width="274" height="46" rx="8"/><text class="pt h" x="449" y="241" text-anchor="middle">adapt if your images differ</text><text class="sm" x="449" y="258" text-anchor="middle">fine-tune with small steps</text></g>
+      <g class="p-rose"><rect class="pf" x="604" y="220" width="128" height="46" rx="8"/><text class="pt h" x="668" y="241" text-anchor="middle">replace</text><text class="sm" x="668" y="258" text-anchor="middle">new head</text></g>
+      <text class="sm" x="20" y="292">Schematic. The trend was measured in ImageNet networks by Zeiler and Fergus (2013) and Yosinski and colleagues (2014).</text>
+    </svg>
+    <figcaption><b>Figure.</b> What successive layers of an image network respond to, roughly, and what to do with each part when you transfer it.</figcaption>
+  </figure>
+  <p class="notes-only">Zeiler and Fergus (2013) found a way to display which input patterns most strongly excite the units of each layer of a trained image network. The first layer responds to edges at various angles and to patches of color, much like the hand-made filters of Section 9.1. The second responds to corners and other combinations of edges and colors, the third to textures such as mesh patterns and printed text. The fourth is more specific to the classes, with units for dogs' faces or birds' legs, and the fifth responds to entire objects in many poses. The same paper showed the practical consequence: keeping the network trained on ImageNet and retraining only its final classifier gave the best results of the time on two other photo datasets.</p>
+  <p class="notes-only">Yosinski and colleagues (2014) measured the trend directly. They trained networks on one half of the ImageNet classes, copied the first \(n\) layers into a network for the other half, and compared accuracy as \(n\) grew. First-layer features transferred almost perfectly; the last layers did not. They named two reasons for the loss: late units become <i>specialized</i> to the source classes, and cutting a network between layers whose units were trained together (they called it "fragile co-adaptation") makes the copy hard to optimize when the layers above are retrained from scratch. Transferability also fell as the two tasks became more different. And one finding is the reason fine-tuning is standard: networks initialized with transferred layers and then fine-tuned generalized <i>better</i> than networks trained on the target data from scratch, even after a long fine-tuning.</p>
+  <p class="notes-only">The figure is a schematic, not a measurement: real units are messier, and the boundaries between "general" and "specific" are gradual. The take-home rule is still reliable. The earlier the layer, the safer it is to reuse unchanged; the later the layer, the more it needs to change, and the very last layer must be replaced because it predicts the source task's classes.</p>
+  <div class="speaker">Walk left to right. Ask: which of these would still help on X-ray images? Edges and textures, yes; wheels and faces, much less. That is why how much you retrain depends on how different your images are.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-recipe" data-title="The recipe: backbone and new head">
+  <h3 class="sub">The recipe: a pretrained backbone and a new head</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 240" role="img" aria-label="A model hub, such as torchvision, timm or Hugging Face, supplies pretrained weights to a backbone drawn as four shrinking blocks. The backbone outputs a vector of 2,048 features. The old head with 1,000 ImageNet classes is crossed out; a new head with K classes, started at random, maps the features to your labels.">
+      <g class="p-slate"><rect class="pf" x="10" y="62" width="128" height="112" rx="10"/><text class="pt h" x="74" y="86" text-anchor="middle">model hub</text><text class="sm" x="74" y="110" text-anchor="middle">torchvision</text><text class="sm" x="74" y="128" text-anchor="middle">timm</text><text class="sm" x="74" y="146" text-anchor="middle">Hugging Face</text><text class="sm" x="74" y="164" text-anchor="middle">Keras</text></g>
+      <path d="M140,118 H166" style="stroke:var(--ink-2);stroke-width:2"/><path d="M166,112 L174,118 L166,124 Z" style="fill:var(--ink-2)"/>
+      <g class="p-blue">
+        <rect class="pf" x="178" y="52" width="38" height="132" rx="5"/><rect class="pf" x="224" y="62" width="38" height="112" rx="5"/><rect class="pf" x="270" y="72" width="38" height="92" rx="5"/><rect class="pf" x="316" y="82" width="38" height="72" rx="5"/>
+        <text class="pt h" x="266" y="40" text-anchor="middle">pretrained backbone</text>
+      </g>
+      <text class="sm" x="266" y="204" text-anchor="middle">keeps its learned weights</text>
+      <path d="M356,118 H378" style="stroke:var(--ink-2);stroke-width:2"/><path d="M378,112 L386,118 L378,124 Z" style="fill:var(--ink-2)"/>
+      <g class="p-teal"><rect class="pf" x="390" y="58" width="24" height="120" rx="3"/><path class="ps" d="M390,78 h24 M390,98 h24 M390,118 h24 M390,138 h24 M390,158 h24" style="stroke-width:1.2"/></g>
+      <text class="sm" x="402" y="196" text-anchor="middle">d features</text><text class="sm" x="402" y="212" text-anchor="middle">(2,048)</text>
+      <path d="M416,100 L452,70" style="stroke:var(--line);stroke-width:2;stroke-dasharray:4 3"/>
+      <path d="M416,136 L446,156" style="stroke:var(--ink-2);stroke-width:2"/><path d="M443,148 L454,160 L438,161 Z" style="fill:var(--ink-2)"/>
+      <g class="p-slate"><rect class="pf" x="456" y="36" width="150" height="58" rx="8" style="stroke-dasharray:5 4;opacity:.7"/><text class="pt h" x="531" y="60" text-anchor="middle">old head</text><text class="sm" x="531" y="80" text-anchor="middle">1,000 ImageNet classes</text></g>
+      <path d="M462,40 L600,90 M462,90 L600,40" style="stroke:var(--ink-2);stroke-width:2"/>
+      <g class="p-green"><rect class="pf" x="456" y="128" width="150" height="62" rx="8" style="stroke-width:2.4"/><text class="pt h" x="531" y="152" text-anchor="middle">new head</text><text class="sm" x="531" y="172" text-anchor="middle">K classes, random start</text></g>
+      <path d="M608,159 H630" style="stroke:var(--ink-2);stroke-width:2"/><path d="M630,153 L638,159 L630,165 Z" style="fill:var(--ink-2)"/>
+      <g class="p-orange"><rect class="pf" x="642" y="128" width="112" height="62" rx="8"/><text class="pt h" x="698" y="152" text-anchor="middle">your labels</text><text class="sm" x="698" y="172" text-anchor="middle">good · scratch · dent</text></g>
+      <text class="sm" x="10" y="234">Your images go in on the left, preprocessed exactly as the pretraining images were.</text>
+    </svg>
+    <figcaption><b>Figure.</b> The transfer recipe. The <dfn>head</dfn> is replaced; the <dfn>backbone</dfn> is kept. Here \(d = 2{,}048\), the feature size of ResNet-50.</figcaption>
+  </figure>
+  <p class="f">New head: \(\class{sym-d}{d}\cdot \class{sym-K}{K} + K\) weights. For ResNet-50 and 3 classes, \(2{,}048 \cdot 3 + 3 = 6{,}147\).</p>
+  <p class="notes-only">Every image classifier can be split into two parts. The <dfn>backbone</dfn> turns the input into a feature vector of \(d\) numbers: for a residual network (ResNet, Section 9.1) that is everything up to and including the global average pooling. The <dfn>head</dfn> maps the features to the scores of one task; in most image classifiers it is a single dense layer with \(d \cdot K + K\) weights for \(K\) classes. The recipe is to keep the backbone and replace the head. For ResNet-50, \(d = 2{,}048\), so the original head has \(2{,}048 \cdot 1{,}000 + 1{,}000 = 2{,}049{,}000\) weights and a new head for three classes has 6,147.</p>
+  <p class="notes-only">Pretrained backbones come from a <dfn>model hub</dfn>. <b>torchvision</b>, the vision library of PyTorch, ships classic architectures with ImageNet weights; its documentation lists for each set of weights the parameter count, the ImageNet accuracy and the exact preprocessing. <b>timm</b> (PyTorch Image Models) collects hundreds of image backbones; <code>timm.create_model(name, pretrained=True, num_classes=K)</code> loads one with a new head in a single line. The <b>Hugging Face Hub</b> hosts models of every kind, including vision transformers, and <b>Keras Applications</b> offers pretrained models for TensorFlow users. Each hub states the license of its weights: check it before you ship a product.</p>
+  <div class="tw notes-only"><table class="tbl">
+    <tr><th>Backbone (torchvision)</th><th>Parameters</th><th>Feature size \(d\)</th><th>Good first choice when</th></tr>
+    <tr><td>ResNet-18</td><td>11.7 million</td><td>512</td><td>data are tiny, compute is a laptop</td></tr>
+    <tr><td>ResNet-50</td><td>25.6 million</td><td>2,048</td><td>the standard default</td></tr>
+    <tr><td>EfficientNet-B0</td><td>5.3 million</td><td>1,280</td><td>the model must run on a small device</td></tr>
+    <tr><td>Vision Transformer (ViT-B/16)</td><td>86.6 million</td><td>768</td><td>you have more data and a GPU (Section 13.1)</td></tr>
+  </table></div>
+  <p class="notes-only">Which backbone? Start small and standard, and change only if the validation results ask for it. Bigger backbones pretrained on more data usually transfer better, but they also cost more to fine-tune and to run. If the model must run on an embedded device, Section 9.8 discusses making it small.</p>
+  <div class="logo-grid compact notes-only" data-widget="logos">
+    <a href="https://docs.pytorch.org/vision/stable/models.html" data-logo="pytorch"><b>torchvision models</b><span>classic backbones with ImageNet weights</span></a>
+    <a href="https://huggingface.co/docs/timm" data-logo="timm"><b>timm</b><span>hundreds of image backbones</span></a>
+    <a href="https://huggingface.co/models" data-logo="huggingface"><b>Hugging Face Hub</b><span>pretrained models of every kind</span></a>
+    <a href="https://keras.io/api/applications/" data-logo="keras"><b>Keras Applications</b><span>pretrained models for Keras</span></a>
+  </div>
+  <div class="speaker">Point at the two heads: the old one knows 1,000 ImageNet classes and none of yours, so it goes. Do the head count out loud: 2,048 times 3 plus 3.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-stages" data-title="Freeze, replace, unfreeze">
+  <h3 class="sub">Freeze, replace, unfreeze: the stages of adaptation</h3>
+  <div class="bench" data-widget="c9tlstages" data-title="Explainer · Freeze, replace, unfreeze"></div>
+  <p class="notes-only">The explainer walks through the adaptation of a ResNet-50 to a three-class inspection task. The parameter counts are exact; the labels of what each stage "sees" are a schematic summary of the trend in the previous subsection. A ResNet-50 has a stem (one 7 × 7 convolution and its batch normalization) and four stages of residual blocks; stage 4 alone holds 14,964,736 of its 25,557,032 weights, so "unfreeze the last stage" is not a small step. <dfn>Freezing</dfn> a weight means excluding it from the update: its gradient is not used, and in PyTorch it is usually not even computed.</p>
+  <p class="notes-only">The order matters. The new head starts at random, so its first gradients are large and point in arbitrary directions. If the backbone were trainable from the first step, those gradients would flow back into it and scramble features that took a million images to learn. Training the head first, with the backbone frozen, gives it sensible weights; only then is it safe to let the backbone move, and then only slowly. The Keras transfer-learning guide states the same rule: fine-tune only after the model with frozen layers has converged, and with a very low learning rate.</p>
+  <div class="speaker">Next through the five steps. On step 4, read the trainable count: one stage is almost two thirds of the network. On step 5, point at the learning rates shrinking toward the input.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-probe" data-title="Feature extraction or fine-tuning">
+  <h3 class="sub">Feature extraction or fine-tuning?</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 250" role="img" aria-label="Left: feature extraction. A frozen backbone computes features once, which are cached; only the head is trained: 6,147 of 23,514,179 weights. Right: fine-tuning. Backbone and head are trained together with a small learning rate for the backbone: up to all 23,514,179 weights.">
+      <g class="p-teal"><text class="pt h" x="20" y="24">Feature extraction (linear probe)</text></g>
+      <g class="p-slate"><rect class="pf" x="20" y="50" width="34" height="120" rx="4"/><rect class="pf" x="60" y="58" width="34" height="104" rx="4"/><rect class="pf" x="100" y="66" width="34" height="88" rx="4"/><rect class="pf" x="140" y="74" width="34" height="72" rx="4"/></g>
+      <text class="sm" x="97" y="188" text-anchor="middle">frozen backbone</text>
+      <path d="M176,110 H196" style="stroke:var(--ink-2);stroke-width:2"/><path d="M196,104 L204,110 L196,116 Z" style="fill:var(--ink-2)"/>
+      <g class="p-teal"><rect class="pf" x="208" y="66" width="70" height="88" rx="4"/><path class="ps" d="M208,88 h70 M208,110 h70 M208,132 h70 M231,66 v88 M254,66 v88" style="stroke-width:1.2"/></g>
+      <text class="sm" x="243" y="174" text-anchor="middle">features,</text><text class="sm" x="243" y="188" text-anchor="middle">cached once</text>
+      <path d="M280,110 H296" style="stroke:var(--ink-2);stroke-width:2"/><path d="M296,104 L304,110 L296,116 Z" style="fill:var(--ink-2)"/>
+      <g class="p-orange"><rect class="pf" x="308" y="86" width="56" height="48" rx="6" style="stroke-width:2.4"/><text class="pt h" x="336" y="115" text-anchor="middle">head</text></g>
+      <text class="h" x="20" y="218">trains 6,147 of 23,514,179 (0.026 %)</text>
+      <text class="sm" x="20" y="238">fast; little to overfit; features never change</text>
+      <line x1="382" y1="14" x2="382" y2="244" style="stroke:var(--line);stroke-width:1.4"/>
+      <g class="p-orange"><text class="pt h" x="400" y="24">Fine-tuning</text>
+        <rect class="pf" x="400" y="50" width="34" height="120" rx="4" style="opacity:.55"/><rect class="pf" x="440" y="58" width="34" height="104" rx="4" style="opacity:.7"/><rect class="pf" x="480" y="66" width="34" height="88" rx="4" style="opacity:.85"/><rect class="pf" x="520" y="74" width="34" height="72" rx="4"/></g>
+      <text class="sm" x="477" y="188" text-anchor="middle">trainable, small steps</text>
+      <path d="M556,110 H600" style="stroke:var(--ink-2);stroke-width:2"/><path d="M600,104 L608,110 L600,116 Z" style="fill:var(--ink-2)"/>
+      <g class="p-orange"><rect class="pf" x="612" y="86" width="56" height="48" rx="6" style="stroke-width:2.4"/><text class="pt h" x="640" y="115" text-anchor="middle">head</text></g>
+      <path d="M640,140 C640,176 480,190 470,176" style="fill:none;stroke:var(--p-orange);stroke-width:1.6;stroke-dasharray:5 4"/><text class="sm" x="690" y="168" text-anchor="end">gradients flow back</text>
+      <text class="h" x="400" y="218">trains up to all 23,514,179</text>
+      <text class="sm" x="400" y="238">slower; adapts the features; can overfit or forget</text>
+    </svg>
+    <figcaption><b>Figure.</b> The two ways to use a pretrained ResNet-50 for a three-class task. Fine-tuning can unfreeze only the top stages or the whole network.</figcaption>
+  </figure>
+  <p class="f">Train the head first. Fine-tune afterwards, if the validation results say it helps.</p>
+  <p class="notes-only"><dfn>Feature extraction</dfn> uses the frozen backbone only to compute features. Because the features never change, you can run every training image through the backbone once, store the \(d\)-dimensional vectors, and then train the head on the stored table: a logistic regression (Section 4.3) on 2,048 numbers per image takes moments, and you can tune it with cross-validation like any small model. The head alone on frozen features is also called a <dfn>linear probe</dfn>, because researchers use it to probe how much useful information a network's features contain. Its limits are the flip side of its safety: it cannot fix features that miss what your task needs, and random augmentation (Section 8.1) is lost if you cache the features once.</p>
+  <p class="notes-only"><dfn>Fine-tuning</dfn> continues training pretrained weights on your data. It can adapt the features to your images, which is what you need when they differ from the source photos, but every training step now runs the whole network forward and backward, it needs more data to avoid overfitting, and it can damage good features. Kumar and colleagues (2022) quantified that last risk. Across ten benchmarks with a distribution shift between training and test data, full fine-tuning was on average about 2 % more accurate than a linear probe on test data like the training data, but about 7 % less accurate on the shifted data: fine-tuning had distorted features that the probe kept intact. Their remedy is the order recommended here, a linear probe first and then fine-tuning (they call it LP-FT, linear probing then fine-tuning), which beat both alternatives.</p>
+  <div class="speaker">The bottom line is the procedure: probe first, always; fine-tune second, only if validation improves. It is cheap to try both.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-lr" data-title="Small steps for pretrained weights">
+  <h3 class="sub">Small steps for pretrained weights: per-layer learning rates and gradual unfreezing</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 250" role="img" aria-label="Left: discriminative learning rates on a log scale. The head gets 0.001, stage 4 0.000385, stage 3 0.000148, stage 2 0.0000569, stage 1 0.0000219 and the stem 0.0000084: each group gets the rate of the group above divided by 2.6. Right: gradual unfreezing over six epochs. Epoch 1 trains only the head, epoch 2 also stage 4, and so on until epoch 6 trains every group.">
+      <text class="h" x="10" y="22">Discriminative learning rates</text>
+      <text x="80" y="61" text-anchor="end">stem</text><text x="80" y="91" text-anchor="end">stage 1</text><text x="80" y="121" text-anchor="end">stage 2</text><text x="80" y="151" text-anchor="end">stage 3</text><text x="80" y="181" text-anchor="end">stage 4</text><text x="80" y="211" text-anchor="end">head</text>
+      <g class="p-orange">
+        <rect class="pf" x="90" y="46" width="77.1" height="20" rx="3"/><text class="pt" x="172" y="61" style="font-size:12px">8.4·10⁻⁶</text>
+        <rect class="pf" x="90" y="76" width="111.7" height="20" rx="3"/><text class="pt" x="207" y="91" style="font-size:12px">2.2·10⁻⁵</text>
+        <rect class="pf" x="90" y="106" width="146.3" height="20" rx="3"/><text class="pt" x="241" y="121" style="font-size:12px">5.7·10⁻⁵</text>
+        <rect class="pf" x="90" y="136" width="180.8" height="20" rx="3"/><text class="pt" x="276" y="151" style="font-size:12px">1.5·10⁻⁴</text>
+        <rect class="pf" x="90" y="166" width="215.4" height="20" rx="3"/><text class="pt" x="310" y="181" style="font-size:12px">3.8·10⁻⁴</text>
+        <rect class="pf" x="90" y="196" width="250" height="20" rx="3"/><text class="pt" x="345" y="211" style="font-size:12px">10⁻³</text>
+      </g>
+      <line class="axis" x1="90" y1="224" x2="340" y2="224"/>
+      <text class="sm" x="90" y="240" text-anchor="middle">10⁻⁶</text><text class="sm" x="173" y="240" text-anchor="middle">10⁻⁵</text><text class="sm" x="257" y="240" text-anchor="middle">10⁻⁴</text><text class="sm" x="340" y="240" text-anchor="middle">10⁻³</text>
+      <line x1="384" y1="14" x2="384" y2="244" style="stroke:var(--line);stroke-width:1.4"/>
+      <text class="h" x="400" y="22">Gradual unfreezing</text>
+      <text class="sm" x="491" y="40" text-anchor="middle">1</text><text class="sm" x="535" y="40" text-anchor="middle">2</text><text class="sm" x="579" y="40" text-anchor="middle">3</text><text class="sm" x="623" y="40" text-anchor="middle">4</text><text class="sm" x="667" y="40" text-anchor="middle">5</text><text class="sm" x="711" y="40" text-anchor="middle">6</text><text class="sm" x="735" y="40">epoch</text>
+      <text x="462" y="61" text-anchor="end">head</text><text x="462" y="89" text-anchor="end">stage 4</text><text x="462" y="117" text-anchor="end">stage 3</text><text x="462" y="145" text-anchor="end">stage 2</text><text x="462" y="173" text-anchor="end">stage 1</text><text x="462" y="201" text-anchor="end">stem</text>
+      <g class="p-orange">
+        <rect class="pf" x="470" y="46" width="42" height="22" rx="3"/><rect class="pf" x="514" y="46" width="42" height="22" rx="3"/><rect class="pf" x="558" y="46" width="42" height="22" rx="3"/><rect class="pf" x="602" y="46" width="42" height="22" rx="3"/><rect class="pf" x="646" y="46" width="42" height="22" rx="3"/><rect class="pf" x="690" y="46" width="42" height="22" rx="3"/>
+        <rect class="pf" x="514" y="74" width="42" height="22" rx="3"/><rect class="pf" x="558" y="74" width="42" height="22" rx="3"/><rect class="pf" x="602" y="74" width="42" height="22" rx="3"/><rect class="pf" x="646" y="74" width="42" height="22" rx="3"/><rect class="pf" x="690" y="74" width="42" height="22" rx="3"/>
+        <rect class="pf" x="558" y="102" width="42" height="22" rx="3"/><rect class="pf" x="602" y="102" width="42" height="22" rx="3"/><rect class="pf" x="646" y="102" width="42" height="22" rx="3"/><rect class="pf" x="690" y="102" width="42" height="22" rx="3"/>
+        <rect class="pf" x="602" y="130" width="42" height="22" rx="3"/><rect class="pf" x="646" y="130" width="42" height="22" rx="3"/><rect class="pf" x="690" y="130" width="42" height="22" rx="3"/>
+        <rect class="pf" x="646" y="158" width="42" height="22" rx="3"/><rect class="pf" x="690" y="158" width="42" height="22" rx="3"/>
+        <rect class="pf" x="690" y="186" width="42" height="22" rx="3"/>
+      </g>
+      <g class="p-slate" style="opacity:.55">
+        <rect class="pf" x="470" y="74" width="42" height="22" rx="3"/>
+        <rect class="pf" x="470" y="102" width="42" height="22" rx="3"/><rect class="pf" x="514" y="102" width="42" height="22" rx="3"/>
+        <rect class="pf" x="470" y="130" width="42" height="22" rx="3"/><rect class="pf" x="514" y="130" width="42" height="22" rx="3"/><rect class="pf" x="558" y="130" width="42" height="22" rx="3"/>
+        <rect class="pf" x="470" y="158" width="42" height="22" rx="3"/><rect class="pf" x="514" y="158" width="42" height="22" rx="3"/><rect class="pf" x="558" y="158" width="42" height="22" rx="3"/><rect class="pf" x="602" y="158" width="42" height="22" rx="3"/>
+        <rect class="pf" x="470" y="186" width="42" height="22" rx="3"/><rect class="pf" x="514" y="186" width="42" height="22" rx="3"/><rect class="pf" x="558" y="186" width="42" height="22" rx="3"/><rect class="pf" x="602" y="186" width="42" height="22" rx="3"/><rect class="pf" x="646" y="186" width="42" height="22" rx="3"/>
+      </g>
+      <g class="p-orange"><rect class="pf" x="470" y="222" width="14" height="14" rx="3"/></g><text class="sm" x="490" y="234">trained</text>
+      <g class="p-slate" style="opacity:.55"><rect class="pf" x="550" y="222" width="14" height="14" rx="3"/></g><text class="sm" x="570" y="234">frozen</text>
+    </svg>
+    <figcaption><b>Figure.</b> Two ways to move pretrained weights gently, shown for a ResNet-50. Left: each layer group gets its own learning rate. Right: groups join the training one per epoch, from the top down.</figcaption>
+  </figure>
+  <div class="eq f">$$ \class{sym-eta}{\eta_{\ell-1}} \;=\; \frac{\eta_{\ell}}{2.6} \qquad\text{(Howard and Ruder, 2018)} $$</div>
+  <p class="notes-only">Why small steps? Pretrained weights already sit in a good region of the loss surface, and your dataset is small. Large updates would push them far from that region on the evidence of a few hundred images, and the network would overfit or forget (see the pitfalls below). The common practice is a learning rate for the backbone ten to a hundred times smaller than for the new head.</p>
+  <p class="notes-only">Two refinements come from ULMFiT (Universal Language Model Fine-tuning), a method by Howard and Ruder (2018) for adapting a pretrained language model. Neither depends on the network reading text: both only use the fact that the layers form a stack from general to specific. <dfn>Discriminative learning rates</dfn> give each layer group \(\ell\) its own learning rate \(\class{sym-eta}{\eta_\ell}\). The early groups hold general features that need little change, so they get the smallest rates. The paper's empirical rule: choose the rate of the last group by fine-tuning it alone, then divide by 2.6 for each group below. With \(\eta = 10^{-3}\) for the head, stage 4 gets \(10^{-3}/2.6 = 3.85\cdot 10^{-4}\), and the stem, five groups down, gets \(10^{-3}/2.6^5 = 8.4\cdot 10^{-6}\), about a hundredth of the head's rate.</p>
+  <p class="notes-only"><dfn>Gradual unfreezing</dfn> adds the groups one at a time. ULMFiT first unfreezes the last group and trains for one epoch, then unfreezes the next lower group and trains all unfrozen groups for another epoch, and so on until the whole network trains. Its authors introduced it to avoid catastrophic forgetting: the general features at the bottom only start to move once the layers above have settled. In PyTorch, both ideas take a few lines: the optimizer accepts a list of parameter groups, each with its own learning rate (the code at the end of this section shows it).</p>
+  <div class="speaker">Left panel: read off the rates and note the log scale; the stem moves about a hundred times more slowly than the head. Right panel: the staircase is the schedule. Neither is magic; both are ways of saying "trust the early layers most".</div>
+</section>
+
+<section class="unit" data-id="c09-s04-predict" data-title="Predict: 30 examples">
+  <h3 class="sub">Predict: thirty labeled examples</h3>
+  <p class="notes-only">The next slide runs a real experiment in your browser. A small network (three blocks of a dense layer and a rectified linear unit, then a head) is pretrained on task A: 6,000 examples in 20 classes. Task B has 3 new classes, built from the same hidden features as task A, and only 30 labeled examples.</p>
+  <div data-widget="predict" data-answer="2" data-why="Head only reaches 73 % on 600 test examples (the average of three runs), from scratch only 55 %; always guessing the most common class gives 40 %. Thirty examples cannot teach 1,459 weights good features, but they are plenty for the 51 weights of a head on top of features that already fit the task.">
+    <p class="pq">Task B has only 30 labeled examples and uses the same kind of features as task A. On test data, how does a pretrained network with frozen blocks and a newly trained head compare with the same network trained from scratch?</p>
+    <ul><li>From scratch wins: it learns exactly the features task B needs</li><li>About a tie</li><li>The pretrained network with a new head wins clearly</li><li>Both stay at chance level</li></ul>
+  </div>
+  <div class="speaker">Take the vote, then go to the next slide and press Train all five with the defaults (30 examples, same features).</div>
+</section>
+
+<section class="unit" data-id="c09-s04-sim" data-title="Playground: how much to unfreeze?">
+  <h3 class="sub">Playground: how much to unfreeze?</h3>
+  <div class="bench reveal-target" data-widget="c9tlunfreeze" data-title="Playground · How much to unfreeze?"></div>
+  <p class="notes-only">What the playground does. Inputs are 16 random numbers per example, standing in for an image. The "world" computes 12 hidden features from them, and a task's label is whichever of its read-outs of those features is largest. Task A reads 20 classes from the 12 features; task B reads 3 new classes from features of which all, half, or none are task A's. The network (16 → 24 → 24 → 16 → head) is pretrained once on 6,000 task-A examples (78.9 % test accuracy on its 20 classes). For task B, five strategies are each trained three times, with Adam (Section 7.6) for 400 steps of 32 examples, and tested on 600 new examples: only the new head, the head plus the top block, the head plus the top two blocks, everything, and the same network from random weights. The numbers are illustrative of the trends, not of image networks; but they are computed, not drawn.</p>
+  <div class="tw notes-only"><table class="tbl">
+    <tr><th>Task B</th><th>Examples</th><th>Head only</th><th>+ block 3</th><th>+ blocks 2–3</th><th>All blocks</th><th>From scratch</th></tr>
+    <tr><td rowspan="2">same features</td><td>30</td><td><b>72.8</b></td><td><b>73.9</b></td><td><b>73.3</b></td><td>69.4</td><td>54.6</td></tr>
+    <tr><td>1,000</td><td>83.2</td><td>87.1</td><td><b>89.9</b></td><td>88.8</td><td>80.1</td></tr>
+    <tr><td rowspan="2">half shared</td><td>30</td><td>58.7</td><td>59.1</td><td>58.6</td><td>58.6</td><td>54.1</td></tr>
+    <tr><td>1,000</td><td>72.6</td><td>76.3</td><td>79.3</td><td><b>85.9</b></td><td>82.7</td></tr>
+    <tr><td rowspan="2">all new</td><td>30</td><td>48.5</td><td>48.2</td><td>47.9</td><td>52.1</td><td>51.2</td></tr>
+    <tr><td>1,000</td><td>52.3</td><td>54.9</td><td>58.7</td><td>76.0</td><td><b>80.4</b></td></tr>
+  </table></div>
+  <p class="notes-only">Test accuracy in percent; always guessing the most common class gives 37 to 40 %. Read the table by rows. With the same features and 30 examples, every pretrained strategy beats training from scratch by about 15 to 19 points, and freezing most of the network is as good as anything. With 1,000 examples, unfreezing the top two blocks is best, and the head alone falls behind: it cannot adapt the features. With half the features shared, the head alone is weak and unfreezing everything wins once there is enough data. With all-new features, freezing is useless: the head is stuck with features that do not describe task B, and with 1,000 examples it reaches 52.3 % where training from scratch reaches 80.4 %. Starting from pretraining then makes the model worse, which is called <dfn>negative transfer</dfn>. Full fine-tuning (76.0 %) also trails scratch within 400 steps, but that gap is a matter of budget: with 1,600 steps, all blocks reached 83.2 % and scratch 82.0 %. He and colleagues (2018) found the mirror image on a large detection dataset: training from scratch eventually matched ImageNet pretraining, whose main benefit was faster convergence.</p>
+  <p class="notes-only">Two simplifications keep the playground fast, and both go against this section's advice: every trainable layer uses the same learning rate (0.003), and the random head is trained together with the unfrozen blocks from the first step, without a head-only stage first. With discriminative rates and a head-first stage, the fine-tuning strategies would do somewhat better on small data. The experiment was repeated in three other random worlds. Two trends held every time: with the same features, the best pretrained strategy beat training from scratch at both 30 and 1,000 examples; and with all-new features and 1,000 examples, the head-only strategy fell more than 20 points behind scratch. Which pretrained strategy came out best, and by how much, varied from world to world.</p>
+  <div class="speaker">Run the default first and resolve the vote. Then 1,000 examples, same features: the best bar moves to the right. Then all new features: the head-only bar sinks and scratch wins. Click the strategy buttons to compare learning curves.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-grid" data-title="Choose by size and similarity">
+  <h3 class="sub">Choosing a strategy: dataset size and similarity</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 320" role="img" aria-label="A two-by-two grid. Columns: few or many labeled examples. Rows: images similar to or very different from the pretraining photos. Few and similar: freeze the backbone and train the head. Many and similar: fine-tune the top stages, then more. Few and different: the hard case; adapt a little, augment a lot, or find a closer backbone. Many and different: fine-tune everything or train from scratch.">
+      <text class="h" x="237" y="16" text-anchor="middle">few labeled examples</text><text class="h" x="582" y="16" text-anchor="middle">many labeled examples</text>
+      <text class="h" x="32" y="96" text-anchor="middle" transform="rotate(-90 32 96)">similar images</text><text class="h" x="32" y="241" text-anchor="middle" transform="rotate(-90 32 241)">very different</text>
+      <g class="p-teal"><rect class="pf" x="70" y="26" width="335" height="135" rx="10"/><text class="pt h" x="84" y="52">Freeze the backbone, train the head</text></g>
+      <text class="sm" x="84" y="76">a linear probe; little to overfit</text><text class="sm" x="84" y="94">e.g. 300 photos of tools or parts</text>
+      <g class="p-teal"><text class="pt" x="84" y="140" style="font-size:12px">playground, 30 examples: head 73 %, scratch 55 %</text></g>
+      <g class="p-blue"><rect class="pf" x="415" y="26" width="335" height="135" rx="10"/><text class="pt h" x="429" y="52">Fine-tune the top stages, then more</text></g>
+      <text class="sm" x="429" y="76">small learning rates; head trained first</text><text class="sm" x="429" y="94">e.g. 20,000 labeled product photos</text>
+      <g class="p-blue"><text class="pt" x="429" y="140" style="font-size:12px">playground, 1,000: blocks 2–3 90 %, scratch 80 %</text></g>
+      <g class="p-gold"><rect class="pf" x="70" y="171" width="335" height="135" rx="10"/><text class="pt h" x="84" y="197">Hard: adapt a little, augment a lot</text></g>
+      <text class="sm" x="84" y="221">fine-tune only the top; strong augmentation</text><text class="sm" x="84" y="239">or a backbone pretrained closer to your data</text>
+      <g class="p-gold"><text class="pt" x="84" y="285" style="font-size:12px">playground, 30: every strategy near 50 %</text></g>
+      <g class="p-rose"><rect class="pf" x="415" y="171" width="335" height="135" rx="10"/><text class="pt h" x="429" y="197">Fine-tune all, or start from scratch</text></g>
+      <text class="sm" x="429" y="221">a pretrained start may not help at all</text><text class="sm" x="429" y="239">e.g. 100,000 radar or microscope images</text>
+      <g class="p-rose"><text class="pt" x="429" y="285" style="font-size:12px">playground, 1,000: scratch 80 %, head only 52 %</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> A first guess from two questions: how many labeled examples, and how much your images look like the pretraining photos. Validation results have the last word.</figcaption>
+  </figure>
+  <p class="notes-only"><b>Few examples, similar images</b> (top left) is the most common case in engineering projects that photograph ordinary objects: parts, tools, produce, packaging. Feature extraction is the default. A probe is fast enough to tune properly, and with a few hundred images there is little to gain and much to lose by moving millions of weights.</p>
+  <p class="notes-only"><b>Many examples, similar images</b> (top right): fine-tuning pays off, because there are enough examples to adapt the features without overfitting. Unfreeze from the top down, with discriminative learning rates, and stop when the validation score stops improving.</p>
+  <p class="notes-only"><b>Few examples, very different images</b> (bottom left) is the hard case: thermal images, ultrasound, spectrograms, microscope slides. The late features do not fit and there is not enough data to retrain them. Options, roughly in order of effort: fine-tune only the top stage with strong augmentation; take features from an earlier layer, which are more general; look for a backbone pretrained on images like yours (hubs host many domain-specific models); or pretrain your own backbone on unlabeled images of your domain, which are often plentiful even when labels are not (self-supervised learning, Section 9.7).</p>
+  <p class="notes-only"><b>Many examples, very different images</b> (bottom right): fine-tune the whole network, and compare with training from scratch. Pretraining may still speed up training, but the final gain can be small. Raghu and colleagues (2019) found exactly that on two large medical imaging tasks: transfer from ImageNet gave little benefit in accuracy, and small, simple networks trained from scratch did about as well as standard ImageNet architectures.</p>
+  <div class="speaker">Place two or three class projects on the grid. The playground numbers on each tile are from the table in the notes; they show the same pattern in a toy world.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-prep" data-title="Match the preprocessing">
+  <h3 class="sub">Match the preprocessing; augment only the training set</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 210" role="img" aria-label="The preprocessing pipeline of a torchvision ImageNet model: your photo of any size, resize so the short side is 256, center crop 224 by 224, scale to 0 to 1 by dividing by 255, normalize each channel with the ImageNet mean 0.485, 0.456, 0.406 and standard deviation 0.229, 0.224, 0.225, then the network. A branch under the crop step adds random crops, flips and color changes for training images only.">
+      <g class="p-slate"><rect class="pf" x="6" y="40" width="112" height="72" rx="8"/><text class="pt h" x="62" y="70" text-anchor="middle">your photo</text><text class="sm" x="62" y="92" text-anchor="middle">any size</text></g>
+      <g class="p-blue"><rect class="pf" x="132" y="40" width="112" height="72" rx="8"/><text class="pt h" x="188" y="70" text-anchor="middle">resize</text><text class="sm" x="188" y="92" text-anchor="middle">short side 256</text></g>
+      <g class="p-blue"><rect class="pf" x="258" y="40" width="112" height="72" rx="8"/><text class="pt h" x="314" y="70" text-anchor="middle">center crop</text><text class="sm" x="314" y="92" text-anchor="middle">224 × 224</text></g>
+      <g class="p-blue"><rect class="pf" x="384" y="40" width="112" height="72" rx="8"/><text class="pt h" x="440" y="70" text-anchor="middle">scale</text><text class="sm" x="440" y="92" text-anchor="middle">÷ 255 → 0 to 1</text></g>
+      <g class="p-blue"><rect class="pf" x="510" y="40" width="112" height="72" rx="8" style="stroke-width:2.6"/><text class="pt h" x="566" y="70" text-anchor="middle">normalize</text><text class="sm" x="566" y="92" text-anchor="middle">(x − μ) / σ</text></g>
+      <g class="p-orange"><rect class="pf" x="636" y="40" width="118" height="72" rx="8"/><text class="pt h" x="695" y="70" text-anchor="middle">network</text><text class="sm" x="695" y="92" text-anchor="middle">pretrained</text></g>
+      <path d="M118,76 h14 M244,76 h14 M370,76 h14 M496,76 h14 M622,76 h14" style="stroke:var(--ink-2);stroke-width:2"/>
+      <text class="sm" x="566" y="134" text-anchor="middle">μ = (0.485, 0.456, 0.406)</text><text class="sm" x="566" y="152" text-anchor="middle">σ = (0.229, 0.224, 0.225)</text>
+      <text class="sm" x="566" y="170" text-anchor="middle">red, green, blue</text>
+      <path d="M314,112 V150" style="stroke:var(--p-gold);stroke-width:2;stroke-dasharray:5 4"/>
+      <g class="p-gold"><rect class="pf" x="96" y="152" width="370" height="40" rx="8"/><text class="pt h" x="281" y="177" text-anchor="middle">training only: random crops, flips, color changes</text></g>
+      <text class="sm" x="6" y="22">The numbers of torchvision's ImageNet weights for ResNet-18 (other weights differ: ask the weights for their transforms)</text>
+    </svg>
+    <figcaption><b>Figure.</b> Preprocessing for a pretrained network: the same steps, with the same numbers, that the network saw during pretraining.</figcaption>
+  </figure>
+  <p class="f">A network only understands inputs that look like what it was trained on: <b>same size, same scaling, same channel order</b>.</p>
+  <p class="notes-only">The pretrained weights were learned on inputs that went through a specific pipeline, and they only work on inputs that went through the same one. For torchvision's ImageNet weights of ResNet-18, the documentation lists it: resize so that the shorter side is 256 pixels, take the central 224 × 224 crop, scale the pixel values to the range 0 to 1, and normalize each color channel \(c\) with the mean \(\class{sym-mu}{\mu_c}\) and standard deviation \(\class{sym-sigma}{\sigma_c}\) of the ImageNet training images:</p>
+  <div class="eq notes-only">$$ x_c \;=\; \frac{\class{sym-v}{v}/255 \;-\; \class{sym-mu}{\mu_c}}{\class{sym-sigma}{\sigma_c}}, \qquad \mu = (0.485,\ 0.456,\ 0.406),\quad \sigma = (0.229,\ 0.224,\ 0.225). $$</div>
+  <p class="notes-only">The details differ between weights. The newer ImageNet weights of ResNet-50 in torchvision resize to 232 instead of 256, and timm models record their own interpolation and crop fraction. Never type these numbers by hand: in torchvision, <code>weights.transforms()</code> returns the exact pipeline, and in timm, <code>timm.data.resolve_model_data_config(model)</code> does the same. Use the ImageNet statistics, not ones computed from your own images: the network's first layer was tuned to inputs normalized with those numbers.</p>
+  <div class="example notes-only" data-title="Normalizing one pixel">
+    <div class="ex-prob"><p>A pixel of a photo has the values \((v_R, v_G, v_B) = (200, 120, 40)\), an orange-brown. What does the network receive, and what does it receive after two common mistakes: forgetting to divide by 255, and loading the image in blue–green–red order (the default of OpenCV's <code>imread</code>)?</p></div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span><b>Scale.</b> \(200/255 = 0.784\), \(120/255 = 0.471\), \(40/255 = 0.157\).</span></li>
+      <li><span><b>Normalize.</b> Red \((0.784 - 0.485)/0.229 = 1.307\); green \((0.471 - 0.456)/0.224 = 0.065\); blue \((0.157 - 0.406)/0.225 = -1.107\).</span></li>
+      <li><span><b>Forgot ÷ 255.</b> \((200 - 0.485)/0.229 = 871.2\), and 533.7 and 176.0: hundreds of times larger than anything the network saw in training.</span></li>
+      <li><span><b>Channels swapped.</b> The 40 lands in the red slot and the 200 in the blue slot: \((-1.433,\ 0.065,\ 1.681)\). Every orange part now looks blue to the network.</span></li>
+    </ol>
+    <p class="ex-ans">\((1.307,\ 0.065,\ -1.107)\). The two mistakes give \((871.2,\ 533.7,\ 176.0)\) and \((-1.433,\ 0.065,\ 1.681)\); neither raises an error, they just make the model worse.</p></div>
+  </div>
+  <p class="notes-only">Augmentation (Section 8.1) is the other half of the input pipeline. With a few hundred images it matters more than usual: random crops, horizontal flips (if your parts have no handedness), small rotations and brightness changes teach the network what should not matter. Two rules carry over. The change must keep the label (a flipped image of a left-handed thread is a different part). And it is applied to the training images only; validation and test images go through the fixed pipeline at the top of the figure.</p>
+  <div class="speaker">The figure is the pipeline; the worked example in the notes shows how silent the mistakes are. Ask: which of the two mistakes would you notice? Neither raises an error; the accuracy is just lower.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-pitfalls" data-title="Pitfalls">
+  <h3 class="sub">Four ways to ruin a transfer</h3>
+  <div class="ccards">
+    <div class="ccard p-rose f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v4M12 17v4M3 12h4M17 12h4"/><circle cx="12" cy="12" r="4"/><path d="M5 5l3 3M16 16l3 3"/></svg><b>Forgetting</b>A large learning rate on the backbone wipes out what pretraining learned. Train the head first, then take small steps.</div>
+    <div class="ccard p-orange f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18c4 0 5-12 9-12s5 12 9 12"/><path d="M3 21h18"/></svg><b>Overfitting a tiny set</b>Millions of trainable weights and 200 images. Watch the validation loss, stop early, augment.</div>
+    <div class="ccard p-purple f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16M4 12h10M4 18h6"/><circle cx="18" cy="16" r="3"/></svg><b>Batch normalization</b>Frozen weights still update their running statistics in training mode. Keep those layers in evaluation mode.</div>
+    <div class="ccard p-gold f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="5" width="8" height="8" rx="1"/><rect x="13" y="11" width="8" height="8" rx="1"/><path d="M11 9h3l-1-1M13 15h-3l1 1"/></svg><b>Shift and leaks</b>Test images unlike the deployed ones, or the same part in both training and test sets.</div>
+  </div>
+  <p class="notes-only"><b><dfn>Catastrophic forgetting</dfn>.</b> When fine-tuning moves the pretrained weights too far, the general features they encoded are lost and the network is left with what a few hundred images can teach. Section 11.8 shows the effect live on a small network that forgets an old task while learning a new one. The defenses are the ones of this section: train the head before unfreezing anything, use learning rates ten to a hundred times smaller for pretrained layers, unfreeze gradually, and stop early.</p>
+  <p class="notes-only"><b>Overfitting a tiny set.</b> Unfreezing one stage of a ResNet-18 gives each of 210 training images about 40,000 trainable weights. The training loss will go to zero; only the validation loss tells you whether the model got better. Keep a validation set, stop when its loss rises (Section 8.1), and use augmentation and weight decay.</p>
+  <p class="notes-only"><b>Batch normalization.</b> A batch normalization layer (Section 7.5) normalizes with the mean and variance of the current mini-batch during training, and updates <dfn>running statistics</dfn> that it uses instead at prediction time. In PyTorch those running averages are updated whenever the layer is in training mode, whether or not its weights have <code>requires_grad=False</code>: freezing the weights does not freeze the statistics. With small batches of unusual images, the statistics drift away from the values the following layers were trained with. The usual remedy is to keep batch normalization layers in evaluation mode while fine-tuning (and to remember that <code>model.train()</code> switches them back). The Keras guide gives the same advice: keep batch normalization layers in inference mode when you unfreeze a model for fine-tuning, otherwise the updates "will suddenly destroy what the model has learned".</p>
+  <p class="notes-only"><b><dfn>Domain shift</dfn> and leakage.</b> A model fine-tuned on photos from one camera, one lighting setup and one season may fail on the next. Check that the test set looks like the images the model will see in use. And check that the split is honest: if the same part, the same patient or the same batch of material appears in both training and test images, near-identical pictures leak the answer, and the test accuracy is too high. Split by part, patient or batch, not by image.</p>
+  <div class="speaker">One card per click. The batch-norm card surprises most people; say it twice: requires_grad equals False freezes the weights, not the running statistics.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-defect" data-title="Worked example: 300 photos">
+  <h3 class="sub">Worked example: an inspection model from 300 photos</h3>
+  <div class="example f" data-title="Planning a transfer for defect inspection">
+    <div class="ex-prob"><p>You have 300 labeled photos of machined parts: 200 good, 60 with a scratch, 40 with a dent. Plan the split, the backbone, the two training stages, and count what each stage trains.</p></div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span><b>Split, stratified 70/15/15.</b> Training 140 + 42 + 28 = 210, validation 30 + 9 + 6 = 45, test 30 + 9 + 6 = 45. Photos of the same part stay in the same split.</span></li>
+      <li><span><b>Stage 1: ResNet-18, frozen; new head.</b> \(512 \cdot 3 + 3 = 1{,}539\) trainable weights of 11,178,051 (0.014 %). Batches of 32 give \(\lceil 210/32 \rceil = 7\) steps per epoch.</span></li>
+      <li><span><b>Stage 2: unfreeze stage 4</b> (8,393,728 weights) with a learning rate ten times smaller: 8,395,267 trainable, 75.1 % of the network, about 40,000 per training image. Augment and stop early on the validation loss.</span></li>
+      <li><span><b>Test once.</b> With 6 dents in the test set, each one is \(1/6 = 16.7\) points of dent recall. Report recall per class, not only accuracy.</span></li>
+    </ol>
+    <p class="ex-ans">Stage 1 trains 1,539 weights; stage 2 trains 8,395,267. Keep stage 2 only if it beats stage 1 on the validation set.</p></div>
+  </div>
+  <p class="notes-only">A few decisions in this plan deserve a sentence each. <b>Stratified</b> splitting keeps the class proportions in each part, which matters when one class has only 40 photos: a random split could leave the validation set with three dents or none. <b>ResNet-18</b> rather than a larger backbone, because with 210 training images the bottleneck is data, not capacity. The class imbalance (200 good to 40 dents) calls for per-class recall in the report and possibly class weights in the loss; Section 4.4 covers the metrics. And the test set is used <b>once</b>, at the end: every decision before that, including whether stage 2 helps, is made on the validation set.</p>
+  <p class="notes-only">The numbers are small in a way that matters. A validation set of 45 photos measures accuracy in steps of \(1/45 = 2.2\) points, so a difference of one or two photos between stage 1 and stage 2 is noise. With so little data, cross-validation on the cached features of stage 1 (Section 4.5) gives a steadier estimate than a single split.</p>
+  <div class="speaker">Do the arithmetic with the class: 70 % of 60 is 42, and so on. The punch line is step 4: six dents in the test set means each one is worth 17 points.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c09-s04-q1" data-answer="1">
+    <p class="pq">You fine-tune a pretrained backbone together with a new, randomly initialized head. Why should the backbone get a much smaller learning rate than the head?</p>
+    <ul><li>The backbone has more layers, so its gradients are larger</li><li>Its weights are already good; large steps, driven at first by the random head's errors, would destroy useful features</li><li>Smaller learning rates always give higher accuracy</li><li>Frozen layers must have a smaller learning rate than trainable ones</li></ul>
+  </div>
+  <div class="speaker">B. The pretrained weights sit in a good region and the data are few; the head starts at random and needs big steps. A is false in general and not the reason. C: too small a rate just learns nothing. D confuses frozen with slow: a frozen layer has no learning rate at all.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Early layers learn general features (edges, textures), late layers specific ones. Keep the backbone, replace the head (\(d\cdot K + K\) weights).</li>
+    <li class="f">Feature extraction first: freeze the backbone, train the head (a linear probe). Fine-tune only if validation improves.</li>
+    <li class="f">Fine-tune with small, per-layer learning rates, from the top down.</li>
+    <li class="f">Few, similar images: freeze. Many or very different images: unfreeze more; with very different images, compare with training from scratch.</li>
+    <li class="f">Use the pretrained model's own preprocessing, keep batch normalization in evaluation mode, and split by part, not by image.</li>
+  </ul>
+  <div class="speaker">Next, Section 9.5 uses the same pretrained backbones to find and outline objects instead of naming the whole image.</div>
+</section>
+
+<section class="unit practice" data-id="c09-s04-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="num" data-answer="10245" data-tol="0.5" data-label="weights =">
+      <p>A ResNet-50 backbone hands \(d = 2{,}048\) features to its head. You replace the head with one for a 5-class problem. How many weights (including biases) does the new head have?</p>
+      <div class="hint">One weight per feature and class, plus one bias per class. Forgetting the biases gives 10,240.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Weights: \(d \cdot K = 2{,}048 \cdot 5 = 10{,}240\).</span></li>
+          <li><span>Biases: one per class, 5.</span></li>
+        </ol>
+        <p class="ex-ans">\(10{,}240 + 5 = 10{,}245\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+answer = 2048 * 5 + 5
+</script>
+    </div>
+    <div class="pq" data-type="num" data-answer="1.307" data-tol="0.005" data-label="x_R =">
+      <p>A red channel value is \(v = 200\). With the ImageNet statistics \(\mu_R = 0.485\) and \(\sigma_R = 0.229\), what normalized value does the pretrained network receive?</p>
+      <div class="hint">Scale to 0 to 1 first (divide by 255), then subtract the mean and divide by the standard deviation. Skipping the scaling gives about 871.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Scale: \(200/255 = 0.7843\).</span></li>
+          <li><span>Normalize: \((0.7843 - 0.485)/0.229 = 0.2993/0.229 = 1.307\).</span></li>
+        </ol>
+        <p class="ex-ans">\(x_R \approx 1.307\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+answer = (200 / 255 - 0.485) / 0.229
+</script>
+    </div>
+    <div class="pq" data-type="choice" data-answer="2">
+      <p>With discriminative learning rates by the ULMFiT rule, each layer group gets the rate of the group above divided by 2.6. The head trains with \(10^{-3}\). What rate does the group three below the head get?</p>
+      <ol>
+        <li>\(3.8\cdot 10^{-4}\)<span class="why">That is one group below the head: \(10^{-3}/2.6\).</span></li>
+        <li>\(1.5\cdot 10^{-4}\)<span class="why">That is two groups below: \(10^{-3}/2.6^2\).</span></li>
+        <li>\(5.7\cdot 10^{-5}\)<span class="why">Right: \(10^{-3}/2.6^3 = 10^{-3}/17.58 = 5.7\cdot 10^{-5}\).</span></li>
+        <li>\(1.3\cdot 10^{-4}\)<span class="why">Dividing by \(3 \cdot 2.6 = 7.8\) treats the steps as additive; each step divides again, so the factors multiply.</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Three steps down divide three times: \(2.6^3 = 17.576\).</span></li>
+          <li><span>\(10^{-3}/17.576 = 5.69\cdot 10^{-5}\).</span></li>
+        </ol>
+        <p class="ex-ans">About \(5.7\cdot 10^{-5}\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+answer = 1e-3 / 2.6 ** 3
+</script>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="14970883" data-min="2" data-max="9" data-log>
+      <p>Estimate: a ResNet-50 adapted to 3 classes has 23,514,179 weights; its stage 4 has 14,964,736 and the new head 6,147. How many weights are trained when you unfreeze stage 4 together with the head?</p>
+      <div class="why">Stage 4 plus the head: 14,964,736 + 6,147 = 14,970,883, about 15 million, or 64 % of the network.</div>
+      <div class="sol"><p>Trainable = stage 4 + head = 14,964,736 + 6,147 = 14,970,883, which is \(14{,}970{,}883 / 23{,}514{,}179 = 63.7\) % of all weights. The last stage of a ResNet is where most of its weights are.</p></div>
+      <script type="text/x-python" class="key">
+answer = 14964736 + 6147
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>In a pretrained image network, the features of the <mark data-fix="last" data-alts="middle|second">first</mark> layers are the most specific to the original classes.</p>
+      <div class="why">The first layers detect edges and color blobs, which are useful for almost any image; the last layers are tuned to the source classes. That is why the early layers are the safest to freeze and the last layer is replaced.</div>
+    </div>
+    <div class="pq" data-type="sort" data-bins="Freeze the backbone, train the head|Fine-tune more of the network">
+      <p>Sort each project by the better first plan, starting from an ImageNet-pretrained backbone.</p>
+      <ul>
+        <li data-bin="0">150 photos of four kinds of fruit<span class="why">few examples of ordinary photographed objects: the pretrained features fit, the data are too few to move millions of weights.</span></li>
+        <li data-bin="1">40,000 labeled thermal images of circuit boards<span class="why">very different images and plenty of labels: the features need to adapt, and there are enough examples to do it.</span></li>
+        <li data-bin="0">80 photos of hand tools on a bench<span class="why">tiny and similar: a linear probe is the safe choice.</span></li>
+        <li data-bin="1">200,000 product photos in your own 50 classes<span class="why">many labels: fine-tuning will beat a frozen backbone.</span></li>
+        <li data-bin="0">300 photos of cars in three body styles<span class="why">ImageNet already contains many cars; the late features fit well.</span></li>
+        <li data-bin="1">60,000 labeled spectrogram images of machine sounds<span class="why">spectrograms look nothing like photos; with this many labels, adapt the whole network.</span></li>
+      </ul>
+      <div class="why">Two questions decide the first plan: how many labeled examples, and how similar the images are to the pretraining photos. Few and similar: freeze. Many, or very different with enough data: fine-tune more.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of a transfer-learning project in order.</p>
+      <ol><li>Load a pretrained backbone and its preprocessing transforms</li><li>Replace the head with one for your classes</li><li>Freeze the backbone and train the head</li><li>Unfreeze the top stage and train with a smaller learning rate</li><li>Evaluate once on the held-out test set</li></ol>
+      <ul class="trap"><li>Compute the normalization mean and standard deviation from your test images<span class="why">the pretrained weights expect the statistics they were trained with, and the test set must not influence any training decision.</span></li></ul>
+      <div class="why">Load, replace, train the head, then fine-tune gently, and touch the test set only at the end.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="2">
+      <p>This PyTorch code should train only a new 3-class head. It runs without an error, but after training the accuracy is no better than guessing. Click the line that is in the wrong place.</p>
+      <ol class="code">
+        <li data-hint="Loading the pretrained weights is fine.">model = models.resnet18(weights=models.ResNet18_Weights.DEFAULT)</li>
+        <li data-hint="Freezing the backbone first is right: the new head, created later, will be trainable.">for p in model.parameters(): p.requires_grad = False</li>
+        <li>optimizer = torch.optim.Adam(model.fc.parameters(), lr=1e-3)</li>
+        <li data-hint="Replacing the head is right, and the new layer is trainable. Which head does the optimizer hold?">model.fc = nn.Linear(512, 3)</li>
+      </ol>
+      <div class="why">The optimizer is built while <code>model.fc</code> is still the old, frozen 1,000-class head, so it holds the old head's parameters. The new head gets gradients but is never updated, and it keeps its random weights. Build the optimizer after replacing the head. (If you instead freeze everything after replacing the head, PyTorch raises an error at <code>loss.backward()</code>, because nothing requires a gradient.)</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">I have 250 labeled X-ray images of welds. How should I use a pretrained ResNet?</div>
+      <div class="reply"><span class="s">Start by replacing the final layer with one for your weld classes and training only that layer on frozen features.</span> <span class="s bad">Then unfreeze every layer and train with the same learning rate of 0.01 so the network adapts quickly.<span class="why">One large learning rate for all layers lets the random head's early errors wreck the pretrained features. Fine-tune gently: smaller rates for the backbone, top layers first.</span></span> <span class="s">Because X-rays look different from photos, compare with fine-tuning the top stage, and check the validation results.</span> <span class="s bad">Use your own images' mean and standard deviation for normalization, since ImageNet statistics do not apply to X-rays.<span class="why">The pretrained first layer was tuned to inputs normalized with the ImageNet statistics; use the model's own transforms. Grayscale images are usually repeated into the three channels.</span></span></div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: why can a linear probe on pretrained features learn a task from 30 examples when training the same network from scratch cannot?</p>
+      <div class="model">From scratch, 30 examples must determine every weight of the network, including the features, which is far too little data: the network overfits. With pretrained features, the hard part, finding useful features, was learned from a large dataset; the 30 examples only have to fit a small linear head, which has few weights and little room to overfit. This works as long as the pretrained features capture what the new task depends on.</div>
+      <ul class="ideas"><li>from scratch, the few examples must also learn the features</li><li>the pretrained features come from a large dataset</li><li>the head has few weights and is hard to overfit</li><li>it only works if the features suit the new task</li></ul>
+    </div>
+  </div>
+</section>
+
+<section class="unit py" data-id="c09-s04-pytransfer" data-title="Transfer in NumPy">
+  <h3 class="sub">Transfer in NumPy: reuse a hidden layer</h3>
+  <p class="notes-only">The cell repeats the playground's experiment with a smaller network and full-batch training, in plain NumPy. A two-hidden-layer network is pretrained on task A (4,000 examples, 20 classes). Then task B, with 3 new classes from the same hidden features and only 30 labeled examples, is learned three ways, five times each: from scratch, with a linear probe on the frozen hidden layers, and by fine-tuning everything with a smaller learning rate for the pretrained layers. Expect about 0.66 for the probe against 0.57 from scratch, averaged over the five runs.</p>
+  <div class="cell" data-cell="c09-s04-transfer"><script type="text/x-python">
+import numpy as np
+
+rng = np.random.default_rng(0)
+H, c = rng.normal(size=(12, 16)) / 4, 0.2 * rng.normal(size=12)      # the world's hidden features h = relu(H x + c)
+A, B = rng.normal(size=(12, 20)), rng.normal(size=(12, 3))           # task A: 20 classes; task B: 3 new classes
+
+def make_task(R, n, seed):
+    X = np.random.default_rng(seed).normal(size=(n, 16))
+    Z = np.maximum(X @ H.T + c, 0) @ R
+    return X, np.argmax(Z - Z.mean(axis=0), axis=1)                   # centered read-outs: roughly balanced classes
+
+def init(sizes, seed):
+    r = np.random.default_rng(seed)
+    return [[r.normal(size=(a, b)) * np.sqrt(2 / a), np.zeros(b)] for a, b in zip(sizes[:-1], sizes[1:])]
+
+def forward(net, X):
+    acts = [X]
+    for k, (W, b) in enumerate(net):
+        acts.append(acts[-1] @ W + b if k == len(net) - 1 else np.maximum(acts[-1] @ W + b, 0))
+    return acts
+
+def train(net, X, y, lrs, steps=250):                                 # full-batch Adam; lrs[k] = 0 freezes layer k
+    m = [[0 * p for p in L] for L in net]; v = [[0 * p for p in L] for L in net]; Y = np.eye(net[-1][0].shape[1])[y]
+    for t in range(1, steps + 1):
+        acts = forward(net, X)
+        P = np.exp(acts[-1] - acts[-1].max(1, keepdims=True)); delta = (P / P.sum(1, keepdims=True) - Y) / len(X)
+        for k in reversed(range(len(net))):
+            g = [acts[k].T @ delta, delta.sum(0)]
+            if k > 0: delta = (delta @ net[k][0].T) * (acts[k] > 0)
+            for j in range(2 if lrs[k] else 0):
+                m[k][j] = 0.9 * m[k][j] + 0.1 * g[j]; v[k][j] = 0.999 * v[k][j] + 0.001 * g[j] ** 2
+                net[k][j] -= lrs[k] * m[k][j] / (1 - 0.9 ** t) / (np.sqrt(v[k][j] / (1 - 0.999 ** t)) + 1e-8)
+    return net
+
+acc = lambda net, X, y: np.mean(np.argmax(forward(net, X)[-1], 1) == y)
+pre = train(init([16, 32, 16, 20], 1), *make_task(A, 4000, 1), [0.02] * 3)      # pretrain on the big task A
+print(f"task A, 20 classes: test accuracy {acc(pre, *make_task(A, 2000, 2)):.2f}")
+XBt, yBt = make_task(B, 2000, 3)
+for name, start, lrs in [("from scratch", None, [0.01] * 3), ("linear probe (frozen)", pre, [0, 0, 0.01]), ("fine-tune all", pre, [0.003, 0.003, 0.01])]:
+    runs = []
+    for rep in range(5):                                              # five different sets of 30 task-B examples
+        net = init([16, 32, 16, 3], 20 + rep) if start is None else [[p.copy() for p in L] for L in start[:2]] + init([16, 3], 30 + rep)
+        runs.append(acc(train(net, *make_task(B, 30, 10 + rep), lrs), XBt, yBt))
+    print(f"task B, 30 examples, {name:22s} mean test accuracy {np.mean(runs):.2f}   runs {np.round(runs, 2)}")
+</script></div>
+  <p class="notes-only">Things to try: change the 30 to 300 and the gap shrinks, because 300 examples are enough to learn useful features from scratch. Or build task B from new hidden features (draw a second matrix like <code>H</code> for it) and watch the probe lose its advantage.</p>
+</section>
+
+<section class="unit py" data-id="c09-s04-pyprep" data-title="Preprocessing and parameter counts">
+  <h3 class="sub">Preprocessing and parameter counts</h3>
+  <p class="notes-only">The first cell applies the ImageNet normalization to one pixel and to a whole synthetic image, and shows what the two silent mistakes of the worked example do to the inputs the network sees.</p>
+  <div class="cell" data-cell="c09-s04-normalize"><script type="text/x-python">
+import numpy as np
+
+MEAN, STD = np.array([0.485, 0.456, 0.406]), np.array([0.229, 0.224, 0.225])   # ImageNet, red-green-blue
+
+def normalize(img):
+    """img: height x width x 3 array of 0..255 values in red-green-blue order."""
+    return (img / 255 - MEAN) / STD
+
+pixel = np.array([[[200, 120, 40]]], dtype=float)
+print("correct:          ", np.round(normalize(pixel)[0, 0], 3))
+print("forgot / 255:     ", np.round(((pixel - MEAN) / STD)[0, 0], 1))
+print("blue-green-red:   ", np.round(normalize(pixel[..., ::-1])[0, 0], 3))
+
+rng = np.random.default_rng(0)
+img = np.clip(rng.normal([150, 110, 70], 40, size=(224, 224, 3)), 0, 255)       # an orange-brown test image
+for name, x in [("correct", normalize(img)), ("channels swapped", normalize(img[..., ::-1]))]:
+    print(f"{name:17s} channel means {np.round(x.mean(axis=(0, 1)), 2)}")
+</script></div>
+  <p class="notes-only">The second cell counts the weights of a ResNet-50 from its architecture: a 7 × 7 stem convolution, then 3, 4, 6 and 3 bottleneck blocks of three convolutions each, every convolution followed by batch normalization (two weights per channel). The total, 25,557,032, matches the count in the torchvision documentation, and the shares show why "unfreeze the last stage" trains most of the network.</p>
+  <div class="cell" data-cell="c09-s04-count"><script type="text/x-python">
+def conv(c_in, c_out, k):
+    return c_in * c_out * k * k                       # no bias: batch normalization follows
+
+def bn(c):
+    return 2 * c                                      # a scale and a shift per channel
+
+def bottleneck(c_in, width, downsample):
+    c_out = 4 * width
+    p = conv(c_in, width, 1) + bn(width) + conv(width, width, 3) + bn(width) + conv(width, c_out, 1) + bn(c_out)
+    if downsample:
+        p += conv(c_in, c_out, 1) + bn(c_out)         # the shortcut needs a projection when shapes change
+    return p, c_out
+
+stem = conv(3, 64, 7) + bn(64)
+stages, c = [], 64
+for width, blocks in [(64, 3), (128, 4), (256, 6), (512, 3)]:
+    total = 0
+    for i in range(blocks):
+        p, c = bottleneck(c, width, i == 0)
+        total += p
+    stages.append(total)
+
+head = lambda K: c * K + K
+print("ImageNet ResNet-50:", stem + sum(stages) + head(1000), "weights (torchvision: 25,557,032)")
+N = stem + sum(stages) + head(3)
+print("with a 3-class head:", N)
+for name, n in [("head", head(3)), ("stage 4", stages[3]), ("stage 3", stages[2]), ("stages 1-2 + stem", stem + stages[0] + stages[1])]:
+    print(f"  {name:18s} {n:>11,d}  ({100 * n / N:5.2f} %)")
+</script></div>
+</section>
+
+<section class="unit py" data-id="c09-s04-pytorch" data-title="Fine-tuning in PyTorch">
+  <h3 class="sub">Fine-tuning in PyTorch: the full recipe</h3>
+  <p>The notes hold two listings:</p>
+  <ul><li>a torchvision ResNet-50 with its own transforms, a new head, two training stages, per-layer learning rates and batch normalization kept in evaluation mode,</li><li>the same start with timm, and cached features for a linear probe.</li></ul>
+  <p class="notes-only">Section 9.1 showed the shortest version (freeze, replace the last layer, train). This listing adds what a real project needs. <code>weights.transforms()</code> returns the exact preprocessing of the chosen weights. The optimizer of stage 2 receives a list of parameter groups, each with its own learning rate, which is how discriminative learning rates are written in PyTorch. And <code>set_train_mode</code> puts the network in training mode but every batch normalization layer back in evaluation mode, so that its running statistics stay at their pretrained values.</p>
+  <div class="cell notes-only" data-cell="c09-s04-torch" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python. The first run downloads the ResNet-50 weights. Write the training loop and the image folders for your own data."><script type="text/x-python">
+import torch
+from torch import nn
+from torchvision import models
+
+weights = models.ResNet50_Weights.DEFAULT              # the ImageNet weights IMAGENET1K_V2
+model = models.resnet50(weights=weights)
+preprocess = weights.transforms()                      # resize 232, crop 224, scale, normalize: as in pretraining
+model.fc = nn.Linear(model.fc.in_features, 3)          # new head: 2,048 features -> 3 classes
+
+def set_train_mode(model):
+    model.train()
+    for m in model.modules():                          # keep batch norm statistics at their pretrained values
+        if isinstance(m, nn.BatchNorm2d):
+            m.eval()
+
+# Stage 1: train the head only
+for p in model.parameters():
+    p.requires_grad = False
+for p in model.fc.parameters():
+    p.requires_grad = True
+optimizer = torch.optim.AdamW(model.fc.parameters(), lr=1e-3)
+# for epoch ...: set_train_mode(model); for x, y in train_loader: loss = loss_fn(model(x), y); ...
+
+# Stage 2: unfreeze stage 4 as well, with a ten times smaller learning rate (parameter groups)
+for p in model.layer4.parameters():
+    p.requires_grad = True
+optimizer = torch.optim.AdamW([
+    {"params": model.layer4.parameters(), "lr": 1e-4},
+    {"params": model.fc.parameters(), "lr": 1e-3},
+])
+# for epoch ...: same loop; keep the epoch with the lowest validation loss
+
+model.eval()                                           # for validation, testing and use
+</script></div>
+  <p class="notes-only">timm loads a backbone with a new head in one call and records its preprocessing in the model's configuration. For feature extraction, <code>forward_features</code> skips the head and the pooling; with torchvision, replacing <code>model.fc</code> by <code>nn.Identity()</code> makes the model return the 2,048 pooled features, which you can compute once and feed to a scikit-learn logistic regression.</p>
+  <div class="cell notes-only" data-cell="c09-s04-timm" data-static data-note="timm and PyTorch do not run in the browser. Install them with pip install timm and run this in Colab or your own Python."><script type="text/x-python">
+import timm
+import torch
+
+model = timm.create_model("resnet50", pretrained=True, num_classes=3)   # pretrained backbone, new 3-class head
+data_cfg = timm.data.resolve_model_data_config(model)                   # this model's own preprocessing
+transform = timm.data.create_transform(**data_cfg)
+
+# Linear probe on cached features (torchvision version)
+from torchvision import models
+from sklearn.linear_model import LogisticRegression
+
+weights = models.ResNet50_Weights.DEFAULT
+backbone = models.resnet50(weights=weights)
+backbone.fc = torch.nn.Identity()                                       # now returns 2,048 features per image
+backbone.eval()
+with torch.no_grad():
+    F_train = backbone(images_train).numpy()                            # images_train: a preprocessed batch tensor
+probe = LogisticRegression(max_iter=2000).fit(F_train, labels_train)
+</script></div>
+  <div class="speaker">These cells are in the notes only. Open the notes to read them.</div>
+</section>
+
+<section class="unit py" data-id="c09-s04-ex" data-title="Exercises: a linear probe and layer rates">
+  <h3 class="sub">Exercises: a linear probe and per-layer learning rates</h3>
+  <div class="exercise" data-ex="c09-s04-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>fit_probe(F, y, n_classes, lr=0.5, steps=500)</code>, a linear probe: softmax regression trained by full-batch gradient descent on frozen features <code>F</code> (shape <code>(n, d)</code>) with integer labels <code>y</code>. Return <code>(W, b)</code> with shapes <code>(d, n_classes)</code> and <code>(n_classes,)</code>. The gradient of the mean cross-entropy is \(\nabla_W = F^\top (P - Y)/n\) and \(\nabla_b = \) the column sums of \((P - Y)/n\), where \(P\) holds the softmax probabilities and \(Y\) the one-hot labels. Do not change <code>F</code>. <code>softmax</code> and <code>predict</code> are already written.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def softmax(Z):
+    E = np.exp(Z - Z.max(axis=1, keepdims=True))
+    return E / E.sum(axis=1, keepdims=True)
+
+def predict(F, W, b):
+    return np.argmax(F @ W + b, axis=1)
+
+def fit_probe(F, y, n_classes, lr=0.5, steps=500):
+    n, d = F.shape
+    W, b = np.zeros((d, n_classes)), np.zeros(n_classes)
+    Y = np.eye(n_classes)[y]
+    for _ in range(steps):
+        pass   # TODO: compute P = softmax(F @ W + b), then step W and b down their gradients
+    return W, b
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+_r = _np.random.default_rng(3)
+_H = _r.normal(size=(12, 16)) / 4
+_R = _r.normal(size=(12, 3))
+def _task(n, s):
+    X = _np.random.default_rng(s).normal(size=(n, 16)); F = _np.maximum(X @ _H.T, 0)
+    Z = F @ _R
+    return F, _np.argmax(Z - Z.mean(0), 1)
+_F, _y = _task(60, 1)
+_Ft, _yt = _task(2000, 2)
+_F0 = _F.copy()
+_W, _b = fit_probe(_F, _y, 3)
+check("shapes (d, K) and (K,)", _np.shape(_W) == (12, 3) and _np.shape(_b) == (3,), "W has one row per feature and one column per class; b has one entry per class")
+check("the features are not changed", _np.array_equal(_F, _F0), "the backbone is frozen: compute with F, never assign to it")
+_tr = _np.mean(predict(_F, _W, _b) == _y)
+check("it learns the training set", _tr > 0.85, "update W -= lr * F.T @ (P - Y) / n and b -= lr * (P - Y).sum(axis=0) / n inside the loop")
+def _ref(F, y, K, lr=0.5, steps=500):
+    n, d = F.shape; W = _np.zeros((d, K)); b = _np.zeros(K); Y = _np.eye(K)[y]
+    for _ in range(steps):
+        Z = F @ W + b; E = _np.exp(Z - Z.max(1, keepdims=True)); P = E / E.sum(1, keepdims=True)
+        W -= lr * F.T @ (P - Y) / n; b -= lr * (P - Y).sum(0) / n
+    return W, b
+_Wr, _br = _ref(_F, _y, 3)
+check("matches the reference gradient descent", _np.allclose(_W, _Wr, atol=1e-6) and _np.allclose(_b, _br, atol=1e-6), "use the mean gradient (divide by n) and update both W and b every step")
+check("on 2,000 new examples it beats guessing", _np.mean(predict(_Ft, _W, _b) == _yt) > 0.7, "a probe on good features should reach well over 70 % here")
+</script>
+    <script type="text/x-python" class="solution">
+def fit_probe(F, y, n_classes, lr=0.5, steps=500):
+    n, d = F.shape
+    W, b = np.zeros((d, n_classes)), np.zeros(n_classes)
+    Y = np.eye(n_classes)[y]
+    for _ in range(steps):
+        P = softmax(F @ W + b)
+        W -= lr * F.T @ (P - Y) / n
+        b -= lr * (P - Y).sum(axis=0) / n
+    return W, b
+</script>
+  </div>
+  <div class="exercise" data-ex="c09-s04-ex2" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>layer_lrs(top_lr, n_groups, factor=2.6)</code> for discriminative fine-tuning. Return a list of <code>n_groups</code> learning rates ordered from the input to the head: the last entry is <code>top_lr</code>, and each entry is the next one divided by <code>factor</code>. For example, <code>layer_lrs(1e-3, 3)</code> is about <code>[1.48e-4, 3.85e-4, 1e-3]</code>.</p></div>
+    <script type="text/x-python" class="starter">
+def layer_lrs(top_lr, n_groups, factor=2.6):
+    return [top_lr] * n_groups   # TODO: smaller rates for the lower groups
+</script>
+    <script type="text/x-python" class="tests">
+_a = layer_lrs(1e-3, 3)
+check("three groups, head last", len(_a) == 3 and abs(_a[-1] - 1e-3) < 1e-15, "return n_groups numbers and end with top_lr")
+check("each group is the next divided by 2.6", all(abs(_a[i] - _a[i + 1] / 2.6) < 1e-15 for i in range(2)), "divide by factor once per step down: top_lr / factor ** k for the group k steps below the head")
+check("ordered from the input to the head", _a[0] < _a[1] < _a[2], "the first entry is the lowest group, which gets the smallest rate")
+_b = layer_lrs(0.01, 6, factor=2)
+check("another factor and size", len(_b) == 6 and abs(_b[0] - 0.01 / 32) < 1e-15, "use the factor argument, not a fixed 2.6")
+check("one group is just the head", layer_lrs(5e-4, 1) == [5e-4], "with one group the list holds top_lr only")
+</script>
+    <script type="text/x-python" class="solution">
+def layer_lrs(top_lr, n_groups, factor=2.6):
+    return [top_lr / factor ** (n_groups - 1 - i) for i in range(n_groups)]
+</script>
+  </div>
+  <div class="speaker">The first exercise is the probe of the feature-extraction stage, written out. The second is the rule of the learning-rate figure; the common slip is putting the head first.</div>
+</section>

@@ -1,0 +1,835 @@
+<!-- Section 4.14 · Messy real-world data: imbalance, missing values, features and leakage (Chapter 4, Supervised machine learning) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "wc": "w_c: the weight of every training example of class c in the loss. scikit-learn's class_weight='balanced' sets w_c = n / (K n_c).",
+    "n": "n: the number of training examples.",
+    "nc": "n_c: the number of training examples of class c.",
+    "K": "K: the number of classes (2 for a detector that says faulty or healthy).",
+    "lam": "λ: a random number between 0 and 1 drawn for each synthetic example. λ = 0 gives the original point, λ = 1 its neighbor.",
+    "t": "t: the decision threshold. The model flags an example when its predicted probability of the positive class is at least t.",
+    "pi": "π: the share of positive examples in the data, for example 0.05 when 5% of the parts are faulty.",
+    "h": "h: the hour of the day, from 0 to 23."
+  },
+  "glossary": {
+    "class imbalance": "A classification dataset in which one class is much rarer than the others, such as 50 faulty parts among 1000.",
+    "accuracy paradox": "On imbalanced data, a model that always predicts the common class has high accuracy and is useless; a better model can have lower accuracy.",
+    "class weight": "A factor that multiplies the loss of every training example of one class. Larger weights on the rare class make its mistakes cost more.",
+    "random oversampling": "Rebalancing a training set by copying randomly chosen examples of the rare class until the classes are about equally large.",
+    "random undersampling": "Rebalancing a training set by keeping only a random subset of the common class.",
+    "SMOTE": "Synthetic Minority Over-sampling Technique: create new examples of the rare class on the straight line between a rare example and one of its nearest rare neighbors.",
+    "threshold moving": "Changing the probability above which a classifier says positive, instead of retraining it, to trade precision for recall.",
+    "stratified split": "A train–test split, or a set of folds, in which every part keeps the class proportions of the whole dataset.",
+    "missing completely at random": "Values are missing for reasons unrelated to any data, observed or not, such as a logger that fails at random. Abbreviated MCAR.",
+    "missing at random": "Whether a value is missing depends only on other, observed values, such as a temperature that drops out more often at high load when load is recorded. Abbreviated MAR.",
+    "missing not at random": "Whether a value is missing depends on the missing value itself, such as a sensor that saturates when it is very hot. Abbreviated MNAR.",
+    "imputation": "Filling in missing values with estimates, such as the training median or a prediction from the other features.",
+    "missing indicator": "An extra 0/1 feature that records where a value was missing, so the model can use the fact of missingness itself.",
+    "feature engineering": "Turning raw columns into inputs a model can use well: scaling, encoding categories, transforms, ratios and features computed from dates or domain knowledge.",
+    "log transform": "Replacing a positive, right-skewed feature x by log x, so that ratios become differences and a long tail is pulled in.",
+    "interaction feature": "A feature built from two or more others, such as a product or a ratio, so that a simple model can use their combined effect.",
+    "cyclic encoding": "Encoding a periodic feature such as the hour of the day by the sine and cosine of its angle on the circle, so that 23:00 and 01:00 are close.",
+    "binning": "Replacing a numeric feature by the interval it falls in, such as age bands, which turns it into a category.",
+    "target leakage": "A feature that is recorded after the outcome, or computed from it, so it will not be available when the model is used.",
+    "train–test contamination": "Leakage that comes from fitting any step, such as a scaler, an imputer or a feature selector, on rows that include the test or validation data.",
+    "group leakage": "Leakage that comes from rows of the same machine, patient or user appearing on both sides of a split, so the model can recognize the group instead of learning the task.",
+    "group k-fold": "Cross-validation in which all rows of one group (machine, patient, site) fall into the same fold.",
+    "pipeline": "A chain of preprocessing steps and a model that is fitted as one object, so every step learns only from the training rows it is given."
+  },
+  "references": [
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Chapter 6 (classification quality metrics; weighted two-class classification) and Chapter 9 (feature scaling via standard normalization; imputing missing values in a dataset)." },
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Chapter 11, Practical methodology: metrics, baselines and whether to gather more data.", "url": "https://www.deeplearningbook.org/" },
+    { "text": "T. Hastie, R. Tibshirani, J. Friedman, The Elements of Statistical Learning, 2nd ed., Springer, 2009. Section 7.10.2, The wrong and right way to do cross-validation." },
+    { "text": "C. Ambroise, G. J. McLachlan, Selection bias in gene extraction on the basis of microarray gene-expression data, PNAS 99(10), 6562–6566, 2002." },
+    { "text": "N. V. Chawla, K. W. Bowyer, L. O. Hall, W. P. Kegelmeyer, SMOTE: Synthetic Minority Over-sampling Technique, Journal of Artificial Intelligence Research 16, 321–357, 2002.", "url": "https://arxiv.org/abs/1106.1813" },
+    { "text": "H. He, E. A. Garcia, Learning from imbalanced data, IEEE Transactions on Knowledge and Data Engineering 21(9), 1263–1284, 2009." },
+    { "text": "D. B. Rubin, Inference and missing data, Biometrika 63(3), 581–592, 1976. Introduces the missing-at-random framework." },
+    { "text": "R. J. A. Little, D. B. Rubin, Statistical Analysis with Missing Data, 3rd ed., Wiley, 2019." },
+    { "text": "S. Kaufman, S. Rosset, C. Perlich, O. Stitelman, Leakage in data mining: formulation, detection, and avoidance, ACM Transactions on Knowledge Discovery from Data 6(4), 2012." },
+    { "text": "S. Kapoor, A. Narayanan, Leakage and the reproducibility crisis in ML-based science, 2022.", "url": "https://arxiv.org/abs/2207.07048" },
+    { "text": "scikit-learn user guide: Common pitfalls and recommended practices (data leakage).", "url": "https://scikit-learn.org/stable/common_pitfalls.html" },
+    { "text": "scikit-learn user guide: Imputation of missing values.", "url": "https://scikit-learn.org/stable/modules/impute.html" },
+    { "text": "scikit-learn user guide: Pipelines and composite estimators (Pipeline, ColumnTransformer).", "url": "https://scikit-learn.org/stable/modules/compose.html" },
+    { "text": "imbalanced-learn documentation (SMOTE, samplers and their Pipeline).", "url": "https://imbalanced-learn.org/stable/" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c04-s14-head" data-title="Messy real-world data: imbalance, missing values, features and leakage">
+  <h2>Messy real-world data: imbalance, missing values, features and leakage</h2>
+  <p>Course datasets are clean, balanced and complete. Real ones are not: faults are rare, sensors drop out, the useful signal hides in a timestamp, and a careless split lets the answer leak into training. Projects fail here far more often than on the choice of model. This section is a hands-on toolkit for the four problems and ends with a checklist to run before you trust any score.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>recognize class imbalance and fix it with class weights, resampling or a moved threshold, inside the training data only,</li>
+      <li>tell the three reasons values go missing and choose between dropping, imputing and adding a missing indicator,</li>
+      <li>engineer features from skewed numbers, categories, dates and domain knowledge,</li>
+      <li>spot target, preprocessing, group and time leakage, and prevent it with a pipeline fitted inside each fold,</li>
+      <li>run a pre-flight checklist on a new project.</li>
+    </ul>
+  </div>
+  <div class="speaker">Ask who has had a model look great in a notebook and fail in use. The four causes in this section explain most of those stories.</div>
+</section>
+
+<section class="unit" data-id="c04-s14-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+  <figure>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 4.14, Messy real-world data: imbalance, missing values, features and leakage. Start here: why it fails, with Where projects fail. Rebalance: imbalance, with When accuracy lies, Rebalance it, Four fixes. Fill, engineer: gaps, inputs, with Why values go missing, Filling the holes, Better inputs, Time on a circle. Stop leaks: leakage, with Four leaks, Noise or signal?, Select in each fold, Same machine twice, Pipeline per fold. Pre-flight: checklist, with Pre-flight checklist, Practice."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="235" x2="320" y2="82" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="250" y="131.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="196" y="2" width="248" height="80" rx="12" style="stroke-width:2"/><foreignObject x="208" y="9.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Why it fails</div></foreignObject><svg class="licon" x="384" y="8" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 3.5a8 8 0 0 1 6.9 12l1.4 4.4-4.4-1.4A8 8 0 1 1 12 3.5z"/><path d="M9.8 9.6a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .7-1 1.4v.4"/><circle class="i-f" cx="12" cy="16.3" r="1"/></svg></g><g class="p-slate"><foreignObject x="208" y="49.8" width="230" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s14-why"><span class="secno"></span>Where projects fail</span></div></foreignObject></g></g><g class="f"><g class="p-rose"><line class="ps" x1="320" y1="235" x2="206" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-rose"><foreignObject x="179.3" y="181.8" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">rebalance</span></div></foreignObject></g><g class="p-rose"><rect class="pf" x="6" y="104" width="200" height="126" rx="12" style="stroke-width:2"/><foreignObject x="18" y="111.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Imbalance</div></foreignObject><svg class="licon" x="146" y="110" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20.5h16"/><rect class="i-s" x="5" y="11" width="3.4" height="9.5" rx=".6"/><rect class="i-s" x="10.3" y="5.5" width="3.4" height="15" rx=".6"/><rect class="i-s" x="15.6" y="13.5" width="3.4" height="7" rx=".6"/></svg></g><g class="p-rose"><foreignObject x="18" y="151.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s14-imb"><span class="secno"></span>When accuracy lies</span></div></foreignObject></g><g class="p-rose"><foreignObject x="18" y="174.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s14-imbsim"><span class="secno"></span>Rebalance it</span></div></foreignObject></g><g class="p-rose"><foreignObject x="18" y="197.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s14-fixes"><span class="secno"></span>Four fixes</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="235" x2="434" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="304.1" y="177.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">fill, engineer</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="434" y="92.5" width="200" height="149" rx="12" style="stroke-width:2"/><foreignObject x="446" y="99.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Gaps, inputs</div></foreignObject><svg class="licon" x="574" y="98.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="9.3" y="4" width="5.4" height="16"/><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9h17M3.5 14.5h17M9.3 4v16M14.7 4v16"/></svg></g><g class="p-gold"><foreignObject x="446" y="140.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s14-missing"><span class="secno"></span>Why values go missing</span></div></foreignObject></g><g class="p-gold"><foreignObject x="446" y="163.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s14-impute"><span class="secno"></span>Filling the holes</span></div></foreignObject></g><g class="p-gold"><foreignObject x="446" y="186.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s14-features"><span class="secno"></span>Better inputs</span></div></foreignObject></g><g class="p-gold"><foreignObject x="446" y="209.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s14-cyclic"><span class="secno"></span>Time on a circle</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="235" x2="206" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="185.6" y="273.7" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">stop leaks</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="6" y="248" width="200" height="150" rx="12" style="stroke-width:2"/><foreignObject x="18" y="255.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Leakage</div></foreignObject><svg class="licon" x="146" y="254" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 3.5 21 19.5H3z"/><path d="M12 9.4v4.8"/><circle class="i-f" cx="12" cy="16.9" r="1.1"/></svg></g><g class="p-purple"><foreignObject x="18" y="289.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s14-leak"><span class="secno"></span>Four leaks</span></div></foreignObject></g><g class="p-purple"><foreignObject x="18" y="309.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s14-leakpred"><span class="secno"></span>Noise or signal?</span></div></foreignObject></g><g class="p-purple"><foreignObject x="18" y="328.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s14-leaksim"><span class="secno"></span>Select in each fold</span></div></foreignObject></g><g class="p-purple"><foreignObject x="18" y="348.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s14-groups"><span class="secno"></span>Same machine twice</span></div></foreignObject></g><g class="p-purple"><foreignObject x="18" y="367.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s14-pipe"><span class="secno"></span>Pipeline per fold</span></div></foreignObject></g></g><g class="f"><g class="p-green"><line class="ps" x1="320" y1="235" x2="434" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-green"><foreignObject x="314.4" y="273.7" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">pre-flight</span></div></foreignObject></g><g class="p-green"><rect class="pf" x="434" y="271.5" width="200" height="103" rx="12" style="stroke-width:2"/><foreignObject x="446" y="278.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Checklist</div></foreignObject><svg class="licon" x="574" y="277.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2.8h6v2.8H9zM8 10.5l1.2 1.2 2.3-2.2M13 10.6h3M8 15.6l1.2 1.2 2.3-2.2M13 15.7h3"/></svg></g><g class="p-green"><foreignObject x="446" y="319.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s14-checklist"><span class="secno"></span>Pre-flight checklist</span></div></foreignObject></g><g class="p-green"><foreignObject x="446" y="342.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s14-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="235" rx="70" ry="35" style="stroke-width:2.4"/><foreignObject x="90" y="211.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">4.14</div></foreignObject><foreignObject x="90" y="229.8" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Messy data</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: why it fails, imbalance, gaps, inputs, leakage and checklist. Each entry shows its subsection number; click one to go there.</figcaption>
+  </figure>
+  <div class="speaker">The center shows first; each click adds one branch: start here, rebalance, fill, engineer, stop leaks, pre-flight. One sentence per branch, then move on.</div>
+</section>
+
+<section class="unit" data-id="c04-s14-why" data-title="Where projects really fail">
+  <h3 class="sub">Where projects really fail</h3>
+  <div class="ccards">
+    <div class="ccard p-rose f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18"/><path d="M5 20V8h3v12M10.5 20V5h3v15"/><path d="M17 20v-3h2v3"/></svg><b>Rare classes</b>One fault in a hundred parts: a model that never says "fault" is 99% accurate.</div>
+    <div class="ccard p-gold f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2"/><path d="M3 9h18M3 14h18M9 4v16M15 4v16"/><path d="M16.5 15.5l3 3M19.5 15.5l-3 3"/></svg><b>Missing values</b>Sensors drop out, forms are left blank, and the holes are rarely random.</div>
+    <div class="ccard p-teal f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="3"/><path d="M12 3v3M12 18v3M3 12h3M18 12h3M5.6 5.6l2.1 2.1M16.3 16.3l2.1 2.1M5.6 18.4l2.1-2.1M16.3 7.7l2.1-2.1"/></svg><b>Raw features</b>The signal is in a ratio, a log or the hour of day, not in the raw column.</div>
+    <div class="ccard p-purple f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3h10v4l-4 5 4 5v4H7v-4l4-5-4-5z"/><path d="M12 13v3"/><path d="M15 21c2 0 4-1 5-3"/></svg><b>Leakage</b>The answer slips into training, and the test score is too good to be true.</div>
+  </div>
+  <p class="f">Each fix is simple. The hard part is noticing that you need it.</p>
+  <p class="notes-only">Section 3.4 introduced features, scaling, missing values and the basic forms of leakage, and Section 4.4 showed why accuracy misleads when one class is rare. This section goes one level deeper on each, with the tools you will use in a real project. The running example is predictive maintenance: sensor readings from machines, a rare label "faulty", holes in the logs, timestamps, and many readings from each machine.</p>
+  <p class="notes-only">The four problems interact. Rebalancing or imputing in the wrong place causes leakage; a missing-value pattern can itself be a strong feature; a feature recorded after a repair is leakage dressed up as feature engineering. The last two units tie them together: a pipeline that fits every step inside each training fold, and a checklist to run before you report a number.</p>
+  <div class="speaker">One card per click. For each, ask for an example from the students' own work or internships.</div>
+</section>
+
+<section class="unit" data-id="c04-s14-imb" data-title="Rare events: when accuracy lies">
+  <h3 class="sub">Rare events: when accuracy lies</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 290" role="img" aria-label="Accuracy, precision and recall of three detectors on 4000 test parts, 5% of them faulty. Always healthy: accuracy 95.0%, precision undefined, recall 0%. Logistic regression, no fix: accuracy 96.0%, precision 71.0%, recall 33.0%. Logistic regression with class weights: accuracy 84.2%, precision 22.0%, recall 85.0%.">
+      <line class="axis" x1="40" y1="240" x2="740" y2="240"/>
+      <line x1="40" y1="240" x2="740" y2="240" style="stroke:var(--line);stroke-width:1;opacity:.6"/><text class="sm" x="34" y="244" text-anchor="end">0%</text>
+      <line x1="40" y1="190" x2="740" y2="190" style="stroke:var(--line);stroke-width:1;opacity:.6"/><text class="sm" x="34" y="194" text-anchor="end">25%</text>
+      <line x1="40" y1="140" x2="740" y2="140" style="stroke:var(--line);stroke-width:1;opacity:.6"/><text class="sm" x="34" y="144" text-anchor="end">50%</text>
+      <line x1="40" y1="90" x2="740" y2="90" style="stroke:var(--line);stroke-width:1;opacity:.6"/><text class="sm" x="34" y="94" text-anchor="end">75%</text>
+      <line x1="40" y1="40" x2="740" y2="40" style="stroke:var(--line);stroke-width:1;opacity:.6"/><text class="sm" x="34" y="44" text-anchor="end">100%</text>
+      <g class="p-slate"><rect class="pf" x="70" y="50.0" width="48" height="190.0" rx="3"/><text class="pt h" x="94" y="44.0" text-anchor="middle">95.0%</text></g>
+      <text class="sm" x="152" y="232" text-anchor="middle">n/a</text>
+      <g class="p-rose"><rect class="pf" x="186" y="238.5" width="48" height="1.5" rx="3"/><text class="pt h" x="210" y="232.5" text-anchor="middle">0.0%</text></g>
+      <text class="h" x="152" y="262" text-anchor="middle">Always healthy</text>
+      <g class="p-slate"><rect class="pf" x="300" y="48.1" width="48" height="191.9" rx="3"/><text class="pt h" x="324" y="42.1" text-anchor="middle">96.0%</text></g>
+      <g class="p-gold"><rect class="pf" x="358" y="98.1" width="48" height="141.9" rx="3"/><text class="pt h" x="382" y="92.1" text-anchor="middle">71.0%</text></g>
+      <g class="p-rose"><rect class="pf" x="416" y="174.0" width="48" height="66.0" rx="3"/><text class="pt h" x="440" y="168.0" text-anchor="middle">33.0%</text></g>
+      <text class="h" x="382" y="262" text-anchor="middle">No fix</text>
+      <g class="p-slate"><rect class="pf" x="530" y="71.5" width="48" height="168.5" rx="3"/><text class="pt h" x="554" y="65.5" text-anchor="middle">84.2%</text></g>
+      <g class="p-gold"><rect class="pf" x="588" y="195.9" width="48" height="44.1" rx="3"/><text class="pt h" x="612" y="189.9" text-anchor="middle">22.0%</text></g>
+      <g class="p-rose"><rect class="pf" x="646" y="70.0" width="48" height="170.0" rx="3"/><text class="pt h" x="670" y="64.0" text-anchor="middle">85.0%</text></g>
+      <text class="h" x="612" y="262" text-anchor="middle">Class weights</text>
+      <g class="p-slate"><rect class="pf" x="470" y="276" width="14" height="10" rx="2"/><text class="pt h" x="490" y="286">accuracy</text></g>
+      <g class="p-gold"><rect class="pf" x="565" y="276" width="14" height="10" rx="2"/><text class="pt h" x="585" y="286">precision</text></g>
+      <g class="p-rose"><rect class="pf" x="660" y="276" width="14" height="10" rx="2"/><text class="pt h" x="680" y="286">recall</text></g>
+      <text class="sm" x="40" y="286">4000 test parts, 200 faulty</text>
+    </svg>
+    <figcaption><b>Figure.</b> Three detectors on the same 4000 test parts, 5% of them faulty (the playground's data). The detector with the lowest accuracy is the only one that catches most faults.</figcaption>
+  </figure>
+  <p class="f">With 5% faults, "always healthy" scores 95% accuracy. Judge a detector by <b>recall</b> and <b>precision</b> on the rare class.</p>
+  <p class="notes-only">This is the <dfn>accuracy paradox</dfn>, and Section 4.4 introduced it with a lazy rule that passes every part. <dfn>Class imbalance</dfn> makes it worse than it looks, because the learning algorithm itself is pulled toward the common class. Logistic regression (Section 4.3) minimizes the average log loss over all training examples. With 760 healthy parts and 40 faulty ones, getting the healthy parts right dominates that average, so the fitted model puts its boundary far into the faulty region: at the default threshold 0.5 it catches only a third of the faults (recall 33.0%) while its accuracy, 96.0%, barely beats the lazy rule.</p>
+  <p class="notes-only">The third detector is the same model trained with class weights (next units). It flags many more parts, catches 85.0% of the faults, and pays with false alarms: only 22.0% of its flags are real faults, and its accuracy drops to 84.2%. Whether that is better depends on costs. A missed bearing fault that stops a production line may cost a thousand times an inspection; then the third detector is far better, and accuracy is simply the wrong measure. Report recall and precision of the rare class, the F1 score or the area under the precision–recall curve (Section 4.4), and always next to the score of the trivial baseline.</p>
+  <div class="speaker">Cover the accuracy bars first and ask which detector the plant manager should buy. Then show recall. The point: the metric picks the winner.</div>
+</section>
+
+<section class="unit" data-id="c04-s14-imbsim" data-title="Playground: imbalance">
+  <h3 class="sub">Rebalance, then move the threshold</h3>
+  <div class="bench" data-widget="c4mdimb" data-title="Playground · Class imbalance, its fixes and the threshold"></div>
+  <p class="notes-only">The playground trains logistic regression on 800 parts with two sensor features (healthy parts centered at the origin, faulty ones shifted by 1.6 and 1.2 standard deviations) and scores it on 4000 new parts with the same share of faults. The orange region is what the model flags. The fixes change only the training data or the training loss; the test parts always keep the real ratio, because that is what the model will meet in use.</p>
+  <p class="notes-only">Things to try. At 5% faults with no fix, recall is 33.0%. Switch to <b>Class weights</b>: recall rises to 85.0% and precision falls to 22.0%. Now go back to <b>None</b> and drag the threshold down to 0.05: recall 85.5%, precision 22.1%. Weighting and moving the threshold make almost the same trade, a fact the next unit explains. <b>Oversample</b> gives nearly the same model as class weights. <b>Undersample</b> trains on only 40 healthy parts at 5% faults, so its boundary wobbles more from one sample to the next. At 50% every fix gives the same model. At 1%, any setting that catches most of the faults has a precision of only a few percent (4.0% with class weights): when faults are that rare, most alarms are false.</p>
+  <div class="speaker">Start at 5%, None. Click Class weights and read the confusion matrix. Back to None and drag the threshold until the matrix matches. Then 1%: ask whether a 4% precision alarm is still useful (it can be, if an inspection is cheap).</div>
+</section>
+
+<section class="unit" data-id="c04-s14-fixes" data-title="Four fixes for imbalance">
+  <h3 class="sub">Four fixes for imbalance</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 270" role="img" aria-label="Four panels. Class weights: 950 healthy parts get weight 0.53 each and 50 faulty parts weight 10 each, so both classes carry the same total weight. Resampling: copy faulty examples (oversampling) or drop healthy ones (undersampling). SMOTE: a new faulty point is placed on the line between a faulty point and one of its faulty neighbors. Threshold: keep the model and move the cut on the predicted probability from 0.5 down.">
+      <g class="p-blue"><rect class="pf" x="10" y="8" width="178" height="254" rx="10" style="fill-opacity:.35"/><text class="pt h" x="99" y="32" text-anchor="middle">Class weights</text></g>
+      <g class="p-teal"><rect class="pf" x="200" y="8" width="178" height="254" rx="10" style="fill-opacity:.35"/><text class="pt h" x="289" y="32" text-anchor="middle">Resample</text></g>
+      <g class="p-purple"><rect class="pf" x="390" y="8" width="178" height="254" rx="10" style="fill-opacity:.35"/><text class="pt h" x="479" y="32" text-anchor="middle">SMOTE</text></g>
+      <g class="p-orange"><rect class="pf" x="580" y="8" width="178" height="254" rx="10" style="fill-opacity:.35"/><text class="pt h" x="669" y="32" text-anchor="middle">Move the threshold</text></g>
+      <text class="sm" x="99" y="54" text-anchor="middle">950 healthy, 50 faulty</text>
+      <g class="p-slate"><rect class="pf" x="40" y="150" width="44" height="80" rx="3"/><text class="pt h" x="62" y="142" text-anchor="middle">× 0.53</text></g>
+      <g class="p-rose"><rect class="pf" x="114" y="150" width="44" height="80" rx="3"/><text class="pt h" x="136" y="142" text-anchor="middle">× 10</text></g>
+      <text class="sm" x="62" y="246" text-anchor="middle">healthy</text><text class="sm" x="136" y="246" text-anchor="middle">faulty</text>
+      <text class="sm" x="99" y="82" text-anchor="middle">total weight 500 each:</text><text class="sm" x="99" y="98" text-anchor="middle">each fault costs 19×</text><text class="sm" x="99" y="114" text-anchor="middle">a healthy part</text>
+      <text class="h" x="214" y="62">oversample</text>
+      <g class="p-slate"><circle class="pd" cx="220" cy="76" r="4.5" style="opacity:1"/></g><g class="p-slate"><circle class="pd" cx="233" cy="76" r="4.5" style="opacity:1"/></g><g class="p-slate"><circle class="pd" cx="246" cy="76" r="4.5" style="opacity:1"/></g><g class="p-slate"><circle class="pd" cx="259" cy="76" r="4.5" style="opacity:1"/></g><g class="p-slate"><circle class="pd" cx="272" cy="76" r="4.5" style="opacity:1"/></g><g class="p-slate"><circle class="pd" cx="220" cy="89" r="4.5" style="opacity:1"/></g><g class="p-slate"><circle class="pd" cx="233" cy="89" r="4.5" style="opacity:1"/></g><g class="p-slate"><circle class="pd" cx="246" cy="89" r="4.5" style="opacity:1"/></g><g class="p-slate"><circle class="pd" cx="259" cy="89" r="4.5" style="opacity:1"/></g><g class="p-slate"><circle class="pd" cx="272" cy="89" r="4.5" style="opacity:1"/></g><g class="p-rose"><circle class="pd" cx="300" cy="76" r="4.5" style="opacity:1"/></g><g class="p-rose"><circle class="pd" cx="313" cy="76" r="4.5" style="opacity:1"/></g><g class="p-rose"><circle class="pd" cx="300" cy="102" r="4.5" style="opacity:0.45"/></g><g class="p-rose"><circle class="pd" cx="313" cy="102" r="4.5" style="opacity:0.45"/></g><g class="p-rose"><circle class="pd" cx="326" cy="102" r="4.5" style="opacity:0.45"/></g><g class="p-rose"><circle class="pd" cx="339" cy="102" r="4.5" style="opacity:0.45"/></g><g class="p-rose"><circle class="pd" cx="352" cy="102" r="4.5" style="opacity:0.45"/></g><g class="p-rose"><circle class="pd" cx="300" cy="115" r="4.5" style="opacity:0.45"/></g><g class="p-rose"><circle class="pd" cx="313" cy="115" r="4.5" style="opacity:0.45"/></g><g class="p-rose"><circle class="pd" cx="326" cy="115" r="4.5" style="opacity:0.45"/></g>
+      <text class="sm" x="300" y="138">copies (faded)</text>
+      <text class="h" x="214" y="168">undersample</text>
+      <g class="p-slate"><circle class="pd" cx="220" cy="182" r="4.5" style="opacity:1"/></g><g class="p-slate"><circle class="pd" cx="233" cy="182" r="4.5" style="opacity:1"/></g><circle cx="220" cy="208" r="4.5" style="fill:none;stroke:var(--line);stroke-dasharray:2 2"/><circle cx="233" cy="208" r="4.5" style="fill:none;stroke:var(--line);stroke-dasharray:2 2"/><circle cx="246" cy="208" r="4.5" style="fill:none;stroke:var(--line);stroke-dasharray:2 2"/><circle cx="259" cy="208" r="4.5" style="fill:none;stroke:var(--line);stroke-dasharray:2 2"/><circle cx="272" cy="208" r="4.5" style="fill:none;stroke:var(--line);stroke-dasharray:2 2"/><circle cx="220" cy="221" r="4.5" style="fill:none;stroke:var(--line);stroke-dasharray:2 2"/><circle cx="233" cy="221" r="4.5" style="fill:none;stroke:var(--line);stroke-dasharray:2 2"/><circle cx="246" cy="221" r="4.5" style="fill:none;stroke:var(--line);stroke-dasharray:2 2"/><g class="p-rose"><circle class="pd" cx="300" cy="182" r="4.5" style="opacity:1"/></g><g class="p-rose"><circle class="pd" cx="313" cy="182" r="4.5" style="opacity:1"/></g>
+      <text class="sm" x="220" y="246">dropped (dashed)</text>
+      <g class="p-rose"><circle class="pd" cx="430" cy="200" r="5.5"/></g>
+      <g class="p-rose"><circle class="pd" cx="510" cy="110" r="5.5"/></g>
+      <g class="p-rose"><circle class="pd" cx="450" cy="120" r="5.5"/></g>
+      <g class="p-rose"><circle class="pd" cx="530" cy="190" r="5.5"/></g>
+      <line x1="430" y1="200" x2="510" y2="110" style="stroke:var(--ink-2);stroke-width:1.4;stroke-dasharray:4 3"/>
+      <g class="p-purple"><circle class="pd" cx="462" cy="164" r="6.5"/><text class="pt h" x="474" y="180">new</text></g>
+      <text class="sm" x="416" y="222">x<tspan baseline-shift="sub" font-size="8">i</tspan></text><text class="sm" x="516" y="100">neighbor</text>
+      <text class="sm" x="479" y="62" text-anchor="middle">a point on the line</text><text class="sm" x="479" y="78" text-anchor="middle">between two faults</text>
+      <text class="sm" x="479" y="246" text-anchor="middle">here λ = 0.4</text>
+      <line class="axis" x1="600" y1="200" x2="740" y2="200"/><text class="sm" x="600" y="216" text-anchor="middle">0</text><text class="sm" x="740" y="216" text-anchor="middle">1</text><text class="sm" x="670" y="232" text-anchor="middle">predicted p(faulty)</text>
+      <g class="p-slate"><circle class="pd" cx="602.8" cy="186" r="3.5" style="opacity:.6"/></g>
+      <g class="p-slate"><circle class="pd" cx="605.6" cy="177" r="3.5" style="opacity:.6"/></g>
+      <g class="p-slate"><circle class="pd" cx="608.4" cy="168" r="3.5" style="opacity:.6"/></g>
+      <g class="p-slate"><circle class="pd" cx="612.6" cy="186" r="3.5" style="opacity:.6"/></g>
+      <g class="p-slate"><circle class="pd" cx="616.8" cy="177" r="3.5" style="opacity:.6"/></g>
+      <g class="p-slate"><circle class="pd" cx="625.2" cy="168" r="3.5" style="opacity:.6"/></g>
+      <g class="p-slate"><circle class="pd" cx="635.0" cy="186" r="3.5" style="opacity:.6"/></g>
+      <g class="p-slate"><circle class="pd" cx="646.2" cy="177" r="3.5" style="opacity:.6"/></g>
+      <g class="p-rose"><circle class="pd" cx="609.8" cy="160" r="4.5"/></g>
+      <g class="p-rose"><circle class="pd" cx="621.0" cy="151" r="4.5"/></g>
+      <g class="p-rose"><circle class="pd" cx="642.0" cy="151" r="4.5"/></g>
+      <g class="p-rose"><circle class="pd" cx="663.0" cy="160" r="4.5"/></g>
+      <g class="p-rose"><circle class="pd" cx="698.0" cy="151" r="4.5"/></g>
+      <line x1="670" y1="95" x2="670" y2="205" style="stroke:var(--ink-2);stroke-width:1.5;stroke-dasharray:4 3"/><text class="sm" x="675" y="106">t = 0.5</text>
+      <g class="p-orange"><line class="ps" x1="614" y1="110" x2="614" y2="205" style="stroke-width:2.5"/><text class="pt h" x="614" y="104" text-anchor="middle">t = 0.1</text></g>
+      <path d="M666,120 L620,120" style="stroke:var(--p-orange);stroke-width:1.8"/><path d="M626,115 L620,120 L626,125" style="fill:none;stroke:var(--p-orange);stroke-width:1.8"/>
+      <text class="sm" x="669" y="62" text-anchor="middle">same model,</text><text class="sm" x="669" y="78" text-anchor="middle">lower cut</text>
+    </svg>
+    <figcaption><b>Figure.</b> Four ways to make a model care about the rare class. The first three change training; the last changes only the decision. All resampling happens on the training data only.</figcaption>
+  </figure>
+  <p class="notes-only"><b>Class weights.</b> Multiply the loss of every example of class \(c\) by a weight \(\class{sym-wc}{w_c}\). The common choice, scikit-learn's <code>class_weight='balanced'</code>, is</p>
+  <div class="eq notes-only">$$ \class{sym-wc}{w_c} \;=\; \frac{\class{sym-n}{n}}{\class{sym-K}{K}\,\class{sym-nc}{n_c}}, $$</div>
+  <p class="notes-only">with \(n\) training examples, \(K\) classes and \(n_c\) examples of class \(c\). With 950 healthy and 50 faulty parts, \(w_{\text{healthy}} = 1000/(2\cdot 950) = 0.53\) and \(w_{\text{faulty}} = 1000/(2\cdot 50) = 10\): both classes now carry a total weight of 500. A <dfn>class weight</dfn> costs nothing extra to train and is available in most scikit-learn classifiers.</p>
+  <p class="notes-only"><b>Resampling.</b> <dfn>Random oversampling</dfn> copies randomly chosen rare examples until the classes are equal; for logistic regression it has almost the same effect as class weights, because a copied example counts twice in the loss. <dfn>Random undersampling</dfn> throws away common examples; it is fast on huge datasets but discards information. <dfn>SMOTE</dfn> (Synthetic Minority Over-sampling Technique, Chawla and colleagues, 2002) creates new rare examples instead of copies: pick a rare example \(\mathbf{x}_i\), pick one of its \(k\) nearest rare neighbors \(\mathbf{x}_{nn}\), draw \(\class{sym-lam}{\lambda}\) uniformly between 0 and 1, and add</p>
+  <div class="eq notes-only">$$ \mathbf{x}_{\text{new}} \;=\; \mathbf{x}_i + \class{sym-lam}{\lambda}\,\bigl(\mathbf{x}_{nn} - \mathbf{x}_i\bigr). $$</div>
+  <p class="notes-only">For \(\mathbf{x}_i = (2.0, 1.0)\), \(\mathbf{x}_{nn} = (3.0, 2.5)\) and \(\lambda = 0.4\), the new point is \((2.4, 1.6)\). SMOTE helps some models, especially those that would otherwise memorize a few rare points, but it can also invent rare examples in places where common ones live. Try it, and judge it by cross-validation, like any other choice.</p>
+  <p class="notes-only"><b>Threshold moving.</b> A probabilistic classifier gives \(p(\text{faulty}\mid\mathbf{x})\); you flag a part when \(p \ge \class{sym-t}{t}\). <dfn>Threshold moving</dfn> keeps the model and lowers \(t\). For logistic regression, balanced class weights shift the fitted intercept by about \(\log\bigl((1-\pi)/\pi\bigr)\), where \(\class{sym-pi}{\pi}\) is the share of positives; at \(\pi = 0.05\) that is \(\log 19 = 2.94\), the same as moving the threshold from 0.5 to about \(\pi = 0.05\). That is why the playground's two fixes matched. Choose the threshold on validation data from the cost of each error, never on the test set.</p>
+  <div class="box pit notes-only"><b>Pitfall · Resample after the split, never before</b>
+    <p>Oversample or apply SMOTE to the whole dataset and then split, and copies or near-copies of the same rare example land in both training and test sets: the test set then rewards memorization. Resample only the training part, and inside cross-validation only the training folds of each round. A <dfn>stratified split</dfn>, which keeps the class ratio in every fold (Section 4.5), should be the default for imbalanced data. Note also that weighting and resampling distort the predicted probabilities: a weighted model's "0.5" no longer means a 50% chance of a fault. If you need calibrated probabilities, move the threshold instead, or recalibrate.</p>
+  </div>
+  <div class="speaker">Walk the four panels left to right. The punch line is the pitfall box: resampling before the split is a leak, and it is the most common mistake in student projects on imbalanced data.</div>
+</section>
+
+<section class="unit" data-id="c04-s14-missing" data-title="Why values are missing">
+  <h3 class="sub">Why values are missing: three mechanisms</h3>
+  <div class="ccards">
+    <div class="ccard p-teal f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="3"/><circle cx="8.5" cy="8.5" r="1.3"/><circle cx="15.5" cy="15.5" r="1.3"/><circle cx="12" cy="12" r="1.3"/></svg><b>Missing completely at random (MCAR)</b>A logger loses packets at random, unrelated to any value.</div>
+    <div class="ccard p-gold f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18a8 8 0 0 1 16 0"/><path d="M12 18l4-6"/><circle cx="12" cy="18" r="1.4"/></svg><b>Missing at random (MAR)</b>The temperature drops out more often at high load, and load is recorded.</div>
+    <div class="ccard p-rose f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M10 4v10.5a3.5 3.5 0 1 0 4 0V4a2 2 0 0 0-4 0z"/><path d="M12 9v7"/><path d="M17 4l3 3M20 4l-3 3"/></svg><b>Missing not at random (MNAR)</b>The sensor fails exactly when it is very hot, so the hole hides a high value.</div>
+  </div>
+  <p class="f">Ask <b>why</b> a value is missing before you fill it in: the reason decides what is safe.</p>
+  <p class="notes-only">Statisticians distinguish three mechanisms (Rubin, 1976). Values are <dfn>missing completely at random</dfn> (MCAR) when the chance of a hole has nothing to do with any data: a radio link drops packets at random. The complete rows are then a fair sample, and dropping incomplete rows loses data but introduces no bias. Values are <dfn>missing at random</dfn> (MAR) when the chance depends only on values you <i>do</i> observe: a temperature sensor drops out more often under high load, and the load column is complete. The complete rows are then biased toward low load, but because load is recorded, a model of temperature given load can correct for it. Values are <dfn>missing not at random</dfn> (MNAR) when the chance depends on the missing value itself: the sensor saturates and reports nothing when it is very hot, or a patient skips the weigh-in after gaining weight. No method that looks only at the observed data can fully undo that; you need knowledge of the process, or a <dfn>missing indicator</dfn> that lets the model learn that "missing" itself means "probably hot".</p>
+  <p class="notes-only">You usually cannot prove which mechanism holds from the data alone. Look anyway: compare the rows with and without holes on the other features (if the rows with missing temperature have much higher load, the data are not MCAR), and ask the people who run the process why values go missing. The names are confusing: "missing at random" does not mean random in the everyday sense. Read MAR as "missing for reasons you have recorded".</p>
+  <div class="speaker">Give one example per card, then ask for one from the class for each. The weigh-in example usually lands: people skip it precisely when the number would be bad.</div>
+</section>
+
+<section class="unit" data-id="c04-s14-impute" data-title="Filling the holes">
+  <h3 class="sub">Filling the holes: what imputation does to your data</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 700 285" role="img" aria-label="Two scatter plots of temperature against load, 140 of 2000 rows. 22% of temperatures are missing, mostly at high load. Left: missing temperatures filled with the mean of the observed ones lie on a flat line; the filled data have standard deviation 0.82 and correlation 0.61 with load. Right: filled from a regression on load, the points lie on a sloped line; standard deviation 0.94 and correlation 0.83. The true values have standard deviation 0.99 and correlation 0.80.">
+      <g class="p-rose"><text class="pt h" x="20" y="22">Fill with the mean</text></g>
+<rect x="20" y="40" width="300" height="210" style="fill:none;stroke:var(--line)"/>
+<g style="fill:var(--p-slate);opacity:.45"><circle cx="187.3" cy="138.8" r="3"/><circle cx="211.1" cy="108.9" r="3"/><circle cx="186.5" cy="153.9" r="3"/><circle cx="104.8" cy="182.6" r="3"/><circle cx="215.3" cy="102.0" r="3"/><circle cx="192.3" cy="125.9" r="3"/><circle cx="143.2" cy="186.2" r="3"/><circle cx="188.2" cy="168.1" r="3"/><circle cx="184.7" cy="98.3" r="3"/><circle cx="171.4" cy="176.1" r="3"/><circle cx="161.9" cy="126.3" r="3"/><circle cx="145.9" cy="130.2" r="3"/><circle cx="199.9" cy="138.0" r="3"/><circle cx="172.0" cy="127.7" r="3"/><circle cx="155.4" cy="88.5" r="3"/><circle cx="130.9" cy="167.0" r="3"/><circle cx="157.1" cy="142.8" r="3"/><circle cx="170.4" cy="150.7" r="3"/><circle cx="156.2" cy="152.3" r="3"/><circle cx="34.4" cy="239.1" r="3"/><circle cx="161.3" cy="148.6" r="3"/><circle cx="148.9" cy="151.8" r="3"/><circle cx="180.7" cy="108.6" r="3"/><circle cx="180.9" cy="123.1" r="3"/><circle cx="275.9" cy="98.1" r="3"/><circle cx="114.4" cy="163.5" r="3"/><circle cx="151.1" cy="131.4" r="3"/><circle cx="202.3" cy="133.3" r="3"/><circle cx="144.3" cy="166.1" r="3"/><circle cx="87.6" cy="229.6" r="3"/><circle cx="178.4" cy="111.6" r="3"/><circle cx="175.5" cy="168.3" r="3"/><circle cx="135.8" cy="170.0" r="3"/><circle cx="166.4" cy="153.4" r="3"/><circle cx="122.8" cy="176.7" r="3"/><circle cx="165.1" cy="177.3" r="3"/><circle cx="174.8" cy="130.6" r="3"/><circle cx="171.8" cy="142.8" r="3"/><circle cx="144.7" cy="157.7" r="3"/><circle cx="199.7" cy="105.2" r="3"/><circle cx="186.0" cy="107.3" r="3"/><circle cx="129.1" cy="128.5" r="3"/><circle cx="206.6" cy="114.4" r="3"/><circle cx="144.9" cy="190.8" r="3"/><circle cx="116.4" cy="174.2" r="3"/><circle cx="215.7" cy="117.4" r="3"/><circle cx="169.0" cy="157.6" r="3"/><circle cx="107.6" cy="198.0" r="3"/><circle cx="154.3" cy="136.5" r="3"/><circle cx="172.7" cy="122.5" r="3"/><circle cx="183.6" cy="160.2" r="3"/><circle cx="120.9" cy="160.6" r="3"/><circle cx="114.6" cy="179.0" r="3"/><circle cx="180.0" cy="147.0" r="3"/><circle cx="146.7" cy="143.1" r="3"/><circle cx="181.8" cy="138.9" r="3"/><circle cx="208.0" cy="134.8" r="3"/><circle cx="182.7" cy="179.3" r="3"/><circle cx="155.1" cy="162.0" r="3"/><circle cx="129.5" cy="196.6" r="3"/><circle cx="207.6" cy="119.7" r="3"/><circle cx="182.7" cy="131.8" r="3"/><circle cx="152.7" cy="157.9" r="3"/><circle cx="95.9" cy="172.0" r="3"/><circle cx="164.5" cy="125.5" r="3"/><circle cx="147.7" cy="173.1" r="3"/><circle cx="208.8" cy="115.9" r="3"/><circle cx="179.7" cy="117.5" r="3"/><circle cx="110.2" cy="194.4" r="3"/><circle cx="138.0" cy="184.4" r="3"/><circle cx="169.9" cy="102.6" r="3"/><circle cx="192.3" cy="144.4" r="3"/><circle cx="193.4" cy="123.8" r="3"/><circle cx="213.8" cy="116.5" r="3"/><circle cx="182.8" cy="124.4" r="3"/><circle cx="165.3" cy="155.7" r="3"/><circle cx="157.1" cy="179.5" r="3"/><circle cx="57.5" cy="209.7" r="3"/><circle cx="163.1" cy="146.4" r="3"/><circle cx="171.7" cy="139.9" r="3"/><circle cx="98.7" cy="158.4" r="3"/><circle cx="186.6" cy="119.5" r="3"/><circle cx="137.4" cy="138.6" r="3"/><circle cx="213.1" cy="103.6" r="3"/><circle cx="163.7" cy="145.3" r="3"/><circle cx="203.5" cy="120.9" r="3"/><circle cx="189.1" cy="175.0" r="3"/><circle cx="126.2" cy="174.5" r="3"/><circle cx="94.3" cy="209.9" r="3"/><circle cx="257.7" cy="41.5" r="3"/><circle cx="135.6" cy="139.7" r="3"/><circle cx="177.2" cy="152.5" r="3"/><circle cx="160.4" cy="107.1" r="3"/><circle cx="171.7" cy="169.4" r="3"/><circle cx="170.7" cy="161.0" r="3"/><circle cx="134.3" cy="185.1" r="3"/><circle cx="193.5" cy="129.0" r="3"/><circle cx="203.3" cy="86.2" r="3"/><circle cx="93.8" cy="162.0" r="3"/><circle cx="46.7" cy="205.2" r="3"/><circle cx="297.4" cy="88.0" r="3"/><circle cx="120.0" cy="204.7" r="3"/><circle cx="107.5" cy="198.3" r="3"/><circle cx="199.4" cy="136.5" r="3"/><circle cx="128.0" cy="152.5" r="3"/><circle cx="144.7" cy="194.6" r="3"/><circle cx="149.7" cy="178.3" r="3"/><circle cx="161.2" cy="158.6" r="3"/><circle cx="127.8" cy="184.4" r="3"/><circle cx="154.0" cy="181.9" r="3"/><circle cx="122.5" cy="173.6" r="3"/><circle cx="170.3" cy="160.1" r="3"/><circle cx="113.8" cy="189.3" r="3"/></g>
+<g class="p-rose"><circle class="pd" cx="199.1" cy="152.5" r="3.8"/><circle class="pd" cx="197.3" cy="152.5" r="3.8"/><circle class="pd" cx="133.2" cy="152.5" r="3.8"/><circle class="pd" cx="234.7" cy="152.5" r="3.8"/><circle class="pd" cx="220.3" cy="152.5" r="3.8"/><circle class="pd" cx="75.5" cy="152.5" r="3.8"/><circle class="pd" cx="272.1" cy="152.5" r="3.8"/><circle class="pd" cx="203.2" cy="152.5" r="3.8"/><circle class="pd" cx="108.6" cy="152.5" r="3.8"/><circle class="pd" cx="214.6" cy="152.5" r="3.8"/><circle class="pd" cx="214.0" cy="152.5" r="3.8"/><circle class="pd" cx="87.6" cy="152.5" r="3.8"/><circle class="pd" cx="231.2" cy="152.5" r="3.8"/><circle class="pd" cx="214.8" cy="152.5" r="3.8"/><circle class="pd" cx="88.5" cy="152.5" r="3.8"/><circle class="pd" cx="214.2" cy="152.5" r="3.8"/><circle class="pd" cx="204.0" cy="152.5" r="3.8"/><circle class="pd" cx="222.8" cy="152.5" r="3.8"/><circle class="pd" cx="230.9" cy="152.5" r="3.8"/><circle class="pd" cx="164.4" cy="152.5" r="3.8"/><circle class="pd" cx="212.6" cy="152.5" r="3.8"/><circle class="pd" cx="118.3" cy="152.5" r="3.8"/><circle class="pd" cx="246.2" cy="152.5" r="3.8"/><circle class="pd" cx="200.8" cy="152.5" r="3.8"/><circle class="pd" cx="152.6" cy="152.5" r="3.8"/><circle class="pd" cx="196.6" cy="152.5" r="3.8"/><circle class="pd" cx="183.9" cy="152.5" r="3.8"/></g>
+<text class="sm" x="20" y="272">filled-in points (colored) · std 0.82 · correlation 0.61</text>
+<g class="p-teal"><text class="pt h" x="380" y="22">Fill from load (regression)</text></g>
+<rect x="380" y="40" width="300" height="210" style="fill:none;stroke:var(--line)"/>
+<g style="fill:var(--p-slate);opacity:.45"><circle cx="547.3" cy="138.8" r="3"/><circle cx="571.1" cy="108.9" r="3"/><circle cx="546.5" cy="153.9" r="3"/><circle cx="464.8" cy="182.6" r="3"/><circle cx="575.3" cy="102.0" r="3"/><circle cx="552.3" cy="125.9" r="3"/><circle cx="503.2" cy="186.2" r="3"/><circle cx="548.2" cy="168.1" r="3"/><circle cx="544.7" cy="98.3" r="3"/><circle cx="531.4" cy="176.1" r="3"/><circle cx="521.9" cy="126.3" r="3"/><circle cx="505.9" cy="130.2" r="3"/><circle cx="559.9" cy="138.0" r="3"/><circle cx="532.0" cy="127.7" r="3"/><circle cx="515.4" cy="88.5" r="3"/><circle cx="490.9" cy="167.0" r="3"/><circle cx="517.1" cy="142.8" r="3"/><circle cx="530.4" cy="150.7" r="3"/><circle cx="516.2" cy="152.3" r="3"/><circle cx="394.4" cy="239.1" r="3"/><circle cx="521.3" cy="148.6" r="3"/><circle cx="508.9" cy="151.8" r="3"/><circle cx="540.7" cy="108.6" r="3"/><circle cx="540.9" cy="123.1" r="3"/><circle cx="635.9" cy="98.1" r="3"/><circle cx="474.4" cy="163.5" r="3"/><circle cx="511.1" cy="131.4" r="3"/><circle cx="562.3" cy="133.3" r="3"/><circle cx="504.3" cy="166.1" r="3"/><circle cx="447.6" cy="229.6" r="3"/><circle cx="538.4" cy="111.6" r="3"/><circle cx="535.5" cy="168.3" r="3"/><circle cx="495.8" cy="170.0" r="3"/><circle cx="526.4" cy="153.4" r="3"/><circle cx="482.8" cy="176.7" r="3"/><circle cx="525.1" cy="177.3" r="3"/><circle cx="534.8" cy="130.6" r="3"/><circle cx="531.8" cy="142.8" r="3"/><circle cx="504.7" cy="157.7" r="3"/><circle cx="559.7" cy="105.2" r="3"/><circle cx="546.0" cy="107.3" r="3"/><circle cx="489.1" cy="128.5" r="3"/><circle cx="566.6" cy="114.4" r="3"/><circle cx="504.9" cy="190.8" r="3"/><circle cx="476.4" cy="174.2" r="3"/><circle cx="575.7" cy="117.4" r="3"/><circle cx="529.0" cy="157.6" r="3"/><circle cx="467.6" cy="198.0" r="3"/><circle cx="514.3" cy="136.5" r="3"/><circle cx="532.7" cy="122.5" r="3"/><circle cx="543.6" cy="160.2" r="3"/><circle cx="480.9" cy="160.6" r="3"/><circle cx="474.6" cy="179.0" r="3"/><circle cx="540.0" cy="147.0" r="3"/><circle cx="506.7" cy="143.1" r="3"/><circle cx="541.8" cy="138.9" r="3"/><circle cx="568.0" cy="134.8" r="3"/><circle cx="542.7" cy="179.3" r="3"/><circle cx="515.1" cy="162.0" r="3"/><circle cx="489.5" cy="196.6" r="3"/><circle cx="567.6" cy="119.7" r="3"/><circle cx="542.7" cy="131.8" r="3"/><circle cx="512.7" cy="157.9" r="3"/><circle cx="455.9" cy="172.0" r="3"/><circle cx="524.5" cy="125.5" r="3"/><circle cx="507.7" cy="173.1" r="3"/><circle cx="568.8" cy="115.9" r="3"/><circle cx="539.7" cy="117.5" r="3"/><circle cx="470.2" cy="194.4" r="3"/><circle cx="498.0" cy="184.4" r="3"/><circle cx="529.9" cy="102.6" r="3"/><circle cx="552.3" cy="144.4" r="3"/><circle cx="553.4" cy="123.8" r="3"/><circle cx="573.8" cy="116.5" r="3"/><circle cx="542.8" cy="124.4" r="3"/><circle cx="525.3" cy="155.7" r="3"/><circle cx="517.1" cy="179.5" r="3"/><circle cx="417.5" cy="209.7" r="3"/><circle cx="523.1" cy="146.4" r="3"/><circle cx="531.7" cy="139.9" r="3"/><circle cx="458.7" cy="158.4" r="3"/><circle cx="546.6" cy="119.5" r="3"/><circle cx="497.4" cy="138.6" r="3"/><circle cx="573.1" cy="103.6" r="3"/><circle cx="523.7" cy="145.3" r="3"/><circle cx="563.5" cy="120.9" r="3"/><circle cx="549.1" cy="175.0" r="3"/><circle cx="486.2" cy="174.5" r="3"/><circle cx="454.3" cy="209.9" r="3"/><circle cx="617.7" cy="41.5" r="3"/><circle cx="495.6" cy="139.7" r="3"/><circle cx="537.2" cy="152.5" r="3"/><circle cx="520.4" cy="107.1" r="3"/><circle cx="531.7" cy="169.4" r="3"/><circle cx="530.7" cy="161.0" r="3"/><circle cx="494.3" cy="185.1" r="3"/><circle cx="553.5" cy="129.0" r="3"/><circle cx="563.3" cy="86.2" r="3"/><circle cx="453.8" cy="162.0" r="3"/><circle cx="406.7" cy="205.2" r="3"/><circle cx="657.4" cy="88.0" r="3"/><circle cx="480.0" cy="204.7" r="3"/><circle cx="467.5" cy="198.3" r="3"/><circle cx="559.4" cy="136.5" r="3"/><circle cx="488.0" cy="152.5" r="3"/><circle cx="504.7" cy="194.6" r="3"/><circle cx="509.7" cy="178.3" r="3"/><circle cx="521.2" cy="158.6" r="3"/><circle cx="487.8" cy="184.4" r="3"/><circle cx="514.0" cy="181.9" r="3"/><circle cx="482.5" cy="173.6" r="3"/><circle cx="530.3" cy="160.1" r="3"/><circle cx="473.8" cy="189.3" r="3"/></g>
+<g class="p-teal"><circle class="pd" cx="559.1" cy="129.7" r="3.8"/><circle class="pd" cx="557.3" cy="130.6" r="3.8"/><circle class="pd" cx="493.2" cy="165.3" r="3.8"/><circle class="pd" cx="594.7" cy="110.5" r="3.8"/><circle class="pd" cx="580.3" cy="118.2" r="3.8"/><circle class="pd" cx="435.5" cy="196.4" r="3.8"/><circle class="pd" cx="632.1" cy="90.2" r="3.8"/><circle class="pd" cx="563.2" cy="127.5" r="3.8"/><circle class="pd" cx="468.6" cy="178.5" r="3.8"/><circle class="pd" cx="574.6" cy="121.3" r="3.8"/><circle class="pd" cx="574.0" cy="121.7" r="3.8"/><circle class="pd" cx="447.6" cy="189.9" r="3.8"/><circle class="pd" cx="591.2" cy="112.3" r="3.8"/><circle class="pd" cx="574.8" cy="121.2" r="3.8"/><circle class="pd" cx="448.5" cy="189.4" r="3.8"/><circle class="pd" cx="574.2" cy="121.5" r="3.8"/><circle class="pd" cx="564.0" cy="127.0" r="3.8"/><circle class="pd" cx="582.8" cy="116.9" r="3.8"/><circle class="pd" cx="590.9" cy="112.5" r="3.8"/><circle class="pd" cx="524.4" cy="148.4" r="3.8"/><circle class="pd" cx="572.6" cy="122.4" r="3.8"/><circle class="pd" cx="478.3" cy="173.3" r="3.8"/><circle class="pd" cx="606.2" cy="104.3" r="3.8"/><circle class="pd" cx="560.8" cy="128.7" r="3.8"/><circle class="pd" cx="512.6" cy="154.8" r="3.8"/><circle class="pd" cx="556.6" cy="131.0" r="3.8"/><circle class="pd" cx="543.9" cy="137.9" r="3.8"/></g>
+<text class="sm" x="380" y="272">filled-in points (colored) · std 0.94 · correlation 0.83</text>
+    </svg>
+    <figcaption><b>Figure.</b> Temperature against load (both standardized), with 22% of the temperatures missing at random given load (MAR). True values: standard deviation 0.99, correlation 0.80. Filling with the mean flattens both; filling from load keeps them close. Load runs across, temperature up.</figcaption>
+  </figure>
+  <p class="f">The mean squashes the spread and the correlation; a prediction from the other features keeps them.</p>
+  <p class="notes-only"><dfn>Imputation</dfn> means filling each hole with an estimate. Section 3.4 introduced the median fill and the missing indicator; here is what the choices do. The figure and the code at the end of this section use 2000 rows in which the temperature is missing for 60% of the rows with high load and 5% of the others, 22% in all. The true temperatures have mean −0.02, standard deviation 0.99 and correlation 0.80 with load.</p>
+  <ul class="notes-only">
+    <li><b>Drop the incomplete rows.</b> Mean −0.21: the high-load, high-temperature rows are the ones that disappeared, so the average is biased low. Safe only under MCAR with few holes.</li>
+    <li><b>Mean, median or most frequent value.</b> Mean fill keeps the biased mean −0.21, shrinks the standard deviation to 0.82 and the correlation to 0.61, because every filled value sits on one flat line. It is still a reasonable default for tree models and when few values are missing; the median is safer with outliers, the most frequent value for categories.</li>
+    <li><b>Predict from the other features.</b> Regressing temperature on load (complete rows only) and filling with the prediction recovers the mean (−0.02) and keeps the correlation (0.83). <b>k-nearest-neighbor (kNN) imputation</b> averages the values of the most similar complete rows; <b>iterative imputation</b> models each incomplete column from the others in turns. Both are in scikit-learn (<code>KNNImputer</code>, and <code>IterativeImputer</code>, which is still marked experimental and needs <code>from sklearn.experimental import enable_iterative_imputer</code>). Filled values are still guesses: their spread is slightly too small (0.94 here), which matters if you report uncertainties.</li>
+    <li><b>Add a missing indicator</b> next to any fill. For MNAR data it is often the most useful feature of all.</li>
+  </ul>
+  <p class="notes-only">Whatever you choose, the fill values (the median, the regression, the neighbors) are learned from training rows only and then applied unchanged to validation, test and future rows. An imputer fitted on all the data leaks information from the test set, just as a scaler does.</p>
+  <div class="speaker">Point at the flat rose line: those points all claim the same temperature whatever the load. Then the teal line. Ask what a tree model would do with the flat line (it can split on it, which is why the indicator helps).</div>
+</section>
+
+<section class="unit" data-id="c04-s14-features" data-title="Feature engineering">
+  <h3 class="sub">Feature engineering: give the model the right inputs</h3>
+  <figure>
+    <svg class="fig big xl" viewBox="0 0 760 306" role="img" aria-label="One raw log record of a pump on the left: time stamp Friday 23:40, type piston, vibration 0.8 millimeters per second, voltage 230 volts, current 4.1 amperes, age 7.5 years. Arrows lead to engineered features on the right: hour as sine and cosine and a weekend flag; one-hot columns for the type; the logarithm of the vibration; the power, voltage times current, 943 watts; age as a band, 5 to 10 years; and the standardized versions of all numeric columns.">
+      <text class="h" x="20" y="22">Raw log record</text><text class="h" x="330" y="22">Engineered features</text>
+      <g class="p-slate"><rect class="pf" x="20" y="40" width="230" height="34" rx="6"/></g><text class="sm" x="32" y="62">time</text><text class="h" x="238" y="62" text-anchor="end">Fri 23:40</text>
+      <g class="p-slate"><rect class="pf" x="20" y="82" width="230" height="34" rx="6"/></g><text class="sm" x="32" y="104">type</text><text class="h" x="238" y="104" text-anchor="end">piston</text>
+      <g class="p-slate"><rect class="pf" x="20" y="124" width="230" height="34" rx="6"/></g><text class="sm" x="32" y="146">vibration</text><text class="h" x="238" y="146" text-anchor="end">0.8 mm/s</text>
+      <g class="p-slate"><rect class="pf" x="20" y="166" width="230" height="34" rx="6"/></g><text class="sm" x="32" y="188">voltage</text><text class="h" x="238" y="188" text-anchor="end">230 V</text>
+      <g class="p-slate"><rect class="pf" x="20" y="208" width="230" height="34" rx="6"/></g><text class="sm" x="32" y="230">current</text><text class="h" x="238" y="230" text-anchor="end">4.1 A</text>
+      <g class="p-slate"><rect class="pf" x="20" y="250" width="230" height="34" rx="6"/></g><text class="sm" x="32" y="272">age</text><text class="h" x="238" y="272" text-anchor="end">7.5 years</text>
+      <g class="p-purple"><rect class="pf" x="330" y="40" width="410" height="34" rx="6"/><text class="pt h" x="342" y="62">hour 23:40 → sin, cos = (−0.09, 1.00)</text></g><text class="sm" x="728" y="62" text-anchor="end">weekend = 0</text>
+      <g class="p-blue"><rect class="pf" x="330" y="82" width="410" height="34" rx="6"/><text class="pt h" x="342" y="104">type: piston 1, gear 0, centrifugal 0</text></g><text class="sm" x="728" y="104" text-anchor="end">one-hot (3.4)</text>
+      <g class="p-teal"><rect class="pf" x="330" y="124" width="410" height="34" rx="6"/><text class="pt h" x="342" y="146">log vibration = −0.22</text></g><text class="sm" x="728" y="146" text-anchor="end">pulls in the long tail</text>
+      <g class="p-orange"><rect class="pf" x="330" y="187.0" width="410" height="34" rx="6"/><text class="pt h" x="342" y="209.0">power = 230 × 4.1 = 943 W</text></g><text class="sm" x="728" y="209.0" text-anchor="end">interaction from physics</text>
+      <g class="p-gold"><rect class="pf" x="330" y="250" width="410" height="34" rx="6"/><text class="pt h" x="342" y="272">age band: 5–10 years</text></g><text class="sm" x="728" y="272" text-anchor="end">binning</text>
+      <path d="M252,57 C290,57 290,57 326,57" style="fill:none;stroke:var(--ink-2);stroke-width:1.4"/><path d="M320,53 L326,57 L320,61" style="fill:none;stroke:var(--ink-2);stroke-width:1.4"/>
+      <path d="M252,99 C290,99 290,99 326,99" style="fill:none;stroke:var(--ink-2);stroke-width:1.4"/><path d="M320,95 L326,99 L320,103" style="fill:none;stroke:var(--ink-2);stroke-width:1.4"/>
+      <path d="M252,141 C290,141 290,141 326,141" style="fill:none;stroke:var(--ink-2);stroke-width:1.4"/><path d="M320,137 L326,141 L320,145" style="fill:none;stroke:var(--ink-2);stroke-width:1.4"/>
+      <path d="M252,183 C290,183 290,204.0 326,204.0" style="fill:none;stroke:var(--ink-2);stroke-width:1.4"/><path d="M320,200.0 L326,204.0 L320,208.0" style="fill:none;stroke:var(--ink-2);stroke-width:1.4"/>
+      <path d="M252,225 C290,225 290,204.0 326,204.0" style="fill:none;stroke:var(--ink-2);stroke-width:1.4"/><path d="M320,200.0 L326,204.0 L320,208.0" style="fill:none;stroke:var(--ink-2);stroke-width:1.4"/>
+      <path d="M252,267 C290,267 290,267 326,267" style="fill:none;stroke:var(--ink-2);stroke-width:1.4"/><path d="M320,263 L326,267 L320,271" style="fill:none;stroke:var(--ink-2);stroke-width:1.4"/>
+      <text class="sm" x="20" y="298">then standardize the numeric columns on the training rows (Section 3.4)</text>
+    </svg>
+  </figure>
+  <p class="notes-only"><dfn>Feature engineering</dfn> turns raw columns into inputs a model can use. Section 3.4 covered the two steps every model needs: one-hot encoding for categories and standardization for numbers on different scales. The others come from looking at the data and from knowing the process.</p>
+  <ul class="notes-only">
+    <li><b>Log transforms.</b> Vibration levels, prices, counts and durations are positive and right-skewed: most values are small and a few are huge. A <dfn>log transform</dfn> pulls in the tail and turns "twice as large" into "a fixed step larger", which is often how the effect works. Use \(\log(1 + x)\) when zeros occur.</li>
+    <li><b>Interactions and ratios.</b> An <dfn>interaction feature</dfn> combines columns. Electrical power is voltage times current; a linear model given only voltage and current cannot form the product, a model given the product needs one weight. Ratios (energy per part, errors per hour) work the same way.</li>
+    <li><b>Dates and times.</b> A raw timestamp is useless to most models. Extract what matters: hour of day, day of week, weekend or shift, time since the last maintenance. Periodic quantities need <dfn>cyclic encoding</dfn> (next unit).</li>
+    <li><b>Binning.</b> <dfn>Binning</dfn> turns a number into bands (age 0–5, 5–10, over 10 years). It can help a linear model follow a nonlinear effect and match how engineers think, at the cost of detail within each band. Trees bin by themselves.</li>
+    <li><b>Other encodings.</b> A category with thousands of values (part numbers, customer ids) makes thousands of one-hot columns. Group rare values into "other", or replace each category by a statistic such as its average target. That last trick, target encoding, leaks unless it is computed inside each training fold.</li>
+  </ul>
+  <p class="notes-only">Domain knowledge beats fancy models more often than students expect. A bearing engineer knows that fault frequencies scale with shaft speed; a feature "vibration energy near the bearing's fault frequency" can turn a weak classifier into a strong one, and no amount of tuning recovers what the raw columns did not expose. Feature engineering is also where many leaks are born: every new feature must be computable at prediction time, from information available then.</p>
+  <div class="speaker">Read one row of the figure at a time. For each engineered feature, ask: could you compute this at 23:40 on Friday, when the prediction is needed? All of these yes; "hours until the next repair" no.</div>
+</section>
+
+<section class="unit" data-id="c04-s14-cyclic" data-title="Time on a circle">
+  <h3 class="sub">Time on a circle: encoding the hour of day</h3>
+  <div class="example" data-title="Hour of day, raw and cyclic">
+    <div class="ex-prob"><p>Two readings were taken at 23:00 and 01:00, two hours apart. Compare their distance when the hour \(h\) is a raw number and when it is encoded as \(\bigl(\sin(2\pi h/24),\ \cos(2\pi h/24)\bigr)\).</p></div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span><b>Raw.</b> \(|23 - 1| = 22\): to the model, the two readings are as far apart as possible.</span></li>
+      <li><span><b>Cyclic.</b> \(h = 23\): \((\sin 345^\circ, \cos 345^\circ) = (-0.259,\ 0.966)\). \(h = 1\): \((\sin 15^\circ, \cos 15^\circ) = (0.259,\ 0.966)\).</span></li>
+      <li><span><b>Distance.</b> \(\sqrt{(0.259 + 0.259)^2 + 0^2} = 0.518\), exactly the distance between 11:00 and 13:00. Midnight and noon are the farthest pair, distance 2.</span></li>
+    </ol>
+    <p class="ex-ans">Raw: 22. Cyclic: 0.518, the same as any other pair of hours two apart.</p></div>
+  </div>
+  <p class="notes-only">A model treats a number as a position on a line, but many quantities live on a circle: hour of day, day of week, month, wind direction, the angle of a rotating shaft. On the line, 23:00 and 01:00 are 22 apart; in reality they are two hours apart. Mapping \(\class{sym-h}{h}\) to the point at angle \(2\pi h/24\) on the unit circle fixes this, and it needs both coordinates: the sine alone gives 05:00 and 07:00 the same value (\(\sin 75^\circ = \sin 105^\circ\)), so two different hours would collide.</p>
+  <p class="notes-only">Trees and boosted ensembles can cope with a raw hour by splitting it twice, so cyclic encoding matters most for linear models, nearest-neighbor methods and neural networks, which all use distances or weighted sums of the inputs. Day of week can also be one-hot encoded (only seven values), which additionally lets a model treat each day differently.</p>
+  <div class="speaker">Draw a clock face. Put 23 and 1 on it. Then the number line. The circle wins.</div>
+</section>
+
+<section class="unit" data-id="c04-s14-leak" data-title="Four ways the answer leaks in">
+  <h3 class="sub">Four ways the answer leaks in</h3>
+  <div class="ccards">
+    <div class="ccard p-rose f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M14.7 6.3a4 4 0 0 0-5.4 5.4L3 18l3 3 6.3-6.3a4 4 0 0 0 5.4-5.4l-2.6 2.6-2.4-.6-.6-2.4z"/></svg><b>Target leakage</b>A feature recorded after the outcome: "repair ticket opened" predicts failure perfectly.</div>
+    <div class="ccard p-orange f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 6h16l-6 7v6l-4-2v-4z"/></svg><b>Fitting on all rows</b>Scaling, imputing, selecting features or resampling before the split.</div>
+    <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="8" cy="9" r="3"/><circle cx="16" cy="9" r="3"/><path d="M3 20c0-3 2.5-5 5-5s5 2 5 5M11 20c0-3 2.5-5 5-5s5 2 5 5"/></svg><b>Same group, both sides</b>Readings of one machine, or scans of one patient, in training and test.</div>
+    <div class="ccard p-purple f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/><path d="M4 4l3 3"/></svg><b>Future in training</b>A random split of time-ordered data trains on next week to predict last week.</div>
+  </div>
+  <p class="f">The symptom is always the same: a validation score that the deployed model never reaches.</p>
+  <p class="notes-only">Section 3.4 defined leakage and covered duplicates, preprocessing before splitting and time order. Three cases deserve more depth. <dfn>Target leakage</dfn> is a feature that is a consequence of the label, not a cause. A failure model that uses "repair ticket opened", "replacement part ordered" or "days out of service" will look superb and be useless, because those values only exist after the failure. The same trap waits in a readmission model given "discharged to a care facility", or a churn model given "account closed by agent". The test for every feature: would its value be known, with this exact meaning, at the moment the prediction is made?</p>
+  <p class="notes-only"><dfn>Train–test contamination</dfn> is any fitted step that saw the test rows: a scaler, an imputer, a target encoder, an oversampler and, most dangerously, a feature selector. Selecting the features that best separate the classes is itself learning from the labels, so if the test labels take part, the test score is no longer a test. The next two units show how large the effect is. <dfn>Group leakage</dfn> comes from rows that belong together: thirty readings of one machine, twenty images of one patient, several sessions of one user. If the model will be used on <i>new</i> machines or patients, it must be tested on machines or patients it has never seen.</p>
+  <div class="speaker">One card per click. Ask for each: how would you have noticed? The answer is usually "the score was too good" or "it failed in the field".</div>
+</section>
+
+<section class="unit" data-id="c04-s14-leakpred" data-title="Predict: noise that looks like signal">
+  <h3 class="sub">Predict: noise that looks like signal</h3>
+  <div data-widget="predict" data-answer="2" data-why="With 1000 noise features and 50 rows, some features separate the 50 labels well by chance. Choosing them with all 50 labels, then cross-validating, tests the model on labels that helped choose its features. The playground on the next slide gives 88% on these settings; the honest answer is 50%.">
+    <p class="pq">You have 50 machines, each with 1000 sensor features of pure noise, and labels "faulty" or "healthy" assigned by coin flip. You pick the 10 features that best separate the two labels, using all 50 machines, then run 5-fold cross-validation of a simple classifier on those 10 features. What accuracy do you expect?</p>
+    <ul><li>About 50%: it is noise</li><li>About 65%</li><li>About 85–90%</li><li>100%</li></ul>
+  </div>
+  <p class="notes-only">Vote before you move on. The data contain no information at all about the labels, so any accuracy above 50% is an illusion. The question is only how large an illusion one innocent-looking step can create.</p>
+  <div class="speaker">Take the vote. Most say 50% or 65%. Do not reveal; the next slide runs it.</div>
+</section>
+
+<section class="unit" data-id="c04-s14-leaksim" data-title="Playground: feature-selection leakage">
+  <h3 class="sub">Select inside the fold, or fool yourself</h3>
+  <div class="bench reveal-target" data-widget="c4mdleak" data-title="Playground · Feature selection before or inside cross-validation"></div>
+  <p class="notes-only">The playground draws pure-noise data, random balanced labels, and a nearest-centroid classifier (predict the class whose average feature vector is closer). The rose bars select the features once, on all rows, and then cross-validate; the teal bars repeat the selection inside each training fold, as a pipeline would. The gray bar trains the leaky model on all rows and tests it on 1000 new rows from the same noise. On the default settings (50 rows, 1000 features, 10 kept) the leaky cross-validation reports 88%, the honest one 50% and the new data 47%.</p>
+  <p class="notes-only">Things to try. More features make the illusion stronger, because there are more chance correlations to pick from; more rows make it weaker, because chance correlations shrink as the sample grows. With 50 rows the honest score itself swings between about 30% and 70% across folds: 50 rows is little data, and the spread is real. Ambroise and McLachlan (2002) showed this bias in published analyses of gene-expression data, where a few genes out of thousands were selected before cross-validating and the reported error was close to zero, and it is the textbook example of "the wrong way to do cross-validation" in Hastie, Tibshirani and Friedman.</p>
+  <div class="speaker">Reveal: 88%. Press New data a few times; it stays high. Then slide features to 5000 and rows to 200. The fresh-data bar is the reality check: always around 50%.</div>
+</section>
+
+<section class="unit" data-id="c04-s14-groups" data-title="Group leakage">
+  <h3 class="sub">Group leakage: the same machine on both sides</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 270" role="img" aria-label="Twenty machines, six of their thirty readings drawn as small squares. In one round of random 5-fold cross-validation, gold validation readings are scattered across every machine, and a one-nearest-neighbor classifier scores 1.00. In group 5-fold, four whole machines are gold, and the same classifier scores 0.62.">
+      <g class="p-rose"><text class="pt h" x="10" y="14">Random 5-fold: every machine on both sides</text></g><text class="h" x="750" y="14" text-anchor="end">1-NN accuracy 1.00</text>
+<g class="p-gold"><rect class="pd" x="60" y="52" width="28" height="10" rx="2"/><rect class="pd" x="60" y="78" width="28" height="10" rx="2"/><rect class="pd" x="128" y="52" width="28" height="10" rx="2"/><rect class="pd" x="162" y="52" width="28" height="10" rx="2"/><rect class="pd" x="196" y="65" width="28" height="10" rx="2"/><rect class="pd" x="196" y="91" width="28" height="10" rx="2"/><rect class="pd" x="230" y="39" width="28" height="10" rx="2"/><rect class="pd" x="264" y="52" width="28" height="10" rx="2"/><rect class="pd" x="298" y="26" width="28" height="10" rx="2"/><rect class="pd" x="298" y="52" width="28" height="10" rx="2"/><rect class="pd" x="332" y="26" width="28" height="10" rx="2"/><rect class="pd" x="366" y="39" width="28" height="10" rx="2"/><rect class="pd" x="400" y="26" width="28" height="10" rx="2"/><rect class="pd" x="400" y="39" width="28" height="10" rx="2"/><rect class="pd" x="400" y="52" width="28" height="10" rx="2"/><rect class="pd" x="434" y="39" width="28" height="10" rx="2"/><rect class="pd" x="468" y="39" width="28" height="10" rx="2"/><rect class="pd" x="468" y="78" width="28" height="10" rx="2"/><rect class="pd" x="502" y="65" width="28" height="10" rx="2"/><rect class="pd" x="536" y="65" width="28" height="10" rx="2"/><rect class="pd" x="536" y="78" width="28" height="10" rx="2"/><rect class="pd" x="570" y="26" width="28" height="10" rx="2"/><rect class="pd" x="604" y="52" width="28" height="10" rx="2"/><rect class="pd" x="706" y="78" width="28" height="10" rx="2"/></g>
+<g class="p-teal"><rect class="pf" x="60" y="26" width="28" height="10" rx="2"/><rect class="pf" x="60" y="39" width="28" height="10" rx="2"/><rect class="pf" x="60" y="65" width="28" height="10" rx="2"/><rect class="pf" x="60" y="91" width="28" height="10" rx="2"/><rect class="pf" x="94" y="26" width="28" height="10" rx="2"/><rect class="pf" x="94" y="39" width="28" height="10" rx="2"/><rect class="pf" x="94" y="52" width="28" height="10" rx="2"/><rect class="pf" x="94" y="65" width="28" height="10" rx="2"/><rect class="pf" x="94" y="78" width="28" height="10" rx="2"/><rect class="pf" x="94" y="91" width="28" height="10" rx="2"/><rect class="pf" x="128" y="26" width="28" height="10" rx="2"/><rect class="pf" x="128" y="39" width="28" height="10" rx="2"/><rect class="pf" x="128" y="65" width="28" height="10" rx="2"/><rect class="pf" x="128" y="78" width="28" height="10" rx="2"/><rect class="pf" x="128" y="91" width="28" height="10" rx="2"/><rect class="pf" x="162" y="26" width="28" height="10" rx="2"/><rect class="pf" x="162" y="39" width="28" height="10" rx="2"/><rect class="pf" x="162" y="65" width="28" height="10" rx="2"/><rect class="pf" x="162" y="78" width="28" height="10" rx="2"/><rect class="pf" x="162" y="91" width="28" height="10" rx="2"/><rect class="pf" x="196" y="26" width="28" height="10" rx="2"/><rect class="pf" x="196" y="39" width="28" height="10" rx="2"/><rect class="pf" x="196" y="52" width="28" height="10" rx="2"/><rect class="pf" x="196" y="78" width="28" height="10" rx="2"/><rect class="pf" x="230" y="26" width="28" height="10" rx="2"/><rect class="pf" x="230" y="52" width="28" height="10" rx="2"/><rect class="pf" x="230" y="65" width="28" height="10" rx="2"/><rect class="pf" x="230" y="78" width="28" height="10" rx="2"/><rect class="pf" x="230" y="91" width="28" height="10" rx="2"/><rect class="pf" x="264" y="26" width="28" height="10" rx="2"/><rect class="pf" x="264" y="39" width="28" height="10" rx="2"/><rect class="pf" x="264" y="65" width="28" height="10" rx="2"/><rect class="pf" x="264" y="78" width="28" height="10" rx="2"/><rect class="pf" x="264" y="91" width="28" height="10" rx="2"/><rect class="pf" x="298" y="39" width="28" height="10" rx="2"/><rect class="pf" x="298" y="65" width="28" height="10" rx="2"/><rect class="pf" x="298" y="78" width="28" height="10" rx="2"/><rect class="pf" x="298" y="91" width="28" height="10" rx="2"/><rect class="pf" x="332" y="39" width="28" height="10" rx="2"/><rect class="pf" x="332" y="52" width="28" height="10" rx="2"/><rect class="pf" x="332" y="65" width="28" height="10" rx="2"/><rect class="pf" x="332" y="78" width="28" height="10" rx="2"/><rect class="pf" x="332" y="91" width="28" height="10" rx="2"/><rect class="pf" x="366" y="26" width="28" height="10" rx="2"/><rect class="pf" x="366" y="52" width="28" height="10" rx="2"/><rect class="pf" x="366" y="65" width="28" height="10" rx="2"/><rect class="pf" x="366" y="78" width="28" height="10" rx="2"/><rect class="pf" x="366" y="91" width="28" height="10" rx="2"/><rect class="pf" x="400" y="65" width="28" height="10" rx="2"/><rect class="pf" x="400" y="78" width="28" height="10" rx="2"/><rect class="pf" x="400" y="91" width="28" height="10" rx="2"/><rect class="pf" x="434" y="26" width="28" height="10" rx="2"/><rect class="pf" x="434" y="52" width="28" height="10" rx="2"/><rect class="pf" x="434" y="65" width="28" height="10" rx="2"/><rect class="pf" x="434" y="78" width="28" height="10" rx="2"/><rect class="pf" x="434" y="91" width="28" height="10" rx="2"/><rect class="pf" x="468" y="26" width="28" height="10" rx="2"/><rect class="pf" x="468" y="52" width="28" height="10" rx="2"/><rect class="pf" x="468" y="65" width="28" height="10" rx="2"/><rect class="pf" x="468" y="91" width="28" height="10" rx="2"/><rect class="pf" x="502" y="26" width="28" height="10" rx="2"/><rect class="pf" x="502" y="39" width="28" height="10" rx="2"/><rect class="pf" x="502" y="52" width="28" height="10" rx="2"/><rect class="pf" x="502" y="78" width="28" height="10" rx="2"/><rect class="pf" x="502" y="91" width="28" height="10" rx="2"/><rect class="pf" x="536" y="26" width="28" height="10" rx="2"/><rect class="pf" x="536" y="39" width="28" height="10" rx="2"/><rect class="pf" x="536" y="52" width="28" height="10" rx="2"/><rect class="pf" x="536" y="91" width="28" height="10" rx="2"/><rect class="pf" x="570" y="39" width="28" height="10" rx="2"/><rect class="pf" x="570" y="52" width="28" height="10" rx="2"/><rect class="pf" x="570" y="65" width="28" height="10" rx="2"/><rect class="pf" x="570" y="78" width="28" height="10" rx="2"/><rect class="pf" x="570" y="91" width="28" height="10" rx="2"/><rect class="pf" x="604" y="26" width="28" height="10" rx="2"/><rect class="pf" x="604" y="39" width="28" height="10" rx="2"/><rect class="pf" x="604" y="65" width="28" height="10" rx="2"/><rect class="pf" x="604" y="78" width="28" height="10" rx="2"/><rect class="pf" x="604" y="91" width="28" height="10" rx="2"/><rect class="pf" x="638" y="26" width="28" height="10" rx="2"/><rect class="pf" x="638" y="39" width="28" height="10" rx="2"/><rect class="pf" x="638" y="52" width="28" height="10" rx="2"/><rect class="pf" x="638" y="65" width="28" height="10" rx="2"/><rect class="pf" x="638" y="78" width="28" height="10" rx="2"/><rect class="pf" x="638" y="91" width="28" height="10" rx="2"/><rect class="pf" x="672" y="26" width="28" height="10" rx="2"/><rect class="pf" x="672" y="39" width="28" height="10" rx="2"/><rect class="pf" x="672" y="52" width="28" height="10" rx="2"/><rect class="pf" x="672" y="65" width="28" height="10" rx="2"/><rect class="pf" x="672" y="78" width="28" height="10" rx="2"/><rect class="pf" x="672" y="91" width="28" height="10" rx="2"/><rect class="pf" x="706" y="26" width="28" height="10" rx="2"/><rect class="pf" x="706" y="39" width="28" height="10" rx="2"/><rect class="pf" x="706" y="52" width="28" height="10" rx="2"/><rect class="pf" x="706" y="65" width="28" height="10" rx="2"/><rect class="pf" x="706" y="91" width="28" height="10" rx="2"/></g>
+<g class="p-blue"><text class="pt h" x="10" y="134">Group 5-fold: each machine on one side only</text></g><text class="h" x="750" y="134" text-anchor="end">1-NN accuracy 0.62</text>
+<g class="p-gold"><rect class="pd" x="196" y="146" width="28" height="10" rx="2"/><rect class="pd" x="196" y="159" width="28" height="10" rx="2"/><rect class="pd" x="196" y="172" width="28" height="10" rx="2"/><rect class="pd" x="196" y="185" width="28" height="10" rx="2"/><rect class="pd" x="196" y="198" width="28" height="10" rx="2"/><rect class="pd" x="196" y="211" width="28" height="10" rx="2"/><rect class="pd" x="264" y="146" width="28" height="10" rx="2"/><rect class="pd" x="264" y="159" width="28" height="10" rx="2"/><rect class="pd" x="264" y="172" width="28" height="10" rx="2"/><rect class="pd" x="264" y="185" width="28" height="10" rx="2"/><rect class="pd" x="264" y="198" width="28" height="10" rx="2"/><rect class="pd" x="264" y="211" width="28" height="10" rx="2"/><rect class="pd" x="332" y="146" width="28" height="10" rx="2"/><rect class="pd" x="332" y="159" width="28" height="10" rx="2"/><rect class="pd" x="332" y="172" width="28" height="10" rx="2"/><rect class="pd" x="332" y="185" width="28" height="10" rx="2"/><rect class="pd" x="332" y="198" width="28" height="10" rx="2"/><rect class="pd" x="332" y="211" width="28" height="10" rx="2"/><rect class="pd" x="400" y="146" width="28" height="10" rx="2"/><rect class="pd" x="400" y="159" width="28" height="10" rx="2"/><rect class="pd" x="400" y="172" width="28" height="10" rx="2"/><rect class="pd" x="400" y="185" width="28" height="10" rx="2"/><rect class="pd" x="400" y="198" width="28" height="10" rx="2"/><rect class="pd" x="400" y="211" width="28" height="10" rx="2"/></g>
+<g class="p-teal"><rect class="pf" x="60" y="146" width="28" height="10" rx="2"/><rect class="pf" x="60" y="159" width="28" height="10" rx="2"/><rect class="pf" x="60" y="172" width="28" height="10" rx="2"/><rect class="pf" x="60" y="185" width="28" height="10" rx="2"/><rect class="pf" x="60" y="198" width="28" height="10" rx="2"/><rect class="pf" x="60" y="211" width="28" height="10" rx="2"/><rect class="pf" x="94" y="146" width="28" height="10" rx="2"/><rect class="pf" x="94" y="159" width="28" height="10" rx="2"/><rect class="pf" x="94" y="172" width="28" height="10" rx="2"/><rect class="pf" x="94" y="185" width="28" height="10" rx="2"/><rect class="pf" x="94" y="198" width="28" height="10" rx="2"/><rect class="pf" x="94" y="211" width="28" height="10" rx="2"/><rect class="pf" x="128" y="146" width="28" height="10" rx="2"/><rect class="pf" x="128" y="159" width="28" height="10" rx="2"/><rect class="pf" x="128" y="172" width="28" height="10" rx="2"/><rect class="pf" x="128" y="185" width="28" height="10" rx="2"/><rect class="pf" x="128" y="198" width="28" height="10" rx="2"/><rect class="pf" x="128" y="211" width="28" height="10" rx="2"/><rect class="pf" x="162" y="146" width="28" height="10" rx="2"/><rect class="pf" x="162" y="159" width="28" height="10" rx="2"/><rect class="pf" x="162" y="172" width="28" height="10" rx="2"/><rect class="pf" x="162" y="185" width="28" height="10" rx="2"/><rect class="pf" x="162" y="198" width="28" height="10" rx="2"/><rect class="pf" x="162" y="211" width="28" height="10" rx="2"/><rect class="pf" x="230" y="146" width="28" height="10" rx="2"/><rect class="pf" x="230" y="159" width="28" height="10" rx="2"/><rect class="pf" x="230" y="172" width="28" height="10" rx="2"/><rect class="pf" x="230" y="185" width="28" height="10" rx="2"/><rect class="pf" x="230" y="198" width="28" height="10" rx="2"/><rect class="pf" x="230" y="211" width="28" height="10" rx="2"/><rect class="pf" x="298" y="146" width="28" height="10" rx="2"/><rect class="pf" x="298" y="159" width="28" height="10" rx="2"/><rect class="pf" x="298" y="172" width="28" height="10" rx="2"/><rect class="pf" x="298" y="185" width="28" height="10" rx="2"/><rect class="pf" x="298" y="198" width="28" height="10" rx="2"/><rect class="pf" x="298" y="211" width="28" height="10" rx="2"/><rect class="pf" x="366" y="146" width="28" height="10" rx="2"/><rect class="pf" x="366" y="159" width="28" height="10" rx="2"/><rect class="pf" x="366" y="172" width="28" height="10" rx="2"/><rect class="pf" x="366" y="185" width="28" height="10" rx="2"/><rect class="pf" x="366" y="198" width="28" height="10" rx="2"/><rect class="pf" x="366" y="211" width="28" height="10" rx="2"/><rect class="pf" x="434" y="146" width="28" height="10" rx="2"/><rect class="pf" x="434" y="159" width="28" height="10" rx="2"/><rect class="pf" x="434" y="172" width="28" height="10" rx="2"/><rect class="pf" x="434" y="185" width="28" height="10" rx="2"/><rect class="pf" x="434" y="198" width="28" height="10" rx="2"/><rect class="pf" x="434" y="211" width="28" height="10" rx="2"/><rect class="pf" x="468" y="146" width="28" height="10" rx="2"/><rect class="pf" x="468" y="159" width="28" height="10" rx="2"/><rect class="pf" x="468" y="172" width="28" height="10" rx="2"/><rect class="pf" x="468" y="185" width="28" height="10" rx="2"/><rect class="pf" x="468" y="198" width="28" height="10" rx="2"/><rect class="pf" x="468" y="211" width="28" height="10" rx="2"/><rect class="pf" x="502" y="146" width="28" height="10" rx="2"/><rect class="pf" x="502" y="159" width="28" height="10" rx="2"/><rect class="pf" x="502" y="172" width="28" height="10" rx="2"/><rect class="pf" x="502" y="185" width="28" height="10" rx="2"/><rect class="pf" x="502" y="198" width="28" height="10" rx="2"/><rect class="pf" x="502" y="211" width="28" height="10" rx="2"/><rect class="pf" x="536" y="146" width="28" height="10" rx="2"/><rect class="pf" x="536" y="159" width="28" height="10" rx="2"/><rect class="pf" x="536" y="172" width="28" height="10" rx="2"/><rect class="pf" x="536" y="185" width="28" height="10" rx="2"/><rect class="pf" x="536" y="198" width="28" height="10" rx="2"/><rect class="pf" x="536" y="211" width="28" height="10" rx="2"/><rect class="pf" x="570" y="146" width="28" height="10" rx="2"/><rect class="pf" x="570" y="159" width="28" height="10" rx="2"/><rect class="pf" x="570" y="172" width="28" height="10" rx="2"/><rect class="pf" x="570" y="185" width="28" height="10" rx="2"/><rect class="pf" x="570" y="198" width="28" height="10" rx="2"/><rect class="pf" x="570" y="211" width="28" height="10" rx="2"/><rect class="pf" x="604" y="146" width="28" height="10" rx="2"/><rect class="pf" x="604" y="159" width="28" height="10" rx="2"/><rect class="pf" x="604" y="172" width="28" height="10" rx="2"/><rect class="pf" x="604" y="185" width="28" height="10" rx="2"/><rect class="pf" x="604" y="198" width="28" height="10" rx="2"/><rect class="pf" x="604" y="211" width="28" height="10" rx="2"/><rect class="pf" x="638" y="146" width="28" height="10" rx="2"/><rect class="pf" x="638" y="159" width="28" height="10" rx="2"/><rect class="pf" x="638" y="172" width="28" height="10" rx="2"/><rect class="pf" x="638" y="185" width="28" height="10" rx="2"/><rect class="pf" x="638" y="198" width="28" height="10" rx="2"/><rect class="pf" x="638" y="211" width="28" height="10" rx="2"/><rect class="pf" x="672" y="146" width="28" height="10" rx="2"/><rect class="pf" x="672" y="159" width="28" height="10" rx="2"/><rect class="pf" x="672" y="172" width="28" height="10" rx="2"/><rect class="pf" x="672" y="185" width="28" height="10" rx="2"/><rect class="pf" x="672" y="198" width="28" height="10" rx="2"/><rect class="pf" x="672" y="211" width="28" height="10" rx="2"/><rect class="pf" x="706" y="146" width="28" height="10" rx="2"/><rect class="pf" x="706" y="159" width="28" height="10" rx="2"/><rect class="pf" x="706" y="172" width="28" height="10" rx="2"/><rect class="pf" x="706" y="185" width="28" height="10" rx="2"/><rect class="pf" x="706" y="198" width="28" height="10" rx="2"/><rect class="pf" x="706" y="211" width="28" height="10" rx="2"/></g>
+<text class="sm" x="74" y="236" text-anchor="middle">1</text>
+<text class="sm" x="108" y="236" text-anchor="middle">2</text>
+<text class="sm" x="142" y="236" text-anchor="middle">3</text>
+<text class="sm" x="176" y="236" text-anchor="middle">4</text>
+<text class="sm" x="210" y="236" text-anchor="middle">5</text>
+<text class="sm" x="244" y="236" text-anchor="middle">6</text>
+<text class="sm" x="278" y="236" text-anchor="middle">7</text>
+<text class="sm" x="312" y="236" text-anchor="middle">8</text>
+<text class="sm" x="346" y="236" text-anchor="middle">9</text>
+<text class="sm" x="380" y="236" text-anchor="middle">10</text>
+<text class="sm" x="414" y="236" text-anchor="middle">11</text>
+<text class="sm" x="448" y="236" text-anchor="middle">12</text>
+<text class="sm" x="482" y="236" text-anchor="middle">13</text>
+<text class="sm" x="516" y="236" text-anchor="middle">14</text>
+<text class="sm" x="550" y="236" text-anchor="middle">15</text>
+<text class="sm" x="584" y="236" text-anchor="middle">16</text>
+<text class="sm" x="618" y="236" text-anchor="middle">17</text>
+<text class="sm" x="652" y="236" text-anchor="middle">18</text>
+<text class="sm" x="686" y="236" text-anchor="middle">19</text>
+<text class="sm" x="720" y="236" text-anchor="middle">20</text>
+<text class="sm" x="10" y="236">machine</text>
+<text class="sm" x="10" y="62">6 of 30</text><text class="sm" x="10" y="76">readings</text>
+<g class="p-gold"><rect class="pd" x="470" y="254" width="14" height="9" rx="2"/><text class="pt h" x="490" y="263">validation</text></g><g class="p-teal"><rect class="pf" x="580" y="254" width="14" height="9" rx="2"/><text class="pt h" x="600" y="263">training</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> One round of 5-fold cross-validation on 20 machines with 30 readings each (6 drawn per machine; gold = validation, teal = training). Each machine has its own "fingerprint" in the features, and the faulty label is the same for all its readings. Scores are averages over the five rounds.</figcaption>
+  </figure>
+  <p class="f">If the model will meet <b>new</b> machines, test it on machines it has never seen: <dfn>group k-fold</dfn>.</p>
+  <p class="notes-only">In the simulated data every machine has its own offsets in five features (installation, calibration, wear), and only one feature carries a weak real difference between faulty and healthy machines. A one-nearest-neighbor classifier with random folds finds, for each validation reading, another reading of the same machine in the training folds, and copies its label: accuracy 1.00. It has learned to recognize machines, not faults. With group folds, where all readings of a machine fall in the same fold, it must judge machines it has never seen, and the score drops to 0.62, the honest estimate. scikit-learn provides <code>GroupKFold</code> (and <code>StratifiedGroupKFold</code>, which also keeps the class ratio); you pass the machine id as <code>groups</code>.</p>
+  <p class="notes-only">Which split is right depends on how the model will be used. A model that will only ever monitor these 20 machines, predicting next week from this week, can be validated with a time split per machine. A model sold for new installations must be validated on new machines. The same logic applies to patients, users, wells, wafers and production lots. Section 4.5 covers time-ordered splits.</p>
+  <div class="speaker">Ask: what did the 1-NN model actually learn in the top row? Machine identity. Then: which number would you give a customer who buys this for their own pumps? 0.62.</div>
+</section>
+
+<section class="unit" data-id="c04-s14-pipe" data-title="The fix: a pipeline inside each fold">
+  <h3 class="sub">The fix: fit everything inside each training fold</h3>
+  <figure>
+    <svg class="fig big xl" viewBox="0 0 760 300" role="img" aria-label="One round of cross-validation. The training folds flow through a pipeline of five steps, each fitted on them: impute, scale and encode, select features, resample, and model. The validation fold goes through the same fitted steps, transform only, with resampling skipped, and is scored. The round repeats for every fold, and the whole pipeline is refitted each time.">
+      <g class="p-teal"><rect class="pf" x="10" y="40" width="120" height="70" rx="8"/><text class="pt h" x="70" y="70" text-anchor="middle">training</text><text class="pt h" x="70" y="88" text-anchor="middle">folds</text></g>
+      <g class="p-gold"><rect class="pf" x="10" y="180" width="120" height="70" rx="8"/><text class="pt h" x="70" y="210" text-anchor="middle">validation</text><text class="pt h" x="70" y="228" text-anchor="middle">fold</text></g>
+      <g class="p-gold"><rect class="pf" x="160" y="36" width="100" height="78" rx="8"/><text class="pt h" x="210" y="66" text-anchor="middle">Impute</text></g><text class="sm" x="210" y="86" text-anchor="middle">fit: learns</text><text class="sm" x="210" y="101" text-anchor="middle">medians, indicators</text>
+      <g class="p-gold"><rect class="ps" x="160" y="176" width="100" height="78" rx="8" style="fill:none"/></g><text class="sm" x="210" y="212" text-anchor="middle">transform</text><text class="sm" x="210" y="228" text-anchor="middle">with what fit learned</text>
+      <line x1="210" y1="116" x2="210" y2="172" style="stroke:var(--ink-2);stroke-width:1.3;stroke-dasharray:3 3"/>
+      <g class="p-teal"><rect class="pf" x="272" y="36" width="100" height="78" rx="8"/><text class="pt h" x="322" y="66" text-anchor="middle">Scale, encode</text></g><text class="sm" x="322" y="86" text-anchor="middle">fit: learns</text><text class="sm" x="322" y="101" text-anchor="middle">means, categories</text>
+      <g class="p-teal"><rect class="ps" x="272" y="176" width="100" height="78" rx="8" style="fill:none"/></g><text class="sm" x="322" y="212" text-anchor="middle">transform</text><text class="sm" x="322" y="228" text-anchor="middle">with what fit learned</text>
+      <line x1="322" y1="116" x2="322" y2="172" style="stroke:var(--ink-2);stroke-width:1.3;stroke-dasharray:3 3"/>
+      <g class="p-purple"><rect class="pf" x="384" y="36" width="100" height="78" rx="8"/><text class="pt h" x="434" y="66" text-anchor="middle">Select</text></g><text class="sm" x="434" y="86" text-anchor="middle">fit: learns</text><text class="sm" x="434" y="101" text-anchor="middle">best features</text>
+      <g class="p-purple"><rect class="ps" x="384" y="176" width="100" height="78" rx="8" style="fill:none"/></g><text class="sm" x="434" y="212" text-anchor="middle">transform</text><text class="sm" x="434" y="228" text-anchor="middle">with what fit learned</text>
+      <line x1="434" y1="116" x2="434" y2="172" style="stroke:var(--ink-2);stroke-width:1.3;stroke-dasharray:3 3"/>
+      <g class="p-rose"><rect class="pf" x="496" y="36" width="100" height="78" rx="8"/><text class="pt h" x="546" y="66" text-anchor="middle">Resample</text></g><text class="sm" x="546" y="86" text-anchor="middle">fit: learns</text><text class="sm" x="546" y="101" text-anchor="middle">training only</text>
+      <rect x="496" y="176" width="100" height="78" rx="8" style="fill:none;stroke:var(--line);stroke-dasharray:4 3"/><text class="sm" x="546" y="212" text-anchor="middle">skipped</text><text class="sm" x="546" y="228" text-anchor="middle">at predict</text>
+      <line x1="546" y1="116" x2="546" y2="172" style="stroke:var(--ink-2);stroke-width:1.3;stroke-dasharray:3 3"/>
+      <g class="p-blue"><rect class="pf" x="608" y="36" width="100" height="78" rx="8"/><text class="pt h" x="658" y="66" text-anchor="middle">Model</text></g><text class="sm" x="658" y="86" text-anchor="middle">fit: learns</text><text class="sm" x="658" y="101" text-anchor="middle">weights</text>
+      <g class="p-blue"><rect class="ps" x="608" y="176" width="100" height="78" rx="8" style="fill:none"/></g><text class="sm" x="658" y="212" text-anchor="middle">predict</text><text class="sm" x="658" y="228" text-anchor="middle">and score</text>
+      <line x1="658" y1="116" x2="658" y2="172" style="stroke:var(--ink-2);stroke-width:1.3;stroke-dasharray:3 3"/>
+      <path d="M134,75 L157,75" style="stroke:var(--ink-2);stroke-width:1.6"/><path d="M151,71 L157,75 L151,79" style="fill:none;stroke:var(--ink-2);stroke-width:1.6"/>
+      <path d="M246,75 L269,75" style="stroke:var(--ink-2);stroke-width:1.6"/><path d="M263,71 L269,75 L263,79" style="fill:none;stroke:var(--ink-2);stroke-width:1.6"/>
+      <path d="M358,75 L381,75" style="stroke:var(--ink-2);stroke-width:1.6"/><path d="M375,71 L381,75 L375,79" style="fill:none;stroke:var(--ink-2);stroke-width:1.6"/>
+      <path d="M470,75 L493,75" style="stroke:var(--ink-2);stroke-width:1.6"/><path d="M487,71 L493,75 L487,79" style="fill:none;stroke:var(--ink-2);stroke-width:1.6"/>
+      <path d="M582,75 L605,75" style="stroke:var(--ink-2);stroke-width:1.6"/><path d="M599,71 L605,75 L599,79" style="fill:none;stroke:var(--ink-2);stroke-width:1.6"/>
+      <path d="M134,215 L157,215" style="stroke:var(--ink-2);stroke-width:1.6"/><path d="M151,211 L157,215 L151,219" style="fill:none;stroke:var(--ink-2);stroke-width:1.6"/>
+      <path d="M246,215 L269,215" style="stroke:var(--ink-2);stroke-width:1.6"/><path d="M263,211 L269,215 L263,219" style="fill:none;stroke:var(--ink-2);stroke-width:1.6"/>
+      <path d="M358,215 L381,215" style="stroke:var(--ink-2);stroke-width:1.6"/><path d="M375,211 L381,215 L375,219" style="fill:none;stroke:var(--ink-2);stroke-width:1.6"/>
+      <path d="M470,215 L493,215" style="stroke:var(--ink-2);stroke-width:1.6"/><path d="M487,211 L493,215 L487,219" style="fill:none;stroke:var(--ink-2);stroke-width:1.6"/>
+      <path d="M582,215 L605,215" style="stroke:var(--ink-2);stroke-width:1.6"/><path d="M599,211 L605,215 L599,219" style="fill:none;stroke:var(--ink-2);stroke-width:1.6"/>
+      <text class="sm" x="160" y="148">dashed: the fitted values are handed down to the validation fold</text>
+      <text class="h" x="380" y="290" text-anchor="middle">Repeat for every fold, refitting the whole pipeline each time.</text>
+      <text class="h" x="10" y="22">One round of cross-validation</text>
+    </svg>
+  </figure>
+  <p class="notes-only">Every leak of the train–test contamination kind has the same cure: treat preprocessing as part of the model. A <dfn>pipeline</dfn> chains the steps (impute, scale, encode, select, resample) and the model into one object with one <code>fit</code> and one <code>predict</code>. Cross-validation then refits the whole chain in every round on the training folds only, and the validation fold is only transformed with what was learned there. The scikit-learn pitfalls guide gives the rule in one line: never call <code>fit</code> on test data.</p>
+  <p class="notes-only">In scikit-learn, <code>Pipeline</code> chains steps, and <code>ColumnTransformer</code> sends different columns through different steps (impute and scale the numbers, one-hot encode the categories) and joins the results. Resampling needs one more piece: a resampler changes the number of rows, which a scikit-learn pipeline step cannot do, so the imbalanced-learn library provides its own <code>Pipeline</code>, whose samplers act only during <code>fit</code>. When you predict, nothing is resampled. The code at the end of this section builds such a pipeline. Pass the pipeline, not preprocessed arrays, to <code>cross_val_score</code> or <code>GridSearchCV</code>, and combine it with stratified or group folds as the data require.</p>
+  <div class="speaker">Trace one round with a finger: the training folds go through every box and fit it; the validation fold goes through the same boxes but only transforms. Then: "repeat five times, refitting everything".</div>
+</section>
+
+<section class="unit" data-id="c04-s14-checklist" data-title="A pre-flight checklist">
+  <h3 class="sub">A pre-flight checklist for a new project</h3>
+  <figure>
+    <svg class="fig big xl" viewBox="0 0 760 300" role="img" aria-label="A checklist in four groups. Data: what is one row, which rows belong together, how values go missing, duplicates removed. Labels: class balance known, baseline score computed. Split: by group or time if the use requires it, stratified for rare classes, test set locked away. Model: every feature available at prediction time, all preprocessing in a pipeline, metrics that match the costs, a score too good to be true investigated.">
+      <g class="p-blue"><rect class="pf" x="10" y="10" width="365" height="138" rx="10"/><text class="pt h" x="26" y="36">Data</text></g>
+      <g class="p-blue"><rect class="ps" x="28" y="49" width="15" height="15" rx="3" style="fill:none;stroke-width:1.6"/></g><text x="54" y="62">What is one row?</text>
+      <g class="p-blue"><rect class="ps" x="28" y="73" width="15" height="15" rx="3" style="fill:none;stroke-width:1.6"/></g><text x="54" y="86">Which rows belong together?</text>
+      <g class="p-blue"><rect class="ps" x="28" y="97" width="15" height="15" rx="3" style="fill:none;stroke-width:1.6"/></g><text x="54" y="110">Why are values missing?</text>
+      <g class="p-blue"><rect class="ps" x="28" y="121" width="15" height="15" rx="3" style="fill:none;stroke-width:1.6"/></g><text x="54" y="134">Duplicates removed?</text>
+      <g class="p-gold"><rect class="pf" x="385" y="10" width="365" height="138" rx="10"/><text class="pt h" x="401" y="36">Labels</text></g>
+      <g class="p-gold"><rect class="ps" x="403" y="49" width="15" height="15" rx="3" style="fill:none;stroke-width:1.6"/></g><text x="429" y="62">Class balance known?</text>
+      <g class="p-gold"><rect class="ps" x="403" y="73" width="15" height="15" rx="3" style="fill:none;stroke-width:1.6"/></g><text x="429" y="86">Trivial baseline scored?</text>
+      <g class="p-gold"><rect class="ps" x="403" y="97" width="15" height="15" rx="3" style="fill:none;stroke-width:1.6"/></g><text x="429" y="110">Costs of each error?</text>
+      <g class="p-teal"><rect class="pf" x="10" y="158" width="365" height="138" rx="10"/><text class="pt h" x="26" y="184">Split</text></g>
+      <g class="p-teal"><rect class="ps" x="28" y="197" width="15" height="15" rx="3" style="fill:none;stroke-width:1.6"/></g><text x="54" y="210">Imitates real use: group, time?</text>
+      <g class="p-teal"><rect class="ps" x="28" y="221" width="15" height="15" rx="3" style="fill:none;stroke-width:1.6"/></g><text x="54" y="234">Stratified for rare classes?</text>
+      <g class="p-teal"><rect class="ps" x="28" y="245" width="15" height="15" rx="3" style="fill:none;stroke-width:1.6"/></g><text x="54" y="258">Test set locked away?</text>
+      <g class="p-rose"><rect class="pf" x="385" y="158" width="365" height="138" rx="10"/><text class="pt h" x="401" y="184">Model</text></g>
+      <g class="p-rose"><rect class="ps" x="403" y="197" width="15" height="15" rx="3" style="fill:none;stroke-width:1.6"/></g><text x="429" y="210">Every feature known at prediction?</text>
+      <g class="p-rose"><rect class="ps" x="403" y="221" width="15" height="15" rx="3" style="fill:none;stroke-width:1.6"/></g><text x="429" y="234">All fitting inside a pipeline?</text>
+      <g class="p-rose"><rect class="ps" x="403" y="245" width="15" height="15" rx="3" style="fill:none;stroke-width:1.6"/></g><text x="429" y="258">Score too good? Find the bug.</text>
+    </svg>
+  </figure>
+  <p class="notes-only">Run through this list at the start of every project, and again before you report a number. Most items take minutes. <b>What is one row?</b> A reading, a machine, a day? The answer tells you what the groups are. <b>How did values go missing?</b> Count the holes per column and compare rows with and without them. <b>What is the class balance and the trivial baseline?</b> Write down the accuracy of "always the common class" before you train anything. <b>How will the model be used?</b> On new machines, on next month, on the same customers? The split must imitate that. <b>Could each feature be computed at prediction time?</b> If not, drop it. <b>Is every fitted step inside the pipeline?</b> <b>Do the metrics match the costs of the two kinds of errors?</b></p>
+  <p class="notes-only">And the most useful habit of all: when a score is much better than you expected, treat it as a bug until proven otherwise. Look at the most important features (Section 4.15 shows how); a leak usually announces itself as one feature that is far too good.</p>
+  <div class="speaker">Leave this slide up while students check their own project proposals. Ask each group to name the one item they had not thought about.</div>
+</section>
+
+<section class="unit" data-id="c04-s14-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c04-s14-q1" data-answer="2">
+    <p class="pq">You have 500 vibration windows from each of 12 pumps, labeled "worn" or "good" per pump. The model will be installed on pumps it has never seen. How should you cross-validate?</p>
+    <ul><li>Shuffled k-fold over all windows</li><li>Stratified k-fold over all windows</li><li>Group k-fold, with the pump id as the group</li><li>Leave-one-window-out</li></ul>
+  </div>
+  <div class="speaker">C. Every option except C puts windows of the same pump on both sides, so the model can recognize pumps instead of wear. Stratification fixes the class ratio, not the grouping. With 12 pumps, leave-one-pump-out is also reasonable.</div>
+</section>
+
+<section class="unit" data-id="c04-s14-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">With rare classes, accuracy hides failure: report recall, precision and a baseline.</li>
+    <li class="f">Class weights, resampling, Synthetic Minority Over-sampling Technique (SMOTE) and threshold moving all trade false alarms for caught faults; resample the training data only.</li>
+    <li class="f">Ask why values are missing (MCAR, MAR, MNAR). Mean fill shrinks spread and correlation; add a missing indicator.</li>
+    <li class="f">Engineered features (logs, ratios, cyclic time, domain knowledge) often beat a fancier model.</li>
+    <li class="f">Leakage comes from the target, from fitting on all rows, from groups and from time. The cure: a pipeline fitted inside each fold, and splits that imitate how the model will be used.</li>
+  </ul>
+  <div class="speaker">Next, Section 4.15: once a model works, how to ask it what it relies on. That is also the best leak detector.</div>
+</section>
+
+<section class="unit practice" data-id="c04-s14-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="num" data-answer="13" data-tol="0.01" data-label="\(w_{\text{faulty}}\) =">
+      <p>A training set has 1200 healthy parts and 48 faulty ones. With scikit-learn's <code>class_weight='balanced'</code>, what weight does each faulty part get?</p>
+      <div class="hint">Use \(w_c = n/(K\,n_c)\) with \(n\) the total number of examples and \(K = 2\) classes. Dividing 1200 by 48 gives 25, which is the ratio of the two weights, not the weight.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>\(n = 1200 + 48 = 1248\), \(K = 2\), \(n_{\text{faulty}} = 48\).</span></li>
+          <li><span>\(w_{\text{faulty}} = 1248 / (2 \cdot 48) = 13\). For comparison \(w_{\text{healthy}} = 1248/(2\cdot 1200) = 0.52\).</span></li>
+          <li><span>Check: \(48 \cdot 13 = 624 = 1200 \cdot 0.52\). Both classes carry half the total weight.</span></li>
+        </ol>
+        <p class="ex-ans">\(w_{\text{faulty}} = 13\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+n_h, n_f = 1200, 48
+answer = (n_h + n_f) / (2 * n_f)
+</script>
+    </div>
+    <div class="pq" data-type="num" data-answer="1900" data-tol="0" data-label="rows =">
+      <p>A training fold has 950 healthy and 50 faulty parts. You apply random oversampling until the two classes are equally large. How many rows does the resampled training fold have?</p>
+      <div class="hint">Oversampling adds copies of the rare class; it never removes healthy rows. 1000 would be undersampling's answer turned around; 100 is undersampling's.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>The healthy class stays at 950 rows.</span></li>
+          <li><span>The faulty class grows from 50 to 950 rows: 900 copies are added.</span></li>
+          <li><span>Total: \(950 + 950 = 1900\). (Random undersampling would instead give \(50 + 50 = 100\) rows.)</span></li>
+        </ol>
+        <p class="ex-ans">1900 rows.</p>
+      </div>
+      <script type="text/x-python" class="key">
+healthy, faulty = 950, 50
+answer = healthy + max(healthy, faulty)
+</script>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="50" data-min="0" data-max="3" data-log>
+      <p>Estimate: you test each of 1000 pure-noise features for a link to random labels at the 5% significance level. About how many features will look "significant"?</p>
+      <div class="why">Each noise feature passes a 5% test with probability 0.05, so you expect \(1000 \cdot 0.05 = 50\) false discoveries. Selecting the best of them on all rows is exactly the leak of the playground.</div>
+      <div class="sol"><p>By definition of the significance level, a test on a feature with no real link rejects with probability 0.05. Over 1000 independent noise features the expected count is \(1000 \times 0.05 = 50\).</p></div>
+      <script type="text/x-python" class="key">
+answer = 1000 * 0.05
+</script>
+    </div>
+    <div class="pq" data-type="choice" data-answer="0">
+      <p>SMOTE picks the faulty example \(\mathbf{x}_i = (1.0,\ 4.0)\), its faulty neighbor \(\mathbf{x}_{nn} = (3.0,\ 2.0)\) and \(\lambda = 0.25\). Where is the new synthetic example?</p>
+      <ol>
+        <li>\((1.5,\ 3.5)\)<span class="why">Right. \(\mathbf{x}_i + 0.25\,(\mathbf{x}_{nn} - \mathbf{x}_i) = (1, 4) + 0.25\,(2, -2) = (1.5, 3.5)\): a quarter of the way from \(\mathbf{x}_i\) to its neighbor.</span></li>
+        <li>\((2.5,\ 2.5)\)<span class="why">That is a quarter of the way from the neighbor back toward \(\mathbf{x}_i\). The step starts at \(\mathbf{x}_i\).</span></li>
+        <li>\((0.5,\ 4.5)\)<span class="why">The step goes toward the neighbor, not away from it: add \(\lambda(\mathbf{x}_{nn} - \mathbf{x}_i)\).</span></li>
+        <li>\((2.0,\ 3.0)\)<span class="why">That is the midpoint, which needs \(\lambda = 0.5\).</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Difference: \(\mathbf{x}_{nn} - \mathbf{x}_i = (3.0 - 1.0,\ 2.0 - 4.0) = (2.0,\ -2.0)\).</span></li>
+          <li><span>Scaled: \(0.25 \cdot (2.0, -2.0) = (0.5, -0.5)\).</span></li>
+          <li><span>New point: \((1.0 + 0.5,\ 4.0 - 0.5) = (1.5,\ 3.5)\).</span></li>
+        </ol>
+        <p class="ex-ans">\((1.5,\ 3.5)\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+import numpy as np
+xi, xnn, lam = np.array([1.0, 4.0]), np.array([3.0, 2.0]), 0.25
+answer = xi + lam * (xnn - xi)
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>To avoid wasting rare examples, apply SMOTE to <mark data-fix="the training part only, after splitting" data-alts="each class separately, before splitting|the test set as well">the whole dataset before splitting it into training and test sets</mark>.</p>
+      <div class="why">Synthetic points are interpolated from real rare examples. If they are made before the split, a test example and the synthetic neighbors built from it end up on different sides, and the test set rewards memorization. Resample only the training data, inside each fold.</div>
+    </div>
+    <div class="pq" data-type="sort" data-bins="MCAR|MAR|MNAR">
+      <p>Sort each case by its missing-value mechanism: missing completely at random (MCAR), missing at random given recorded data (MAR), or missing not at random (MNAR).</p>
+      <ul>
+        <li data-bin="0">A wireless logger drops 2% of packets, whatever the readings<span class="why">nothing in the data affects the losses.</span></li>
+        <li data-bin="2">A pressure gauge reports nothing when the pressure exceeds its range<span class="why">the value itself causes the hole.</span></li>
+        <li data-bin="1">Night-shift operators skip a manual check more often, and the shift is recorded<span class="why">the chance depends on a recorded column, the shift.</span></li>
+        <li data-bin="2">Customers with very high incomes leave the income field blank<span class="why">the missing value itself drives the hole.</span></li>
+        <li data-bin="1">Older machines lack a newer sensor, and machine age is in the data<span class="why">missingness is explained by a recorded column, age.</span></li>
+      </ul>
+      <div class="why">MCAR: unrelated to any value. MAR: explained by columns you have. MNAR: explained by the missing value itself, which the observed data cannot fully repair.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of an honest evaluation on imbalanced data with missing values in order.</p>
+      <ol><li>Split off a test set, stratified by class and grouped by machine</li><li>Build a pipeline: imputer, scaler, model with class weights</li><li>Cross-validate the pipeline on the training part with group folds</li><li>Choose the threshold from validation predictions and error costs</li><li>Fit the final pipeline on the whole training part and score the test set once</li></ol>
+      <ul class="trap"><li>Impute and scale the whole dataset so every fold sees the same values<span class="why">fitting the imputer and scaler on all rows lets the test rows leak in; they belong inside the pipeline.</span></li></ul>
+      <div class="why">Split first, put every fitted step in the pipeline, cross-validate with splits that imitate use, choose the threshold on validation data, and touch the test set once at the end.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="1">
+      <p>The code reports 0.91 cross-validated accuracy on 10,000 noise features. Click the line at fault.</p>
+      <ol class="code"><li data-hint="Loading the data is fine.">X, y = load_sensor_data()</li><li>X_sel = SelectKBest(f_classif, k=20).fit_transform(X, y)</li><li data-hint="The model is fine; look at what it is given.">model = LogisticRegression(max_iter=1000)</li><li data-hint="Cross-validation itself is fine; the data passed in were already chosen with every label.">scores = cross_val_score(model, X_sel, y, cv=5)</li></ol>
+      <div class="why">The feature selector is fitted on all rows, so every test fold's labels helped choose the features. Put it inside the model: <code>make_pipeline(SelectKBest(f_classif, k=20), LogisticRegression(max_iter=1000))</code>, and pass the raw <code>X</code> to <code>cross_val_score</code>.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">My fraud model is 99.6% accurate and only 0.4% of transactions are fraud. Is it good?</div>
+      <div class="reply"><span class="s">Not necessarily: a model that never flags fraud would also be 99.6% accurate, so compare against that baseline.</span> <span class="s">Look at recall and precision on the fraud class, or at the precision–recall curve.</span> <span class="s bad">To fix the imbalance, oversample the fraud cases in the full dataset and then split it into training and test sets.<span class="why">Resampling before the split puts copies of the same fraud cases on both sides and inflates the test score. Resample the training part only.</span></span> <span class="s bad">Class weights do not help logistic regression, because it already outputs probabilities.<span class="why">Class weights change the loss, which moves the fitted boundary toward the common class and raises recall. They are one of the simplest fixes for logistic regression.</span></span></div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: you have many readings from each of 20 machines. Why can random k-fold cross-validation overstate how well the model will work on new machines?</p>
+      <div class="model">Readings of the same machine share a fingerprint (calibration, installation, wear), so with random folds the model finds readings of the same machine in the training folds and can recognize the machine instead of learning the fault. That works in validation but not on a machine it has never seen. Group k-fold, with all readings of a machine in one fold, tests what will happen in use.</div>
+      <ul class="ideas"><li>readings of one machine are similar to each other</li><li>random folds put the same machine in training and validation</li><li>the model can recognize the machine instead of the fault</li><li>group k-fold keeps each machine on one side</li></ul>
+    </div>
+  </div>
+</section>
+
+<section class="unit py" data-id="c04-s14-pyimb" data-title="Imbalance from scratch">
+  <h3 class="sub">Imbalance from scratch: weights and thresholds</h3>
+  <p class="notes-only">The cell trains logistic regression by Newton's method on 2000 parts, 5% faulty, and scores it on 10,000 new parts. It compares the lazy baseline, the plain model at threshold 0.5, the plain model at threshold 0.05, and the model trained with balanced class weights. The last two make almost the same trade, as in the playground.</p>
+  <div class="cell" data-cell="c04-s14-imb"><script type="text/x-python">
+import numpy as np
+
+rng = np.random.default_rng(0)
+def make(n, share):                         # two sensor features; faulty parts are shifted by (1.6, 1.2)
+    y = (rng.random(n) < share).astype(int)
+    X = rng.normal(size=(n, 2)) + np.outer(y, [1.6, 1.2])
+    return X, y
+
+def fit_logreg(X, y, sw=None, iters=30):    # Newton's method, optional sample weights
+    Xb = np.c_[np.ones(len(X)), X]
+    sw = np.ones(len(y)) if sw is None else sw
+    w = np.zeros(3)
+    for _ in range(iters):
+        p = 1 / (1 + np.exp(-Xb @ w))
+        H = Xb.T @ (Xb * (sw * p * (1 - p))[:, None]) + 1e-6 * np.eye(3)
+        w -= np.linalg.solve(H, Xb.T @ (sw * (p - y)))
+    return w
+
+def report(name, w, X, y, thr=0.5):
+    flag = 1 / (1 + np.exp(-np.c_[np.ones(len(X)), X] @ w)) >= thr
+    tp, fp, fn = np.sum(flag & (y == 1)), np.sum(flag & (y == 0)), np.sum(~flag & (y == 1))
+    prec = tp / (tp + fp) if tp + fp else float("nan")
+    rec = tp / (tp + fn)
+    print(f"{name:28s} accuracy {np.mean(flag == y):.3f}  precision {prec:.3f}  recall {rec:.3f}  F1 {2 * prec * rec / (prec + rec):.3f}")
+
+Xtr, ytr = make(2000, 0.05)
+Xte, yte = make(10000, 0.05)
+print(f"always 'healthy'             accuracy {np.mean(yte == 0):.3f}  recall 0.000")
+w = fit_logreg(Xtr, ytr)
+report("plain, threshold 0.5", w, Xte, yte)
+report("plain, threshold 0.05", w, Xte, yte, thr=0.05)
+cw = len(ytr) / (2 * np.bincount(ytr))          # scikit-learn's class_weight='balanced'
+print("class weights (healthy, faulty):", np.round(cw, 2))
+report("class weights, threshold 0.5", fit_logreg(Xtr, ytr, sw=cw[ytr]), Xte, yte)
+</script></div>
+</section>
+
+<section class="unit py" data-id="c04-s14-pyimpute" data-title="What imputation does">
+  <h3 class="sub">What imputation does to the mean, spread and correlation</h3>
+  <p class="notes-only">The data of the imputation figure: temperature depends on load, and the temperature sensor drops out more often under high load (missing at random given load). The cell compares dropping rows, filling with the mean and filling from a regression on load.</p>
+  <div class="cell" data-cell="c04-s14-impute"><script type="text/x-python">
+import numpy as np
+
+rng = np.random.default_rng(1)
+n = 2000
+x1 = rng.normal(size=n)                              # load, always recorded
+x2 = 0.8 * x1 + 0.6 * rng.normal(size=n)             # temperature, correlation 0.8 with load
+p_miss = np.where(x1 > 0.5, 0.6, 0.05)               # MAR: the sensor drops out more often under high load
+miss = rng.random(n) < p_miss
+obs = ~miss
+print(f"missing: {miss.mean():.0%} of the temperatures")
+print(f"{'true (no holes)':22s} mean {x2.mean():+.3f}  std {x2.std():.3f}  corr with load {np.corrcoef(x1, x2)[0, 1]:.3f}")
+
+print(f"{'drop the rows':22s} mean {x2[obs].mean():+.3f}  std {x2[obs].std():.3f}  corr with load {np.corrcoef(x1[obs], x2[obs])[0, 1]:.3f}")
+
+mean_fill = np.where(miss, x2[obs].mean(), x2)
+print(f"{'fill with the mean':22s} mean {mean_fill.mean():+.3f}  std {mean_fill.std():.3f}  corr with load {np.corrcoef(x1, mean_fill)[0, 1]:.3f}")
+
+b, a = np.polyfit(x1[obs], x2[obs], 1)               # regress temperature on load, complete rows only
+reg_fill = np.where(miss, a + b * x1, x2)
+print(f"{'fill from load':22s} mean {reg_fill.mean():+.3f}  std {reg_fill.std():.3f}  corr with load {np.corrcoef(x1, reg_fill)[0, 1]:.3f}")
+</script></div>
+</section>
+
+<section class="unit py" data-id="c04-s14-pyleak" data-title="Leakage you can measure">
+  <h3 class="sub">Leakage you can measure: feature selection and groups</h3>
+  <p class="notes-only">The first cell repeats the playground's experiment: 50 rows of pure noise with 1000 features, 10 features selected once on all rows or inside each fold, and a nearest-centroid classifier. The leaky model is then tested on 2000 new rows.</p>
+  <div class="cell" data-cell="c04-s14-leak"><script type="text/x-python">
+import numpy as np
+
+rng = np.random.default_rng(0)
+n, p, keep, k = 50, 1000, 10, 5
+X = rng.normal(size=(n, p))                          # 1000 features of pure noise
+y = rng.permutation(np.repeat([0, 1], n // 2))      # labels at random: nothing to learn
+
+def select(X, y, keep):                              # the features whose class means differ most
+    score = np.abs(X[y == 1].mean(0) - X[y == 0].mean(0))
+    return np.argsort(score)[-keep:]
+
+def centroid_acc(Xtr, ytr, Xte, yte):                # nearest-centroid classifier
+    c0, c1 = Xtr[ytr == 0].mean(0), Xtr[ytr == 1].mean(0)
+    pred = (((Xte - c1) ** 2).sum(1) < ((Xte - c0) ** 2).sum(1)).astype(int)
+    return np.mean(pred == yte)
+
+folds = np.empty(n, int)                             # stratified folds
+for c in (0, 1):
+    idx = rng.permutation(np.flatnonzero(y == c))
+    folds[idx] = np.arange(len(idx)) % k
+
+leaky_feats = select(X, y, keep)                     # WRONG: chosen with every label, test folds included
+leaky, honest = [], []
+for f in range(k):
+    tr, te = folds != f, folds == f
+    leaky.append(centroid_acc(X[tr][:, leaky_feats], y[tr], X[te][:, leaky_feats], y[te]))
+    feats = select(X[tr], y[tr], keep)               # RIGHT: chosen on the training folds only
+    honest.append(centroid_acc(X[tr][:, feats], y[tr], X[te][:, feats], y[te]))
+
+print("select, then cross-validate:  ", np.round(leaky, 2), f"mean {np.mean(leaky):.2f}")
+print("select inside each fold:      ", np.round(honest, 2), f"mean {np.mean(honest):.2f}")
+X_new = rng.normal(size=(2000, p)); y_new = rng.integers(0, 2, 2000)
+print(f"leaky model on 2000 fresh rows: {centroid_acc(X[:, leaky_feats], y, X_new[:, leaky_feats], y_new):.2f}")
+</script></div>
+  <p class="notes-only">The second cell is the group-leakage figure: 20 machines with their own fingerprints, 30 readings each, and a one-nearest-neighbor classifier validated with random folds and with group folds.</p>
+  <div class="cell" data-cell="c04-s14-groups"><script type="text/x-python">
+import numpy as np
+rng = np.random.default_rng(3)
+M, R, d = 20, 30, 5                                  # 20 machines, 30 readings each, 5 features
+faulty = rng.permutation(np.repeat([0, 1], M // 2))  # half the machines are faulty
+finger = rng.normal(0, 1.5, size=(M, d))             # every machine has its own fingerprint
+finger[:, 0] += 0.5 * faulty                         # weak real signal in feature 0
+g = np.repeat(np.arange(M), R)
+X = finger[g] + rng.normal(0, 0.3, size=(M * R, d))
+y = faulty[g]
+
+def nn1_acc(tr, te):
+    D = ((X[te][:, None, :] - X[tr][None, :, :]) ** 2).sum(2)
+    return np.mean(y[tr][D.argmin(1)] == y[te])
+
+k = 5
+rand = rng.permutation(M * R) % k                    # random folds: readings of one machine on both sides
+grp = (rng.permutation(M) % k)[g]                    # group folds: each machine in one fold only
+for name, folds in [("random 5-fold", rand), ("group 5-fold", grp)]:
+    print(f"{name:14s} 1-NN accuracy {np.mean([nn1_acc(folds != f, folds == f) for f in range(k)]):.2f}")
+</script></div>
+</section>
+
+<section class="unit py" data-id="c04-s14-morepy" data-title="More Python for this section">
+  <h3 class="sub">More Python: a scikit-learn pipeline and SMOTE</h3>
+  <p>The notes hold two more listings:</p>
+  <ul><li>a scikit-learn pipeline with a <code>ColumnTransformer</code>, imputation with a missing indicator, one-hot encoding and class weights, cross-validated in stratified folds,</li><li>the same idea with SMOTE from the imbalanced-learn library.</li></ul>
+  <p class="notes-only">The first cell builds the whole preprocessing as one object and cross-validates it, so every imputer, scaler and encoder is refitted on the training folds of each round. Balanced accuracy is the average of the recall of each class, so the lazy rule scores 0.5 on it. Running this cell makes your browser download scikit-learn, about 75 MB, once.</p>
+  <div class="cell notes-only" data-cell="c04-s14-sklearn"><script type="text/x-python">
+import numpy as np
+from sklearn.compose import ColumnTransformer
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import StratifiedKFold, cross_validate
+from sklearn.pipeline import Pipeline
+from sklearn.preprocessing import OneHotEncoder, StandardScaler
+
+rng = np.random.default_rng(0)
+n = 1500
+kind = rng.integers(0, 3, n)                                  # machine type, coded 0, 1, 2 (a category, not a size)
+load = rng.normal(size=n)
+temp = 0.8 * load + 0.6 * rng.normal(size=n)
+vib = rng.lognormal(0, 0.6, n)                               # skewed, like most vibration levels
+score = -4.2 + 1.2 * temp + 0.8 * np.log(vib) + 0.9 * (kind == 2)
+y = (rng.random(n) < 1 / (1 + np.exp(-score))).astype(int)    # about 5% faults
+X = np.c_[load, temp, np.log(vib), kind]
+X[rng.random(n) < 0.15, 1] = np.nan                           # 15% of temperatures missing
+print(f"faults: {y.mean():.1%}, missing temperatures: {np.isnan(X[:, 1]).mean():.1%}")
+
+prep = ColumnTransformer([
+    ("num", Pipeline([("impute", SimpleImputer(strategy="median", add_indicator=True)),
+                      ("scale", StandardScaler())]), [0, 1, 2]),
+    ("cat", OneHotEncoder(handle_unknown="ignore"), [3]),
+])
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)
+for cw in (None, "balanced"):
+    model = Pipeline([("prep", prep), ("clf", LogisticRegression(class_weight=cw, max_iter=1000))])
+    s = cross_validate(model, X, y, cv=cv, scoring=["accuracy", "balanced_accuracy", "recall"])
+    print(f"class_weight={str(cw):9s} accuracy {s['test_accuracy'].mean():.3f}  "
+          f"balanced accuracy {s['test_balanced_accuracy'].mean():.3f}  recall {s['test_recall'].mean():.3f}")
+</script></div>
+  <p class="notes-only">imbalanced-learn adds samplers such as <code>SMOTE</code> and its own <code>Pipeline</code>, in which samplers act only during <code>fit</code>, so validation and test rows are never resampled. The listing follows the imbalanced-learn 0.14 documentation.</p>
+  <div class="cell notes-only" data-cell="c04-s14-smote" data-static data-note="imbalanced-learn does not run in the browser. Install it with pip install imbalanced-learn and run this in Colab or your own Python."><script type="text/x-python">
+from imblearn.over_sampling import SMOTE
+from imblearn.pipeline import Pipeline            # like scikit-learn's, but samplers run during fit only
+from sklearn.impute import SimpleImputer
+from sklearn.linear_model import LogisticRegression
+from sklearn.model_selection import StratifiedKFold, cross_validate
+from sklearn.preprocessing import StandardScaler
+
+# X, y: a numeric feature matrix with holes (np.nan) and a rare positive class
+model = Pipeline([
+    ("impute", SimpleImputer(strategy="median", add_indicator=True)),
+    ("scale", StandardScaler()),
+    ("smote", SMOTE(k_neighbors=5, random_state=0)),   # applied to the training folds only
+    ("clf", LogisticRegression(max_iter=1000)),
+])
+cv = StratifiedKFold(n_splits=5, shuffle=True, random_state=0)
+scores = cross_validate(model, X, y, cv=cv, scoring=["recall", "average_precision"])
+print(scores["test_recall"].mean(), scores["test_average_precision"].mean())
+</script></div>
+  <div class="speaker">These cells are in the notes only. Open the notes to run them.</div>
+</section>
+
+<section class="unit py" data-id="c04-s14-ex" data-title="Exercise: oversample the training data">
+  <h3 class="sub">Exercise: random oversampling</h3>
+  <div class="exercise" data-ex="c04-s14-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>oversample(X, y, seed=0)</code> for two classes labeled 0 and 1. Keep every original row, in order, and then append copies of randomly chosen rows of the <b>smaller</b> class (drawn with replacement, using <code>np.random.default_rng(seed)</code>) until both classes have the same number of rows. Return the new <code>X</code> and <code>y</code>. Do not change the inputs. You would call it on a training fold only, never before the split.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def oversample(X, y, seed=0):
+    X, y = np.asarray(X), np.asarray(y)
+    rng = np.random.default_rng(seed)
+    counts = np.bincount(y, minlength=2)
+    minority = int(np.argmin(counts))
+    # TODO: indices of the minority rows, then draw counts.max() - counts.min() of them with replacement
+    # TODO: append those rows to X and their labels to y
+    return X, y
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+_r = _np.random.default_rng(7)
+_X = _r.normal(size=(40, 3)); _y = _np.r_[_np.zeros(34, int), _np.ones(6, int)]; _r.shuffle(_y)
+_X0, _y0 = _X.copy(), _y.copy()
+_Xb, _yb = oversample(_X, _y, seed=1)
+_Xb, _yb = _np.asarray(_Xb), _np.asarray(_yb)
+check("classes are equal after oversampling", _np.bincount(_yb, minlength=2).tolist() == [34, 34], "add counts.max() - counts.min() rows of the smaller class: 28 here")
+check("the original rows come first, unchanged", _Xb.shape[0] >= 40 and _np.allclose(_Xb[:40], _X0) and _np.array_equal(_yb[:40], _y0), "start from X and y and append the copies after them (np.vstack and np.concatenate)")
+_mins = _X0[_y0 == 1]
+check("every added row is a copy of a minority row", _Xb.shape[0] == 68 and all(_np.any(_np.all(_np.isclose(_mins, row), axis=1)) for row in _Xb[40:]) and _np.all(_yb[40:] == 1), "draw indices only among the rows where y equals the minority label")
+check("the inputs are not modified", _np.allclose(_X, _X0) and _np.array_equal(_y, _y0), "build new arrays instead of writing into X and y")
+_y2 = 1 - _y0
+_Xc, _yc = oversample(_X0, _y2, seed=3)
+check("works when class 0 is the rare one", _np.bincount(_np.asarray(_yc), minlength=2).tolist() == [34, 34] and _np.all(_np.asarray(_yc)[40:] == 0), "use the minority label found by np.argmin(counts), not always 1")
+_Xd, _yd = oversample(_X0, _np.r_[_np.zeros(20, int), _np.ones(20, int)])
+check("balanced input stays as it is", _np.asarray(_Xd).shape == (40, 3), "when the counts are equal, add nothing")
+</script>
+    <script type="text/x-python" class="solution">
+def oversample(X, y, seed=0):
+    X, y = np.asarray(X), np.asarray(y)
+    rng = np.random.default_rng(seed)
+    counts = np.bincount(y, minlength=2)
+    minority = int(np.argmin(counts))
+    idx = np.flatnonzero(y == minority)
+    extra = rng.choice(idx, size=counts.max() - counts.min(), replace=True)
+    return np.vstack([X, X[extra]]), np.concatenate([y, y[extra]])
+</script>
+  </div>
+  <div class="speaker">The usual mistake is drawing from all rows instead of the minority rows; the third test names it.</div>
+</section>
+
+<section class="unit py" data-id="c04-s14-ex2" data-title="Exercise: group folds">
+  <h3 class="sub">Exercise: folds that keep each machine together</h3>
+  <div class="exercise" data-ex="c04-s14-ex2" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>group_folds(groups, k)</code>. <code>groups</code> holds one machine id per row. Return an integer array with one fold number (0 to <code>k − 1</code>) per row, such that all rows of the same machine get the same fold. Assign the machines in the order of <code>np.unique(groups)</code>: the first machine to fold 0, the second to fold 1, and so on, starting again at 0 after fold <code>k − 1</code>. The starter assigns folds row by row, which splits machines across folds.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def group_folds(groups, k):
+    groups = np.asarray(groups)
+    return np.arange(len(groups)) % k      # TODO: one fold per machine, not per row
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(g, k):
+    u, inv = _np.unique(_np.asarray(g), return_inverse=True)
+    return (_np.arange(len(u)) % k)[inv]
+_g = _np.array([3, 3, 1, 2, 1, 3, 2, 5, 5, 1])
+_f = _np.asarray(group_folds(_g, 2))
+check("one fold number per row", _f.shape == (10,), "return an array as long as groups")
+check("all rows of a machine share a fold", all(len(set(_f[_g == m])) == 1 for m in _np.unique(_g)), "map each machine id to a fold, then look up the fold of every row")
+check("machines are dealt to folds in np.unique order", _np.array_equal(_f, _ref(_g, 2)), "np.unique(groups, return_inverse=True) gives the position of each row's machine; fold = position % k")
+_g2 = _np.repeat(_np.array(["p7", "p2", "p9", "p4", "p1"]), 3)
+check("string ids and k = 5: every fold used once", sorted(set(_np.asarray(group_folds(_g2, 5)).tolist())) == [0, 1, 2, 3, 4] and _np.array_equal(_np.asarray(group_folds(_g2, 5)), _ref(_g2, 5)), "it should work for any ids that np.unique can sort")
+</script>
+    <script type="text/x-python" class="solution">
+def group_folds(groups, k):
+    machines, pos = np.unique(np.asarray(groups), return_inverse=True)
+    return (np.arange(len(machines)) % k)[pos]
+</script>
+  </div>
+  <div class="speaker">With these folds, cross-validation answers the question "how well does it work on a machine it has never seen?".</div>
+</section>
+

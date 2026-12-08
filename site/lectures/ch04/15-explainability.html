@@ -1,0 +1,712 @@
+<!-- Section 4.15 · Explaining predictions: feature importance, SHAP and LIME (Chapter 4, Supervised machine learning) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "f": "f(x): the trained model's prediction for the input x. Here the building model f = 50 + 6T + 4P + 3T·S, in kilowatts.",
+    "phi": "φ_j: the Shapley value of feature j for one input x, its fair share of f(x) minus the base value. Positive values push the prediction up, negative values push it down.",
+    "v": "v(S): the value of the coalition S, the average prediction over the background data with the features in S set to x's values and the others left as they are in the background.",
+    "S": "S: a coalition, any subset of the features (from none of them to all of them).",
+    "n": "n: the number of features.",
+    "base": "E[f]: the base value, the average prediction over the background data, v(∅). It is where every explanation starts.",
+    "pd": "PD_j(z): the partial dependence of the model on feature j at the value z, the average prediction over the data with feature j set to z in every row.",
+    "imp": "I_j: the permutation importance of feature j, the increase in the error on held-out data when column j is shuffled, averaged over a few shuffles."
+  },
+  "glossary": {
+    "explanation": "A description of why a model gave an output, in terms a person can check: which inputs mattered and in which direction.",
+    "global explanation": "An explanation of how a model behaves over a whole dataset, such as which features it relies on most.",
+    "local explanation": "An explanation of one prediction for one input, such as how much each feature pushed that prediction up or down.",
+    "intrinsically interpretable model": "A model simple enough to be read directly, such as a short linear model or a shallow decision tree.",
+    "post-hoc explanation": "An explanation computed after training, by probing a model from the outside, without changing the model.",
+    "model-agnostic": "Said of an explanation method that only needs to call the model's predict function, so it works for any model.",
+    "permutation importance": "The increase in a model's error on held-out data when the values of one feature are shuffled, which breaks that feature's link to the target.",
+    "partial dependence plot": "A plot of the model's average prediction as one feature is set to each value on a grid in every row of the data. Abbreviated PDP.",
+    "individual conditional expectation": "One curve per data row showing how that row's prediction changes as one feature is swept over a grid while the row's other features stay fixed. Abbreviated ICE.",
+    "Shapley value": "From cooperative game theory: a player's average marginal contribution to the payout over all orders in which the players could join. In machine learning the players are features and the payout is the prediction minus the base value.",
+    "coalition": "A subset of the features. Its value v(S) is the average prediction when only the features in S are known.",
+    "base value": "The average prediction over the background data, written E[f]. Shapley values explain the difference between one prediction and this value.",
+    "background data": "A sample of typical inputs used to fill in the features that are treated as unknown when an explanation is computed.",
+    "efficiency": "The property that the Shapley values of all features add up exactly to the prediction minus the base value.",
+    "SHAP": "SHapley Additive exPlanations: a family of methods and a Python library that compute or approximate Shapley values of a model's features.",
+    "KernelSHAP": "A model-agnostic way to approximate Shapley values: evaluate the model on many coalitions and fit a weighted linear regression whose coefficients are the Shapley values.",
+    "TreeSHAP": "An algorithm that computes Shapley values for tree models and tree ensembles exactly and quickly by walking the trees instead of trying every coalition.",
+    "waterfall plot": "A chart that starts at the base value and adds one bar per feature, up for positive and down for negative contributions, ending at the prediction.",
+    "force plot": "A one-line chart of a local explanation: features that push the prediction up and those that push it down are drawn as arrows meeting at the prediction.",
+    "LIME": "Local Interpretable Model-agnostic Explanations: explain one prediction by fitting a simple, weighted model (usually linear) to the black box's outputs on samples near that input.",
+    "surrogate model": "A simple model trained to imitate a complex model's predictions, either everywhere (global) or near one input (local).",
+    "kernel width": "In LIME, the distance scale of the weights: samples much farther than the kernel width from the explained input get almost no weight.",
+    "saliency map": "An image showing how much each pixel affects a network's output, for example the size of the gradient of the class score with respect to each pixel.",
+    "counterfactual explanation": "The smallest realistic change to an input that would change the model's decision, such as 'approved if the income were 40,000 instead of 35,000'."
+  },
+  "references": [
+    { "text": "C. Molnar, Interpretable Machine Learning: A Guide for Making Black Box Models Explainable, 3rd ed., online book. Chapters on permutation importance, partial dependence, ICE, LIME and Shapley values.", "url": "https://christophm.github.io/interpretable-ml-book/" },
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Background on linear models, feature scaling and feature selection." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Background on models and gradients; this section's methods are not covered there in detail." },
+    { "text": "L. S. Shapley, A value for n-person games, in Contributions to the Theory of Games II, Annals of Mathematics Studies 28, Princeton University Press, 1953, 307–317." },
+    { "text": "L. Breiman, Random forests, Machine Learning 45, 5–32, 2001. Introduces permutation importance." },
+    { "text": "J. H. Friedman, Greedy function approximation: a gradient boosting machine, Annals of Statistics 29(5), 1189–1232, 2001. Introduces partial dependence plots." },
+    { "text": "A. Goldstein, A. Kapelner, J. Bleich, E. Pitkin, Peeking inside the black box: visualizing statistical learning with plots of individual conditional expectation, 2013.", "url": "https://arxiv.org/abs/1309.6392" },
+    { "text": "S. M. Lundberg, S.-I. Lee, A unified approach to interpreting model predictions, NeurIPS 2017.", "url": "https://arxiv.org/abs/1705.07874" },
+    { "text": "S. M. Lundberg, G. Erion, H. Chen, A. DeGrave, J. M. Prutkin, B. Nair, R. Katz, J. Himmelfarb, N. Bansal, S.-I. Lee, From local explanations to global understanding with explainable AI for trees, Nature Machine Intelligence 2, 2020 (TreeSHAP).", "url": "https://arxiv.org/abs/1905.04610" },
+    { "text": "M. T. Ribeiro, S. Singh, C. Guestrin, \"Why should I trust you?\": Explaining the predictions of any classifier, KDD 2016 (LIME).", "url": "https://arxiv.org/abs/1602.04938" },
+    { "text": "K. Simonyan, A. Vedaldi, A. Zisserman, Deep inside convolutional networks: visualising image classification models and saliency maps, 2013.", "url": "https://arxiv.org/abs/1312.6034" },
+    { "text": "J. Adebayo, J. Gilmer, M. Muelly, I. Goodfellow, M. Hardt, B. Kim, Sanity checks for saliency maps, NeurIPS 2018.", "url": "https://arxiv.org/abs/1810.03292" },
+    { "text": "S. Wachter, B. Mittelstadt, C. Russell, Counterfactual explanations without opening the black box: automated decisions and the GDPR, Harvard Journal of Law and Technology 31(2), 2018.", "url": "https://arxiv.org/abs/1711.00399" },
+    { "text": "D. Slack, S. Hilgard, E. Jia, S. Singh, H. Lakkaraju, Fooling LIME and SHAP: adversarial attacks on post hoc explanation methods, AIES 2020.", "url": "https://arxiv.org/abs/1911.02508" },
+    { "text": "Regulation (EU) 2024/1689 (the Artificial Intelligence Act), Article 86: right to explanation of individual decision-making.", "url": "https://eur-lex.europa.eu/eli/reg/2024/1689/oj" },
+    { "text": "Regulation (EU) 2016/679 (the General Data Protection Regulation), Article 22: automated individual decision-making.", "url": "https://eur-lex.europa.eu/eli/reg/2016/679/oj" },
+    { "text": "Consumer Financial Protection Bureau, Regulation B (Equal Credit Opportunity Act), 12 CFR 1002.9: notifications, including the statement of specific reasons for adverse action.", "url": "https://www.consumerfinance.gov/rules-policy/regulations/1002/9/" },
+    { "text": "scikit-learn user guide: Inspection (permutation feature importance, partial dependence and individual conditional expectation plots).", "url": "https://scikit-learn.org/stable/inspection.html" },
+    { "text": "SHAP documentation.", "url": "https://shap.readthedocs.io/" },
+    { "text": "LIME documentation: lime.lime_tabular.", "url": "https://lime-ml.readthedocs.io/en/latest/lime.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c04-s15-head" data-title="Explaining predictions: feature importance, SHAP and LIME">
+  <h2>Explaining predictions: feature importance, SHAP and LIME</h2>
+  <p>A forest of 500 trees or a boosted ensemble can predict well and still give no reason for any single answer. This section shows how to ask a trained model what it relies on, over a whole dataset and for one prediction at a time, and how far to trust the answers. The centerpiece is the Shapley value, an idea from 1953 game theory that splits one prediction fairly among the features.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>tell global from local explanations, and built-in interpretability from explanations computed afterwards,</li>
+      <li>read linear coefficients without falling for the scale and correlation traps,</li>
+      <li>compute permutation importance and partial dependence, and say when they mislead,</li>
+      <li>compute exact Shapley values for a small model by hand and read SHAP (SHapley Additive exPlanations) plots,</li>
+      <li>explain how LIME (Local Interpretable Model-agnostic Explanations), saliency maps and counterfactuals work, and what no explanation can tell you.</li>
+    </ul>
+  </div>
+  <div class="speaker">Open with a question: your loan application was rejected by a model. What would you want to know? Most answers are "why" and "what would change it". Those are the two questions this section answers.</div>
+</section>
+
+<section class="unit" data-id="c04-s15-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+  <figure>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 4.15, Explaining predictions: feature importance, SHAP and LIME. Start here: why explain, with Reasons and kinds. Whole model: global, with Coefficient traps, Permutation, Shuffle a column, PDP and ICE. Share fairly: shapley, with A fair share, Waterfall, SHAP in practice. Zoom in: local, with LIME, Saliency, what-ifs. Beware: limits, with What they miss, Practice."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="235" x2="320" y2="82" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="250" y="131.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="196" y="2" width="248" height="80" rx="12" style="stroke-width:2"/><foreignObject x="208" y="9.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Why explain</div></foreignObject><svg class="licon" x="384" y="8" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 3.5a8 8 0 0 1 6.9 12l1.4 4.4-4.4-1.4A8 8 0 1 1 12 3.5z"/><path d="M9.8 9.6a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .7-1 1.4v.4"/><circle class="i-f" cx="12" cy="16.3" r="1"/></svg></g><g class="p-slate"><foreignObject x="208" y="49.8" width="230" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s15-why"><span class="secno"></span>Reasons and kinds</span></div></foreignObject></g></g><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="235" x2="206" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="186.2" y="178.8" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">whole model</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="92.5" width="200" height="149" rx="12" style="stroke-width:2"/><foreignObject x="18" y="99.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Global</div></foreignObject><svg class="licon" x="146" y="98.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20.5h16"/><rect class="i-s" x="5" y="11" width="3.4" height="9.5" rx=".6"/><rect class="i-s" x="10.3" y="5.5" width="3.4" height="15" rx=".6"/><rect class="i-s" x="15.6" y="13.5" width="3.4" height="7" rx=".6"/></svg></g><g class="p-blue"><foreignObject x="18" y="140.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s15-coef"><span class="secno"></span>Coefficient traps</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="163.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s15-permpred"><span class="secno"></span>Permutation</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="186.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s15-perm"><span class="secno"></span>Shuffle a column</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="209.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s15-pdp"><span class="secno"></span>PDP and ICE</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="235" x2="434" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="310.4" y="178.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">share fairly</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="434" y="104" width="200" height="126" rx="12" style="stroke-width:2"/><foreignObject x="446" y="111.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Shapley</div></foreignObject><g class="pic" transform="translate(562,109) scale(1.1)"><rect class="pd" x="6" y="8" width="20" height="20" style="opacity:.55"/><rect class="pf" x="30" y="8" width="20" height="20"/><circle class="pd" cx="28" cy="18" r="4"/></g></g><g class="p-teal"><foreignObject x="446" y="151.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s15-shapley"><span class="secno"></span>A fair share</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="174.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s15-shapsim"><span class="secno"></span>Waterfall</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="197.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s15-shap"><span class="secno"></span>SHAP in practice</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="235" x2="206" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="181" y="277.2" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">zoom in</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="271.5" width="200" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="278.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Local</div></foreignObject><svg class="licon" x="146" y="277.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M12 4v16M4 12h16"/><rect class="i-f" x="5.6" y="5.6" width="4.8" height="4.8" rx=".8"/><rect class="i-f" x="13.6" y="13.6" width="4.8" height="4.8" rx=".8"/><rect class="i-s" x="13.6" y="5.6" width="4.8" height="4.8" rx=".8" style="stroke:none"/><rect class="i-s" x="5.6" y="13.6" width="4.8" height="4.8" rx=".8" style="stroke:none"/></svg></g><g class="p-gold"><foreignObject x="18" y="319.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s15-lime"><span class="secno"></span>LIME</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="342.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s15-beyond"><span class="secno"></span>Saliency, what-ifs</span></div></foreignObject></g></g><g class="f"><g class="p-rose"><line class="ps" x1="320" y1="235" x2="434" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-rose"><foreignObject x="320.1" y="278.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">beware</span></div></foreignObject></g><g class="p-rose"><rect class="pf" x="434" y="271.5" width="200" height="103" rx="12" style="stroke-width:2"/><foreignObject x="446" y="278.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Limits</div></foreignObject><svg class="licon" x="574" y="277.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 3.5 21 19.5H3z"/><path d="M12 9.4v4.8"/><circle class="i-f" cx="12" cy="16.9" r="1.1"/></svg></g><g class="p-rose"><foreignObject x="446" y="319.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s15-pitfalls"><span class="secno"></span>What they miss</span></div></foreignObject></g><g class="p-rose"><foreignObject x="446" y="342.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c04-s15-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="235" rx="88.2" ry="35" style="stroke-width:2.4"/><foreignObject x="90" y="211.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">4.15</div></foreignObject><foreignObject x="90" y="229.8" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Explainability</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: why explain, global, shapley, local and limits. Each entry shows its subsection number; click one to go there.</figcaption>
+  </figure>
+  <div class="speaker">The center shows first; each click adds one branch: start here, whole model, share fairly, zoom in, beware. One sentence per branch, then move on.</div>
+</section>
+
+<section class="unit" data-id="c04-s15-why" data-title="Why explain a prediction?">
+  <h3 class="sub">Why explain a prediction?</h3>
+  <div class="ccards">
+    <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3v18M5 7h14M5 7l-3 6h6zM19 7l-3 6h6z"/><path d="M8 21h8"/></svg><b>Justify</b>A person affected by a decision deserves its main reasons: a loan, a diagnosis, a rejected part.</div>
+    <div class="ccard p-orange f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M8 6a4 4 0 0 1 8 0v2H8z"/><rect x="6" y="8" width="12" height="11" rx="5"/><path d="M12 8v11M3 11h3M18 11h3M3 17h3M18 17h3"/></svg><b>Debug</b>Catch a model that learned a shortcut, such as a label leaking through a timestamp.</div>
+    <div class="ccard p-teal f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l7 3v6c0 4.5-3 7.5-7 9-4-1.5-7-4.5-7-9V6z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></svg><b>Trust</b>Engineers adopt a model when its reasons match what they know about the process.</div>
+    <div class="ccard p-purple f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 3h9l4 4v14H6z"/><path d="M15 3v4h4M9 11h7M9 14h7M9 17h4"/></svg><b>Regulation</b>Credit law and the European Union (EU) Artificial Intelligence (AI) Act ask for the main reasons behind some automated decisions.</div>
+  </div>
+  <p class="f">Two questions run through the section: <b>global</b> (what does the model rely on overall?) and <b>local</b> (why this one prediction?).</p>
+  <p class="notes-only">An <dfn>explanation</dfn> answers "why did the model say that?" in terms a person can check. The reasons to want one are practical. A loan officer must tell a rejected applicant why. An engineer who sees a defect classifier lean on the camera's serial number instead of the weld has found a bug no accuracy number would show; the same is true of a model that predicts readmission from the hospital ward a patient was sent to, which is partly a consequence of the outcome (a leak, Section 4.14 discusses leakage). The LIME paper (Ribeiro and colleagues, in the references) describes a classifier that separated wolves from huskies by the snow in the background, which an explanation exposed in seconds. Trust is the third reason: people who run a process accept a model faster when its reasons agree with what they know, and they rightly push back when they do not.</p>
+  <p class="notes-only">The law is the fourth. In the United States, Regulation B under the Equal Credit Opportunity Act requires a lender who denies credit to give the applicant a statement of the specific principal reasons, whatever the model. In the European Union, the General Data Protection Regulation (GDPR, Article 22) restricts decisions based solely on automated processing, and the Artificial Intelligence Act (Regulation (EU) 2024/1689, Article 86) gives people affected by decisions based on certain high-risk AI systems a right to "clear and meaningful explanations" of the system's role and the main elements of the decision. Exact obligations depend on the case and change over time: check the current text before relying on them.</p>
+  <figure class="notes-only">
+    <svg class="fig" viewBox="0 0 640 250" role="img" aria-label="A two-by-two map of explanation methods. Columns: global (the whole model) and local (one prediction). Rows: built into the model, and computed afterwards. Built in and global: coefficients of a short linear model, a small decision tree. Built in and local: one path through a tree, coefficient times value. Afterwards and global: permutation importance, partial dependence. Afterwards and local: SHAP values, LIME, individual conditional expectation curves, saliency maps, counterfactuals.">
+      <text class="h" x="250" y="22" text-anchor="middle">Global: the whole model</text>
+      <text class="h" x="490" y="22" text-anchor="middle">Local: one prediction</text>
+      <text class="h" x="64" y="88" text-anchor="middle">Built in</text><text class="sm" x="64" y="106" text-anchor="middle">interpretable</text><text class="sm" x="64" y="120" text-anchor="middle">model</text>
+      <text class="h" x="64" y="186" text-anchor="middle">Afterwards</text><text class="sm" x="64" y="204" text-anchor="middle">post-hoc,</text><text class="sm" x="64" y="218" text-anchor="middle">any model</text>
+      <g class="p-teal"><rect class="pf" x="132" y="38" width="236" height="96" rx="10"/><text class="pt h" x="146" y="66">Coefficients (4.1, 4.6)</text><text class="pt h" x="146" y="92">A small tree (4.8)</text><text class="sm" x="146" y="118">readable as they are</text></g>
+      <g class="p-teal"><rect class="pf" x="372" y="38" width="236" height="96" rx="10"/><text class="pt h" x="386" y="66">One path through a tree</text><text class="pt h" x="386" y="92">Coefficient × value</text><text class="sm" x="386" y="118">exact, but only for these models</text></g>
+      <g class="p-purple"><rect class="pf" x="132" y="140" width="236" height="96" rx="10"/><text class="pt h" x="146" y="168">Permutation importance</text><text class="pt h" x="146" y="194">Partial dependence</text><text class="sm" x="146" y="220">averages over the data</text></g>
+      <g class="p-rose"><rect class="pf" x="372" y="140" width="236" height="96" rx="10"/><text class="pt h" x="386" y="168">SHAP, LIME, ICE curves</text><text class="pt h" x="386" y="194">Saliency, counterfactuals</text><text class="sm" x="386" y="220">one input at a time</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> Where each method of this section sits. Global methods describe the model as a whole; local ones describe one prediction. Built-in explanations come from models simple enough to read; post-hoc ones probe any model from the outside.</figcaption>
+  </figure>
+  <p class="notes-only">A <dfn>global explanation</dfn> summarizes the model over a dataset: "it relies mostly on temperature, a little on occupancy." A <dfn>local explanation</dfn> covers one input: "for this hot, busy afternoon, temperature added 15 kW to the prediction." The second axis is where the explanation comes from. An <dfn>intrinsically interpretable model</dfn>, such as a linear model with a handful of features or a tree of depth three, can be read directly. A <dfn>post-hoc explanation</dfn> is computed afterwards by probing a trained model; most of the methods below are <dfn>model-agnostic</dfn>: they only call the model's predict function, so the same code explains a forest, a boosted ensemble or a neural network.</p>
+  <aside class="aside"><b>Interpretable first.</b> If a short linear model or a small tree is almost as accurate as the black box, it may be the better choice: its explanation is the model itself, not an approximation of it.</aside>
+  <div class="speaker">One card per click, one real example per card. Then name the two axes; the figure in the notes places every method of the section on them.</div>
+</section>
+
+<section class="unit" data-id="c04-s15-coef" data-title="Coefficients and their traps">
+  <h3 class="sub">Reading coefficients, and their two traps</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 290" role="img" aria-label="Left: a linear model of house price fitted on 200 made-up houses. Raw coefficients are 1.94 per square meter of area, minus 0.93 per year of age and minus 5.93 per kilometer of distance, so distance looks largest. Per standard deviation they are 71.9, minus 12.5 and minus 30.2, so area matters most. Right: two almost identical features x1 and x2 refitted on three bootstrap samples. The coefficient pairs are minus 0.87 and 2.89, 2.77 and minus 0.76, 1.53 and 0.46; each pair adds up to about 2.">
+      <g class="p-blue"><text class="pt h" x="10" y="22">Trap 1 · units set the size</text></g>
+      <text class="sm" x="10" y="42">house price (thousand $), 200 made-up houses</text>
+      <text class="h" x="200" y="68" text-anchor="middle">per unit</text><text class="h" x="330" y="68" text-anchor="middle">per standard deviation</text>
+      <text x="100" y="100" text-anchor="end">area</text><text x="100" y="146" text-anchor="end">age</text><text x="100" y="192" text-anchor="end">distance</text>
+      <g class="p-blue">
+        <rect class="pf" x="110" y="84" width="33" height="24" rx="3"/><text class="pt h" x="148" y="101">+1.94 /m²</text>
+        <rect class="pf" x="110" y="130" width="16" height="24" rx="3"/><text class="pt h" x="131" y="147">−0.93 /yr</text>
+        <rect class="pf" x="110" y="176" width="99" height="24" rx="3"/><text class="pt h" x="214" y="193">−5.93 /km</text>
+      </g>
+      <g class="p-teal">
+        <rect class="pf" x="270" y="84" width="100" height="24" rx="3"/><text class="pt h" x="374" y="101">+71.9</text>
+        <rect class="pf" x="270" y="130" width="17" height="24" rx="3"/><text class="pt h" x="292" y="147">−12.5</text>
+        <rect class="pf" x="270" y="176" width="42" height="24" rx="3"/><text class="pt h" x="317" y="193">−30.2</text>
+      </g>
+      <text class="sm" x="10" y="236">Per unit, distance looks biggest. Per standard deviation</text>
+      <text class="sm" x="10" y="252">(37 m², 13.4 years, 5.1 km), area matters most.</text>
+      <line x1="418" y1="14" x2="418" y2="276" style="stroke:var(--line);stroke-width:1.4"/>
+      <g class="p-orange"><text class="pt h" x="436" y="22">Trap 2 · correlated features trade weight</text></g>
+      <text class="sm" x="436" y="42">x₂ = x₁ + tiny noise (correlation 0.999), y = 2x₁ + noise</text>
+      <line x1="560" y1="58" x2="560" y2="262" style="stroke:var(--ink-2);stroke-width:1.2"/>
+      <text class="sm" x="560" y="276" text-anchor="middle">0</text>
+      <text x="480" y="92" text-anchor="end">sample 1</text><text x="480" y="158" text-anchor="end">sample 2</text><text x="480" y="224" text-anchor="end">sample 3</text>
+      <g class="p-blue"><rect class="pf" x="534" y="70" width="26" height="18" rx="3"/><text class="pt" x="528" y="84" text-anchor="end" style="font-size:12px">x₁ −0.87</text>
+        <rect class="pf" x="560" y="136" width="83" height="18" rx="3"/><text class="pt" x="648" y="150" style="font-size:12px">x₁ 2.77</text>
+        <rect class="pf" x="560" y="202" width="46" height="18" rx="3"/><text class="pt" x="611" y="216" style="font-size:12px">x₁ 1.53</text></g>
+      <g class="p-orange"><rect class="pf" x="560" y="90" width="87" height="18" rx="3"/><text class="pt" x="652" y="104" style="font-size:12px">x₂ 2.89</text>
+        <rect class="pf" x="537" y="156" width="23" height="18" rx="3"/><text class="pt" x="531" y="170" text-anchor="end" style="font-size:12px">x₂ −0.76</text>
+        <rect class="pf" x="560" y="222" width="14" height="18" rx="3"/><text class="pt" x="579" y="236" style="font-size:12px">x₂ 0.46</text></g>
+      <text class="h" x="752" y="100" text-anchor="end">sum 2.02</text><text class="h" x="752" y="166" text-anchor="end">sum 2.01</text><text class="h" x="752" y="232" text-anchor="end">sum 1.99</text>
+    </svg>
+    <figcaption><b>Figure.</b> Left: the same fitted model, read per unit and per standard deviation. Right: least squares on two near-copies, refitted on three bootstrap samples of 60 rows. The split between \(x_1\) and \(x_2\) jumps around; their sum stays near the true 2.</figcaption>
+  </figure>
+  <p class="f">Compare coefficients only on <b>standardized</b> features, and never read one coefficient of a group of <b>correlated</b> features on its own.</p>
+  <p class="notes-only">A linear model \(\hat y = b + w_1 x_1 + \dots + w_d x_d\) (Section 4.1) looks like its own explanation: \(w_j\) is the change in the prediction when \(x_j\) grows by one unit and the other features stay fixed. Both halves of that sentence hide a trap. <b>"One unit"</b> depends on the units you chose. The left panel fits house prices (in thousands of dollars) to area in square meters, age in years and distance to the city center in kilometers, on 200 made-up houses. Distance has the largest coefficient, −5.93 per kilometer, but a kilometer is a big step for a city house and a square meter is a tiny one. Multiplying each coefficient by its feature's standard deviation gives the effect of a typical change: +71.9 for 37 m² more area, −30.2 for 5.1 km farther out, −12.5 for 13.4 years older. Standardizing the features before fitting (Section 4.6) does the same thing and puts every coefficient on that common footing.</p>
+  <p class="notes-only"><b>"The other features stay fixed"</b> is the second trap. When two features move together, the data contain almost no rows in which one changes and the other does not, so the data cannot say how to split the effect between them. The right panel makes \(x_2\) a near-copy of \(x_1\) (correlation 0.999) and fits \(y = 2x_1 + \text{noise}\) on three bootstrap samples. The pairs \((-0.87, 2.89)\), \((2.77, -0.76)\) and \((1.53, 0.46)\) look like three different stories, including one in which \(x_1\) <i>lowers</i> the prediction. All three add up to about 2, and all three predict equally well. Ridge regression (Section 4.6) stabilizes the split by pushing it toward equal shares, but no method can tell you from these data which of the two the outcome "really" depends on.</p>
+  <div class="speaker">Left panel: ask which feature matters most before revealing the second column. Right panel: three equally good models, three different stories. That is the trap every later method inherits in some form.</div>
+</section>
+
+<section class="unit" data-id="c04-s15-permpred" data-title="Permutation importance, revisited">
+  <h3 class="sub">Permutation importance, revisited</h3>
+  <div class="ccards">
+    <div class="ccard p-teal"><b>Impurity importance (4.9)</b>Free with every forest, but computed on training data: it rewards noise features with many values.</div>
+    <div class="ccard p-purple f"><b>Permutation importance</b>Shuffle one column of held-out data and measure how much the error grows. Works for any model.</div>
+  </div>
+  <div class="f" data-widget="predict" data-answer="2" data-why="With an exact copy, a model such as ridge regression puts weight 1.5 on each copy instead of 3 on one. The damage of a shuffle grows with the square of the weight, so each copy shows about (1/2)² = 1/4 of the original importance.">
+    <p class="pq">A model uses \(x_1\) with weight 3. Now an exact copy of \(x_1\) is added and the refitted model splits the weight, 1.5 on each. What happens to the permutation importance of \(x_1\)?</p>
+    <ul><li>It stays the same</li><li>It halves</li><li>It drops to about a quarter</li><li>It drops to zero</li></ul>
+  </div>
+  <p class="notes-only">Section 4.9 introduced both scores and showed, on one forest, that impurity importance gives credit to pure noise while <dfn>permutation importance</dfn> on held-out data does not. Here is the definition in symbols. Let \(E\) be the model's error on held-out data, for example the mean squared error (MSE). Shuffle column \(j\), which keeps its values but puts them on the wrong rows, and recompute the error \(E_{\pi_j}\). The importance is</p>
+  <div class="eq notes-only">$$ \class{sym-imp}{I_j} \;=\; \frac{1}{K}\sum_{k=1}^{K} \bigl(E_{\pi_j^{(k)}} - E\bigr), $$</div>
+  <p class="notes-only">averaged over \(K\) shuffles because one shuffle is noisy. The model is never retrained: you measure how much <i>this</i> model depends on the column. Vote on the question, then step through the next slide.</p>
+  <div class="speaker">Recap 4.9 in one sentence per card. Then the vote; most people say "halves". Do not resolve it yet: the next slide does.</div>
+</section>
+
+<section class="unit" data-id="c04-s15-perm" data-title="Shuffle one column at a time">
+  <h3 class="sub">Shuffle one column at a time</h3>
+  <div class="bench reveal-target" data-widget="c4xpperm" data-title="Explainer · Permutation importance, one shuffle at a time"></div>
+  <p class="notes-only">The data are 200 held-out rows with \(y = 3x_1 + 1.5x_2 + \text{noise}\) (noise standard deviation 0.5) and a third feature \(x_3\) unrelated to \(y\). The model uses the true weights, so its MSE is only 0.23. Shuffling \(x_1\) raises the MSE by 19.3 on average over ten shuffles, shuffling \(x_2\) by 4.4 and shuffling \(x_3\) by 0. The ratio 19.3 / 4.4 ≈ 4.3 is close to \((3/1.5)^2 = 4\): for a linear model with independent standardized features, shuffling column \(j\) adds about \(2w_j^2\) to the MSE, because the shuffled value and the true value each contribute their variance.</p>
+  <p class="notes-only">The last step answers the vote. With an exact copy of \(x_1\) and the weight split 1.5 and 1.5, shuffling \(x_1\) costs 4.8 and shuffling the copy 4.9, each about a quarter of 19.3. The pair together is as important as \(x_1\) was alone, yet each member looks no more important than \(x_2\). Real data rarely contain exact copies, but strongly correlated features (temperature in two sensors, height in centimeters and in inches) behave the same way.</p>
+  <div class="box pit notes-only"><b>Pitfall · Shuffling invents impossible rows</b>
+    <p>Shuffling one of two correlated columns creates rows that never occur, such as a house with 300 m² of area and one room. The model is then judged on inputs far from its training data, where its answers mean little. Remedies: group correlated features and shuffle them together, or drop one and see how much the score changes when the model is retrained without it.</p>
+  </div>
+  <div class="speaker">Next through the five steps. Pause on step 4: zero importance means the model ignores x3, not that x3 is useless in the world. Then step 5 settles the vote: a quarter each.</div>
+</section>
+
+<section class="unit" data-id="c04-s15-pdp" data-title="Partial dependence and ICE">
+  <h3 class="sub">Partial dependence and ICE curves: how the prediction moves with one feature</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 720 300" role="img" aria-label="Individual conditional expectation curves for ten machines as their load goes from minus 2 to 2 standard deviations. Five type A machines rise with slope 3; five type B machines fall with slope minus 1. The partial dependence curve, their average, rises gently with slope 1 and describes no single machine.">
+      <line class="axis" x1="70" y1="276" x2="430" y2="276"/><line class="axis" x1="70" y1="20" x2="70" y2="276"/>
+      <line x1="70" y1="150" x2="430" y2="150" style="stroke:var(--line);stroke-dasharray:3 3"/>
+      <text class="sm" x="70" y="294" text-anchor="middle">−2</text><text class="sm" x="250" y="294" text-anchor="middle">0</text><text class="sm" x="430" y="294" text-anchor="middle">2</text>
+      <text class="sm" x="250" y="270" text-anchor="middle">load (standard deviations)</text>
+      <text class="sm" x="22" y="150" transform="rotate(-90 22 150)" text-anchor="middle">predicted wear</text>
+      <g class="p-blue"><line class="ps" x1="70.0" y1="250.3" x2="430.0" y2="58.3" style="stroke-width:1.6;opacity:.75"/></g>
+      <g class="p-blue"><line class="ps" x1="70.0" y1="245.8" x2="430.0" y2="53.8" style="stroke-width:1.6;opacity:.75"/></g>
+      <g class="p-blue"><line class="ps" x1="70.0" y1="228.1" x2="430.0" y2="36.1" style="stroke-width:1.6;opacity:.75"/></g>
+      <g class="p-blue"><line class="ps" x1="70.0" y1="237.8" x2="430.0" y2="45.8" style="stroke-width:1.6;opacity:.75"/></g>
+      <g class="p-blue"><line class="ps" x1="70.0" y1="259.8" x2="430.0" y2="67.8" style="stroke-width:1.6;opacity:.75"/></g>
+      <g class="p-orange"><line class="ps" x1="70.0" y1="116.2" x2="430.0" y2="180.2" style="stroke-width:1.6;opacity:.75"/></g>
+      <g class="p-orange"><line class="ps" x1="70.0" y1="122.1" x2="430.0" y2="186.1" style="stroke-width:1.6;opacity:.75"/></g>
+      <g class="p-orange"><line class="ps" x1="70.0" y1="114.6" x2="430.0" y2="178.6" style="stroke-width:1.6;opacity:.75"/></g>
+      <g class="p-orange"><line class="ps" x1="70.0" y1="131.5" x2="430.0" y2="195.5" style="stroke-width:1.6;opacity:.75"/></g>
+      <g class="p-orange"><line class="ps" x1="70.0" y1="113.8" x2="430.0" y2="177.8" style="stroke-width:1.6;opacity:.75"/></g>
+      <line x1="70.0" y1="182.0" x2="430.0" y2="118.0" style="stroke:var(--ink);stroke-width:4"/>
+      <g class="p-blue"><line class="ps" x1="466" y1="62" x2="500" y2="62" style="stroke-width:2"/><text class="pt h" x="510" y="67">ICE, type A machines</text><text class="sm" x="510" y="85">slope +3 each</text></g>
+      <g class="p-orange"><line class="ps" x1="466" y1="122" x2="500" y2="122" style="stroke-width:2"/><text class="pt h" x="510" y="127">ICE, type B machines</text><text class="sm" x="510" y="145">slope −1 each</text></g>
+      <line x1="466" y1="182" x2="500" y2="182" style="stroke:var(--ink);stroke-width:4"/><text class="h" x="510" y="187">Partial dependence</text><text class="sm" x="510" y="205">the average: slope +1,</text><text class="sm" x="510" y="221">true of no machine</text>
+    </svg>
+    <figcaption><b>Figure.</b> One ICE curve per machine (ten machines), and their average, the partial dependence curve. The model is \(f = x + 2xg + 0.5z\) with load \(x\), type \(g = +1\) (A) or \(-1\) (B), and \(z\) a per-machine offset.</figcaption>
+  </figure>
+  <p class="f">The thick average hides two opposite groups. Always look at the thin lines too.</p>
+  <p class="notes-only">Importance says <i>how much</i> a model relies on a feature, not <i>how</i>. A <dfn>partial dependence plot</dfn> (PDP) shows how. Pick a grid of values \(z\) for feature \(j\). For each \(z\), set feature \(j\) to \(z\) in every row of the data, keep the other features as they are, and average the predictions:</p>
+  <div class="eq notes-only">$$ \class{sym-pd}{\mathrm{PD}_j(z)} \;=\; \frac{1}{m}\sum_{i=1}^{m} f\bigl(z,\ \mathbf{x}^{(i)}_{-j}\bigr), $$</div>
+  <p class="notes-only">where \(\mathbf{x}^{(i)}_{-j}\) is row \(i\) without feature \(j\) and \(m\) is the number of rows. Before averaging, each row gives one curve: how <i>that</i> row's prediction would move if only feature \(j\) changed. These are the <dfn>individual conditional expectation</dfn> (ICE) curves, and the PDP is their average.</p>
+  <p class="notes-only">The figure shows why you should draw both. The model predicts the wear of ten machines from their load. For type A machines wear rises steeply with load (slope 3); for type B it falls slightly (slope −1). With five machines of each type, the partial dependence rises with slope \((5 \cdot 3 + 5 \cdot (-1))/10 = 1\): a gentle increase that describes none of the machines. Parallel ICE curves mean the feature acts the same way for every row, and the PDP is then a fair summary. Crossing or fanning ICE curves reveal an <b>interaction</b>: the effect of load depends on the type. A flat PDP can even hide two strong effects that cancel.</p>
+  <p class="notes-only">The PDP shares the pitfall of permutation importance: setting load to a high value in every row creates combinations that may never occur (a small machine at full load of a large one). Read the curve only where the data actually are; scikit-learn draws tick marks at the data's deciles for this reason.</p>
+  <div class="speaker">Cover the thin lines with your hand first and show only the thick one: "wear rises a bit with load." Then uncover. Ask what a maintenance planner would do differently for type B.</div>
+</section>
+
+<section class="unit" data-id="c04-s15-shapley" data-title="Shapley values: a fair share">
+  <h3 class="sub">Shapley values: share one prediction fairly among the features</h3>
+  <p class="f">Let the features join one at a time, record what each adds, and average over <b>every order</b> of joining.</p>
+  <div class="example f" data-title="Shapley values for three features">
+    <div class="ex-prob"><p>Power demand \(f = 50 + 6T + 4P + 3T\!\cdot\!S\) kW, with temperature \(T\), people \(P\) and sunshine \(S\) in standard deviations from a typical day. Explain \(x = (2, 1, 1)\), where \(f(x) = 72\). A feature that has not joined keeps its background value.</p></div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span><b>Coalition values.</b> \(v(\varnothing) = 50\), \(v(T) = 62\), \(v(P) = 54\), \(v(S) = 50\), \(v(T,P) = 66\), \(v(T,S) = 68\), \(v(P,S) = 54\), \(v(T,P,S) = 72\).</span></li>
+      <li><span><b>Six orders.</b> T joins first or before S (orders TPS, TSP, PTS): it adds 12 and S later adds 6. S joins before T (STP, SPT, PST): S adds 0 and T adds 18. P always adds 4.</span></li>
+      <li><span><b>Average.</b> \(\phi_T = (3\cdot 12 + 3\cdot 18)/6 = 15\), \(\phi_P = 4\), \(\phi_S = (3\cdot 6 + 3\cdot 0)/6 = 3\).</span></li>
+    </ol>
+    <p class="ex-ans">\(\phi = (15,\ 4,\ 3)\) kW, and \(50 + 15 + 4 + 3 = 72\): the shares add up exactly to the prediction.</p></div>
+  </div>
+  <p class="notes-only">The idea comes from cooperative game theory. A team of players earns a payout together; how should it be split so that each player's share reflects what they contributed? Shapley's answer (1953) is to imagine the players joining one by one in a random order, credit each with the increase in payout when they join, and average that credit over all \(n!\) orders. In machine learning the players are the \(\class{sym-n}{n}\) features and the payout is the prediction \(\class{sym-f}{f(x)}\) minus the <dfn>base value</dfn> \(\class{sym-base}{E[f]}\), the average prediction over the <dfn>background data</dfn>. The value of a <dfn>coalition</dfn> \(\class{sym-S}{S}\) of features, \(\class{sym-v}{v(S)}\), is the average prediction when the features in \(S\) take \(x\)'s values and the others keep their background values.</p>
+  <p class="notes-only">Here the background is four typical days, \((T, P, S) = (-1,-1,-1), (-1,1,1), (1,-1,1), (1,1,-1)\). Each column averages to 0 and \(T\) and \(S\) are uncorrelated, so every \(v(S)\) above equals the model evaluated with the unknown features set to 0. For example \(v(T) = 50 + 6\cdot 2 = 62\). Counting orders is the same as counting coalitions with weights, which gives the usual formula for the <dfn>Shapley value</dfn> of feature \(j\):</p>
+  <div class="eq notes-only">$$ \class{sym-phi}{\phi_j} \;=\; \sum_{S \subseteq N \setminus \{j\}} \frac{|S|!\,(n - |S| - 1)!}{n!}\,\Bigl[v\bigl(S \cup \{j\}\bigr) - v(S)\Bigr], $$</div>
+  <p class="notes-only">where \(N\) is the set of all features. The weight is the fraction of the \(n!\) orders in which exactly the features of \(S\) come before \(j\).</p>
+  <p class="notes-only">Read the example closely. People \(P\) enter the model only through \(4P\), so they add 4 in every order. Temperature and sunshine interact through \(3T\cdot S = 6\) at this input. That 6 appears only once both are known, so it is credited to whichever of the two joins second. Averaging over the orders splits it equally, 3 each. This is how Shapley values handle interactions: fairly, but by convention. Nothing in the data says the interaction "belongs" to temperature.</p>
+  <div class="speaker">Do step 2 on the board as a six-row table. Ask: who should get the 6 kW that appears only when temperature and sun are both known? The averaging answers "half each".</div>
+</section>
+
+<section class="unit" data-id="c04-s15-shapsim" data-title="Playground: Shapley waterfall">
+  <h3 class="sub">Explain any day: an exact Shapley waterfall</h3>
+  <div class="bench" data-widget="c4xpshap" data-title="Playground · Exact Shapley values for one prediction"></div>
+  <p class="notes-only">The <dfn>waterfall plot</dfn> starts at the base value and adds one bar per feature, up (rose) for a positive Shapley value and down (blue) for a negative one, until it reaches the prediction. The table under it lists what each feature adds in each of the six orders; its last row is the average, the Shapley value. The widget computes everything exactly, from the eight coalition values over the four background days.</p>
+  <p class="notes-only">Things to try. With the <b>Additive</b> model every order gives the same contributions, so each \(\phi_j\) is simply that feature's own term (\(6T\), \(4P\), \(2S\)). Switch to <b>With interaction</b> and set sunshine to 0: the interaction vanishes and temperature's share drops to \(6T\). Set \(T = -1.5\) and \(S = 2\): the interaction is now negative and splits as two equal negative halves. The <b>Tree-like</b> model has jumps instead of slopes; its base value is 58, not 50, because the average of a nonlinear model over the background is not the model at the average day. In every case the bars sum exactly to the prediction.</p>
+  <div class="speaker">Start on the worked example, (2, 1, 1). Move sunshine to 0, then to −1: ask the class to predict the T bar before you move the slider. End on the tree-like model and point at the base value.</div>
+</section>
+
+<section class="unit" data-id="c04-s15-shap" data-title="SHAP in practice">
+  <h3 class="sub">SHAP in practice: properties, algorithms and plots</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 210" role="img" aria-label="A force plot for the input T equals 2, P equals minus 1, S equals 1. The base value is 50 kW and the prediction 64 kW. Temperature pushes up by 15 and sunshine by 3; people push down by 4. The upward arrows end at the prediction from the left, the downward arrow from the right.">
+      <line class="axis" x1="40" y1="120" x2="720" y2="120"/>
+      <text class="sm" x="60" y="140" text-anchor="middle">40</text><text class="sm" x="237" y="140" text-anchor="middle">50</text><text class="sm" x="414" y="140" text-anchor="middle">60</text><text class="sm" x="591" y="140" text-anchor="middle">70</text><text class="sm" x="720" y="140" text-anchor="end">kW</text>
+      <g class="p-rose">
+        <path class="pf" d="M166.3,82 L422,82 L432,99 L422,116 L166.3,116 L176.3,99 Z"/><text class="pt h" x="296" y="105" text-anchor="middle">T = 2: +15</text>
+        <path class="pf" d="M432,82 L475,82 L485,99 L475,116 L432,116 L442,99 Z"/><text class="pt h" x="458" y="72" text-anchor="middle">S = 1: +3</text>
+      </g>
+      <g class="p-blue"><path class="pf" d="M495,82 L556,82 L546,99 L556,116 L495,116 L485,99 Z"/><text class="pt h" x="528" y="72" text-anchor="start">P = −1: −4</text></g>
+      <line x1="485.1" y1="46" x2="485.1" y2="120" style="stroke:var(--ink);stroke-width:2.4"/><text class="h" x="485.1" y="38" text-anchor="middle">f(x) = 64</text>
+      <line x1="237.1" y1="116" x2="237.1" y2="160" style="stroke:var(--ink-2);stroke-width:1.6;stroke-dasharray:4 3"/><text class="h" x="237.1" y="176" text-anchor="middle">base value E[f] = 50</text>
+      <text class="sm" x="40" y="202">pushes up (rose) meet pushes down (blue) at the prediction: 50 + 15 + 3 − 4 = 64</text>
+    </svg>
+    <figcaption><b>Figure.</b> A force plot of the same model for a hot, quiet, sunny day, \(x = (2, -1, 1)\). Arrow lengths are the Shapley values.</figcaption>
+  </figure>
+  <div class="eq f">$$ f(x) \;=\; \underbrace{E[f]}_{\text{base value}} \;+\; \sum_{j=1}^{n} \phi_j \qquad\text{(efficiency: always exact)} $$</div>
+  <p class="notes-only">Shapley values are the only way to split a payout that satisfies four reasonable requirements at once. <dfn>Efficiency</dfn>: the shares add up to \(f(x) - E[f]\), so nothing is lost or invented. <b>Symmetry</b>: two features that add the same to every coalition get the same share. <b>Dummy</b>: a feature that never changes the prediction gets 0. <b>Additivity</b>: the explanation of a sum of two models (for example the trees of a forest) is the sum of their explanations. <dfn>SHAP</dfn> (Lundberg and Lee, 2017) recast feature attribution in these terms and gave practical algorithms; the name is also that of the widely used Python library.</p>
+  <p class="notes-only">The catch is cost. Exact values need \(v(S)\) for all \(2^n\) coalitions, each an average over the background: about a million coalitions for 20 features. Two algorithms make SHAP usable. <dfn>KernelSHAP</dfn> is model-agnostic: it evaluates the model on a sample of coalitions and fits a weighted linear regression whose coefficients approximate the Shapley values. It is slow and its answers carry sampling noise. <dfn>TreeSHAP</dfn> (Lundberg and colleagues, 2020) works only for trees and tree ensembles, but computes exact values in time polynomial in the tree depth by following the paths of each tree, which makes it fast enough for forests and XGBoost models with thousands of trees (Section 4.9). For neural networks, the library offers gradient-based approximations.</p>
+  <p class="notes-only">The plots. A <dfn>force plot</dfn>, as above, shows one prediction on one line. A waterfall plot shows the same numbers as steps. Computing SHAP values for every row of a dataset turns local explanations into global ones: the average of \(|\phi_j|\) over the rows ranks the features, and a "beeswarm" summary plot draws one dot per row and feature, positioned by \(\phi_j\) and colored by the feature's value, so you see both how much a feature matters and in which direction. The code at the end of this section shows the library calls.</p>
+  <div class="logo-grid compact notes-only" data-widget="logos">
+    <a href="https://shap.readthedocs.io/" data-logo="shap"><b>SHAP</b><span>Shapley values for any model</span></a>
+    <a href="https://lime-ml.readthedocs.io/" data-logo="lime"><b>LIME</b><span>local surrogate explanations</span></a>
+    <a href="https://scikit-learn.org/stable/inspection.html" data-logo="scikitlearn"><b>scikit-learn inspection</b><span>permutation importance, partial dependence</span></a>
+    <a href="https://interpret.ml/" data-logo="interpretml"><b>InterpretML</b><span>interpretable models and explainers</span></a>
+    <a href="https://captum.ai/" data-logo="captum"><b>Captum</b><span>attributions for PyTorch models</span></a>
+  </div>
+  <div class="speaker">Read the force plot left to right: the base value, two rose arrows push to 68, the blue arrow pulls back to 64. Then the equation: this is the property that makes SHAP the default, the bars always add up.</div>
+</section>
+
+<section class="unit" data-id="c04-s15-lime" data-title="LIME: a line around one point">
+  <h3 class="sub">LIME: fit a simple model around one point</h3>
+  <div class="bench" data-widget="c4xplime" data-title="Playground · LIME: a weighted line around one point"></div>
+  <p class="notes-only"><dfn>LIME</dfn> (Ribeiro, Singh and Guestrin, 2016) takes a more direct route to a local explanation. To explain the black box \(f\) at the input \(x_0\): draw many sample inputs, ask \(f\) for its prediction at each, weight each sample by how close it is to \(x_0\), and fit a simple model, usually linear, to the weighted samples. That simple model is a local <dfn>surrogate model</dfn>, and its coefficients are the explanation: "near this input, the prediction rises by 1.5 per unit of \(x\)."</p>
+  <p class="notes-only">The playground does this in one dimension, where you can see everything. The black box is \(f(x) = \sin(1.6x) + 0.35x\). As the lime package does for tabular data, the samples are drawn from the training distribution (here normal with standard deviation 1.5), not only near \(x_0\), and each gets the weight \(\sqrt{\exp(-d^2/w^2)}\), where \(d\) is its distance to \(x_0\) and \(w\) is the <dfn>kernel width</dfn>. The rose line is LIME's fit, the dashed teal line the true tangent. "Points that count" is the effective number of samples, \((\sum w_i)^2 / \sum w_i^2\).</p>
+  <p class="notes-only">Things to try. At \(x_0 = 0.4\) with 40 samples and width 0.75 (the package's default for one feature, \(0.75\sqrt{\text{number of features}}\) in standardized units), LIME reports a slope of 1.08 while the true local slope is 1.63: the window is wide enough to include the bend of the curve. Narrow it to 0.3 and the slope moves to 1.48. Narrow it to 0.1 and only about five points count, so pressing New sample makes the explanation jump. Widen it to 3 and the line describes the whole curve (slope 0.56). There is no width that is right everywhere: LIME's answer depends on a setting the user chooses, and on chance.</p>
+  <div class="speaker">Start at the defaults, then drag the width both ways. The punch line: the same model, the same point, three different explanations, depending on one knob. Ask what a regulator would think of that.</div>
+</section>
+
+<section class="unit" data-id="c04-s15-beyond" data-title="Images and what-ifs">
+  <h3 class="sub">Images and what-ifs: saliency maps and counterfactuals</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 290" role="img" aria-label="Left: a saliency map. A small grayscale image of a handwritten seven with a heat overlay that is strongest on the stroke pixels the class score depends on. Right: a counterfactual for a loan model. Income in thousands of dollars across, years at the current job up. The applicant at income 35 and 2 years is denied with probability of approval 0.38. Raising income to 40 or years to 3 reaches the decision boundary and the loan is approved.">
+      <g class="p-purple"><text class="pt h" x="20" y="22">Saliency: which pixels matter?</text></g>
+      <g transform="translate(30,44)">
+        <rect x="0" y="0" width="168" height="168" style="fill:var(--sunk);stroke:var(--line)"/>
+        <path d="M28,34 H140 L84,150" style="fill:none;stroke:var(--ink-2);stroke-width:16;stroke-linecap:round;stroke-linejoin:round"/>
+        <text class="sm" x="84" y="190" text-anchor="middle">input image</text>
+      </g>
+      <text class="h" x="226" y="134" text-anchor="middle">→</text>
+      <g transform="translate(250,44)">
+        <rect x="0" y="0" width="168" height="168" style="fill:var(--sunk);stroke:var(--line)"/>
+        <path d="M28,34 H140 L84,150" style="fill:none;stroke:var(--line);stroke-width:16;stroke-linecap:round;stroke-linejoin:round"/>
+        <g class="p-rose"><circle class="pd" cx="138" cy="36" r="14" style="opacity:.75"/><circle class="pd" cx="118" cy="78" r="12" style="opacity:.6"/><circle class="pd" cx="60" cy="34" r="9" style="opacity:.45"/><circle class="pd" cx="96" cy="124" r="8" style="opacity:.35"/></g>
+        <text class="sm" x="84" y="190" text-anchor="middle">|∂ score / ∂ pixel|</text>
+      </g>
+      <line x1="440" y1="14" x2="440" y2="276" style="stroke:var(--line);stroke-width:1.4"/>
+      <g class="p-green"><text class="pt h" x="456" y="22">Counterfactual: what would change it?</text></g>
+      <line class="axis" x1="470" y1="250" x2="740" y2="250"/><line class="axis" x1="470" y1="50" x2="470" y2="250"/>
+      <text class="sm" x="470" y="266" text-anchor="middle">20</text><text class="sm" x="605" y="266" text-anchor="middle">40</text><text class="sm" x="740" y="266" text-anchor="middle">60</text>
+      <text class="sm" x="605" y="284" text-anchor="middle">income (thousand $)</text>
+      <text class="sm" x="462" y="254" text-anchor="end">0</text><text class="sm" x="462" y="154" text-anchor="end">3</text><text class="sm" x="462" y="54" text-anchor="end">6</text>
+      <text class="sm" x="452" y="150" transform="rotate(-90 452 150)" text-anchor="middle">years at job</text>
+      <line x1="470" y1="50" x2="672.5" y2="250" style="stroke:var(--ink);stroke-width:2;stroke-dasharray:6 4"/>
+      <text class="sm" x="520" y="236">denied</text><text class="sm" x="660" y="80">approved</text>
+      <path d="M576.3,183.3 L601,183.3" style="stroke:var(--p-green);stroke-width:2"/><path d="M571.3,178 L571.3,156" style="stroke:var(--p-green);stroke-width:2"/>
+      <g class="p-rose"><circle class="pd" cx="571.3" cy="183.3" r="6"/><text class="pt h" x="560" y="212" text-anchor="middle">you: 35, 2 years</text><text class="pt" x="560" y="228" text-anchor="middle" style="font-size:12px">p = 0.38, denied</text></g>
+      <g class="p-green"><circle class="pd" cx="605" cy="183.3" r="6"/><text class="pt h" x="614" y="188">income 40</text><circle class="pd" cx="571.3" cy="150" r="6"/><text class="pt h" x="582" y="140">3 years</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> Left, schematic: a saliency map highlights the pixels whose change would move the class score most. Right: the loan model \(p = \sigma(-5 + 0.1\cdot\text{income} + 0.5\cdot\text{years})\) denies the applicant (\(p = 0.38\)); two counterfactuals reach the boundary \(p = 0.5\).</figcaption>
+  </figure>
+  <p class="f">Saliency answers "where did the network look?"; a <b>counterfactual</b> answers "what would have to change?".</p>
+  <p class="notes-only">For images, the features are thousands of pixels, and Shapley values over single pixels are neither cheap nor readable. A <dfn>saliency map</dfn> uses the network's own gradient instead: backpropagation (Section 7.1) gives \(\partial\, \text{score}_c / \partial\, \text{pixel}\) for the class score \(c\), and its magnitude, drawn as a heat map, shows which pixels a small change would affect most (Simonyan and colleagues, 2013). Refinements such as integrated gradients and Grad-CAM (gradient-weighted class activation mapping) smooth these maps; Section 9.1 explains the convolutional networks they are applied to. Treat them with care: Adebayo and colleagues (2018) showed that some popular saliency methods produce almost the same maps for a trained network and for one with random weights, which means those maps describe the image more than the model.</p>
+  <p class="notes-only">A <dfn>counterfactual explanation</dfn> (Wachter and colleagues, 2018) answers the question a rejected applicant actually asks: what is the smallest change that would flip the decision? In the loan model above, the applicant earns 35 thousand dollars and has 2 years at the current job, so the score is \(-5 + 3.5 + 1 = -0.5\) and the approval probability \(\sigma(-0.5) = 0.38\). The decision boundary is score 0. Changing only income, \(0.1\cdot \text{income} = 5 - 1\) gives 40; changing only years, \(0.5\cdot\text{years} = 5 - 3.5\) gives 3. Good counterfactuals change few features, change features a person can act on (not age or birthplace), and stay realistic. They need no access to the model's insides, only to its predictions, and they say nothing about why the model drew its boundary where it did.</p>
+  <div class="speaker">Two quick ideas, one per side. For the right panel, read the two sentences an applicant would receive: "approved if your income were 40,000" or "approved after one more year at your job." Which is more useful? Which is fairer?</div>
+</section>
+
+<section class="unit" data-id="c04-s15-pitfalls" data-title="What explanations cannot tell you">
+  <h3 class="sub">What explanations cannot tell you</h3>
+  <div class="ccards">
+    <div class="ccard p-rose f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="12" rx="2"/><path d="M9 21h6M12 17v4M8 10h8"/></svg><b>The model, not the world</b>An explanation describes what the model computes. If the model is wrong, it faithfully explains a wrong model.</div>
+    <div class="ccard p-orange f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="6" cy="12" r="3"/><circle cx="18" cy="12" r="3"/><path d="M9 12h6M13 9l2 3-2 3"/><path d="M4 4l16 16"/></svg><b>Not cause and effect</b>A large Shapley value for ice-cream sales in a drowning model does not mean ice cream causes drowning.</div>
+    <div class="ccard p-gold f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-6 4 4 4-7 5 9"/><path d="M3 20h18"/></svg><b>Unstable</b>Correlated features, sampling and settings such as LIME's width change the answer.</div>
+    <div class="ccard p-purple f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 8c2-3 6-3 8 0s6 3 8 0M4 16c2-3 6-3 8 0s6 3 8 0"/></svg><b>Can be gamed</b>A model can be built to look fair to SHAP and LIME while it discriminates.</div>
+  </div>
+  <p class="notes-only"><b>An explanation of the model is not an explanation of the world.</b> Every method in this section asks how the <i>model's output</i> depends on its inputs. If the model learned from biased or leaky data, the explanation will report that faithfully, and an explanation that "makes sense" is no proof that the model is right. This is also why explanations are good debugging tools: they show what the model learned, which is exactly what you want to compare with what you know.</p>
+  <p class="notes-only"><b>Correlation is not causation.</b> A feature with a large Shapley value is one the model leans on, not one that drives the outcome. If two features move together in the data (summer temperature and ice-cream sales, say), the model may use whichever is more convenient, and the explanation will name that one. To answer "what happens if we <i>change</i> \(x_j\)?" you need causal reasoning or an experiment, not a feature attribution. Counterfactual explanations are phrased as what-ifs, but they are what-ifs about the model's decision, not about the world.</p>
+  <p class="notes-only"><b>Explanations can be unstable.</b> You have seen three sources: correlated features that trade credit (coefficients, permutation importance), sampling noise (KernelSHAP, LIME), and user-chosen settings (LIME's kernel width, SHAP's background data). Two models with equal accuracy can give different explanations of the same data. Report explanations with their settings, and check that they hold up across random seeds and retrained models.</p>
+  <p class="notes-only"><b>Explanations can be gamed.</b> Slack and colleagues (2020) built a classifier that discriminates by race on real inputs but detects the unusual perturbed inputs that LIME and KernelSHAP generate, and answers those with an innocent model. The explanations then show nothing wrong. An explanation produced by the party that built the model is therefore not an audit. Section 1.4 discusses fairness checks that look at outcomes directly, such as error rates per group, which are harder to fool.</p>
+  <div class="speaker">One card per click. For the last one, tell the Slack et al. story in two sentences. Then ask: if you were auditing a lender's model, what would you ask for besides SHAP plots? Error rates per group, from 1.4.</div>
+</section>
+
+<section class="unit" data-id="c04-s15-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c04-s15-q1" data-answer="1">
+    <p class="pq">A model predicts a patient's risk. For one patient, the SHAP value of "blood pressure" is large and positive. Which conclusion is justified?</p>
+    <ul><li>Lowering this patient's blood pressure would lower their actual risk</li><li>For this patient, the blood-pressure value pushes the model's prediction above its average prediction</li><li>Blood pressure is the most important feature for every patient</li><li>The model is correct for this patient</li></ul>
+  </div>
+  <div class="speaker">B. A SHAP value describes this model's output for this input, compared with the base value. A is a causal claim about the world. C is a global claim from a single local value. D: explanations say nothing about whether the prediction is right.</div>
+</section>
+
+<section class="unit" data-id="c04-s15-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Global explanations describe the whole model; local ones explain one prediction. Prefer an interpretable model when it is nearly as accurate.</li>
+    <li class="f">Compare coefficients only on standardized features; correlated features trade weight.</li>
+    <li class="f">Permutation importance: shuffle a held-out column, measure the damage. Correlated features share and shrink it.</li>
+    <li class="f">Partial dependence averages the individual conditional expectation (ICE) curves; draw both to see interactions.</li>
+    <li class="f">Shapley values average each feature's contribution over all orders and add up exactly to \(f(x) - E[f]\). SHAP computes them (TreeSHAP exactly, KernelSHAP approximately); LIME fits a weighted line nearby.</li>
+    <li class="f">Explanations describe the model, not causes in the world, and can be unstable or gamed.</li>
+  </ul>
+  <div class="speaker">This closes Chapter 4. The same tools work on the neural networks of Chapters 6 to 9, where the need for them only grows.</div>
+</section>
+
+<section class="unit practice" data-id="c04-s15-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="num" data-answer="9" data-tol="0.01" data-label="\(\phi_T\) =">
+      <p>Same building model, \(f = 50 + 6T + 4P + 3T\cdot S\), same background (every \(v(S)\) is the model with the unknown features set to 0). Explain the day \(x = (T, P, S) = (1, 0, 2)\). What is the Shapley value of temperature, \(\phi_T\), in kW?</p>
+      <div class="hint">\(T\) has its own term \(6T\) and shares the interaction \(3T\cdot S\) equally with \(S\). Giving the whole interaction to \(T\) gives 12.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Own term: \(6 \cdot 1 = 6\). \(P = 0\) adds nothing.</span></li>
+          <li><span>Interaction at this input: \(3 \cdot 1 \cdot 2 = 6\). It appears only when both \(T\) and \(S\) are known, so in half of the orders \(T\) gets it and in the other half \(S\) does.</span></li>
+          <li><span>\(\phi_T = 6 + 6/2 = 9\), \(\phi_S = 3\), \(\phi_P = 0\). Check: \(50 + 9 + 0 + 3 = 62 = f(x)\).</span></li>
+        </ol>
+        <p class="ex-ans">\(\phi_T = 9\) kW.</p>
+      </div>
+      <script type="text/x-python" class="key">
+import itertools
+f = lambda T, P, S: 50 + 6 * T + 4 * P + 3 * T * S
+x = (1, 0, 2)
+def v(S):
+    z = [x[j] if j in S else 0 for j in range(3)]
+    return f(*z)
+phi = [0.0] * 3
+for order in itertools.permutations(range(3)):
+    S = []
+    for j in order:
+        phi[j] += (v(S + [j]) - v(S)) / 6
+        S.append(j)
+answer = phi[0]
+</script>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.04" data-tol="0.001" data-label="\(\phi_3\) =">
+      <p>A default-risk classifier has base value \(E[f] = 0.30\) (its average predicted probability). For one applicant it predicts 0.41, and the SHAP values of the first two features are \(+0.12\) and \(-0.05\). The model has three features. What is the SHAP value of the third?</p>
+      <div class="hint">Use efficiency: the base value plus all SHAP values equals the prediction. Forgetting the base value gives 0.34.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Efficiency: \(0.30 + 0.12 - 0.05 + \phi_3 = 0.41\).</span></li>
+          <li><span>\(\phi_3 = 0.41 - 0.30 - 0.12 + 0.05 = 0.04\).</span></li>
+        </ol>
+        <p class="ex-ans">\(\phi_3 = +0.04\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+answer = 0.41 - 0.30 - 0.12 + 0.05
+</script>
+    </div>
+    <div class="pq" data-type="choice" data-answer="2">
+      <p>In a linear model with independent standardized features, shuffling feature \(x_1\) (weight 4) on held-out data raises the mean squared error (MSE) by 32. An exact copy of \(x_1\) is added and the refitted ridge model puts weight 2 on each copy. About how much does shuffling one copy now raise the MSE?</p>
+      <ol>
+        <li>32<span class="why">The model now uses each copy only half as much, so shuffling one does less damage.</span></li>
+        <li>16<span class="why">Halving the weight does not halve the damage: the error grows with the square of the weight.</span></li>
+        <li>8<span class="why">Right. The increase is about \(2w^2\): \(2\cdot 4^2 = 32\) before, \(2\cdot 2^2 = 8\) now, a quarter.</span></li>
+        <li>0<span class="why">Zero would need the model to ignore the shuffled copy. It still uses it with weight 2; only the other copy is intact.</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>For a standardized feature, shuffling replaces \(x_1\) by an independent value with the same variance 1, so the prediction error gains \(w(x_1' - x_1)\), whose variance is \(w^2 \cdot 2\).</span></li>
+          <li><span>Before: \(2 \cdot 4^2 = 32\), as given. After: \(2 \cdot 2^2 = 8\).</span></li>
+        </ol>
+        <p class="ex-ans">About 8, a quarter of 32.</p>
+      </div>
+      <script type="text/x-python" class="key">
+answer = 2 * 2 ** 2
+</script>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="1048576" data-min="1" data-max="9" data-log>
+      <p>Estimate: exact Shapley values for a model with 20 features need the coalition value \(v(S)\) for every subset of the features. How many subsets is that?</p>
+      <div class="why">Each feature is either in or out of a coalition: \(2^{20} = 1{,}048{,}576\), about a million, and each is an average over the background data.</div>
+      <div class="sol"><p>Every subset is a choice of in or out for each of the 20 features: \(2^{20} = 1{,}048{,}576\). That is why KernelSHAP samples coalitions and TreeSHAP exploits the structure of trees.</p></div>
+      <script type="text/x-python" class="key">
+answer = 2 ** 20
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>If the partial dependence plot of a feature is flat, the model's predictions <mark data-fix="may still depend strongly on it" data-alts="depend on it only for outliers|depend on it only through its average">do not depend on it</mark>.</p>
+      <div class="why">The PDP is an average of ICE curves. Rows whose predictions rise and rows whose predictions fall can cancel exactly, as in the machine example with more type B machines. Draw the ICE curves before concluding a feature does nothing.</div>
+    </div>
+    <div class="pq" data-type="sort" data-bins="Global: the whole model|Local: one prediction">
+      <p>Sort each explanation by what it describes.</p>
+      <ul>
+        <li data-bin="0">Permutation importance on a test set<span class="why">it measures how much the error over the whole test set grows.</span></li>
+        <li data-bin="1">A SHAP waterfall for one customer<span class="why">it splits one prediction into feature contributions.</span></li>
+        <li data-bin="0">A partial dependence plot<span class="why">it averages over every row of the data.</span></li>
+        <li data-bin="1">A LIME explanation<span class="why">it fits a line around one input.</span></li>
+        <li data-bin="1">"You would be approved with an income of 40,000"<span class="why">a counterfactual is about one input's decision.</span></li>
+        <li data-bin="0">The mean of |SHAP value| over all rows<span class="why">averaging local values over a dataset gives a global ranking.</span></li>
+      </ul>
+      <div class="why">Global methods summarize the model over a dataset; local methods explain one input. Many local methods become global when you aggregate them over rows.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,2">
+      <p>A house-price model fitted on raw features has coefficients +1.94 per m² of area and −5.93 per km of distance. A colleague says distance matters about three times as much as area. Is that right?</p>
+      <ol class="a"><li>Yes</li><li>No, not from these numbers</li></ol>
+      <ol class="r"><li>A negative coefficient always matters less than a positive one</li><li>Coefficients measure correlation, not size</li><li>Each coefficient is per unit, and a kilometer and a square meter are very different steps; compare them per standard deviation</li><li>Linear models cannot be explained</li></ol>
+      <div class="why">Multiply by each feature's standard deviation (37 m² and 5.1 km in the section's data): +71.9 versus −30.2. Per typical change, area matters more than twice as much as distance. Standardize before comparing coefficients.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of permutation importance for one feature in order.</p>
+      <ol><li>Train the model on the training set</li><li>Compute its error on held-out data</li><li>Shuffle the column of the feature in the held-out data</li><li>Compute the error again with the shuffled column</li><li>Repeat the shuffle a few times and average the increase in error</li></ol>
+      <ul class="trap"><li>Retrain the model on the shuffled data<span class="why">permutation importance measures how much the trained model relies on the column; retraining measures something else (and costs a full training run per feature).</span></li></ul>
+      <div class="why">The model is fixed; only the held-out column is shuffled. The increase in error, averaged over a few shuffles, is the importance.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">Our churn model's SHAP plot shows "number of support calls" as the top feature with positive values. What does that mean?</div>
+      <div class="reply"><span class="s">For many customers, a high number of support calls pushes the predicted churn probability above the model's average prediction.</span> <span class="s bad">So support calls cause customers to leave, and we should make calls harder to place.<span class="why">SHAP describes the model, not causes. Unhappy customers both call more and leave more; blocking calls would not fix the reason they are unhappy.</span></span> <span class="s">The values for each customer, plus the base value, add up exactly to that customer's prediction.</span> <span class="s bad">Because SHAP is exact, the explanation also proves the model's predictions are correct.<span class="why">Efficiency means the attributions add up to the model's output, right or wrong. Accuracy has to be checked on held-out data.</span></span></div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: why can permutation importance make two strongly correlated features both look unimportant?</p>
+      <div class="model">When two features carry the same information, the model can split its reliance between them, so shuffling either one destroys only part of what the model uses and the error rises only a little. Each then looks unimportant, though removing both would hurt a lot. Shuffling one of them also creates unrealistic rows, so the measured damage says little about real inputs.</div>
+      <ul class="ideas"><li>the model splits the weight between the correlated features</li><li>shuffling one leaves the other to carry the information</li><li>the pair together matters much more than either alone</li><li>shuffling creates unrealistic combinations</li></ul>
+    </div>
+  </div>
+</section>
+
+<section class="unit py" data-id="c04-s15-pyshap" data-title="Exact Shapley values from scratch">
+  <h3 class="sub">Exact Shapley values from scratch</h3>
+  <p class="notes-only">The cell computes Shapley values by brute force, exactly as the definition says: every order of the features, the value of each growing coalition as an average over the background data, and the average contribution. It reproduces the worked example, checks efficiency, and then explains the tree-like model of the playground, whose base value is not 50.</p>
+  <div class="cell" data-cell="c04-s15-shapley"><script type="text/x-python">
+import itertools
+import numpy as np
+
+background = np.array([[-1, -1, -1], [-1, 1, 1], [1, -1, 1], [1, 1, -1]], dtype=float)   # four typical days
+
+def f_inter(X):                                   # X: (rows, 3) with columns T, P, S
+    T, P, S = X[:, 0], X[:, 1], X[:, 2]
+    return 50 + 6 * T + 4 * P + 3 * T * S
+
+def f_tree(X):
+    hot = X[:, 0] > 0.5
+    return 50 + 12 * hot + 4 * X[:, 1] + 8 * (hot & (X[:, 2] > 0))
+
+def value(f, x, S, bg):
+    """v(S): average prediction over the background with the features in S set to x's values."""
+    Z = bg.copy()
+    Z[:, S] = x[S]
+    return f(Z).mean()
+
+def shapley(f, x, bg):
+    n = len(x)
+    phi = np.zeros(n)
+    orders = list(itertools.permutations(range(n)))
+    for order in orders:
+        S = []
+        for j in order:
+            phi[j] += value(f, x, S + [j], bg) - value(f, x, S, bg)
+            S.append(j)
+    return phi / len(orders)
+
+for name, f in [("with interaction", f_inter), ("tree-like", f_tree)]:
+    x = np.array([2.0, 1.0, 1.0])
+    phi, base, fx = shapley(f, x, background), value(f, x, [], background), f(x[None, :])[0]
+    print(f"{name:17s} base {base:5.1f}  phi (T, P, S) = {np.round(phi, 2)}  base + sum = {base + phi.sum():5.1f}  f(x) = {fx:5.1f}")
+
+print("coalitions needed for n features:", {n: 2 ** n for n in (3, 10, 20, 30)})
+</script></div>
+</section>
+
+<section class="unit py" data-id="c04-s15-pyperm" data-title="Permutation importance and partial dependence">
+  <h3 class="sub">Permutation importance and partial dependence from scratch</h3>
+  <p class="notes-only">The first cell fits ridge regression (Section 4.6) on data in which \(x_4\) is a near-copy of \(x_1\), then computes permutation importance on held-out data. Compare the importance of \(x_1\) with and without its copy: it falls from about 18 to about 4.7, and the copy gets about 4.2.</p>
+  <div class="cell" data-cell="c04-s15-perm"><script type="text/x-python">
+import numpy as np
+
+rng = np.random.default_rng(0)
+m = 400
+X = rng.normal(size=(m, 3))
+y = 3 * X[:, 0] + 1.5 * X[:, 1] + 0.5 * rng.normal(size=m)          # x3 is unrelated to y
+X_copy = np.c_[X, X[:, 0] + 0.01 * rng.normal(size=m)]              # x4: a near-copy of x1
+
+def ridge(X, y, lam=1.0):
+    Xb = np.c_[X, np.ones(len(X))]
+    I = np.eye(Xb.shape[1]); I[-1, -1] = 0                          # do not shrink the intercept
+    return np.linalg.solve(Xb.T @ Xb + lam * I, Xb.T @ y)
+
+def predict(w, X):
+    return np.c_[X, np.ones(len(X))] @ w
+
+def permutation_importance(w, X, y, repeats=10, seed=1):
+    r = np.random.default_rng(seed)
+    base = np.mean((predict(w, X) - y) ** 2)
+    out = []
+    for j in range(X.shape[1]):
+        rises = []
+        for _ in range(repeats):
+            Xs = X.copy()
+            Xs[:, j] = r.permutation(Xs[:, j])                      # shuffle one column, keep the model
+            rises.append(np.mean((predict(w, Xs) - y) ** 2) - base)
+        out.append(np.mean(rises))
+    return np.array(out)
+
+tr, te = slice(0, 300), slice(300, None)
+for name, Z in [("x1, x2, x3", X), ("x1, x2, x3, copy of x1", X_copy)]:
+    w = ridge(Z[tr], y[tr])
+    print(f"{name:24s} weights {np.round(w[:-1], 2)}  importance {np.round(permutation_importance(w, Z[te], y[te]), 2)}")
+</script></div>
+  <p class="notes-only">The second cell computes ICE curves and their average, the partial dependence, for the machine-wear model of the figure. Nothing here needs a library: set the feature to each grid value in every row and call the model.</p>
+  <div class="cell" data-cell="c04-s15-pdp"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+rng = np.random.default_rng(4)
+m = 10
+data = np.c_[rng.uniform(-2, 2, m), np.repeat([1, -1], m // 2), rng.normal(0, 1.2, m)]   # load, type (+1 A, -1 B), offset
+
+def model(X):
+    load, g, z = X[:, 0], X[:, 1], X[:, 2]
+    return load + 2 * load * g + 0.5 * z
+
+grid = np.linspace(-2, 2, 21)
+ice = np.zeros((m, len(grid)))
+for k, value in enumerate(grid):
+    Xg = data.copy()
+    Xg[:, 0] = value                       # set the load to the grid value in every row
+    ice[:, k] = model(Xg)
+pdp = ice.mean(axis=0)
+
+for i in range(m):
+    plt.plot(grid, ice[i], color="tab:blue" if data[i, 1] > 0 else "tab:orange", alpha=0.6)
+plt.plot(grid, pdp, color="black", linewidth=3, label="partial dependence")
+plt.xlabel("load"); plt.ylabel("predicted wear"); plt.legend(); plt.title("ICE curves (thin) and their average")
+plt.show()
+print("slope of the partial dependence:", round((pdp[-1] - pdp[0]) / 4, 2), "| ICE slopes:", sorted(set(np.round((ice[:, -1] - ice[:, 0]) / 4, 2))))
+</script></div>
+</section>
+
+<section class="unit py" data-id="c04-s15-morepy" data-title="More Python for this section">
+  <h3 class="sub">More Python: scikit-learn, SHAP and LIME</h3>
+  <p>The notes hold three more listings:</p>
+  <ul><li>permutation importance and partial dependence with scikit-learn,</li><li>SHAP values and plots with the shap library,</li><li>a LIME explanation with the lime library.</li></ul>
+  <p class="notes-only">scikit-learn has both global methods built in: <code>sklearn.inspection.permutation_importance</code> and <code>sklearn.inspection.partial_dependence</code> (and <code>PartialDependenceDisplay.from_estimator</code>, which draws the plot; the cell below draws it with plain matplotlib instead). Running this cell makes your browser download scikit-learn, about 75 MB, once.</p>
+  <div class="cell notes-only" data-cell="c04-s15-sklearn"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+from sklearn.ensemble import RandomForestRegressor
+from sklearn.inspection import permutation_importance, partial_dependence
+
+rng = np.random.default_rng(0)
+X = rng.normal(size=(400, 3))
+y = 3 * X[:, 0] + 1.5 * X[:, 1] + 0.5 * rng.normal(size=400)
+forest = RandomForestRegressor(n_estimators=50, random_state=0).fit(X[:300], y[:300])
+
+r = permutation_importance(forest, X[300:], y[300:], n_repeats=10, random_state=0)
+for j in range(3):
+    print(f"x{j + 1}: drop in R^2 {r.importances_mean[j]:.3f} +/- {r.importances_std[j]:.3f}")   # R^2: the default score of a regressor
+
+pd = partial_dependence(forest, X[300:], features=[0], kind="both", grid_resolution=30)
+grid = pd["grid_values"][0]
+plt.plot(grid, pd["individual"][0][:40].T, color="tab:blue", alpha=0.25)    # 40 ICE curves
+plt.plot(grid, pd["average"][0], color="black", linewidth=3, label="partial dependence")
+plt.xlabel("x1"); plt.ylabel("prediction"); plt.legend(); plt.title("Random forest: ICE and partial dependence")
+plt.show()
+</script></div>
+  <p class="notes-only">The shap library computes SHAP values for most models. <code>shap.Explainer</code> picks an algorithm for the model it is given (for a forest it builds a <code>TreeExplainer</code>, which runs TreeSHAP), and the plots take its output directly. The listing was run with shap 0.54 and lime 0.2.</p>
+  <div class="cell notes-only" data-cell="c04-s15-shaplib" data-static data-note="The shap library does not run in the browser. Install it with pip install shap and run this in Colab or your own Python."><script type="text/x-python">
+import shap
+from sklearn.datasets import fetch_california_housing
+from sklearn.ensemble import RandomForestRegressor
+
+X, y = fetch_california_housing(return_X_y=True, as_frame=True)
+model = RandomForestRegressor(n_estimators=100, max_depth=8, random_state=0).fit(X, y)
+
+explainer = shap.Explainer(model, X.sample(100, random_state=0))   # background data: 100 rows
+shap_values = explainer(X.iloc[:500])                              # one SHAP value per row and feature
+print(shap_values.base_values[0], shap_values.base_values[0] + shap_values.values[0].sum())   # about 1.93 and 4.475 = f(row 0)
+
+shap.plots.waterfall(shap_values[0])     # one prediction, from the base value to f(x)
+shap.plots.beeswarm(shap_values)         # every row: global ranking and direction
+</script></div>
+  <p class="notes-only">The lime library's tabular explainer samples around the data distribution, weights the samples with an exponential kernel (width \(0.75\sqrt{\text{number of features}}\) by default) and fits a weighted linear model.</p>
+  <div class="cell notes-only" data-cell="c04-s15-limelib" data-static data-note="The lime library does not run in the browser. Install it with pip install lime and run this in Colab or your own Python."><script type="text/x-python">
+from lime.lime_tabular import LimeTabularExplainer
+from sklearn.datasets import load_breast_cancer
+from sklearn.ensemble import RandomForestClassifier
+
+data = load_breast_cancer()
+model = RandomForestClassifier(n_estimators=200, random_state=0).fit(data.data, data.target)
+
+explainer = LimeTabularExplainer(data.data, mode="classification",
+                                 feature_names=list(data.feature_names),
+                                 class_names=list(data.target_names), random_state=0)
+explanation = explainer.explain_instance(data.data[0], model.predict_proba, num_features=5)
+for rule, weight in explanation.as_list():          # first line: -0.121  worst radius > 18.79
+    print(f"{weight:+.3f}  {rule}")
+</script></div>
+  <div class="speaker">These cells are in the notes only. Open the notes to run them.</div>
+</section>
+
+<section class="unit py" data-id="c04-s15-ex" data-title="Exercise: exact Shapley values">
+  <h3 class="sub">Exercise: exact Shapley values</h3>
+  <div class="exercise" data-ex="c04-s15-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>shapley(f, x, background)</code>. <code>f</code> takes an array of rows (shape <code>(m, n)</code>) and returns one prediction per row; <code>x</code> is the input to explain (length <code>n</code>); <code>background</code> has shape <code>(k, n)</code>. Use \(v(S)\) = the mean of <code>f</code> over the background rows with the columns in \(S\) set to <code>x</code>'s values, and return the array of Shapley values, one per feature: the average, over all orders of the features, of what each feature adds when it joins. <code>value</code> is already written.</p></div>
+    <script type="text/x-python" class="starter">
+import itertools
+import numpy as np
+
+def value(f, x, S, background):
+    Z = np.array(background, dtype=float).copy()
+    Z[:, list(S)] = np.asarray(x, dtype=float)[list(S)]
+    return float(np.mean(f(Z)))
+
+def shapley(f, x, background):
+    n = len(x)
+    phi = np.zeros(n)
+    for order in itertools.permutations(range(n)):
+        pass   # TODO: let the features join in this order and add what each one adds to phi
+    return phi   # TODO: average over the orders
+</script>
+    <script type="text/x-python" class="tests">
+import itertools as _it
+import numpy as _np
+def _ref(f, x, bg):
+    n = len(x); x = _np.asarray(x, float); bg = _np.asarray(bg, float); out = _np.zeros(n); P = list(_it.permutations(range(n)))
+    def _v(S):
+        Z = bg.copy(); Z[:, list(S)] = x[list(S)]; return _np.mean(f(Z))
+    for p in P:
+        S = []
+        for j in p:
+            out[j] += _v(S + [j]) - _v(S); S.append(j)
+    return out / len(P)
+_bg = _np.array([[-1, -1, -1], [-1, 1, 1], [1, -1, 1], [1, 1, -1]], float)
+_fi = lambda X: 50 + 6 * X[:, 0] + 4 * X[:, 1] + 3 * X[:, 0] * X[:, 2]
+_r = _np.asarray(shapley(_fi, _np.array([2.0, 1.0, 1.0]), _bg), float)
+check("worked example: (15, 4, 3)", _r.shape == (3,) and _np.allclose(_r, [15, 4, 3]), "each order adds v(S + [j]) - v(S) to phi[j]; divide by the 6 orders at the end")
+_fa = lambda X: 50 + 6 * X[:, 0] + 4 * X[:, 1] + 2 * X[:, 2]
+check("an additive model gets its own terms", _np.allclose(shapley(_fa, _np.array([2.0, -1.0, 0.5]), _bg), [12, -4, 1]), "for an additive model every order gives the same contribution")
+_ft = lambda X: 50 + 12 * (X[:, 0] > 0.5) + 4 * X[:, 1] + 8 * ((X[:, 0] > 0.5) & (X[:, 2] > 0))
+_x = _np.array([1.0, 0.5, 1.0])
+_p = _np.asarray(shapley(_ft, _x, _bg), float)
+check("efficiency: base + sum = f(x)", abs(value(_ft, _x, [], _bg) + _p.sum() - _ft(_x[None, :])[0]) < 1e-9, "the Shapley values must add up to f(x) minus the average prediction over the background")
+check("a tree-like model", _np.allclose(_p, _ref(_ft, _x, _bg)), "use value(f, x, S, background) for the coalitions, not f at a single point")
+_bg2 = _np.random.default_rng(5).normal(size=(30, 4))
+_f4 = lambda X: _np.sin(X[:, 0]) * X[:, 1] + X[:, 2] ** 2 - X[:, 3]
+_x4 = _np.array([0.3, -1.2, 0.8, 2.0])
+check("four features, any background", _np.allclose(shapley(_f4, _x4, _bg2), _ref(_f4, _x4, _bg2)), "loop over itertools.permutations(range(n)); n is len(x), not 3")
+</script>
+    <script type="text/x-python" class="solution">
+def shapley(f, x, background):
+    n = len(x)
+    phi = np.zeros(n)
+    orders = list(itertools.permutations(range(n)))
+    for order in orders:
+        S = []
+        for j in order:
+            phi[j] += value(f, x, S + [j], background) - value(f, x, S, background)
+            S.append(j)
+    return phi / len(orders)
+</script>
+  </div>
+  <div class="speaker">The usual mistake is forgetting to divide by the number of orders; the first test names it. The efficiency test is the one to remember: it holds for every model.</div>
+</section>

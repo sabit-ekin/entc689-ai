@@ -69,6 +69,13 @@ KIND = {
     'c13cmap': P, 'c13civf': P, 'c13chnsw': E, 'c13drag': E, 'c13dchunk': P, 'c13dhybrid': P,
     'c13eround': E, 'c13econnect': P, 'c13eskills': P, 'c13fflow': E, 'c13fvote': P, 'c13fmem': P,
     'c13gresearch': E, 'c13gteam': P, 'c13greliab': P, 'c13ginject': P,
+    # new topics (Dec 2026)
+    'c4xpshap': P, 'c4xpperm': E, 'c4xplime': P,
+    'c4mdimb': P, 'c4mdleak': P, 'c7pvfed': P, 'c7pvdp': P, 'c7pvsgd': E,
+    'c8calts': P, 'c8calcp': P, 'c1lawtier': P, 'c1lawlic': P,
+    'c9tlstages': E, 'c9tlunfreeze': P, 'c9detladder': E, 'c9detnms': P, 'c9detap': P,
+    'c9tsfc': P, 'c9tsbt': E, 'c9sslpipe': E, 'c9sslembed': P, 'c9depquant': P, 'c9depdrift': P,
+    'c11moerouter': P, 'c11moessm': E,
 }
 
 BENCH = re.compile(r'<div\b[^>]*\bclass="[^"]*\bbench\b[^"]*"[^>]*>')

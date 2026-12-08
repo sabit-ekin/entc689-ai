@@ -1,0 +1,713 @@
+<!-- Section 7.8 · Learning without sharing data: federated learning and differential privacy (Chapter 7, Training neural networks) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "w": "w: the weights of the global model, the one the server keeps and sends to every client at the start of a round.",
+    "wk": "w_k: the weights client k sends back after training the global model on its own data for a few steps.",
+    "nk": "n_k: the number of training examples held by client k; n = n_1 + … + n_K is the total.",
+    "K": "K: the number of clients that take part in a round.",
+    "eps": "ε (epsilon): the privacy budget. It bounds how much one person's data can change the probability of any output, by a factor of at most e^ε. Smaller ε means stronger privacy.",
+    "delta": "δ (delta): a small probability with which the bound e^ε is allowed to fail. Choose it much smaller than 1/n, for example 10⁻⁵ for a dataset of 10,000 people.",
+    "M": "M: a randomized mechanism, an algorithm that uses random numbers to turn a dataset into an output (a statistic, an answer, a trained model).",
+    "Dn": "D and D′: neighbouring datasets, identical except for the data of one person.",
+    "sens": "Δ (Delta): the sensitivity of a query, the largest change in its answer when one person's data changes. Δ₁ uses the sum of absolute changes, Δ₂ the Euclidean length of the change.",
+    "b": "b: the scale of the Laplace noise. Its standard deviation is √2·b.",
+    "sigma": "σ (sigma): in the Gaussian mechanism, the standard deviation of the noise; in DP-SGD, the noise multiplier, so that the noise added to the sum of clipped gradients has standard deviation σC.",
+    "C": "C: the clipping norm of DP-SGD. Every per-example gradient longer than C is scaled down to length C.",
+    "p": "p: in randomized response, the probability that a person answers truthfully.",
+    "B": "B: the number of examples in one mini-batch."
+  },
+  "glossary": {
+    "federated learning": "Training one shared model across many clients (phones, hospitals, factories) that keep their data: the clients train locally and send only model updates to a server, which combines them.",
+    "client": "In federated learning, a device or organization that holds part of the training data and trains the shared model on it locally.",
+    "federated averaging": "The standard federated learning algorithm (FedAvg): in each round, selected clients train the current global model for a few local steps on their own data, and the server replaces the global model by the average of their models, weighted by their numbers of examples.",
+    "round": "One cycle of federated learning: the server sends the global model to the clients, they train locally, and the server combines their updates.",
+    "non-IID data": "Data that is not independent and identically distributed across clients: each client's data follows its own distribution, for example a hospital that sees mostly one disease.",
+    "client drift": "In federated learning on non-IID data, the tendency of client models to move toward their own local optima during local training, away from each other and from the global optimum.",
+    "cross-device": "Federated learning over a very large number of small, unreliable clients such as phones, each holding a little data.",
+    "cross-silo": "Federated learning over a few organizations such as hospitals or companies, each holding a large dataset and reliably online.",
+    "membership inference": "An attack that guesses, from a trained model's outputs, whether a given record was in its training data.",
+    "training-data extraction": "An attack that makes a trained model output verbatim pieces of its training data.",
+    "secure aggregation": "A cryptographic protocol that lets the server learn the sum of the clients' updates without seeing any single client's update.",
+    "differential privacy": "A mathematical guarantee for a randomized algorithm: its output distribution changes by at most a factor e^ε (plus a small δ) when one person's data is added, removed or changed, so the output reveals little about any single person.",
+    "neighbouring datasets": "Two datasets that differ in the data of exactly one person: one record added or removed, or one record replaced, depending on the definition used.",
+    "privacy budget": "The value of ε (and δ) that a differentially private analysis is allowed to spend. Every release spends part of it.",
+    "randomized response": "A survey method in which each person randomizes their own answer (for example with coin flips) before reporting it, so that no single answer reveals the truth, while the population fraction can still be estimated.",
+    "local differential privacy": "Differential privacy applied by each person before the data leaves them, so that even the data collector never sees a true value. Randomized response is an example.",
+    "sensitivity": "The largest amount by which a query's answer can change when one person's data changes. Noise is scaled to it.",
+    "Laplace mechanism": "Add noise from a Laplace distribution with scale Δ₁/ε to a numeric answer; this gives ε-differential privacy.",
+    "Gaussian mechanism": "Add normally distributed noise, with standard deviation proportional to the L2 sensitivity Δ₂, to a numeric answer; this gives (ε, δ)-differential privacy.",
+    "composition": "The rule that privacy losses add up: running several differentially private analyses on the same data spends the sum of their budgets (or less, with tighter accounting).",
+    "DP-SGD": "Differentially private stochastic gradient descent: clip each example's gradient to a fixed length C, add Gaussian noise to the sum of the clipped gradients, and take the step.",
+    "gradient clipping": "Scaling a gradient down so that its length does not exceed a set value. In DP-SGD it is applied to each example's gradient separately.",
+    "privacy accountant": "Software that tracks the total privacy loss (ε for a chosen δ) of a training run from its noise multiplier, sampling rate and number of steps."
+  },
+  "references": [
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Chapter 8 (optimization for training deep models), background on stochastic gradient descent." },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 7 (gradient descent), background; federated learning and differential privacy are not covered there." },
+    { "text": "H. B. McMahan, E. Moore, D. Ramage, S. Hampson, B. Agüera y Arcas, Communication-efficient learning of deep networks from decentralized data, AISTATS 2017 (federated averaging).", "url": "https://arxiv.org/abs/1602.05629" },
+    { "text": "P. Kairouz, H. B. McMahan and many others, Advances and open problems in federated learning, Foundations and Trends in Machine Learning, 2021 (cross-device and cross-silo settings).", "url": "https://arxiv.org/abs/1912.04977" },
+    { "text": "A. Hard, K. Rao, R. Mathews and others, Federated learning for mobile keyboard prediction, 2018.", "url": "https://arxiv.org/abs/1811.03604" },
+    { "text": "S. P. Karimireddy, S. Kale, M. Mohri, S. Reddi, S. Stich, A. T. Suresh, SCAFFOLD: stochastic controlled averaging for federated learning, ICML 2020 (client drift).", "url": "https://arxiv.org/abs/1910.06378" },
+    { "text": "T. Li, A. K. Sahu, M. Zaheer, M. Sanjabi, A. Talwalkar, V. Smith, Federated optimization in heterogeneous networks, MLSys 2020 (FedProx).", "url": "https://arxiv.org/abs/1812.06127" },
+    { "text": "K. Bonawitz, V. Ivanov, B. Kreuter and others, Practical secure aggregation for federated learning on user-held data, 2016.", "url": "https://arxiv.org/abs/1611.04482" },
+    { "text": "L. Zhu, Z. Liu, S. Han, Deep leakage from gradients, NeurIPS 2019.", "url": "https://arxiv.org/abs/1906.08935" },
+    { "text": "R. Shokri, M. Stronati, C. Song, V. Shmatikov, Membership inference attacks against machine learning models, IEEE Symposium on Security and Privacy 2017.", "url": "https://arxiv.org/abs/1610.05820" },
+    { "text": "N. Carlini, F. Tramèr, E. Wallace and others, Extracting training data from large language models, USENIX Security 2021.", "url": "https://arxiv.org/abs/2012.07805" },
+    { "text": "S. L. Warner, Randomized response: a survey technique for eliminating evasive answer bias, Journal of the American Statistical Association 60(309), 63–69, 1965." },
+    { "text": "C. Dwork, F. McSherry, K. Nissim, A. Smith, Calibrating noise to sensitivity in private data analysis, Theory of Cryptography Conference (TCC) 2006." },
+    { "text": "C. Dwork, A. Roth, The algorithmic foundations of differential privacy, Foundations and Trends in Theoretical Computer Science 9(3–4), 2014. Chapters 2–3 (definition, randomized response, Laplace and Gaussian mechanisms, composition)." },
+    { "text": "J. P. Near, D. Darais, N. Lefkovitz, G. S. Howarth, Guidelines for evaluating differential privacy guarantees, NIST Special Publication 800-226, 2025.", "url": "https://csrc.nist.gov/pubs/sp/800/226/final" },
+    { "text": "M. Abadi, A. Chu, I. Goodfellow, H. B. McMahan, I. Mironov, K. Talwar, L. Zhang, Deep learning with differential privacy, ACM CCS 2016 (DP-SGD).", "url": "https://arxiv.org/abs/1607.00133" },
+    { "text": "E. Bagdasaryan, O. Poursaeed, V. Shmatikov, Differential privacy has disparate impact on model accuracy, NeurIPS 2019.", "url": "https://arxiv.org/abs/1905.12101" },
+    { "text": "A. Yousefpour and others, Opacus: user-friendly differential privacy library in PyTorch, 2021.", "url": "https://arxiv.org/abs/2109.12298" },
+    { "text": "D. J. Beutel and others, Flower: a friendly federated learning research framework, 2020.", "url": "https://arxiv.org/abs/2007.14390" },
+    { "text": "Opacus documentation: PrivacyEngine.", "url": "https://opacus.ai/api/privacy_engine.html" },
+    { "text": "Flower documentation: quickstart with PyTorch.", "url": "https://flower.ai/docs/framework/tutorial-quickstart-pytorch.html" },
+    { "text": "TensorFlow Federated.", "url": "https://www.tensorflow.org/federated" },
+    { "text": "U.S. Census Bureau, Disclosure avoidance and the 2020 Census.", "url": "https://www.census.gov/programs-surveys/decennial-census/disclosure-avoidance.2020.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c07-s08-head" data-title="Learning without sharing data: federated learning and differential privacy">
+  <h2>Learning without sharing data: federated learning and differential privacy</h2>
+  <p>The best training data often cannot be collected in one place: patient records stay in hospitals, typing stays on phones, process data stays inside a company. And a trained model can leak the data it learned from. This section covers the two main tools for both problems: federated learning, which moves the model to the data, and differential privacy, which adds just enough noise that no single person's data can be read back out.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>explain how a trained model can reveal its training data (membership inference, extraction),</li>
+      <li>run federated averaging (FedAvg) by hand and in NumPy, and explain why non-IID (not independent and identically distributed) data makes it harder,</li>
+      <li>explain why sharing updates is not automatically private, and what secure aggregation adds,</li>
+      <li>state the definition of differential privacy and apply randomized response and the Laplace and Gaussian mechanisms,</li>
+      <li>describe one step of DP-SGD (differentially private stochastic gradient descent) and the privacy–accuracy trade-off.</li>
+    </ul>
+  </div>
+  <div class="speaker">Open with a question: five hospitals each have 2,000 chest X-rays and want one good model. Nobody may ship patient data to anyone else. What can they do? Collect the answers; most will reinvent "send the model around".</div>
+</section>
+
+<section class="unit" data-id="c07-s08-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+  <figure>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 7.8, Learning without sharing data: federated learning and differential privacy. Start here: why privacy, with Data stays put, Models remember. Share models: federated, with The loop, FedAvg, Predict first, Non-IID clients, Updates leak. Add noise: privacy math, with Definition, Randomized response, Laplace, Gaussian, Privacy dial. Clip and noise: clip, noise, with DP-SGD, Practice."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="200" x2="216" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="192.8" y="133.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="6" y="47.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="54.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Why privacy</div></foreignObject><svg class="licon" x="156" y="53.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="5" y="10.5" width="14" height="10" rx="2"/><path d="M8 10.5V8a4 4 0 0 1 8 0v2.5"/><circle class="i-f" cx="12" cy="15.5" r="1.5"/></svg></g><g class="p-slate"><foreignObject x="18" y="95.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c07-s08-why"><span class="secno"></span>Data stays put</span></div></foreignObject></g><g class="p-slate"><foreignObject x="18" y="118.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c07-s08-leaks"><span class="secno"></span>Models remember</span></div></foreignObject></g></g><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="200" x2="424" y2="99" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="300.7" y="134" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">share models</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="424" y="13" width="210" height="172" rx="12" style="stroke-width:2"/><foreignObject x="436" y="20.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Federated</div></foreignObject><svg class="licon" x="574" y="19" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7 12 5M5 7l7 7M5 7l7 12M5 17 12 5M5 17l7-3M5 17l7 2M12 5l7 7M12 12h7M12 19l7-7"/><circle class="i-s" cx="5" cy="7" r="2"/><circle class="i-s" cx="5" cy="17" r="2"/><circle class="i-s" cx="12" cy="5" r="2"/><circle class="i-s" cx="12" cy="12" r="2"/><circle class="i-s" cx="12" cy="19" r="2"/><circle class="i-s" cx="19" cy="12" r="2"/></svg></g><g class="p-blue"><foreignObject x="436" y="60.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c07-s08-fl"><span class="secno"></span>The loop</span></div></foreignObject></g><g class="p-blue"><foreignObject x="436" y="83.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c07-s08-fedavg"><span class="secno"></span>FedAvg</span></div></foreignObject></g><g class="p-blue"><foreignObject x="436" y="106.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c07-s08-predict"><span class="secno"></span>Predict first</span></div></foreignObject></g><g class="p-blue"><foreignObject x="436" y="129.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c07-s08-fedsim"><span class="secno"></span>Non-IID clients</span></div></foreignObject></g><g class="p-blue"><foreignObject x="436" y="152.8" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c07-s08-updates"><span class="secno"></span>Updates leak</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="200" x2="216" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="190.2" y="247.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">add noise</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="6" y="226.5" width="210" height="149" rx="12" style="stroke-width:2"/><foreignObject x="18" y="233.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Privacy math</div></foreignObject><svg class="licon" x="156" y="232.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="4" y="4" width="16" height="16" rx="3.5"/><circle class="i-f" cx="8.5" cy="8.5" r="1.4"/><circle class="i-f" cx="15.5" cy="8.5" r="1.4"/><circle class="i-f" cx="12" cy="12" r="1.4"/><circle class="i-f" cx="8.5" cy="15.5" r="1.4"/><circle class="i-f" cx="15.5" cy="15.5" r="1.4"/></svg></g><g class="p-teal"><foreignObject x="18" y="274.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c07-s08-dpdef"><span class="secno"></span>Definition</span></div></foreignObject></g><g class="p-teal"><foreignObject x="18" y="297.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c07-s08-rr"><span class="secno"></span>Randomized response</span></div></foreignObject></g><g class="p-teal"><foreignObject x="18" y="320.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c07-s08-laplace"><span class="secno"></span>Laplace, Gaussian</span></div></foreignObject></g><g class="p-teal"><foreignObject x="18" y="343.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c07-s08-dpsim"><span class="secno"></span>Privacy dial</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="200" x2="424" y2="301" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="293.6" y="243" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">clip and noise</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="424" y="249.5" width="210" height="103" rx="12" style="stroke-width:2"/><foreignObject x="436" y="256.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Clip, noise</div></foreignObject><svg class="licon" x="574" y="255.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><ellipse class="i-s" cx="12" cy="12" rx="9" ry="6.5"/><ellipse cx="12" cy="12" rx="5.6" ry="3.8"/><path d="M4.5 9.5l4 3.6 1.4-3.2 2.1 2.1" style="stroke-width:2"/><circle class="i-f" cx="4.5" cy="9.5" r="1.3"/><circle class="i-f" cx="12" cy="12" r="1.5"/></svg></g><g class="p-purple"><foreignObject x="436" y="297.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c07-s08-dpsgd"><span class="secno"></span>DP-SGD</span></div></foreignObject></g><g class="p-purple"><foreignObject x="436" y="320.3" width="192" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c07-s08-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="200" rx="70" ry="43.5" style="stroke-width:2.4"/><foreignObject x="90" y="168.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">7.8</div></foreignObject><foreignObject x="90" y="186.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Private</div></foreignObject><foreignObject x="90" y="203.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">learning</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: why privacy, federated, privacy math and clip, noise. Each entry shows its subsection number; click one to go there.</figcaption>
+  </figure>
+  <div class="speaker">The center shows first; each click adds one branch: start here, share models, add noise, clip and noise. One sentence per branch, then move on.</div>
+</section>
+
+<section class="unit" data-id="c07-s08-why" data-title="Why learn without sharing data?">
+  <h3 class="sub">Why learn without sharing data?</h3>
+  <div class="ccards">
+    <div class="ccard p-rose f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="5" width="16" height="15" rx="2"/><path d="M12 9v7M8.5 12.5h7"/></svg><b>Hospitals</b>Patient records may not leave the hospital, yet one hospital alone has too few rare cases.</div>
+    <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="7" y="2.5" width="10" height="19" rx="2"/><path d="M11 18.5h2"/></svg><b>Phones</b>What people type is private, and there are millions of phones with a little data each.</div>
+    <div class="ccard p-gold f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20V10l5 3V10l5 3V10l5 3V4h3v16z"/><path d="M3 20h18"/></svg><b>Factories</b>Process data is a trade secret; competitors with similar machines will not pool it.</div>
+    <div class="ccard p-purple f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M8 9h8M8 13h8M8 17h5"/></svg><b>Models remember</b>Even without sharing, a trained model can give its training data away.</div>
+  </div>
+  <p class="f">Two tools: <b>federated learning</b> keeps the data where it is; <b>differential privacy</b> limits what any output reveals about one person.</p>
+  <p class="notes-only">Most of this course has assumed that the training data sits in one array on one machine. In many engineering and medical problems it cannot. Patient records are protected by law and by hospital policy; the text people type on their phones is as private as data gets; a manufacturer's sensor logs reveal its process. Collecting all of it in one place creates a single target for attackers and, often, a legal problem. At the same time, each holder alone has too little data: a hospital sees a few cases of a rare disease a year, one phone sees one person's vocabulary.</p>
+  <p class="notes-only">There are two separate questions here. The first is <i>where the data goes</i> during training; <dfn>federated learning</dfn> answers it by sending the model to the data instead of the data to the model. The second is <i>what the finished model, or any published number, reveals</i> about the people in the data; <dfn>differential privacy</dfn> answers it with a precise, provable limit. They solve different problems and are often used together. Section 1.4 introduced the privacy risks of language models; this section is about the training methods that reduce them.</p>
+  <div class="speaker">One card per click. On the last card, pause: the first three are about moving data; the fourth says that even a model trained in-house can leak. That splits the section in two.</div>
+</section>
+
+<section class="unit" data-id="c07-s08-leaks" data-title="Models remember their training data">
+  <h3 class="sub">Models remember their training data</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 260" role="img" aria-label="Schematic. Two curves of the loss a trained model gives to examples. Training examples (members) have losses bunched near zero. New examples (non-members) have larger, more spread-out losses. An attacker who guesses member whenever the loss is below a threshold is right more often than chance.">
+      <line class="axis" x1="40" y1="220" x2="600" y2="220"/>
+      <text class="sm" x="590" y="240" text-anchor="end">loss of the trained model on one example</text>
+      <g class="p-rose"><path class="ps" d="M40.0,220.0 L49.2,81.5 L58.4,70.0 L67.6,79.3 L76.8,95.6 L86.0,113.4 L95.2,130.6 L104.4,146.0 L113.6,159.4 L122.8,170.8 L132.0,180.3 L141.2,188.1 L150.4,194.5 L159.6,199.6 L168.8,203.8 L178.0,207.2 L187.2,209.9 L196.4,212.0 L205.6,213.7 L214.8,215.0 L224.0,216.1 L233.2,216.9 L242.4,217.6 L251.6,218.1 L260.8,218.5 L270.0,218.8 L279.2,219.1 L288.4,219.3 L297.6,219.5 L306.8,219.6 L316.0,219.7 L325.2,219.7 L334.4,219.8 L343.6,219.8 L352.8,219.9 L362.0,219.9 L371.2,219.9 L380.4,219.9 L389.6,220.0 L398.8,220.0 L408.0,220.0 L417.2,220.0 L426.4,220.0 L435.6,220.0 L444.8,220.0 L454.0,220.0 L463.2,220.0 L472.4,220.0 L481.6,220.0 L490.8,220.0 L500.0,220.0 L509.2,220.0 L518.4,220.0 L527.6,220.0 L536.8,220.0 L546.0,220.0 L555.2,220.0 L564.4,220.0 L573.6,220.0 L582.8,220.0 L592.0,220.0" style="fill:none;stroke-width:3"/><text class="pt h" x="70" y="60">training examples (members)</text></g>
+      <g class="p-blue"><path class="ps" d="M40.0,220.0 L49.2,217.3 L58.4,210.4 L67.6,201.2 L76.8,190.7 L86.0,180.0 L95.2,169.5 L104.4,159.9 L113.6,151.3 L122.8,143.9 L132.0,137.8 L141.2,132.9 L150.4,129.3 L159.6,126.8 L168.8,125.4 L178.0,125.0 L187.2,125.4 L196.4,126.5 L205.6,128.3 L214.8,130.6 L224.0,133.3 L233.2,136.3 L242.4,139.6 L251.6,143.1 L260.8,146.7 L270.0,150.4 L279.2,154.2 L288.4,157.9 L297.6,161.5 L306.8,165.1 L316.0,168.6 L325.2,171.9 L334.4,175.2 L343.6,178.3 L352.8,181.2 L362.0,184.1 L371.2,186.7 L380.4,189.2 L389.6,191.6 L398.8,193.8 L408.0,195.9 L417.2,197.8 L426.4,199.6 L435.6,201.3 L444.8,202.9 L454.0,204.3 L463.2,205.7 L472.4,206.9 L481.6,208.1 L490.8,209.1 L500.0,210.1 L509.2,211.0 L518.4,211.8 L527.6,212.5 L536.8,213.2 L546.0,213.8 L555.2,214.4 L564.4,214.9 L573.6,215.4 L582.8,215.8 L592.0,216.2" style="fill:none;stroke-width:3"/><text class="pt h" x="220" y="116">new examples (non-members)</text></g>
+      <line x1="122" y1="34" x2="122" y2="226" style="stroke:var(--ink);stroke-width:2;stroke-dasharray:6 4"/>
+      <text class="h" x="128" y="30">threshold</text>
+      <text class="sm" x="44" y="252">guess "member"</text><text class="sm" x="132" y="252">guess "not a member" →</text>
+      <g class="p-purple"><rect class="pf" x="620" y="40" width="132" height="150" rx="10"/><text class="pt h" x="686" y="66" text-anchor="middle">Attacks</text><text class="sm" x="686" y="92" text-anchor="middle">membership</text><text class="sm" x="686" y="108" text-anchor="middle">inference</text><text class="sm" x="686" y="140" text-anchor="middle">training-data</text><text class="sm" x="686" y="156" text-anchor="middle">extraction</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> Schematic: a model fits its own training examples better than new ones. The gap is a signal an attacker can read.</figcaption>
+  </figure>
+  <p class="f">The more a model overfits, the more its outputs give away who was in the training set.</p>
+  <p class="notes-only">A model that fits its training data well tends to be more confident, and to have a lower loss, on the exact examples it was trained on than on new examples from the same population. That difference is information about the training set. In a <dfn>membership inference</dfn> attack, someone who holds a record (a patient's details, say) queries the model and decides whether that record was part of the training data. The simplest version just thresholds the loss or the confidence, as in the figure. Shokri and colleagues (2017) trained "shadow models" on similar data to learn the attack and showed that models offered by commercial machine-learning services leaked membership. For a hospital, membership alone can be sensitive: being in the training set of a cancer model says you were a cancer patient.</p>
+  <p class="notes-only">The second attack goes further. In <dfn>training-data extraction</dfn>, the attacker makes the model output its training data word for word. Carlini and colleagues (2021) extracted hundreds of verbatim sequences from the GPT-2 (Generative Pre-trained Transformer 2) language model, including names, phone numbers and email addresses that had appeared on the public web, some of them in only one document of the training data. They also found that larger models were more vulnerable. Neither attack needs access to the training data or to the model's weights; querying the model is enough.</p>
+  <p class="notes-only">Regularization (Chapter 8) narrows the gap between training and test loss and makes these attacks weaker, but it gives no guarantee. Differential privacy, later in this section, does.</p>
+  <div class="speaker">Draw the two curves and ask where you would put the threshold. Then: the gap between the curves is the generalization gap of Chapter 4. Overfitting is a privacy problem, not only an accuracy problem.</div>
+</section>
+
+<section class="unit" data-id="c07-s08-fl" data-title="Federated learning: move the model, not the data">
+  <h3 class="sub">Federated learning: move the model, not the data</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 300" role="img" aria-label="A server with the global model w at the top. Below it four clients: two phones, a hospital and a factory, each with its own data that never leaves it. Arrows show the four steps of a round: 1, the server sends w to the clients; 2, each client trains on its own data; 3, each client sends back its new weights w_k; 4, the server averages them into the new w.">
+      <g class="p-slate"><rect class="pf" x="270" y="12" width="220" height="64" rx="12"/><text class="pt h" x="380" y="40" text-anchor="middle">Server</text><text class="sm" x="380" y="62" text-anchor="middle">global model w · step 4: average</text></g>
+      <g class="p-blue"><rect class="pf" x="20" y="186" width="160" height="96" rx="12"/><text class="pt h" x="100" y="212" text-anchor="middle">Phone</text><text class="sm" x="100" y="234" text-anchor="middle">a little data</text></g>
+      <g class="p-teal"><rect class="pf" x="205" y="186" width="160" height="96" rx="12"/><text class="pt h" x="285" y="212" text-anchor="middle">Phone</text><text class="sm" x="285" y="234" text-anchor="middle">a little data</text></g>
+      <g class="p-rose"><rect class="pf" x="395" y="186" width="160" height="96" rx="12"/><text class="pt h" x="475" y="212" text-anchor="middle">Hospital</text><text class="sm" x="475" y="234" text-anchor="middle">patient records</text></g>
+      <g class="p-gold"><rect class="pf" x="580" y="186" width="160" height="96" rx="12"/><text class="pt h" x="660" y="212" text-anchor="middle">Factory</text><text class="sm" x="660" y="234" text-anchor="middle">sensor logs</text></g>
+      <g class="p-green"><text class="pt h" x="100" y="266" text-anchor="middle">2 train locally</text><text class="pt h" x="285" y="266" text-anchor="middle">2 train locally</text><text class="pt h" x="475" y="266" text-anchor="middle">2 train locally</text><text class="pt h" x="660" y="266" text-anchor="middle">2 train locally</text></g>
+      <g class="p-slate">
+        <line class="ps" x1="300" y1="78" x2="110" y2="182" style="stroke-width:2"/><line class="ps" x1="350" y1="78" x2="285" y2="182" style="stroke-width:2"/><line class="ps" x1="410" y1="78" x2="465" y2="182" style="stroke-width:2"/><line class="ps" x1="460" y1="78" x2="650" y2="182" style="stroke-width:2"/>
+      </g>
+      <g class="p-purple">
+        <line class="ps" x1="130" y1="182" x2="318" y2="80" style="stroke-width:2;stroke-dasharray:6 4"/><line class="ps" x1="300" y1="182" x2="364" y2="80" style="stroke-width:2;stroke-dasharray:6 4"/><line class="ps" x1="450" y1="182" x2="396" y2="80" style="stroke-width:2;stroke-dasharray:6 4"/><line class="ps" x1="630" y1="182" x2="442" y2="80" style="stroke-width:2;stroke-dasharray:6 4"/>
+      </g>
+      <text class="h" x="150" y="112">1 send w</text>
+      <g class="p-purple"><text class="pt h" x="520" y="112">3 send back w_k</text></g>
+      <text class="sm" x="380" y="160" text-anchor="middle">only weights travel; the data never leaves a client</text>
+    </svg>
+    <figcaption><b>Figure.</b> One round of federated learning. Solid arrows: the global model goes out. Dashed arrows: the clients' trained weights come back.</figcaption>
+  </figure>
+  <p class="notes-only">In <dfn>federated learning</dfn> a server coordinates many <dfn>clients</dfn>, the devices or organizations that hold the data. Training proceeds in <dfn>rounds</dfn>. In each round the server picks some clients and sends them the current global model \(\class{sym-w}{w}\). Each client trains that model for a few steps of gradient descent (Section 7.2) on its own data and sends the resulting weights \(\class{sym-wk}{w_k}\), or equivalently the change \(w_k - w\), back. The server combines them into a new global model, and the next round begins. Raw data never moves; only model parameters do.</p>
+  <p class="notes-only">The setting comes in two flavours that behave very differently in practice (Kairouz and colleagues, 2021).</p>
+  <div class="tw notes-only"><table class="tbl">
+    <thead><tr><th></th><th><dfn>Cross-device</dfn></th><th><dfn>Cross-silo</dfn></th></tr></thead>
+    <tbody>
+      <tr><td>Clients</td><td>millions of phones or sensors</td><td>a few organizations (hospitals, banks, plants)</td></tr>
+      <tr><td>Data per client</td><td>small</td><td>large</td></tr>
+      <tr><td>Availability</td><td>only some clients online in a round (charging, on Wi-Fi)</td><td>almost always online</td></tr>
+      <tr><td>Example</td><td>next-word prediction in a phone keyboard</td><td>a shared diagnostic model across hospitals</td></tr>
+    </tbody>
+  </table></div>
+  <p class="notes-only">A well-documented cross-device deployment is next-word prediction in a smartphone keyboard: Hard and colleagues (2018) trained the keyboard's prediction model with federated averaging on users' phones and reported better prediction recall than with server-based training. In cross-device training the main constraint is <b>communication</b>: phones upload slowly and drop out, so every round costs time. That is why clients do many local steps between rounds: McMahan and colleagues (2017), who introduced federated averaging, reported that more local computation cut the number of communication rounds needed by 10 to 100 times compared with synchronized stochastic gradient descent (SGD). Practical frameworks handle the networking, client selection and simulation:</p>
+  <div class="logo-grid compact notes-only" data-widget="logos">
+    <a href="https://flower.ai/" data-logo="flower"><b>Flower</b><span>federated learning framework for any machine learning library</span></a>
+    <a href="https://www.tensorflow.org/federated" data-logo="tensorflow"><b>TensorFlow Federated</b><span>simulation of federated algorithms in TensorFlow</span></a>
+  </div>
+  <div class="speaker">Walk the four steps clockwise. Ask: what does the server learn about a client? Only its weights. Keep that question open: two units from now we see that weights can say a lot.</div>
+</section>
+
+<section class="unit" data-id="c07-s08-fedavg" data-title="Federated averaging (FedAvg)">
+  <h3 class="sub">Federated averaging: a weighted mean of client models</h3>
+  <div class="eq f">$$ \class{sym-w}{w}_{\text{new}} \;=\; \sum_{k=1}^{\class{sym-K}{K}} \frac{\class{sym-nk}{n_k}}{n}\, \class{sym-wk}{w_k}, \qquad n = n_1 + \dots + n_K $$</div>
+  <div class="example f" data-title="One round of FedAvg">
+    <div class="ex-prob"><p>Three hospitals hold \(n_k = 200, 600, 200\) patients. After local training on the same global model their weight vectors are \(w_1 = (1.0,\ 2.0)\), \(w_2 = (0.5,\ 1.0)\) and \(w_3 = (2.0,\ 0.0)\). What is the new global model?</p></div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span><b>Weights.</b> \(n = 1000\), so the shares are \(0.2,\ 0.6,\ 0.2\).</span></li>
+      <li><span><b>Average.</b> First weight: \(0.2\cdot 1.0 + 0.6\cdot 0.5 + 0.2\cdot 2.0 = 0.9\). Second: \(0.2\cdot 2.0 + 0.6\cdot 1.0 + 0.2\cdot 0.0 = 1.0\).</span></li>
+      <li><span><b>Compare.</b> The plain mean would be \((1.17,\ 1.0)\): it lets the two small hospitals outvote the large one.</span></li>
+    </ol>
+    <p class="ex-ans">\(w_{\text{new}} = (0.9,\ 1.0)\).</p></div>
+  </div>
+  <p class="notes-only"><dfn>Federated averaging</dfn> (FedAvg; McMahan and colleagues, 2017) is the standard algorithm. In each round: (1) the server samples a fraction of the clients; (2) each sampled client \(k\) starts from the global \(w\) and runs a few epochs of mini-batch SGD (stochastic gradient descent) on its \(\class{sym-nk}{n_k}\) examples; (3) the server sets the new global model to the weighted average above. The weights \(n_k/n\) make the average a stand-in for training on the pooled data, in which a client with three times the data would also contribute three times the gradient.</p>
+  <p class="notes-only">That stand-in is exact in one special case. If every client takes a single full-batch gradient step with learning rate \(\eta\), then \(w_k = w - \eta \nabla L_k(w)\), where \(L_k\) is client \(k\)'s average loss, and the weighted average is \(w - \eta \sum_k (n_k/n) \nabla L_k(w)\): exactly one gradient step on the pooled data. Federated learning with one local step is just distributed gradient descent, paid for with one round of communication per step. FedAvg's trick is to take many local steps per round to save communication. Once the clients take many steps, they no longer follow the pooled gradient, and the next units show what that costs.</p>
+  <div class="speaker">Solve it on the board before revealing. Ask why weighting by n_k is the default and when equal weights might be preferred (fairness to small clients, which the weighted average can ignore).</div>
+</section>
+
+<section class="unit" data-id="c07-s08-predict" data-title="Predict: many local steps">
+  <h3 class="sub">Predict: what do many local steps do to non-IID clients?</h3>
+  <div class="f" data-widget="predict" data-answer="2" data-why="In the playground with h = 1 and 40 rounds, raising the local steps from 1 to 100 raises the client drift from 0.18 to 2.62 and the weakest client model alone falls to about 0.62 accuracy. The averaged model still scores 0.830 against 0.837 for centralized training, but its training loss ends above the centralized one: averaging helps, but it no longer lands on the pooled optimum.">
+    <p class="pq">Four clients each see mostly one class (strongly non-IID). In each round they take 100 local gradient steps instead of 1. After 40 rounds, what is true?</p>
+    <ul><li>The client models agree more closely, because each has trained longer</li><li>Nothing changes: averaging cancels any difference</li><li>The client models drift far apart, and the averaged model ends a little worse than centralized training</li><li>The global model collapses to about 50% accuracy</li></ul>
+  </div>
+  <p class="notes-only">Data is <dfn>non-IID data</dfn> when the clients' data do not come from one common distribution: a children's hospital sees different patients from a geriatric one, each phone has its owner's vocabulary, each plant runs its own machines. Vote, then test your answer in the playground on the next slide.</p>
+  <div class="speaker">Most students pick A or B. Do not resolve; the next slide is the experiment.</div>
+</section>
+
+<section class="unit" data-id="c07-s08-fedsim" data-title="Playground: FedAvg with non-IID clients">
+  <h3 class="sub">Federated averaging with non-IID clients</h3>
+  <div class="bench reveal-target" data-widget="c7pvfed" data-title="Playground · Federated averaging with non-IID clients"></div>
+  <p class="notes-only">The playground trains logistic regression (Section 4.3) on two classes of points in the plane. Four clients hold 90, 40, 120 and 50 points. The non-IID degree \(h\) skews their labels: client 1 and 3 keep class 1 with probability \(0.5 + 0.45h\), clients 2 and 4 with probability \(0.5 - 0.45h\), so at \(h = 1\) each client sees about 95% of one class. Each round every client takes the chosen number of full-batch gradient steps from the global model, and the server averages. The dotted line is the centralized model, trained on all 300 points pooled; the test accuracy is measured on new points from the same four clients.</p>
+  <p class="notes-only">What you should see. At \(h = 1\) with one local step, after 40 rounds the global model matches the centralized one (0.837 test accuracy for both), as the exact equivalence on the previous slide predicts. With 100 local steps each client spends the round fitting its own skewed labels: the dashed client lines swing away, the <dfn>client drift</dfn> (the average distance of the client weights from the global ones) grows from 0.18 to 2.62, and a client model used alone scores as low as 0.62. The average of those disagreeing models is still decent (0.830) but no longer the pooled optimum: its training loss ends 0.029 above the centralized model's. At \(h = 0\) the same 100 steps cost nothing, because every client's data looks like the pooled data. Untick "weight clients by data size" at \(h = 1\): the server now optimizes the unweighted mean of the client losses, a different objective, and the training loss stays about 0.028 above the centralized one even with one local step.</p>
+  <p class="notes-only">Real non-IID data, deep networks and partial participation make drift worse than in this convex toy. Remedies include fewer local steps, a smaller local learning rate, a penalty that keeps each client near the global model (FedProx; Li and colleagues, 2020), and correction terms that estimate and cancel each client's drift (SCAFFOLD; Karimireddy and colleagues, 2020). The code at the end of this section runs the same experiment in NumPy.</p>
+  <div class="speaker">Start at h = 1, 1 local step: Run. Then move to 100 steps and Run again; point at the dashed lines. Then h = 0 with 100 steps: no drift. Settle the vote: C.</div>
+</section>
+
+<section class="unit" data-id="c07-s08-updates" data-title="Updates leak too: secure aggregation">
+  <h3 class="sub">Updates leak too: secure aggregation</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 270" role="img" aria-label="Secure aggregation with three clients. Their true updates are 3, 5 and 2. Each pair of clients agrees on a random mask: 7 between clients 1 and 2, 4 between 1 and 3, 9 between 2 and 3. One client of each pair adds the mask and the other subtracts it. Client 1 sends 3 + 7 + 4 = 14, client 2 sends 5 − 7 + 9 = 7, client 3 sends 2 − 4 − 9 = −11. No single number reveals an update, but the masks cancel in the sum: 14 + 7 − 11 = 10 = 3 + 5 + 2.">
+      <text class="h" x="20" y="24">update</text><text class="h" x="200" y="24">masks agreed in pairs</text><text class="h" x="470" y="24">what the server sees</text>
+      <g class="p-blue"><rect class="pf" x="20" y="40" width="130" height="50" rx="10"/><text class="pt h" x="85" y="71" text-anchor="middle">client 1: 3</text></g>
+      <g class="p-teal"><rect class="pf" x="20" y="110" width="130" height="50" rx="10"/><text class="pt h" x="85" y="141" text-anchor="middle">client 2: 5</text></g>
+      <g class="p-gold"><rect class="pf" x="20" y="180" width="130" height="50" rx="10"/><text class="pt h" x="85" y="211" text-anchor="middle">client 3: 2</text></g>
+      <text x="200" y="71">+7 (with 2)  +4 (with 3)</text>
+      <text x="200" y="141">−7 (with 1)  +9 (with 3)</text>
+      <text x="200" y="211">−4 (with 1)  −9 (with 2)</text>
+      <g class="p-purple"><rect class="pf" x="470" y="40" width="120" height="50" rx="10"/><text class="pt h" x="530" y="71" text-anchor="middle">14</text><rect class="pf" x="470" y="110" width="120" height="50" rx="10"/><text class="pt h" x="530" y="141" text-anchor="middle">7</text><rect class="pf" x="470" y="180" width="120" height="50" rx="10"/><text class="pt h" x="530" y="211" text-anchor="middle">−11</text></g>
+      <g class="p-green"><rect class="pf" x="616" y="96" width="132" height="80" rx="12"/><text class="pt h" x="682" y="126" text-anchor="middle">sum = 10</text><text class="sm" x="682" y="148" text-anchor="middle">= 3 + 5 + 2</text><text class="sm" x="682" y="164" text-anchor="middle">masks cancel</text></g>
+      <text class="sm" x="20" y="258">Each masked number alone looks random; only the total is revealed.</text>
+    </svg>
+    <figcaption><b>Figure.</b> The idea of secure aggregation with three clients and one-number updates.</figcaption>
+  </figure>
+  <p class="f">Federated is not automatically private: one client's update can reveal its data. Secure aggregation shows the server only the <b>sum</b>.</p>
+  <p class="notes-only">Sending weights instead of data sounds safe, but an update is a function of the data, and sometimes an easily inverted one. Take logistic regression and a client with a single example \((\mathbf{x}, y)\). Its gradient is \((\sigma(w^\top \mathbf{x}) - y)\,\mathbf{x}\): a number times \(\mathbf{x}\) itself. Whoever sees that gradient sees the direction of the input exactly. For deep networks Zhu and colleagues (2019) showed that an attacker who knows the model can search for an input whose gradient matches the shared one, and recovered training images pixel by pixel and sentences token by token. Larger batches and many local steps make such attacks harder but do not rule them out.</p>
+  <p class="notes-only"><dfn>Secure aggregation</dfn> (Bonawitz and colleagues) removes the server's view of individual updates. The figure shows its core idea: every pair of clients agrees on a random mask, one adds it and the other subtracts it, so each uploaded number looks random while the masks cancel in the total. The real protocol uses large random vectors, cryptographic key agreement between the clients and extra steps so that the sum can still be recovered when some clients drop out mid-round. Two limits remain. The server still learns the sum, and the final model is still a function of everyone's data, so membership inference against the finished model works as before. Protecting against that needs differential privacy, which comes next.</p>
+  <div class="speaker">Do the arithmetic aloud: 14 + 7 − 11 = 10. Ask: what if client 2 drops out after the masks are agreed? The masks no longer cancel; that is the hard part of the real protocol.</div>
+</section>
+
+<section class="unit" data-id="c07-s08-dpdef" data-title="Differential privacy: the definition">
+  <h3 class="sub">Differential privacy: one person cannot change the answer much</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 270" role="img" aria-label="Two Laplace output distributions of a noisy count, one for dataset D and one for its neighbour D prime, which has one more person. With epsilon equal to 1 the curves are shifted by 1 and overlap almost completely; at every output their heights differ by at most a factor e to the 1, about 2.72.">
+      <line class="axis" x1="60" y1="230" x2="600" y2="230"/>
+      <text class="sm" x="300" y="250" text-anchor="middle">count c</text><text class="sm" x="360" y="250" text-anchor="middle">c + 1</text><text class="sm" x="590" y="266" text-anchor="end">noisy output</text>
+      <g class="p-blue"><path class="ps" d="M60.0,227.3 L67.5,226.9 L75.0,226.5 L82.5,226.0 L90.0,225.5 L97.5,224.9 L105.0,224.2 L112.5,223.4 L120.0,222.5 L127.5,221.5 L135.0,220.4 L142.5,219.1 L150.0,217.7 L157.5,216.0 L165.0,214.2 L172.5,212.1 L180.0,209.7 L187.5,207.0 L195.0,203.9 L202.5,200.5 L210.0,196.5 L217.5,192.1 L225.0,187.0 L232.5,181.3 L240.0,174.8 L247.5,167.5 L255.0,159.1 L262.5,149.7 L270.0,139.0 L277.5,126.9 L285.0,113.2 L292.5,97.6 L300.0,80.0 L300.0,80.0 L307.5,97.6 L315.0,113.2 L322.5,126.9 L330.0,139.0 L337.5,149.7 L345.0,159.1 L352.5,167.5 L360.0,174.8 L367.5,181.3 L375.0,187.0 L382.5,192.1 L390.0,196.5 L397.5,200.5 L405.0,203.9 L412.5,207.0 L420.0,209.7 L427.5,212.1 L435.0,214.2 L442.5,216.0 L450.0,217.7 L457.5,219.1 L465.0,220.4 L472.5,221.5 L480.0,222.5 L487.5,223.4 L495.0,224.2 L502.5,224.9 L510.0,225.5 L517.5,226.0 L525.0,226.5 L532.5,226.9 L540.0,227.3 L547.5,227.6 L555.0,227.9 L562.5,228.1 L570.0,228.3 L577.5,228.5 L585.0,228.7 L592.5,228.9 L600.0,229.0" style="fill:var(--p-blue-soft);fill-opacity:.45;stroke-width:3"/><text class="pt h" x="150" y="150">output on D</text></g>
+      <g class="p-orange"><path class="ps" d="M60.0,229.0 L67.5,228.9 L75.0,228.7 L82.5,228.5 L90.0,228.3 L97.5,228.1 L105.0,227.9 L112.5,227.6 L120.0,227.3 L127.5,226.9 L135.0,226.5 L142.5,226.0 L150.0,225.5 L157.5,224.9 L165.0,224.2 L172.5,223.4 L180.0,222.5 L187.5,221.5 L195.0,220.4 L202.5,219.1 L210.0,217.7 L217.5,216.0 L225.0,214.2 L232.5,212.1 L240.0,209.7 L247.5,207.0 L255.0,203.9 L262.5,200.5 L270.0,196.5 L277.5,192.1 L285.0,187.0 L292.5,181.3 L300.0,174.8 L307.5,167.5 L315.0,159.1 L322.5,149.7 L330.0,139.0 L337.5,126.9 L345.0,113.2 L352.5,97.6 L360.0,80.0 L360.0,80.0 L367.5,97.6 L375.0,113.2 L382.5,126.9 L390.0,139.0 L397.5,149.7 L405.0,159.1 L412.5,167.5 L420.0,174.8 L427.5,181.3 L435.0,187.0 L442.5,192.1 L450.0,196.5 L457.5,200.5 L465.0,203.9 L472.5,207.0 L480.0,209.7 L487.5,212.1 L495.0,214.2 L502.5,216.0 L510.0,217.7 L517.5,219.1 L525.0,220.4 L532.5,221.5 L540.0,222.5 L547.5,223.4 L555.0,224.2 L562.5,224.9 L570.0,225.5 L577.5,226.0 L585.0,226.5 L592.5,226.9 L600.0,227.3" style="fill:none;stroke-width:3;stroke-dasharray:7 4"/><text class="pt h" x="420" y="150">output on D′ (one more person)</text></g>
+      <g class="p-purple"><rect class="pf" x="612" y="40" width="140" height="150" rx="10"/><text class="pt h" x="682" y="68" text-anchor="middle">ε = 1</text><text class="sm" x="682" y="94" text-anchor="middle">at every output</text><text class="sm" x="682" y="110" text-anchor="middle">the heights differ</text><text class="sm" x="682" y="126" text-anchor="middle">by at most</text><text class="pt h" x="682" y="154" text-anchor="middle">e¹ ≈ 2.72×</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> A count released with Laplace noise of scale 1. Whatever value you observe, it is almost as likely to have come from either dataset.</figcaption>
+  </figure>
+  <div class="eq f">$$ \Pr[\class{sym-M}{M}(\class{sym-Dn}{D}) \in S] \;\le\; e^{\class{sym-eps}{\varepsilon}}\, \Pr[M(D') \in S] + \class{sym-delta}{\delta} \quad\text{for all neighbours } D, D' \text{ and all sets } S $$</div>
+  <p class="notes-only">Differential privacy (Dwork, McSherry, Nissim and Smith, 2006) is a property of a randomized algorithm, a <i>mechanism</i> \(\class{sym-M}{M}\), not of a dataset. Call two datasets <dfn>neighbouring datasets</dfn> if they differ in one person's data. \(M\) is \((\varepsilon, \delta)\)-differentially private if, for every pair of neighbours and every set \(S\) of possible outputs, the inequality above holds. In words: whether or not you are in the data, every outcome is about equally likely, up to a factor \(e^{\varepsilon}\). With \(\delta = 0\) this is pure \(\varepsilon\)-differential privacy. The small \(\delta\) allows the bound to fail with tiny probability; it should be much smaller than \(1/n\) (a common choice is \(10^{-5}\) for tens of thousands of people), because a mechanism that published one random person's record with probability \(\delta\) would still satisfy the definition.</p>
+  <p class="notes-only">Why this definition? It makes no assumptions about the attacker. For pure \(\varepsilon\)-differential privacy, whatever they already know and whatever they compute from the output, the evidence the output gives about any one person is limited: the probability of every outcome, and therefore the odds an attacker assigns to "this person is in the data", can change by at most a factor \(e^{\varepsilon}\). With \(\delta &gt; 0\) (approximate differential privacy) the bound is only multiplicative up to the additive slack \(\delta\): an outcome may have probability up to \(\delta\) under one dataset and zero under its neighbour, and seeing it would then reveal membership outright. That is why \(\delta\) must be tiny. Applied to the membership-inference attack of the earlier slide, differential privacy does not make membership impossible to guess; it caps how much better than a prior guess any attack can do, and the cap tightens as \(\varepsilon\) and \(\delta\) shrink (Special Publication 800-226 of the U.S. National Institute of Standards and Technology (NIST) explains how to read these guarantees). It survives post-processing (anything computed from a private output is just as private) and it composes (two private releases are still private, with the budgets added). What it does not promise is secrecy of population facts: a private study can still reveal that smoking causes cancer, and therefore something about every smoker. It protects the individual's contribution, not conclusions about groups.</p>
+  <p class="notes-only">The <dfn>privacy budget</dfn> \(\varepsilon\) is a dial. Values around 0.1 to 1 are strong; values in the single digits are weaker but common in practice; large values give little formal protection. A prominent deployment is the 2020 U.S. Census: the Census Bureau's disclosure avoidance system for its data products is built on differential privacy (the state population totals used for apportionment are published without noise).</p>
+  <div class="speaker">Point at any x in the figure: the two heights differ by at most e. Then read the inequality: same statement, for every possible output set. Ask: what does epsilon = 0 mean? The output ignores the data entirely.</div>
+</section>
+
+<section class="unit" data-id="c07-s08-rr" data-title="Randomized response">
+  <h3 class="sub">Randomized response: privacy with two coins</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 180" role="img" aria-label="Randomized response with two coin flips. Flip a coin. Heads, probability one half: answer truthfully. Tails: flip again and answer yes on heads, no on tails. A person whose true answer is yes therefore says yes with probability 3/4; a person whose true answer is no says yes with probability 1/4. The ratio 3 equals e to the epsilon, so epsilon is ln 3, about 1.10.">
+      <g class="p-slate"><rect class="pf" x="10" y="64" width="130" height="52" rx="10"/><text class="pt h" x="75" y="95" text-anchor="middle">flip a coin</text></g>
+      <g class="p-green"><rect class="pf" x="200" y="12" width="200" height="52" rx="10"/><text class="pt h" x="300" y="35" text-anchor="middle">heads (½)</text><text class="sm" x="300" y="54" text-anchor="middle">answer truthfully</text></g>
+      <g class="p-gold"><rect class="pf" x="200" y="116" width="200" height="52" rx="10"/><text class="pt h" x="300" y="139" text-anchor="middle">tails (½)</text><text class="sm" x="300" y="158" text-anchor="middle">flip again: heads → yes, tails → no</text></g>
+      <line class="axis" x1="140" y1="84" x2="200" y2="40"/><line class="axis" x1="140" y1="96" x2="200" y2="140"/>
+      <g class="p-purple"><rect class="pf" x="450" y="30" width="300" height="120" rx="12"/><text class="pt h" x="600" y="60" text-anchor="middle">P(say yes | truly yes) = ½ + ¼ = ¾</text><text class="pt h" x="600" y="88" text-anchor="middle">P(say yes | truly no) = ¼</text><text class="sm" x="600" y="118" text-anchor="middle">ratio 3 = e^ε, so ε = ln 3 ≈ 1.10</text><text class="sm" x="600" y="136" text-anchor="middle">(each person randomizes: local privacy)</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> Warner's randomized response in its coin-flip form.</figcaption>
+  </figure>
+  <div class="example f" data-title="Estimating a sensitive fraction">
+    <div class="ex-prob"><p>1,000 employees answer "Have you ever skipped a safety check?" with the two-coin protocol; 350 say yes. Estimate the true fraction \(\pi\).</p></div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span>Expected fraction of yes: \(\lambda = \tfrac34\pi + \tfrac14(1-\pi) = \tfrac14 + \tfrac12\pi\).</span></li>
+      <li><span>Solve with the observed \(\lambda = 0.35\): \(\hat\pi = (0.35 - 0.25)/0.5 = 0.20\).</span></li>
+    </ol>
+    <p class="ex-ans">\(\hat\pi = 0.20\), give or take about 0.03, and no single answer proves anything about the person who gave it.</p></div>
+  </div>
+  <p class="notes-only"><dfn>Randomized response</dfn> (Warner, 1965) predates differential privacy by four decades and is its simplest example. Each person randomizes their own answer before reporting it. A "yes" may be the truth or the result of the coins, so it gives anyone who sees it plausible deniability. Because the randomization happens on the person's side, the data collector never holds true answers: this is <dfn>local differential privacy</dfn>. The general version answers truthfully with probability \(\class{sym-p}{p} = e^{\varepsilon}/(1 + e^{\varepsilon})\) and lies otherwise; the two-coin protocol is the case \(p = 3/4\), \(\varepsilon = \ln 3\). The analyst inverts the noise on average:</p>
+  <div class="eq notes-only">$$ \hat\pi \;=\; \frac{\hat\lambda - (1 - p)}{2p - 1}, $$</div>
+  <p class="notes-only">where \(\hat\lambda\) is the observed fraction of "yes" answers. The cost is variance. In the example the standard error of \(\hat\pi\) is \(\sqrt{0.35\cdot0.65/1000}/0.5 \approx 0.030\), against \(\sqrt{0.2\cdot 0.8/1000} \approx 0.013\) if everyone had answered honestly: privacy made the estimate 2.4 times less precise. In general, dividing by \(2p - 1\), which is small when \(\varepsilon\) is small, inflates the noise. Local privacy is the most trustworthy model (you trust no one) and the most expensive one in accuracy, which is why it suits very large populations: Section 7.2's lesson that averages over many samples are precise applies here too.</p>
+  <div class="speaker">Run it in the room: everyone flips a coin privately and raises a hand by the protocol for an embarrassing but harmless question. Count, estimate, and point out that no raised hand proves anything.</div>
+</section>
+
+<section class="unit" data-id="c07-s08-laplace" data-title="Laplace and Gaussian mechanisms">
+  <h3 class="sub">Laplace and Gaussian mechanisms: noise scaled to sensitivity</h3>
+  <div class="ccards">
+    <div class="ccard p-teal f"><b>Sensitivity Δ</b>How much one person can change the answer. A count: 1. A mean of \(n\) values in \([0, 10]\), with \(n\) known: \(10/n\).</div>
+    <div class="ccard p-blue f"><b>Laplace: pure ε</b>Add noise from a Laplace distribution with scale \(b = \Delta_1/\varepsilon\).</div>
+    <div class="ccard p-purple f"><b>Gaussian: (ε, δ)</b>Add normal noise with \(\sigma = \Delta_2\sqrt{2\ln(1.25/\delta)}/\varepsilon\) (for \(\varepsilon &lt; 1\)).</div>
+  </div>
+  <div class="example f" data-title="A private average">
+    <div class="ex-prob"><p>A plant publishes the mean weekly overtime of its 500 employees, each value capped at 10 hours. Which noise gives \(\varepsilon = 0.5\)?</p></div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span><b>Sensitivity.</b> Replacing one employee moves the mean by at most \(10/500 = 0.02\) hours.</span></li>
+      <li><span><b>Laplace.</b> \(b = 0.02/0.5 = 0.04\); the noise has standard deviation \(\sqrt2\, b \approx 0.057\) hours.</span></li>
+    </ol>
+    <p class="ex-ans">Laplace noise of scale 0.04 h: the published mean is off by about 0.06 h, small next to a mean of a few hours.</p></div>
+  </div>
+  <p class="notes-only">Most private algorithms are built from two noise-adding mechanisms. Both start from the <dfn>sensitivity</dfn> \(\class{sym-sens}{\Delta}\) of the query: the most its answer can change between neighbouring datasets. For a count ("how many patients had a complication?") adding or removing one person changes the answer by at most 1. For a mean of \(n\) values known to lie in \([0, 10]\), replacing one person's value changes the mean by at most \(10/n\) (here \(n\) is public and neighbours differ by replacing one record; with add-or-remove neighbours the calculation is slightly different). This is why private analyses <b>clip</b> or bound their inputs first: an unbounded value has unbounded sensitivity, and no finite noise can hide it.</p>
+  <p class="notes-only">The <dfn>Laplace mechanism</dfn> adds noise from the Laplace distribution, with density \(\frac{1}{2b}e^{-|z|/b}\), with scale \(\class{sym-b}{b} = \Delta_1/\varepsilon\), where \(\Delta_1\) measures the change in the sum of absolute values. It gives pure \(\varepsilon\)-differential privacy; the figure two slides back is a count with \(b = 1\), \(\varepsilon = 1\). The <dfn>Gaussian mechanism</dfn> adds normal noise. Its standard deviation is proportional to the L2 sensitivity \(\Delta_2\), the Euclidean length of the largest change, and the classical bound above (Dwork and Roth, Appendix A) gives \((\varepsilon, \delta)\)-privacy for \(\varepsilon &lt; 1\). For one number, as in the example, Gaussian noise is the larger of the two: with \(\delta = 10^{-5}\) it needs \(\sigma = 0.02\cdot\sqrt{2\ln(125{,}000)}/0.5 \approx 0.02\cdot 4.84/0.5 \approx 0.19\) hours, against 0.057 for Laplace. It wins for high-dimensional answers such as a gradient with a million entries: clipping a vector to length \(C\) bounds its L2 sensitivity by \(C\) whatever the dimension, while its L1 sensitivity can grow with the square root of the dimension. Gaussian noise also composes more gracefully over many releases. Both facts make it the noise of choice for DP-SGD.</p>
+  <div class="speaker">Stress the order: bound the data, compute the sensitivity, then scale the noise to it. Ask what happens to the noise if one employee could report 1,000 hours. The sensitivity is 100 times larger, and so is the noise.</div>
+</section>
+
+<section class="unit" data-id="c07-s08-dpsim" data-title="Playground: the privacy budget">
+  <h3 class="sub">Turn the privacy dial</h3>
+  <div class="bench" data-widget="c7pvdp" data-title="Playground · Randomized response and the Laplace mechanism"></div>
+  <p class="notes-only">The playground repeats the same private release 300 times so you can see the distribution of what an analyst would get. In <b>Randomized response</b> mode, 30% of the people have the trait, each answers truthfully with probability \(e^{\varepsilon}/(1+e^{\varepsilon})\), and each histogram bar counts surveys whose estimate fell in that bin. In <b>Laplace mean</b> mode, the statistic is the mean overtime of \(n\) employees with values in \([0, 10]\) hours, released with Laplace noise of scale \(10/(n\varepsilon)\). The third tile shows \(e^{\varepsilon}\), the most by which one person can change the odds of any output.</p>
+  <p class="notes-only">Things to try. With randomized response at \(\varepsilon = 1.1\) (the two-coin protocol) and 1,000 people, the estimates spread with a standard deviation of about 0.03 around the true 0.3. Drop \(\varepsilon\) to 0.1 and the answers are almost coin flips: the spread grows to about 0.3, ten times wider. In Laplace mode, halving \(\varepsilon\) doubles the spread and doubling \(n\) halves it: each person's influence on a mean shrinks as \(1/n\), so large datasets can afford strong privacy. That is the central trade-off of the whole field.</p>
+  <p class="notes-only">Every release spends budget. Under basic <dfn>composition</dfn>, if you run mechanisms with budgets \(\varepsilon_1, \varepsilon_2, \dots\) on the same data, the total is at most \(\varepsilon_1 + \varepsilon_2 + \dots\): ten releases at \(\varepsilon = 0.5\) cost \(\varepsilon = 5\). The 300 releases on screen are a teaching device: in a real deployment, publishing all of them would spend 300 times the budget, and averaging them would recover the true mean almost exactly. Tighter accounting methods (advanced composition, Rényi differential privacy) give much smaller totals than plain addition for many small releases, and they are what makes private training of neural networks, with thousands of noisy steps, possible.</p>
+  <div class="speaker">Slide epsilon down slowly in randomized-response mode and watch the histogram melt. Then switch to Laplace mode and move n. End on the question: if every query spends budget, who decides how many queries are allowed?</div>
+</section>
+
+<section class="unit" data-id="c07-s08-dpsgd" data-title="DP-SGD: clip, average, add noise">
+  <h3 class="sub">DP-SGD: clip each gradient, then add noise</h3>
+  <div class="bench" data-widget="c7pvsgd" data-title="Explainer · One step of DP-SGD"></div>
+  <p class="notes-only"><dfn>DP-SGD</dfn> (Abadi and colleagues, 2016) turns mini-batch SGD into a differentially private training algorithm with two changes. First, <dfn>gradient clipping</dfn> per example: compute each example's gradient \(g_i\) separately and scale it to length at most \(\class{sym-C}{C}\), \(\bar g_i = g_i / \max(1, \lVert g_i\rVert / C)\). Ordinary training clips the gradient of the whole batch, if at all; here every example is clipped on its own, so no example can move the model by more than \(C\). Second, noise: add Gaussian noise with standard deviation \(\class{sym-sigma}{\sigma} C\) to the sum of the clipped gradients before dividing by the batch size \(\class{sym-B}{B}\),</p>
+  <div class="eq notes-only">$$ \tilde g \;=\; \frac{1}{B}\Bigl(\sum_{i \in \text{batch}} \bar g_i \;+\; \mathcal N(0,\ \sigma^2 C^2 I)\Bigr), \qquad w \leftarrow w - \eta\, \tilde g. $$</div>
+  <p class="notes-only">Clipping fixes the L2 sensitivity of the sum at \(C\) when one example is added or removed, and the Gaussian mechanism hides that one contribution. The explainer shows the last step: with and without the unusual example, the two clouds of possible noisy steps overlap. The number \(\sigma\) is the <b>noise multiplier</b>. One noisy step is a Gaussian mechanism; a training run is thousands of them, each on a randomly sampled batch. A <dfn>privacy accountant</dfn> converts the noise multiplier, the sampling rate \(B/N\), the number of steps and the chosen \(\delta\) into the total \(\varepsilon\) of the run. Random sampling helps: each example is used in only a fraction of the steps, which amplifies privacy. Abadi and colleagues introduced the "moments accountant" for this purpose; libraries such as Opacus ship accountants, and their result is the \(\varepsilon\) you report.</p>
+  <p class="notes-only">The <b>privacy–accuracy trade-off</b> is real. Noise on the averaged gradient has standard deviation \(\sigma C/B\) per coordinate, so DP-SGD likes large batches; clipping biases the gradient, so \(C\) needs tuning; and private models usually need more epochs and still lose some accuracy, more so on small datasets. The loss is not shared equally: Bagdasaryan and colleagues (2019) found that it falls hardest on underrepresented groups, whose examples tend to have the large gradients that clipping cuts. In the NumPy experiment at the end of this section, raising the noise multiplier from 0 to 8 at batch size 25 lowers test accuracy from 0.769 to 0.636 on a 20-feature logistic regression. Federated learning and DP-SGD combine naturally: clients clip their updates and the server (or the clients) adds noise, so the final model is private with respect to each client's data.</p>
+  <div class="logo-grid compact notes-only" data-widget="logos">
+    <a href="https://opacus.ai/" data-logo="opacus"><b>Opacus</b><span>DP-SGD and privacy accounting for PyTorch</span></a>
+    <a href="https://github.com/tensorflow/privacy" data-logo="tensorflow"><b>TensorFlow Privacy</b><span>DP-SGD optimizers and accountants for TensorFlow</span></a>
+    <a href="https://opendp.org/" data-logo="opendp"><b>OpenDP</b><span>library of differentially private statistics</span></a>
+    <a href="https://github.com/google/differential-privacy" data-logo="google"><b>Google differential privacy</b><span>libraries for private aggregate statistics</span></a>
+  </div>
+  <div class="speaker">Step through the five stages. Stop at step 1: the orange arrow dominates. Step 2: the circle tames it. Step 5 is the whole idea of differential privacy in one picture: with or without that person, the clouds overlap. Switch sigma to 0.5 and 2 on step 5.</div>
+</section>
+
+<section class="unit" data-id="c07-s08-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c07-s08-q1" data-answer="1">
+    <p class="pq">Five hospitals train a model with federated averaging. They share only model updates, never patient records. Which statement is right?</p>
+    <ul><li>No information about any patient can leak, because no records leave the hospitals</li><li>Updates and the final model can still leak information; secure aggregation hides single updates and differential privacy limits what the model reveals</li><li>Differential privacy would stop the model from learning anything useful about the disease</li><li>FedAvg always gives exactly the model that pooled training would give</li></ul>
+  </div>
+  <div class="speaker">B. A is the most common misconception: gradients and models can be inverted or probed. C confuses protecting individuals with hiding population facts. D holds only for one full-batch local step with weighting by data size.</div>
+</section>
+
+<section class="unit" data-id="c07-s08-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Trained models can leak their training data: membership inference and verbatim extraction need only queries.</li>
+    <li class="f">Federated learning sends the model to the data; FedAvg averages client models weighted by \(n_k/n\).</li>
+    <li class="f">Many local steps save communication but cause client drift on non-IID data.</li>
+    <li class="f">Shared updates still leak; secure aggregation reveals only their sum.</li>
+    <li class="f">Differential privacy: one person changes any output probability by at most \(e^{\varepsilon}\) (plus \(\delta\)). Noise is scaled to sensitivity; budgets add up.</li>
+    <li class="f">DP-SGD clips every per-example gradient to \(C\) and adds Gaussian noise \(\sigma C\); an accountant reports \(\varepsilon\). Privacy costs accuracy, less with more data.</li>
+  </ul>
+  <div class="speaker">The two tools answer different questions: where the data goes during training, and what the result reveals. Real systems often need both.</div>
+</section>
+
+<section class="unit practice" data-id="c07-s08-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="num" data-answer="0.8" data-tol="0.001" data-label="\(w_{\text{new}}\) =">
+      <p>Three clients hold 100, 300 and 600 examples. After local training their one-number models are \(w_1 = 2.0\), \(w_2 = 1.0\) and \(w_3 = 0.5\). What global model does FedAvg compute?</p>
+      <div class="hint">Weight each client by its share of the data, \(n_k / n\). The plain mean, 1.17, ignores the sizes.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>\(n = 100 + 300 + 600 = 1000\); the shares are 0.1, 0.3 and 0.6.</span></li>
+          <li><span>\(w_{\text{new}} = 0.1\cdot 2.0 + 0.3\cdot 1.0 + 0.6\cdot 0.5 = 0.2 + 0.3 + 0.3 = 0.8\).</span></li>
+        </ol>
+        <p class="ex-ans">\(w_{\text{new}} = 0.8\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+n = [100, 300, 600]
+w = [2.0, 1.0, 0.5]
+answer = sum(nk * wk for nk, wk in zip(n, w)) / sum(n)
+</script>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.3" data-tol="0.001" data-label="\(\hat\pi\) =">
+      <p>500 people answer a sensitive yes/no question with the two-coin randomized response protocol (truthful with probability 3/4, yes with probability 1/4 when the truth is no). 200 of them say yes. Estimate the true fraction \(\pi\).</p>
+      <div class="hint">The expected fraction of yes is \(1/4 + \pi/2\). Taking 200/500 = 0.40 as the answer forgets to undo the coins.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Observed \(\hat\lambda = 200/500 = 0.40\).</span></li>
+          <li><span>\(\hat\lambda = (1 - p) + (2p - 1)\pi\) with \(p = 3/4\): \(0.40 = 0.25 + 0.5\,\pi\).</span></li>
+          <li><span>\(\hat\pi = (0.40 - 0.25)/0.5 = 0.30\).</span></li>
+        </ol>
+        <p class="ex-ans">\(\hat\pi = 0.30\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+p = 0.75
+lam = 200 / 500
+answer = (lam - (1 - p)) / (2 * p - 1)
+</script>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.1" data-tol="0.0005" data-label="b =">
+      <p>A city releases the mean commute time of 2,000 residents, each value capped at 50 minutes, with the Laplace mechanism and \(\varepsilon = 0.25\). Neighbouring datasets differ by replacing one resident. What is the Laplace scale \(b\), in minutes?</p>
+      <div class="hint">First the sensitivity of the mean: the cap divided by the number of people. Then divide by \(\varepsilon\). Using sensitivity 50 (the cap alone) gives 200.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Sensitivity: replacing one value changes the mean by at most \(50/2000 = 0.025\) minutes.</span></li>
+          <li><span>\(b = \Delta/\varepsilon = 0.025/0.25 = 0.1\) minutes.</span></li>
+        </ol>
+        <p class="ex-ans">\(b = 0.1\) minutes; the noise has standard deviation \(\sqrt2 \cdot 0.1 \approx 0.14\) minutes.</p>
+      </div>
+      <script type="text/x-python" class="key">
+answer = (50 / 2000) / 0.25
+</script>
+    </div>
+    <div class="pq" data-type="choice" data-answer="2">
+      <p>An analyst runs four queries at \(\varepsilon = 0.3\) each and one at \(\varepsilon = 0.8\) on the same dataset, all with pure differential privacy. Under basic composition, what is the total budget spent?</p>
+      <ol>
+        <li>0.8<span class="why">That is the largest single query. Every query spends budget, and the spends add up.</span></li>
+        <li>1.1<span class="why">That counts the 0.3 queries once. There are four of them.</span></li>
+        <li>2.0<span class="why">Right: \(4\cdot 0.3 + 0.8 = 2.0\).</span></li>
+        <li>0.4<span class="why">The average spend per query is not the total.</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps"><li><span>Basic composition adds the budgets: \(0.3 + 0.3 + 0.3 + 0.3 + 0.8 = 2.0\).</span></li></ol>
+        <p class="ex-ans">\(\varepsilon_{\text{total}} = 2.0\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+answer = 4 * 0.3 + 0.8
+</script>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="4000000000000" data-min="9" data-max="15" data-log>
+      <p>Estimate the total upload of a cross-device training run: 100 rounds, 1,000 phones per round, each sending a model of 10 million parameters as 4-byte numbers. How many bytes in all?</p>
+      <div class="why">Bytes = rounds × clients × parameters × 4 = 100 · 1,000 · 10⁷ · 4 = 4 × 10¹², about 4 terabytes. That is why federated learning takes many local steps per round and compresses its updates.</div>
+      <div class="sol"><p>\(100 \times 1000 \times 10^{7} \times 4 = 4\times 10^{12}\) bytes, about 4 TB (terabytes), spread over a hundred thousand phone uploads of 40 megabytes each.</p></div>
+      <script type="text/x-python" class="key">
+answer = 100 * 1000 * 10_000_000 * 4
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>Because the clients send only model updates, federated learning <mark data-fix="does not by itself guarantee" data-alts="guarantees for large models|guarantees after secure aggregation">guarantees</mark> that nothing about a client's data can be learned.</p>
+      <div class="why">Updates are functions of the data and can be inverted (for one logistic-regression example the gradient is a multiple of the input itself), and the final model can be attacked by membership inference. Secure aggregation hides single updates; only differential privacy bounds what the result reveals.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put one step of DP-SGD in order.</p>
+      <ol><li>Sample a random mini-batch</li><li>Compute one gradient per example</li><li>Clip each example's gradient to length at most C</li><li>Sum the clipped gradients and add Gaussian noise with standard deviation σC</li><li>Divide by the batch size and take the gradient step</li></ol>
+      <ul class="trap"><li>Average the gradients first, then clip the average to length C<span class="why">clipping the average does bound the sensitivity, but loosely: the clipped average lies in a ball of radius C whatever the data, so one example can move it by up to 2C. Per-example clipping limits one example's effect on the average to C/B, 2B times less, so the same noise buys far more privacy.</span></li></ul>
+      <div class="why">Clipping per example means adding or removing one example changes the sum by at most C, a tight sensitivity bound. The noise σC is then scaled to that sensitivity.</div>
+    </div>
+    <div class="pq" data-type="sort" data-bins="Federated learning|Differential privacy">
+      <p>Sort each idea by the tool it belongs to.</p>
+      <ul>
+        <li data-bin="0">The server averages the clients' weights<span class="why">that is the aggregation step of FedAvg.</span></li>
+        <li data-bin="1">A budget ε bounds how much one person can change an output<span class="why">that is the definition of differential privacy.</span></li>
+        <li data-bin="0">Clients take several local steps between rounds<span class="why">local training between communication rounds is the core of FedAvg.</span></li>
+        <li data-bin="1">Noise is scaled to the query's sensitivity<span class="why">the Laplace and Gaussian mechanisms of differential privacy.</span></li>
+        <li data-bin="0">Cross-silo training across a few hospitals<span class="why">one of the two settings of federated learning.</span></li>
+        <li data-bin="1">Randomized response in a survey<span class="why">the oldest differentially private mechanism, applied locally.</span></li>
+      </ul>
+      <div class="why">Federated learning decides where the data and the computation are; differential privacy limits what the output reveals. They are complementary and often used together.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="0,2">
+      <p>Two ways to bound a batch's gradient before adding noise: (a) clip each example's gradient to length C, sum and divide by B; (b) average the raw gradients and clip the average to length C. With the same noise, which gives the stronger privacy guarantee?</p>
+      <ol class="a"><li>(a) per-example clipping</li><li>(b) clipping the average</li></ol>
+      <ol class="r"><li>Clipping always improves accuracy</li><li>Only (a) bounds the sensitivity at all</li><li>One example can move the result of (a) by at most C/B, but the result of (b) by up to 2C, so (a) has a much smaller sensitivity</li><li>Per-example gradients are cheaper to compute</li></ol>
+      <div class="why">Both bound the sensitivity: the clipped average in (b) always lies in a ball of radius C, so one example can move it by at most 2C. Per-example clipping changes the sum by at most C when one example is added or removed, which is C/B on the average with a fixed batch size B. For B = 100 that is 200 times smaller, so the same noise hides one example much better. Per-example gradients cost more to compute, not less.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">We want to publish a model trained on employee health data. Is differential privacy with ε = 10 enough?</div>
+      <div class="reply"><span class="s">Differential privacy bounds how much any one employee's data can change the probability of any outcome of training: by a factor of at most e^ε, plus a small slack δ when δ is not zero.</span> <span class="s bad">ε = 10 is very strong privacy, because larger ε means more noise.<span class="why">It is the other way round: larger ε means less noise and weaker privacy. e^10 is about 22,000, a loose bound.</span></span> <span class="s">Each training step spends part of the budget, and an accountant reports the total ε for the whole run.</span> <span class="s bad">With differential privacy the model also cannot reveal anything about employees as a group, such as average stress levels.<span class="why">Differential privacy protects individuals, not population facts; learning group patterns is the point of the model.</span></span></div>
+    </div>
+  </div>
+</section>
+
+<section class="unit py" data-id="c07-s08-pyfed" data-title="Federated averaging from scratch">
+  <h3 class="sub">Federated averaging from scratch</h3>
+  <p class="notes-only">The cell builds four clients with strongly skewed labels, as in the playground, and compares three things: a centralized logistic regression trained on the pooled data, FedAvg with 1 and with 100 local steps per round (40 rounds), and each client training alone. Each client alone does badly on data from the whole federation; FedAvg with one local step lands on the centralized model; 100 local steps leave the client models far apart (large drift) and the training loss slightly above the centralized one, while the test accuracy barely moves (in this run it even rises a little): drift shows first in the loss and in the client models.</p>
+  <div class="cell" data-cell="c07-s08-fedavg"><script type="text/x-python">
+import numpy as np
+
+rng = np.random.default_rng(0)
+sizes, skew = [90, 40, 120, 50], [0.95, 0.05, 0.95, 0.05]     # each client's share of class 1 (non-IID labels)
+
+def make(n, p1):
+    y = (rng.random(n) < p1).astype(float)
+    X = rng.normal(size=(n, 2)) + np.where(y[:, None] == 1, [0.8, 0.5], [-0.8, -0.5])
+    return np.c_[X, np.ones(n)], y                              # last column: the bias input
+
+clients = [make(n, p) for n, p in zip(sizes, skew)]
+pool = lambda parts: (np.vstack([a for a, _ in parts]), np.concatenate([b for _, b in parts]))
+(X_all, y_all), (X_te, y_te) = pool(clients), pool([make(3 * n, p) for n, p in zip(sizes, skew)])
+
+sigmoid = lambda z: 1 / (1 + np.exp(-z))
+loss = lambda w, X, y: -np.mean(y * np.log(sigmoid(X @ w)) + (1 - y) * np.log(1 - sigmoid(X @ w)))
+acc = lambda w, X, y: np.mean((X @ w > 0) == (y == 1))
+def local_train(w, X, y, steps, lr=1.0):
+    w = w.copy()
+    for _ in range(steps):
+        w -= lr * X.T @ (sigmoid(X @ w) - y) / len(y)           # full-batch gradient step on this client only
+    return w
+
+def fedavg(rounds, steps):
+    w = np.zeros(3)
+    lam = np.array(sizes) / sum(sizes)                          # weights n_k / n
+    for _ in range(rounds):
+        local = [local_train(w, X, y, steps) for X, y in clients]   # in parallel, on the clients
+        w = sum(l * wk for l, wk in zip(lam, local))            # the server only sees the weights
+    return w, local
+
+w_c = local_train(np.zeros(3), X_all, y_all, 3000, lr=0.5)      # centralized: all data in one place
+print(f"centralized            test acc {acc(w_c, X_te, y_te):.3f}   train loss {loss(w_c, X_all, y_all):.4f}")
+for steps in (1, 100):
+    w, local = fedavg(40, steps)
+    spread = np.mean([np.linalg.norm(wk - w) for wk in local])
+    print(f"FedAvg, {steps:3d} local steps  test acc {acc(w, X_te, y_te):.3f}   train loss {loss(w, X_all, y_all):.4f}   client drift {spread:.2f}")
+for k, (X, y) in enumerate(clients):
+    w_k = local_train(np.zeros(3), X, y, 3000, lr=0.5)
+    print(f"client {k + 1} alone           test acc {acc(w_k, X_te, y_te):.3f}")
+</script></div>
+</section>
+
+<section class="unit py" data-id="c07-s08-pydp" data-title="Randomized response and the Laplace mechanism">
+  <h3 class="sub">Randomized response and the Laplace mechanism</h3>
+  <p class="notes-only">The first part runs randomized response on 1,000 simulated people at three budgets and undoes the noise. The second releases the mean of 500 bounded values with Laplace noise at three budgets, five times each, so you can see the spread shrink as \(\varepsilon\) grows.</p>
+  <div class="cell" data-cell="c07-s08-dp"><script type="text/x-python">
+import numpy as np
+
+rng = np.random.default_rng(1)
+
+# Randomized response: 1000 people, 30% have the sensitive trait
+n, pi = 1000, 0.30
+truth = rng.random(n) < pi
+for eps in (0.5, np.log(3), 3.0):
+    p = np.exp(eps) / (1 + np.exp(eps))                   # probability of answering truthfully
+    honest = rng.random(n) < p
+    answers = np.where(honest, truth, ~truth)             # a liar flips the answer
+    lam = answers.mean()                                  # observed fraction of "yes"
+    estimate = (lam - (1 - p)) / (2 * p - 1)              # undo the noise on average
+    print(f"eps {eps:.2f}: truthful with p = {p:.3f}, {lam:.3f} said yes, estimate {estimate:.3f} (true {truth.mean():.3f})")
+
+# Laplace mechanism: the mean weekly overtime of 500 employees, each value clipped to [0, 10] hours
+hours = np.clip(rng.normal(2.5, 2.0, 500), 0, 10)
+sensitivity = 10 / len(hours)                             # replacing one person moves the mean by at most 10/n
+print(f"\ntrue mean {hours.mean():.3f} h, sensitivity {sensitivity:.3f} h")
+for eps in (0.1, 0.5, 2.0):
+    b = sensitivity / eps                                 # Laplace scale
+    released = hours.mean() + rng.laplace(0, b, size=5)   # five independent releases
+    print(f"eps {eps:3.1f}: scale b = {b:.3f}, five releases {np.round(released, 3)}")
+
+# Composition: ten releases at eps = 0.5 each spend a total budget of 10 x 0.5 = 5
+print("\ntotal budget for ten releases at eps 0.5:", 10 * 0.5)
+</script></div>
+</section>
+
+<section class="unit py" data-id="c07-s08-pydpsgd" data-title="DP-SGD from scratch">
+  <h3 class="sub">DP-SGD from scratch: the privacy–accuracy trade-off</h3>
+  <p class="notes-only">The cell trains logistic regression on 20 features (only three of which matter) with DP-SGD: per-example gradients, clipping to \(C = 1\), Gaussian noise with standard deviation \(\sigma C\) on the sum, batch size 25, 300 steps. It reports the test accuracy, averaged over three seeds, for several noise multipliers. It does not compute \(\varepsilon\): that needs a privacy accountant, which the Opacus listing below provides.</p>
+  <div class="cell" data-cell="c07-s08-dpsgd"><script type="text/x-python">
+import numpy as np
+
+rng = np.random.default_rng(2)
+N, d = 2000, 20
+w_true = np.r_[1.5, -1.0, 0.8, np.zeros(d - 3)]                     # only 3 of 20 features matter
+X = rng.normal(size=(N, d))
+y = (rng.random(N) < 1 / (1 + np.exp(-X @ w_true))).astype(float)
+X_tr, y_tr, X_te, y_te = X[:1500], y[:1500], X[1500:], y[1500:]
+sigmoid = lambda z: 1 / (1 + np.exp(-z))
+
+def dp_sgd(sigma, C=1.0, batch=25, steps=300, lr=0.5, seed=0):
+    r = np.random.default_rng(seed)
+    w = np.zeros(d)
+    for _ in range(steps):
+        idx = r.choice(len(y_tr), batch, replace=False)
+        G = (sigmoid(X_tr[idx] @ w) - y_tr[idx])[:, None] * X_tr[idx]   # one gradient per example (rows)
+        norms = np.linalg.norm(G, axis=1, keepdims=True)
+        G = G / np.maximum(1.0, norms / C)                              # clip each row to length C
+        noisy = (G.sum(axis=0) + sigma * C * r.normal(size=d)) / batch  # noise on the sum, then average
+        w -= lr * noisy
+    return w
+
+print("the true weights: test accuracy", round(np.mean((X_te @ w_true > 0) == (y_te == 1)), 3))
+for sigma in (0.0, 1.0, 2.0, 4.0, 8.0):
+    accs = [np.mean((X_te @ dp_sgd(sigma, seed=s) > 0) == (y_te == 1)) for s in range(3)]
+    print(f"noise multiplier {sigma:3.1f}: noise sd per coordinate {sigma / 25:.2f}, test accuracy {np.mean(accs):.3f}")
+</script></div>
+</section>
+
+<section class="unit py" data-id="c07-s08-morepy" data-title="More Python: Opacus and Flower">
+  <h3 class="sub">More Python: Opacus and Flower</h3>
+  <p>The notes hold two listings that need a local Python installation:</p>
+  <ul><li>DP-SGD in PyTorch with Opacus, including the privacy accountant,</li><li>federated averaging with Flower: a client app and a server app.</li></ul>
+  <p class="notes-only">Opacus wraps a PyTorch model, optimizer and data loader. <code>PrivacyEngine.make_private</code> takes the noise multiplier and the clipping norm (<code>max_grad_norm</code>), computes per-example gradients, clips them, adds the noise, and samples batches with Poisson sampling by default; <code>get_epsilon(delta)</code> asks the accountant for the budget spent so far. The listing follows the Opacus documentation of <code>PrivacyEngine</code>; the model and data are placeholders.</p>
+  <div class="cell notes-only" data-cell="c07-s08-opacus" data-static data-note="Opacus needs PyTorch and does not run in the browser. Install it with pip install opacus and run this in Colab or your own Python."><script type="text/x-python">
+import torch
+from torch import nn
+from torch.utils.data import DataLoader, TensorDataset
+from opacus import PrivacyEngine
+
+X, y = torch.randn(10_000, 20), torch.randint(0, 2, (10_000,))      # placeholder data
+loader = DataLoader(TensorDataset(X, y), batch_size=256)
+model = nn.Sequential(nn.Linear(20, 32), nn.ReLU(), nn.Linear(32, 2))
+optimizer = torch.optim.SGD(model.parameters(), lr=0.1)
+
+privacy_engine = PrivacyEngine()
+model, optimizer, loader = privacy_engine.make_private(
+    module=model, optimizer=optimizer, data_loader=loader,
+    noise_multiplier=1.1,          # sigma
+    max_grad_norm=1.0,             # C, the per-example clipping norm
+)
+loss_fn = nn.CrossEntropyLoss()
+for epoch in range(5):
+    for xb, yb in loader:
+        optimizer.zero_grad()
+        loss_fn(model(xb), yb).backward()
+        optimizer.step()           # clips each example's gradient, adds noise, steps
+    print(f"epoch {epoch + 1}: epsilon = {privacy_engine.get_epsilon(delta=1e-5):.2f}")
+</script></div>
+  <p class="notes-only">Flower runs federated learning as two apps inside a project created with <code>flwr new</code>: a <code>ClientApp</code> whose <code>train</code> function trains the received model on the client's data, and a <code>ServerApp</code> that runs a strategy such as <code>FedAvg</code>; <code>flwr run .</code> starts a simulation. The two excerpts follow Flower's PyTorch quickstart (the current Flower interface, with records and messages). <code>Net</code>, <code>load_data</code> and <code>train_fn</code> come from the project's own <code>task.py</code> and are not shown.</p>
+  <div class="cell notes-only" data-cell="c07-s08-flower" data-static data-note="Excerpts from two files of a Flower project (client_app.py and server_app.py); task.py with Net, load_data and train_fn, and the client's evaluate function, are not shown. Create the project with flwr new and start it with flwr run . on your own machine."><script type="text/x-python">
+# client_app.py: runs on every client, with that client's data
+from flwr.app import ArrayRecord, Context, Message, MetricRecord, RecordDict
+from flwr.clientapp import ClientApp
+from task import Net, load_data, train_fn          # the project's own model, data and training loop
+
+app = ClientApp()
+
+@app.train()
+def train(msg: Message, context: Context):
+    model = Net()
+    model.load_state_dict(msg.content["arrays"].to_torch_state_dict())   # the global model
+    trainloader, _ = load_data(context.node_config["partition-id"], context.node_config["num-partitions"],
+                               context.run_config["batch-size"])                # this client's data only
+    train_loss = train_fn(model, trainloader, context.run_config["local-epochs"],
+                          msg.content["config"]["lr"], "cpu")
+    metrics = MetricRecord({"train_loss": train_loss, "num-examples": len(trainloader.dataset)})  # n_k for the weighting
+    content = RecordDict({"arrays": ArrayRecord(model.state_dict()), "metrics": metrics})
+    return Message(content=content, reply_to=msg)
+
+# server_app.py: runs once, coordinates the rounds
+from flwr.app import ArrayRecord, ConfigRecord, Context
+from flwr.serverapp import Grid, ServerApp
+from flwr.serverapp.strategy import FedAvg
+from task import Net
+
+app = ServerApp()
+
+@app.main()
+def main(grid: Grid, context: Context) -> None:
+    strategy = FedAvg(fraction_evaluate=0.5)
+    result = strategy.start(grid=grid, initial_arrays=ArrayRecord(Net().state_dict()),
+                            train_config=ConfigRecord({"lr": 0.01}), num_rounds=3)
+</script></div>
+  <div class="speaker">These listings are in the notes only. Open the notes to read them.</div>
+</section>
+
+<section class="unit py" data-id="c07-s08-ex1" data-title="Exercise: the FedAvg average">
+  <h3 class="sub">Exercise: the FedAvg average</h3>
+  <div class="exercise" data-ex="c07-s08-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>fedavg(client_weights, client_sizes, weighted=True)</code>. <code>client_weights</code> is a list of NumPy arrays of the same shape, one per client; <code>client_sizes</code> is the list of the clients' numbers of examples \(n_k\). Return the new global weights: the average of the client arrays weighted by \(n_k / n\), or the plain mean when <code>weighted</code> is <code>False</code>.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def fedavg(client_weights, client_sizes, weighted=True):
+    W = np.stack([np.asarray(w, dtype=float) for w in client_weights])   # shape (K, ...)
+    # TODO: weight each client by n_k / n (or 1/K when weighted is False)
+    return W.mean(axis=0)
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(ws, ns, weighted=True):
+    W = _np.stack([_np.asarray(w, float) for w in ws]); ns = _np.asarray(ns, float)
+    lam = ns / ns.sum() if weighted else _np.full(len(ns), 1 / len(ns))
+    return _np.tensordot(lam, W, axes=1)
+_ws = [_np.array([1.0, 2.0]), _np.array([0.5, 1.0]), _np.array([2.0, 0.0])]
+_r = _np.asarray(fedavg(_ws, [200, 600, 200]), float)
+check("worked example: (0.9, 1.0)", _r.shape == (2,) and _np.allclose(_r, [0.9, 1.0]), "weight each client by n_k / n: 0.2, 0.6, 0.2 here. The plain mean gives (1.17, 1.0)")
+check("equal sizes give the plain mean", _np.allclose(fedavg(_ws, [5, 5, 5]), _ref(_ws, [5, 5, 5])), "with equal n_k the weighted average is the plain mean")
+check("weighted=False gives the plain mean", _np.allclose(fedavg(_ws, [200, 600, 200], weighted=False), [7 / 6, 1.0]), "when weighted is False use weights 1/K")
+_g = _np.random.default_rng(3)
+_ws2 = [_g.normal(size=(3, 4)) for _ in range(5)]; _ns2 = [10, 1, 40, 7, 2]
+check("matrices and five clients", _np.allclose(fedavg(_ws2, _ns2), _ref(_ws2, _ns2)), "the weights may be arrays of any shape: multiply each client's whole array by its share and add")
+check("one client gets its own model back", _np.allclose(fedavg([_ws2[0]], [17]), _ws2[0]), "with one client the average is that client's weights")
+</script>
+    <script type="text/x-python" class="solution">
+def fedavg(client_weights, client_sizes, weighted=True):
+    W = np.stack([np.asarray(w, dtype=float) for w in client_weights])
+    n = np.asarray(client_sizes, dtype=float)
+    lam = n / n.sum() if weighted else np.full(len(n), 1 / len(n))
+    return np.tensordot(lam, W, axes=1)
+</script>
+  </div>
+  <div class="speaker">The starter returns the plain mean, so the first test fails with the hint that names the weights. tensordot is one line; a loop over clients is just as good.</div>
+</section>
+
+<section class="unit py" data-id="c07-s08-ex2" data-title="Exercise: clip and add noise">
+  <h3 class="sub">Exercise: the noisy gradient of DP-SGD</h3>
+  <div class="exercise" data-ex="c07-s08-ex2" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>dp_gradient(G, C, sigma, rng)</code>. Each row of <code>G</code> (shape <code>(B, d)</code>) is the gradient of one example. Clip every row to Euclidean length at most <code>C</code> (rows that are already shorter stay as they are), sum the clipped rows, add Gaussian noise with standard deviation <code>sigma * C</code> in every coordinate (draw it with <code>rng.normal(size=d)</code>), and divide by the batch size <code>B</code>.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def dp_gradient(G, C, sigma, rng):
+    G = np.asarray(G, dtype=float)
+    B, d = G.shape
+    # TODO: clip each row to length at most C
+    # TODO: add noise with standard deviation sigma * C to the SUM, then divide by B
+    return G.mean(axis=0)
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+_G = _np.array([[0.6, 0.3], [0.4, 0.5], [0.7, -0.1], [0.5, 0.2], [0.3, 0.4], [2.6, -1.9]])
+_clip = _G / _np.maximum(1.0, _np.linalg.norm(_G, axis=1, keepdims=True) / 1.0)
+_r = _np.asarray(dp_gradient(_G, 1.0, 0.0, _np.random.default_rng(0)), float)
+check("no noise: average of the clipped rows", _r.shape == (2,) and _np.allclose(_r, _clip.mean(axis=0)), "clip each row: divide it by max(1, its length / C) before averaging. The plain average is (0.85, -0.10); the clipped one is (0.55, 0.12)")
+_short = _np.array([[0.1, 0.2], [0.3, -0.1]])
+check("short rows are not changed", _np.allclose(dp_gradient(_short, 1.0, 0.0, _np.random.default_rng(0)), _short.mean(axis=0)), "rows shorter than C must stay as they are: use max(1, length / C), not length / C")
+_one = _np.asarray(dp_gradient(_np.array([[30.0, 40.0]]), 2.0, 0.0, _np.random.default_rng(0)), float)
+check("a long row is scaled to length C", _np.allclose(_one, [1.2, 1.6]), "a row of length 50 clipped to C = 2 becomes (1.2, 1.6)")
+_rng = _np.random.default_rng(1)
+_draws = _np.array([dp_gradient(_np.zeros((10, 3)), 0.5, 2.0, _rng) for _ in range(4000)])
+check("noise has standard deviation sigma C / B", abs(_draws.std() - 0.1) < 0.008 and abs(_draws.mean()) < 0.01, "add rng.normal(size=d) * sigma * C to the sum, then divide by B: here 2 * 0.5 / 10 = 0.1")
+</script>
+    <script type="text/x-python" class="solution">
+def dp_gradient(G, C, sigma, rng):
+    G = np.asarray(G, dtype=float)
+    B, d = G.shape
+    norms = np.linalg.norm(G, axis=1, keepdims=True)
+    clipped = G / np.maximum(1.0, norms / C)
+    return (clipped.sum(axis=0) + sigma * C * rng.normal(size=d)) / B
+</script>
+  </div>
+  <div class="speaker">Two classic mistakes, both caught: clipping the average instead of each row, and adding noise of size sigma C to the average instead of the sum (which is B times too much noise).</div>
+</section>

@@ -89,6 +89,7 @@ S('ch01/12-applications', [
     ('p-blue', 'Computing', 'code', 'compute', [('math', 'Math, algorithms'), ('code', 'Software'), ('research', 'Research itself')]),
     ('p-orange', 'Engineering', 'gear', 'build', [('robot', 'Robotics'), ('design', 'Design'), ('net', 'Networks, signals'), ('practice', 'Practice')]),
 ])
+S('ch01/13-ai-policy-law', [('p-slate','Why it matters','qmark','start here',[('why','Four kinds of rules')]),('p-orange','Risk tiers','shield','classify',[('tiers','Four tiers'),('predict','Predict a tier'),('classify','Classify a system')]),('p-blue','Roles, dates','people','who and when',[('roles','Providers, deployers'),('timeline','When rules apply'),('frameworks','NIST and ISO')]),('p-purple','Copyright','book','who owns it',[('training','Training data'),('outputs','Who owns outputs')]),('p-teal','Licenses','checklist','can I use it',[('licenses','Code, data, models'),('canuse','Can I use it?'),('checklist','Project checklist'),('practice','Practice')])])
 
 # ------------------------------------------------------------------ Chapter 2
 S('ch02/01-vectors-matrices', [
@@ -239,6 +240,8 @@ S('ch04/13-model-comparison', [
     ('p-gold', 'First choice', 'checklist', 'pick', [('recipe', 'A first model'), ('beyond', 'Other models'), ('families', 'Big picture')]),
     ('p-purple', 'Fair tests', 'balance', 'test fairly', [('fair', 'Fair comparison'), ('noise', '91% or 90%?'), ('winner', 'Test-set choice'), ('practice', 'Practice')]),
 ])
+S('ch04/14-messy-data', [('p-slate','Why it fails','qmark','start here',[('why','Where projects fail')]),('p-rose','Imbalance','bars','rebalance',[('imb','When accuracy lies'),('imbsim','Rebalance it'),('fixes','Four fixes')]),('p-gold','Gaps, inputs','grid','fill, engineer',[('missing','Why values go missing'),('impute','Filling the holes'),('features','Better inputs'),('cyclic','Time on a circle')]),('p-purple','Leakage','warning','stop leaks',[('leak','Four leaks'),('leakpred','Noise or signal?'),('leaksim','Select in each fold'),('groups','Same machine twice'),('pipe','Pipeline per fold')]),('p-green','Checklist','checklist','pre-flight',[('checklist','Pre-flight checklist'),('practice','Practice')])])
+S('ch04/15-explainability', [('p-slate','Why explain','qmark','start here',[('why','Reasons and kinds')]),('p-blue','Global','bars','whole model',[('coef','Coefficient traps'),('permpred','Permutation'),('perm','Shuffle a column'),('pdp','PDP and ICE')]),('p-teal','Shapley','puzzle','share fairly',[('shapley','A fair share'),('shapsim','Waterfall'),('shap','SHAP in practice')]),('p-gold','Local','magnifier','zoom in',[('lime','LIME'),('beyond','Saliency, what-ifs')]),('p-rose','Limits','warning','beware',[('pitfalls','What they miss'),('practice','Practice')])])
 
 # ------------------------------------------------------------------ Chapter 5
 S('ch05/01-kmeans', [
@@ -369,6 +372,7 @@ S('ch07/07-lr-schedules', [
     ('p-gold', 'Adaptive', 'cosine', 'react', [('plateau', 'On plateau'), ('onecycle', 'One-cycle')]),
     ('p-purple', 'In practice', 'checklist', 'combine', [('together', 'With optimizers'), ('recipe', 'A recipe'), ('practice', 'Practice')]),
 ])
+S('ch07/08-private-learning', [('p-slate','Why privacy','lock','start here',[('why','Data stays put'),('leaks','Models remember')]),('p-blue','Federated','net','share models',[('fl','The loop'),('fedavg','FedAvg'),('predict','Predict first'),('fedsim','Non-IID clients'),('updates','Updates leak')]),('p-teal','Privacy math','dice','add noise',[('dpdef','Definition'),('rr','Randomized response'),('laplace','Laplace, Gaussian'),('dpsim','Privacy dial')]),('p-purple','Clip, noise','descent','clip and noise',[('dpsgd','DP-SGD'),('practice','Practice')])])
 
 # ------------------------------------------------------------------ Chapter 9
 S('ch04/12-bias-variance', [
@@ -403,6 +407,7 @@ S('ch08/01-regularizing-networks', [
     ('p-gold', 'Dropout', 'icon:drop', 'drop', [('dropout', 'Train and test'), ('dropsim', 'Regularize a net')]),
     ('p-purple', 'More data', 'image', 'augment', [('more', 'Augmentation'), ('practice', 'Practice')]),
 ])
+S('ch08/03-calibration', [('p-slate','Trust a number','qmark','start here',[('trust','What 80% should mean')]),('p-blue','Measure it','bars','measure',[('reliability','Reliability diagram'),('ece','Calibration error'),('scores','Brier and log loss')]),('p-teal','Fix it','sigmoid','recalibrate',[('overconf','Overconfident nets'),('temp','Temperature scaling'),('tsim','Slide T'),('platt','Platt and isotonic')]),('p-purple','Two kinds','fan','tell apart',[('kinds','Aleatoric, epistemic')]),('p-gold','Guarantees','shield','cover',[('conformal','Conformal prediction'),('confsim','Pick a miss rate'),('abstain',"Saying I don't know"),('practice','Practice')])])
 
 # ------------------------------------------------------------------ Chapter 10
 S('ch09/01-cnn', [
@@ -424,6 +429,11 @@ S('ch09/03-gnn', [
     ('p-gold', 'Depth', 'layers', 'stack', [('depth', 'Over-smoothing')]),
     ('p-purple', 'Uses', 'globe', 'apply', [('tasks', 'Node, edge, graph'), ('uses', 'Where used'), ('practice', 'Practice')]),
 ])
+S('ch09/04-transfer-learning', [('p-slate','Why reuse','qmark','start here',[('why','Why pretrained?')]),('p-blue','The recipe','layers','reuse',[('what','General to specific'),('recipe','Backbone, new head'),('stages','Freeze, unfreeze')]),('p-teal','How much','gear','adapt',[('probe','Probe or fine-tune'),('lr','Learning rates'),('predict','Predict: 30 examples'),('sim','How much to unfreeze')]),('p-gold','Choosing','grid','choose',[('grid','Size and similarity'),('prep','Preprocessing')]),('p-purple','In practice','checklist','apply',[('pitfalls','Four pitfalls'),('defect','300 photos'),('practice','Practice')])])
+S('ch09/05-detection-segmentation', [('p-slate','The tasks','layers','start here',[('tasks','Six tasks')]),('p-blue','Boxes','grid','find objects',[('iou','IoU'),('anchors','Grids and anchors'),('families','Three families')]),('p-teal','Clean up','checklist','deduplicate',[('nms','The algorithm'),('nmssim','Run NMS')]),('p-gold','Scoring','bars','evaluate',[('ap','Precision and AP'),('apsim','AP vs IoU')]),('p-purple','Pixels','image','segment',[('semseg','U-Net'),('segloss','IoU and Dice'),('instance','Instance, SAM'),('apply','In practice'),('practice','Practice')])])
+S('ch09/06-time-series', [('p-slate','A time series','wave','start here',[('anatomy','Trend, season, noise')]),('p-teal','Baselines','podium','beat these',[('base','Three baselines'),('sim','Forecast a sensor'),('metrics','MAE, RMSE, MAPE, MASE')]),('p-gold','As regression','icon:feat','add lags',[('acf','Autocorrelation'),('lags','Lag features')]),('p-blue','Ahead in time','folds','test honestly',[('split','Backtesting'),('multi','Recursive or direct')]),('p-purple','Models','layers','choose',[('classic','Smoothing and ARIMA'),('choose','Which model when'),('interval','Prediction intervals'),('practice','Practice')])])
+S('ch09/07-self-supervised', [('p-slate','Why','qmark','start here',[('why','Labels are scarce')]),('p-blue','Hide, predict','image','hide it',[('pretext','Pretext tasks'),('masked','Masked modeling')]),('p-teal','Contrast','arrows','pull, push',[('contrast','Same or different'),('simclr','SimCLR'),('infonce','InfoNCE loss')]),('p-gold','Train it','layers','avoid collapse',[('predict','No negatives?'),('embedsim','Try it'),('batch','What matters'),('noncontrast','BYOL, DINO')]),('p-purple','Use it','podium','evaluate',[('eval','Probe and k-NN'),('links','Where it leads'),('practice','Practice')])])
+S('ch09/08-deployment', [('p-blue','Package','layers','start here',[('gap','Notebook to product'),('export','Export, ONNX'),('hw','Hardware ladder')]),('p-teal','Shrink','grid','fit the device',[('quant','Scale, zero-point'),('quantpred','One scale?'),('quantsim','Per channel'),('shrink','QAT, pruning'),('tinyml','TinyML')]),('p-gold','Serve','globe','answer',[('serve','Batch or online')]),('p-purple','Watch','clock','monitor',[('drift','Two drifts'),('driftsim','Drift monitor'),('rollout','Shadow, canary'),('practice','Practice')])])
 
 # ------------------------------------------------------------------ Chapter 10 (reinforcement learning)
 S('ch10/01-mdp', [
@@ -615,3 +625,4 @@ S('ch11/12-tiny-gpt', [
     ('p-purple', 'Training', 'descent', 'train', [('start', 'First loss'), ('backprop', 'Backprop, Adam'), ('pred', 'Predict: no mask'), ('sim', 'Train it')]),
     ('p-orange', 'Experiments', 'magnifier', 'probe', [('samples', 'What it writes'), ('nomask', 'No mask'), ('story', 'Too little text'), ('look', 'Inside'), ('distill', 'Distill it')]),
     ('p-teal', 'Scale up', 'seq', 'grow', [('scale', 'GPT-2, GPT-3'), ('build', 'Build it yourself'), ('practice', 'Practice')]),])
+S('ch11/13-moe-ssm', [('p-slate','Why go beyond','qmark','start here',[('why','Three costs')]),('p-blue','Experts','net','route tokens',[('moe','Many experts'),('gating','Top-k gating'),('params','Total and active')]),('p-gold','Balancing','balance','share the load',[('pred','Predict: collapse'),('router','Route 64 tokens'),('balance','Capacity, balance'),('models','Models you will meet')]),('p-teal','State space','seq','fixed memory',[('ssm','A linear recurrence'),('modes','Convolve or recur'),('select','Selectivity')]),('p-purple','Trade-offs','bars','choose',[('trade','Costs and hybrids'),('practice','Practice')])])
