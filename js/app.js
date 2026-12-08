@@ -617,8 +617,18 @@
   const frags = u => [...u.querySelectorAll('.f')];
   const unitInsts = u => [...instances.entries()].filter(([el]) => u.contains(el)).map(([, i]) => i);
   const autoFirst = u => unitInsts(u).some(i => i.autoFirst);
+  // Step-by-step reveal (the parts marked .f appear one click at a time) can be switched off in the pill's More menu:
+  // then every slide opens with all of its content and Next goes straight to the next slide. Remembered per browser.
+  let stepReveal = true;
+  try { stepReveal = localStorage.getItem('slides-steps') !== 'off'; } catch (e) { /* storage unavailable */ }
+  function setStepReveal(on) {
+    stepReveal = on;
+    try { localStorage.setItem('slides-steps', on ? 'on' : 'off'); } catch (e) { /* storage unavailable */ }
+    if (slides && units[cur]) { if (!on) show(cur, 'all'); else syncPill(); }
+  }
   function show(i, mode) {
     if (!units.length) return;
+    if (!stepReveal && mode !== 'keep') mode = 'all';
     cur = Math.max(0, Math.min(units.length - 1, i));
     units.forEach((u, k) => u.classList.toggle('cur', k === cur));
     const u = units[cur], fs = frags(u);
@@ -679,7 +689,7 @@
   }
   function prev() {
     if (!slides) return;
-    const shown = frags(units[cur]).filter(f => f.classList.contains('shown'));
+    const shown = stepReveal ? frags(units[cur]).filter(f => f.classList.contains('shown')) : [];
     if (shown.length > (autoFirst(units[cur]) ? 1 : 0)) { shown[shown.length - 1].classList.remove('shown'); onSlide(units[cur]); broadcast(); }
     else if (cur > 0) show(cur - 1, 'all');
     else goSection(-1);
@@ -937,8 +947,10 @@
     // browser prints no date or address lines over it
     // (iPad/iPhone use the printer's paper whatever @page says: landscape there, with slides as tall as that page)
     root.classList.toggle('print-tall', kind === 'slides' && IOS);
-    // 960 px wide slides on landscape paper: Letter 11 x 8.5 in -> 742 px tall, A4 297 x 210 mm -> 679 px (both less ~1.5%)
-    if (IOS) root.style.setProperty('--print-h', /-(US|CA|MX|PH|CL|CO|VE|CR|GT|PA|PR|DO|SV|NI|HN)$/i.test(navigator.language || '') ? '730px' : '670px');
+    // 960 px wide slides on landscape paper with no margin: Letter 11 x 8.5 in -> 742 px tall, A4 297 x 210 mm -> 679 px.
+    // But the iPad also keeps its own page margins: at 730 px each slide spilled onto a second, nearly empty page.
+    // 640 px fits a landscape Letter or A4 page even with half-inch margins.
+    if (IOS) root.style.setProperty('--print-h', '640px');
     pageStyle.textContent = kind === 'slides' ? (IOS ? '@page { size: letter landscape; margin: 0; }' : '@page { size: 254mm 142.875mm; margin: 0; }') : '@page { margin: 16mm; }';
     document.head.appendChild(pageStyle);
     units.forEach(u => { u.style.fontSize = ''; u.style.removeProperty('--fk'); u.style.removeProperty('--gb'); });
@@ -1650,6 +1662,8 @@
     pill.querySelectorAll('[data-c]').forEach(b => b.setAttribute('aria-pressed', String(t === 'pen' && b.dataset.c === Ink.color)));
     q('undo').disabled = !Ink.canUndo();
     if (q('bar')) q('bar').setAttribute('aria-pressed', String(document.querySelector('.lecbar').classList.contains('peek')));
+    const st = pmenu.querySelector('[data-m="steps"]');
+    if (st) { st.setAttribute('aria-pressed', String(stepReveal)); st.textContent = 'Reveal step by step: ' + (stepReveal ? 'on' : 'off'); }
     q('notes').setAttribute('aria-pressed', $('sNotes').getAttribute('aria-pressed'));
     q('prev').disabled = cur === 0 && !nextSec(-1); q('next').disabled = cur >= units.length - 1 && !frags(units[cur] || document.body).some(f => !f.classList.contains('shown')) && !nextSec(1);
     pill.classList.toggle('pinned', !!t || !pmenu.hidden || pill.classList.contains('dragging'));
@@ -1758,7 +1772,7 @@
   pill.querySelectorAll('[data-c]').forEach(b => b.addEventListener('click', () => { Ink.setColor(b.dataset.c); Ink.setTool('pen'); syncPill(); }));
   const tool = n => { const b = document.querySelector(`#toolsMenu [data-tool="${n}"]`); if (b) b.click(); };
   const mact = { presenter: () => $('sPresenter').click(), blank: () => tool('blank'), white: () => tool('white'), spot: () => tool('spot'), timer: () => tool('t2'),
-    print: () => { document.querySelector('.lecbar').classList.add('peek'); $('psBtn').click(); }, share: () => shareLink() };
+    print: () => { document.querySelector('.lecbar').classList.add('peek'); $('psBtn').click(); }, share: () => shareLink(), steps: () => setStepReveal(!stepReveal) };
   const mconfirm = {
     wbdel: b => confirmClick(b, Ink.count([units[cur]]) > 0, 'Click again: delete page and drawing', removeWhiteboard),
     wbdelall: b => { const w = units.filter(u => u.classList.contains('wb')); return confirmClick(b, true, `Click again: delete ${w.length === 1 ? 'it' : 'all ' + w.length}${Ink.count(w) ? ' and the drawings' : ''}`, removeAllWhiteboards); }
