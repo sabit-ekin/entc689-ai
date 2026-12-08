@@ -103,7 +103,11 @@ window.COURSE_RESOURCES = {
         ['article', 'Neural network architecture visualization', 'Kaggle discussion', 'https://www.kaggle.com/discussions/general/442364', 'A community post listing tools for drawing network architectures.'],
         ['code', 'Tools to design or visualize the architecture of a neural network', 'Ashish Patel (GitHub)', 'https://github.com/ashishpatel26/Tools-to-Design-or-Visualize-Architecture-of-Neural-Network', 'A list of tools for drawing network diagrams for reports and slides.'],
         ['notes', 'Introduction to neural networks (slides)', 'Philipp Koehn, Johns Hopkins', 'http://mt-class.org/jhu/slides/lecture-nn-intro.pdf', 'Lecture slides on neurons, layers and training.'],
-        ['notes', 'Machine Translation (course)', 'Philipp Koehn, Johns Hopkins', 'http://mt-class.org/jhu/syllabus.html', 'A full course that goes from neural networks to attention and neural machine translation.']
+        ['notes', 'Machine Translation (course)', 'Philipp Koehn, Johns Hopkins', 'http://mt-class.org/jhu/syllabus.html', 'A full course that goes from neural networks to attention and neural machine translation.'],
+        'Physics-informed neural networks',
+        ['paper', 'Physics informed deep learning (Part I)', 'Raissi, Perdikaris and Karniadakis', 'https://arxiv.org/abs/1711.10561', 'The paper that named the method: one network fitted to data and to the residual of a differential equation at once.'],
+        ['code', 'DeepXDE', 'Lu Lu and contributors', 'https://deepxde.readthedocs.io/', 'A Python library for physics-informed networks: describe the equation, the region and the conditions, and it builds the loss and trains.'],
+        ['tool', 'PhysicsNeMo', 'NVIDIA', 'https://developer.nvidia.com/physicsnemo', 'An open-source framework for physics-informed models and neural operators on engineering-size problems.']
       ]
     },
     {
