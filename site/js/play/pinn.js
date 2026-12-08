@@ -27,7 +27,7 @@
       + '.pn-bar{display:flex;gap:.4em;align-items:center;flex-wrap:wrap;margin:.1em 0 .5em;font-size:.92em;color:var(--ink-2)}'
       + '.pn-src{font-size:.86em;line-height:1.4;padding:.5em .6em;border:1px solid var(--line);border-radius:8px;background:var(--sunk);display:flex;flex-direction:column;gap:.3em;margin:.3em 0}.pn-src[hidden]{display:none}'
       + '.pn-cite{font-size:.9em;color:var(--ink-2)}.pn-msg{color:var(--warn)}'
-      + '.pn-guess{min-height:12.5em}.pn-guess .pg-guess{padding:.6em .4em}.pn-verdict{text-align:center;margin:.4em 0 0;min-height:3em}'
+      + '.pn-guess{min-height:15em}.pn-guess .pg-guess{padding:.6em .4em}.pn-verdict{text-align:center;margin:.4em 0 0;min-height:3em}'
       + '.pn-guess .btn:disabled{opacity:.5;cursor:default}.pn-guess .btn[aria-pressed=true]{opacity:1;background:color-mix(in srgb,var(--c) 18%,var(--surface));font-weight:700}'
       + '.pn-verdict b.ok{color:var(--good)}.pn-verdict b.no{color:var(--warn)}'
       + '@media (max-width:760px){.pg-stage.pn-stage,.pg-stage.pn-mix{grid-template-rows:auto}.pg-stage>.pg-cv.pn-u{min-height:0;height:74vw}.pg-stage>.pg-cv.pn-l{min-height:0;height:54vw}}';
@@ -71,7 +71,7 @@
       },
       reset: () => newRun(),
       toEnd: () => finishAsync(),
-      draw: () => { drawAll(); paintRun(); insp.refresh(); },
+      draw: () => { drawAll(); paintRun(); insp.refresh(); if (A.finished(R)) reveal(); },   // Step never calls done
       done: () => { paintRun(); reveal(); },
       visible: () => !!L.stage.offsetParent
     });
@@ -111,7 +111,7 @@
       cvL = PG.canvas(L.stage, { label: 'Lower panel', cls: 'pn-l' });
       diag = null;
       if (st.mx !== 'classic') {
-        diag = PG.dpanel(L.stage, { onBox: id => onBox(id), onHover: id => { if (st.mx === 'loss') insp.hover(id ? { kind: 'box', id } : null); } });
+        diag = PG.dpanel(L.stage, { onBox: id => onBox(id), onHover: id => { if (st.mx === 'loss') insp.hover(id && id.startsWith('pn') ? { kind: 'box', id: id.slice(2) } : null); } });
         diag.addEventListener('click', onPanelBtn);
       }
       offU = PG.pointer(cvU.el, { hover: p => insp.hover(pickU(p)), leave: () => insp.hover(null), click: p => { const s = pickU(p); if (s && s.kind === 't') tSel = s.t; insp.toggle(s); drawAll(); } });
@@ -168,7 +168,7 @@
 
     function setProblem(v) {
       if (v === st.pr) return;
-      if (v === 'fwd' && st.d !== 'sim') { st.d = 'sim'; if (selData) selData.set('sim', true); extMsg = 'The forward problem needs the damping to be known, so the lab went back to the spring of section 9.4.'; }
+      if (v === 'fwd' && st.d !== 'sim') { st.d = 'sim'; EXT = null; if (selData) selData.set('sim', true); extMsg = 'The forward problem needs the damping to be known, so the lab went back to the spring of section 9.4.'; }
       st.pr = v;
       // each problem opens on the settings of its 9.4 playground
       if (v === 'inv') { st.nd = 15; st.reach = 1; st.noise = 0.05; st.lo = 'c'; if (st.lamI === 0) st.lamI = 4; }
@@ -234,7 +234,7 @@
     /* ---------- drawing ---------- */
     const box = (w, h, small) => ({ l: small ? 46 : 44, r: w - 14, t: small ? 14 : 34, b: h - (small ? 24 : 26) });
     const YM = 1.6;
-    const tLab = t => (ext() ? F(EXT.prep.t0 + t * EXT.prep.S, 3) : t.toFixed(1) + (t === 1 ? ' s' : ''));
+    const tLab = (t, d) => (ext() ? F(EXT.prep.t0 + t * EXT.prep.S, 3) : t.toFixed(d || 1) + (t === 1 || d ? ' s' : ''));
     function drawAll() { if (!cvU) return; drawU(); drawL(); if (diag && st.mx === 'loss') paintDiag(); }
     function drawU() {
       if (!cvU.visible() || !R) return;
@@ -373,7 +373,7 @@
       const uu = v => (ext() ? F(v * EXT.prep.M, 3) : F(v, 3));
       if (sel.kind === 'm') {
         const i = sel.i, t = R.data.t[i], u = R.data.u[i], N = R.data.t.length;
-        const rows = [['time', tLab(t)], ['measured', uu(u)]].concat(ext() ? [] : [['exact', F(A.truth(t), 3)]]);
+        const rows = [['time', tLab(t, 3)], ['measured', uu(u)]].concat(ext() ? [] : [['exact', F(A.truth(t), 3)]]);
         nets.forEach(([n, name]) => { const e = P.evalNet(n, t)[0] - u; rows.push([name, `${uu(P.evalNet(n, t)[0])} (error ${uu(e)}, adds ${F(e * e / N, 5)} to the data term)`]); });
         return { kicker: 'Measurement ' + (i + 1) + ' of ' + N, title: 'What the data term sees', color: C0('gold'),
           body: `Each measurement adds its squared error, divided by \\(N = ${N}\\), to the data term. ${ext() ? '' : st.noise > 0 ? `It carries noise of standard deviation ${st.noise.toFixed(2)}, so a network that hits it exactly is fitting the noise.` : 'It is exact here (no noise).'}`,
@@ -382,7 +382,7 @@
       if (sel.kind === 'col' || sel.kind === 't') {
         const t = sel.kind === 'col' ? R.colloc[sel.i] : sel.t, nb = nets[nets.length - 1][0], a = A.at(nb, t, R), Mc = R.colloc.length;
         const kk = R.k, cv = a.c;
-        const rows = [['time', tLab(t)]].concat(ext() ? [] : [['exact u', F(A.truth(t), 3)]]);
+        const rows = [['time', tLab(t, 3)]].concat(ext() ? [] : [['exact u', F(A.truth(t), 3)]]);
         nets.forEach(([n, name]) => { const z = A.at(n, t, R); rows.push([name, `u = ${uu(z.u)}, r = ${F(z.r, 4)}`]); });
         return { kicker: sel.kind === 'col' ? `Collocation point ${sel.i + 1} of ${Mc}` : 'One time', title: sel.kind === 'col' ? 'Where the equation is checked' : 'The equation at one time', color: C0('blue'),
           body: `The network's derivatives come in closed form: \\(u_\\theta' = \\sum_j v_j w_j (1-s_j^2)\\) and \\(u_\\theta'' = \\sum_j v_j w_j^2 (-2 s_j)(1-s_j^2)\\), with \\(s_j = \\tanh(w_j t + b_j)\\). Plug them into the equation: the residual \\(r\\) is zero where the network obeys the physics. ${sel.kind === 'col' ? `Here it adds \\(\\lambda r^2/M\\) to ${inv() ? 'the' : "B's"} loss.` : 'This time is not a collocation point unless it is marked ▲; the residual can be anything between them.'} Values for ${inv() ? 'the network' : nets.length > 1 ? 'B' : 'A'}${ext() ? ', in scaled time and displacement' : ''}:`,
@@ -485,7 +485,7 @@
         verdict = `<b class="${ok ? 'ok' : 'no'}">${ok ? 'Right.' : 'Not this time.'}</b> The answer: ${esc(name)}. ` + (inv() ? `The estimate is c = ${F(R.nets[0].cc, 3)}.` : `Errors: A ${F(A.exactRMSE(R.nets[0]), 3)}, B ${F(A.exactRMSE(R.nets[1]), 3)}.`) + ' Change a setting, then guess again.';
       } else if (st.guess != null) verdict = 'Training…';
       else verdict = 'Set the sliders, then pick an answer. Training starts when you do.';
-      diag.innerHTML = `<div class="pn-guess">${PG.guessCard({ question: esc(g.q), options: g.opts, score: st.score[1] ? st.score : null })}<p class="pn-verdict" aria-live="polite">${verdict}</p></div>`;
+      diag.innerHTML = `<div class="pn-guess">${PG.guessCard({ question: esc(g.q), options: g.opts, score: st.score })}<p class="pn-verdict" aria-live="polite">${verdict}</p></div>`;
       diag.querySelectorAll('[data-guess]').forEach(b => {
         if (st.guess != null) { b.disabled = true; if (b.dataset.guess === st.guess) b.setAttribute('aria-pressed', 'true'); }
         b.onclick = () => { if (st.guess != null) return; st.guess = b.dataset.guess; paintGuess(); playT = setTimeout(() => run.play(), 50); };

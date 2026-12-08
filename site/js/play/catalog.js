@@ -242,15 +242,15 @@
     },
     pinn: () => {
       // the damped spring of section 9.4, u = e^(−1.5t)(cos ωt + (1.5/ω) sin ωt), ω = √(225 − 2.25): measured up to
-      // t = 0.36 (gold dots); the physics-informed curve (blue) follows the motion, the data-only one (orange) wanders off
+      // t = 0.36 (gold dots); the physics-informed curve (blue) follows the motion, the data-only one (orange) wanders off.
+      // DATA_ONLY: the lab's network A after its 30,000 steps (λ = 0, 10 measurements), sampled at t = 0, 1/24, …, 1
+      const DATA_ONLY = [1, 0.818, 0.367, -0.158, -0.574, -0.731, -0.604, -0.287, 0.09, 0.427, 0.675, 0.826, 0.896, 0.908, 0.887, 0.851, 0.809, 0.768, 0.731, 0.697, 0.668, 0.641, 0.618, 0.597, 0.579];
       const om = Math.sqrt(225 - 2.25), U = t => Math.exp(-1.5 * t) * (Math.cos(om * t) + (1.5 / om) * Math.sin(om * t));
       const X = t => 8 + 144 * t, Y = u => 50 - 30 * u, REACH = 0.36, N = 120;
       const pts = f => { const p = []; for (let i = 0; i <= N; i++) { const t = i / N; p.push([X(t), Y(f(t))]); } return p; };
-      const u0 = U(REACH), du0 = (U(REACH + 1e-4) - U(REACH - 1e-4)) / 2e-4;
-      const wander = t => (t <= REACH ? U(t) : Math.max(-1.25, Math.min(1.25, u0 + du0 * (t - REACH) * Math.exp(-4 * (t - REACH)))));
       let o = `<rect x="${X(0)}" y="8" width="${f1(X(REACH) - X(0))}" height="80" fill="${v('gold')}" fill-opacity=".16"/>`;
       o += `<line x1="6" y1="50" x2="154" y2="50" stroke="${v('slate')}" stroke-opacity=".45"/>`;
-      o += draw(pd(pts(wander)), 'orange', 2);
+      o += draw(pd(DATA_ONLY.map((u, i) => [X(i / 24), Y(u)])), 'orange', 2);
       o += draw(pd(pts(U)), 'blue', 2.4);
       for (let i = 0; i < 10; i++) { const t = REACH * i / 9; o += dot(X(t), Y(U(t)), 2.8, 'slate', i); }
       for (let i = 0; i < 12; i++) { const x = X(i / 11); o += `<path class="pop" style="--i:${10 + i}" d="M${f1(x)} 85l-2.6 5h5.2z" fill="${v('blue')}"/>`; }
