@@ -245,7 +245,7 @@ html.slides .c9det-list { max-height: 6.4em; }
       <div class="bench-b">
         <div>
           <svg class="c9det-svg" viewBox="0 0 460 200" role="img" aria-label="Candidate boxes on a belt: kept boxes solid, suppressed boxes faint, ground truth dashed"></svg>
-          <div class="c9det-leg"><span><i style="background:var(--p-green)"></i>kept</span><span><i style="background:var(--p-gold)"></i>waiting</span><span><i style="background:var(--p-rose)"></i>just suppressed</span><span><i style="background:var(--line)"></i>suppressed or below the score threshold</span></div>
+          <div class="c9det-leg"><span><i style="background:var(--p-green)"></i>kept</span><span><i style="background:var(--p-gold)"></i>waiting (thick: kept next)</span><span><i style="background:var(--p-rose)"></i>just suppressed</span><span><i style="background:var(--line)"></i>suppressed or below the score threshold</span></div>
         </div>
         <div class="panel">
           <div class="ctl">${s1.html}</div><div class="ctl">${s2.html}</div>
@@ -272,10 +272,17 @@ html.slides .c9det-list { max-height: 6.4em; }
       ord.forEach(i => {
         const b = D.boxes[i], s = state[i], faint = s === 'gone' || s === 'low';
         out.push(`<rect x="${b[0]}" y="${b[1]}" width="${b[2] - b[0]}" height="${b[3] - b[1]}" style="fill:none;stroke:var(${col[s]});stroke-width:${s === 'keep' ? 3 : 1.8};opacity:${faint ? 0.55 : 1}${s === 'low' ? ';stroke-dasharray:2 3' : ''}"/>`);
-        if (!faint) {   // spread the score labels of a cluster over three corners so they do not sit on top of each other
-          const c = i % 3, lx = c === 0 ? b[0] + 3 : b[2] - 3, ly = c === 1 ? b[1] + 12 : b[3] - 4;
-          out.push(`<text x="${lx}" y="${ly}" text-anchor="${c === 0 ? 'start' : 'end'}" class="b" style="fill:var(${col[s]});font-size:11px">${f2(D.scores[i])}</text>`);
-        }
+      });
+      // Scores only where they matter: kept boxes, the boxes this step suppressed, and the box the next step will keep.
+      // Each label sits on a small pill in one of three corners, so labels of one cluster do not sit on top of each other.
+      const next = done < steps.length ? steps[done].keep : -1;
+      ord.forEach(i => {
+        const s = state[i], isNext = i === next;
+        if (!(s === 'keep' || s === 'hit' || isNext)) return;
+        const b = D.boxes[i], c = i % 3, x0 = c === 0 ? b[0] + 2 : b[2] - 30, y0 = c === 1 ? b[1] + 2 : b[3] - 15;
+        if (isNext) out.push(`<rect x="${b[0]}" y="${b[1]}" width="${b[2] - b[0]}" height="${b[3] - b[1]}" style="fill:none;stroke:var(--p-gold);stroke-width:3"/>`);
+        out.push(`<rect x="${x0}" y="${y0}" width="28" height="13" rx="3" style="fill:var(--surface);fill-opacity:.9;stroke:var(${col[s]});stroke-width:1"/>` +
+          `<text x="${x0 + 14}" y="${y0 + 10}" text-anchor="middle" class="b" style="fill:var(${col[s]});font-size:10px">${f2(D.scores[i])}</text>`);
       });
       $('svg').innerHTML = out.join('');
       const m = L.matchToTruth(kept, D.boxes, D.scores, D.gts, 0.5);

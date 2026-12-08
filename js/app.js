@@ -118,7 +118,9 @@
     if (!notes().length) return;
     const b = document.createElement('button');
     b.type = 'button'; b.className = 'bench-det'; b.setAttribute('aria-expanded', 'false');
-    b.innerHTML = '<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9"/><path d="M12 11v6M12 7.5v.5"/></svg><span>Details</span>';
+    // The icon is a styled <i>, not an <svg>: widgets look up their own drawing with el.querySelector('svg') after a click,
+    // and an icon svg here, earlier in the DOM, would be found first.
+    b.innerHTML = '<i class="bd-ico" aria-hidden="true">i</i><span>Details</span>';
     head.appendChild(b);
     let panel = null;
     const close = () => { if (!panel) return; panel.hidden = true; b.setAttribute('aria-expanded', 'false'); b.querySelector('span').textContent = 'Details'; b.focus(); };
