@@ -1655,15 +1655,15 @@
     // the slide's own question thread (the same one as its "Ask or comment" button in the notes); an added blank page uses the slide before it
     ask: () => { let i = cur; while (i > 0 && units[i].classList.contains('wb')) i--; Feedback.open(units[i]); } };
   const q2 = k => pill.querySelector(`[data-p="${k}"]`);
-  pill.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); hideTip(); pact[b.dataset.p](); syncPill(); }));
+  pill.querySelectorAll('[data-p]').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); hidePillTip(); pact[b.dataset.p](); syncPill(); }));
   // Hover (or keyboard focus) on a pill control shows its name in a label beside the pill, instead of the browser's slow tooltip.
   // The title moves to data-t while the label shows, and comes back after (the theme button rewrites its title, so read it fresh each time).
   const ptip = document.createElement('span'); ptip.className = 'ptip'; ptip.hidden = true; ptip.setAttribute('aria-hidden', 'true'); pill.appendChild(ptip);
   let tipEl = null;
-  function hideTip() { ptip.hidden = true; if (tipEl && !tipEl.title && tipEl.dataset.t) tipEl.title = tipEl.dataset.t; tipEl = null; }
-  function showTip(el) {
+  function hidePillTip() { ptip.hidden = true; if (tipEl && !tipEl.title && tipEl.dataset.t) tipEl.title = tipEl.dataset.t; tipEl = null; }
+  function showPillTip(el) {
     if (tipEl === el) return;
-    hideTip();
+    hidePillTip();
     const t = el.title || el.getAttribute('aria-label'); if (!t || pill.classList.contains('dragging') || !pmenu.hidden) return;
     tipEl = el; if (el.title) { el.dataset.t = el.title; el.title = ''; }
     ptip.textContent = t; ptip.hidden = false;
@@ -1680,11 +1680,11 @@
     ptip.style.left = x + 'px'; ptip.style.top = y + 'px';
   }
   const tipTarget = e => e.target.closest && e.target.closest('#sPill > button, #sPill .pinks > button, #sPill > .pn, #sPill > .pgrip');
-  pill.addEventListener('pointerover', e => { if (e.pointerType === 'touch') return; const el = tipTarget(e); if (el) showTip(el); });
-  pill.addEventListener('pointerout', e => { const el = tipTarget(e); if (el && el === tipEl && !el.contains(e.relatedTarget)) hideTip(); });
-  pill.addEventListener('focusin', e => { const el = tipTarget(e); if (el && el.matches(':focus-visible')) showTip(el); });
-  pill.addEventListener('focusout', hideTip);
-  pill.addEventListener('pointerdown', hideTip);
+  pill.addEventListener('pointerover', e => { if (e.pointerType === 'touch') return; const el = tipTarget(e); if (el) showPillTip(el); });
+  pill.addEventListener('pointerout', e => { const el = tipTarget(e); if (el && el === tipEl && !el.contains(e.relatedTarget)) hidePillTip(); });
+  pill.addEventListener('focusin', e => { const el = tipTarget(e); if (el && el.matches(':focus-visible')) showPillTip(el); });
+  pill.addEventListener('focusout', hidePillTip);
+  pill.addEventListener('pointerdown', hidePillTip);
   // Click (or Enter on) a slide counter (the pill's or the top bar's) to type a slide number; Enter jumps there,
   // Esc or clicking away cancels.
   function editNum(pn) {
