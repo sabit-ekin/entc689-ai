@@ -1502,7 +1502,8 @@
     const mnt = $('pgMount');
     // a full-page lab has no blue "Interactive" frame (instructor, Dec 2026): the page is the lab, so it fits the window
     mnt.innerHTML = `<div class="pg-body" role="region" aria-label="Playground · ${esc(c.title)}"><p class="pg-note" style="padding:1em">Loading the lab…</p></div>`;
-    for (const f of ['js/play/pgmath.js', 'js/play/core.js', ...(c.uses || []).flatMap(u => [`js/play/${u}-algo.js`, `js/play/${u}.js`]), `js/play/${slug}-algo.js`, `js/play/${slug}.js`]) await loadScript(f);   // uses: shared extras such as 'data' (Your data)
+    // scripts: other files a lab builds on, such as a section's widget file whose math it reuses (pinn: js/widgets-ch09b.js)
+    for (const f of [...(c.scripts || []), 'js/play/pgmath.js', 'js/play/core.js', ...(c.uses || []).flatMap(u => [`js/play/${u}-algo.js`, `js/play/${u}.js`]), `js/play/${slug}-algo.js`, `js/play/${slug}.js`]) await loadScript(f);   // uses: shared extras such as 'data' (Your data)
     if (tok !== playToken) return;   // left the page while loading
     const body = mnt.querySelector('.pg-body');
     if (!window.PG || !PG.has(slug)) { body.innerHTML = '<div class="soon-note">This playground could not load.</div>'; return; }

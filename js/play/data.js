@@ -7,6 +7,7 @@
                                 o.current = { name, text, spec } to reopen what the lab shows; o.onUse(built, meta).
                                 o.kind: 'class' (default), 'points' (no answer; groups optional) or 'target' (a number
                                 to predict, drawn as the vertical axis); see PGA.data.build. o.maxClasses (3).
+                                o.labels = { target, x }: the lab's own names for those two column pickers.
      PG.data.sample(s)        → fetches a sample's text
      PG.data.remember(slug, meta) / recall(slug) / forget(slug)
      PG.data.download(name, text)
@@ -143,6 +144,8 @@
       $('label[for="' + ids.lab + '"]').textContent = kind === 'target' ? 'Target: the number to predict (vertical axis)' : 'Groups (optional: they only color the points)';
       if (kind === 'target') { $('label[for="' + ids.x + '"]').textContent = 'Horizontal axis x'; $('#' + ids.y).closest('.ctl').hidden = true; $('.pgd-scale').hidden = true; }
     }
+    // o.labels: a lab's own names for the columns it asks for, e.g. { target: 'Displacement', x: 'Time' }
+    if (o.labels) { if (o.labels.target) $('label[for="' + ids.lab + '"]').textContent = o.labels.target; if (o.labels.x) $('label[for="' + ids.x + '"]').textContent = o.labels.x; }
     const ta = $('.pgd-ta'), selL = $('#' + ids.lab), selX = $('#' + ids.x), selY = $('#' + ids.y), useB = $('.pgd-use'), rem = $('#' + ids.rem);
     const segScale = PG.ui.seg($('.pgd-scale'), { label: 'Scale of the axes', value: 'auto', options: [['auto', 'Automatic', 'Each axis fills the plane; principal components share one scale'], ['each', 'Fill each', 'Stretch each axis to fill the plane'], ['same', 'Same', 'One scale for both axes: keeps the true shape']], onChange: () => rebuild() });
     $('.pgd-scale').replaceWith(segScale.el); segScale.el.classList.add('pgd-scale');
