@@ -18,7 +18,13 @@
   };
 
   try { state.store = JSON.parse(localStorage.getItem(KEY) || '{}') || {}; } catch (e) { state.store = {}; }
-  const save = () => { try { localStorage.setItem(KEY, JSON.stringify(state.store)); } catch (e) { /* storage unavailable */ } };
+  const saveNow = () => { clearTimeout(saveT); saveT = 0; try { localStorage.setItem(KEY, JSON.stringify(state.store)); } catch (e) { /* storage unavailable */ } };
+  // Writing all the ink to storage takes time once there is a lot of it, so it waits for a pause
+  // in the writing: a save between two quick strokes would delay the next pen-down.
+  let saveT = 0;
+  const save = () => { clearTimeout(saveT); saveT = setTimeout(saveNow, 600); };
+  window.addEventListener('pagehide', () => { if (saveT) saveNow(); });
+  document.addEventListener('visibilitychange', () => { if (document.hidden && saveT) saveNow(); });
   const css = n => getComputedStyle(document.documentElement).getPropertyValue(n).trim() || '#500000';
   const keyOf = unit => state.mode() + ':' + unit.dataset.id;
   const strokes = unit => (state.store[keyOf(unit)] = state.store[keyOf(unit)] || []);
@@ -120,7 +126,13 @@
       if (state.tool === 'eraser') { active.cur = { erasing: true }; eraseAt(L, x, y); return; }
       const hl = state.tool === 'hl';
       active.cur = { tool: state.tool, color: hl ? '--ink-hl' : state.color, w: (hl ? 18 : state.width) / L.w, pts: [[x, y]] };
+      drawn = 0;
+      if (!frame) frame = requestAnimationFrame(paintLive);
     });
+    // iPad Safari reads quick touches as taps, double-taps or a text selection and then never sends
+    // the pointer events for them, so fast Pencil strokes went missing. Claiming the touch stops that.
+    const claim = e => { if (state.tool && e.cancelable) e.preventDefault(); };
+    ['touchstart', 'touchmove', 'touchend'].forEach(t => canvas.addEventListener(t, claim, { passive: false }));
     canvas.addEventListener('pointermove', e => {
       if (!mine(e)) return;
       const cur = active.cur;
@@ -128,14 +140,41 @@
       if (!evs.length) evs = [e];
       if (cur.erasing) { evs.forEach(ev => { const [x, y] = pt(ev); eraseAt(L, x, y); }); return; }
       evs.forEach(ev => cur.pts.push(pt(ev)));
-      L.ctx.clearRect(0, 0, L.w, L.h);
-      strokes(unit).forEach(s => drawStroke(L.ctx, s, L.w));
-      drawStroke(L.ctx, cur, L.w);
+      if (!frame) frame = requestAnimationFrame(paintLive);
     });
+    // The stroke under way is painted once per frame, and only its new part: repainting every stroke
+    // on every pen event could not keep up with fast writing. The highlighter is see-through, so its
+    // overlapping pieces would darken: it repaints the slide's ink once per frame instead.
+    let frame = 0, drawn = 0;
+    function paintLive() {
+      frame = 0;
+      const cur = active && active.L === L && active.cur;
+      if (!cur || cur.erasing) return;
+      const W = L.w, p = cur.pts, c = L.ctx;
+      if (cur.tool === 'hl') {
+        c.clearRect(0, 0, L.w, L.h);
+        strokes(unit).forEach(s => drawStroke(c, s, W));
+        drawStroke(c, cur, W);
+        return;
+      }
+      if (drawn >= p.length) return;
+      c.save();
+      c.lineCap = 'round'; c.lineJoin = 'round';
+      c.strokeStyle = css(cur.color); c.lineWidth = cur.w * W;
+      c.beginPath();
+      const a = p[Math.max(0, drawn - 1)];
+      c.moveTo(a[0] * W, a[1] * W);
+      if (p.length === 1) c.lineTo(a[0] * W + 0.1, a[1] * W);
+      for (let i = Math.max(1, drawn); i < p.length; i++) c.lineTo(p[i][0] * W, p[i][1] * W);
+      c.stroke();
+      c.restore();
+      drawn = p.length;
+    }
     const end = e => {
       if (!mine(e)) return;
       const cur = active.cur;
       active = null;
+      if (frame) { cancelAnimationFrame(frame); frame = 0; }
       if (!cur.erasing && cur.pts.length) {
         strokes(unit).push(cur);
         state.undo.push({ type: 'add', key: keyOf(unit), stroke: cur });
