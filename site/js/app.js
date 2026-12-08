@@ -28,6 +28,8 @@
   const lastOpened = () => { try { const l = JSON.parse(localStorage.getItem(LKEY) || 'null'); const s = l && READY.find(x => x.pid === l.pid); return s ? { s, slides: !!l.slides } : null; } catch (e) { return null; } };
 
   const G = window.GD, $ = id => document.getElementById(id), root = document.documentElement;
+  // iPad (which reports itself as a Mac) and iPhone, in Safari, Chrome or any other browser there
+  const IOS = /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
   const motion = () => !G.reducedMotion();
   const esc = s => String(s == null ? '' : s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
@@ -919,7 +921,11 @@
     const pageStyle = document.createElement('style');
     // slides: a 16:9 page the size of one slide (960 x 540 CSS px) with no margin, so the slide fills it and the
     // browser prints no date or address lines over it
-    pageStyle.textContent = kind === 'slides' ? '@page { size: 254mm 142.875mm; margin: 0; }' : '@page { margin: 16mm; }';
+    // (iPad/iPhone use the printer's paper whatever @page says: landscape there, with slides as tall as that page)
+    root.classList.toggle('print-tall', kind === 'slides' && IOS);
+    // 960 px wide slides on landscape paper: Letter 11 x 8.5 in -> 742 px tall, A4 297 x 210 mm -> 679 px (both less ~1.5%)
+    if (IOS) root.style.setProperty('--print-h', /-(US|CA|MX|PH|CL|CO|VE|CR|GT|PA|PR|DO|SV|NI|HN)$/i.test(navigator.language || '') ? '730px' : '670px');
+    pageStyle.textContent = kind === 'slides' ? (IOS ? '@page { size: letter landscape; margin: 0; }' : '@page { size: 254mm 142.875mm; margin: 0; }') : '@page { margin: 16mm; }';
     document.head.appendChild(pageStyle);
     units.forEach(u => { u.style.fontSize = ''; u.style.removeProperty('--fk'); u.style.removeProperty('--gb'); });
     // a code cell that was never run prints as code only
@@ -982,7 +988,7 @@
       pzClones.forEach(c => c.remove());
       pzOrig.forEach(([u, lis, foot, txt]) => { u.classList.remove('pz-pslide'); lis.forEach(li => li.classList.remove('pz-phide')); if (foot) foot.textContent = txt; });
       inkPics.forEach(([c, im]) => { im.remove(); c.classList.remove('print-hide'); });
-      root.classList.remove('printing', 'print-slides', 'print-no-ink', 'print-no-code', 'print-solutions');
+      root.classList.remove('printing', 'print-slides', 'print-tall', 'print-no-ink', 'print-no-code', 'print-solutions');
       document.querySelectorAll('.reveal-target').forEach(t => { if (t.classList.contains('was-closed')) t.classList.remove('revealed'); t.classList.remove('was-open', 'was-closed'); });
       pageStyle.remove();
       slides = wasSlides; root.classList.toggle('slides', slides);
@@ -1150,13 +1156,34 @@
     await new Promise(r => setTimeout(r, 120));
     if (kind === 'slides') { printFitAll(); redrawIn($('chap')); Ink.redrawAll(); }
     try { window.print(); } catch (e) { /* blocked */ }
-    setTimeout(() => { if (printRestore && root.classList.contains('printing')) { printRestore(); printRestore = null; } }, 1500);
+    // On a computer print() waits for the dialog, so the page can be put back soon after. On iPad and iPhone it returns
+    // at once and the dialog lays the pages out again when you change the paper or orientation: the print layout
+    // stays until the dialog closes (afterprint), or until the next touch on the page.
+    const restore = () => { if (printRestore && root.classList.contains('printing')) { printRestore(); printRestore = null; } };
+    if (!IOS) setTimeout(restore, 1500);
+    else setTimeout(() => document.addEventListener('pointerdown', restore, { once: true, capture: true }), 1000);
   }
   // The browser's own Print (Cmd/Ctrl+P, File > Print): print what is on screen, the slides one per landscape page
   // or the notes as a handout, with the same settings as the Print / Save menu.
   window.addEventListener('beforeprint', () => { if (!printRestore && view === 'lecture' && units.length) printRestore = preparePrint(slides ? 'slides' : 'notes'); });
   window.addEventListener('afterprint', () => { if (printRestore) { const r = printRestore; printRestore = null; r(); } });
   $('pNotes').onclick = () => doPrint('notes');
+  if (IOS && $('psIos')) $('psIos').hidden = false;
+  // Share: the system share sheet (Messages, Mail, AirDrop, other apps) with a link to this section; where there is
+  // none (most desktop browsers), the link is copied.
+  function toast(msg) {
+    let t = document.querySelector('.toast');
+    if (!t) { t = document.createElement('div'); t.className = 'toast'; t.setAttribute('role', 'status'); document.body.appendChild(t); }
+    t.textContent = msg; t.hidden = false;
+    clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 1800);
+  }
+  async function shareLink() {
+    const url = location.href.replace(/^http:\/\/localhost:\d+\//, 'https://sabit-ekin.github.io/entc689-ai/');
+    const title = sec ? `${sec.pid} ${sec.title} · ENTC 689` : document.title;
+    if (navigator.share) { try { await navigator.share({ title, url }); } catch (e) { /* closed */ } return; }
+    try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch (e) { toast('Copy failed: ' + url); }
+  }
+  $('shareBtn') && ($('shareBtn').onclick = shareLink);
   $('pSlides').onclick = () => doPrint('slides');
 
   // Build a Jupyter notebook from the section source.
@@ -1715,7 +1742,7 @@
   pill.querySelectorAll('[data-c]').forEach(b => b.addEventListener('click', () => { Ink.setColor(b.dataset.c); Ink.setTool('pen'); syncPill(); }));
   const tool = n => { const b = document.querySelector(`#toolsMenu [data-tool="${n}"]`); if (b) b.click(); };
   const mact = { presenter: () => $('sPresenter').click(), blank: () => tool('blank'), white: () => tool('white'), spot: () => tool('spot'), timer: () => tool('t2'),
-    print: () => { document.querySelector('.lecbar').classList.add('peek'); $('psBtn').click(); } };
+    print: () => { document.querySelector('.lecbar').classList.add('peek'); $('psBtn').click(); }, share: () => shareLink() };
   const mconfirm = {
     wbdel: b => confirmClick(b, Ink.count([units[cur]]) > 0, 'Click again: delete page and drawing', removeWhiteboard),
     wbdelall: b => { const w = units.filter(u => u.classList.contains('wb')); return confirmClick(b, true, `Click again: delete ${w.length === 1 ? 'it' : 'all ' + w.length}${Ink.count(w) ? ' and the drawings' : ''}`, removeAllWhiteboards); }
