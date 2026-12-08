@@ -1,0 +1,519 @@
+<!-- Section 9.4 · Physics-informed neural networks (Chapter 9, Deep learning architectures).
+     The opening figure's curves come from tools/figures/fig94.js (the same networks as the playground). -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "u": "u(t): the displacement of the mass at time t, the quantity the network predicts.",
+    "m": "m: the mass. Here m = 1.",
+    "c": "c: the damping coefficient, how strongly the damper resists motion. Here c = 3.",
+    "k": "k: the spring constant, how strongly the spring pulls back. Here k = 225.",
+    "th": "θ: all the weights and biases of the network.",
+    "lam": "λ: the physics weight, how much the equation and starting-condition terms count in the loss compared with the data term.",
+    "r": "r(t): the residual of the equation, m u″ + c u′ + k u, evaluated with the network's u. Zero everywhere means the network obeys the equation.",
+    "N": "N: the number of measurements.",
+    "M": "M: the number of collocation points.",
+    "tau": "τⱼ: the j-th collocation point, a time at which the equation is checked. No measurement is needed there."
+  },
+  "glossary": {
+    "physics-informed neural network": "A neural network trained with a loss that includes how badly its output violates a known physical equation, in addition to the usual error on measurements.",
+    "residual": "What is left over when a candidate solution is put into an equation written as something = 0. A true solution has residual zero.",
+    "collocation points": "The inputs (here, times) at which the equation's residual is computed during training. They need no measured values.",
+    "initial conditions": "The values a solution must have at the start, such as the starting position and the starting velocity.",
+    "automatic differentiation": "Computing exact derivatives of a program's output by applying the chain rule to each operation, as backpropagation does. Deep learning libraries do it for any input, not only for the weights.",
+    "inverse problem": "Using measurements of a system's behavior to find an unknown quantity in the equation that governs it, such as a damping coefficient.",
+    "forward problem": "Computing the behavior of a system when the equation and all its coefficients are known."
+  },
+  "references": [
+    { "text": "M. Raissi, P. Perdikaris, G. E. Karniadakis, Physics informed deep learning (Part I): Data-driven solutions of nonlinear partial differential equations, arXiv, 2017.", "url": "https://arxiv.org/abs/1711.10561" },
+    { "text": "M. Raissi, P. Perdikaris, G. E. Karniadakis, Physics-informed neural networks: A deep learning framework for solving forward and inverse problems involving nonlinear partial differential equations, Journal of Computational Physics 378, 686–707, 2019.", "url": "https://www.sciencedirect.com/science/article/pii/S0021999118307125" },
+    { "text": "G. E. Karniadakis, I. G. Kevrekidis, L. Lu, P. Perdikaris, S. Wang, L. Yang, Physics-informed machine learning, Nature Reviews Physics 3, 422–440, 2021." },
+    { "text": "I. E. Lagaris, A. Likas, D. I. Fotiadis, Artificial neural networks for solving ordinary and partial differential equations, IEEE Transactions on Neural Networks 9(5), 1998.", "url": "https://arxiv.org/abs/physics/9705023" },
+    { "text": "A. S. Krishnapriyan, A. Gholami, S. Zhe, R. M. Kirby, M. W. Mahoney, Characterizing possible failure modes in physics-informed neural networks, Advances in Neural Information Processing Systems 34, 2021.", "url": "https://arxiv.org/abs/2109.01050" },
+    { "text": "S. Wang, Y. Teng, P. Perdikaris, Understanding and mitigating gradient pathologies in physics-informed neural networks, arXiv, 2020. Published as: Understanding and mitigating gradient flow pathologies in physics-informed neural networks, SIAM Journal on Scientific Computing 43(5), 2021.", "url": "https://arxiv.org/abs/2001.04536" },
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 8 (Backpropagation, including automatic differentiation)." },
+    { "text": "PyTorch documentation: torch.autograd.grad.", "url": "https://pytorch.org/docs/stable/generated/torch.autograd.grad.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c09-s04-head" data-title="Physics-informed neural networks">
+  <h2>Physics-informed neural networks</h2>
+  <p>Engineers rarely start from data alone. You often know the law a system obeys, a differential equation from mechanics, circuits or heat flow, but have only a few measurements. A physics-informed neural network puts that law into the loss: the network is penalized not only for missing the measurements but also for breaking the equation, so it stays physical where no data exists.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>explain why a network trained on a few measurements fails outside them,</li>
+      <li>write the loss of a physics-informed neural network: data, equation residual and starting conditions,</li>
+      <li>compute the residual of a candidate solution by hand,</li>
+      <li>say what collocation points are and why the derivatives come from automatic differentiation,</li>
+      <li>use the same idea to estimate an unknown coefficient, and name when the method struggles.</li>
+    </ul>
+  </div>
+  <div class="speaker">The fourth way to build knowledge into a network. CNNs build in locality, RNNs order, GNNs connections; here we build in a physical law, through the loss instead of the architecture. One worked example all the way through: a mass on a spring with a damper.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+  <figure>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 9.4, Physics-informed neural networks. Start here: why physics, with Few measurements. Add the law: the idea, with Spring and damper, Equation in the loss, Residual by hand. Train: training, with Collocation points, Try it. Find c: inverse, with Unknown damping. Judge: in practice, with Help or struggle, Practice."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="235" x2="320" y2="82" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="250" y="131.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="196" y="2" width="248" height="80" rx="12" style="stroke-width:2"/><foreignObject x="208" y="9.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Why physics</div></foreignObject><svg class="licon" x="384" y="8" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 3.5a8 8 0 0 1 6.9 12l1.4 4.4-4.4-1.4A8 8 0 1 1 12 3.5z"/><path d="M9.8 9.6a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .7-1 1.4v.4"/><circle class="i-f" cx="12" cy="16.3" r="1"/></svg></g><g class="p-slate"><foreignObject x="208" y="49.8" width="230" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-gap"><span class="secno"></span>Few measurements</span></div></foreignObject></g></g><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="235" x2="206" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="186.2" y="178.8" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">add the law</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="104" width="200" height="126" rx="12" style="stroke-width:2"/><foreignObject x="18" y="111.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">The idea</div></foreignObject><svg class="licon" x="146" y="110" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M2.5 20.5h19"/><path d="M3 5.5C5.2 5.5 5.6 16 7.8 16S10.4 8.6 12.4 8.6 14.8 14 16.6 14 19 10.6 21 11"/><circle class="i-f" cx="3.4" cy="5.6" r="1.3"/><circle class="i-f" cx="5.7" cy="11.6" r="1.3"/><path class="i-s" d="M10.4 18.8l1.4-2.4 1.4 2.4z"/><path class="i-s" d="M14.4 18.8l1.4-2.4 1.4 2.4z"/><path class="i-s" d="M18.4 18.8l1.4-2.4 1.4 2.4z"/></svg></g><g class="p-blue"><foreignObject x="18" y="151.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-system"><span class="secno"></span>Spring and damper</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="174.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-idea"><span class="secno"></span>Equation in the loss</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="197.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-residual"><span class="secno"></span>Residual by hand</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="235" x2="434" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="325.8" y="178.8" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">train</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="434" y="115.5" width="200" height="103" rx="12" style="stroke-width:2"/><foreignObject x="446" y="122.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Training</div></foreignObject><svg class="licon" x="574" y="121.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M19.5 10.4A7.7 7.7 0 0 0 5.6 7.6M4.5 13.6a7.7 7.7 0 0 0 13.9 2.8"/><path d="M5.2 3.8v4h4M18.8 20.2v-4h-4"/></svg></g><g class="p-teal"><foreignObject x="446" y="163.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-colloc"><span class="secno"></span>Collocation points</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="186.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-sim"><span class="secno"></span>Try it</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="235" x2="206" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="179.9" y="278.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">find c</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="283" width="200" height="80" rx="12" style="stroke-width:2"/><foreignObject x="18" y="290.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Inverse</div></foreignObject><svg class="licon" x="146" y="289" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><circle class="i-s" cx="9.5" cy="10" r="4"/><path d="M9.5 3.5v2.2M9.5 14.3v2.2M3 10h2.2M13.8 10H16M4.9 5.4l1.5 1.5M12.6 13.1l1.5 1.5M4.9 14.6l1.5-1.5M12.6 6.9l1.5-1.5"/><circle class="i-s" cx="17.2" cy="17.2" r="2.6"/><path d="M17.2 13.4v1.2M17.2 19.8V21M13.4 17.2h1.2M19.8 17.2H21"/></svg></g><g class="p-gold"><foreignObject x="18" y="330.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-inverse"><span class="secno"></span>Unknown damping</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="235" x2="434" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="321.2" y="279" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">judge</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="434" y="271.5" width="200" height="103" rx="12" style="stroke-width:2"/><foreignObject x="446" y="278.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">In practice</div></foreignObject><svg class="licon" x="574" y="277.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2.8h6v2.8H9zM8 10.5l1.2 1.2 2.3-2.2M13 10.6h3M8 15.6l1.2 1.2 2.3-2.2M13 15.7h3"/></svg></g><g class="p-purple"><foreignObject x="446" y="319.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-limits"><span class="secno"></span>Help or struggle</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="342.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s04-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="235" rx="70" ry="35" style="stroke-width:2.4"/><foreignObject x="90" y="211.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">9.4</div></foreignObject><foreignObject x="90" y="229.8" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">PINNs</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: why physics, the idea, training, inverse and in practice. Each entry shows its subsection number; click one to go there.</figcaption>
+  </figure>
+  <div class="speaker">The center shows first; each click adds one branch: start here, add the law, train, find c, judge. One sentence per branch, then move on.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-gap" data-title="Few measurements, known physics">
+  <h3 class="sub">Few measurements, known physics</h3>
+  <figure class="f">
+    <svg class="fig big" viewBox="0 0 680 290" role="img" aria-label="A damped oscillation over one second, drawn dashed. Ten measurements lie on it in the first 0.36 seconds, in a shaded band. A network trained on those ten points follows them inside the band, then drifts away from the oscillation after 0.36 seconds.">
+      <g class="p-gold"><rect class="pf" x="60" y="30" width="201.6" height="220" style="stroke:none"/></g>
+      <line x1="60" y1="140" x2="620" y2="140" style="stroke:var(--line);stroke-width:1.2"/>
+      <line x1="60" y1="30" x2="60" y2="250" style="stroke:var(--line);stroke-width:1.2"/>
+      <text class="sm" x="60" y="270" text-anchor="middle">0</text><text class="sm" x="172" y="270" text-anchor="middle">0.2</text><text class="sm" x="284" y="270" text-anchor="middle">0.4</text><text class="sm" x="396" y="270" text-anchor="middle">0.6</text><text class="sm" x="508" y="270" text-anchor="middle">0.8</text><text class="sm" x="620" y="270" text-anchor="middle">1.0</text>
+      <text class="sm" x="620" y="286" text-anchor="end">time t (s)</text>
+      <text class="sm" x="52" y="75" text-anchor="end">1</text><text class="sm" x="52" y="144" text-anchor="end">0</text><text class="sm" x="52" y="213" text-anchor="end">−1</text>
+      <text class="h" x="22" y="24">u</text>
+      <path d="M60,71.3 L62.8,71.4 L65.6,72 L68.4,73 L71.2,74.3 L74,75.9 L76.8,77.9 L79.6,80.2 L82.4,82.8 L85.2,85.7 L88,88.8 L90.8,92.2 L93.6,95.8 L96.4,99.6 L99.2,103.5 L102,107.6 L104.8,111.9 L107.6,116.2 L110.4,120.6 L113.2,125 L116,129.4 L118.8,133.9 L121.6,138.3 L124.4,142.6 L127.2,146.9 L130,151.1 L132.8,155.1 L135.6,159 L138.4,162.8 L141.2,166.3 L144,169.7 L146.8,172.8 L149.6,175.7 L152.4,178.4 L155.2,180.8 L158,182.9 L160.8,184.8 L163.6,186.4 L166.4,187.7 L169.2,188.8 L172,189.5 L174.8,190 L177.6,190.1 L180.4,190 L183.2,189.6 L186,189 L188.8,188 L191.6,186.9 L194.4,185.4 L197.2,183.8 L200,181.9 L202.8,179.8 L205.6,177.6 L208.4,175.1 L211.2,172.5 L214,169.8 L216.8,166.9 L219.6,163.9 L222.4,160.8 L225.2,157.7 L228,154.5 L230.8,151.3 L233.6,148 L236.4,144.8 L239.2,141.6 L242,138.4 L244.8,135.3 L247.6,132.2 L250.4,129.3 L253.2,126.4 L256,123.7 L258.8,121.1 L261.6,118.6 L264.4,116.3 L267.2,114.2 L270,112.2 L272.8,110.4 L275.6,108.8 L278.4,107.4 L281.2,106.3 L284,105.3 L286.8,104.5 L289.6,103.9 L292.4,103.6 L295.2,103.4 L298,103.5 L300.8,103.8 L303.6,104.2 L306.4,104.9 L309.2,105.7 L312,106.7 L314.8,107.9 L317.6,109.3 L320.4,110.8 L323.2,112.4 L326,114.2 L328.8,116.1 L331.6,118.1 L334.4,120.2 L337.2,122.4 L340,124.6 L342.8,126.9 L345.6,129.2 L348.4,131.6 L351.2,133.9 L354,136.3 L356.8,138.6 L359.6,140.9 L362.4,143.2 L365.2,145.5 L368,147.6 L370.8,149.7 L373.6,151.7 L376.4,153.6 L379.2,155.4 L382,157.1 L384.8,158.7 L387.6,160.1 L390.4,161.5 L393.2,162.6 L396,163.7 L398.8,164.5 L401.6,165.3 L404.4,165.8 L407.2,166.3 L410,166.5 L412.8,166.7 L415.6,166.6 L418.4,166.4 L421.2,166.1 L424,165.7 L426.8,165.1 L429.6,164.3 L432.4,163.5 L435.2,162.5 L438,161.4 L440.8,160.2 L443.6,158.9 L446.4,157.6 L449.2,156.1 L452,154.6 L454.8,153 L457.6,151.4 L460.4,149.7 L463.2,148 L466,146.3 L468.8,144.6 L471.6,142.9 L474.4,141.2 L477.2,139.5 L480,137.8 L482.8,136.2 L485.6,134.6 L488.4,133.1 L491.2,131.6 L494,130.2 L496.8,128.9 L499.6,127.6 L502.4,126.5 L505.2,125.4 L508,124.4 L510.8,123.6 L513.6,122.8 L516.4,122.2 L519.2,121.6 L522,121.2 L524.8,120.9 L527.6,120.7 L530.4,120.6 L533.2,120.6 L536,120.7 L538.8,120.9 L541.6,121.3 L544.4,121.7 L547.2,122.2 L550,122.8 L552.8,123.5 L555.6,124.3 L558.4,125.2 L561.2,126.1 L564,127.1 L566.8,128.1 L569.6,129.2 L572.4,130.4 L575.2,131.6 L578,132.8 L580.8,134 L583.6,135.3 L586.4,136.5 L589.2,137.8 L592,139 L594.8,140.3 L597.6,141.5 L600.4,142.7 L603.2,143.8 L606,144.9 L608.8,146 L611.6,147.1 L614.4,148 L617.2,148.9 L620,149.8" style="fill:none;stroke:var(--ink-2);stroke-width:1.8;stroke-dasharray:6 5"/>
+      <g class="p-orange"><path class="ps" d="M60,71.2 L62.8,71.1 L65.6,71.4 L68.4,72.3 L71.2,73.7 L74,75.4 L76.8,77.6 L79.6,80 L82.4,82.8 L85.2,85.8 L88,89 L90.8,92.5 L93.6,96.1 L96.4,99.9 L99.2,103.8 L102,107.8 L104.8,112 L107.6,116.2 L110.4,120.5 L113.2,124.9 L116,129.3 L118.8,133.6 L121.6,138 L124.4,142.4 L127.2,146.6 L130,150.8 L132.8,154.9 L135.6,158.9 L138.4,162.7 L141.2,166.3 L144,169.7 L146.8,172.9 L149.6,175.9 L152.4,178.6 L155.2,181.1 L158,183.2 L160.8,185.1 L163.6,186.7 L166.4,188 L169.2,189 L172,189.7 L174.8,190.1 L177.6,190.3 L180.4,190.1 L183.2,189.6 L186,188.9 L188.8,187.9 L191.6,186.6 L194.4,185.1 L197.2,183.4 L200,181.5 L202.8,179.4 L205.6,177.2 L208.4,174.7 L211.2,172.1 L214,169.4 L216.8,166.6 L219.6,163.7 L222.4,160.8 L225.2,157.7 L228,154.6 L230.8,151.5 L233.6,148.4 L236.4,145.2 L239.2,142.1 L242,139 L244.8,135.9 L247.6,132.8 L250.4,129.8 L253.2,126.8 L256,124 L258.8,121.1 L261.6,118.4 L264.4,115.7 L267.2,113.1 L270,110.6 L272.8,108.2 L275.6,105.9 L278.4,103.7 L281.2,101.6 L284,99.6 L286.8,97.7 L289.6,95.8 L292.4,94.1 L295.2,92.5 L298,91 L300.8,89.6 L303.6,88.2 L306.4,87 L309.2,85.8 L312,84.8 L314.8,83.8 L317.6,82.9 L320.4,82.1 L323.2,81.4 L326,80.7 L328.8,80.1 L331.6,79.6 L334.4,79.2 L337.2,78.8 L340,78.4 L342.8,78.2 L345.6,77.9 L348.4,77.8 L351.2,77.6 L354,77.5 L356.8,77.5 L359.6,77.5 L362.4,77.5 L365.2,77.6 L368,77.7 L370.8,77.8 L373.6,78 L376.4,78.2 L379.2,78.4 L382,78.6 L384.8,78.8 L387.6,79.1 L390.4,79.4 L393.2,79.6 L396,79.9 L398.8,80.2 L401.6,80.5 L404.4,80.9 L407.2,81.2 L410,81.5 L412.8,81.9 L415.6,82.2 L418.4,82.5 L421.2,82.9 L424,83.2 L426.8,83.6 L429.6,83.9 L432.4,84.3 L435.2,84.6 L438,85 L440.8,85.3 L443.6,85.6 L446.4,86 L449.2,86.3 L452,86.6 L454.8,87 L457.6,87.3 L460.4,87.6 L463.2,87.9 L466,88.2 L468.8,88.6 L471.6,88.9 L474.4,89.2 L477.2,89.5 L480,89.8 L482.8,90 L485.6,90.3 L488.4,90.6 L491.2,90.9 L494,91.2 L496.8,91.4 L499.6,91.7 L502.4,92 L505.2,92.2 L508,92.5 L510.8,92.7 L513.6,93 L516.4,93.2 L519.2,93.5 L522,93.7 L524.8,93.9 L527.6,94.2 L530.4,94.4 L533.2,94.6 L536,94.9 L538.8,95.1 L541.6,95.3 L544.4,95.5 L547.2,95.7 L550,95.9 L552.8,96.1 L555.6,96.3 L558.4,96.5 L561.2,96.7 L564,96.9 L566.8,97.1 L569.6,97.3 L572.4,97.5 L575.2,97.7 L578,97.8 L580.8,98 L583.6,98.2 L586.4,98.4 L589.2,98.5 L592,98.7 L594.8,98.9 L597.6,99 L600.4,99.2 L603.2,99.3 L606,99.5 L608.8,99.6 L611.6,99.8 L614.4,99.9 L617.2,100.1 L620,100.2" style="fill:none;stroke-width:3"/></g>
+      <g style="fill:var(--ink);stroke:var(--surface);stroke-width:1.5"><circle cx="60" cy="71.3" r="5"/><circle cx="82.4" cy="82.8" r="5"/><circle cx="104.8" cy="111.9" r="5"/><circle cx="127.2" cy="146.9" r="5"/><circle cx="149.6" cy="175.7" r="5"/><circle cx="172" cy="189.5" r="5"/><circle cx="194.4" cy="185.4" r="5"/><circle cx="216.8" cy="166.9" r="5"/><circle cx="239.2" cy="141.6" r="5"/><circle cx="261.6" cy="118.6" r="5"/></g>
+      <g class="p-gold"><text class="pt h" x="160" y="22" text-anchor="middle">10 measurements</text></g>
+      <text class="h" x="440" y="22" text-anchor="middle">no measurements here</text>
+      <g class="p-orange"><text class="pt h" x="616" y="236" text-anchor="end">network trained on the data</text></g>
+      <text class="sm" x="616" y="58" text-anchor="end">dashed: the true motion</text>
+    </svg>
+    <figcaption><b>Figure.</b> A network trained only on the ten measurements fits them, then drifts away from the true motion after 0.36 s. Its root-mean-square (RMS) error over the whole second is 0.60.</figcaption>
+  </figure>
+  <p class="f">Data constrain the network only where data exist. But we <b>know the equation</b> the motion obeys. Can the network use it?</p>
+  <p class="notes-only">Every model in this course so far learned only from examples. That works when the examples cover the situations the model will face. Engineering often gives the opposite situation: measurements are expensive or sparse (a few sensors, a short test, a costly simulation), while the governing physics is known from first principles. A network trained on the ten points above has no reason to keep oscillating once the points run out. Nothing in its loss mentions springs, so past the last point it simply continues in whatever way its weights happen to extrapolate.</p>
+  <p class="notes-only">A classical engineer would solve the equation instead and use the data only to check it. A <dfn>physics-informed neural network</dfn> (PINN) does both at once: it fits the measurements and, in the same loss, is penalized wherever it breaks the known equation. The idea goes back to the 1990s; it became popular around 2017–2019, when deep learning libraries made the derivatives it needs easy to compute.</p>
+  <div class="speaker">Point at the band: inside it the orange curve is fine. Outside, ask: what should the curve do? Everyone knows: keep oscillating and decay. The network does not know that. The section is about telling it.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-system" data-title="The example: spring, mass and damper">
+  <h3 class="sub">The example: a spring, a mass and a damper</h3>
+  <figure class="f">
+    <svg class="fig" viewBox="0 0 640 150" role="img" aria-label="A wall on the left. A spring and, below it, a damper connect the wall to a block of mass m. An arrow marks the displacement u of the block from its rest position.">
+      <rect x="20" y="20" width="14" height="110" style="fill:var(--sunk);stroke:var(--ink-2);stroke-width:1.5"/>
+      <g class="p-blue"><path class="ps" d="M34,52 L70,52 L80,36 L96,68 L112,36 L128,68 L144,36 L160,68 L170,52 L220,52" style="fill:none;stroke-width:2.4"/><text class="pt h" x="127" y="26" text-anchor="middle">spring k</text></g>
+      <g class="p-teal"><path class="ps" d="M34,100 L110,100 M110,86 L110,114 M96,84 L150,84 L150,116 L96,116 M130,100 L220,100" style="fill:none;stroke-width:2.4"/><text class="pt h" x="127" y="138" text-anchor="middle">damper c</text></g>
+      <g class="p-purple"><rect class="pf" x="220" y="34" width="84" height="84" rx="6" style="stroke-width:2.2"/><text class="pt h" x="262" y="82" text-anchor="middle">m</text></g>
+      <line x1="262" y1="128" x2="262" y2="142" style="stroke:var(--ink-2);stroke-width:1.2"/>
+      <line x1="262" y1="135" x2="300" y2="135" style="stroke:var(--maroon-ink);stroke-width:2"/><path d="M300,130 L310,135 L300,140 z" style="fill:var(--maroon-ink)"/>
+      <text class="h" x="316" y="140">u(t)</text>
+      <text class="h" x="360" y="54">released at u = 1, at rest</text>
+      <text class="sm" x="360" y="80">m = 1,  c = 3,  k = 225</text>
+      <text class="sm" x="360" y="104">oscillates about 2.4 times a second,</text>
+      <text class="sm" x="360" y="124">the swings shrink as the damper takes energy</text>
+    </svg>
+    <figcaption><b>Figure.</b> The system of this section. The spring pulls the mass back toward rest, the damper resists its speed.</figcaption>
+  </figure>
+  <div class="eq f">$$ \class{sym-m}{m}\,\class{sym-u}{u}''(t) + \class{sym-c}{c}\,u'(t) + \class{sym-k}{k}\,u(t) = 0, \qquad u(0) = 1, \quad u'(0) = 0 $$</div>
+  <p class="f">Newton's second law: mass × acceleration = spring force + damper force. Two <dfn>initial conditions</dfn> fix the start.</p>
+  <p class="notes-only">The displacement \(u(t)\) is measured from the rest position. The spring pushes back with force \(-k\,u\) and the damper with force \(-c\,u'\), opposite to the velocity. Newton's second law, \(m\,u'' = -k\,u - c\,u'\), rearranged, is the equation above: an ordinary differential equation (ODE), meaning an equation that relates a function of one variable to its derivatives. The same equation, with other letters, describes a series RLC circuit (inductance, resistance, inverse capacitance), a building swaying in the wind and a car's suspension, so what follows carries over directly.</p>
+  <p class="notes-only">This equation has an exact solution, which we use to check every result: with \(\delta = c/(2m) = 1.5\) and \(\omega = \sqrt{k/m - \delta^2} = \sqrt{222.75}\) rad/s, \(u(t) = e^{-1.5t}\bigl(\cos \omega t + \tfrac{1.5}{\omega} \sin \omega t\bigr)\), about \(e^{-1.5t}(\cos 14.92t + 0.1005 \sin 14.92t)\). Units: \(u\) in meters (from a 1 m release), \(t\) in seconds, \(m\) in kg, \(c\) in N·s/m and \(k\) in N/m. The loss works with these numbers made dimensionless, the residual divided by \(k\), so that its terms are comparable. It oscillates with period \(2\pi/\omega = 0.42\) s, so about 2.4 times in the first second, and the envelope \(e^{-1.5t}\) shrinks the swings to 22 % of their size by \(t = 1\) s. For real systems such a formula is usually not available, which is why we want a method that needs only the equation.</p>
+  <div class="speaker">Keep it physical: spring pulls back, damper resists speed. Mention the RLC circuit for the electrical students: same equation, so the same network.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-idea" data-title="Put the equation in the loss">
+  <h3 class="sub">Put the equation in the loss</h3>
+  <figure class="f">
+    <svg class="fig" viewBox="0 0 680 262" role="img" aria-label="Flow of a physics-informed network. Time t goes into the network, which outputs u(t). Three checks follow: compare u with the measurements (data term); differentiate u to get u-prime and u-double-prime and form the residual (equation term); check u(0) and u-prime(0) (start term). The three terms add up to the loss, and gradient descent updates the weights.">
+      <rect x="8" y="104" width="44" height="44" rx="8" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><text class="h" x="30" y="131" text-anchor="middle">t</text>
+      <line x1="52" y1="126" x2="80" y2="126" style="stroke:var(--ink-2);stroke-width:1.8"/><path d="M80,121 L89,126 L80,131 z" style="fill:var(--ink-2)"/>
+      <g class="p-purple"><rect class="pf" x="90" y="88" width="120" height="76" rx="10" style="stroke-width:2"/><text class="pt h" x="150" y="120" text-anchor="middle">network</text><text class="sm" x="150" y="144" text-anchor="middle">weights θ</text></g>
+      <line x1="210" y1="126" x2="236" y2="126" style="stroke:var(--ink-2);stroke-width:1.8"/><path d="M236,121 L245,126 L236,131 z" style="fill:var(--ink-2)"/>
+      <rect x="246" y="104" width="62" height="44" rx="8" style="fill:var(--surface);stroke:var(--ink);stroke-width:1.8"/><text class="h" x="277" y="131" text-anchor="middle">u(t)</text>
+      <path d="M308,126 C326,126 326,40 344,40 M308,126 L344,126 M308,126 C326,126 326,212 344,212" style="fill:none;stroke:var(--ink-2);stroke-width:1.8"/>
+      <g class="p-gold"><rect class="pf" x="346" y="16" width="190" height="48" rx="8" style="stroke-width:1.8"/><text class="pt h" x="441" y="36" text-anchor="middle">compare with data</text><text class="sm" x="441" y="55" text-anchor="middle">at the N measured times</text></g>
+      <g class="p-blue"><rect class="pf" x="346" y="102" width="190" height="48" rx="8" style="stroke-width:1.8"/><text class="pt h" x="441" y="122" text-anchor="middle">r = m u″ + c u′ + k u</text><text class="sm" x="441" y="141" text-anchor="middle">at M collocation times</text></g>
+      <g class="p-teal"><rect class="pf" x="346" y="188" width="190" height="48" rx="8" style="stroke-width:1.8"/><text class="pt h" x="441" y="208" text-anchor="middle">u(0) = 1, u′(0) = 0?</text><text class="sm" x="441" y="227" text-anchor="middle">the starting conditions</text></g>
+      <g class="p-gold"><text class="pt h" x="552" y="45">data term</text></g>
+      <g class="p-blue"><text class="pt h" x="552" y="131">equation term</text></g>
+      <g class="p-teal"><text class="pt h" x="552" y="217">start term</text></g>
+      <path d="M150,164 C150,250 300,254 340,254" style="fill:none;stroke:var(--maroon-ink);stroke-width:1.8;stroke-dasharray:6 4"/><path d="M155,172 L150,162 L145,172 z" style="fill:var(--maroon-ink)"/>
+      <text class="sm" x="348" y="258" style="fill:var(--maroon-ink)">gradient descent lowers the sum and updates θ</text>
+    </svg>
+    <figcaption><b>Figure.</b> One network, three checks. The derivatives \(u'\) and \(u''\) are derivatives of the network's output with respect to its input \(t\).</figcaption>
+  </figure>
+  <div class="eq f">$$ L(\class{sym-th}{\theta}) = \underbrace{\frac{1}{\class{sym-N}{N}}\sum_{i=1}^{N}\bigl(u_\theta(t_i) - u_i\bigr)^2}_{\text{data}} \;+\; \class{sym-lam}{\lambda}\Bigl[\underbrace{\frac{1}{\class{sym-M}{M}}\sum_{j=1}^{M} \class{sym-r}{r}_\theta(\class{sym-tau}{\tau_j})^2}_{\text{equation}} + \underbrace{\bigl(u_\theta(0) - 1\bigr)^2 + u_\theta'(0)^2}_{\text{start}}\Bigr] $$</div>
+  <p class="notes-only">The network is an ordinary multi-layer perceptron (6.2) with one input, the time \(t\), and one output, the displacement \(u_\theta(t)\); \(\theta\) stands for all its weights and biases. The loss has three parts. The <b>data term</b> is the mean squared error of Chapter 6 on the \(N\) measurements \((t_i, u_i)\). The <b>equation term</b> puts the network's output into the equation and squares what is left over, the <dfn>residual</dfn> \(r_\theta(t) = m\,u_\theta''(t) + c\,u_\theta'(t) + k\,u_\theta(t)\). A true solution has residual zero at every \(t\). The equation term only sees the collocation times, though: it is zero when the residual vanishes at those times, which is weaker than obeying the equation everywhere. With collocation points dense enough to follow the motion, a network that zeroes this term obeys the equation in between too, in practice. The <b>start term</b> asks for the two initial conditions. Without it, the equation alone would allow every solution of the equation, including \(u = 0\): only the equation holding throughout the interval, together with the starting conditions, singles out one motion.</p>
+  <p class="notes-only">The <b>physics weight</b> \(\lambda\) sets how much the physics counts against the data. With \(\lambda = 0\) you are back to the plain network of the first figure. Everything else is the training you know: compute the loss, backpropagate (7.1), take an Adam step (7.6), repeat. In practice the residual is often divided by a typical size, here by \(k\), so that the equation term and the data term are on similar scales; the playground does this. Notice what the equation term does <i>not</i> need: any measured value. It only needs times at which to check the equation.</p>
+  <div class="speaker">Read the loss left to right: data, equation, start. Stress the middle term needs no measurements. With lambda zero this is the network of the first slide.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-residual" data-title="The residual, by hand">
+  <h3 class="sub">The residual, by hand</h3>
+  <div class="example f" data-title="Is cos 15t a solution?">
+    <div class="ex-prob"><p>A candidate solution ignores the damper: \(u_g(t) = \cos 15t\). It oscillates at nearly the right rate and satisfies both starting conditions. With \(m = 1\), \(c = 3\), \(k = 225\), compute its residual at \(t = 0.1\) s. Would the equation term of the loss accept it?</p></div>
+    <div class="ex-sol">
+      <ol class="ex-steps">
+        <li><span>Start: \(u_g(0) = \cos 0 = 1\) and \(u_g'(0) = -15\sin 0 = 0\). The start term is zero.</span></li>
+        <li><span>Derivatives: \(u_g' = -15 \sin 15t\), \(u_g'' = -225 \cos 15t\).</span></li>
+        <li><span>Residual: \(r = -225\cos 15t + 3(-15 \sin 15t) + 225\cos 15t = -45 \sin 15t\). The spring and mass terms cancel; the damper term is left.</span></li>
+        <li><span>At \(t = 0.1\): \(r = -45 \sin 1.5 \approx -44.9\). Divided by \(k = 225\), as in the playground: \(-44.89/225 \approx -0.20\).</span></li>
+      </ol>
+      <p class="ex-ans">\(r(0.1) = -44.9\). The candidate passes the start test but fails the equation, because it never loses energy. The equation term pushes training away from it, toward a decaying oscillation.</p>
+    </div>
+  </div>
+  <p class="notes-only">Over the whole second the guess fails everywhere except where \(\sin 15t = 0\): averaged over 60 collocation points on 0 to 1 s, the squared scaled residual \((0.2 \sin 15t)^2\) is 0.0204, not zero.</p>
+  <p class="notes-only">This is exactly the check a PINN runs at every collocation point during training, except that the candidate is the network and its derivatives come from automatic differentiation, not from a formula. The point of the example: a curve can look right, pass through the right starting point and even fit a few early measurements (at \(t = 0.1\) the exact solution is 0.154 and \(\cos 1.5 = 0.071\)), yet still break the physics. The residual measures precisely how.</p>
+  <div class="speaker">Work it on the board. The nice moment is step 3: spring and mass cancel, only the damper term survives, which is exactly what the guess left out.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-colloc" data-title="Collocation points and derivatives">
+  <h3 class="sub">Collocation points and derivatives</h3>
+  <ul>
+    <li class="f"><dfn>Collocation points</dfn> \(\tau_1, \dots, \tau_M\): times where the equation is checked. You choose them; they need <b>no measurements</b>.</li>
+    <li class="f">Spread them over the whole range you care about, including where there are no data.</li>
+    <li class="f">\(u'\) and \(u''\) are derivatives of the network's output with respect to its <b>input</b> \(t\): <dfn>automatic differentiation</dfn> computes them exactly.</li>
+    <li class="f">The loss then contains \(u''\), so training differentiates through a derivative. Libraries handle this too.</li>
+  </ul>
+  <p class="notes-only">Collocation points are what let the physics reach where the data cannot. A measurement costs a sensor, a test or a simulation; a collocation point costs one forward pass. In this one-dimensional example 60 evenly spaced times between 0 and 1 s are plenty. For partial differential equations in space and time, such as heat flow in a plate, they are scattered over the whole domain, often at random and redrawn during training. They must be dense enough to see the behavior: the motion here completes a swing every 0.42 s, and with only two collocation points the network can obey the equation at those two instants and do anything in between. The playground lets you try this.</p>
+  <p class="notes-only">How do we get \(u''\)? Backpropagation (7.1) applies the chain rule to compute the derivative of the loss with respect to every weight. The same machinery, <dfn>automatic differentiation</dfn>, computes the derivative of the output with respect to the input, exactly and not by finite differences. In PyTorch this is <code>torch.autograd.grad</code>, called once for \(u'\) and once more for \(u''\) (see the code at the end of this section). For the one-hidden-layer network \(u(t) = \sum_j v_j \tanh(w_j t + b_j) + c_0\) used in the playground, they are short enough to write out: \(u' = \sum_j v_j w_j \bigl(1 - s_j^2\bigr)\) and \(u'' = \sum_j v_j w_j^2 \bigl(-2 s_j (1 - s_j^2)\bigr)\), with \(s_j = \tanh(w_j t + b_j)\). This is also why PINNs use smooth activations such as tanh: the second derivative of a ReLU is zero almost everywhere, so a ReLU network could not express \(u''\) at all.</p>
+  <aside class="aside"><b>Why not ReLU?</b> A ReLU network is piecewise linear in \(t\): its \(u''\) is zero between the kinks. The equation term would see an acceleration of zero everywhere. Use tanh, sine or another smooth activation.</aside>
+  <div class="speaker">Two ideas: points where we check the law, free of charge; and derivatives with respect to the input, which autodiff gives us the same way it gives gradients for training. The ReLU aside is a good question to pose to the class first.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-sim" data-title="Playground: data only vs. physics-informed">
+  <h3 class="sub">Playground: data only vs. physics-informed</h3>
+  <p class="slides-only">Both networks see the same 10 measurements from the first 0.36 s. Only one is told the equation. Predict aloud, then train.</p>
+  <div class="notes-only" data-widget="predict" data-answer="1" data-why="After training, the data-only network is off by an RMS error of 0.60 over the second, the physics-informed one by 0.002: the equation, checked at 60 collocation points across the whole second, carries the oscillation on where the data stop.">
+    <p class="pq">Two identical networks, started from the same weights, are trained on the same 10 measurements from the first 0.36 s. One also gets the equation term and the starting conditions. Over the whole first second, after training,</p>
+    <ul><li>both follow the true motion, since both fit the same data</li><li>only the physics-informed network follows the true motion</li><li>neither does: 10 points are too few for any network</li></ul>
+  </div>
+  <div class="bench reveal-target" data-widget="c9pinn" data-title="Playground · Data only vs. physics-informed"></div>
+  <p class="notes-only">The plot shows the true motion (dashed), the measurements (dots, in the shaded stretch), the data-only network (orange) and the physics-informed network (blue). The small blue marks along the time axis are the collocation points. <b>Train</b> runs 30,000 Adam steps on both networks at once; the tiles show each one's RMS distance from the true motion over the whole second. With the defaults the data-only network ends at 0.60, the physics-informed one at 0.002.</p>
+  <p class="notes-only">Things to try. <b>Physics weight.</b> Set \(\lambda\) to 0 and the two networks become the same plain network. At 0.001 the physics barely counts (error 0.15), at 0.1 it helps (0.08), at 1 it wins (0.002); at 10 the data barely count, and the result is still good (0.011) because the equation and the starting conditions alone determine this motion. <b>Collocation points.</b> With 2 points the physics-informed network is worse than no physics at all (0.93): it obeys the equation at two instants and nowhere else. Four give 0.15, ten give 0.009. <b>Measurements.</b> Move "Measured up to" to 1 s with 20 points, and the data-only network does fine too (0.004): the physics matters most where data are missing. Set "Measured up to" back to 0.36 s, then drop to 2 measurements: the physics-informed network still finds the motion (0.016), because the start term and the equation carry it.</p>
+  <div class="speaker">Predict aloud first. Train once with defaults; watch the orange curve flatten or drift after the band while the blue one keeps swinging. Then collocation points to 2: the class should see the blue curve go wrong between the two marks.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-inverse" data-title="Finding an unknown damping">
+  <h3 class="sub">Finding an unknown coefficient: the inverse problem</h3>
+  <div class="bench" data-widget="c9pinn" data-mode="inverse" data-title="Playground · Learn the damping from noisy measurements"></div>
+  <p class="notes-only">So far the equation was fully known, a <dfn>forward problem</dfn>. Often one coefficient is not: you know a part is a spring and a damper, but not how strong the damping is. This is an <dfn>inverse problem</dfn>, and PINNs handle it with one change: \(c\) becomes a trainable parameter, updated by the same gradient steps as the weights. The derivative of the loss with respect to \(c\) comes from the equation term, since \(\partial r / \partial c = u'\). The two goals pull together: the network must fit the measurements, and it can obey the equation only if \(c\) takes the value that makes the measured decay physical. The classical engineering baseline does the same on the same data without a network: solve the oscillator for each candidate \(c\) and keep the one that minimizes the squared error at the sensors.</p>
+  <p class="notes-only">The playground starts from the guess \(c = 0\) and uses 15 measurements over the whole second with noise of standard deviation 0.05. After 30,000 steps the estimate is 2.80, against a true value of 3. Set the noise to 0 and it reaches 3.01; at 0.1 it reaches 2.60 and at 0.2 only 2.20. Noise blurs the decay that \(c\) controls, so the estimate is only as good as the data. Restrict the measurements to the first 0.36 s and the estimate (3.57 with noise 0.05) is rougher still: less decay has been observed. In practice you would report such an estimate with an uncertainty, for example by repeating it on resampled data.</p>
+  <div class="speaker">The engineering use: system identification. A coefficient you cannot measure directly is read off from motion you can measure, with the equation as the link. Watch the strip: the estimate wanders, then settles.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-limits" data-title="When PINNs help, and when they struggle">
+  <h3 class="sub">When PINNs help, and when they struggle</h3>
+  <div class="ccards">
+    <div class="ccard p-green f"><b>Few, scattered measurements</b>The equation fills the gaps between and beyond them.</div>
+    <div class="ccard p-teal f"><b>Unknown coefficients</b>Damping, conductivity, a reaction rate: learned with the network.</div>
+    <div class="ccard p-blue f"><b>No mesh</b>Collocation points can go anywhere, also in odd-shaped regions.</div>
+    <div class="ccard p-rose f"><b>Hard to train</b>Data and equation terms fight; λ needs tuning; training is slow.</div>
+    <div class="ccard p-orange f"><b>Fast or sharp behavior</b>High frequencies, shocks and stiff systems often fail.</div>
+    <div class="ccard p-slate f"><b>Known equation, no data?</b>A classical solver is usually faster and more accurate.</div>
+  </div>
+  <p class="notes-only">PINNs are a good tool in a specific situation: some data, a trusted equation, and a question that needs both, such as filling gaps in sparse sensor data or estimating a coefficient. They are not a general replacement for numerical solvers. For a forward problem with a known equation and known coefficients, a finite-difference or finite-element solver of the kind used in engineering software is usually faster and more accurate; the 30,000 steps of the playground solve a problem a classical ODE solver handles in milliseconds.</p>
+  <p class="notes-only">Training difficulties are the main practical issue, and they are an active research area. The data and equation terms can have very different sizes and gradients, so a poor \(\lambda\) lets one term dominate. Networks learn smooth, slow functions first (a tendency called spectral bias), so fast oscillations, sharp fronts and stiff systems, which mix very fast and very slow behavior, often train badly or converge to a wrong, overly smooth solution. Common remedies include adaptive loss weights, training on short time windows first, and inputs passed through sines and cosines of several frequencies. One related direction is worth knowing by name: <b>neural operators</b>, such as DeepONet and the Fourier neural operator, learn the map from a whole family of inputs (initial conditions, coefficients) to solutions, so that a new case needs no retraining.</p>
+  <div class="speaker">Be honest here: PINNs have a lot of hype. Top row: when to reach for one. Bottom row: why not to reach for one by default. The slate card is the most important: if you know the equation and every coefficient, use a solver.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c09-s04-q1" data-answer="1">
+    <p class="pq">A PINN for the spring system is trained with measurements from 0 to 0.36 s and 60 collocation points spread over 0 to 1 s. Where does the equation term constrain the network?</p>
+    <ul><li>Only from 0 to 0.36 s, where there are measurements</li><li>At the 60 collocation times, across the whole second</li><li>Only at \(t = 0\), through the starting conditions</li><li>Nowhere: it only changes how fast the data term is fitted</li></ul>
+  </div>
+  <div class="speaker">B. The equation term is evaluated at the collocation times, which need no data; that is the whole point. A confuses the two terms; C is the start term.</div>
+</section>
+
+<section class="unit" data-id="c09-s04-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">A network trained on a few measurements is unconstrained outside them. A known equation can constrain it there.</li>
+    <li class="f">PINN loss = data term + \(\lambda\) × (equation residual at collocation points + starting conditions).</li>
+    <li class="f">The residual \(m u'' + c u' + k u\) is zero for a true solution; collocation points need no measurements.</li>
+    <li class="f">\(u'\) and \(u''\) come from automatic differentiation with respect to the input. Use smooth activations such as tanh.</li>
+    <li class="f">Make an unknown coefficient trainable and the same loss estimates it: an inverse problem.</li>
+    <li class="f">Best with sparse data and a trusted equation. Hard to train on fast or stiff behavior; a classical solver wins when everything is known.</li>
+  </ul>
+  <div class="speaker">The chapter ends here: structure can enter through the architecture (CNN, RNN, GNN) or through the loss (PINN).</div>
+</section>
+
+<section class="unit practice" data-id="c09-s04-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The two computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="num" data-answer="-30.67" data-tol="0.05" data-label="r =">
+      <p>For \(u'' + 3u' + 225u = 0\), the candidate \(u_g(t) = \cos 15t\) is tried. What is its residual \(r = u_g'' + 3u_g' + 225u_g\) at \(t = 0.05\) s (not divided by \(k\))?</p>
+      <div class="hint">Differentiate: \(u_g' = -15\sin 15t\) and \(u_g'' = -225\cos 15t\). The cosine terms cancel. Use radians: \(15 \times 0.05 = 0.75\).</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>\(u_g'' + 225u_g = -225\cos 15t + 225\cos 15t = 0\): the mass and spring terms cancel.</span></li>
+          <li><span>What is left is the damper term: \(3u_g' = 3 \cdot (-15\sin 15t) = -45\sin 15t\).</span></li>
+          <li><span>At \(t = 0.05\): \(-45 \sin 0.75 = -45 \times 0.6816 = -30.67\).</span></li>
+        </ol>
+        <p class="ex-ans">\(r(0.05) = -30.67\). The guess has no energy loss, so the equation term penalizes it.</p>
+      </div>
+      <script type="text/x-python" class="key">
+t = 0.05
+u, du, d2u = math.cos(15 * t), -15 * math.sin(15 * t), -225 * math.cos(15 * t)
+answer = d2u + 3 * du + 225 * u
+</script>
+    </div>
+    <div class="pq" data-type="choice" data-answer="2" data-confidence>
+      <p>In the playground, a physics-informed network with only <b>2</b> collocation points (at 0 and 1 s) ends with a larger error than the data-only network (0.93 against 0.60). Why?</p>
+      <ol>
+        <li>The physics weight is too large, so the data are ignored<span class="why">The same \(\lambda = 1\) works very well with 10 or more points. The problem is where the equation is checked, not how much it counts.</span></li>
+        <li>Two collocation points make the equation term impossible to satisfy<span class="why">It is easy to satisfy at two instants. That is exactly the trouble.</span></li>
+        <li>The equation is only checked at two instants, so between them the network can bend however it likes and still have zero equation loss<span class="why">Right. Zero equation loss only means a zero residual at the two sampled times. Only the equation holding throughout the interval, with the starting conditions, fixes the motion; the swings repeat every 0.42 s, so the checks must be much closer together than that.</span></li>
+        <li>Collocation points need measured values, and two are not enough<span class="why">Collocation points need no measured values at all; they are only times at which the residual is computed.</span></li>
+      </ol>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>At each collocation point, the residual uses <mark data-fix="the network prediction and its derivatives" data-alts="a measured velocity|a solver's answer">a measured displacement</mark>.</p>
+      <div class="why">The residual uses only the network's own output and its derivatives, \(m u_\theta'' + c u_\theta' + k u_\theta\), at a chosen time. No measured value enters. That is why collocation points can be placed where there are no sensors.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="1,0">
+      <p>In the playground you set 20 accurate measurements over the whole second (Measured up to 1 s) and keep the other defaults. Will adding the physics loss reduce the error over that second by much?</p>
+      <ol class="a"><li>Yes, a lot</li><li>No, only a little</li></ol>
+      <ol class="r"><li>The measurements span the interval and the data-only fit already has low error; the physics mainly helps where data are missing</li><li>A data-only network can never fit an oscillation</li><li>The physics loss only acts outside the measured range</li></ol>
+      <div class="why">With these settings the RMS error goes from 0.00360 (data only) to 0.00356 (with physics). Physics helps most when you must extrapolate or the data are sparse or noisy. The equation term acts at every collocation point, inside the measured range too.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put one training step of a PINN in order.</p>
+      <ol>
+        <li>Run the network at the measured times and at the collocation times</li>
+        <li>Differentiate the output with respect to t to get u′ and u″ at the collocation times</li>
+        <li>Form the residual m u″ + c u′ + k u at each collocation time</li>
+        <li>Add the data, equation and start terms into one loss</li>
+        <li>Backpropagate the loss to the weights and take an optimizer step</li>
+      </ol>
+      <ul class="trap"><li>Solve the equation numerically to get target values at the collocation points<span class="why">a PINN never needs targets there. The residual itself is the target: it should be zero.</span></li></ul>
+      <div class="why">Forward pass, derivatives with respect to the input, residual, total loss, then the usual backward pass and update. The only new pieces are the input derivatives and the residual.</div>
+    </div>
+    <div class="pq" data-type="sort" data-bins="Data term|Equation term|Start term">
+      <p>Which part of the PINN loss does each quantity belong to?</p>
+      <ul>
+        <li data-bin="0">\(u_\theta(0.12) - 0.48\), where 0.48 was measured at 0.12 s<span class="why">a measured value enters: data term.</span></li>
+        <li data-bin="1">\(u_\theta''(0.7) + 3u_\theta'(0.7) + 225u_\theta(0.7)\)<span class="why">the equation evaluated at a collocation time.</span></li>
+        <li data-bin="2">\(u_\theta'(0)\), which should be 0<span class="why">the mass starts at rest: a starting condition.</span></li>
+        <li data-bin="2">\(u_\theta(0) - 1\)<span class="why">the mass is released at displacement 1.</span></li>
+        <li data-bin="1">The residual at a time where no sensor exists<span class="why">collocation points need no sensor: equation term.</span></li>
+        <li data-bin="0">The squared error at each of 10 sensor readings<span class="why">readings are data.</span></li>
+      </ul>
+      <div class="why">Measured values go in the data term, the equation's left side at chosen times in the equation term, and the required starting position and velocity in the start term.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="2">
+      <p>This code estimates \(u'\) and \(u''\) of a network <code>net</code> by finite differences, to check an automatic-differentiation result. Click the line at fault.</p>
+      <ol class="code">
+        <li data-hint="A small step for finite differences is fine.">h = 1e-3; u = net(t)</li>
+        <li data-hint="The central difference for the first derivative is correct.">du = (net(t + h) - net(t - h)) / (2 * h)</li>
+        <li>d2u = (net(t + h) - 2 * u + net(t - h)) / h</li>
+        <li data-hint="The residual of m u'' + c u' + k u with m = 1 is fine.">r = d2u + c * du + k * u</li>
+      </ol>
+      <div class="why">The second difference must be divided by \(h^2\), not \(h\): \(u'' \approx \bigl(u(t+h) - 2u(t) + u(t-h)\bigr)/h^2\). With \(h\) alone, \(u''\) comes out 1000 times too small, and the residual is dominated by \(k\,u\).</div>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="2.375" data-min="0" data-max="10">
+      <p>Estimate: \(u'' + 3u' + 225u = 0\) oscillates with angular frequency \(\omega = \sqrt{225 - 1.5^2}\) rad/s. How many cycles have elapsed by \(t = 1\) s, counting the final partial cycle as a fraction?</p>
+      <div class="why">\(\omega = 14.92\) rad/s, so the frequency is \(\omega / 2\pi = 2.38\) swings per second, one every 0.42 s. Collocation points must be much denser than that.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>\(\omega = \sqrt{225 - 2.25} = \sqrt{222.75} = 14.92\) rad/s.</span></li>
+          <li><span>Swings per second: \(14.92 / (2\pi) = 2.375\).</span></li>
+        </ol>
+        <p class="ex-ans">About 2.4 cycles: two full swings and most of a third.</p>
+      </div>
+      <script type="text/x-python" class="key">
+answer = round(math.sqrt(225 - 1.5 ** 2) / (2 * math.pi), 3)   # swings per second
+</script>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">Should I use a physics-informed neural network to simulate the vibration of a beam?</div>
+      <div class="reply"><span class="s">A PINN adds the governing equation to the loss, so the network is penalized wherever its output breaks the physics.</span> <span class="s">This helps most when you have only a few measurements, or when a coefficient such as the damping is unknown.</span> <span class="s bad">PINNs are always faster than finite-element solvers, so they should replace them for every simulation.<span class="why">For a forward problem with a known equation and coefficients, a classical solver is usually faster and more accurate; PINN training takes thousands of steps.</span></span> <span class="s bad">Because the physics is in the loss, you do not need to choose collocation points.<span class="why">The equation is checked only at the collocation points, which you must choose densely enough to resolve the motion.</span></span> <span class="s">Expect to tune the physics weight, and be careful with fast or sharply changing behavior.</span></div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: why does the physics-informed network keep oscillating correctly after the last measurement, while the data-only network does not?</p>
+      <div class="model">The data term constrains the network only at the measured times, so after the last one the plain network extrapolates however its weights happen to. The equation term is evaluated at collocation points across the whole range. With points dense enough to follow the swings, driving it to zero makes the network obey the equation throughout the range, and the equation together with the starting conditions leaves only one curve, the true motion.</div>
+      <ul class="ideas"><li>Data constrain the network only where measurements exist</li><li>The equation is checked at collocation points beyond the data</li><li>Dense collocation points make the equation hold throughout; with the starting conditions that fixes one motion</li></ul>
+    </div>
+  </div>
+</section>
+
+<section class="unit py" data-id="c09-s04-code" data-title="A PINN in NumPy, the quick way">
+  <h3 class="sub">A PINN in NumPy, the quick way</h3>
+  <p class="notes-only">Full PINN training takes thousands of gradient steps, which is slow in a browser. This cell uses a shortcut that keeps the idea intact. It freezes the hidden layer at random weights (the method of random features) and trains only the output layer. Because the network's output, its derivatives and the residual are then all linear in the output weights, the whole loss, data term, equation term and start term, is a linear least-squares problem, solved in one step as in 4.1. Each row of the system is one check: a measurement, the equation at a collocation time, or a starting condition.</p>
+  <div class="cell" data-cell="c09-s04-lsq"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+m, c, k = 1.0, 3.0, 225.0                            # u'' + 3u' + 225u = 0, u(0) = 1, u'(0) = 0
+d, w = c / 2, np.sqrt(k - (c / 2) ** 2)
+exact = lambda t: np.exp(-d * t) * (np.cos(w * t) + d / w * np.sin(w * t))
+t_data = np.linspace(0, 0.36, 10)                    # 10 measurements, first 0.36 s only
+u_data = exact(t_data)
+t_col = np.linspace(0, 1, 60)                        # collocation points: no measurements needed
+
+rng = np.random.default_rng(0)                       # frozen hidden layer: 100 tanh units
+H = 100
+W = rng.normal(0, 1, H) * np.linspace(1, 25, H) / 5
+B = rng.uniform(-3, 3, H)
+
+def features(t):
+    """Columns for u, u' and u'' at times t. u = features @ theta (100 output weights + a bias)."""
+    s = np.tanh(np.outer(t, W) + B)
+    one, zero = np.ones((len(t), 1)), np.zeros((len(t), 1))
+    return (np.hstack([s, one]), np.hstack([(1 - s**2) * W, zero]),
+            np.hstack([-2 * s * (1 - s**2) * W**2, zero]))
+
+U, _, _ = features(t_data)                           # data rows: u(t_i) = u_i
+U0, U1, U2 = features(t_col)                         # equation rows: (m u'' + c u' + k u) / k = 0
+S0, S1, _ = features(np.zeros(1))                    # start rows: u(0) = 1, u'(0) = 0
+t = np.linspace(0, 1, 300)
+N, M = len(t_data), len(t_col)
+for lam, name in [(0, "data only"), (1, "with physics")]:
+    # each block is scaled so that the sum of squared rows is exactly the loss L of the section
+    A, y = U / np.sqrt(N), u_data / np.sqrt(N)
+    if lam:
+        A = np.vstack([A, np.sqrt(lam / M) * (m * U2 + c * U1 + k * U0) / k,
+                       np.sqrt(lam) * S0, np.sqrt(lam) * S1])
+        y = np.concatenate([y, np.zeros(M), [np.sqrt(lam)], [0.0]])
+    theta = np.linalg.lstsq(A, y, rcond=None)[0]
+    u = features(t)[0] @ theta
+    print(f"{name:13s} RMS error over 0-1 s: {np.sqrt(np.mean((u - exact(t))**2)):.4f}")
+    plt.plot(t, np.clip(u, -2, 2), label=name)
+plt.plot(t, exact(t), "k--", label="exact"); plt.plot(t_data, u_data, "ko")
+plt.xlabel("t (s)"); plt.ylabel("u"); plt.ylim(-2, 2); plt.legend(); plt.show()
+</script></div>
+  <p class="notes-only">The data-only fit matches the ten points and goes wild after them (RMS error 5.05); with the equation rows it lands on the exact solution (error below 0.0001). The data-only problem here is also badly underdetermined, 101 unknowns and 10 equations, which is why its curve is so wild. The equation rows supply the missing information. In a full PINN the hidden weights train too, as in the playground and the PyTorch listing that follows.</p>
+  <div class="speaker">Each row of A is one check. Show the vstack line: data rows, equation rows, start rows. That is the PINN loss written as a matrix.</div>
+</section>
+
+<section class="unit py" data-id="c09-s04-morepy" data-title="More Python for this section">
+  <h3 class="sub">More Python for this section</h3>
+  <p>The notes hold more code for these parts of the section:</p>
+  <ul><li>Finding an unknown coefficient: the inverse problem</li><li>A full PINN in PyTorch</li></ul>
+  <p class="notes-only"><b>Finding an unknown coefficient: the inverse problem.</b> With the hidden layer frozen, the damping \(c\) cannot be solved for directly, because it multiplies the unknown weights. A simple way out for one unknown: try many values of \(c\), fit the network for each, and keep the \(c\) whose fit leaves the smallest PINN loss \(L\) (data, equation and start terms, \(\lambda = 1\)). The equation can be satisfied together with the noisy data only near the true damping.</p>
+  <div class="cell notes-only" data-cell="c09-s04-scan"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+k, c_true = 225.0, 3.0
+d, w = c_true / 2, np.sqrt(k - (c_true / 2) ** 2)
+exact = lambda t: np.exp(-d * t) * (np.cos(w * t) + d / w * np.sin(w * t))
+rng = np.random.default_rng(1)
+t_data = np.linspace(0, 1, 15)
+u_data = exact(t_data) + 0.05 * rng.normal(size=15)  # 15 noisy measurements over the whole second
+t_col = np.linspace(0, 1, 60)
+H = 100
+W = rng.normal(0, 1, H) * np.linspace(1, 25, H) / 5
+B = rng.uniform(-3, 3, H)
+
+def features(t):
+    s = np.tanh(np.outer(t, W) + B)
+    one, zero = np.ones((len(t), 1)), np.zeros((len(t), 1))
+    return (np.hstack([s, one]), np.hstack([(1 - s**2) * W, zero]),
+            np.hstack([-2 * s * (1 - s**2) * W**2, zero]))
+
+U = features(t_data)[0]
+U0, U1, U2 = features(t_col)
+S0, S1, _ = features(np.zeros(1))
+N, M = len(t_data), len(t_col)
+
+def total_loss(c):
+    """Fit the output weights for this damping c; return the PINN loss L (data + equation + start, lambda = 1)."""
+    A = np.vstack([U / np.sqrt(N), (U2 + c * U1 + k * U0) / k / np.sqrt(M), S0, S1])
+    y = np.concatenate([u_data / np.sqrt(N), np.zeros(M), [1.0], [0.0]])
+    theta = np.linalg.lstsq(A, y, rcond=None)[0]
+    return np.sum((A @ theta - y) ** 2)
+
+cs = np.arange(0, 8.01, 0.05)
+losses = [total_loss(c) for c in cs]
+print(f"estimated damping c = {cs[np.argmin(losses)]:.2f}   (true value {c_true})")
+plt.semilogy(cs, losses); plt.axvline(c_true, color="k", ls="--")
+plt.xlabel("damping c tried"); plt.ylabel("total loss after fitting"); plt.show()
+</script></div>
+  <p class="notes-only">The estimate is 2.95 against a true value of 3, from noisy data. With a different noise sample it moves by a few tenths, as in the playground: the estimate is only as good as the data. A full PINN learns \(c\) by gradient descent together with the weights instead of scanning, which also works when there are several unknowns.</p>
+  <p class="notes-only"><b>A full PINN in PyTorch.</b> The listing trains every weight with Adam and gets \(u'\) and \(u''\) from <code>torch.autograd.grad</code>. The flag <code>create_graph=True</code> keeps the derivative itself differentiable, so the loss that contains \(u''\) can be backpropagated to the weights. Setting <code>learn_c=True</code> turns it into the inverse problem.</p>
+  <div class="cell notes-only" data-cell="c09-s04-torch" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python; it trains in about a minute on a laptop CPU."><script type="text/x-python">
+import torch
+from torch import nn
+
+torch.manual_seed(0)
+m, k = 1.0, 225.0
+t_data = torch.linspace(0, 0.36, 10).reshape(-1, 1)
+u_data = torch.exp(-1.5 * t_data) * (torch.cos(14.925 * t_data) + 0.1005 * torch.sin(14.925 * t_data))
+t_col = torch.linspace(0, 1, 60).reshape(-1, 1).requires_grad_(True)   # derivatives w.r.t. these
+t0 = torch.zeros(1, 1, requires_grad=True)
+
+net = nn.Sequential(nn.Linear(1, 32), nn.Tanh(), nn.Linear(32, 32), nn.Tanh(), nn.Linear(32, 1))
+learn_c = False
+c = torch.nn.Parameter(torch.tensor(0.0)) if learn_c else torch.tensor(3.0)
+params = list(net.parameters()) + ([c] if learn_c else [])
+opt = torch.optim.Adam(params, lr=1e-3)
+
+def d_dt(u, t):
+    """Derivative of the network output u with respect to its input t, kept differentiable."""
+    return torch.autograd.grad(u, t, torch.ones_like(u), create_graph=True)[0]
+
+lam = 1.0
+for step in range(20000):
+    u = net(t_col)
+    du = d_dt(u, t_col)
+    d2u = d_dt(du, t_col)
+    residual = (m * d2u + c * du + k * u) / k
+    u0 = net(t0)
+    loss = (torch.mean((net(t_data) - u_data) ** 2)
+            + lam * (torch.mean(residual ** 2) + (u0 - 1).pow(2).sum() + d_dt(u0, t0).pow(2).sum()))
+    opt.zero_grad()
+    loss.backward()
+    opt.step()
+    if step % 2000 == 0:
+        print(step, loss.item(), c.item())
+</script></div>
+  <div class="speaker">These cells are in the notes only. Open the notes to run them.</div>
+</section>
+
+<section class="unit py" data-id="c09-s04-ex" data-title="Exercise: the derivatives of the network">
+  <h3 class="sub">Exercise: the derivatives of the network</h3>
+  <div class="exercise" data-ex="c09-s04-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>The network \(u(t) = \sum_j v_j \tanh(w_j t + b_j) + c_0\) has one input and one hidden layer. Complete <code>derivatives(t, w, b, v)</code> so that it returns the arrays \(u'(t)\) and \(u''(t)\) for an array of times <code>t</code>. With \(s_j = \tanh(w_j t + b_j)\): \(\tanh' = 1 - s^2\) and \(\tanh'' = -2s(1 - s^2)\). Use the chain rule for the factor \(w_j\) from the inner function. Then <code>residual</code> uses them to compute \(m u'' + c u' + k u\).</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def network(t, w, b, v, c0):
+    return np.tanh(np.outer(t, w) + b) @ v + c0
+
+def derivatives(t, w, b, v):
+    """Return (u', u'') of the network at the times t."""
+    s = np.tanh(np.outer(t, w) + b)              # shape (len(t), number of units)
+    # TODO: u' = sum_j v_j * w_j * (1 - s_j^2),  u'' = sum_j v_j * w_j^2 * (-2 s_j (1 - s_j^2))
+    du = (1 - s**2) @ v                          # the chain-rule factor w is missing
+    d2u = np.zeros(len(t))
+    return du, d2u
+
+def residual(t, w, b, v, c0, m, c, k):
+    du, d2u = derivatives(t, w, b, v)
+    return m * d2u + c * du + k * network(t, w, b, v, c0)
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+_rng = _np.random.default_rng(3)
+_w, _b, _v, _c0 = _rng.normal(0, 3, 8), _rng.normal(0, 1, 8), _rng.normal(0, 1, 8), 0.3
+_t = _np.linspace(0, 1, 7)
+def _u(t): return _np.tanh(_np.outer(t, _w) + _b) @ _v + _c0
+_h = 1e-4
+_du_fd = (_u(_t + _h) - _u(_t - _h)) / (2 * _h)
+_d2_fd = (_u(_t + _h) - 2 * _u(_t) + _u(_t - _h)) / _h**2
+_out = derivatives(_t, _w, _b, _v)
+check("returns two arrays of the right length", len(_out) == 2 and _np.shape(_out[0]) == (7,) and _np.shape(_out[1]) == (7,), "return (du, d2u), each with one value per time")
+_du, _d2 = (_np.asarray(x, float) for x in _out)
+check("u' matches a finite difference", _np.allclose(_du, _du_fd, atol=1e-5), "u' = (1 - s**2) @ (v * w): the inner function w t + b contributes the factor w")
+check("u' includes the factor w", not _np.allclose(_du, (1 - _np.tanh(_np.outer(_t, _w) + _b)**2) @ _v), "multiply by w (chain rule): (1 - s**2) * w, then @ v")
+check("u'' matches a finite difference", _np.allclose(_d2, _d2_fd, atol=1e-3), "u'' = (-2 * s * (1 - s**2)) @ (v * w**2): the chain rule gives w twice")
+check("u'' uses w squared, not w", not _np.allclose(_d2, (-2 * _np.tanh(_np.outer(_t, _w) + _b) * (1 - _np.tanh(_np.outer(_t, _w) + _b)**2)) @ (_v * _w), atol=1e-6), "each derivative brings one more factor w, so u'' has w**2")
+_tt = _np.linspace(0, 1, 5)
+_r = residual(_tt, _w, _b, _v, _c0, 1.0, 3.0, 225.0)
+_ref = (_u(_tt + _h) - 2 * _u(_tt) + _u(_tt - _h)) / _h**2 + 3 * (_u(_tt + _h) - _u(_tt - _h)) / (2 * _h) + 225 * _u(_tt)
+check("the residual m u'' + c u' + k u is right", _np.allclose(_r, _ref, rtol=1e-4, atol=1e-2), "once derivatives() is right, residual() needs no change")
+</script>
+    <script type="text/x-python" class="solution">
+def derivatives(t, w, b, v):
+    s = np.tanh(np.outer(t, w) + b)
+    du = (1 - s**2) @ (v * w)                    # chain rule: one factor w
+    d2u = (-2 * s * (1 - s**2)) @ (v * w**2)     # two factors w
+    return du, d2u
+</script>
+  </div>
+  <div class="speaker">This is what automatic differentiation does for you. Writing it once by hand makes clear why the chain rule brings out a factor w for every derivative.</div>
+</section>
