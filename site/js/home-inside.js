@@ -329,7 +329,7 @@
     { k: 'questions', g: 'Practise', col: 'p-purple', name: 'Questions', n: c.polls + c.predict, unit: 'polls and predict-first questions', desc: 'Vote in class, predict before you look, and pin your own question to the paragraph you are stuck on.', href: '#lecture-4-2', go: 'See a class poll' }
   ];
   const YOU = c => ({ k: 'you', g: 'You', col: 'maroon-ink', soft: 'maroon-soft', name: 'You', n: c.chapters, unit: 'chapters, at your own pace', desc: 'Everything leads to you. The site keeps your progress in this browser: sections read, exercises passed, practice finished, your pen notes and edited code. You can switch it off.', href: '#lecture-1', go: 'Start with Chapter 1' });
-  const DEFAULT = { sections: 103, slides: 2466, examples: 111, simulations: 171, animations: 68, interactives: 245, cells: 255, listings: 76, exercises: 116, practice: 1030, polls: 112, predict: 116, figures: 766, playgrounds: 15, concepts: 318, paths: 12, chapters: 13 };
+  const DEFAULT = { sections: 103, slides: 2466, examples: 111, simulations: 171, animations: 68, interactives: 245, cells: 255, listings: 76, exercises: 116, practice: 1030, polls: 112, predict: 116, figures: 766, playgrounds: 17, concepts: 318, paths: 12, chapters: 13 };
   const colorVars = f => `--c:var(--${f.col});--cs:var(--${f.soft || f.col + '-soft'})`;
   const icon = k => `<svg class="hi-ic" viewBox="0 0 24 24" aria-hidden="true">${ICON[k]}</svg>`;
   const reduced = () => window.matchMedia && matchMedia('(prefers-reduced-motion: reduce)').matches;

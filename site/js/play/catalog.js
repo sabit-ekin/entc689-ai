@@ -257,6 +257,56 @@
       o += tx(152, 14, 'u″ + c u′ + k u = 0', 7.4, v('blue'), 'text-anchor="end" font-weight="700"');
       o += tx(X(REACH) + 3, 22, 'measured', 6, 'var(--ink)', 'font-weight="600"');
       return B('teal', o);
+    },
+    explain: () => {
+      // left: an exact Shapley waterfall of section 4.15's model f = 50 + 6T + 4P + 3TS at T = 1.5, P = −0.5, S = 1 over its
+      // four background days (computed here over all coalitions); right: ICE curves of y = 3x₁ + 2x₁x₂ along x₂ and their
+      // nearly flat average, the partial dependence
+      const BG = [[-1, -1, -1], [-1, 1, 1], [1, -1, 1], [1, 1, -1]], x = [1.5, -0.5, 1], f = z => 50 + 6 * z[0] + 4 * z[1] + 3 * z[0] * z[2];
+      const val = m => BG.reduce((t, b) => t + f(b.map((u, j) => ((m >> j) & 1 ? x[j] : u))), 0) / BG.length, fa = n => (n < 2 ? 1 : n * fa(n - 1));
+      const phi = [0, 1, 2].map(j => { let t = 0; for (let m = 0; m < 8; m++) if (!((m >> j) & 1)) { const k = [0, 1, 2].filter(i => (m >> i) & 1).length; t += fa(k) * fa(2 - k) / 6 * (val(m | (1 << j)) - val(m)); } return t; });
+      const base = val(0), ord = [0, 2, 1], X = u => 22 + (u - 48) * 3.7;
+      let o = '', cum = base;
+      o += tx(6, 16, 'E f', 6.4, 'var(--ink)', 'font-weight="700"') + `<circle cx="${f1(X(base))}" cy="13.5" r="2.4" fill="var(--ink)"/>`;
+      ord.forEach((j, k) => {
+        const y = 22 + k * 15, a = X(Math.min(cum, cum + phi[j])), w = Math.abs(X(cum + phi[j]) - X(cum));
+        o += `<line x1="${f1(X(cum))}" y1="${y - 6}" x2="${f1(X(cum))}" y2="${y}" stroke="${v('slate')}" stroke-dasharray="1.5 1.5"/>`;
+        o += `<rect class="pop" style="--i:${k}" x="${f1(a)}" y="${y}" width="${f1(w)}" height="9" rx="1.5" fill="${v('blue')}" fill-opacity="${phi[j] >= 0 ? 0.85 : 0.15}" stroke="${v('blue')}"${phi[j] < 0 ? ' stroke-dasharray="2.5 1.5"' : ''}/>`;
+        o += tx(6, y + 7, ['T', 'P', 'S'][j], 6.4, 'var(--ink)', 'font-weight="700"') + tx(f1(Math.max(a + w, X(cum)) + 2.5), y + 7, (phi[j] >= 0 ? '+' : '−') + Math.abs(phi[j]).toFixed(2).replace(/\.?0+$/, ''), 5.6, v('blue'), 'font-weight="700"');
+        cum += phi[j];
+      });
+      o += tx(6, 76, 'f(x)', 6.4, 'var(--ink)', 'font-weight="700"') + `<circle class="pop" style="--i:3" cx="${f1(X(cum))}" cy="73.5" r="2.8" fill="var(--ink)"/>` + tx(f1(X(cum)) - 3, 86, cum.toFixed(1), 6, 'var(--ink)', 'text-anchor="end" font-weight="700"');
+      const xs = [-1.2, -0.7, -0.3, 0.2, 0.6, 1.1], Z = z => 110 + (z + 1.5) * 14.7, Yv = u => 50 - u * 5.2;
+      o += `<line x1="108" y1="50" x2="156" y2="50" stroke="${v('slate')}" stroke-opacity=".45"/>`;
+      xs.forEach(x1 => (o += `<path d="M${f1(Z(-1.5))} ${f1(Yv(3 * x1 + 2 * x1 * -1.5))}L${f1(Z(1.5))} ${f1(Yv(3 * x1 + 2 * x1 * 1.5))}" stroke="${v('slate')}" stroke-opacity=".6" stroke-width="1"/>`));
+      const mx = xs.reduce((s, t) => s + t, 0) / xs.length;
+      o += draw(`M${f1(Z(-1.5))} ${f1(Yv(3 * mx - 3 * mx))}L${f1(Z(1.5))} ${f1(Yv(3 * mx + 3 * mx))}`, 'orange', 2.6);
+      o += tx(133, 12, 'ICE and PD of x₂', 6, v('orange'), 'text-anchor="middle" font-weight="700"');
+      return B('blue', o);
+    },
+    calibrate: () => {
+      // left: a reliability diagram of 600 examples of an overconfident classifier (true chance σ(s/2.2)): rose bars are
+      // what happened in each raw-probability bin; blue dots are the same examples after temperature scaling, T fitted
+      // here by Newton's method on 1/T. Right: a split conformal band (section 8.3's process) whose width grows with x.
+      const sg = z => 1 / (1 + Math.exp(-z)), S = [], Y = [];
+      for (let i = 0; i < 600; i++) { const s = 0.3 + 2.6 * Math.sqrt(-2 * Math.log(Math.max(1e-9, R(i + 300)))) * Math.cos(2 * Math.PI * R(i + 1300)); S.push(s); Y.push(R(i + 2300) < sg(s / 2.2) ? 1 : 0); }
+      let be = 1;
+      for (let it = 0; it < 25; it++) { let g = 0, h = 0; S.forEach((s, i) => { const q = sg(be * s); g += (q - Y[i]) * s; h += q * (1 - q) * s * s; }); be -= g / h; }
+      const bins = (f, M) => { const B0 = Array.from({ length: M }, () => [0, 0, 0]); S.forEach((s, i) => { const p = f(s), k = Math.min(M - 1, Math.floor(p * M)); B0[k][0]++; B0[k][1] += p; B0[k][2] += Y[i]; }); return B0.filter(b => b[0] >= 8).map(b => [b[1] / b[0], b[2] / b[0]]); };
+      const X = p => 10 + 84 * p, Yp = f => 88 - 76 * f;
+      let o = `<path d="M${X(0)} ${Yp(0)}L${X(1)} ${Yp(1)}" stroke="var(--ink)" stroke-opacity=".5" stroke-dasharray="3 2.5"/>`;
+      bins(sg, 8).forEach(([c, fr], k) => { const x0 = X(Math.floor(c * 8) / 8) + 1; o += `<rect class="pop" style="--i:${k}" x="${f1(x0)}" y="${f1(Yp(fr))}" width="8.5" height="${f1(88 - Yp(fr))}" fill="${v('rose')}" fill-opacity=".55" stroke="${v('rose')}"/>`; });
+      const cal = bins(s => sg(be * s), 8);
+      o += draw(pd(cal.map(([c, fr]) => [X(c), Yp(fr)])), 'blue', 2);
+      cal.forEach(([c, fr], k) => (o += dot(X(c), Yp(fr), 2.8, 'blue', k + 8)));
+      o += tx(12, 12, 'T = ' + (1 / be).toFixed(1), 7, v('blue'), 'font-weight="700"');
+      const fx = x => 3 + 2 * Math.sin(0.6 * x) + 0.3 * x, sd = x => 0.15 + 0.12 * x, U = x => 108 + 4.6 * x, V = y => 92 - 9 * y;
+      const xs = Array.from({ length: 21 }, (_, i) => i / 2), q = 1.64;
+      o += `<path d="${pd(xs.map(x => [U(x), V(fx(x) + q * sd(x))]))}L${pd(xs.slice().reverse().map(x => [U(x), V(fx(x) - q * sd(x))])).slice(1)}Z" fill="${v('purple')}" fill-opacity=".2" stroke="${v('purple')}" stroke-width=".8"/>`;
+      o += draw(pd(xs.map(x => [U(x), V(fx(x))])), 'purple', 1.6);
+      for (let i = 0; i < 14; i++) { const x = 10 * R(i + 900), z = 1.9 * (R(i + 950) - 0.5) * 2, y = fx(x) + z * sd(x); o += (Math.abs(z) <= q ? dot : box)(U(x), V(y), 1.8, Math.abs(z) <= q ? 'teal' : 'rose', 16 + i); }
+      o += tx(131, 12, 'ŷ ± q̂ σ̂(x)', 6.4, v('purple'), 'text-anchor="middle" font-weight="700"');
+      return B('purple', o);
     }
   };
 
@@ -373,5 +423,21 @@
       methods: ['physics-informed neural network (PINN)', 'equation residual', 'collocation points', 'start conditions', 'inverse problem', 'Adam'],
       notes: ['9.4'],
       thumb: TH.pinn() },
+
+    // scripts: section 4.15's explainability math (window.Widgets.c4xplib), reused for v(S) and the Shapley orders
+    { slug: 'explain', ready: true, topic: 'supervised', title: 'Explainability lab', uses: ['data'], scripts: ['js/widgets-ch04f.js'],
+      tagline: 'Ask a trained model what it relies on, and why it made one prediction.',
+      blurb: 'Train linear regression, boosted trees or k-nearest neighbors on a table whose truth is known, or on your own, then explain the model. Globally: shuffle one column at a time to see how much the error rises (permutation importance) and follow partial dependence with every row\'s individual conditional expectation (ICE) curve. Locally: exact Shapley values of one prediction from all coalitions, as a waterfall, against a LIME (Local Interpretable Model-agnostic Explanations) line fitted around the row. Switch on a near-copy of a feature or a leaky column and watch the explanations change. Four modes build a Shapley value coalition by coalition, replay one shuffle, show LIME\'s samples up close, and ask you to guess first.',
+      methods: ['permutation importance', 'partial dependence', 'ICE curves', 'Shapley values (SHAP)', 'LIME', 'correlated features', 'leakage'],
+      notes: ['4.15', '4.9', '4.14'],
+      thumb: TH.explain() },
+
+    // scripts: section 8.3's math (window.Widgets.c8callib): the conformal model, its data and the threshold
+    { slug: 'calibrate', ready: true, topic: 'probability', title: 'Calibration and conformal lab', uses: ['data'], scripts: ['js/widgets-ch08.js'],
+      tagline: 'Check whether “80% sure” comes true 80% of the time, then get bands with a guarantee.',
+      blurb: 'Check a classifier\'s probabilities with a reliability diagram, the expected calibration error (ECE), the Brier score and the log loss, then repair them on validation data with temperature scaling, Platt scaling and isotonic regression, fitted step by step and compared side by side. In the second part, split conformal prediction turns any regression model into bands with a guaranteed hit rate: choose the miss rate, the calibration set and the score, and repeat random splits to watch the guarantee hold on average. Bring your own labels and probabilities, or your own measurements. Two modes open the math as a block diagram with a replay and ask you to guess first.',
+      methods: ['reliability diagram', 'expected calibration error (ECE)', 'Brier score', 'log loss', 'temperature scaling', 'Platt scaling', 'isotonic regression (PAV)', 'split conformal prediction', 'scaled conformal scores'],
+      notes: ['4.3', '4.10', '8.3'],
+      thumb: TH.calibrate() },
   ];
 })();
