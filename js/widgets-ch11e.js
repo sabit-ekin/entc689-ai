@@ -339,9 +339,9 @@
       draw();
     }));
     sIn.addEventListener('input', draw); bIn.addEventListener('input', draw);
-    if (G() && G().onTheme) G().onTheme(draw);
+    const offTheme = G() && G().onTheme ? G().onTheme(draw) : null;
     draw();
-    return { redraw: draw, onSlide: draw };
+    return { redraw: draw, onSlide: draw, destroy() { offTheme && offTheme(); } };
   };
 
   /* ====================================================================
@@ -417,9 +417,9 @@
       compute(); draw();
     }));
     LIn.addEventListener('input', () => { compute(); draw(); });
-    if (G() && G().onTheme) G().onTheme(draw);
+    const offTheme = G() && G().onTheme ? G().onTheme(draw) : null;
     compute(); draw();
-    return { redraw: draw, onSlide: draw };
+    return { redraw: draw, onSlide: draw, destroy() { offTheme && offTheme(); } };
   };
 
   /* ====================================================================

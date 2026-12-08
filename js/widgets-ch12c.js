@@ -255,8 +255,8 @@
               : '<b>G follows the slope of D</b> toward the data. Watch the width: it first narrows, then widens to match. Each round: 5 steps for D, 1 for G.';
     }
     draw();
-    G().onTheme(draw);
-    return { redraw: draw, onSlide: draw, destroy() { stop(); } };
+    const offTheme = G().onTheme(draw);
+    return { redraw: draw, onSlide: draw, destroy() { stop(); offTheme && offTheme(); } };
   };
 
   /* ================= c12ring ================= */
@@ -345,7 +345,7 @@
     }
     draw();
     const seen = whenSeen(el, draw);
-    G().onTheme(draw);
-    return { redraw: draw, onSlide: draw, destroy() { stop(); seen.disconnect(); } };
+    const offTheme = G().onTheme(draw);
+    return { redraw: draw, onSlide: draw, destroy() { stop(); seen.disconnect(); offTheme && offTheme(); } };
   };
 })();

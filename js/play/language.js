@@ -150,7 +150,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
     const gPart = PG.ui.group(L.rail, 'Part', { lead: true });
     // opening (c) shows the prompt alone: Write and Next token then have something to do (Codex review, Dec 2026)
     const segPart = PG.ui.seg(gPart, { value: st.part, options: PARTS, onChange: v => { st.part = v; insp.pin(null); stopAll(); if (v === 'dec') { st.shown = 0; st.sel.t = 0; } buildStage(); syncRail(); save(); draw(); insp.refresh(); } });
-    PG.ui.note(gPart, 'The three parts share one text: the merges learned in (a) give the tokens of (b), and the model of (b) writes in (c).');
+    PG.ui.note(gPart, 'The three parts share one text: (a) learns merges from all of it; (b) learns the same kind of merges again from its training part only, so the held-out test stays unseen; the model of (b) writes in (c).');
 
     const gText = PG.ui.group(L.rail, 'Text');
     const selText = PG.ui.select(gText, { label: 'Corpus', value: st.corpus, options: A.CORPORA.map(c => [c.id, c.title]).concat([['own', 'Your own text (paste it below)']]), onChange: v => {
@@ -195,7 +195,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
 
     // (b) model controls, shared with (c)
     const gLM = PG.ui.group(L.rail, 'N-gram model');
-    const segUnit = PG.ui.seg(gLM, { label: 'Tokens', value: st.unit, options: [['char', 'Characters'], ['bpe', 'BPE tokens', 'The tokens after the merges learned in part (a)']], onChange: v => { st.unit = v; changedModel(); } });
+    const segUnit = PG.ui.seg(gLM, { label: 'Tokens', value: st.unit, options: [['char', 'Characters'], ['bpe', 'BPE tokens', 'BPE as in part (a), but learned from the training part of the text only']], onChange: v => { st.unit = v; changedModel(); } });
     const sN = PG.ui.slider(gLM, { label: 'Order n (context = n − 1 tokens)', min: 1, max: 4, step: 1, value: st.n, onInput: v => { st.n = v; changedModel(); } });
     const segSm = PG.ui.seg(gLM, { label: 'Smoothing', value: st.sm, options: [['addk', 'Add-k'], ['abs', 'Discounting', 'Interpolated absolute discounting: subtract d from every seen count and give that mass to the shorter context']], onChange: v => { st.sm = v; syncRail(); changedModel(); } });
     const sK = PG.ui.slider(gLM, { label: 'k (added to every count)', min: -60, max: 14, step: 1, value: st.k, map: v => +Math.pow(10, v / 20).toPrecision(2), unmap: v => Math.round(Math.log10(v) * 20), fmt: v => String(v), onInput: v => { st.k = v; changedModel(true); } });
@@ -293,6 +293,8 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
     function afterText() { insp.pin(null); stopAll(); st.shown = st.len; buildStage(); syncRail(); save(); draw(); insp.refresh(); }
     const lmJ = () => (st.unit === 'char' ? 0 : st.j);
     function getCS(j) { let c = csCache.get(j); if (!c) { c = A.corpusSeq(bpe, j); csCache.set(j, c); cap(csCache, 16); } return c; }
+    // a token of the language model (parts b and c) as text: its tokenizer is fitted on the training chunks only
+    const ltok = t => getCS(lmJ()).tok(t);
     function getLM(j, n) { const key = j + '|' + n; let m = lmCache.get(key); if (!m) { const cs = getCS(j); m = A.ngram(cs.seq, n, cs.V, cs.split); lmCache.set(key, m); cap(lmCache, 24); } return m; }
     const smObj = () => (st.sm === 'addk' ? { type: 'addk', k: st.k } : { type: 'abs', d: st.d });
     const smKey = () => (st.sm === 'addk' ? 'k' + st.k : 'd' + st.d);
@@ -307,8 +309,8 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
       return e;
     }
     function promptIds() {
-      const raw = st.prompt == null ? defPrompt() : st.prompt, j = lmJ(), e = A.encode(bpe, raw, j);
-      const ids = e.ids.filter(t => t >= 0), trail = /\s$/.test(raw), sp = bpe.base.indexOf(' ');
+      const raw = st.prompt == null ? defPrompt() : st.prompt, cs = getCS(lmJ()), e = A.encode(cs.tk, raw, cs.J);
+      const ids = e.ids.filter(t => t >= 0), trail = /\s$/.test(raw), sp = cs.tk.base.indexOf(' ');
       if (trail && st.unit === 'char' && sp >= 0 && e.normalized.length) ids.push(sp);
       return { ids, unknown: e.unknown, dropped: trail && st.unit === 'bpe' && e.normalized.length > 0, raw };
     }
@@ -512,6 +514,8 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
       applyHL();
     }
     const chip = (t, extra) => `<span class="lg-chip c${(t >= 0 ? t : 0) % 7}"${extra || ''}>${esc(vis(bpe.tok(t)))}</span>`;
+    // the same chip for the ids of the language model, which uses the tokenizer fitted on the training text only
+    const chipL = (t, extra) => `<span class="lg-chip c${(t >= 0 ? t : 0) % 7}"${extra || ''}>${esc(vis(ltok(t)))}</span>`;
     function renderPairs() {
       const tab = bpe.pairsAt(st.j), done = st.j >= bpe.merges.length, mx = tab.length ? tab[0].n : 1;
       V.pairs.info.textContent = done ? (tab.length && tab[0].n >= 2 ? 'stopped at the merge limit' : 'no pair occurs twice: training stopped') : `merge ${st.j + 1} joins the top pair`;
@@ -601,7 +605,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
       const j = lmJ(), cs = getCS(j), ev = getEval(j, st.n), pos = lmPos(), out = [];
       for (let i = cs.split; i < cs.seq.length; i++) {
         const t = cs.seq[i], b = -Math.log2(ev.held.p[i - cs.split]);
-        out.push(`<span class="lg-t h${bin(b)}${i === pos ? ' sel' : ''}" data-i="${i}" title="${b.toFixed(2)} bits">${esc(bpe.tok(t))}</span>`);
+        out.push(`<span class="lg-t h${bin(b)}${i === pos ? ' sel' : ''}" data-i="${i}" title="${b.toFixed(2)} bits">${esc(ltok(t))}</span>`);
       }
       V.held.body.innerHTML = `<div class="lg-clip"><div class="lg-txt">${out.join('') || '<span class="pg-note">The text is too short to hold out a part.</span>'}</div></div>`;
       fitPage(V.held, V.held.body.querySelector('.lg-t.sel'));   // the page that holds the selected token
@@ -642,15 +646,15 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
         ctx.fillStyle = PG.rgba(col, hw == null || hw === i ? 0.88 : 0.45); ctx.fillRect(x + gap, Y(d.p[i]), bw, y1 - Y(d.p[i]));
         if (hw === i) { ctx.strokeStyle = C.purple; ctx.lineWidth = 2; ctx.strokeRect(x + gap - 1, Y(d.p[i]) - 1, bw + 2, y1 - Y(d.p[i]) + 2); }
         barRects.push({ x: x + gap, w: bw, y0, y1: h, w0: i });
-        const lab = vis(bpe.tok(i)); ctx.save(); ctx.translate(x + gap + bw / 2, y1 + 6); if (lab.length > 2) ctx.rotate(-0.6);
+        const lab = vis(ltok(i)); ctx.save(); ctx.translate(x + gap + bw / 2, y1 + 6); if (lab.length > 2) ctx.rotate(-0.6);
         PG.text(ctx, lab.length > 8 ? lab.slice(0, 7) + '…' : lab, 0, 0, { C, size: 11, mono: true, align: lab.length > 2 ? 'right' : 'center', base: 'top', color: act ? C.teal : C.ink, bold: act }); ctx.restore();
       });
       const xr = x0 + show.length * slot + slot * 0.15;
       ctx.fillStyle = PG.rgba(C.slate, 0.35); ctx.fillRect(xr, Y(rest), slot * 0.7, y1 - Y(rest));
       PG.text(ctx, 'rest', xr + slot * 0.35, y1 + 8, { C, size: 10, align: 'center', base: 'top', color: C.ink2 });
-      const ctxs = d.hist.map(t => bpe.tok(t)).join('');
+      const ctxs = d.hist.map(t => ltok(t)).join('');
       PG.text(ctx, `P(next token | "${vis(ctxs)}")`, 10, 13, { C, size: 12, bold: true, mono: true });
-      PG.text(ctx, `actual next: "${vis(bpe.tok(d.actual))}" p = ${d.p[d.actual].toFixed(3)} · ${(-Math.log2(d.p[d.actual])).toFixed(2)} bits${inTop ? '' : ' (outside the top bars)'}`, 10, 29, { C, size: 11, color: C.teal, bold: true });
+      PG.text(ctx, `actual next: "${vis(ltok(d.actual))}" p = ${d.p[d.actual].toFixed(3)} · ${(-Math.log2(d.p[d.actual])).toFixed(2)} bits${inTop ? '' : ' (outside the top bars)'}`, 10, 29, { C, size: 11, color: C.teal, bold: true });
     }
     let curvePts = [];
     function curveHit(p) { let b = null, bd = 30; curvePts.forEach(q => { const dd = Math.abs(p.x - q.x); if (dd < bd) { bd = dd; b = q.n; } }); return b; }
@@ -677,7 +681,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
     function metricsLM() {
       const j = lmJ(), e = getEval(j, st.n), cs = getCS(j);
       metLM.set(F(e.held.pp, 2), F(e.bpc, 3), F(e.train.pp, 2));
-      lmNote.innerHTML = `${cs.V} tokens in the vocabulary (V), ${cs.split} training tokens, ${cs.seq.length - cs.split} held out (the last 15 % of the text).` + (st.unit === 'bpe' ? ` The BPE tokens use the ${st.j} merges of part (a), learned from the whole text.` : '') + ' Bits per character compares character and BPE models fairly; perplexity per token does not.';
+      lmNote.innerHTML = `${cs.V} tokens in the vocabulary (V), ${cs.split} training tokens, ${cs.seq.length - cs.split} held out (the last 15 % of the text).` + (st.unit === 'bpe' ? ` The BPE tokens come from ${cs.J} merges learned again from the training part only (part (a) learns from the whole text), so the held-out text stays unseen.` : ' The characters are those of the training part.') + (cs.nUnk ? ` ${cs.nUnk} held-out character${cs.nUnk > 1 ? 's' : ''} never seen in training count as the unknown symbol \uFFFD, one entry of V.` : ' V includes one unknown symbol \uFFFD for characters the training text never used.') + ' Bits per character compares character and BPE models fairly; perplexity per token does not.';
     }
 
     /* ---------- (c) decoding views ---------- */
@@ -687,10 +691,10 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
       const g = getGen();
       runDec.info(st.shown <= 0 ? 'The prompt alone: press Write' : st.shown >= st.len ? `All ${st.len} tokens written · Write replays` : `Token ${st.shown} of ${st.len}`);
       for (const [pn, s] of [[V.a, 'A'], [V.b, 'B']]) {
-        const r = g[s], toks = r.ids.slice(0, st.shown).map((t, i) => `<span class="lg-t h${bin(r.bits[i])}${st.sel.s === s && st.sel.t === i ? ' sel' : ''}" data-t="${i}" title="step ${i + 1}: ${r.bits[i].toFixed(2)} bits">${esc(bpe.tok(t))}</span>`).join('');
+        const r = g[s], toks = r.ids.slice(0, st.shown).map((t, i) => `<span class="lg-t h${bin(r.bits[i])}${st.sel.s === s && st.sel.t === i ? ' sel' : ''}" data-t="${i}" title="step ${i + 1}: ${r.bits[i].toFixed(2)} bits">${esc(ltok(t))}</span>`).join('');
         pn.title.textContent = sideLabel(s); abPanel(pn, s);
         const mb = r.bits.slice(0, st.shown); pn.info.textContent = st.shown ? `${(mb.reduce((x, y) => x + y, 0) / mb.length).toFixed(2)} bits per token` : '';
-        pn.body.innerHTML = `<div class="lg-clip"><div class="lg-txt"><span class="lg-pr">${esc(g.pr.ids.map(t => bpe.tok(t)).join(''))}</span>${toks}</div></div>`;
+        pn.body.innerHTML = `<div class="lg-clip"><div class="lg-txt"><span class="lg-pr">${esc(g.pr.ids.map(t => ltok(t)).join(''))}</span>${toks}</div></div>`;
         // the page that holds the selected step (or the newest token while writing)
         const ft = st.sel.t < st.shown ? st.sel.t : st.shown - 1;
         fitPage(pn, ft >= 0 ? pn.body.querySelector(`.lg-t[data-t="${ft}"]`) : null);
@@ -727,7 +731,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
         ctx.fillRect(bx, y + ph - bh, bw * 0.76, bh);
         if (i === opt.pick) { ctx.strokeStyle = C.ink; ctx.lineWidth = 1.6; ctx.strokeRect(bx - 0.5, y + ph - bh - 0.5, bw * 0.76 + 1, bh + 1); }
         if (off) PG.text(ctx, off, bx + bw * 0.38, y + ph - 7, { C, size: 9, align: 'center', bold: true, color: C.ink2 });
-        if (bw > 13) { const lab = vis(bpe.tok(i)); PG.text(ctx, lab.length > 5 ? lab.slice(0, 4) + '…' : lab, bx + bw * 0.38, y + ph + 9, { C, size: bw > 26 ? 10.5 : 9, mono: true, align: 'center', color: i === opt.pick ? C.ink : C.ink2, bold: i === opt.pick }); }
+        if (bw > 13) { const lab = vis(ltok(i)); PG.text(ctx, lab.length > 5 ? lab.slice(0, 4) + '…' : lab, bx + bw * 0.38, y + ph + 9, { C, size: bw > 26 ? 10.5 : 9, mono: true, align: 'center', color: i === opt.pick ? C.ink : C.ink2, bold: i === opt.pick }); }
       });
       PG.text(ctx, `max ${mx.toFixed(3)}`, x + pw, y - 10, { C, size: 9.5, align: 'right', color: C.ink2 });
     }
@@ -735,7 +739,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
       const tr = s.tr, R = Math.max(5, Math.min(14, Math.floor((w - 60) / 3 / 18)));
       let ids = tr.order.slice(0, R); if (!ids.includes(s.pick)) ids = ids.slice(0, R - 1).concat([s.pick]);
       const top = 34, ph = Math.max(40, h * 0.5 - top), gap = 18, pw = (w - 24 - 2 * gap) / 3;
-      PG.text(ctx, `${side} · step ${s.t + 1}: after "${vis(s.ctx.map(t => bpe.tok(t)).join(''))}" the model picked "${vis(bpe.tok(s.pick))}"`, 12, 12, { C, size: 12, bold: true });
+      PG.text(ctx, `${side} · step ${s.t + 1}: after "${vis(s.ctx.map(t => ltok(t)).join(''))}" the model picked "${vis(ltok(s.pick))}"`, 12, 12, { C, size: 12, bold: true });
       const why = i => (tr.keep[i] ? '' : !tr.keepK[i] ? 'k' : !tr.keepP[i] ? 'p' : 'm');
       barsPanel(ctx, C, 12, top + 14, pw, ph, s.p, ids, { title: '1 · model p', color: C.blue, pick: s.pick });
       if (m === 'greedy') {
@@ -752,7 +756,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
       if (bh < 8) return;
       (s.walk || []).forEach((sg, r) => { ctx.fillStyle = PG.rgba(sg.i === s.pick ? C.gold : r % 2 ? C.purple : C.teal, sg.i === s.pick ? 0.9 : 0.35); ctx.fillRect(X(sg.lo), yb, Math.max(0.5, X(sg.hi) - X(sg.lo)), bh); });
       let cum = 0; const kept = tr.order.filter(i => tr.keep[i]);
-      kept.forEach(i => { const lo = cum; cum += tr.q[i]; if (X(cum) - X(lo) > 18) PG.text(ctx, vis(bpe.tok(i)).slice(0, Math.floor((X(cum) - X(lo)) / 7)), (X(lo) + X(cum)) / 2, yb + bh / 2, { C, size: 10.5, mono: true, align: 'center', color: C.ink }); });
+      kept.forEach(i => { const lo = cum; cum += tr.q[i]; if (X(cum) - X(lo) > 18) PG.text(ctx, vis(ltok(i)).slice(0, Math.floor((X(cum) - X(lo)) / 7)), (X(lo) + X(cum)) / 2, yb + bh / 2, { C, size: 10.5, mono: true, align: 'center', color: C.ink }); });
       ctx.strokeStyle = C.line; ctx.strokeRect(x0, yb, x1 - x0, bh);
       const pk = (s.walk || []).find(sg => sg.i === s.pick);
       if (pk) { ctx.strokeStyle = C.ink; ctx.lineWidth = 2; ctx.strokeRect(X(pk.lo), yb - 1, X(pk.hi) - X(pk.lo), bh + 2); }
@@ -792,7 +796,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
           ctx.strokeStyle = kind === 'path' ? C.purple : kind === 'cut' ? PG.rgba(C.rose, 0.7) : C.line; ctx.lineWidth = kind === 'path' ? 2 : 1;
           if (kind === 'cut') ctx.setLineDash([3, 3]);
           ctx.beginPath(); ctx.rect(x, y - nh / 2, nw, nh); ctx.fill(); ctx.stroke(); ctx.setLineDash([]);
-          const lab = vis(bpe.tok(n.tok));
+          const lab = vis(ltok(n.tok));
           PG.text(ctx, lab.length > 7 ? lab.slice(0, 6) + '…' : lab, x + 4, y, { C, size: 11, mono: true, bold: kind === 'path', color: kind === 'cut' ? C.ink2 : C.ink });
           PG.text(ctx, n.score.toFixed(1), x + nw - 3, y, { C, size: 9.5, align: 'right', color: C.ink2 });
         };
@@ -829,20 +833,20 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
       const s = r.steps[st.sel.t];
       return { g, r, s, t: st.sel.t, pl: A.pipeline(s, KROWS), seq: r.m === 'greedy' ? SEQ_G : SEQ_S, greedy: r.m === 'greedy' };
     }
-    const tokLab = (i, n) => { const l = vis(bpe.tok(i)); return l.length > n ? l.slice(0, Math.max(1, n - 1)) + '…' : l; };
-    const ctxTail = s => { const c = vis(s.ctx.map(x => bpe.tok(x)).join('')); return !c ? '(none)' : c.length > 14 ? '…' + c.slice(-13) : c; };
+    const tokLab = (i, n) => { const l = vis(ltok(i)); return l.length > n ? l.slice(0, Math.max(1, n - 1)) + '…' : l; };
+    const ctxTail = s => { const c = vis(s.ctx.map(x => ltok(x)).join('')); return !c ? '(none)' : c.length > 14 ? '…' + c.slice(-13) : c; };
     const shownOf = m => (st.mx === 'detective' ? st.len : st.mx === 'story' ? m.t + (st.rs >= m.seq.length - 1 ? 1 : 0) : m.t + (st.guess != null ? 1 : 0));
     const dhead = (t, extra) => `<p class="pg-dh">${t}${extra ? ` <span>· ${extra}</span>` : ''}</p>`;
     function renderMixText(m) {
-      const pn = V.txt, g = m.g, r = m.r, pr = esc(g.pr.ids.map(t => bpe.tok(t)).join(''));
+      const pn = V.txt, g = m.g, r = m.r, pr = esc(g.pr.ids.map(t => ltok(t)).join(''));
       pn.title.textContent = `Setting ${st.edit}: ${sideLabel(st.edit)}`; abPanel(pn, st.edit);
       if (!m.s) {
         pn.info.textContent = '';
-        pn.body.innerHTML = `<div class="lg-clip"><div class="lg-txt"><span class="lg-pr">${pr}</span>${r ? esc(r.ids.map(t => bpe.tok(t)).join('')) : ''}</div></div>`;
+        pn.body.innerHTML = `<div class="lg-clip"><div class="lg-txt"><span class="lg-pr">${pr}</span>${r ? esc(r.ids.map(t => ltok(t)).join('')) : ''}</div></div>`;
         fitPage(pn); return;
       }
       const n = shownOf(m), cur = st.mx === 'guess' ? -1 : m.t;
-      const toks = r.ids.slice(0, n).map((t, i) => `<span class="lg-t${i === cur ? ' sel' : ''}" data-t="${i}">${esc(bpe.tok(t))}</span>`).join('');
+      const toks = r.ids.slice(0, n).map((t, i) => `<span class="lg-t${i === cur ? ' sel' : ''}" data-t="${i}">${esc(ltok(t))}</span>`).join('');
       const q = st.mx !== 'detective' && n === m.t ? '<span class="lg-q" aria-label="the next token">?</span>' : '';
       pn.info.textContent = st.mx === 'guess' ? `score ${st.score[0]} of ${st.score[1]}` : `${n} of ${st.len} tokens written`;
       pn.body.innerHTML = `<div class="lg-clip"><div class="lg-txt"><span class="lg-pr">${pr}</span>${toks}${q}</div></div>`;
@@ -918,7 +922,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
       const showPick = at('token') || (!m.greedy && at('sample'));
       const td = (c, txt, cls) => `<td class="n${cls ? ' ' + cls : ''}">${at(c.at) ? txt : ''}</td>`;
       return `<table class="lg-tbl lg-ptbl"><tr><th>token (rank)</th>${C.map(c => `<th style="text-align:right">${c.h}</th>`).join('')}</tr>`
-        + pl.rows.map(r => `<tr${showPick && r.pick ? ' class="pk"' : ''}><td>${r.rank}. ${chip(r.i)}</td>${C.map(c => td(c, c.cell(r), c.off && c.off(r) ? 'off' : '')).join('')}</tr>`).join('')
+        + pl.rows.map(r => `<tr${showPick && r.pick ? ' class="pk"' : ''}><td>${r.rank}. ${chipL(r.i)}</td>${C.map(c => td(c, c.cell(r), c.off && c.off(r) ? 'off' : '')).join('')}</tr>`).join('')
         + `<tr><td>other ${pl.rest.n} tokens</td>${C.map(c => td(c, c.rest)).join('')}</tr>`
         + `<tr class="sum"><td>all ${pl.V} tokens</td>${C.map(c => td(c, c.sum)).join('')}</tr></table>`;
     }
@@ -1007,15 +1011,15 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
       const s = m.s, tr = s.tr, pl = m.pl, top = tr.order[0];
       switch (id) {
         case 'ctx': return `the model reads "${esc(ctxTail(s))}", the last ${st.n - 1} token${st.n === 2 ? '' : 's'} at most.`;
-        case 'model': return `p(${chip(s.pick)}) = ${s.p[s.pick].toFixed(4)}; the ${pl.V} probabilities add up to ${pl.total.p.toFixed(3)}.`;
+        case 'model': return `p(${chipL(s.pick)}) = ${s.p[s.pick].toFixed(4)}; the ${pl.V} probabilities add up to ${pl.total.p.toFixed(3)}.`;
         case 'pen': return tr.rep > 1 ? `θ = ${tr.rep} lowers the ${pl.seen} tokens already in the text.` : 'off (θ = 1).';
         case 'temp': return `T = ${PG.fmt(tr.T, 2)}: the top token's share goes from ${tr.pen[top].toFixed(3)} to ${tr.temp[top].toFixed(3)}.`;
         case 'topk': return tr.topk ? `keeps the ${tr.topk} most likely: ${pl.nK} left.` : `off: all ${pl.nK} stay.`;
         case 'topp': return tr.topp < 1 ? `keeps the smallest top set holding at least ${tr.topp}: ${pl.nP} left, holding ${pl.toppCum.toFixed(3)}.` : `off: ${pl.nP} stay.`;
         case 'minp': return tr.minp ? `drops shares below ${pl.minpCut.toFixed(4)}: ${pl.nKeep} left.` : `off: ${pl.nKeep} stay.`;
         case 'renorm': return `divides by the kept share ${pl.keptTemp.toFixed(4)}, so the ${pl.nKeep} values of q add up to 1.`;
-        case 'sample': return `u = ${s.u.toFixed(4)} falls in the segment [${pl.pickSeg[0].toFixed(4)}, ${pl.pickSeg[1].toFixed(4)}) of ${chip(s.pick)}.`;
-        default: return m.greedy ? `the largest after the penalty: ${chip(s.pick)} with ${tr.pen[s.pick].toFixed(4)}.` : `${chip(s.pick)} joins the text (${s.bits.toFixed(2)} bits under q).`;
+        case 'sample': return `u = ${s.u.toFixed(4)} falls in the segment [${pl.pickSeg[0].toFixed(4)}, ${pl.pickSeg[1].toFixed(4)}) of ${chipL(s.pick)}.`;
+        default: return m.greedy ? `the largest after the penalty: ${chipL(s.pick)} with ${tr.pen[s.pick].toFixed(4)}.` : `${chipL(s.pick)} joins the text (${s.bits.toFixed(2)} bits under q).`;
       }
     }
     function mixIdle() {
@@ -1023,7 +1027,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
       if (!m.s) return { kicker: kick, title: m.r && m.r.m === 'beam' ? 'Beam search has no single draw' : 'Nothing to explain yet', body: '<p>Beam search keeps several partial texts and scores them all, so no single decoding step picks a token. Choose Greedy or Sample in the rail to take a step apart.</p>' };
       if (hiddenAns()) return { kicker: 'Guess first', title: 'Make your guess', body: `<p>The numbers open after you guess. Read the text so far, then choose the token you think setting ${st.edit} writes next.</p><p>${m.greedy ? 'Greedy decoding always writes the most likely token, so you are guessing what the model finds most likely.' : 'This setting samples: a token with share q wins with probability q, so even a perfect guesser misses sometimes.'}</p>` };
       if (st.mx === 'story' && st.rs < 0) return { kicker: 'Storyteller', title: `Token ${m.t + 1}: press Replay or Step ›`, body: '<p>Each step lights one box of the decoding step and pins its card here, with the numbers of this token. After the last box the token joins the text and the next token starts.</p>' };
-      return { kicker: `${kick} · setting ${st.edit} · step ${m.t + 1}`, title: `${chip(m.s.pick)} ${m.greedy ? 'is the most likely token' : `was picked by u = ${m.s.u.toFixed(3)}`}`, color: PG.col().gold,
+      return { kicker: `${kick} · setting ${st.edit} · step ${m.t + 1}`, title: `${chipL(m.s.pick)} ${m.greedy ? 'is the most likely token' : `was picked by u = ${m.s.u.toFixed(3)}`}`, color: PG.col().gold,
         body: '<p>The diagram follows the probabilities from the model to one token. Each box changes them in one way:</p>',
         steps: m.seq.map(id => `<b>${STAGE[id]}:</b> ${stageLine(id, m)}`), foot: 'Click any box in the diagram for its formula with the numbers of this step.' };
     }
@@ -1032,14 +1036,14 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
       const s = m.s, tr = s.tr, pl = m.pl, i = s.pick, C = PG.col(), kicker = `Setting ${st.edit} · step ${m.t + 1} · ${STAGE[id]}`;
       if (!m.seq.includes(id)) return { kicker, title: 'Not used by greedy decoding', color: C.slate, body: '<p>Greedy decoding writes the most likely token after the repetition penalty. Temperature, the filters and the random number u cannot change which token is most likely, so greedy skips them. Set the method to Sample to use this stage.</p>' };
       const list = tr.order.slice(0, 6).includes(i) ? tr.order.slice(0, 6) : tr.order.slice(0, 5).concat([i]);
-      const tb = (head, f) => tbl(['token'].concat(head), list.map(x => [(x === i ? '<b>→</b> ' : '') + chip(x)].concat(f(x))));
+      const tb = (head, f) => tbl(['token'].concat(head), list.map(x => [(x === i ? '<b>→</b> ' : '') + chipL(x)].concat(f(x))));
       const seg = new Map(pl.bar.map(b => [b.i, b]));
       const n4 = x => x.toFixed(4);
-      if (id === 'ctx') return { kicker, title: `h = <span class="lg-chip">${esc(vis(s.ctx.map(x => bpe.tok(x)).join(''))) || '(none)'}</span>`, color: C.slate,
+      if (id === 'ctx') return { kicker, title: `h = <span class="lg-chip">${esc(vis(s.ctx.map(x => ltok(x)).join(''))) || '(none)'}</span>`, color: C.slate,
         body: `<p>An n-gram model with n = ${st.n} reads only the last ${st.n - 1} token${st.n === 2 ? '' : 's'} of the prompt and the text written so far. Everything earlier is ignored, which is why a short context can fall into a loop.</p>`,
         rows: [['prompt tokens', String(m.g.pr.ids.length)], ['tokens written before this step', String(m.t)], ['tokens in the context', String(s.ctx.length)]] };
       if (id === 'model') {
-        const c = probCard(s.ctx, i, `P(${chip(i)} | h) = ${n4(s.p[i])}`, kicker, false);
+        const c = probCard(s.ctx, i, `P(${chipL(i)} | h) = ${n4(s.p[i])}`, kicker, false);
         c.body += `<p>The model gives each of the ${pl.V} tokens a probability; they add up to ${pl.total.p.toFixed(3)}. This card shows the one for the token that was written.</p>`;
         return c;
       }
@@ -1076,11 +1080,11 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
         body: `<p>The kept tokens hold ${pl.keptTemp.toFixed(4)} of the tempered probability. Dividing each kept share by that sum makes them add up to 1 again; removed tokens get q = 0.</p>`
           + eq(`q_i=\\frac{s_i}{\\sum_{j\\in S}s_j}=\\frac{${T.n(tr.temp[i], 4)}}{${T.n(pl.keptTemp, 4)}}=${T.n(tr.q[i], 4)}`) + eq(`\\textstyle\\sum_{j\\in S}q_j=${T.n(pl.bar.length ? pl.bar[pl.bar.length - 1].hi : 0, 4)}`)
           + tb(['after T', 'q'], x => [n4(tr.temp[x]), n4(tr.q[x])]) };
-      if (id === 'sample') return { kicker, title: `u = ${s.u.toFixed(3)} picks ${chip(i)}`, color: C.rose,
+      if (id === 'sample') return { kicker, title: `u = ${s.u.toFixed(3)} picks ${chipL(i)}`, color: C.rose,
         body: '<p>Lay the kept tokens end to end, most likely first: each takes a segment as long as its q, so together they cover 0 to 1. This step\'s uniform random number u falls in one segment, and that token wins. So a token with share q wins with probability q. This is the inverse of the cumulative distribution function (CDF).</p>'
           + eq(`u=${T.n(s.u, 4)}\\in[${T.n(pl.pickSeg[0], 4)},\\ ${T.n(pl.pickSeg[1], 4)}),\\quad \\text{width}=${T.n(pl.pickSeg[1] - pl.pickSeg[0], 4)}=q_i`)
           + tb(['q', 'segment'], x => [n4(tr.q[x]), seg.has(x) ? `[${seg.get(x).lo.toFixed(3)}, ${seg.get(x).hi.toFixed(3)})` : 'removed']) };
-      return { kicker, title: `${chip(i)} joins the text`, color: C.gold,
+      return { kicker, title: `${chipL(i)} joins the text`, color: C.gold,
         body: (m.greedy ? `<p>Greedy takes the largest probability after the penalty. No random number is used, so the same context always gives the same token.</p>` + eq(`w_t=\\arg\\max_i p_i'\\quad (p'=${T.n(tr.pen[i], 4)})`)
           : `<p>The token is added to the text and becomes part of the context of the next step. Its cost in bits says how surprising it was, under the rule and under the model.</p>` + eq(`-\\log_2 q=${T.n(s.bits, 3)}\\ \\text{bits}`))
           + eq(`-\\log_2 p_{\\text{model}}=${T.n(s.bitsRaw, 3)}\\ \\text{bits}`) };
@@ -1151,8 +1155,8 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
     }
     function probCard(hist, w, title, kicker, actual) {
       const C = PG.col(), j = lmJ(), lm = getLM(j, st.n), sm = smObj(), e = A.explainProb(lm, hist, w, sm), V0 = lm.V;
-      const hs = hist.map(t => bpe.tok(t)).join(''), ctxShown = e.h.map(t => bpe.tok(t)).join('');
-      let body = `<p>Context h = <span class="lg-chip">${esc(vis(ctxShown)) || '(none)'}</span> (the last ${e.h.length} token${e.h.length === 1 ? '' : 's'}), next token w = ${chip(w)}.</p>`;
+      const hs = hist.map(t => ltok(t)).join(''), ctxShown = e.h.map(t => ltok(t)).join('');
+      let body = `<p>Context h = <span class="lg-chip">${esc(vis(ctxShown)) || '(none)'}</span> (the last ${e.h.length} token${e.h.length === 1 ? '' : 's'}), next token w = ${chipL(w)}.</p>`;
       if (e.type === 'addk') {
         body += eq(`P(w\\mid h)=\\frac{c(h,w)+k}{c(h)+kV}=\\frac{${e.c}+${T.n(e.k, 3)}}{${e.tot}+${T.n(e.k, 3)}\\cdot ${V0}}=${T.n(e.p, 4)}`);
         body += e.tot ? `<p>The context occurs ${e.tot} times in the training text and is followed by this token ${e.c} time${e.c === 1 ? '' : 's'}.${e.c === 0 ? ' Without smoothing this probability would be 0 and one such token would make the perplexity infinite.' : ''}</p>` : '<p>This context never occurs in the training text, so add-k gives every token the same probability 1/V. Discounting would fall back on a shorter context instead.</p>';
@@ -1160,7 +1164,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
         const top = e.levels[0];
         body += top.tot ? eq(`P=\\frac{\\max(${top.c}-${T.n(e.d, 2)},0)}{${top.tot}}+\\frac{${T.n(e.d, 2)}\\cdot ${top.types}}{${top.tot}}\\cdot ${T.n(top.lower, 4)}=${T.n(e.p, 4)}`) : eq(`P=P(w\\mid h')=${T.n(e.p, 4)}`);
         body += '<p>Read the table from the shortest context (bottom) up: each level keeps its discounted counts and passes the rest of its probability, λ, to the level below.</p>'
-          + tbl(['context', 'c(h,w) / c(h)', 'λ', 'P'], e.levels.map(Lv => [`<span class="lg-chip">${esc(vis(Lv.h.map(t => bpe.tok(t)).join(''))) || '∅'}</span>`, Lv.tot ? `${Lv.c} / ${Lv.tot}` : 'unseen', Lv.tot ? Lv.lambda.toFixed(3) : '1', Lv.p.toFixed(4)]).concat([['uniform 1/V', '', '', (1 / V0).toFixed(4)]]));
+          + tbl(['context', 'c(h,w) / c(h)', 'λ', 'P'], e.levels.map(Lv => [`<span class="lg-chip">${esc(vis(Lv.h.map(t => ltok(t)).join(''))) || '∅'}</span>`, Lv.tot ? `${Lv.c} / ${Lv.tot}` : 'unseen', Lv.tot ? Lv.lambda.toFixed(3) : '1', Lv.p.toFixed(4)]).concat([['uniform 1/V', '', '', (1 / V0).toFixed(4)]]));
       }
       const bits = -Math.log2(e.p);
       body += eq(`-\\log_2 P=${T.n(bits, 3)}\\ \\text{bits}`);
@@ -1171,11 +1175,11 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
       if (sel.kind === 'ho') {
         const i = sel.id; if (i < cs.split || i >= cs.seq.length) return null;
         const ev = getEval(j, st.n), b = -Math.log2(ev.held.p[i - cs.split]);
-        const c = probCard(cs.seq.slice(Math.max(0, i - st.n + 1), i), cs.seq[i], `${chip(cs.seq[i])} cost ${b.toFixed(2)} bits`, `Held-out token ${i - cs.split + 1} of ${cs.seq.length - cs.split}`, true);
+        const c = probCard(cs.seq.slice(Math.max(0, i - st.n + 1), i), cs.seq[i], `${chipL(cs.seq[i])} cost ${b.toFixed(2)} bits`, `Held-out token ${i - cs.split + 1} of ${cs.seq.length - cs.split}`, true);
         c.body += `<p>This token adds ${b.toFixed(2)} of the ${ev.held.bits.toFixed(1)} bits that set the held-out perplexity: 2<sup>${ev.held.bits.toFixed(1)} / ${ev.held.N}</sup> = ${F(ev.held.pp, 2)}.</p>`;
         return c;
       }
-      if (sel.kind === 'cand') { const d = nextDist(); return probCard(d.hist, sel.id, `P(${chip(sel.id)} | context) = ${d.p[sel.id].toFixed(4)}`, d.actual === sel.id ? 'The actual next token' : 'A candidate next token', d.actual === sel.id); }
+      if (sel.kind === 'cand') { const d = nextDist(); return probCard(d.hist, sel.id, `P(${chipL(sel.id)} | context) = ${d.p[sel.id].toFixed(4)}`, d.actual === sel.id ? 'The actual next token' : 'A candidate next token', d.actual === sel.id); }
       if (sel.kind === 'pp') {
         const n = sel.id, e = getEval(j, n);
         return { kicker: `Order n = ${n}`, title: `Perplexity ${F(e.held.pp, 2)} on held-out text`, color: C.orange,
@@ -1192,22 +1196,22 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
       const t = sel.t, tokId = r.ids[t];
       if (r.m === 'beam') {
         const b = r.beam, lev = b.levels[t], k = b.path[t], node = lev.kept[k];
-        return { kicker: `Setting ${sel.s} · beam search · step ${t + 1}`, title: `${chip(tokId)} log p = ${node.lp.toFixed(3)}`, color: C.purple,
+        return { kicker: `Setting ${sel.s} · beam search · step ${t + 1}`, title: `${chipL(tokId)} log p = ${node.lp.toFixed(3)}`, color: C.purple,
           body: `<p>At this step every one of the ${t ? b.levels[t - 1].kept.length : 1} kept prefix${t && b.levels[t - 1].kept.length > 1 ? 'es' : ''} was extended by every token (${lev.nCand} candidates), and the ${lev.kept.length} with the highest total log probability survived. The returned text passes through kept prefix ${k + 1}.</p>`
             + eq(`\\text{score}=\\sum_{s\\le t}\\log p(w_s\\mid w_{\\lt s})=${T.n(node.score, 3)}`)
-            + tbl(['kept prefix (last token)', 'log p', 'score'], lev.kept.map((n, kk) => [`${kk === k ? '<b>→</b> ' : ''}${chip(n.tok)} from ${n.parent + 1}`, n.lp.toFixed(3), n.score.toFixed(3)]))
-            + (lev.pruned.length ? `<p>Best cut candidate: ${chip(lev.pruned[0].tok)} with score ${lev.pruned[0].score.toFixed(3)}.</p>` : ''),
+            + tbl(['kept prefix (last token)', 'log p', 'score'], lev.kept.map((n, kk) => [`${kk === k ? '<b>→</b> ' : ''}${chipL(n.tok)} from ${n.parent + 1}`, n.lp.toFixed(3), n.score.toFixed(3)]))
+            + (lev.pruned.length ? `<p>Best cut candidate: ${chipL(lev.pruned[0].tok)} with score ${lev.pruned[0].score.toFixed(3)}.</p>` : ''),
           foot: 'Beam search scores with the raw model probabilities: no penalty, no temperature, no random numbers. A wider beam finds texts with a higher total probability, which are often dull and repetitive.' };
       }
-      const s = r.steps[t], tr = s.tr, i = s.pick, ctxs = s.ctx.map(x => bpe.tok(x)).join('');
+      const s = r.steps[t], tr = s.tr, i = s.pick, ctxs = s.ctx.map(x => ltok(x)).join('');
       const seen = tr.zp[i] !== tr.z[i];
       const rows = tr.order.slice(0, 8).concat(tr.order.slice(0, 8).includes(i) ? [] : [i]);
       if (r.m === 'greedy') {
-        return { kicker: `Setting ${sel.s} · greedy · step ${t + 1}`, title: `${chip(i)} p = ${s.praw.toFixed(4)}`, color: C.gold,
-          body: `<p>After <span class="lg-chip">${esc(vis(ctxs))}</span> the model's most likely token${tr.rep > 1 ? ' after the repetition penalty' : ''} is ${chip(i)}. Greedy takes it every time: no random number is used.</p>`
+        return { kicker: `Setting ${sel.s} · greedy · step ${t + 1}`, title: `${chipL(i)} p = ${s.praw.toFixed(4)}`, color: C.gold,
+          body: `<p>After <span class="lg-chip">${esc(vis(ctxs))}</span> the model's most likely token${tr.rep > 1 ? ' after the repetition penalty' : ''} is ${chipL(i)}. Greedy takes it every time: no random number is used.</p>`
             + (tr.rep > 1 ? eq(`z_i'=${seen ? `\\theta z_i=${T.n(tr.rep, 2)}\\times(${T.n(tr.z[i], 3)})` : 'z_i'}=${T.n(tr.zp[i], 3)},\\quad p_i'=${T.n(tr.pen[i], 4)}`) : '')
             + eq(`-\\log_2 p=${T.n(s.bitsRaw, 3)}\\ \\text{bits}`)
-            + tbl(['token', 'model p', 'after penalty'], rows.map(x => [(x === i ? '<b>→</b> ' : '') + chip(x), s.p[x].toFixed(4), tr.pen[x].toFixed(4)])),
+            + tbl(['token', 'model p', 'after penalty'], rows.map(x => [(x === i ? '<b>→</b> ' : '') + chipL(x), s.p[x].toFixed(4), tr.pen[x].toFixed(4)])),
           foot: tr.rep > 1 ? 'Tokens already in the text have their log probability multiplied by θ, which lowers them.' : 'Without a penalty, greedy decoding with a short context easily falls into a loop: the same context gives the same choice.' };
       }
       const pk = (s.walk || []).find(x => x.i === i) || { lo: 0, hi: 1 };
@@ -1220,10 +1224,10 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
         `Renormalized over the kept tokens: q = ${tr.q[i].toFixed(4)}.`,
         `Inverse CDF: u = ${s.u.toFixed(4)} falls in its segment [${pk.lo.toFixed(4)}, ${pk.hi.toFixed(4)}).`
       ];
-      return { kicker: `Setting ${sel.s} · sampling · step ${t + 1}`, title: `${chip(i)} picked by u = ${s.u.toFixed(3)}`, color: C.rose,
+      return { kicker: `Setting ${sel.s} · sampling · step ${t + 1}`, title: `${chipL(i)} picked by u = ${s.u.toFixed(3)}`, color: C.rose,
         body: `<p>After <span class="lg-chip">${esc(vis(ctxs))}</span>, the distribution passed through each transform, and the uniform number of step ${t + 1} chose the token. The other setting${st.dec[sel.s === 'A' ? 'B' : 'A'].m === 'sample' ? ' uses the same u here' : ' does not sample'}.</p>`
           + eq(`q_i=\\frac{e^{z_i'/T}}{\\sum_{j\\in S}e^{z_j'/T}}=${T.n(s.q, 4)}`) + eq(`-\\log_2 q=${T.n(s.bits, 3)}\\ \\text{bits},\\qquad -\\log_2 p_{\\text{model}}=${T.n(s.bitsRaw, 3)}\\ \\text{bits}`)
-          + tbl(['token', 'p', 'after T', 'kept', 'q'], rows.map(x => [(x === i ? '<b>→</b> ' : '') + chip(x), s.p[x].toFixed(3), tr.temp[x].toFixed(3), reason(x), tr.q[x].toFixed(3)])),
+          + tbl(['token', 'p', 'after T', 'kept', 'q'], rows.map(x => [(x === i ? '<b>→</b> ' : '') + chipL(x), s.p[x].toFixed(3), tr.temp[x].toFixed(3), reason(x), tr.q[x].toFixed(3)])),
         steps: stepsList,
         mini: (cx, w, h) => {
           const X = v => 8 + (w - 16) * v, y = h * 0.42, bh = h * 0.28; let cum = 0;
@@ -1231,7 +1235,7 @@ ${soft.map((c, i) => `.lg-t.c${i},.lg-chip.c${i}{background:var(--p-${c}-soft)}`
           cx.strokeStyle = C.line; cx.strokeRect(X(0), y, X(1) - X(0), bh);
           cx.strokeStyle = C.rose; cx.lineWidth = 2.2; cx.beginPath(); cx.moveTo(X(s.u), y - 10); cx.lineTo(X(s.u), y + bh + 10); cx.stroke();
           PG.text(cx, 'cumulative q of the kept tokens, most likely first', 8, 12, { C, size: 10.5, color: C.ink2 });
-          PG.text(cx, `u = ${s.u.toFixed(3)} → "${vis(bpe.tok(i))}"`, Math.min(w - 70, Math.max(60, X(s.u))), y + bh + 20, { C, size: 11, bold: true, align: 'center', color: C.rose });
+          PG.text(cx, `u = ${s.u.toFixed(3)} → "${vis(ltok(i))}"`, Math.min(w - 70, Math.max(60, X(s.u))), y + bh + 20, { C, size: 11, bold: true, align: 'center', color: C.rose });
         } };
     }
     const insp = PG.inspector(L.insp, {
