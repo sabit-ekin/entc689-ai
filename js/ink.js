@@ -54,23 +54,51 @@
     return true;
   }
 
+  // A stroke is a list of points [x, y] or, from a stylus, [x, y, pressure]. It is drawn as a chain of
+  // pieces: a straight start, quadratic curves through each point (from midpoint to midpoint), a straight
+  // end. With pressure each piece gets its own width, so Pencil writing thickens and thins like ink.
+  const widthAt = q => (q == null ? 1 : Math.min(1.9, Math.max(0.6, 0.55 + 1.5 * q)));
+  const mid = (a, b) => [(a[0] + b[0]) / 2, (a[1] + b[1]) / 2];
+  function piece(p, i) {   // piece i of a stroke with n > 1 points: [from, control|null, to, width factor]
+    const n = p.length;
+    if (i === 0) return [p[0], null, n > 2 ? mid(p[0], p[1]) : p[1], widthAt(p[0][2])];
+    if (i >= n - 1) return [mid(p[n - 2], p[n - 1]), null, p[n - 1], widthAt(p[n - 1][2])];
+    return [mid(p[i - 1], p[i]), p[i], mid(p[i], p[i + 1]), widthAt(p[i][2])];
+  }
+  // Pieces from..to-1, batched into one path while the width stays the same.
+  function drawPieces(ctx, s, W, from, to) {
+    const p = s.pts, base = s.w * W;
+    let curW = -1, open = false;
+    for (let i = from; i < to; i++) {
+      const [a, c, b, f] = piece(p, i);
+      const lw = Math.round(base * f * 4) / 4;
+      if (lw !== curW) {
+        if (open) ctx.stroke();
+        ctx.lineWidth = curW = lw;
+        ctx.beginPath(); ctx.moveTo(a[0] * W, a[1] * W); open = true;
+      }
+      if (c) ctx.quadraticCurveTo(c[0] * W, c[1] * W, b[0] * W, b[1] * W);
+      else ctx.lineTo(b[0] * W, b[1] * W);
+    }
+    if (open) ctx.stroke();
+  }
+  const pieceCount = p => (p.length < 2 ? 0 : p.length === 2 ? 1 : p.length);
   function drawStroke(ctx, s, W) {
-    if (!s.pts.length) return;
+    const p = s.pts;
+    if (!p.length) return;
     ctx.save();
     ctx.lineCap = 'round'; ctx.lineJoin = 'round';
     ctx.strokeStyle = css(s.color);
-    ctx.lineWidth = s.w * W;
     if (s.tool === 'hl') ctx.globalAlpha = 0.35;
-    ctx.beginPath();
-    const p = s.pts;
-    ctx.moveTo(p[0][0] * W, p[0][1] * W);
-    if (p.length === 1) ctx.lineTo(p[0][0] * W + 0.1, p[0][1] * W);
-    for (let i = 1; i < p.length - 1; i++) {
-      const mx = (p[i][0] + p[i + 1][0]) / 2, my = (p[i][1] + p[i + 1][1]) / 2;
-      ctx.quadraticCurveTo(p[i][0] * W, p[i][1] * W, mx * W, my * W);
-    }
-    if (p.length > 1) ctx.lineTo(p[p.length - 1][0] * W, p[p.length - 1][1] * W);
-    ctx.stroke();
+    if (p.length === 1) {
+      ctx.lineWidth = s.w * W * widthAt(p[0][2]);
+      ctx.beginPath(); ctx.moveTo(p[0][0] * W, p[0][1] * W); ctx.lineTo(p[0][0] * W + 0.1, p[0][1] * W); ctx.stroke();
+    } else if (s.tool === 'hl') {   // see-through: one path, so overlapping pieces do not darken
+      ctx.lineWidth = s.w * W;
+      ctx.beginPath(); ctx.moveTo(p[0][0] * W, p[0][1] * W);
+      for (let i = 0; i < pieceCount(p); i++) { const [, c, b] = piece(p, i); if (c) ctx.quadraticCurveTo(c[0] * W, c[1] * W, b[0] * W, b[1] * W); else ctx.lineTo(b[0] * W, b[1] * W); }
+      ctx.stroke();
+    } else drawPieces(ctx, s, W, 0, pieceCount(p));
     ctx.restore();
   }
 
@@ -125,8 +153,9 @@
       active = { L, id: e.pointerId, type: e.pointerType, cur: null };
       if (state.tool === 'eraser') { active.cur = { erasing: true }; eraseAt(L, x, y); return; }
       const hl = state.tool === 'hl';
-      active.cur = { tool: state.tool, color: hl ? '--ink-hl' : state.color, w: (hl ? 18 : state.width) / L.w, pts: [[x, y]] };
-      drawn = 0;
+      active.cur = { tool: state.tool, color: hl ? '--ink-hl' : state.color, w: (hl ? 18 : state.width) / L.w, pts: [] };
+      drawn = 0; sm = null; lastRaw = null;
+      addPoint(e);
       if (!frame) frame = requestAnimationFrame(paintLive);
     });
     // iPad Safari reads quick touches as taps, double-taps or a text selection and then never sends
@@ -139,13 +168,28 @@
       let evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
       if (!evs.length) evs = [e];
       if (cur.erasing) { evs.forEach(ev => { const [x, y] = pt(ev); eraseAt(L, x, y); }); return; }
-      evs.forEach(ev => cur.pts.push(pt(ev)));
+      evs.forEach(addPoint);
       if (!frame) frame = requestAnimationFrame(paintLive);
     });
     // The stroke under way is painted once per frame, and only its new part: repainting every stroke
     // on every pen event could not keep up with fast writing. The highlighter is see-through, so its
     // overlapping pieces would darken: it repaints the slide's ink once per frame instead.
-    let frame = 0, drawn = 0;
+    let frame = 0, drawn = 0, sm = null, lastRaw = null;
+    // Each new point is eased a little toward the pen (removes the tremor of a 240 Hz stylus) and points
+    // closer than half a pixel are skipped. Stylus pressure is eased too, so the width changes smoothly.
+    const r5 = v => Math.round(v * 1e5) / 1e5;
+    function addPoint(ev) {
+      const cur = active.cur, raw = pt(ev), pen = ev.pointerType === 'pen' && ev.pressure > 0;
+      lastRaw = raw;
+      if (!sm) sm = { x: raw[0], y: raw[1], q: pen ? ev.pressure : null };
+      else {
+        sm.x += (raw[0] - sm.x) * 0.5; sm.y += (raw[1] - sm.y) * 0.5;
+        if (pen && sm.q != null) sm.q += (ev.pressure - sm.q) * 0.3;
+      }
+      const p = cur.pts, last = p[p.length - 1];
+      if (last && Math.hypot(sm.x - last[0], sm.y - last[1]) * L.w < 0.5) return;
+      p.push(sm.q != null ? [r5(sm.x), r5(sm.y), Math.round(sm.q * 100) / 100] : [r5(sm.x), r5(sm.y)]);
+    }
     function paintLive() {
       frame = 0;
       const cur = active && active.L === L && active.cur;
@@ -157,24 +201,26 @@
         drawStroke(c, cur, W);
         return;
       }
-      if (drawn >= p.length) return;
+      // pieces 0..n-2 are final once point n-1 exists; the last piece is drawn when the pen lifts
+      if (p.length === 1 && drawn === 0) { drawStroke(c, cur, W); return; }
+      const upto = p.length - 1;
+      if (upto <= drawn) return;
       c.save();
       c.lineCap = 'round'; c.lineJoin = 'round';
-      c.strokeStyle = css(cur.color); c.lineWidth = cur.w * W;
-      c.beginPath();
-      const a = p[Math.max(0, drawn - 1)];
-      c.moveTo(a[0] * W, a[1] * W);
-      if (p.length === 1) c.lineTo(a[0] * W + 0.1, a[1] * W);
-      for (let i = Math.max(1, drawn); i < p.length; i++) c.lineTo(p[i][0] * W, p[i][1] * W);
-      c.stroke();
+      c.strokeStyle = css(cur.color);
+      drawPieces(c, cur, W, drawn, upto);
       c.restore();
-      drawn = p.length;
+      drawn = upto;
     }
     const end = e => {
       if (!mine(e)) return;
       const cur = active.cur;
       active = null;
       if (frame) { cancelAnimationFrame(frame); frame = 0; }
+      if (!cur.erasing && lastRaw && cur.pts.length) {
+        const q = cur.pts[cur.pts.length - 1];
+        if (Math.hypot(lastRaw[0] - q[0], lastRaw[1] - q[1]) * L.w >= 0.5) cur.pts.push(q.length > 2 ? [r5(lastRaw[0]), r5(lastRaw[1]), q[2]] : [r5(lastRaw[0]), r5(lastRaw[1])]);
+      }
       if (!cur.erasing && cur.pts.length) {
         strokes(unit).push(cur);
         state.undo.push({ type: 'add', key: keyOf(unit), stroke: cur });
