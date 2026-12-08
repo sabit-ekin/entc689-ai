@@ -65,7 +65,7 @@
     B.forEach((b, i) => { const a = seg(t, 0.26 + i * 0.16, 0.34 + i * 0.16); s += `<g ${op(a)} transform="translate(${f1(12 * (1 - a))} 0)">${C(206, 120 + i * 26, 3.5, 'hi-cf')}${T(218, 124 + i * 26, b, 'hi-t')}</g>`; });
     s += T(452, 206, `${1 + Math.round(seg(t, 0.2, 0.8) * 3) + 4} / 24`, 'hi-ts hi-end');
     s += P('M216 157c30 6 70 4 120 0s60 2 76 1', 'hi-pen', draw(seg(t, 0.78, 0.9), 210));
-    ['Presenter view', 'Pen', 'Print / PDF'].forEach((c, i) => { const a = seg(t, 0.84 + i * 0.04, 0.9 + i * 0.04); s += `<g ${op(a)}>${R(214 + i * 84, 232, 78, 24, 12, 'hi-soft')}${T(253 + i * 84, 248, c, 'hi-ts hi-mid')}</g>`; });
+    ['Speaker notes', 'Pen', 'Print / PDF'].forEach((c, i) => { const a = seg(t, 0.84 + i * 0.04, 0.9 + i * 0.04); s += `<g ${op(a)}>${R(214 + i * 84, 232, 78, 24, 12, 'hi-soft')}${T(253 + i * 84, 248, c, 'hi-ts hi-mid')}</g>`; });
     if (t < 0.2) s += cursor(212 + 56 * k + 10, 26, t > 0.05 && t < 0.12);
     return s;
   };
@@ -317,7 +317,7 @@
   const fmt = n => Number(n).toLocaleString('en-US');
   const FEATS = c => [
     { k: 'notes', g: 'Read', col: 'p-slate', name: 'Notes', n: c.sections, unit: 'sections of notes', desc: 'Written like a textbook: equations whose symbols explain themselves on hover, figures, margin notes and references.', href: '#lecture-4-2', go: 'Read section 4.2' },
-    { k: 'slides', g: 'Read', col: 'p-purple', name: 'Slides', n: c.slides, unit: 'slides', desc: 'Every section is also a slide deck from the same source, with step-by-step reveals, presenter view, a pen and print to PDF.', href: '#lecture-4-2-slides', go: 'Open 4.2 as slides' },
+    { k: 'slides', g: 'Read', col: 'p-purple', name: 'Slides', n: c.slides, unit: 'slides', desc: 'Every section is also a slide deck from the same source, with step-by-step reveals, speaker notes, a pen and print to PDF.', href: '#lecture-4-2-slides', go: 'Open 4.2 as slides' },
     { k: 'examples', g: 'Read', col: 'p-gold', name: 'Examples', n: c.examples, unit: 'worked examples', desc: 'Try the problem first, then reveal the solution one step at a time. Every number is computed.', href: '#lecture-4-2', go: 'See a worked example' },
     { k: 'simulations', g: 'Explore', col: 'p-teal', name: 'Simulations', n: c.simulations, unit: 'simulations', desc: 'Playgrounds inside the sections: set the knobs, press Run and ask "what happens if…".', href: '#lecture-4-2', go: 'Try one in 4.2' },
     { k: 'animations', g: 'Explore', col: 'p-orange', name: 'Animations', n: c.animations, unit: 'animated explainers', desc: 'One idea shown in motion. They start when you scroll to them, and you can step through or replay them.', href: '#lecture-1-2', go: 'Watch the history of AI' },

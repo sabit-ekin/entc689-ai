@@ -1,5 +1,5 @@
 /* Course site: plan-driven chapters and sections, router, notes/slides, classroom tools,
-   presenter view, search, glossary, references, simulation index, progress, print/save,
+   search, glossary, references, simulation index, progress, print/save,
    pen dock, feedback wiring. The course plan itself lives in js/course-plan.js. */
 (function () {
   'use strict';
@@ -147,13 +147,12 @@
   const redrawIn = scope => instances.forEach((inst, el) => { if (scope.contains(el)) { try { inst.redraw(); } catch (e) { /* ignore */ } } });
 
   /* ===== router ===== */
-  const VIEWS = ['home', 'lecture', 'playgrounds', 'play', 'lab', 'glossary', 'references', 'resources', 'review', 'icons', 'license', 'guide', 'presenter', 'vote', 'feedback'];
+  const VIEWS = ['home', 'lecture', 'playgrounds', 'play', 'lab', 'glossary', 'references', 'resources', 'review', 'icons', 'license', 'guide', 'vote', 'feedback'];
   async function route() {
     const h = location.hash || '#home';
     let m;
     closeMenus();
     if ((m = h.match(/^#lecture-(\d+)(?:-(\d+))?(-slides)?$/))) { await showSection(+m[1], m[2] ? +m[2] : 0, !!m[3]); return; }
-    if ((m = h.match(/^#presenter-(\d+)-(\d+)$/))) { setView('presenter'); startPresenter(+m[1], +m[2]); return; }
     if ((m = h.match(/^#vote-([\w-]+)$/))) { setView('vote'); startVote(m[1]); return; }
     if ((m = h.match(/^#review-(\d+)$/))) { setView('review'); renderReview(+m[1]); return; }
     if ((m = h.match(/^#play-([\w-]+)(?:\?(.*))?$/))) { setView('play'); renderPlay(m[1], m[2] || ''); return; }
@@ -644,7 +643,6 @@
     onSlide(u); fitSlide(u); if (u.dataset.fit !== '100') onSlide(u);
     u.querySelectorAll('img').forEach(im => { if (!im.complete) im.addEventListener('load', () => { if (units[cur] === u) { fitSlide(u); onSlide(u); } }, { once: true }); });
     [160, 700].forEach(ms => setTimeout(() => { if (slides && units[cur] === u && (ms === 160 || over(u))) { const f = u.dataset.fit; fitSlide(u); if (u.dataset.fit !== f) onSlide(u); } }, ms));   // widgets that size themselves a moment later
-    broadcast();
     requestAnimationFrame(() => Ink.redrawAll());
   }
   // Autofit, like PowerPoint: shrink a slide's text (down to 64%) when its content is taller than the slide.
@@ -683,14 +681,14 @@
   function next() {
     if (!slides) return;
     const hid = frags(units[cur]).filter(f => !f.classList.contains('shown'));
-    if (hid.length) { hid[0].classList.add('shown'); onSlide(units[cur]); broadcast(); }
+    if (hid.length) { hid[0].classList.add('shown'); onSlide(units[cur]); }
     else if (cur < units.length - 1) show(cur + 1, 0);
     else goSection(1);
   }
   function prev() {
     if (!slides) return;
     const shown = stepReveal ? frags(units[cur]).filter(f => f.classList.contains('shown')) : [];
-    if (shown.length > (autoFirst(units[cur]) ? 1 : 0)) { shown[shown.length - 1].classList.remove('shown'); onSlide(units[cur]); broadcast(); }
+    if (shown.length > (autoFirst(units[cur]) ? 1 : 0)) { shown[shown.length - 1].classList.remove('shown'); onSlide(units[cur]); }
     else if (cur > 0) show(cur - 1, 'all');
     else goSection(-1);
   }
@@ -835,49 +833,6 @@
   $('chap').addEventListener('touchstart', e => { tx = (!slides || Ink.tool || e.target.closest('input, button, canvas, textarea, select, .ed, .console, a')) ? null : e.touches[0].clientX; }, { passive: true });
   $('chap').addEventListener('touchend', e => { if (tx == null) return; const dx = e.changedTouches[0].clientX - tx; if (Math.abs(dx) > 60) (dx < 0 ? next : prev)(); tx = null; });
 
-  /* ===== presenter view (second window, same computer) ===== */
-  let chan = null;
-  try { chan = new BroadcastChannel('course-present'); } catch (e) { chan = null; }
-  function broadcast() {
-    if (!chan || !slides || !units.length) return;
-    const u = units[cur], fs = frags(u);
-    chan.postMessage({ type: 'state', lec: lecN, cur, total: units.length, shown: fs.filter(f => f.classList.contains('shown')).length, frags: fs.length, titles: units.map(x => x.dataset.title || ''), notes: (u.querySelector('.speaker') || {}).innerHTML || '' });
-  }
-  if (chan) chan.onmessage = e => {
-    const d = e.data || {};
-    if (d.type === 'cmd' && view === 'lecture' && slides && d.lec === lecN) { if (d.cmd === 'next') next(); else if (d.cmd === 'prev') prev(); else if (d.cmd === 'hello') broadcast(); }
-    if (d.type === 'state' && view === 'presenter') presenterState(d);
-  };
-  $('sPresenter').onclick = () => {
-    if (!sec) return;
-    const hash = `#presenter-${sec.ch.n}-${sec.m}`;
-    const w = window.open(location.href.split('#')[0] + hash, 'course-presenter', 'width=1100,height=700');
-    if (!w) { const l = $('sPresenter').querySelector('.bl'); l.textContent = 'Allow pop-ups'; $('sPresenter').title = 'Allow pop-ups, or open ' + hash; setTimeout(() => { l.textContent = 'Presenter'; }, 4000); }
-  };
-  let pT0 = Date.now(), pPaused = 0, pRun = true, pTimer = 0, pLec = null;
-  function startPresenter(n, m) {
-    pLec = n + '.' + m;
-    $('pLink').textContent = 'Keep the slides window open on the projector. This window controls it.';
-    clearInterval(pTimer);
-    pTimer = setInterval(() => {
-      const s = Math.floor(((pRun ? Date.now() : pPaused) - pT0) / 1000);
-      $('pClock').textContent = String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
-      $('pTime').textContent = 'Clock ' + new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    }, 500);
-    if (chan) chan.postMessage({ type: 'cmd', cmd: 'hello', lec: pLec });
-  }
-  function presenterState(d) {
-    if (d.lec !== pLec) return;
-    const t = d.titles || [];
-    $('pCur').textContent = (d.cur + 1) + ' · ' + (t[d.cur] || '');
-    $('pFr').textContent = d.frags ? `· step ${d.shown} of ${d.frags}` : '';
-    $('pNotes2').innerHTML = d.notes || '<span style="color:var(--ink-2)">No speaker notes for this slide.</span>';
-    $('pNext').textContent = d.shown < d.frags ? 'Next step on this slide' : (t[d.cur + 1] != null ? (d.cur + 2) + ' · ' + t[d.cur + 1] : 'End of section');
-  }
-  $('pFwd').onclick = () => chan && chan.postMessage({ type: 'cmd', cmd: 'next', lec: pLec });
-  $('pPrev').onclick = () => chan && chan.postMessage({ type: 'cmd', cmd: 'prev', lec: pLec });
-  $('pStart').onclick = () => { if (pRun) { pPaused = Date.now(); pRun = false; $('pStart').textContent = 'Resume'; } else { pT0 += Date.now() - pPaused; pRun = true; $('pStart').textContent = 'Pause'; } };
-  $('pReset').onclick = () => { pT0 = Date.now(); pPaused = pT0; };
 
   /* ===== vote page ===== */
   function startVote(pid) {
@@ -1779,7 +1734,7 @@
   });
   pill.querySelectorAll('[data-c]').forEach(b => b.addEventListener('click', () => { Ink.setColor(b.dataset.c); Ink.setTool('pen'); syncPill(); }));
   const tool = n => { const b = document.querySelector(`#toolsMenu [data-tool="${n}"]`); if (b) b.click(); };
-  const mact = { presenter: () => $('sPresenter').click(), blank: () => tool('blank'), white: () => tool('white'), spot: () => tool('spot'), timer: () => tool('t2'),
+  const mact = { blank: () => tool('blank'), white: () => tool('white'), spot: () => tool('spot'), timer: () => tool('t2'),
     print: () => { document.querySelector('.lecbar').classList.add('peek'); $('psBtn').click(); }, share: () => shareLink(), steps: () => setStepReveal(!stepReveal) };
   const mconfirm = {
     wbdel: b => confirmClick(b, Ink.count([units[cur]]) > 0, 'Click again: delete page and drawing', removeWhiteboard),
@@ -1798,8 +1753,7 @@
     if (tgt && tgt.closest && tgt.closest('input, textarea, select, [contenteditable]')) return;
     if (e.altKey) return;
     const k = e.key;
-    if (k === '/' && !e.metaKey && !e.ctrlKey && view !== 'presenter') { e.preventDefault(); openSearch(); return; }
-    if (view === 'presenter') { if (k === 'ArrowRight' || k === ' ' || k === 'PageDown') { e.preventDefault(); $('pFwd').click(); } else if (k === 'ArrowLeft' || k === 'PageUp') { e.preventDefault(); $('pPrev').click(); } return; }
+    if (k === '/' && !e.metaKey && !e.ctrlKey) { e.preventDefault(); openSearch(); return; }
     if (view !== 'lecture') return;
     if ((e.metaKey || e.ctrlKey) && (k === 'z' || k === 'Z')) { e.preventDefault(); Ink.undo(); return; }
     if (e.metaKey || e.ctrlKey) return;

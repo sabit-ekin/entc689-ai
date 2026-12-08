@@ -1,6 +1,6 @@
 # ENTC 689 · From Classical Machine Learning to Modern (Generative) AI — interactive course notes
 
-Static course website: course hub, chapters split into **sections** that each work as **notes** and as **slides** from one source, simulations, runnable and auto-graded **Python** (Pyodide), pen annotations, class polls, presenter view, student questions, print/save.
+Static course website: course hub, chapters split into **sections** that each work as **notes** and as **slides** from one source, simulations, runnable and auto-graded **Python** (Pyodide), pen annotations, class polls, student questions, print/save.
 
 ## Fixed decisions (do not change without asking)
 - **Python only.** No MATLAB anywhere.
