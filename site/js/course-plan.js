@@ -97,7 +97,7 @@ window.COURSE_PLAN = {
     { n: 6, w: [7, 7], title: 'Neural network fundamentals',
       topics: 'Perceptrons and MLPs · forward propagation · activation and loss functions',
       desc: 'From a single artificial neuron to multi-layer networks: what each piece computes and why it is there.',
-      scripts: ['js/widgets-ch06.js'],
+      scripts: ['js/widgets-ch06.js', 'js/widgets-ch06b.js'],
       sections: [
         { slug: 'perceptron', title: 'The perceptron', short: 'Perceptron' },
         { slug: 'mlp', title: 'Multi-layer perceptrons and the forward pass', short: 'MLPs and the forward pass' },

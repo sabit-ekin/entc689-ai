@@ -45,7 +45,7 @@ KIND = {
     'c5eps': P, 'c5soft': P, 'c5em': E, 'c5apriori': P, 'pca': P, 'c5scree': P, 'c5tsne': P,
     'c5anomaly': P,
     # Chapters 6 to 9
-    'c6perceptron': P, 'c6xor': P, 'c6forward': P, 'nnplay': P, 'c6act': P, 'c6loss': P,
+    'c6perceptron': P, 'c6xor': P, 'c6forward': P, 'nnplay': P, 'c6act': P, 'c6loss': P, 'c6bio': E, 'c6zoo': E,
     'c7graph': P, 'c7backprop': P, 'sgd': P, 'c7epochs': P, 'c7curves': P, 'c7depth': P,
     'c7init': P, 'c7race': P, 'c7sched': P, 'c8dropout': P, 'c8dd': P,
     'c9conv': P, 'c9pool': P, 'c9rnn': P, 'c9lstm': P, 'c9gnn': P, 'c9pinn': P,

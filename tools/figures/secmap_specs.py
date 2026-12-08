@@ -303,7 +303,7 @@ S('ch05/08-anomaly-detection', [
 
 # ------------------------------------------------------------------ Chapter 6
 S('ch06/01-perceptron', [
-    ('p-blue', 'The neuron', 'neuron', 'start here', [('neuron', 'An artificial neuron'), ('geometry', 'It draws a line')]),
+    ('p-blue', 'The neuron', 'neuron', 'start here', [('bio', 'A real neuron'), ('neuron', 'An artificial neuron'), ('geometry', 'It draws a line')]),
     ('p-teal', 'Learning', 'loop', 'learn', [('rule', 'Learn from mistakes'), ('sim', 'The rule'), ('separable', 'When it stops')]),
     ('p-rose', 'XOR', 'warning', 'its limit', [('xorsim', 'Four points'), ('xor', 'Why impossible')]),
     ('p-purple', 'History', 'timeline', 'context', [('history', 'A short history'), ('practice', 'Practice')]),
@@ -312,7 +312,7 @@ S('ch06/02-mlp', [
     ('p-blue', 'Layers', 'net', 'start here', [('layers', 'Neurons to layers'), ('xor', 'XOR solved'), ('xorsim', 'Two spaces'), ('features', 'Learned features')]),
     ('p-teal', 'Bookkeeping', 'grid', 'count', [('notation', 'Notation'), ('shapes', 'Shapes'), ('params', 'Parameters'), ('cost', 'What it costs')]),
     ('p-gold', 'Forward pass', 'arrows', 'compute', [('what', 'What it is'), ('hand', 'By hand'), ('sim', 'Step through'), ('batch', 'Many at once')]),
-    ('p-purple', 'Capacity', 'spark', 'how big', [('play', 'Playground'), ('depth', 'Width and depth'), ('uat', 'Approximation'), ('practice', 'Practice')]),
+    ('p-purple', 'Capacity', 'spark', 'how big', [('play', 'Playground'), ('depth', 'Width and depth'), ('uat', 'Approximation'), ('zoo', 'Network zoo'), ('practice', 'Practice')]),
 ])
 S('ch06/03-activations', [
     ('p-blue', 'Nonlinearity', 'curves3', 'start here', [('why', 'Why nonlinear?'), ('want', 'What we want')]),
