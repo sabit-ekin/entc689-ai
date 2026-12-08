@@ -1,0 +1,667 @@
+<!-- Section 9.6 · Time-series forecasting (Chapter 9, Deep learning architectures) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "y": "y_t: the value of the series at time step t, here the power draw of a building in hour t, in kilowatts (kW).",
+    "yhat": "ŷ_{t+h|t}: the forecast of y at time t + h made at time t, using only the values up to y_t.",
+    "h": "h: the forecast horizon, how many steps ahead the forecast looks (h = 1 is the next hour).",
+    "m": "m: the season length, the number of steps in one cycle. For hourly data with a daily cycle, m = 24.",
+    "e": "e_t: the forecast error at time t, the true value minus the forecast, y_t − ŷ_t.",
+    "r": "r_k: the autocorrelation of the series at lag k, the correlation between y_t and y_{t−k} over all t. It lies between −1 and 1.",
+    "q": "Q: the scale of the mean absolute scaled error, the mean absolute error of the seasonal naive forecast on the training data, the mean of |y_t − y_{t−m}|.",
+    "alpha": "α: the smoothing parameter of exponential smoothing, between 0 and 1. Large α follows the newest value closely; small α averages over a long past.",
+    "T": "T: the forecast origin, the last time step whose value is known when the forecast is made."
+  },
+  "glossary": {
+    "time series": "A sequence of measurements of the same quantity taken at successive, usually equally spaced, times, such as an hourly power reading.",
+    "autocorrelation": "The correlation of a series with a copy of itself shifted by k steps. High autocorrelation at lag k means that values k steps apart tend to move together.",
+    "trend": "The slow, long-term movement of a series, such as a steady rise in demand.",
+    "seasonality": "A pattern that repeats with a fixed, known period, such as a daily or weekly cycle.",
+    "stationary": "Said of a series whose statistical behavior (mean, variance, autocorrelation) does not change over time. A series with a trend or seasonality is not stationary.",
+    "classical decomposition": "Splitting a series into trend, seasonal and remainder parts: the trend by a moving average over one season, the seasonal part by averaging the detrended values at each position in the cycle, and the remainder as what is left.",
+    "forecast horizon": "How many time steps ahead a forecast looks, written h.",
+    "forecast origin": "The last time step whose value is known when a forecast is made.",
+    "naive forecast": "A forecast equal to the last observed value, for every horizon.",
+    "seasonal naive forecast": "A forecast equal to the value observed one season earlier at the same position in the cycle, such as the same hour yesterday.",
+    "baseline": "A simple forecasting method that any proposed model must beat before it is worth its complexity.",
+    "mean absolute error": "The average of the absolute forecast errors, in the units of the series. Abbreviated MAE.",
+    "root mean squared error": "The square root of the average squared forecast error, in the units of the series. It punishes large errors more than the mean absolute error. Abbreviated RMSE.",
+    "mean absolute percentage error": "The average of the absolute errors divided by the true values, in percent. Undefined at zero and explosive near zero. Abbreviated MAPE.",
+    "mean absolute scaled error": "The mean absolute error of a forecast divided by the mean absolute error of a simple reference forecast on the training data (here the seasonal naive one). Values below 1 beat that reference's in-sample error. Abbreviated MASE.",
+    "autocorrelation function": "The list of autocorrelations r_k for lags k = 0, 1, 2, …, usually drawn as a bar chart. Abbreviated ACF.",
+    "lag feature": "A feature that is a past value of the series, such as y_{t−1} or y_{t−24}, used to predict y_t.",
+    "rolling statistic": "A summary (mean, minimum, standard deviation…) of the values in a window that ends at the most recent known time step and moves forward with it.",
+    "backtesting": "Evaluating a forecasting method by pretending to stand at several past moments, forecasting from each with only the data known then, and comparing with what happened.",
+    "rolling-origin evaluation": "Backtesting with a sequence of forecast origins that move forward in time; at each origin the model is trained on the past and tested on the next block.",
+    "expanding window": "A rolling-origin scheme in which the training data always start at the beginning of the series, so the training set grows with each origin.",
+    "sliding window": "A rolling-origin scheme in which the training data have a fixed length and move forward with the origin, dropping the oldest values.",
+    "recursive forecasting": "Multi-step forecasting with one one-step model whose forecasts are fed back in as inputs for the next step.",
+    "direct forecasting": "Multi-step forecasting with a separate model for each horizon h, each trained to predict y_{t+h} from the values up to y_t.",
+    "exponential smoothing": "A family of forecasting methods whose forecast is a weighted average of past values with weights that shrink geometrically into the past.",
+    "Holt-Winters method": "Exponential smoothing with three smoothed parts, the level, the trend and the seasonal pattern, each updated at every step.",
+    "ARIMA": "Autoregressive integrated moving average: a model that predicts a series from its own past values (autoregressive part) and past forecast errors (moving-average part), after differencing it (integrated part) to remove trends.",
+    "prediction interval": "A range that should contain the future value with a stated probability, such as 80 percent. It widens as the horizon grows."
+  },
+  "references": [
+    { "text": "R. J. Hyndman, G. Athanasopoulos, Forecasting: Principles and Practice, 3rd ed., OTexts, online book. Chapters on time-series graphics and decomposition, the forecaster's toolbox (baselines, accuracy measures, time-series cross-validation), exponential smoothing and ARIMA models.", "url": "https://otexts.com/fpp3/" },
+    { "text": "R. J. Hyndman, A. B. Koehler, Another look at measures of forecast accuracy, International Journal of Forecasting 22(4), 679–688, 2006. Introduces the mean absolute scaled error (MASE)." },
+    { "text": "G. E. P. Box, G. M. Jenkins, G. C. Reinsel, G. M. Ljung, Time Series Analysis: Forecasting and Control, 5th ed., Wiley, 2015. The ARIMA modeling approach." },
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Chapter 10: sequence modeling with recurrent and recursive networks." },
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Background on linear regression and least squares, used here on lag features." },
+    { "text": "C. Bergmeir, R. J. Hyndman, B. Koo, A note on the validity of cross-validation for evaluating autoregressive time series prediction, Computational Statistics and Data Analysis 120, 70–83, 2018." },
+    { "text": "S. Makridakis, E. Spiliotis, V. Assimakopoulos, The M4 Competition: 100,000 time series and 61 forecasting methods, International Journal of Forecasting 36(1), 54–74, 2020." },
+    { "text": "S. Smyl, A hybrid method of exponential smoothing and recurrent neural networks for time series forecasting, International Journal of Forecasting 36(1), 75–85, 2020 (the winning method of M4)." },
+    { "text": "S. Makridakis, E. Spiliotis, V. Assimakopoulos, M5 accuracy competition: Results, findings, and conclusions, International Journal of Forecasting 38(4), 1346–1364, 2022." },
+    { "text": "D. Salinas, V. Flunkert, J. Gasthaus, DeepAR: Probabilistic forecasting with autoregressive recurrent networks, 2017.", "url": "https://arxiv.org/abs/1704.04110" },
+    { "text": "A. Zeng, M. Chen, L. Zhang, Q. Xu, Are Transformers effective for time series forecasting?, 2022.", "url": "https://arxiv.org/abs/2205.13504" },
+    { "text": "A. F. Ansari, L. Stella, C. Turkmen and colleagues, Chronos: Learning the language of time series, 2024.", "url": "https://arxiv.org/abs/2403.07815" },
+    { "text": "scikit-learn documentation: TimeSeriesSplit (version 1.4).", "url": "https://scikit-learn.org/1.4/modules/generated/sklearn.model_selection.TimeSeriesSplit.html" },
+    { "text": "statsmodels documentation: time series analysis (statsmodels.tsa), including ExponentialSmoothing and ARIMA.", "url": "https://www.statsmodels.org/stable/tsa.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c09-s06-head" data-title="Time-series forecasting">
+  <h2>Time-series forecasting</h2>
+  <p>Sensors, meters and logs produce numbers in time order, and the most common question about them is what comes next: tomorrow's load, next week's demand, the temperature of a bearing in an hour. This section gives you the basic toolkit: how to look at a series, which simple baselines to beat, how to measure error, how to turn forecasting into ordinary regression with lag features, and how to test a forecaster honestly by respecting time.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>describe a series by its trend, seasonality, noise and autocorrelation,</li>
+      <li>compute the naive, seasonal naive and moving-average baselines and explain why they are hard to beat,</li>
+      <li>score forecasts with MAE (mean absolute error), RMSE (root mean squared error), MAPE (mean absolute percentage error) and MASE (mean absolute scaled error), and avoid the MAPE trap,</li>
+      <li>build lag features, fit a regression on them, and forecast several steps ahead recursively or directly,</li>
+      <li>evaluate with rolling-origin backtesting instead of a random split, and choose between classical, boosted-tree and deep forecasters.</li>
+    </ul>
+  </div>
+  <div class="speaker">Ask what the students would most like to forecast in their own work. Keep two or three answers on the board and come back to them when choosing a model at the end.</div>
+</section>
+
+<section class="unit" data-id="c09-s06-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+  <figure>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 9.6, Time-series forecasting. Start here: a time series, with Trend, season, noise. Beat these: baselines, with Three baselines, Forecast a sensor, MAE, RMSE, MAPE, MASE. Add lags: as regression, with Autocorrelation, Lag features. Test honestly: ahead in time, with Backtesting, Recursive or direct. Choose: models, with Smoothing and ARIMA, Which model when, Prediction intervals, Practice."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="235" x2="320" y2="82" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="250" y="131.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="196" y="2" width="248" height="80" rx="12" style="stroke-width:2"/><foreignObject x="208" y="9.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">A time series</div></foreignObject><svg class="licon" x="384" y="8" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 13c3-8.4 6-8.4 9 0s6 8.4 9 0"/><circle class="i-f" cx="4.6" cy="10.2" r="1.2"/><circle class="i-f" cx="7.6" cy="5.4" r="1.2"/><circle class="i-f" cx="11.2" cy="11.4" r="1.2"/><circle class="i-f" cx="15.4" cy="19" r="1.2"/><circle class="i-f" cx="19.8" cy="14.6" r="1.2"/></svg></g><g class="p-slate"><foreignObject x="208" y="49.8" width="230" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-anatomy"><span class="secno"></span>Trend, season, noise</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="235" x2="206" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="183" y="180.5" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">beat these</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="6" y="104" width="200" height="126" rx="12" style="stroke-width:2"/><foreignObject x="18" y="111.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Baselines</div></foreignObject><svg class="licon" x="146" y="110" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="9" y="8" width="6" height="12.5" rx=".8"/><rect class="i-s" x="3" y="12" width="6" height="8.5" rx=".8"/><rect class="i-s" x="15" y="14.5" width="6" height="6" rx=".8"/><path class="i-f" d="M12 2.6l.9 1.9 2 .3-1.5 1.4.4 2-1.8-1-1.8 1 .4-2-1.5-1.4 2-.3z"/></svg></g><g class="p-teal"><foreignObject x="18" y="151.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-base"><span class="secno"></span>Three baselines</span></div></foreignObject></g><g class="p-teal"><foreignObject x="18" y="174.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-sim"><span class="secno"></span>Forecast a sensor</span></div></foreignObject></g><g class="p-teal"><foreignObject x="18" y="197.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-metrics"><span class="secno"></span>MAE, RMSE, MAPE, MASE</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="235" x2="434" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="323.5" y="180.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">add lags</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="434" y="115.5" width="200" height="103" rx="12" style="stroke-width:2"/><foreignObject x="446" y="122.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">As regression</div></foreignObject><svg class="licon" x="574" y="121.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="9.3" y="4" width="5.4" height="16"/><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9h17M3.5 14.5h17M9.3 4v16M14.7 4v16"/></svg></g><g class="p-gold"><foreignObject x="446" y="163.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-acf"><span class="secno"></span>Autocorrelation</span></div></foreignObject></g><g class="p-gold"><foreignObject x="446" y="186.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-lags"><span class="secno"></span>Lag features</span></div></foreignObject></g></g><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="235" x2="206" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="192.7" y="269.8" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">test honestly</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="271.5" width="200" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="278.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Ahead in time</div></foreignObject><svg class="licon" x="146" y="277.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5.5h18M3 10h18M3 14.5h18M3 19h18" style="stroke-width:3.4;stroke:var(--sfill)"/><path d="M3 5.5h4.5M7.5 10H12M12 14.5h4.5M16.5 19H21" style="stroke-width:3.4"/></svg></g><g class="p-blue"><foreignObject x="18" y="319.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-split"><span class="secno"></span>Backtesting</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="342.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-multi"><span class="secno"></span>Recursive or direct</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="235" x2="434" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="320.1" y="278.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">choose</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="434" y="248.5" width="200" height="149" rx="12" style="stroke-width:2"/><foreignObject x="446" y="255.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Models</div></foreignObject><svg class="licon" x="574" y="254.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 4 20 8 12 12 4 8Z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/></svg></g><g class="p-purple"><foreignObject x="446" y="296.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-classic"><span class="secno"></span>Smoothing and ARIMA</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="319.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-choose"><span class="secno"></span>Which model when</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="342.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-interval"><span class="secno"></span>Prediction intervals</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="365.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s06-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="235" rx="72.3" ry="35" style="stroke-width:2.4"/><foreignObject x="90" y="211.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">9.6</div></foreignObject><foreignObject x="90" y="229.8" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Time series</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: a time series, baselines, as regression, ahead in time and models. Each entry shows its subsection number; click one to go there.</figcaption>
+  </figure>
+  <div class="speaker">The center shows first; each click adds one branch: start here, beat these, add lags, test honestly, choose. One sentence per branch, then move on.</div>
+</section>
+
+<section class="unit" data-id="c09-s06-anatomy" data-title="Anatomy of a series">
+  <h3 class="sub">Anatomy of a series: trend, season and noise</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 330" role="img" aria-label="Three weeks of the hourly power draw of a building (simulated), split by classical decomposition into three parts. The observed series ranges from 32 to 65 kilowatts. The trend rises from 39.9 to 54.3 kilowatts. The daily season goes from −7.7 to plus 7.8 kilowatts, peaking at 2 pm. The remainder is noise with a standard deviation of 1.19 kilowatts."><g class="p-slate"><text class="pt h" x="8" y="40">observed y</text><text class="sm" x="8" y="58">32 to 65 kW</text><line class="axis" x1="150" y1="76" x2="750" y2="76" style="stroke-width:.8"/><polyline class="ps" points="150.0,71.5 151.2,72.8 152.4,72.2 153.6,71.8 154.8,71.6 156.0,69.0 157.2,64.7 158.3,61.1 159.5,59.9 160.7,59.0 161.9,56.6 163.1,53.6 164.3,54.7 165.5,52.5 166.7,53.0 167.9,53.1 169.1,53.9 170.3,55.1 171.5,56.0 172.7,56.8 173.9,60.2 175.0,61.2 176.2,65.7 177.4,67.7 178.6,68.5 179.8,70.0 181.0,71.9 182.2,72.8 183.4,71.9 184.6,69.1 185.8,67.9 187.0,64.7 188.2,61.3 189.4,56.9 190.6,53.7 191.7,50.7 192.9,49.9 194.1,48.7 195.3,47.0 196.5,45.4 197.7,49.2 198.9,48.8 200.1,49.9 201.3,52.6 202.5,56.3 203.7,60.7 204.9,61.8 206.1,62.3 207.3,63.1 208.4,64.1 209.6,65.9 210.8,68.7 212.0,68.0 213.2,65.4 214.4,65.4 215.6,61.7 216.8,58.0 218.0,54.1 219.2,53.4 220.4,51.7 221.6,50.0 222.8,50.0 224.0,46.1 225.1,47.4 226.3,47.9 227.5,50.2 228.7,50.2 229.9,51.7 231.1,54.9 232.3,62.1 233.5,64.6 234.7,65.8 235.9,66.4 237.1,69.0 238.3,66.8 239.5,69.2 240.7,69.0 241.8,65.4 243.0,63.1 244.2,57.4 245.4,55.0 246.6,53.7 247.8,51.6 249.0,50.8 250.2,50.3 251.4,47.2 252.6,45.6 253.8,44.0 255.0,46.9 256.2,46.3 257.4,49.9 258.5,50.8 259.7,55.5 260.9,60.1 262.1,62.5 263.3,63.6 264.5,65.7 265.7,68.2 266.9,70.5 268.1,71.6 269.3,68.6 270.5,64.8 271.7,62.6 272.9,61.3 274.1,56.5 275.2,55.3 276.4,52.9 277.6,48.8 278.8,50.0 280.0,47.1 281.2,46.9 282.4,46.4 283.6,47.2 284.8,48.4 286.0,49.6 287.2,53.7 288.4,54.5 289.6,56.9 290.8,59.1 291.9,60.6 293.1,62.4 294.3,63.4 295.5,64.8 296.7,67.3 297.9,66.3 299.1,65.4 300.3,64.6 301.5,60.4 302.7,57.6 303.9,55.4 305.1,53.2 306.3,49.2 307.5,46.1 308.6,42.7 309.8,42.6 311.0,41.7 312.2,41.4 313.4,42.6 314.6,49.8 315.8,50.6 317.0,53.5 318.2,56.4 319.4,59.1 320.6,61.5 321.8,63.4 323.0,65.6 324.2,68.9 325.3,67.9 326.5,67.4 327.7,63.1 328.9,61.0 330.1,57.8 331.3,55.9 332.5,53.2 333.7,49.8 334.9,49.1 336.1,45.8 337.3,44.2 338.5,45.1 339.7,48.2 340.9,47.0 342.0,48.3 343.2,50.7 344.4,53.1 345.6,52.8 346.8,56.2 348.0,59.1 349.2,63.9 350.4,62.8 351.6,63.0 352.8,62.4 354.0,62.8 355.2,60.9 356.4,59.3 357.6,56.7 358.7,54.9 359.9,54.4 361.1,49.5 362.3,49.7 363.5,46.9 364.7,44.7 365.9,44.5 367.1,42.4 368.3,42.7 369.5,44.2 370.7,44.9 371.9,47.9 373.1,48.4 374.3,51.4 375.4,55.5 376.6,61.3 377.8,64.9 379.0,64.0 380.2,64.9 381.4,65.4 382.6,62.3 383.8,63.5 385.0,62.2 386.2,60.0 387.4,55.8 388.6,53.6 389.8,51.0 391.0,50.0 392.1,45.3 393.3,41.8 394.5,41.3 395.7,40.5 396.9,42.7 398.1,43.9 399.3,43.1 400.5,45.4 401.7,45.0 402.9,50.3 404.1,52.9 405.3,56.6 406.5,58.5 407.7,60.8 408.8,63.1 410.0,64.7 411.2,59.3 412.4,59.3 413.6,61.1 414.8,59.2 416.0,54.7 417.2,52.3 418.4,46.9 419.6,42.9 420.8,41.4 422.0,40.6 423.2,40.9 424.4,41.2 425.5,43.1 426.7,41.4 427.9,40.7 429.1,45.5 430.3,49.9 431.5,54.9 432.7,58.1 433.9,64.2 435.1,66.0 436.3,63.8 437.5,64.6 438.7,62.9 439.9,63.0 441.1,58.8 442.2,57.2 443.4,55.7 444.6,49.2 445.8,47.8 447.0,47.3 448.2,44.0 449.4,41.7 450.6,38.2 451.8,38.8 453.0,37.1 454.2,36.6 455.4,39.3 456.6,41.0 457.8,44.8 458.9,43.9 460.1,48.8 461.3,52.7 462.5,57.1 463.7,59.6 464.9,60.9 466.1,60.6 467.3,61.9 468.5,61.6 469.7,62.2 470.9,60.7 472.1,53.3 473.3,49.4 474.5,48.3 475.6,47.5 476.8,45.6 478.0,42.4 479.2,39.9 480.4,39.5 481.6,40.3 482.8,37.6 484.0,38.1 485.2,40.6 486.4,43.3 487.6,46.7 488.8,53.8 490.0,55.1 491.2,58.4 492.3,61.1 493.5,62.6 494.7,61.5 495.9,63.1 497.1,63.9 498.3,60.5 499.5,56.9 500.7,55.7 501.9,51.5 503.1,48.8 504.3,45.0 505.5,44.0 506.7,39.7 507.9,36.0 509.0,34.4 510.2,33.7 511.4,40.4 512.6,39.9 513.8,41.1 515.0,43.2 516.2,46.5 517.4,48.9 518.6,50.9 519.8,54.0 521.0,56.9 522.2,56.6 523.4,59.7 524.6,58.2 525.7,57.8 526.9,58.0 528.1,56.4 529.3,55.0 530.5,50.5 531.7,46.8 532.9,44.6 534.1,43.1 535.3,39.6 536.5,36.0 537.7,35.1 538.9,34.1 540.1,35.3 541.3,36.4 542.4,38.7 543.6,40.5 544.8,45.6 546.0,47.0 547.2,50.2 548.4,52.3 549.6,55.2 550.8,56.4 552.0,59.2 553.2,57.4 554.4,59.6 555.6,59.4 556.8,56.2 558.0,51.0 559.1,48.0 560.3,45.6 561.5,44.7 562.7,41.6 563.9,38.6 565.1,33.9 566.3,32.3 567.5,34.7 568.7,31.8 569.9,34.3 571.1,37.8 572.3,37.8 573.5,41.3 574.7,45.2 575.8,48.0 577.0,49.7 578.2,51.1 579.4,55.7 580.6,53.9 581.8,53.7 583.0,54.8 584.2,55.3 585.4,54.8 586.6,51.7 587.8,49.6 589.0,47.1 590.2,42.2 591.4,38.6 592.5,36.8 593.7,33.7 594.9,30.7 596.1,32.7 597.3,34.0 598.5,33.5 599.7,34.5 600.9,37.1 602.1,38.6 603.3,44.1 604.5,49.4 605.7,52.9 606.9,54.3 608.1,56.8 609.2,58.0 610.4,59.0 611.6,58.6 612.8,57.9 614.0,54.4 615.2,50.1 616.4,47.8 617.6,44.8 618.8,42.3 620.0,38.1 621.2,35.4 622.4,31.2 623.6,32.2 624.8,31.3 625.9,31.1 627.1,33.1 628.3,34.1 629.5,39.0 630.7,38.2 631.9,43.8 633.1,45.3 634.3,50.1 635.5,50.5 636.7,53.2 637.9,54.2 639.1,54.6 640.3,52.6 641.5,52.4 642.6,55.1 643.8,52.6 645.0,48.3 646.2,45.1 647.4,40.2 648.6,35.7 649.8,33.7 651.0,34.2 652.2,30.4 653.4,28.6 654.6,30.0 655.8,28.4 657.0,31.9 658.2,36.6 659.3,39.6 660.5,40.9 661.7,45.7 662.9,45.5 664.1,50.0 665.3,50.6 666.5,51.4 667.7,52.6 668.9,51.0 670.1,52.7 671.3,48.6 672.5,46.7 673.7,44.9 674.9,40.7 676.0,36.3 677.2,33.0 678.4,28.4 679.6,26.3 680.8,24.7 682.0,26.7 683.2,27.8 684.4,28.8 685.6,31.3 686.8,33.8 688.0,36.5 689.2,38.7 690.4,42.7 691.6,46.4 692.7,50.2 693.9,53.2 695.1,52.0 696.3,52.6 697.5,51.0 698.7,52.1 699.9,52.7 701.1,50.7 702.3,44.9 703.5,39.9 704.7,36.6 705.9,35.2 707.1,32.7 708.3,31.1 709.4,30.1 710.6,33.1 711.8,33.4 713.0,33.5 714.2,32.0 715.4,34.2 716.6,35.0 717.8,39.2 719.0,42.9 720.2,51.5 721.4,51.6 722.6,51.6 723.8,49.7 725.0,51.3 726.1,50.8 727.3,50.8 728.5,50.4 729.7,48.3 730.9,45.1 732.1,39.3 733.3,36.3 734.5,34.6 735.7,31.6 736.9,29.2 738.1,29.0 739.3,26.6 740.5,30.0 741.7,30.8 742.8,31.1 744.0,35.4 745.2,37.1 746.4,37.9 747.6,40.6 748.8,46.3 750.0,49.4" style="fill:none;stroke-width:1.4"/></g><g class="p-blue"><text class="pt h" x="8" y="116">trend</text><text class="sm" x="8" y="134">39.9 → 54.3 kW</text><line class="axis" x1="150" y1="152" x2="750" y2="152" style="stroke-width:.8"/><polyline class="ps" points="164.3,137.3 165.5,137.2 166.7,137.2 167.9,137.2 169.1,137.2 170.3,137.2 171.5,137.3 172.7,137.4 173.9,137.5 175.0,137.5 176.2,137.4 177.4,137.3 178.6,137.1 179.8,136.9 181.0,136.7 182.2,136.5 183.4,136.2 184.6,136.0 185.8,135.7 187.0,135.5 188.2,135.3 189.4,135.2 190.6,135.1 191.7,135.0 192.9,134.7 194.1,134.5 195.3,134.2 196.5,134.0 197.7,133.9 198.9,133.7 200.1,133.6 201.3,133.5 202.5,133.3 203.7,133.2 204.9,133.1 206.1,133.2 207.3,133.2 208.4,133.2 209.6,133.2 210.8,133.2 212.0,133.3 213.2,133.3 214.4,133.3 215.6,133.3 216.8,133.2 218.0,133.2 219.2,133.3 220.4,133.5 221.6,133.6 222.8,133.8 224.0,133.9 225.1,133.9 226.3,133.9 227.5,134.0 228.7,133.9 229.9,133.8 231.1,133.6 232.3,133.6 233.5,133.5 234.7,133.5 235.9,133.4 237.1,133.4 238.3,133.3 239.5,133.2 240.7,133.1 241.8,133.0 243.0,132.9 244.2,132.9 245.4,132.9 246.6,132.9 247.8,132.8 249.0,132.7 250.2,132.6 251.4,132.6 252.6,132.7 253.8,132.8 255.0,132.9 256.2,132.8 257.4,132.8 258.5,132.9 259.7,133.0 260.9,133.1 262.1,133.1 263.3,133.1 264.5,133.1 265.7,133.0 266.9,133.1 268.1,133.2 269.3,133.2 270.5,133.3 271.7,133.3 272.9,133.3 274.1,133.4 275.2,133.3 276.4,133.2 277.6,133.0 278.8,132.9 280.0,132.7 281.2,132.5 282.4,132.3 283.6,132.2 284.8,132.1 286.0,132.2 287.2,132.2 288.4,132.2 289.6,132.2 290.8,132.3 291.9,132.3 293.1,132.2 294.3,132.0 295.5,131.8 296.7,131.7 297.9,131.4 299.1,131.2 300.3,131.1 301.5,131.0 302.7,130.9 303.9,130.9 305.1,130.9 306.3,130.9 307.5,130.9 308.6,131.0 309.8,131.1 311.0,131.2 312.2,131.3 313.4,131.2 314.6,131.1 315.8,131.0 317.0,130.9 318.2,130.8 319.4,130.7 320.6,130.6 321.8,130.6 323.0,130.6 324.2,130.7 325.3,130.9 326.5,131.2 327.7,131.4 328.9,131.5 330.1,131.6 331.3,131.7 332.5,131.6 333.7,131.6 334.9,131.7 336.1,131.7 337.3,131.7 338.5,131.5 339.7,131.2 340.9,131.0 342.0,130.8 343.2,130.6 344.4,130.5 345.6,130.4 346.8,130.3 348.0,130.2 349.2,130.1 350.4,130.1 351.6,130.0 352.8,130.0 354.0,129.8 355.2,129.6 356.4,129.5 357.6,129.4 358.7,129.2 359.9,129.1 361.1,129.1 362.3,129.1 363.5,129.2 364.7,129.2 365.9,129.3 367.1,129.4 368.3,129.4 369.5,129.5 370.7,129.6 371.9,129.7 373.1,129.8 374.3,129.8 375.4,129.8 376.6,129.8 377.8,129.8 379.0,129.7 380.2,129.6 381.4,129.5 382.6,129.4 383.8,129.4 385.0,129.4 386.2,129.3 387.4,129.2 388.6,129.1 389.8,129.0 391.0,128.9 392.1,128.6 393.3,128.4 394.5,128.3 395.7,128.3 396.9,128.2 398.1,128.1 399.3,127.9 400.5,127.9 401.7,127.9 402.9,127.8 404.1,127.7 405.3,127.5 406.5,127.2 407.7,127.1 408.8,127.1 410.0,127.1 411.2,127.1 412.4,127.1 413.6,127.0 414.8,126.9 416.0,127.0 417.2,127.2 418.4,127.4 419.6,127.7 420.8,128.0 422.0,128.2 423.2,128.3 424.4,128.3 425.5,128.4 426.7,128.4 427.9,128.3 429.1,128.2 430.3,128.0 431.5,127.8 432.7,127.7 433.9,127.7 435.1,127.8 436.3,127.7 437.5,127.6 438.7,127.5 439.9,127.3 441.1,127.1 442.2,127.1 443.4,127.1 444.6,126.9 445.8,126.7 447.0,126.4 448.2,126.2 449.4,125.9 450.6,125.7 451.8,125.5 453.0,125.4 454.2,125.4 455.4,125.4 456.6,125.6 457.8,125.6 458.9,125.5 460.1,125.6 461.3,125.6 462.5,125.6 463.7,125.7 464.9,125.7 466.1,125.8 467.3,125.8 468.5,125.9 469.7,125.9 470.9,125.9 472.1,125.9 473.3,125.9 474.5,126.0 475.6,126.2 476.8,126.3 478.0,126.3 479.2,126.4 480.4,126.5 481.6,126.5 482.8,126.6 484.0,126.6 485.2,126.5 486.4,126.4 487.6,126.5 488.8,126.6 490.0,126.6 491.2,126.5 492.3,126.4 493.5,126.2 494.7,126.1 495.9,125.8 497.1,125.7 498.3,125.8 499.5,125.9 500.7,125.9 501.9,125.9 503.1,125.8 504.3,125.6 505.5,125.4 506.7,125.2 507.9,125.0 509.0,124.8 510.2,124.7 511.4,124.5 512.6,124.3 513.8,124.2 515.0,124.2 516.2,124.2 517.4,124.1 518.6,124.1 519.8,124.0 521.0,124.0 522.2,124.0 523.4,124.0 524.6,124.0 525.7,123.9 526.9,123.8 528.1,123.6 529.3,123.5 530.5,123.5 531.7,123.4 532.9,123.4 534.1,123.3 535.3,123.2 536.5,123.2 537.7,123.2 538.9,123.2 540.1,123.2 541.3,123.2 542.4,123.3 543.6,123.2 544.8,123.0 546.0,123.0 547.2,122.9 548.4,122.9 549.6,122.9 550.8,122.8 552.0,122.7 553.2,122.7 554.4,122.6 555.6,122.5 556.8,122.4 558.0,122.3 559.1,122.2 560.3,122.1 561.5,122.0 562.7,121.9 563.9,121.7 565.1,121.6 566.3,121.5 567.5,121.3 568.7,121.1 569.9,121.0 571.1,120.8 572.3,120.8 573.5,120.9 574.7,120.9 575.8,120.9 577.0,120.8 578.2,120.7 579.4,120.7 580.6,120.6 581.8,120.5 583.0,120.6 584.2,120.6 585.4,120.5 586.6,120.4 587.8,120.3 589.0,120.3 590.2,120.3 591.4,120.4 592.5,120.5 593.7,120.6 594.9,120.7 596.1,120.9 597.3,121.1 598.5,121.2 599.7,121.3 600.9,121.2 602.1,121.2 603.3,121.1 604.5,121.0 605.7,121.0 606.9,121.0 608.1,120.9 609.2,120.9 610.4,120.9 611.6,120.8 612.8,120.7 614.0,120.7 615.2,120.7 616.4,120.8 617.6,120.8 618.8,120.7 620.0,120.5 621.2,120.4 622.4,120.2 623.6,120.1 624.8,119.9 625.9,119.7 627.1,119.4 628.3,119.3 629.5,119.4 630.7,119.5 631.9,119.5 633.1,119.5 634.3,119.4 635.5,119.3 636.7,119.3 637.9,119.3 639.1,119.2 640.3,119.2 641.5,119.0 642.6,118.9 643.8,118.8 645.0,118.8 646.2,118.7 647.4,118.7 648.6,118.6 649.8,118.5 651.0,118.4 652.2,118.3 653.4,118.2 654.6,118.1 655.8,118.1 657.0,118.0 658.2,117.7 659.3,117.5 660.5,117.4 661.7,117.2 662.9,117.1 664.1,116.9 665.3,116.6 666.5,116.3 667.7,116.2 668.9,116.1 670.1,116.1 671.3,116.1 672.5,116.0 673.7,115.9 674.9,115.7 676.0,115.6 677.2,115.6 678.4,115.6 679.6,115.7 680.8,115.7 682.0,115.8 683.2,115.8 684.4,115.7 685.6,115.8 686.8,116.0 688.0,116.1 689.2,116.1 690.4,116.0 691.6,116.1 692.7,116.2 693.9,116.4 695.1,116.6 696.3,116.9 697.5,117.1 698.7,117.3 699.9,117.5 701.1,117.5 702.3,117.4 703.5,117.4 704.7,117.4 705.9,117.6 707.1,117.7 708.3,117.7 709.4,117.6 710.6,117.5 711.8,117.5 713.0,117.5 714.2,117.4 715.4,117.3 716.6,117.2 717.8,117.2 719.0,117.2 720.2,117.2 721.4,117.2 722.6,117.1 723.8,117.0 725.0,116.9 726.1,116.7 727.3,116.5 728.5,116.5 729.7,116.5 730.9,116.6 732.1,116.6 733.3,116.5 734.5,116.3 735.7,116.2" style="fill:none;stroke-width:1.4"/></g><g class="p-teal"><text class="pt h" x="8" y="192">daily season</text><text class="sm" x="8" y="210">range -7.7 to +7.8 kW</text><line class="axis" x1="150" y1="228" x2="750" y2="228" style="stroke-width:.8"/><line x1="150" y1="197.0" x2="750" y2="197.0" style="stroke:var(--line);stroke-dasharray:3 3"/><polyline class="ps" points="150.0,217.4 151.2,219.3 152.4,220.8 153.6,220.7 154.8,219.5 156.0,215.9 157.2,211.0 158.3,203.4 159.5,197.2 160.7,191.0 161.9,186.1 163.1,180.3 164.3,176.0 165.5,173.2 166.7,172.8 167.9,174.0 169.1,175.7 170.3,178.2 171.5,184.0 172.7,188.2 173.9,195.6 175.0,202.9 176.2,210.2 177.4,214.9 178.6,217.4 179.8,219.3 181.0,220.8 182.2,220.7 183.4,219.5 184.6,215.9 185.8,211.0 187.0,203.4 188.2,197.2 189.4,191.0 190.6,186.1 191.7,180.3 192.9,176.0 194.1,173.2 195.3,172.8 196.5,174.0 197.7,175.7 198.9,178.2 200.1,184.0 201.3,188.2 202.5,195.6 203.7,202.9 204.9,210.2 206.1,214.9 207.3,217.4 208.4,219.3 209.6,220.8 210.8,220.7 212.0,219.5 213.2,215.9 214.4,211.0 215.6,203.4 216.8,197.2 218.0,191.0 219.2,186.1 220.4,180.3 221.6,176.0 222.8,173.2 224.0,172.8 225.1,174.0 226.3,175.7 227.5,178.2 228.7,184.0 229.9,188.2 231.1,195.6 232.3,202.9 233.5,210.2 234.7,214.9 235.9,217.4 237.1,219.3 238.3,220.8 239.5,220.7 240.7,219.5 241.8,215.9 243.0,211.0 244.2,203.4 245.4,197.2 246.6,191.0 247.8,186.1 249.0,180.3 250.2,176.0 251.4,173.2 252.6,172.8 253.8,174.0 255.0,175.7 256.2,178.2 257.4,184.0 258.5,188.2 259.7,195.6 260.9,202.9 262.1,210.2 263.3,214.9 264.5,217.4 265.7,219.3 266.9,220.8 268.1,220.7 269.3,219.5 270.5,215.9 271.7,211.0 272.9,203.4 274.1,197.2 275.2,191.0 276.4,186.1 277.6,180.3 278.8,176.0 280.0,173.2 281.2,172.8 282.4,174.0 283.6,175.7 284.8,178.2 286.0,184.0 287.2,188.2 288.4,195.6 289.6,202.9 290.8,210.2 291.9,214.9 293.1,217.4 294.3,219.3 295.5,220.8 296.7,220.7 297.9,219.5 299.1,215.9 300.3,211.0 301.5,203.4 302.7,197.2 303.9,191.0 305.1,186.1 306.3,180.3 307.5,176.0 308.6,173.2 309.8,172.8 311.0,174.0 312.2,175.7 313.4,178.2 314.6,184.0 315.8,188.2 317.0,195.6 318.2,202.9 319.4,210.2 320.6,214.9 321.8,217.4 323.0,219.3 324.2,220.8 325.3,220.7 326.5,219.5 327.7,215.9 328.9,211.0 330.1,203.4 331.3,197.2 332.5,191.0 333.7,186.1 334.9,180.3 336.1,176.0 337.3,173.2 338.5,172.8 339.7,174.0 340.9,175.7 342.0,178.2 343.2,184.0 344.4,188.2 345.6,195.6 346.8,202.9 348.0,210.2 349.2,214.9 350.4,217.4 351.6,219.3 352.8,220.8 354.0,220.7 355.2,219.5 356.4,215.9 357.6,211.0 358.7,203.4 359.9,197.2 361.1,191.0 362.3,186.1 363.5,180.3 364.7,176.0 365.9,173.2 367.1,172.8 368.3,174.0 369.5,175.7 370.7,178.2 371.9,184.0 373.1,188.2 374.3,195.6 375.4,202.9 376.6,210.2 377.8,214.9 379.0,217.4 380.2,219.3 381.4,220.8 382.6,220.7 383.8,219.5 385.0,215.9 386.2,211.0 387.4,203.4 388.6,197.2 389.8,191.0 391.0,186.1 392.1,180.3 393.3,176.0 394.5,173.2 395.7,172.8 396.9,174.0 398.1,175.7 399.3,178.2 400.5,184.0 401.7,188.2 402.9,195.6 404.1,202.9 405.3,210.2 406.5,214.9 407.7,217.4 408.8,219.3 410.0,220.8 411.2,220.7 412.4,219.5 413.6,215.9 414.8,211.0 416.0,203.4 417.2,197.2 418.4,191.0 419.6,186.1 420.8,180.3 422.0,176.0 423.2,173.2 424.4,172.8 425.5,174.0 426.7,175.7 427.9,178.2 429.1,184.0 430.3,188.2 431.5,195.6 432.7,202.9 433.9,210.2 435.1,214.9 436.3,217.4 437.5,219.3 438.7,220.8 439.9,220.7 441.1,219.5 442.2,215.9 443.4,211.0 444.6,203.4 445.8,197.2 447.0,191.0 448.2,186.1 449.4,180.3 450.6,176.0 451.8,173.2 453.0,172.8 454.2,174.0 455.4,175.7 456.6,178.2 457.8,184.0 458.9,188.2 460.1,195.6 461.3,202.9 462.5,210.2 463.7,214.9 464.9,217.4 466.1,219.3 467.3,220.8 468.5,220.7 469.7,219.5 470.9,215.9 472.1,211.0 473.3,203.4 474.5,197.2 475.6,191.0 476.8,186.1 478.0,180.3 479.2,176.0 480.4,173.2 481.6,172.8 482.8,174.0 484.0,175.7 485.2,178.2 486.4,184.0 487.6,188.2 488.8,195.6 490.0,202.9 491.2,210.2 492.3,214.9 493.5,217.4 494.7,219.3 495.9,220.8 497.1,220.7 498.3,219.5 499.5,215.9 500.7,211.0 501.9,203.4 503.1,197.2 504.3,191.0 505.5,186.1 506.7,180.3 507.9,176.0 509.0,173.2 510.2,172.8 511.4,174.0 512.6,175.7 513.8,178.2 515.0,184.0 516.2,188.2 517.4,195.6 518.6,202.9 519.8,210.2 521.0,214.9 522.2,217.4 523.4,219.3 524.6,220.8 525.7,220.7 526.9,219.5 528.1,215.9 529.3,211.0 530.5,203.4 531.7,197.2 532.9,191.0 534.1,186.1 535.3,180.3 536.5,176.0 537.7,173.2 538.9,172.8 540.1,174.0 541.3,175.7 542.4,178.2 543.6,184.0 544.8,188.2 546.0,195.6 547.2,202.9 548.4,210.2 549.6,214.9 550.8,217.4 552.0,219.3 553.2,220.8 554.4,220.7 555.6,219.5 556.8,215.9 558.0,211.0 559.1,203.4 560.3,197.2 561.5,191.0 562.7,186.1 563.9,180.3 565.1,176.0 566.3,173.2 567.5,172.8 568.7,174.0 569.9,175.7 571.1,178.2 572.3,184.0 573.5,188.2 574.7,195.6 575.8,202.9 577.0,210.2 578.2,214.9 579.4,217.4 580.6,219.3 581.8,220.8 583.0,220.7 584.2,219.5 585.4,215.9 586.6,211.0 587.8,203.4 589.0,197.2 590.2,191.0 591.4,186.1 592.5,180.3 593.7,176.0 594.9,173.2 596.1,172.8 597.3,174.0 598.5,175.7 599.7,178.2 600.9,184.0 602.1,188.2 603.3,195.6 604.5,202.9 605.7,210.2 606.9,214.9 608.1,217.4 609.2,219.3 610.4,220.8 611.6,220.7 612.8,219.5 614.0,215.9 615.2,211.0 616.4,203.4 617.6,197.2 618.8,191.0 620.0,186.1 621.2,180.3 622.4,176.0 623.6,173.2 624.8,172.8 625.9,174.0 627.1,175.7 628.3,178.2 629.5,184.0 630.7,188.2 631.9,195.6 633.1,202.9 634.3,210.2 635.5,214.9 636.7,217.4 637.9,219.3 639.1,220.8 640.3,220.7 641.5,219.5 642.6,215.9 643.8,211.0 645.0,203.4 646.2,197.2 647.4,191.0 648.6,186.1 649.8,180.3 651.0,176.0 652.2,173.2 653.4,172.8 654.6,174.0 655.8,175.7 657.0,178.2 658.2,184.0 659.3,188.2 660.5,195.6 661.7,202.9 662.9,210.2 664.1,214.9 665.3,217.4 666.5,219.3 667.7,220.8 668.9,220.7 670.1,219.5 671.3,215.9 672.5,211.0 673.7,203.4 674.9,197.2 676.0,191.0 677.2,186.1 678.4,180.3 679.6,176.0 680.8,173.2 682.0,172.8 683.2,174.0 684.4,175.7 685.6,178.2 686.8,184.0 688.0,188.2 689.2,195.6 690.4,202.9 691.6,210.2 692.7,214.9 693.9,217.4 695.1,219.3 696.3,220.8 697.5,220.7 698.7,219.5 699.9,215.9 701.1,211.0 702.3,203.4 703.5,197.2 704.7,191.0 705.9,186.1 707.1,180.3 708.3,176.0 709.4,173.2 710.6,172.8 711.8,174.0 713.0,175.7 714.2,178.2 715.4,184.0 716.6,188.2 717.8,195.6 719.0,202.9 720.2,210.2 721.4,214.9 722.6,217.4 723.8,219.3 725.0,220.8 726.1,220.7 727.3,219.5 728.5,215.9 729.7,211.0 730.9,203.4 732.1,197.2 733.3,191.0 734.5,186.1 735.7,180.3 736.9,176.0 738.1,173.2 739.3,172.8 740.5,174.0 741.7,175.7 742.8,178.2 744.0,184.0 745.2,188.2 746.4,195.6 747.6,202.9 748.8,210.2 750.0,214.9" style="fill:none;stroke-width:1.4"/></g><g class="p-rose"><text class="pt h" x="8" y="268">remainder</text><text class="sm" x="8" y="286">sd 1.19 kW</text><line class="axis" x1="150" y1="304" x2="750" y2="304" style="stroke-width:.8"/><line x1="150" y1="273.0" x2="750" y2="273.0" style="stroke:var(--line);stroke-dasharray:3 3"/><polyline class="ps" points="164.3,287.3 165.5,284.1 166.7,286.9 167.9,285.3 169.1,284.9 170.3,285.0 171.5,277.0 172.7,271.4 173.9,270.2 175.0,260.1 176.2,264.4 177.4,264.2 178.6,263.0 179.8,266.5 181.0,272.5 182.2,277.7 183.4,277.0 184.6,273.7 185.8,279.4 187.0,282.1 188.2,280.8 189.4,275.3 190.6,271.9 191.7,271.8 192.9,278.1 194.1,279.6 195.3,274.0 196.5,265.8 197.7,279.2 198.9,273.1 200.1,266.8 201.3,270.3 202.5,271.7 203.7,275.9 204.9,266.3 206.1,259.0 207.3,256.9 208.4,257.4 209.6,261.8 210.8,273.7 212.0,273.0 213.2,269.6 214.4,279.1 215.6,278.9 216.8,275.9 218.0,271.9 219.2,278.6 220.4,282.4 221.6,283.2 222.8,288.0 224.0,272.0 225.1,274.8 226.3,273.6 227.5,278.0 228.7,266.8 229.9,265.3 231.1,264.2 232.3,280.5 233.5,276.3 234.7,272.4 235.9,269.7 237.1,277.1 238.3,265.2 239.5,275.8 240.7,277.6 241.8,270.4 243.0,270.8 244.2,262.4 245.4,264.7 246.6,271.5 247.8,273.1 249.0,281.5 250.2,288.2 251.4,281.0 252.6,274.7 253.8,265.4 255.0,273.7 256.2,266.2 257.4,270.1 258.5,265.2 259.7,269.4 260.9,274.0 262.1,269.4 263.3,264.4 264.5,268.5 265.7,275.0 266.9,282.0 268.1,286.4 269.3,276.0 270.5,266.8 271.7,267.5 272.9,277.0 274.1,268.6 275.2,276.5 276.4,277.1 277.6,272.1 278.8,286.2 280.0,280.0 281.2,280.9 282.4,277.3 283.6,277.9 284.8,278.0 286.0,271.5 287.2,280.3 288.4,268.4 289.6,264.0 290.8,258.6 291.9,255.7 293.1,258.4 294.3,259.5 295.5,263.2 296.7,274.7 297.9,273.4 299.1,278.1 300.3,285.1 301.5,283.0 302.7,283.9 303.9,287.2 305.1,287.7 306.3,282.6 307.5,278.0 308.6,268.7 309.8,268.8 311.0,262.2 312.2,257.4 313.4,257.5 314.6,276.6 315.8,272.2 317.0,270.1 318.2,267.8 319.4,265.2 320.6,266.1 321.8,269.0 323.0,274.2 324.2,285.0 325.3,280.3 326.5,279.1 327.7,267.6 328.9,268.0 330.1,269.6 331.3,273.7 332.5,274.5 333.7,270.2 334.9,278.8 336.1,273.4 337.3,272.5 338.5,277.9 339.7,289.6 340.9,282.0 342.0,283.5 343.2,282.9 344.4,285.1 345.6,269.3 346.8,269.6 348.0,267.4 349.2,278.5 350.4,269.0 351.6,265.8 352.8,260.8 354.0,263.4 355.2,258.5 356.4,259.6 357.6,259.0 358.7,267.1 359.9,278.2 361.1,270.1 362.3,280.8 363.5,280.3 364.7,279.4 365.9,283.8 367.1,275.1 368.3,274.1 369.5,276.7 370.7,274.0 371.9,274.8 373.1,268.2 374.3,265.6 375.4,268.6 376.6,278.0 377.8,283.8 379.0,275.4 380.2,275.8 381.4,275.6 382.6,262.7 383.8,270.0 385.0,272.2 386.2,273.2 387.4,271.1 388.6,274.5 389.8,276.5 391.0,282.7 392.1,275.8 393.3,270.3 394.5,274.3 395.7,271.8 396.9,279.1 398.1,281.4 399.3,273.3 400.5,272.0 401.7,261.9 402.9,269.6 404.1,266.5 405.3,268.2 406.5,267.8 407.7,272.9 408.8,278.8 410.0,282.6 411.2,260.2 412.4,262.5 413.6,277.7 414.8,279.7 416.0,275.8 417.2,276.9 418.4,265.8 419.6,257.9 420.8,261.7 422.0,266.1 423.2,272.7 424.4,274.4 425.5,280.2 426.7,269.4 427.9,261.7 429.1,271.1 430.3,281.9 431.5,288.8 432.7,288.1 433.9,298.9 435.1,297.1 436.3,283.0 437.5,282.7 438.7,273.3 439.9,274.9 441.1,260.4 442.2,260.9 443.4,264.7 444.6,253.2 445.8,260.7 447.0,271.7 448.2,269.2 449.4,272.0 450.6,266.9 451.8,275.6 453.0,269.7 454.2,265.2 455.4,273.0 456.6,274.5 457.8,278.8 458.9,266.8 460.1,272.5 461.3,274.5 462.5,278.1 463.7,278.9 464.9,279.3 466.1,273.8 467.3,276.2 468.5,274.5 469.7,279.5 470.9,280.7 472.1,259.4 473.3,258.3 474.5,265.3 475.6,273.4 476.8,275.2 478.0,273.2 479.2,271.1 480.4,274.3 481.6,278.7 482.8,264.7 484.0,263.0 485.2,269.1 486.4,269.0 487.6,274.7 488.8,289.1 490.0,280.3 491.2,280.0 492.3,282.5 493.5,284.3 494.7,276.5 495.9,281.3 497.1,285.2 498.3,272.7 499.5,264.6 500.7,269.6 501.9,267.2 503.1,268.3 504.3,265.8 505.5,272.2 506.7,266.6 507.9,260.4 509.0,259.7 510.2,258.5 511.4,285.0 512.6,280.5 513.8,280.5 515.0,278.0 516.2,283.7 517.4,279.0 518.6,273.1 519.8,271.6 521.0,274.7 522.2,268.3 523.4,277.3 524.6,268.3 525.7,267.1 526.9,271.1 528.1,271.9 529.3,276.4 530.5,273.2 531.7,270.0 532.9,273.4 534.1,277.4 535.3,274.4 536.5,267.8 537.7,269.8 538.9,266.7 540.1,269.2 541.3,269.9 542.4,274.4 543.6,271.1 544.8,284.7 546.0,276.2 547.2,275.1 548.4,269.2 549.6,272.4 550.8,272.7 552.0,280.9 553.2,270.4 554.4,280.5 555.6,282.0 556.8,276.3 558.0,264.8 559.1,268.0 560.3,270.6 561.5,279.7 562.7,276.8 563.9,276.7 565.1,265.7 566.3,264.9 567.5,276.8 568.7,263.2 569.9,270.9 571.1,280.8 572.3,269.7 573.5,275.5 574.7,276.8 575.8,274.0 577.0,267.0 578.2,264.1 579.4,278.7 580.6,267.1 581.8,263.7 583.0,268.6 584.2,273.0 585.4,278.6 586.6,275.8 587.8,282.2 589.0,284.6 590.2,276.1 591.4,270.8 592.5,274.3 593.7,269.4 594.9,261.8 596.1,270.0 597.3,272.4 598.5,266.4 599.7,265.4 600.9,264.9 602.1,263.3 603.3,271.7 604.5,279.5 605.7,279.6 606.9,276.4 608.1,282.3 609.2,283.3 610.4,285.0 611.6,283.6 612.8,283.4 614.0,275.8 615.2,267.6 616.4,273.3 617.6,272.7 618.8,274.9 620.0,268.1 621.2,269.0 622.4,260.1 623.6,270.8 624.8,268.3 625.9,266.3 627.1,272.2 628.3,271.9 629.5,280.4 630.7,268.6 631.9,277.3 633.1,269.2 634.3,274.9 635.5,267.8 636.7,274.0 637.9,274.0 639.1,273.1 640.3,265.3 641.5,267.3 642.6,286.5 643.8,286.3 645.0,283.5 646.2,282.6 647.4,274.5 648.6,265.7 649.8,269.7 651.0,280.5 652.2,270.4 653.4,264.1 654.6,268.2 655.8,257.9 657.0,268.1 658.2,277.6 659.3,282.6 660.5,274.0 661.7,280.3 662.9,265.3 664.1,275.6 665.3,274.1 666.5,275.0 667.7,277.8 668.9,271.3 670.1,280.9 671.3,271.1 672.5,273.3 673.7,281.5 674.9,276.5 676.0,271.1 677.2,267.2 678.4,259.3 679.6,259.0 680.8,257.4 682.0,266.5 683.2,268.8 684.4,269.5 685.6,275.0 686.8,273.1 688.0,275.5 689.2,270.3 690.4,272.2 691.6,273.2 692.7,279.4 693.9,285.7 695.1,276.1 696.3,274.7 697.5,267.3 698.7,273.2 699.9,282.7 701.1,284.0 702.3,274.9 703.5,266.2 704.7,264.4 705.9,268.0 707.1,268.8 708.3,270.5 709.4,272.3 710.6,285.8 711.8,284.8 713.0,282.0 714.2,271.3 715.4,269.2 716.6,264.3 717.8,267.4 719.0,268.3 720.2,290.0 721.4,281.1 722.6,276.5 723.8,264.9 725.0,269.2 726.1,268.3 727.3,270.9 728.5,276.8 729.7,277.7 730.9,279.3 732.1,267.1 733.3,267.2 734.5,270.9 735.7,270.6" style="fill:none;stroke-width:1.4"/></g><text class="sm" x="150.0" y="322" text-anchor="middle">day 0</text><text class="sm" x="350.4" y="322" text-anchor="middle">day 7</text><text class="sm" x="550.8" y="322" text-anchor="middle">day 14</text><text class="sm" x="751.2" y="322" text-anchor="middle">day 21</text></svg>
+    <figcaption><b>Figure.</b> Three weeks of a building's hourly power draw (simulated), split by classical decomposition. Observed = trend + daily season + remainder.</figcaption>
+  </figure>
+  <p class="f">Look before you model: a slow <b>trend</b>, a repeating <b>season</b>, and what is left, the <b>remainder</b>.</p>
+  <p class="notes-only">A <dfn>time series</dfn> is a sequence of measurements of one quantity at successive, usually equally spaced times: \(\class{sym-y}{y_1}, y_2, \dots, y_t\). Section 9.2 met sequences as inputs to recurrent networks. Here the job is narrower and very common: given the values up to the <dfn>forecast origin</dfn> \(\class{sym-T}{T}\), predict \(y_{T+1}, \dots, y_{T+h}\). The number of steps ahead, \(\class{sym-h}{h}\), is the <dfn>forecast horizon</dfn>, and the forecast of \(y_{T+h}\) is written \(\class{sym-yhat}{\hat y_{T+h|T}}\): "the value at \(T + h\), given what was known at \(T\)".</p>
+  <p class="notes-only">What makes a time series different from the tables of Chapter 4 is that the rows are not independent. The power draw at 3 pm is close to the draw at 2 pm, and similar to the draw at 3 pm yesterday. That dependence on the past is <dfn>autocorrelation</dfn>, and it is both the opportunity (the past tells you about the future) and the danger (a careless evaluation lets the model peek at neighbors it will not have in use).</p>
+  <p class="notes-only">The figure uses the series that runs through this section: three weeks of hourly power draw of a building, simulated so that every number can be checked. It was built as 40 kW, plus a drift of 0.03 kW per hour, plus a daily cycle of ±8 kW that peaks at 2 pm, plus noise that carries over from hour to hour. Three patterns are typical. A <dfn>trend</dfn> is the slow, long-term movement: here demand creeps up as equipment is added. <dfn>Seasonality</dfn> is a pattern with a fixed, known period \(\class{sym-m}{m}\): \(m = 24\) for a daily cycle in hourly data, \(m = 7\) for a weekly cycle in daily data, and series often carry both. The remainder is what neither explains. A series whose mean, spread and autocorrelation do not change over time is called <dfn>stationary</dfn>; a trend or a season makes a series non-stationary, and many classical models first remove them.</p>
+  <p class="notes-only"><dfn>Classical decomposition</dfn> estimates the three parts in three lines. The trend is a moving average over exactly one season, centered on each hour (a 24-hour window averages the daily cycle away). The seasonal part is the average, over all days, of the detrended value at each hour of the day, shifted to average zero. The remainder is what is left. On this series the trend climbs from 39.9 to 54.3 kW over the three weeks, the daily pattern runs from −7.7 kW at 2 am to +7.8 kW at 2 pm, and the remainder has a standard deviation of 1.19 kW. This is the additive form, observed = trend + season + remainder. When the seasonal swing grows with the level (sales that double, with a holiday peak that doubles too), use the multiplicative form, or take logarithms first so that it becomes additive.</p>
+  <div class="speaker">Point at each row and ask what a forecaster must get right for it: the trend tells you the level next week, the season tells you the shape of tomorrow, the remainder tells you how wrong you will be at best.</div>
+</section>
+
+<section class="unit" data-id="c09-s06-base" data-title="Baselines first">
+  <h3 class="sub">Baselines first</h3>
+  <div class="ccards">
+    <div class="ccard p-slate f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 16l4-5 4 3 3-6"/><path d="M14 8h7" stroke-dasharray="2 2"/><circle cx="14" cy="8" r="1.6"/></svg><b>Naive</b>Repeat the last value: \(\hat y_{T+h|T} = y_T\).</div>
+    <div class="ccard p-teal f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 14c2-6 4-6 6 0s4 6 6 0"/><path d="M14 14c2-6 4-6 6 0" stroke-dasharray="2 2"/></svg><b>Seasonal naive</b>Repeat the same hour of the last day: \(\hat y_{T+h|T} = y_{T+h-km}\).</div>
+    <div class="ccard p-gold f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 15l3-5 3 4 3-6 3 5"/><path d="M2 11h12"/><path d="M15 11h7" stroke-dasharray="2 2"/></svg><b>Moving average</b>Repeat the mean of the last day: \(\hat y = \tfrac1m\sum_{j=0}^{m-1} y_{T-j}\).</div>
+  </div>
+  <div class="f" data-widget="predict" data-answer="2" data-why="The building's draw follows a strong daily cycle. Only the seasonal naive forecast reproduces that cycle; the other two are flat lines that miss it by up to 8 kW at the peaks and troughs.">
+    <p class="pq">Hourly power with a strong daily cycle. Which baseline has the lowest mean absolute error over the next 48 hours?</p>
+    <ul><li>Naive (the last value)</li><li>Moving average (the mean of the last 24 hours)</li><li>Seasonal naive (the same hour yesterday)</li><li>All three are about the same</li></ul>
+  </div>
+  <p class="notes-only">Before any model, compute the forecasts that need no model at all. A <dfn>baseline</dfn> is a simple method that a proposed model must beat to justify its complexity, and in forecasting the simple methods are surprisingly strong. The <dfn>naive forecast</dfn> repeats the last observed value for every horizon. It is the best possible forecast for a random walk, such as many prices, and hard to beat at one step ahead for any smooth series. The <dfn>seasonal naive forecast</dfn> repeats the value one season ago: the same hour yesterday, or the same day last week. In symbols \(\hat y_{T+h|T} = y_{T+h-km}\), where \(k\) is the number of whole seasons needed to reach back into the observed past (\(k = 1\) for \(h \le m\), \(k = 2\) for the second day ahead, and so on). For a series dominated by a stable cycle it is often the strongest baseline. The moving average forecast repeats the mean of the last \(m\) values; it smooths away noise, but also any cycle. A fourth one, the drift method, extends the line from the first to the last value; it is worth adding when the trend is strong.</p>
+  <p class="notes-only">Baselines are hard to beat for a simple reason: much of what is predictable in a series is the level and the cycle, and they capture exactly that, with no parameters to overfit. The standard forecasting textbook by Hyndman and Athanasopoulos (in the references) calls such methods extremely simple and surprisingly effective, and uses them as benchmarks throughout. Vote on the question, then try it in the next unit.</p>
+  <div class="speaker">One card per click, and draw each forecast by hand on a sketch of a daily cycle. Then the vote. Do not reveal: the next slide is the playground where the class checks its answer.</div>
+</section>
+
+<section class="unit" data-id="c09-s06-sim" data-title="Playground: forecast a sensor">
+  <h3 class="sub">Forecast a sensor</h3>
+  <div class="bench reveal-target" data-widget="c9tsfc" data-title="Playground · Forecast a sensor"></div>
+  <p class="notes-only">The playground simulates the same kind of series as the figure: 21 days of hourly power draw with a drift, a daily swing and noise that carries over from hour to hour (its random numbers differ from the Python cells, so the values do not match them exactly). At the origin, marked "now", each method forecasts up to 72 hours ahead. The dashed line is what really happened; the bars compare the mean absolute error of all four methods over the chosen horizon, and the tiles give the error of the selected one. The fourth method, a linear model on lags 1, 2 and 24, is explained two units on.</p>
+  <p class="notes-only">Things to try. At the defaults (drift 0.03 kW per hour, swing 8 kW, noise 1 kW, horizon 48 hours) the seasonal naive forecast has a mean absolute error of 2.31 kW, the naive one 7.26 kW and the moving average 5.76 kW; press New noise a few times and the order of the three baselines stays the same. Set the daily swing to 0: the cycle is gone, the seasonal naive forecast only copies yesterday's noise, and the plain naive forecast wins (1.27 kW). The seasonal naive error stays at exactly 2.31 kW, because a cycle that repeats perfectly cancels when you subtract yesterday. Raise the drift to 0.08 kW per hour: yesterday is now about 2 kW too low at every hour, and the linear model on lags, which can learn the level change, wins (2.36 kW against 3.98 kW). Move the horizon from 1 to 72 hours and watch every error grow.</p>
+  <div class="speaker">Settle the vote at the defaults. Then let the class choose what to break: swing to zero, drift up, noise up. Every time, ask which method should win before looking at the bars.</div>
+</section>
+
+<section class="unit" data-id="c09-s06-metrics" data-title="Measuring forecast error">
+  <h3 class="sub">Measuring forecast error: MAE, RMSE, MAPE and MASE</h3>
+  <p class="f" style="font-size:.85em">Mean absolute error (MAE), root mean squared error (RMSE), mean absolute percentage error (MAPE), mean absolute scaled error (MASE):</p>
+  <div class="eq f">$$ \text{MAE} = \tfrac1n\sum |e_t| \qquad \text{RMSE} = \sqrt{\tfrac1n\sum e_t^2} \qquad \text{MAPE} = \tfrac{100}{n}\sum \Bigl|\frac{e_t}{y_t}\Bigr| \qquad \text{MASE} = \frac{\text{MAE}}{Q} $$</div>
+  <div class="example f" data-title="Four errors, four metrics">
+    <div class="ex-prob"><p>A workshop's power draw over four hours is \(y = (20, 22, 2, 25)\) kW, and a forecast gave \((21, 20, 4, 24)\) kW. On the training data, the seasonal naive forecast had a mean absolute error of \(Q = 3\) kW. Compute the four metrics.</p></div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span><b>Errors.</b> \(e = y - \hat y = (-1, 2, -2, 1)\) kW.</span></li>
+      <li><span><b>MAE</b> \(= (1 + 2 + 2 + 1)/4 = 1.5\) kW. <b>RMSE</b> \(= \sqrt{(1 + 4 + 4 + 1)/4} = \sqrt{2.5} = 1.58\) kW.</span></li>
+      <li><span><b>MAPE</b> \(= \tfrac{100}{4}\bigl(\tfrac{1}{20} + \tfrac{2}{22} + \tfrac{2}{2} + \tfrac{1}{25}\bigr) = 29.5\%\). <b>MASE</b> \(= 1.5 / 3 = 0.50\).</span></li>
+    </ol>
+    <p class="ex-ans">MAE 1.5 kW, RMSE 1.58 kW, MAPE 29.5% (one hour near zero contributes 25 of the 29.5 points), MASE 0.50.</p></div>
+  </div>
+  <p class="notes-only">Every metric starts from the forecast errors \(\class{sym-e}{e_t} = y_t - \hat y_t\) over a test period of \(n\) steps. The <dfn>mean absolute error</dfn> (MAE) is their average size, in the units of the series: "off by 1.5 kW on average". The <dfn>root mean squared error</dfn> (RMSE) squares before averaging, so one large miss counts more than several small ones; it is always at least the MAE, and a big gap between the two means a few large errors. Use MAE when every kilowatt of error costs the same, RMSE when large misses are disproportionately expensive (a grid operator short of capacity at the peak).</p>
+  <p class="notes-only">The <dfn>mean absolute percentage error</dfn> (MAPE) divides each error by the true value, which makes it unit-free and easy to report. It has a trap: when a true value is near zero, the ratio explodes, and when it is zero the metric is undefined. In the example one hour at 2 kW contributes 25 of the 29.5 percentage points. Night-time power, sales of a slow item, or temperatures in degrees Celsius around freezing all hit this. MAPE also treats over- and under-forecasts differently, and it only makes sense for quantities with a true zero (a temperature in Celsius has none).</p>
+  <p class="notes-only">The <dfn>mean absolute scaled error</dfn> (MASE, Hyndman and Koehler, 2006) divides the test MAE by a scale \(\class{sym-q}{Q}\) taken from the training data: the mean absolute error of a simple forecast there. For seasonal data the usual choice, and the one used throughout this section, is the seasonal naive forecast, \(Q = \frac{1}{N-m}\sum_{t=m+1}^{N} |y_t - y_{t-m}|\) over the \(N\) training values; for data without a season, use the one-step naive forecast (\(m = 1\)). MASE is unit-free, works at zero, and has a fixed reference point: below 1, the forecast's test error is smaller than the seasonal naive forecast's one-step-of-a-season error on the training data. That is not the same as beating the seasonal naive forecast on the test period, which you should also compute directly. Use MASE to compare across series measured in different units, or to report a single number for many series.</p>
+  <div class="speaker">Do the four computations on the board. Then cover the third hour and recompute MAPE: 29.5% becomes 6%. Ask which number a manager would see on a dashboard, and what they would conclude.</div>
+</section>
+
+<section class="unit" data-id="c09-s06-acf" data-title="Autocorrelation">
+  <h3 class="sub">Autocorrelation: which past values matter?</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 300" role="img" aria-label="Autocorrelation function of the hourly power series for lags 0 to 48. It starts at 1, is 0.96 at lag 1, falls to −0.26 at lag 12, rises again to 0.89 at lag 24 and 0.82 at lag 48. A gray band at plus and minus 0.087 marks values that pure noise would give."><line class="axis" x1="60" y1="150" x2="740" y2="150"/><line class="axis" x1="60" y1="30" x2="60" y2="270"/><rect x="60" y="140.4" width="680" height="19.2" style="fill:var(--sunk)"/><text class="sm" x="54" y="44.0" text-anchor="end">1</text><text class="sm" x="54" y="99.0" text-anchor="end">0.5</text><text class="sm" x="54" y="209.0" text-anchor="end">-0.5</text><text class="sm" x="54" y="264.0" text-anchor="end">-1</text><text class="sm" x="54" y="154" text-anchor="end">0</text><g class="p-blue"><line class="ps" x1="68.0" y1="150" x2="68.0" y2="40.0" style="stroke-width:5"/></g><text class="sm" x="68.0" y="278" text-anchor="middle">0</text><g class="p-blue"><line class="ps" x1="81.8" y1="150" x2="81.8" y2="43.9" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="95.7" y1="150" x2="95.7" y2="51.8" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="109.5" y1="150" x2="109.5" y2="63.3" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="123.3" y1="150" x2="123.3" y2="77.6" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="137.2" y1="150" x2="137.2" y2="94.0" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="151.0" y1="150" x2="151.0" y2="111.4" style="stroke-width:5"/></g><text class="sm" x="151.0" y="278" text-anchor="middle">6</text><g class="p-blue"><line class="ps" x1="164.8" y1="150" x2="164.8" y2="128.7" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="178.7" y1="150" x2="178.7" y2="144.8" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="192.5" y1="150" x2="192.5" y2="158.8" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="206.3" y1="150" x2="206.3" y2="169.5" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="220.2" y1="150" x2="220.2" y2="176.3" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="234.0" y1="150" x2="234.0" y2="178.6" style="stroke-width:5"/></g><text class="sm" x="234.0" y="278" text-anchor="middle">12</text><g class="p-blue"><line class="ps" x1="247.8" y1="150" x2="247.8" y2="176.5" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="261.7" y1="150" x2="261.7" y2="170.1" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="275.5" y1="150" x2="275.5" y2="159.9" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="289.3" y1="150" x2="289.3" y2="146.7" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="303.2" y1="150" x2="303.2" y2="131.4" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="317.0" y1="150" x2="317.0" y2="115.0" style="stroke-width:5"/></g><text class="sm" x="317.0" y="278" text-anchor="middle">18</text><g class="p-blue"><line class="ps" x1="330.8" y1="150" x2="330.8" y2="98.6" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="344.7" y1="150" x2="344.7" y2="83.2" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="358.5" y1="150" x2="358.5" y2="70.1" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="372.3" y1="150" x2="372.3" y2="60.1" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="386.2" y1="150" x2="386.2" y2="53.9" style="stroke-width:5"/></g><g class="p-gold"><line class="ps" x1="400.0" y1="150" x2="400.0" y2="52.0" style="stroke-width:5"/></g><text class="sm" x="400.0" y="278" text-anchor="middle">24</text><g class="p-blue"><line class="ps" x1="413.8" y1="150" x2="413.8" y2="54.6" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="427.7" y1="150" x2="427.7" y2="61.6" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="441.5" y1="150" x2="441.5" y2="72.0" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="455.3" y1="150" x2="455.3" y2="85.5" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="469.2" y1="150" x2="469.2" y2="101.1" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="483.0" y1="150" x2="483.0" y2="117.8" style="stroke-width:5"/></g><text class="sm" x="483.0" y="278" text-anchor="middle">30</text><g class="p-blue"><line class="ps" x1="496.8" y1="150" x2="496.8" y2="134.4" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="510.7" y1="150" x2="510.7" y2="149.8" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="524.5" y1="150" x2="524.5" y2="163.1" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="538.3" y1="150" x2="538.3" y2="173.3" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="552.2" y1="150" x2="552.2" y2="179.6" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="566.0" y1="150" x2="566.0" y2="181.7" style="stroke-width:5"/></g><text class="sm" x="566.0" y="278" text-anchor="middle">36</text><g class="p-blue"><line class="ps" x1="579.8" y1="150" x2="579.8" y2="179.6" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="593.7" y1="150" x2="593.7" y2="173.3" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="607.5" y1="150" x2="607.5" y2="163.5" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="621.3" y1="150" x2="621.3" y2="150.5" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="635.2" y1="150" x2="635.2" y2="135.6" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="649.0" y1="150" x2="649.0" y2="119.7" style="stroke-width:5"/></g><text class="sm" x="649.0" y="278" text-anchor="middle">42</text><g class="p-blue"><line class="ps" x1="662.8" y1="150" x2="662.8" y2="103.9" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="676.7" y1="150" x2="676.7" y2="89.2" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="690.5" y1="150" x2="690.5" y2="76.5" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="704.3" y1="150" x2="704.3" y2="67.1" style="stroke-width:5"/></g><g class="p-blue"><line class="ps" x1="718.2" y1="150" x2="718.2" y2="61.2" style="stroke-width:5"/></g><g class="p-gold"><line class="ps" x1="732.0" y1="150" x2="732.0" y2="59.5" style="stroke-width:5"/></g><text class="sm" x="732.0" y="278" text-anchor="middle">48</text>
+      <text class="sm" x="101.8" y="30" text-anchor="middle">lag 1: 0.96</text>
+      <text class="sm" x="234.0" y="194.6" text-anchor="middle">lag 12: −0.26</text>
+      <g class="p-gold"><text class="pt h" x="400.0" y="28" text-anchor="middle">lag 24: 0.89</text><text class="pt h" x="738.0" y="28" text-anchor="end">lag 48: 0.82</text></g>
+      <text class="sm" x="400" y="296" text-anchor="middle">lag k (hours)</text>
+      <text class="sm" x="16" y="150" transform="rotate(-90 16 150)" text-anchor="middle">autocorrelation</text>
+    </svg>
+    <figcaption><b>Figure.</b> The autocorrelation function of the three-week series. Peaks every 24 hours reveal the daily cycle; the gray band (±0.087) is where values from pure noise would fall.</figcaption>
+  </figure>
+  <p class="f">Peaks at 24 and 48 say: give the model <b>yesterday at the same hour</b>, not just the last hour.</p>
+  <p class="notes-only">The autocorrelation at lag \(k\), \(\class{sym-r}{r_k}\), is the correlation between the series and a copy of itself shifted by \(k\) steps:</p>
+  <div class="eq notes-only">$$ \class{sym-r}{r_k} \;=\; \frac{\sum_{t=k+1}^{n} (y_t - \bar y)(y_{t-k} - \bar y)}{\sum_{t=1}^{n} (y_t - \bar y)^2}, $$</div>
+  <p class="notes-only">where \(\bar y\) is the mean of the \(n\) values. The list \(r_0 = 1, r_1, r_2, \dots\) drawn as bars is the <dfn>autocorrelation function</dfn> (ACF). It is the first plot to draw for a new series. On the building series \(r_1 = 0.96\): consecutive hours are almost the same. The correlation falls to −0.26 at lag 12, because 2 am and 2 pm sit on opposite sides of the cycle, and climbs back to 0.89 at lag 24 and 0.82 at lag 48. A peak at lag \(m\) and its multiples is the signature of a season of length \(m\). If the series contained only independent noise, about 95 percent of the \(r_k\) would fall inside \(\pm 1.96/\sqrt{n} = \pm0.087\) for \(n = 504\), the gray band.</p>
+  <p class="notes-only">Two cautions. A trend alone makes the ACF decay slowly and stay positive for many lags, because every value is correlated with its neighbors through the shared level; remove the trend (or take differences \(y_t - y_{t-1}\)) to see the remaining structure. And the ACF counts indirect links: \(y_t\) correlates with \(y_{t-2}\) partly because both correlate with \(y_{t-1}\). The partial autocorrelation function (PACF) removes those intermediate links and is the classical tool for choosing the order of an autoregressive model. For lag features, a practical rule is enough: include the most recent few lags, the seasonal lags (24, and 168 for a weekly cycle in hourly data), and check by backtesting which ones help.</p>
+  <div class="speaker">Ask for the story behind each feature of the plot before saying it: the near-1 at lag 1, the dip at 12, the peak at 24. Then ask which lags they would feed a model.</div>
+</section>
+
+<section class="unit" data-id="c09-s06-lags" data-title="Lag features">
+  <h3 class="sub">Lag features turn forecasting into regression</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 300" role="img" aria-label="The first eight hourly values of the series, 33.1, 32.2, 32.6, 32.9, 33.0, 34.7, 37.6 and 40.1 kilowatts, become a table. Each row holds the three previous values and their mean as features and the current value as the target. The row for hour 5 has features 33.0, 32.9 and 32.6, mean 32.83, and target 34.7.">
+      <text class="h" x="20" y="24">The series, hour by hour</text>
+      <g class="p-slate"><rect class="pf" x="20" y="36" width="84" height="44" rx="6"/><text class="pt h" x="62" y="56" text-anchor="middle">33.1</text><text class="sm" x="62" y="73" text-anchor="middle">hour 0</text></g><g class="p-slate"><rect class="pf" x="110" y="36" width="84" height="44" rx="6"/><text class="pt h" x="152" y="56" text-anchor="middle">32.2</text><text class="sm" x="152" y="73" text-anchor="middle">hour 1</text></g><g class="p-blue"><rect class="pf" x="200" y="36" width="84" height="44" rx="6"/><text class="pt h" x="242" y="56" text-anchor="middle">32.6</text><text class="sm" x="242" y="73" text-anchor="middle">hour 2</text></g><g class="p-blue"><rect class="pf" x="290" y="36" width="84" height="44" rx="6"/><text class="pt h" x="332" y="56" text-anchor="middle">32.9</text><text class="sm" x="332" y="73" text-anchor="middle">hour 3</text></g><g class="p-blue"><rect class="pf" x="380" y="36" width="84" height="44" rx="6"/><text class="pt h" x="422" y="56" text-anchor="middle">33.0</text><text class="sm" x="422" y="73" text-anchor="middle">hour 4</text></g><g class="p-gold"><rect class="pf" x="470" y="36" width="84" height="44" rx="6"/><text class="pt h" x="512" y="56" text-anchor="middle">34.7</text><text class="sm" x="512" y="73" text-anchor="middle">hour 5</text></g><g class="p-slate"><rect class="pf" x="560" y="36" width="84" height="44" rx="6"/><text class="pt h" x="602" y="56" text-anchor="middle">37.6</text><text class="sm" x="602" y="73" text-anchor="middle">hour 6</text></g><g class="p-slate"><rect class="pf" x="650" y="36" width="84" height="44" rx="6"/><text class="pt h" x="692" y="56" text-anchor="middle">40.1</text><text class="sm" x="692" y="73" text-anchor="middle">hour 7</text></g>
+      <text class="h" x="20" y="120">The table a regression model sees</text>
+      <text class="sm" x="60" y="146" text-anchor="middle">hour t</text><text class="h" x="150" y="146" text-anchor="middle">y(t−1)</text><text class="h" x="260" y="146" text-anchor="middle">y(t−2)</text><text class="h" x="370" y="146" text-anchor="middle">y(t−3)</text><text class="h" x="490" y="146" text-anchor="middle">mean of 3</text><text class="h" x="640" y="146" text-anchor="middle">y(t)</text><line x1="20" y1="154" x2="740" y2="154" style="stroke:var(--line)"/><text x="60" y="174" text-anchor="middle">3</text><g class="p-blue"><text class="pt" x="150" y="174" text-anchor="middle">32.6</text></g><g class="p-blue"><text class="pt" x="260" y="174" text-anchor="middle">32.2</text></g><g class="p-blue"><text class="pt" x="370" y="174" text-anchor="middle">33.1</text></g><g class="p-teal"><text class="pt" x="490" y="174" text-anchor="middle">32.63</text></g><g class="p-gold"><text class="pt" x="640" y="174" text-anchor="middle">32.9</text></g><text x="60" y="198" text-anchor="middle">4</text><g class="p-blue"><text class="pt" x="150" y="198" text-anchor="middle">32.9</text></g><g class="p-blue"><text class="pt" x="260" y="198" text-anchor="middle">32.6</text></g><g class="p-blue"><text class="pt" x="370" y="198" text-anchor="middle">32.2</text></g><g class="p-teal"><text class="pt" x="490" y="198" text-anchor="middle">32.57</text></g><g class="p-gold"><text class="pt" x="640" y="198" text-anchor="middle">33.0</text></g><g class="p-gold"><rect class="pf" x="20" y="206" width="720" height="22" rx="4" style="stroke-width:1"/></g><text x="60" y="222" text-anchor="middle">5</text><g class="p-blue"><text class="pt" x="150" y="222" text-anchor="middle">33.0</text></g><g class="p-blue"><text class="pt" x="260" y="222" text-anchor="middle">32.9</text></g><g class="p-blue"><text class="pt" x="370" y="222" text-anchor="middle">32.6</text></g><g class="p-teal"><text class="pt" x="490" y="222" text-anchor="middle">32.83</text></g><g class="p-gold"><text class="pt" x="640" y="222" text-anchor="middle">34.7</text></g><text x="60" y="246" text-anchor="middle">6</text><g class="p-blue"><text class="pt" x="150" y="246" text-anchor="middle">34.7</text></g><g class="p-blue"><text class="pt" x="260" y="246" text-anchor="middle">33.0</text></g><g class="p-blue"><text class="pt" x="370" y="246" text-anchor="middle">32.9</text></g><g class="p-teal"><text class="pt" x="490" y="246" text-anchor="middle">33.53</text></g><g class="p-gold"><text class="pt" x="640" y="246" text-anchor="middle">37.6</text></g><text x="60" y="270" text-anchor="middle">7</text><g class="p-blue"><text class="pt" x="150" y="270" text-anchor="middle">37.6</text></g><g class="p-blue"><text class="pt" x="260" y="270" text-anchor="middle">34.7</text></g><g class="p-blue"><text class="pt" x="370" y="270" text-anchor="middle">33.0</text></g><g class="p-teal"><text class="pt" x="490" y="270" text-anchor="middle">35.10</text></g><g class="p-gold"><text class="pt" x="640" y="270" text-anchor="middle">40.1</text></g><text class="sm" x="565" y="146" text-anchor="middle">→</text>
+    </svg>
+    <figcaption><b>Figure.</b> A window slides along the series. Each position gives one row: the last three values (lags 1, 2, 3) and their rolling mean as features, the current value as the target. Highlighted: the row for hour 5.</figcaption>
+  </figure>
+  <p class="f">Any regression model (Chapter 4) can now forecast: linear, a tree ensemble, a neural network.</p>
+  <p class="notes-only">A <dfn>lag feature</dfn> is a past value of the series used as an input: \(y_{t-1}\), \(y_{t-2}\), \(y_{t-24}\). Slide a window along the series, and every position becomes one row of an ordinary table: the lags are the features and the current value is the target. A series of \(n\) values with a largest lag of \(p\) gives \(n - p\) rows. From there, everything from Chapter 4 applies. The simplest choice is least squares (Section 4.1), which with lags only is a linear autoregressive model, the "AR" in the autoregressive integrated moving average (ARIMA) models that come later in this section.</p>
+  <p class="notes-only">Three kinds of features are usually added. <dfn>Rolling statistic</dfn>s summarize a window that ends at the newest known value: the mean, minimum, maximum or standard deviation of the last 24 hours, for example. Calendar features describe the time stamp itself: hour of day, day of week, holiday or not. And external variables known in advance help a lot when they exist: the weather forecast for tomorrow, a production schedule. Each feature must be available at the moment the forecast is made. A centered moving average, a rolling window that includes the current hour, or tomorrow's measured temperature all leak the future into the inputs and produce a model that looks excellent in testing and fails in use.</p>
+  <p class="notes-only">The code at the end of this section fits least squares on lags 1, 2 and 24 of the building series. The weights come out as about \(1.01\), \(-0.40\) and \(0.37\) with an intercept of 1.3 kW: the newest value dominates, the second corrects for the noise that carries over, and yesterday's value at the same hour brings in the daily shape. Forecasting the last 48 hours of the three weeks from the 456 hours before them, it scores a mean absolute error of 1.91 kW, which is worse than the seasonal naive forecast's 1.27 kW on the same split. One split proves little; the next unit shows how to evaluate properly, and there the two methods tie at a 24-hour horizon while the lag model is clearly better one hour ahead.</p>
+  <div class="speaker">Build the table row by row on the board from the strip of eight numbers. Then ask: which columns could you add? Someone will propose tomorrow's temperature; ask whether you would know it at forecast time.</div>
+</section>
+
+<section class="unit" data-id="c09-s06-split" data-title="Backtesting">
+  <h3 class="sub">Backtesting: evaluate as you will forecast</h3>
+  <div class="bench" data-widget="c9tsbt" data-title="Explainer · Rolling origin or random split?"></div>
+  <p class="notes-only">Sections 3.4 and 4.5 showed why time-ordered data must be split by time. Here is the full procedure for a forecaster. <dfn>Backtesting</dfn> means pretending to stand at moments in the past, forecasting from each with only what was known then, and comparing with what happened. <dfn>Rolling-origin evaluation</dfn> does this at a sequence of forecast origins that move forward: train on everything up to the origin, forecast the next block, record the error, move the origin, repeat, and average. With an <dfn>expanding window</dfn> the training data always start at the beginning, as in the explainer; with a <dfn>sliding window</dfn> they keep a fixed length and drop the oldest values, which suits a process that changes over time. scikit-learn's <code>TimeSeriesSplit</code> produces expanding-window folds, and its <code>max_train_size</code> option turns them into sliding ones.</p>
+  <p class="notes-only">The explainer forecasts 24 hours ahead with 5-nearest neighbors: each row's features are the last 24 hourly values, and the prediction is the average target of the five most similar past windows. When the forecast is 24 hours ahead, the last 23 training rows before an origin would have targets that are not yet known, so they are dropped. This gap is the <code>gap</code> option of <code>TimeSeriesSplit</code>, and it is needed whenever the target or a feature window reaches past the origin. On the series with drift, the five rolling origins give an average mean absolute error of 2.29 kW. A random 5-fold split of the same rows reports 1.06 kW, less than half. The reason is that a nearest-neighbor forecaster can only repeat values it has seen. Under drift the future reaches levels the past never had, and the random split hides this by always supplying a neighbor from the future. Without drift the gap shrinks to 1.33 against 1.16 kW. The Python cells at the end repeat the experiment with NumPy's random numbers (2.35 against 1.22 kW with drift, 1.27 against 1.24 without).</p>
+  <p class="notes-only">So a random split is not always badly wrong. Bergmeir, Hyndman and Koo (2018) showed that ordinary k-fold cross-validation is valid for purely autoregressive models whose errors are uncorrelated. The cells confirm that a linear lag model scores about the same either way. But you rarely know in advance that your model and data meet those conditions, and a rolling origin answers the question you actually care about. Make it the default.</p>
+  <div class="box pit notes-only"><b>Pitfall · Leaking through preprocessing</b>
+    <p>Standardizing the series with the mean and standard deviation of the whole series, filling gaps by interpolating between neighbors, or detrending with a centered moving average all use future values. Fit every preprocessing step inside each fold on the training part only, and apply it unchanged to the test part, exactly as Section 3.4 prescribes for any pipeline.</p>
+  </div>
+  <div class="speaker">Step through the five origins and let the class read each fold error. At Random split, ask why the test ticks are scattered. At Compare, switch to No drift: the gap shrinks to a few percent of the error. The point is not that random splits always lie, but that they test interpolation when you need extrapolation.</div>
+</section>
+
+<section class="unit" data-id="c09-s06-multi" data-title="Several steps ahead">
+  <h3 class="sub">Several steps ahead: recursive or direct</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 270" role="img" aria-label="Two ways to forecast three steps ahead. Recursive: one model predicts the next step, and its forecast is appended to the inputs to predict the step after, three times. Direct: three separate models, each predicting one horizon from the same known values.">
+      <g class="p-blue"><text class="pt h" x="20" y="26">Recursive: one model, used again and again</text></g>
+      <g class="p-slate">
+        <rect class="pf" x="20" y="44" width="170" height="40" rx="6"/><text class="pt" x="105" y="69" text-anchor="middle">known: … y<tspan dy="4" style="font-size:.72em">T−1</tspan><tspan dy="-4"> </tspan>, y<tspan dy="4" style="font-size:.72em">T</tspan><tspan dy="-4"> </tspan></text>
+      </g>
+      <g class="p-blue">
+        <rect class="pf" x="240" y="44" width="80" height="40" rx="6"/><text class="pt h" x="280" y="69" text-anchor="middle">model</text>
+        <rect class="pf" x="390" y="44" width="80" height="40" rx="6"/><text class="pt h" x="430" y="69" text-anchor="middle">model</text>
+        <rect class="pf" x="540" y="44" width="80" height="40" rx="6"/><text class="pt h" x="580" y="69" text-anchor="middle">model</text>
+        <path class="ps" d="M190,64 H236 M320,64 H386 M470,64 H536 M620,64 H660" style="fill:none;stroke-width:2"/>
+      </g>
+      <g class="p-purple">
+        <text class="pt h" x="353" y="104" text-anchor="middle">ŷ<tspan dy="4" style="font-size:.72em">T+1</tspan><tspan dy="-4"> </tspan></text><text class="pt h" x="503" y="104" text-anchor="middle">ŷ<tspan dy="4" style="font-size:.72em">T+2</tspan><tspan dy="-4"> </tspan></text><text class="pt h" x="690" y="69" text-anchor="middle">ŷ<tspan dy="4" style="font-size:.72em">T+3</tspan><tspan dy="-4"> </tspan></text>
+        <path class="ps" d="M353,110 C353,130 380,130 400,90 M503,110 C503,130 530,130 550,90" style="fill:none;stroke-width:1.6;stroke-dasharray:4 3"/>
+      </g>
+      <text class="sm" x="240" y="134">each forecast is fed back in as an input: errors can pile up</text>
+      <g class="p-teal"><text class="pt h" x="20" y="166">Direct: one model per horizon</text></g>
+      <g class="p-slate"><rect class="pf" x="20" y="196" width="170" height="40" rx="6"/><text class="pt" x="105" y="221" text-anchor="middle">known: … y<tspan dy="4" style="font-size:.72em">T−1</tspan><tspan dy="-4"> </tspan>, y<tspan dy="4" style="font-size:.72em">T</tspan><tspan dy="-4"> </tspan></text></g>
+      <g class="p-teal">
+        <rect class="pf" x="300" y="176" width="110" height="26" rx="6"/><text class="pt h" x="355" y="194" text-anchor="middle">model h = 1</text>
+        <rect class="pf" x="300" y="208" width="110" height="26" rx="6"/><text class="pt h" x="355" y="226" text-anchor="middle">model h = 2</text>
+        <rect class="pf" x="300" y="240" width="110" height="26" rx="6"/><text class="pt h" x="355" y="258" text-anchor="middle">model h = 3</text>
+        <path class="ps" d="M190,216 L296,189 M190,216 L296,221 M190,216 L296,253 M410,189 H456 M410,221 H456 M410,253 H456" style="fill:none;stroke-width:2"/>
+      </g>
+      <g class="p-purple"><text class="pt h" x="466" y="194">ŷ<tspan dy="4" style="font-size:.72em">T+1</tspan><tspan dy="-4"> </tspan></text><text class="pt h" x="466" y="226">ŷ<tspan dy="4" style="font-size:.72em">T+2</tspan><tspan dy="-4"> </tspan></text><text class="pt h" x="466" y="258">ŷ<tspan dy="4" style="font-size:.72em">T+3</tspan><tspan dy="-4"> </tspan></text></g>
+      <text class="sm" x="560" y="214">no feedback, but</text><text class="sm" x="560" y="230">one model per step</text>
+    </svg>
+    <figcaption><b>Figure.</b> Two strategies for a three-step forecast. Recursive reuses one one-step model; direct trains one model per horizon on the same inputs.</figcaption>
+  </figure>
+  <p class="notes-only">A one-step model predicts \(y_{T+1}\) from the values up to \(y_T\). For a 48-hour forecast you need 48 steps, and there are two standard ways to get them. <dfn>Recursive forecasting</dfn> uses the one-step model repeatedly: predict \(\hat y_{T+1}\), append it to the history as if it had been observed, predict \(\hat y_{T+2}\), and so on. It needs one model and produces any horizon, but each step builds on earlier forecasts, so errors can accumulate, and the model is used on inputs (its own forecasts) that are smoother than the real data it was trained on. The lag model in the playground and in the code is recursive.</p>
+  <p class="notes-only"><dfn>Direct forecasting</dfn> trains a separate model for each horizon \(h\), with the target \(y_{t+h}\) and the same features known at \(t\). Nothing is fed back, so errors do not compound, and each model can use whatever features help most at its horizon. The costs are \(H\) models to train and forecasts for neighboring horizons that may not join smoothly. Hybrids exist, such as one model with the horizon as an extra input, or one network with \(H\) outputs (the many-to-many shape of Section 9.2). The backtest explainer above is direct: its nearest-neighbor model predicts 24 hours ahead in one jump. The winning entry of the M5 competition averaged both kinds, recursive and non-recursive gradient-boosted tree models. Which is better depends on the data, so compare them by backtesting.</p>
+  <div class="speaker">Trace the dashed arrows in the top row: the second model input is a forecast, not a measurement. Ask what happens if the first forecast is 3 kW too high.</div>
+</section>
+
+<section class="unit" data-id="c09-s06-classic" data-title="Classical models">
+  <h3 class="sub">Classical models: exponential smoothing and autoregressive models</h3>
+  <div class="ccards">
+    <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V14M8 20V11M12 20V8M16 20V6M20 20V4"/><path d="M3 4l17 0" stroke-dasharray="2 2"/></svg><b>Exponential smoothing</b>A weighted average of the past whose weights shrink geometrically: \(\hat y_{T+1} = \alpha y_T + (1-\alpha)\hat y_T\).</div>
+    <div class="ccard p-teal f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M2 17c2-5 4-5 6 0s4 5 6 0 4-5 6 0"/><path d="M2 20L22 10"/></svg><b>Holt-Winters</b>Smooth three parts at once: the level, the trend and the seasonal pattern.</div>
+    <div class="ccard p-purple f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12h4l2-5 4 10 2-5h4"/><circle cx="4" cy="12" r="1.5"/><circle cx="20" cy="12" r="1.5"/></svg><b>Autoregressive integrated moving average (ARIMA)</b>Difference away the trend, then predict from the series' own past values and past errors.</div>
+  </div>
+  <p class="f">Few parameters, fast, built-in prediction intervals: still the default for a handful of short series.</p>
+  <p class="notes-only"><dfn>Exponential smoothing</dfn> sits between the naive forecast and the mean. The simple version updates a level: the new forecast is \(\class{sym-alpha}{\alpha}\) times the newest value plus \(1 - \alpha\) times the old forecast. Unrolling the update shows that the forecast is a weighted average of all past values with weights \(\alpha, \alpha(1-\alpha), \alpha(1-\alpha)^2, \dots\), shrinking geometrically into the past. With \(\alpha = 1\) it is the naive forecast; with \(\alpha\) near 0 it is almost the long-run mean. The <dfn>Holt-Winters method</dfn> (after Holt, and Winters) applies the same idea to three parts at once: a level, a trend (the slope, also smoothed) and a seasonal pattern with one value per position in the cycle. Its forecast for \(h\) steps ahead is the level, plus \(h\) times the trend, plus the seasonal value for that hour. The smoothing parameters are fitted by minimizing the one-step errors on the training data.</p>
+  <p class="notes-only"><dfn>ARIMA</dfn> (autoregressive integrated moving average, Box and Jenkins) takes a different view. Difference the series \(d\) times to make it stationary (the "integrated" part), then predict each value from its own last \(p\) values (the autoregressive part, a linear model on lag features as in the previous units) and from the last \(q\) forecast errors (the moving-average part, not to be confused with the moving-average forecast). Seasonal ARIMA adds the same three parts at lag \(m\). Both families are statistical models with an explicit noise model, so they come with prediction intervals. The statsmodels library implements both; the listing at the end of this section fits them to the building series.</p>
+  <div class="logo-grid compact notes-only" data-widget="logos">
+    <a href="https://www.statsmodels.org/" data-logo="statsmodels"><b>statsmodels</b><span>exponential smoothing, ARIMA, ACF</span></a>
+    <a href="https://www.sktime.net/" data-logo="sktime"><b>sktime</b><span>one interface for many forecasters</span></a>
+    <a href="https://unit8co.github.io/darts/" data-logo="darts"><b>Darts</b><span>from ARIMA to deep forecasters</span></a>
+    <a href="https://meta.github.io/prophet/" data-logo="prophet"><b>Prophet</b><span>trend and seasonality curves</span></a>
+    <a href="https://scikit-learn.org/" data-logo="scikitlearn"><b>scikit-learn</b><span>TimeSeriesSplit, regression on lags</span></a>
+  </div>
+  <div class="speaker">Show the two extremes of alpha with your hands: 1 follows every wiggle, near 0 draws a flat line. Then say that ARIMA's AR part is exactly the lag regression from two slides ago.</div>
+</section>
+
+<section class="unit" data-id="c09-s06-choose" data-title="Which model when?">
+  <h3 class="sub">Which model when? Classical, boosted trees or deep networks</h3>
+  <div class="ccards">
+    <div class="ccard p-slate f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 17l5-5 4 3 6-7 3 3"/></svg><b>One short series</b>Baselines, exponential smoothing, ARIMA, a linear model on lags.</div>
+    <div class="ccard p-green f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 3l-6 8h4l-5 7h14l-5-7h4z"/><path d="M12 18v3"/></svg><b>Many series, rich features</b>Gradient-boosted trees on lags, calendar and external features.</div>
+    <div class="ccard p-purple f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="8" width="5" height="8" rx="1"/><rect x="10" y="8" width="5" height="8" rx="1"/><rect x="17" y="8" width="4" height="8" rx="1"/><path d="M8 12h2M15 12h2M5 8V5h14v3"/></svg><b>Many long series</b>Recurrent networks, transformers and pretrained forecasters.</div>
+  </div>
+  <p class="f">Whatever you choose, it must beat the seasonal naive forecast in a rolling-origin backtest.</p>
+  <p class="notes-only">With one series of a few hundred points, a model has little to learn from, and methods with few parameters win. Fit the baselines, exponential smoothing or ARIMA, and a regularized linear model on lags, and compare them by backtesting. The M4 competition (Makridakis and colleagues, 2020) compared 61 methods on 100,000 series. Its winner (Smyl, 2020) was a hybrid that combined exponential smoothing with long short-term memory (LSTM) networks rather than a pure neural network, and, as the organizers note in their later M5 paper, the two best M4 entries were about as accurate as a simple combination of four statistical methods.</p>
+  <p class="notes-only">With many related series (thousands of products, hundreds of machines) and features beyond the series itself (prices, holidays, weather), one global model trained on all series can learn patterns no single series shows. Gradient-boosted trees on lag, calendar and external features (Section 4.9) are the workhorse here. In the M5 competition on 42,840 Walmart sales series, most of the top methods used LightGBM, and the winner averaged many LightGBM models. Two cautions: trees cannot extrapolate beyond the target values they were trained on (forecast the change from yesterday rather than the level when there is a trend), and on a single short smooth series they bring little. In the code at the end, boosting on lags scores a one-hour-ahead mean absolute error of 1.21 kW against 0.86 kW for least squares on the same features.</p>
+  <p class="notes-only">Deep forecasters pay off with many long series. The recurrent networks of Section 9.2 read a window and emit one or many future steps; DeepAR (Salinas and colleagues) trains one autoregressive recurrent network across many series and outputs a probability distribution for each step. Transformer forecasters followed, but Zeng and colleagues (2022) found that a single linear layer on the input window beat several published transformer forecasters on standard long-horizon benchmarks: a reminder that strong simple baselines are needed here too. Pretrained "foundation" forecasters such as Chronos (Ansari and colleagues, 2024) are trained on large collections of series and produce forecasts for a new series without training on it; check them against the baselines on your own backtest before trusting them.</p>
+  <div class="speaker">Go back to the forecasting problems the class named at the start and place each one on a card. Most engineering problems with one machine and one sensor land on the first card.</div>
+</section>
+
+<section class="unit" data-id="c09-s06-interval" data-title="Prediction intervals">
+  <h3 class="sub">Prediction intervals: how sure is the forecast?</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 300" role="img" aria-label="The last three days of the building series, then a 48-hour forecast of the linear lag model with an 80 percent prediction interval built from backtest errors. The band is 3.2 kilowatts wide one hour ahead, 4.1 at 24 hours and 6.2 at 48 hours. The true values, dashed, stay inside the band for 39 of the 48 hours.">
+      <line class="axis" x1="60" y1="270" x2="740" y2="270"/><line class="axis" x1="60" y1="30" x2="60" y2="270"/><text class="sm" x="54" y="274.0" text-anchor="end">30</text><line x1="60" y1="270.0" x2="740" y2="270.0" style="stroke:var(--line);stroke-width:.6"/><text class="sm" x="54" y="220.7" text-anchor="end">40</text><line x1="60" y1="216.7" x2="740" y2="216.7" style="stroke:var(--line);stroke-width:.6"/><text class="sm" x="54" y="167.3" text-anchor="end">50</text><line x1="60" y1="163.3" x2="740" y2="163.3" style="stroke:var(--line);stroke-width:.6"/><text class="sm" x="54" y="114.0" text-anchor="end">60</text><line x1="60" y1="110.0" x2="740" y2="110.0" style="stroke:var(--line);stroke-width:.6"/><text class="sm" x="54" y="60.7" text-anchor="end">70</text><line x1="60" y1="56.7" x2="740" y2="56.7" style="stroke:var(--line);stroke-width:.6"/><line x1="471.4" y1="30" x2="471.4" y2="270" style="stroke:var(--ink-2);stroke-dasharray:4 3"/><text class="sm" x="465.4" y="286" text-anchor="end">now (end of the three weeks)</text><text class="sm" x="40" y="24">kW</text><g class="p-purple"><path class="pf" d="M471.4,170.5 L477.1,167.7 L482.9,165.7 L488.6,163.8 L494.3,160.9 L500.0,161.8 L505.7,153.4 L511.4,146.7 L517.1,137.0 L522.9,123.4 L528.6,109.8 L534.3,101.4 L540.0,88.2 L545.7,83.7 L551.4,83.1 L557.1,86.1 L562.9,88.9 L568.6,95.4 L574.3,99.9 L580.0,109.2 L585.7,118.2 L591.4,125.7 L597.1,135.2 L602.9,150.4 L608.6,156.5 L614.3,158.7 L620.0,162.4 L625.7,158.3 L631.4,152.2 L637.1,150.6 L642.9,142.3 L648.6,140.9 L654.3,134.5 L660.0,121.8 L665.7,108.8 L671.4,98.3 L677.1,84.3 L682.9,79.7 L688.6,76.5 L694.3,74.2 L700.0,76.8 L705.7,82.9 L711.4,86.0 L717.1,96.9 L722.9,108.5 L728.6,111.1 L734.3,119.3 L740.0,131.2 L740.0,164.3 L734.3,158.2 L728.6,146.4 L722.9,135.6 L717.1,129.7 L711.4,123.6 L705.7,114.9 L700.0,114.5 L694.3,109.4 L688.6,105.9 L682.9,112.4 L677.1,122.2 L671.4,129.1 L665.7,146.8 L660.0,154.8 L654.3,165.2 L648.6,173.1 L642.9,181.3 L637.1,182.2 L631.4,188.0 L625.7,186.8 L620.0,188.2 L614.3,185.2 L608.6,182.8 L602.9,172.4 L597.1,164.5 L591.4,148.5 L585.7,139.1 L580.0,131.8 L574.3,127.1 L568.6,116.1 L562.9,112.1 L557.1,106.8 L551.4,103.3 L545.7,108.2 L540.0,117.0 L534.3,121.2 L528.6,129.6 L522.9,142.9 L517.1,155.2 L511.4,170.1 L505.7,182.2 L500.0,180.2 L494.3,182.2 L488.6,185.7 L482.9,185.9 L477.1,184.4 L471.4,187.4 Z" style="stroke-width:1;fill-opacity:.6"/></g><polyline points="60.0,178.2 65.7,181.3 71.4,185.6 77.1,179.5 82.9,185.7 88.6,171.0 94.3,164.1 100.0,157.7 105.7,142.4 111.4,126.7 117.1,114.7 122.9,98.0 128.6,90.6 134.3,84.7 140.0,91.9 145.7,95.8 151.4,99.4 157.1,108.7 162.9,117.5 168.6,127.1 174.3,135.4 180.0,149.5 185.7,163.2 191.4,177.0 197.1,187.5 202.9,183.3 208.6,185.5 214.3,179.8 220.0,183.7 225.7,186.0 231.4,178.7 237.1,157.8 242.9,139.6 248.6,127.5 254.3,122.4 260.0,113.6 265.7,107.7 271.4,104.3 277.1,114.9 282.9,115.9 288.6,116.3 294.3,111.2 300.0,118.9 305.7,121.7 311.4,137.1 317.1,150.3 322.9,181.6 328.6,181.8 334.3,182.0 340.0,175.1 345.7,180.8 351.4,179.1 357.1,178.9 362.9,177.4 368.6,169.8 374.3,158.3 380.0,137.3 385.7,126.5 391.4,120.5 397.1,109.7 402.9,101.1 408.6,100.2 414.3,91.4 420.0,103.8 425.7,106.8 431.4,107.9 437.1,123.5 442.9,129.3 448.6,132.3 454.3,142.0 460.0,162.8 465.7,173.9" style="fill:none;stroke:var(--ink);stroke-width:1.6"/><polyline points="471.4,171.7 477.1,174.6 482.9,176.7 488.6,173.2 494.3,166.0 500.0,164.7 505.7,157.5 511.4,146.0 517.1,137.6 522.9,126.3 528.6,108.1 534.3,105.8 540.0,88.0 545.7,76.3 551.4,88.8 557.1,91.5 562.9,94.1 568.6,105.5 574.3,117.4 580.0,127.1 585.7,132.5 591.4,146.2 597.1,145.9 602.9,155.4 608.6,164.7 614.3,162.4 620.0,163.6 625.7,163.3 631.4,163.5 637.1,148.4 642.9,139.0 648.6,133.7 654.3,133.4 660.0,119.5 665.7,115.2 671.4,113.6 677.1,104.1 682.9,95.0 688.6,84.7 694.3,85.3 700.0,86.1 705.7,101.2 711.4,109.4 717.1,118.5 722.9,124.6 728.6,136.2 734.3,143.1 740.0,156.6" style="fill:none;stroke:var(--ink-2);stroke-width:1.4;stroke-dasharray:4 3"/><g class="p-purple"><polyline class="ps" points="471.4,179.9 477.1,179.0 482.9,177.8 488.6,176.2 494.3,175.1 500.0,174.0 505.7,170.6 511.4,163.4 517.1,149.7 522.9,134.9 528.6,123.2 534.3,113.5 540.0,105.2 545.7,100.5 551.4,95.8 557.1,97.6 562.9,102.4 568.6,106.9 574.3,115.2 580.0,124.0 585.7,130.5 591.4,137.2 597.1,148.9 602.9,162.1 608.6,172.9 614.3,178.2 620.0,178.6 625.7,176.4 631.4,173.5 637.1,171.1 642.9,168.7 648.6,164.4 654.3,156.1 660.0,144.0 665.7,130.8 671.4,118.9 677.1,109.0 682.9,102.3 688.6,97.7 694.3,96.4 700.0,98.8 705.7,103.4 711.4,110.1 717.1,118.3 722.9,126.2 728.6,133.3 734.3,141.7 740.0,152.0" style="fill:none;stroke-width:2.4"/></g>
+      <g class="p-purple"><text class="pt h" x="481.4" y="36">80% interval</text></g>
+      <text class="sm" x="481.4" y="52">width 3.2 kW at 1 h, 4.1 at 24 h, 6.2 at 48 h</text>
+      <text class="sm" x="70" y="36">observed</text><text class="sm" x="481.4" y="290">dashed: what happened</text>
+    </svg>
+    <figcaption><b>Figure.</b> A 48-hour forecast of the linear lag model with an 80% interval from the errors of 29 backtest origins. The band widens with the horizon.</figcaption>
+  </figure>
+  <p class="notes-only">A single number hides how uncertain it is. A <dfn>prediction interval</dfn> gives a range that should contain the future value with a stated probability, such as 80 percent, and a planner needs it: whether to start a backup generator depends on how high the load could go, not only on the forecast. Intervals widen with the horizon, because uncertainty accumulates. For a random walk the standard deviation of the \(h\)-step error grows like \(\sqrt h\).</p>
+  <p class="notes-only">The simplest honest construction reuses the backtest. Forecast from many past origins, record the error at each horizon \(h\), and take the 10th and 90th percentiles of those errors as the lower and upper offsets for horizon \(h\). For the figure, the linear lag model was refitted at 29 origins six hours apart over days 12 to 19, each forecasting 48 hours ahead. The resulting 80% band is 3.2 kW wide one hour ahead, 4.1 kW at 24 hours and 6.2 kW at 48 hours. Placed around the forecast made at the end of the three weeks, it contained the true value in 39 of the next 48 hours (81%), close to the nominal 80%. Classical models such as ARIMA give intervals from their noise model, and statsmodels returns them with the forecast; quantile regression and conformal prediction (Section 8.3) are other routes.</p>
+  <div class="speaker">Ask who in a plant would look at the upper edge of the band rather than the line. Then point at how the band widens: the model is honest that it knows less about the day after tomorrow.</div>
+</section>
+
+<section class="unit" data-id="c09-s06-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c09-s06-q1" data-answer="1">
+    <p class="pq">A forecaster's mean absolute scaled error (MASE) on the test period is 1.3, with the scale computed as in this section. What does that tell you?</p>
+    <ul><li>The forecaster is 30% better than the seasonal naive forecast</li><li>Its test MAE is 1.3 times the in-sample MAE of the seasonal naive forecast</li><li>Its mean absolute percentage error is 1.3%</li><li>The model explains 130% of the variance</li></ul>
+  </div>
+  <div class="speaker">B. MASE is the test MAE divided by the seasonal naive forecast's MAE on the training data. By itself 1.3 is neither good nor bad: errors grow with the horizon, so even the seasonal naive forecast can score above 1 on a 48-hour test. Compare it with the seasonal naive forecast's MASE on the same test period. A has the direction backwards and compares with the wrong period; C and D confuse it with other metrics.</div>
+</section>
+
+<section class="unit" data-id="c09-s06-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Plot the series and its autocorrelation function (ACF) first: trend, season length and how far back the memory goes.</li>
+    <li class="f">Compute the naive and seasonal naive forecasts before any model. They are hard to beat.</li>
+    <li class="f">Report MAE or RMSE in the series' units; avoid MAPE near zero; MASE compares with the seasonal naive forecast's training error.</li>
+    <li class="f">Lag features, rolling statistics and calendar features turn forecasting into regression; every feature must be known at forecast time.</li>
+    <li class="f">Evaluate by rolling-origin backtesting, with preprocessing fitted inside each fold. A random split tests interpolation, not forecasting.</li>
+    <li class="f">One short series: classical models. Many series with features: boosted trees. Many long series: deep forecasters. Give intervals, not just a line.</li>
+  </ul>
+  <div class="speaker">If they remember one sentence: compute the seasonal naive forecast and a rolling-origin backtest before anything else.</div>
+</section>
+
+<section class="unit practice" data-id="c09-s06-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="num" data-answer="1.5" data-tol="0.01" data-label="MASE =">
+      <p>A forecaster has a mean absolute error of 2.4 kW on the test period. On the training data, the seasonal naive forecast (same hour yesterday) had a mean absolute error of 1.6 kW. What is its mean absolute scaled error (MASE)?</p>
+      <div class="hint">MASE is the test MAE divided by the training MAE of the seasonal naive forecast. Dividing the other way round gives 0.67.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>The scale is the in-sample MAE of the seasonal naive forecast: \(Q = 1.6\) kW.</span></li>
+          <li><span>MASE \(= 2.4 / 1.6 = 1.5\).</span></li>
+        </ol>
+        <p class="ex-ans">MASE = 1.5: the test MAE is 1.5 times the seasonal naive forecast's training MAE. To judge it, compute the seasonal naive forecast's MASE on the same test period and compare.</p>
+      </div>
+      <script type="text/x-python" class="key">
+answer = 2.4 / 1.6
+</script>
+    </div>
+    <div class="pq" data-type="choice" data-answer="0">
+      <p>An hourly sensor read 41.2, 42.0 and 43.1 kW at 9 am on the last three days (the last value is today's). The seasonal naive forecast with \(m = 24\) forecasts 9 am the day after tomorrow, 48 hours ahead, as</p>
+      <ol>
+        <li>43.1 kW<span class="why">Right. Seasonal naive repeats the last observed season for every horizon, so every 9 am in the future gets today's 9 am value.</span></li>
+        <li>42.1 kW<span class="why">That is the mean of the three days, a seasonal average, not the seasonal naive forecast.</span></li>
+        <li>45.1 kW<span class="why">That extends the rise of about 1 kW a day for two more days: a seasonal naive forecast with drift, not the plain one.</span></li>
+        <li>42.0 kW<span class="why">That is yesterday's 9 am value. Seasonal naive uses the most recent one, today's.</span></li>
+      </ol>
+      <div class="sol"><ol class="ex-steps"><li><span>Seasonal naive: \(\hat y_{T+h|T} = y_{T+h-km}\), using the most recent value at the same position in the cycle.</span></li><li><span>The most recent 9 am value is today's, 43.1 kW, and it is repeated for 9 am tomorrow and the day after.</span></li></ol><p class="ex-ans">43.1 kW.</p></div>
+      <script type="text/x-python" class="key">
+nine_am = [41.2, 42.0, 43.1]
+answer = nine_am[-1]
+</script>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="8592" data-min="2" data-max="6" data-log>
+      <p>Estimate: one year of hourly readings (8,760 hours) is turned into a lag table with lags 1 to 168 (one week). How many rows does the table have?</p>
+      <div class="why">Each row needs 168 earlier values, so the first 168 hours cannot be targets: 8,760 − 168 = 8,592 rows, about 8,600.</div>
+      <div class="sol"><p>A largest lag of \(p\) leaves \(n - p\) usable rows: \(8760 - 168 = 8592\). The first week only provides inputs.</p></div>
+      <script type="text/x-python" class="key">
+answer = 365 * 24 - 168
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>Evaluating a forecaster with a random k-fold split instead of a rolling origin <mark data-fix="can" data-alts="will never|cannot">will always</mark> make its error look smaller than it will be in use.</p>
+      <div class="why">In the section's experiment, a random split hid a nearest-neighbor model's failure to follow a drift (1.22 against 2.35 kW), but without drift the two estimates almost agreed, and for purely autoregressive models with uncorrelated errors k-fold is valid (Bergmeir and colleagues, 2018). It can mislead badly; it does not always. A rolling origin is the safe default.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>The autocorrelation function of an hourly series has peaks at lags <b class="gap">24</b> and 48, so the series has a <b class="gap">daily</b> cycle, and a good lag model should include the lag-24 value, the same hour <b class="gap">yesterday</b>.</p>
+      <div class="bank"><span>12</span><span>weekly</span><span>tomorrow</span></div>
+      <div class="why">Peaks at a lag and its multiples mark the season length; 24 hours is one day. Lag 24 brings in the value one cycle back.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of a rolling-origin evaluation in order.</p>
+      <ol><li>Choose the first forecast origin and the horizon</li><li>Fit preprocessing and the model on the data up to the origin only</li><li>Forecast the next block and record its error</li><li>Move the origin forward by one block</li><li>Repeat, then average the errors over all origins</li></ol>
+      <ul class="trap"><li>Shuffle the rows so every block contains all seasons<span class="why">shuffling puts future rows in the training set, which is exactly what a rolling origin avoids.</span></li></ul>
+      <div class="why">Each origin imitates one real forecast: train on the past, predict the next block, score it. Averaging over origins makes the estimate stable.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="1">
+      <p>This forecasting script standardizes the series, builds lag features and tests on the last 48 hours. Click the line at fault.</p>
+      <ol class="code"><li data-hint="Loading the data is fine.">y = load_hourly_power()</li><li>z = (y - y.mean()) / y.std()</li><li data-hint="Splitting by time is right; look at what happened before.">train, test = z[:-48], z[-48:]</li><li data-hint="Lags built from the training part are fine.">X, Y = make_lags(train, [1, 2, 24])</li><li data-hint="Fitting on the training rows is fine.">w = np.linalg.lstsq(X, Y, rcond=None)[0]</li></ol>
+      <div class="why">The mean and standard deviation come from the whole series, test hours included, so information about the future (its level under a trend) leaks into training. Split first, compute the mean and standard deviation of <code>train</code> only, and apply them unchanged to <code>test</code>.</div>
+    </div>
+    <div class="pq" data-type="sort" data-bins="Known at forecast time|Leaks the future">
+      <p>You forecast tomorrow's hourly load at 6 pm today. Sort each candidate feature.</p>
+      <ul>
+        <li data-bin="0">The load at the same hour yesterday<span class="why">it was measured before the origin.</span></li>
+        <li data-bin="0">Tomorrow's weather forecast, issued this morning<span class="why">a forecast published before the origin is known at forecast time.</span></li>
+        <li data-bin="1">Tomorrow's measured temperature<span class="why">it will only be measured tomorrow.</span></li>
+        <li data-bin="0">The mean load of the last 24 hours<span class="why">a trailing window ends at the origin.</span></li>
+        <li data-bin="1">A centered 24-hour moving average<span class="why">it averages 12 hours that lie after the point it describes.</span></li>
+        <li data-bin="0">Hour of day and day of week<span class="why">the calendar is known in advance.</span></li>
+      </ul>
+      <div class="why">A feature is allowed if its value exists at the forecast origin. Forecasts of other quantities are fine; their measured values are not.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">I need to forecast the hourly power of one machine for the next day. I have six months of data. How should I start?</div>
+      <div class="reply"><span class="s">Plot the series and its autocorrelation, and compute the seasonal naive forecast (same hour yesterday) as a baseline.</span> <span class="s bad">Then train a long short-term memory (LSTM) network, because deep networks are always the most accurate forecasters.<span class="why">With one series of a few thousand points, simple models often win; even in the M4 competition the best entries were only about as accurate as a simple combination of statistical methods. Try baselines, exponential smoothing and a lag regression first.</span></span> <span class="s bad">Use a random 80/20 split so that the test set covers all seasons.<span class="why">A random split puts future hours in the training set. Use a rolling origin: train on the past, test on what follows.</span></span> <span class="s">Report the error for each forecast horizon, together with a prediction interval.</span></div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: why is the seasonal naive forecast so hard to beat on hourly sensor data with a daily cycle?</p>
+      <div class="model">Most of what is predictable in such data is the level and the daily shape, and copying the same hour of yesterday captures both with no parameters to estimate and nothing to overfit. A model must learn the same pattern from noisy data and adds its own estimation error, so it only wins when there is something extra to exploit, such as a trend, recent deviations or external features.</div>
+      <ul class="ideas"><li>it reproduces the daily cycle and the current level</li><li>it has no parameters to fit or overfit</li><li>a model only wins with extra information: trend, recent deviations, external features</li></ul>
+    </div>
+  </div>
+</section>
+
+<section class="unit py" data-id="c09-s06-pybase" data-title="Baselines and metrics">
+  <h3 class="sub">The series, three baselines and their errors</h3>
+  <p class="notes-only">The cell builds the section's simulated building series, holds out the last 48 hours, and scores the three baselines with MAE, RMSE and MASE. The MASE scale is the training MAE of the seasonal naive forecast, as in the section. Expected: seasonal naive about 1.27 kW (MASE 0.78), naive 6.85 kW, moving average 5.28 kW.</p>
+  <div class="cell" data-cell="c09-s06-base"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+def sensor(n=24 * 21, slope=0.03, amp=8.0, noise=1.0, seed=0):
+    """Hourly power draw (kW): 40 kW + drift + daily cycle (peak at 14:00) + AR(1) noise."""
+    rng = np.random.default_rng(seed)
+    t = np.arange(n)
+    e = np.zeros(n)
+    w = rng.normal(0, noise, n)
+    for i in range(1, n):
+        e[i] = 0.7 * e[i - 1] + w[i]
+    return 40 + slope * t + amp * np.sin(2 * np.pi * (t - 8) / 24) + e
+
+y = sensor()
+H, m = 48, 24                                   # forecast 48 hours; the season is 24 hours
+train, test = y[:-H], y[-H:]
+
+forecasts = {
+    "naive": np.repeat(train[-1], H),                       # the last value, forever
+    "seasonal naive": np.tile(train[-m:], H // m),          # the same hour yesterday
+    "moving average": np.repeat(train[-m:].mean(), H),      # the mean of the last day
+}
+scale = np.mean(np.abs(train[m:] - train[:-m]))             # in-sample MAE of the seasonal naive forecast
+print(f"MASE scale (in-sample seasonal naive MAE): {scale:.2f} kW")
+for name, f in forecasts.items():
+    err = test - f
+    mae, rmse = np.mean(np.abs(err)), np.sqrt(np.mean(err ** 2))
+    print(f"{name:15s} MAE {mae:5.2f}  RMSE {rmse:5.2f}  MASE {mae / scale:4.2f}")
+
+t = np.arange(len(y))
+plt.figure(figsize=(9, 3.2))
+plt.plot(t[-5 * m:], y[-5 * m:], color="black", label="what happened")
+for name, f in forecasts.items():
+    plt.plot(t[-H:], f, linewidth=2, label=name)
+plt.axvline(len(train) - 0.5, color="gray", linestyle="--")
+plt.xlabel("hour"); plt.ylabel("kW"); plt.legend(loc="upper left", fontsize=8)
+plt.title("Three baselines, 48 hours ahead")
+plt.show()
+</script></div>
+</section>
+
+<section class="unit py" data-id="c09-s06-pylag" data-title="Lag regression and backtesting">
+  <h3 class="sub">A lag regression and a rolling-origin backtest</h3>
+  <p class="notes-only">The cell builds the lag table, fits least squares on lags 1, 2 and 24, and forecasts recursively. On the single split it loses to the seasonal naive forecast (1.91 against 1.27 kW). The rolling-origin backtest over the last seven days gives a fuller picture: one hour ahead, over 168 hourly origins, the lag model wins (1.03 against 1.53 kW), and 24 hours ahead, over seven daily origins, the two tie (1.54 against 1.53 kW).</p>
+  <div class="cell" data-cell="c09-s06-lag"><script type="text/x-python">
+import numpy as np
+
+def sensor(n=24 * 21, slope=0.03, amp=8.0, noise=1.0, seed=0):
+    rng = np.random.default_rng(seed)
+    t, e, w = np.arange(n), np.zeros(n), rng.normal(0, noise, n)
+    for i in range(1, n):
+        e[i] = 0.7 * e[i - 1] + w[i]
+    return 40 + slope * t + amp * np.sin(2 * np.pi * (t - 8) / 24) + e
+
+def make_lags(y, lags):
+    """Rows t = max(lags) .. n-1: features y[t - lag] for each lag, target y[t]."""
+    p = max(lags)
+    X = np.column_stack([y[p - l:len(y) - l] for l in lags])
+    return X, y[p:]
+
+def lag_forecast(train, H, lags=(1, 2, 24)):
+    X, Y = make_lags(train, lags)
+    A = np.c_[X, np.ones(len(X))]                          # add an intercept column
+    w = np.linalg.lstsq(A, Y, rcond=None)[0]
+    hist = list(train)
+    for _ in range(H):                                    # recursive: feed each forecast back in
+        hist.append(np.dot(w[:-1], [hist[-l] for l in lags]) + w[-1])
+    return np.array(hist[len(train):]), w
+
+def snaive(train, H, m=24):
+    return np.tile(train[-m:], H // m + 1)[:H]
+
+y = sensor()
+f, w = lag_forecast(y[:-48], 48)
+print("weights on lags 1, 2, 24 and intercept:", np.round(w, 3))
+print(f"one split, 48 h ahead: MAE lag model {np.mean(np.abs(y[-48:] - f)):.2f}, seasonal naive {np.mean(np.abs(y[-48:] - snaive(y[:-48], 48))):.2f}")
+
+# rolling origin over the last 7 days: every hour for 1 h ahead, every day for 24 h ahead
+for H, step in ((1, 1), (24, 24)):
+    lag_err, sn_err = [], []
+    for origin in range(len(y) - 7 * 24, len(y) - H + 1, step):
+        train, truth = y[:origin], y[origin:origin + H]
+        lag_err.append(np.mean(np.abs(truth - lag_forecast(train, H)[0])))
+        sn_err.append(np.mean(np.abs(truth - snaive(train, H))))
+    print(f"horizon {H:2d} h, {len(lag_err)} origins: mean MAE lag model {np.mean(lag_err):.2f}, seasonal naive {np.mean(sn_err):.2f}")
+</script></div>
+</section>
+
+<section class="unit py" data-id="c09-s06-pysplit" data-title="Random split versus rolling origin">
+  <h3 class="sub">The random-split trap, with numbers</h3>
+  <p class="notes-only">The same experiment as the backtest explainer, in NumPy: 5-nearest neighbors on the last 24 hours, forecasting 24 hours ahead, scored by a random 5-fold split and by five rolling origins. With drift the random split reports 1.22 kW and the rolling origin 2.35 kW; without drift, 1.24 and 1.27 kW.</p>
+  <div class="cell" data-cell="c09-s06-split"><script type="text/x-python">
+import numpy as np
+
+def sensor(n=24 * 21, slope=0.03, amp=8.0, noise=1.0, seed=0):
+    rng = np.random.default_rng(seed)
+    t, e, w = np.arange(n), np.zeros(n), rng.normal(0, noise, n)
+    for i in range(1, n):
+        e[i] = 0.7 * e[i - 1] + w[i]
+    return 40 + slope * t + amp * np.sin(2 * np.pi * (t - 8) / 24) + e
+
+def knn(Xtr, Ytr, Xte, k=5):
+    d = ((Xte[:, None, :] - Xtr[None, :, :]) ** 2).sum(-1)
+    return Ytr[np.argsort(d, axis=1)[:, :k]].mean(axis=1)
+
+L, h = 24, 24                                     # features: last 24 hours; target: 24 hours later
+for slope in (0.03, 0.0):
+    y = sensor(slope=slope)
+    rows = range(L - 1, len(y) - h)
+    X = np.array([y[t - L + 1:t + 1] for t in rows])
+    Y = np.array([y[t + h] for t in rows])
+    m = len(Y)
+    folds = np.array_split(np.random.default_rng(1).permutation(m), 5)   # random 5-fold split
+    rnd = [np.mean(np.abs(knn(np.delete(X, f, 0), np.delete(Y, f), X[f]) - Y[f])) for f in folds]
+    tim = []                                      # rolling origin: 5 blocks of 48 rows at the end
+    for k in range(5):
+        o = m - 48 * (5 - k)
+        end = o - h + 1                           # train only on rows whose target is already known
+        tim.append(np.mean(np.abs(knn(X[:end], Y[:end], X[o:o + 48]) - Y[o:o + 48])))
+    print(f"drift {slope:.2f} kW/h: random split MAE {np.mean(rnd):.2f}, rolling origin MAE {np.mean(tim):.2f}")
+</script></div>
+</section>
+
+<section class="unit py" data-id="c09-s06-morepy" data-title="More Python for this section">
+  <h3 class="sub">More Python: scikit-learn and statsmodels</h3>
+  <p>The notes hold two more listings:</p>
+  <ul><li>gradient boosting on lag and calendar features, evaluated with scikit-learn's <code>TimeSeriesSplit</code>,</li><li>exponential smoothing and seasonal ARIMA with statsmodels.</li></ul>
+  <p class="notes-only">The first cell evaluates <code>HistGradientBoostingRegressor</code> one hour ahead on lags 1, 2, 3 and 24 plus the hour of day, with five forward-chaining folds of 48 hours, and compares it with least squares on the same features. Boosting scores 1.21 kW and least squares 0.86 kW: on one short, smooth series the flexible model has nothing extra to find. Running this cell makes your browser download scikit-learn, about 75 MB, once.</p>
+  <div class="cell notes-only" data-cell="c09-s06-sklearn"><script type="text/x-python">
+import numpy as np
+from sklearn.ensemble import HistGradientBoostingRegressor
+from sklearn.model_selection import TimeSeriesSplit
+
+def sensor(n=24 * 21, slope=0.03, amp=8.0, noise=1.0, seed=0):
+    rng = np.random.default_rng(seed)
+    t, e, w = np.arange(n), np.zeros(n), rng.normal(0, noise, n)
+    for i in range(1, n):
+        e[i] = 0.7 * e[i - 1] + w[i]
+    return 40 + slope * t + amp * np.sin(2 * np.pi * (t - 8) / 24) + e
+
+y = sensor()
+lags = [1, 2, 3, 24]
+p = max(lags)
+t = np.arange(p, len(y))
+hour = t % 24
+X = np.column_stack([y[t - l] for l in lags] + [np.sin(2 * np.pi * hour / 24), np.cos(2 * np.pi * hour / 24)])
+target = y[p:]
+
+cv = TimeSeriesSplit(n_splits=5, test_size=48)            # forward chaining: train on the past, test on the next 48 rows
+boost, linear = [], []
+for tr, te in cv.split(X):
+    model = HistGradientBoostingRegressor(max_iter=100, random_state=0).fit(X[tr], target[tr])
+    boost.append(np.mean(np.abs(model.predict(X[te]) - target[te])))
+    A = np.c_[X, np.ones(len(X))]
+    w = np.linalg.lstsq(A[tr], target[tr], rcond=None)[0]           # the linear lag model on the same rows
+    linear.append(np.mean(np.abs(A[te] @ w - target[te])))
+    print(f"train hours {tr[0] + p}-{tr[-1] + p}, test {te[0] + p}-{te[-1] + p}: MAE boosting {boost[-1]:.2f}, linear {linear[-1]:.2f}")
+print(f"mean one-hour-ahead MAE: boosting {np.mean(boost):.2f}, linear {np.mean(linear):.2f}")
+</script></div>
+  <p class="notes-only">statsmodels is not available in the browser. The listing fits Holt-Winters exponential smoothing and a seasonal ARIMA model to the same series and prints the first forecasts and an 80% prediction interval. It was run with statsmodels 0.14.6; the classes and methods it uses are the same in the 0.15 documentation.</p>
+  <div class="cell notes-only" data-cell="c09-s06-statsmodels" data-static data-note="statsmodels does not run in the browser. Install it with pip install statsmodels and run this in Colab or your own Python."><script type="text/x-python">
+import numpy as np
+from statsmodels.tsa.stattools import acf
+from statsmodels.tsa.holtwinters import ExponentialSmoothing
+from statsmodels.tsa.arima.model import ARIMA
+
+rng = np.random.default_rng(0)                    # the section's simulated sensor, 21 days of hourly values
+t, e, w = np.arange(504), np.zeros(504), rng.normal(0, 1, 504)
+for i in range(1, 504):
+    e[i] = 0.7 * e[i - 1] + w[i]
+y = 40 + 0.03 * t + 8 * np.sin(2 * np.pi * (t - 8) / 24) + e
+
+print("ACF at lags 1, 24, 48:", np.round(acf(y, nlags=48)[[1, 24, 48]], 2))
+
+# Holt-Winters: level + additive trend + additive daily season
+hw = ExponentialSmoothing(y, trend="add", seasonal="add", seasonal_periods=24).fit()
+print("Holt-Winters, next 3 hours:", np.round(hw.forecast(3), 1))
+
+# Seasonal ARIMA: AR(1) plus a seasonal AR(1) at lag 24, with a constant and a linear trend
+res = ARIMA(y, order=(1, 0, 0), seasonal_order=(1, 0, 0, 24), trend="ct").fit()
+fc = res.get_forecast(48)
+print("ARIMA, next 3 hours:", np.round(fc.predicted_mean[:3], 1))
+print("80% prediction interval, first hour:", np.round(fc.conf_int(alpha=0.2)[0], 1))
+</script></div>
+  <div class="speaker">These cells are in the notes only. Open the notes to run them.</div>
+</section>
+
+<section class="unit py" data-id="c09-s06-ex1" data-title="Exercise: the lag table">
+  <h3 class="sub">Exercise: build the lag table</h3>
+  <div class="exercise" data-ex="c09-s06-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>make_lags(y, lags)</code>. <code>y</code> is a 1-D array of \(n\) values and <code>lags</code> a list of positive integers with largest value \(p\). Return <code>(X, Y)</code>: <code>Y</code> holds the targets \(y_t\) for \(t = p, \dots, n-1\), and <code>X</code> has one row per target and one column per lag, in the order given, with column \(j\) equal to \(y_{t - \text{lags}[j]}\).</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def make_lags(y, lags):
+    y = np.asarray(y, dtype=float)
+    p = max(lags)
+    Y = y[p:]
+    X = np.zeros((len(Y), len(lags)))
+    # TODO: fill column j with the values lags[j] steps before each target
+    return X, Y
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(y, lags):
+    y = _np.asarray(y, float); p = max(lags)
+    return _np.column_stack([y[p - l:len(y) - l] for l in lags]), y[p:]
+_y = _np.array([33.1, 32.2, 32.6, 32.9, 33.0, 34.7, 37.6, 40.1])
+_X, _Y = make_lags(_y, [1, 2, 3])
+check("shape for lags 1, 2, 3 on 8 values", _np.shape(_X) == (5, 3) and _np.shape(_Y) == (5,), "n - max(lags) rows, one column per lag")
+check("the row for hour 5", _np.allclose(_X[2], [33.0, 32.9, 32.6]) and _np.isclose(_Y[2], 34.7), "column j of the row for hour t is y[t - lags[j]]: lag 1 is the hour just before")
+check("lag order is kept", _np.allclose(make_lags(_y, [3, 1])[0], _ref(_y, [3, 1])[0]), "keep the columns in the order of the lags list")
+_z = _np.random.default_rng(2).normal(size=60)
+_A, _B = make_lags(_z, [1, 2, 24])
+_Ar, _Br = _ref(_z, [1, 2, 24])
+check("lags 1, 2, 24 on 60 values", _A.shape == _Ar.shape and _np.allclose(_A, _Ar) and _np.allclose(_B, _Br), "the slice for lag l runs from p - l to n - l")
+</script>
+    <script type="text/x-python" class="solution">
+def make_lags(y, lags):
+    y = np.asarray(y, dtype=float)
+    p = max(lags)
+    Y = y[p:]
+    X = np.column_stack([y[p - l:len(y) - l] for l in lags])
+    return X, Y
+</script>
+  </div>
+  <div class="speaker">The usual mistake is an off-by-one in the slice; the second test checks the row from the figure.</div>
+</section>
+
+<section class="unit py" data-id="c09-s06-ex2" data-title="Exercise: rolling-origin MAE">
+  <h3 class="sub">Exercise: rolling-origin MAE</h3>
+  <div class="exercise" data-ex="c09-s06-ex2" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>rolling_origin_mae(y, forecast, first, horizon, step)</code>. For each origin \(T\) = <code>first</code>, <code>first + step</code>, … as long as <code>T + horizon &lt;= len(y)</code>: call <code>forecast(y[:T], horizon)</code>, which returns <code>horizon</code> values, and compute its mean absolute error against <code>y[T:T + horizon]</code>. Return the average of these errors over all origins. The forecaster must only ever see <code>y[:T]</code>.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def seasonal_naive(train, h, m=24):
+    return np.tile(train[-m:], h // m + 1)[:h]
+
+def rolling_origin_mae(y, forecast, first, horizon, step):
+    y = np.asarray(y, dtype=float)
+    errors = []
+    # TODO: loop over the origins, forecast from y[:T], score against y[T:T + horizon]
+    return float(np.mean(errors)) if errors else float("nan")
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(y, f, first, H, step):
+    y = _np.asarray(y, float); e = []
+    T = first
+    while T + H <= len(y):
+        e.append(_np.mean(_np.abs(_np.asarray(f(y[:T], H)) - y[T:T + H]))); T += step
+    return _np.mean(e)
+_t = _np.arange(240.0)
+_y = 40 + 8 * _np.sin(2 * _np.pi * _t / 24) + 0.05 * _t
+_last = lambda tr, h: _np.repeat(tr[-1], h)
+check("naive forecaster, 3 origins", _np.isclose(rolling_origin_mae(_y, _last, 168, 24, 24), _ref(_y, _last, 168, 24, 24)), "origins 168, 192, 216; each scores the next 24 values")
+check("seasonal naive on a pure cycle plus drift", _np.isclose(rolling_origin_mae(_y, seasonal_naive, 100, 12, 7), _ref(_y, seasonal_naive, 100, 12, 7)), "move the origin by step and stop when T + horizon passes len(y)")
+_seen = []
+def _spy(tr, h):
+    _seen.append(len(tr)); return _np.repeat(tr[-1], h)
+rolling_origin_mae(_y, _spy, 200, 10, 15)
+check("the forecaster only sees the past", _seen == [200, 215, 230], "call forecast(y[:T], horizon) for T = first, first + step, ... while T + horizon <= len(y)")
+</script>
+    <script type="text/x-python" class="solution">
+def rolling_origin_mae(y, forecast, first, horizon, step):
+    y = np.asarray(y, dtype=float)
+    errors = []
+    for T in range(first, len(y) - horizon + 1, step):
+        f = np.asarray(forecast(y[:T], horizon))
+        errors.append(np.mean(np.abs(f - y[T:T + horizon])))
+    return float(np.mean(errors)) if errors else float("nan")
+</script>
+  </div>
+  <div class="speaker">The spy test is the important one: a forecaster that receives more than y[:T] would be leaking the future.</div>
+</section>

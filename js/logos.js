@@ -38,7 +38,12 @@
     v0: 'v0.svg', vllm: 'vllm.svg', vscode: 'vscode.png', weaviate: 'weaviate.png',
     windsurf: 'windsurf.svg', xgboost: 'xgboost.png', 'yt-3blue1brown': 'yt-3blue1brown.jpg', 'yt-alammar': 'yt-alammar.jpg', 'yt-karpathy': 'yt-karpathy.jpg', 'yt-promptengineering': 'yt-promptengineering.jpg',
     'yt-sentdex': 'yt-sentdex.jpg', 'yt-stanford': 'yt-stanford.jpg', 'yt-welchlabs': 'yt-welchlabs.jpg',
-    'yt-serrano': 'yt-serrano.jpg', 'yt-statquest': 'yt-statquest.jpg', zapier: 'zapier.png'
+    'yt-serrano': 'yt-serrano.jpg', 'yt-statquest': 'yt-statquest.jpg', zapier: 'zapier.png',
+    captum: 'captum.svg', choosealicense: 'choosealicense.png', cvat: 'cvat.png', darts: 'darts.png', interpretml: 'interpretml.png',
+    labelstudio: 'labelstudio.svg', lightly: 'lightly.png', litert: 'litert.png', mapie: 'mapie.png', onnxruntime: 'onnxruntime.svg',
+    opacus: 'opacus.svg', opendp: 'opendp.png', prophet: 'prophet.svg', shap: 'shap.svg', sktime: 'sktime.png', statsmodels: 'statsmodels.svg',
+    // projects without a mark of their own use their maker's logo
+    segmentanything: 'meta.png', timm: 'huggingface.svg'
   };
   function lum(hex) {
     const v = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));

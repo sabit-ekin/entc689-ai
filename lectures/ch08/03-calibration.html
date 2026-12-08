@@ -1,0 +1,687 @@
+<!-- Section 8.3 · Uncertainty and calibration: when to trust a prediction (Chapter 8, Generalization in deep networks) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "conf": "conf(B_m): the average confidence (largest predicted probability) of the predictions that fall in bin B_m.",
+    "acc": "acc(B_m): the fraction of the predictions in bin B_m that are correct.",
+    "Bm": "B_m: the m-th of M equal-width confidence bins, the set of predictions whose confidence falls in it.",
+    "M": "M: the number of equal-width confidence bins used for the reliability diagram and the ECE.",
+    "n": "n: the number of predictions evaluated (for ECE), or the number of calibration points (for conformal prediction).",
+    "T": "T: the temperature. Every logit is divided by T before the softmax. T > 1 softens the probabilities, T < 1 sharpens them, and T = 1 leaves them unchanged.",
+    "z": "z: the vector of logits, the network's raw scores before the softmax, one per class.",
+    "alpha": "α: the miss rate you accept in conformal prediction. The prediction sets should contain the true answer at least 1 − α of the time.",
+    "qhat": "q̂: the conformal threshold, the ⌈(n + 1)(1 − α)⌉-th smallest score on the calibration set.",
+    "s": "s_i: the nonconformity score of calibration point i, for example the absolute error |y_i − ŷ_i|. Large means the model was far off.",
+    "p": "p̂: a predicted probability. For a binary problem, the predicted probability of class 1."
+  },
+  "glossary": {
+    "calibration": "Agreement between predicted probabilities and observed frequencies: among all predictions made with confidence p, a fraction p turn out correct.",
+    "sharpness": "How far a forecaster's probabilities move away from the base rate toward 0 and 1. A forecaster that always predicts the base rate is calibrated but not sharp.",
+    "reliability diagram": "A plot of the accuracy in each confidence bin against the bin's average confidence. A calibrated model's bars follow the diagonal.",
+    "expected calibration error": "The average gap between accuracy and confidence over the bins of a reliability diagram, weighted by the share of predictions in each bin. Abbreviated ECE.",
+    "Brier score": "The mean squared difference between predicted probabilities and the 0/1 outcomes. For a binary problem, the mean of (p̂ − y)².",
+    "log loss": "The average of −log of the probability the model gave to the true outcome; also called negative log-likelihood or cross-entropy.",
+    "proper scoring rule": "A way to score probability forecasts under which, on average, reporting your true belief gives the best score. The Brier score and the log loss are proper.",
+    "temperature scaling": "Dividing every logit by one number T, fitted on held-out data by minimizing the log loss, before the softmax. It changes confidence but never the predicted class.",
+    "Platt scaling": "Fitting a logistic curve σ(a·s + b) from a model's raw score s to the probability of class 1, on held-out data.",
+    "isotonic regression": "Fitting the best nondecreasing step function from raw scores to observed outcomes; a flexible calibration map that needs more data than Platt scaling.",
+    "aleatoric uncertainty": "Uncertainty due to noise or ambiguity in the data itself. It stays the same however much data you collect.",
+    "epistemic uncertainty": "Uncertainty due to the model's limited knowledge, largest where training data are scarce. More data reduce it.",
+    "deep ensemble": "Several copies of a network trained from different random starts; their average is the prediction and their disagreement measures epistemic uncertainty.",
+    "Monte Carlo dropout": "Keeping dropout switched on at prediction time and averaging many random forward passes; the spread of the passes approximates epistemic uncertainty.",
+    "conformal prediction": "A method that turns any model's predictions into prediction sets or intervals that contain the true answer with a chosen probability, using a held-out calibration set.",
+    "calibration set": "Held-out labeled data, not used for training, on which conformal prediction or a calibration map is fitted.",
+    "nonconformity score": "A number that measures how badly a candidate answer fits the model's prediction, such as the absolute error. Conformal prediction thresholds it.",
+    "prediction set": "The set of answers (classes, or an interval of values) that conformal prediction returns for one input instead of a single answer.",
+    "coverage": "The fraction of cases in which the prediction set or interval contains the true answer.",
+    "exchangeable": "Said of data whose joint distribution does not change if the order of the points is shuffled; independent draws from one distribution are exchangeable.",
+    "out-of-distribution": "Said of an input unlike the data the model was trained on, for example from a new sensor, a new product or a new population. Abbreviated OOD.",
+    "reject option": "Letting a model abstain on cases where its confidence is too low, and handing them to a person or a fallback system."
+  },
+  "references": [
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Section 5.2 (decision theory), including 5.2.3, the reject option." },
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Chapter 3 (probability and information theory) and Chapter 7 (regularization for deep learning, including dropout)." },
+    { "text": "J. Watt, R. Borhani, A. Katsaggelos, Machine Learning Refined, 2nd ed., Cambridge University Press, 2020. Chapter 6 (linear two-class classification: logistic regression and the cross-entropy cost)." },
+    { "text": "C. Guo, G. Pleiss, Y. Sun, K. Q. Weinberger, On calibration of modern neural networks, ICML 2017.", "url": "https://arxiv.org/abs/1706.04599" },
+    { "text": "J. C. Platt, Probabilistic outputs for support vector machines and comparisons to regularized likelihood methods, in Advances in Large Margin Classifiers, MIT Press, 1999." },
+    { "text": "B. Zadrozny, C. Elkan, Transforming classifier scores into accurate multiclass probability estimates, KDD 2002 (isotonic regression for calibration)." },
+    { "text": "A. Niculescu-Mizil, R. Caruana, Predicting good probabilities with supervised learning, ICML 2005 (reliability diagrams; Platt and isotonic calibration compared)." },
+    { "text": "G. W. Brier, Verification of forecasts expressed in terms of probability, Monthly Weather Review 78(1), 1–3, 1950." },
+    { "text": "T. Gneiting, A. E. Raftery, Strictly proper scoring rules, prediction, and estimation, Journal of the American Statistical Association 102(477), 359–378, 2007." },
+    { "text": "A. Kendall, Y. Gal, What uncertainties do we need in Bayesian deep learning for computer vision?, NeurIPS 2017 (aleatoric and epistemic uncertainty).", "url": "https://arxiv.org/abs/1703.04977" },
+    { "text": "B. Lakshminarayanan, A. Pritzel, C. Blundell, Simple and scalable predictive uncertainty estimation using deep ensembles, NeurIPS 2017.", "url": "https://arxiv.org/abs/1612.01474" },
+    { "text": "Y. Gal, Z. Ghahramani, Dropout as a Bayesian approximation: representing model uncertainty in deep learning, ICML 2016.", "url": "https://arxiv.org/abs/1506.02142" },
+    { "text": "A. N. Angelopoulos, S. Bates, A gentle introduction to conformal prediction and distribution-free uncertainty quantification, 2021.", "url": "https://arxiv.org/abs/2107.07511" },
+    { "text": "C. Gupta, A. Ramdas, Top-label calibration and multiclass-to-binary reductions, ICLR 2022.", "url": "https://arxiv.org/abs/2107.08353" },
+    { "text": "D. Hendrycks, K. Gimpel, A baseline for detecting misclassified and out-of-distribution examples in neural networks, ICLR 2017.", "url": "https://arxiv.org/abs/1610.02136" },
+    { "text": "scikit-learn user guide: Probability calibration (CalibratedClassifierCV, calibration curves, temperature scaling in recent versions).", "url": "https://scikit-learn.org/stable/modules/calibration.html" },
+    { "text": "scikit-learn 1.4 API reference: sklearn.calibration.CalibratedClassifierCV.", "url": "https://scikit-learn.org/1.4/modules/generated/sklearn.calibration.CalibratedClassifierCV.html" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c08-s03-head" data-title="Uncertainty and calibration: when to trust a prediction">
+  <h2>Uncertainty and calibration: when to trust a prediction</h2>
+  <p>A classifier that says "93% sure" should be right about 93% of the time. Modern networks often are not: they are accurate, but their confidence runs ahead of their accuracy. This section shows how to measure that gap, how to close it after training with one parameter, and how conformal prediction turns any model into one that returns a set of answers with a guaranteed hit rate, or says "I don't know".</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>tell calibration from accuracy and sharpness, and read a reliability diagram,</li>
+      <li>compute the expected calibration error (ECE), the Brier score and the log loss by hand,</li>
+      <li>recalibrate a model with temperature scaling, Platt scaling or isotonic regression,</li>
+      <li>distinguish aleatoric from epistemic uncertainty and name ways to estimate the second,</li>
+      <li>build split conformal prediction intervals, state what their guarantee promises, and design a system that abstains on hard or unfamiliar cases.</li>
+    </ul>
+  </div>
+  <div class="speaker">Open with a question: a defect detector flags a weld with "97% defective". Would you scrap the part? It depends entirely on whether 97% means 97%. That is what this section is about.</div>
+</section>
+
+<section class="unit" data-id="c08-s03-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+  <figure>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 8.3, Uncertainty and calibration: when to trust a prediction. Start here: trust a number, with What 80% should mean. Measure: measure it, with Reliability diagram, Calibration error, Brier and log loss. Recalibrate: fix it, with Overconfident nets, Temperature scaling, Slide T, Platt and isotonic. Tell apart: two kinds, with Aleatoric, epistemic. Cover: guarantees, with Conformal prediction, Pick a miss rate, Saying I don&#x27;t know, Practice."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="235" x2="320" y2="82" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="250" y="131.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="196" y="2" width="248" height="80" rx="12" style="stroke-width:2"/><foreignObject x="208" y="9.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Trust a number</div></foreignObject><svg class="licon" x="384" y="8" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 3.5a8 8 0 0 1 6.9 12l1.4 4.4-4.4-1.4A8 8 0 1 1 12 3.5z"/><path d="M9.8 9.6a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .7-1 1.4v.4"/><circle class="i-f" cx="12" cy="16.3" r="1"/></svg></g><g class="p-slate"><foreignObject x="208" y="49.8" width="230" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s03-trust"><span class="secno"></span>What 80% should mean</span></div></foreignObject></g></g><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="235" x2="206" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="175.3" y="179.5" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">measure</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="104" width="200" height="126" rx="12" style="stroke-width:2"/><foreignObject x="18" y="111.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Measure it</div></foreignObject><svg class="licon" x="146" y="110" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20.5h16"/><rect class="i-s" x="5" y="11" width="3.4" height="9.5" rx=".6"/><rect class="i-s" x="10.3" y="5.5" width="3.4" height="15" rx=".6"/><rect class="i-s" x="15.6" y="13.5" width="3.4" height="7" rx=".6"/></svg></g><g class="p-blue"><foreignObject x="18" y="151.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s03-reliability"><span class="secno"></span>Reliability diagram</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="174.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s03-ece"><span class="secno"></span>Calibration error</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="197.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s03-scores"><span class="secno"></span>Brier and log loss</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="235" x2="434" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="313.8" y="178.8" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">recalibrate</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="434" y="92.5" width="200" height="149" rx="12" style="stroke-width:2"/><foreignObject x="446" y="99.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Fix it</div></foreignObject><svg class="licon" x="574" y="98.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-d" d="M3 12h18"/><path d="M3 19h18"/><path d="M3 17.6c5.6 0 5.4-11.2 9-11.2h9" style="stroke-width:2.2"/></svg></g><g class="p-teal"><foreignObject x="446" y="140.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s03-overconf"><span class="secno"></span>Overconfident nets</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="163.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s03-temp"><span class="secno"></span>Temperature scaling</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="186.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s03-tsim"><span class="secno"></span>Slide T</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="209.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s03-platt"><span class="secno"></span>Platt and isotonic</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="235" x2="206" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="185.6" y="273.7" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">tell apart</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="6" y="283" width="200" height="80" rx="12" style="stroke-width:2"/><foreignObject x="18" y="290.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Two kinds</div></foreignObject><svg class="licon" x="146" y="289" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><circle class="i-f" cx="5" cy="12" r="2.1"/><path d="M7 12l9.4-6.4M7 12h9.4M7 12l9.4 6.4"/><circle class="i-s" cx="18.5" cy="5.4" r="2"/><circle class="i-s" cx="18.5" cy="12" r="2"/><circle class="i-s" cx="18.5" cy="18.6" r="2"/></svg></g><g class="p-purple"><foreignObject x="18" y="330.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s03-kinds"><span class="secno"></span>Aleatoric, epistemic</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="235" x2="434" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="321.2" y="279" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">cover</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="434" y="248.5" width="200" height="149" rx="12" style="stroke-width:2"/><foreignObject x="446" y="255.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Guarantees</div></foreignObject><g class="pic" transform="translate(562,253.5) scale(1.1)"><path class="pf" d="M28,2 L44,8 C44,22 38,30 28,35 C18,30 12,22 12,8 Z" style="stroke-width:2"/><polyline class="ps" points="21,18 27,24 36,12" style="stroke-width:2.4;fill:none"/></g></g><g class="p-gold"><foreignObject x="446" y="296.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s03-conformal"><span class="secno"></span>Conformal prediction</span></div></foreignObject></g><g class="p-gold"><foreignObject x="446" y="319.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s03-confsim"><span class="secno"></span>Pick a miss rate</span></div></foreignObject></g><g class="p-gold"><foreignObject x="446" y="342.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s03-abstain"><span class="secno"></span>Saying I don't know</span></div></foreignObject></g><g class="p-gold"><foreignObject x="446" y="365.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c08-s03-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="235" rx="72.3" ry="35" style="stroke-width:2.4"/><foreignObject x="90" y="211.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">8.3</div></foreignObject><foreignObject x="90" y="229.8" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Calibration</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: trust a number, measure it, fix it, two kinds and guarantees. Each entry shows its subsection number; click one to go there.</figcaption>
+  </figure>
+  <div class="speaker">The center shows first; each click adds one branch: start here, measure, recalibrate, tell apart, cover. One sentence per branch, then move on.</div>
+</section>
+
+<section class="unit" data-id="c08-s03-trust" data-title="What 80% sure should mean">
+  <h3 class="sub">What "80% sure" should mean</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 300" role="img" aria-label="Three weather forecasters, each shown with 100 days as a ten by ten grid of squares, rainy days filled. The first says 80 percent rain and it rains on 80 of the 100 days: calibrated and sharp. The second says 95 percent and it rains on 80: overconfident. The third always says 30 percent, the city's rain rate, and it rains on 30 of 100 days: calibrated but not sharp, because it never commits."><g class="p-teal"><text class="pt h" x="20" y="22">Says 80% rain</text></g><text class="sm" x="20" y="40">rain on 80 of 100</text><g class="p-teal"><rect class="pd" x="20" y="52" width="15" height="15" rx="3"/><rect class="pd" x="37" y="52" width="15" height="15" rx="3"/><rect class="pd" x="54" y="52" width="15" height="15" rx="3"/><rect class="pd" x="71" y="52" width="15" height="15" rx="3"/><rect class="pd" x="88" y="52" width="15" height="15" rx="3"/><rect class="pd" x="105" y="52" width="15" height="15" rx="3"/><rect class="pd" x="122" y="52" width="15" height="15" rx="3"/><rect class="pd" x="139" y="52" width="15" height="15" rx="3"/><rect class="pd" x="156" y="52" width="15" height="15" rx="3"/><rect class="pd" x="173" y="52" width="15" height="15" rx="3"/><rect class="pd" x="20" y="69" width="15" height="15" rx="3"/><rect class="pd" x="37" y="69" width="15" height="15" rx="3"/><rect class="pd" x="54" y="69" width="15" height="15" rx="3"/><rect class="pd" x="71" y="69" width="15" height="15" rx="3"/><rect class="pd" x="88" y="69" width="15" height="15" rx="3"/><rect class="pd" x="105" y="69" width="15" height="15" rx="3"/><rect class="pd" x="122" y="69" width="15" height="15" rx="3"/><rect class="pd" x="139" y="69" width="15" height="15" rx="3"/><rect class="pd" x="156" y="69" width="15" height="15" rx="3"/><rect class="pd" x="173" y="69" width="15" height="15" rx="3"/><rect class="pd" x="20" y="86" width="15" height="15" rx="3"/><rect class="pd" x="37" y="86" width="15" height="15" rx="3"/><rect class="pd" x="54" y="86" width="15" height="15" rx="3"/><rect class="pd" x="71" y="86" width="15" height="15" rx="3"/><rect class="pd" x="88" y="86" width="15" height="15" rx="3"/><rect class="pd" x="105" y="86" width="15" height="15" rx="3"/><rect class="pd" x="122" y="86" width="15" height="15" rx="3"/><rect class="pd" x="139" y="86" width="15" height="15" rx="3"/><rect class="pd" x="156" y="86" width="15" height="15" rx="3"/><rect class="pd" x="173" y="86" width="15" height="15" rx="3"/><rect class="pd" x="20" y="103" width="15" height="15" rx="3"/><rect class="pd" x="37" y="103" width="15" height="15" rx="3"/><rect class="pd" x="54" y="103" width="15" height="15" rx="3"/><rect class="pd" x="71" y="103" width="15" height="15" rx="3"/><rect class="pd" x="88" y="103" width="15" height="15" rx="3"/><rect class="pd" x="105" y="103" width="15" height="15" rx="3"/><rect class="pd" x="122" y="103" width="15" height="15" rx="3"/><rect class="pd" x="139" y="103" width="15" height="15" rx="3"/><rect class="pd" x="156" y="103" width="15" height="15" rx="3"/><rect class="pd" x="173" y="103" width="15" height="15" rx="3"/><rect class="pd" x="20" y="120" width="15" height="15" rx="3"/><rect class="pd" x="37" y="120" width="15" height="15" rx="3"/><rect class="pd" x="54" y="120" width="15" height="15" rx="3"/><rect class="pd" x="71" y="120" width="15" height="15" rx="3"/><rect class="pd" x="88" y="120" width="15" height="15" rx="3"/><rect class="pd" x="105" y="120" width="15" height="15" rx="3"/><rect class="pd" x="122" y="120" width="15" height="15" rx="3"/><rect class="pd" x="139" y="120" width="15" height="15" rx="3"/><rect class="pd" x="156" y="120" width="15" height="15" rx="3"/><rect class="pd" x="173" y="120" width="15" height="15" rx="3"/><rect class="pd" x="20" y="137" width="15" height="15" rx="3"/><rect class="pd" x="37" y="137" width="15" height="15" rx="3"/><rect class="pd" x="54" y="137" width="15" height="15" rx="3"/><rect class="pd" x="71" y="137" width="15" height="15" rx="3"/><rect class="pd" x="88" y="137" width="15" height="15" rx="3"/><rect class="pd" x="105" y="137" width="15" height="15" rx="3"/><rect class="pd" x="122" y="137" width="15" height="15" rx="3"/><rect class="pd" x="139" y="137" width="15" height="15" rx="3"/><rect class="pd" x="156" y="137" width="15" height="15" rx="3"/><rect class="pd" x="173" y="137" width="15" height="15" rx="3"/><rect class="pd" x="20" y="154" width="15" height="15" rx="3"/><rect class="pd" x="37" y="154" width="15" height="15" rx="3"/><rect class="pd" x="54" y="154" width="15" height="15" rx="3"/><rect class="pd" x="71" y="154" width="15" height="15" rx="3"/><rect class="pd" x="88" y="154" width="15" height="15" rx="3"/><rect class="pd" x="105" y="154" width="15" height="15" rx="3"/><rect class="pd" x="122" y="154" width="15" height="15" rx="3"/><rect class="pd" x="139" y="154" width="15" height="15" rx="3"/><rect class="pd" x="156" y="154" width="15" height="15" rx="3"/><rect class="pd" x="173" y="154" width="15" height="15" rx="3"/><rect class="pd" x="20" y="171" width="15" height="15" rx="3"/><rect class="pd" x="37" y="171" width="15" height="15" rx="3"/><rect class="pd" x="54" y="171" width="15" height="15" rx="3"/><rect class="pd" x="71" y="171" width="15" height="15" rx="3"/><rect class="pd" x="88" y="171" width="15" height="15" rx="3"/><rect class="pd" x="105" y="171" width="15" height="15" rx="3"/><rect class="pd" x="122" y="171" width="15" height="15" rx="3"/><rect class="pd" x="139" y="171" width="15" height="15" rx="3"/><rect class="pd" x="156" y="171" width="15" height="15" rx="3"/><rect class="pd" x="173" y="171" width="15" height="15" rx="3"/><rect class="pf" x="20" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="37" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="54" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="71" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="88" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="105" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="122" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="139" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="156" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="173" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="20" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="37" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="54" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="71" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="88" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="105" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="122" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="139" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="156" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="173" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/></g><g class="p-teal"><text class="pt h" x="20" y="242">calibrated and sharp</text></g><g class="p-rose"><text class="pt h" x="275" y="22">Says 95% rain</text></g><text class="sm" x="275" y="40">rain on 80 of 100</text><g class="p-rose"><rect class="pd" x="275" y="52" width="15" height="15" rx="3"/><rect class="pd" x="292" y="52" width="15" height="15" rx="3"/><rect class="pd" x="309" y="52" width="15" height="15" rx="3"/><rect class="pd" x="326" y="52" width="15" height="15" rx="3"/><rect class="pd" x="343" y="52" width="15" height="15" rx="3"/><rect class="pd" x="360" y="52" width="15" height="15" rx="3"/><rect class="pd" x="377" y="52" width="15" height="15" rx="3"/><rect class="pd" x="394" y="52" width="15" height="15" rx="3"/><rect class="pd" x="411" y="52" width="15" height="15" rx="3"/><rect class="pd" x="428" y="52" width="15" height="15" rx="3"/><rect class="pd" x="275" y="69" width="15" height="15" rx="3"/><rect class="pd" x="292" y="69" width="15" height="15" rx="3"/><rect class="pd" x="309" y="69" width="15" height="15" rx="3"/><rect class="pd" x="326" y="69" width="15" height="15" rx="3"/><rect class="pd" x="343" y="69" width="15" height="15" rx="3"/><rect class="pd" x="360" y="69" width="15" height="15" rx="3"/><rect class="pd" x="377" y="69" width="15" height="15" rx="3"/><rect class="pd" x="394" y="69" width="15" height="15" rx="3"/><rect class="pd" x="411" y="69" width="15" height="15" rx="3"/><rect class="pd" x="428" y="69" width="15" height="15" rx="3"/><rect class="pd" x="275" y="86" width="15" height="15" rx="3"/><rect class="pd" x="292" y="86" width="15" height="15" rx="3"/><rect class="pd" x="309" y="86" width="15" height="15" rx="3"/><rect class="pd" x="326" y="86" width="15" height="15" rx="3"/><rect class="pd" x="343" y="86" width="15" height="15" rx="3"/><rect class="pd" x="360" y="86" width="15" height="15" rx="3"/><rect class="pd" x="377" y="86" width="15" height="15" rx="3"/><rect class="pd" x="394" y="86" width="15" height="15" rx="3"/><rect class="pd" x="411" y="86" width="15" height="15" rx="3"/><rect class="pd" x="428" y="86" width="15" height="15" rx="3"/><rect class="pd" x="275" y="103" width="15" height="15" rx="3"/><rect class="pd" x="292" y="103" width="15" height="15" rx="3"/><rect class="pd" x="309" y="103" width="15" height="15" rx="3"/><rect class="pd" x="326" y="103" width="15" height="15" rx="3"/><rect class="pd" x="343" y="103" width="15" height="15" rx="3"/><rect class="pd" x="360" y="103" width="15" height="15" rx="3"/><rect class="pd" x="377" y="103" width="15" height="15" rx="3"/><rect class="pd" x="394" y="103" width="15" height="15" rx="3"/><rect class="pd" x="411" y="103" width="15" height="15" rx="3"/><rect class="pd" x="428" y="103" width="15" height="15" rx="3"/><rect class="pd" x="275" y="120" width="15" height="15" rx="3"/><rect class="pd" x="292" y="120" width="15" height="15" rx="3"/><rect class="pd" x="309" y="120" width="15" height="15" rx="3"/><rect class="pd" x="326" y="120" width="15" height="15" rx="3"/><rect class="pd" x="343" y="120" width="15" height="15" rx="3"/><rect class="pd" x="360" y="120" width="15" height="15" rx="3"/><rect class="pd" x="377" y="120" width="15" height="15" rx="3"/><rect class="pd" x="394" y="120" width="15" height="15" rx="3"/><rect class="pd" x="411" y="120" width="15" height="15" rx="3"/><rect class="pd" x="428" y="120" width="15" height="15" rx="3"/><rect class="pd" x="275" y="137" width="15" height="15" rx="3"/><rect class="pd" x="292" y="137" width="15" height="15" rx="3"/><rect class="pd" x="309" y="137" width="15" height="15" rx="3"/><rect class="pd" x="326" y="137" width="15" height="15" rx="3"/><rect class="pd" x="343" y="137" width="15" height="15" rx="3"/><rect class="pd" x="360" y="137" width="15" height="15" rx="3"/><rect class="pd" x="377" y="137" width="15" height="15" rx="3"/><rect class="pd" x="394" y="137" width="15" height="15" rx="3"/><rect class="pd" x="411" y="137" width="15" height="15" rx="3"/><rect class="pd" x="428" y="137" width="15" height="15" rx="3"/><rect class="pd" x="275" y="154" width="15" height="15" rx="3"/><rect class="pd" x="292" y="154" width="15" height="15" rx="3"/><rect class="pd" x="309" y="154" width="15" height="15" rx="3"/><rect class="pd" x="326" y="154" width="15" height="15" rx="3"/><rect class="pd" x="343" y="154" width="15" height="15" rx="3"/><rect class="pd" x="360" y="154" width="15" height="15" rx="3"/><rect class="pd" x="377" y="154" width="15" height="15" rx="3"/><rect class="pd" x="394" y="154" width="15" height="15" rx="3"/><rect class="pd" x="411" y="154" width="15" height="15" rx="3"/><rect class="pd" x="428" y="154" width="15" height="15" rx="3"/><rect class="pd" x="275" y="171" width="15" height="15" rx="3"/><rect class="pd" x="292" y="171" width="15" height="15" rx="3"/><rect class="pd" x="309" y="171" width="15" height="15" rx="3"/><rect class="pd" x="326" y="171" width="15" height="15" rx="3"/><rect class="pd" x="343" y="171" width="15" height="15" rx="3"/><rect class="pd" x="360" y="171" width="15" height="15" rx="3"/><rect class="pd" x="377" y="171" width="15" height="15" rx="3"/><rect class="pd" x="394" y="171" width="15" height="15" rx="3"/><rect class="pd" x="411" y="171" width="15" height="15" rx="3"/><rect class="pd" x="428" y="171" width="15" height="15" rx="3"/><rect class="pf" x="275" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="292" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="309" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="326" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="343" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="360" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="377" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="394" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="411" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="428" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="275" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="292" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="309" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="326" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="343" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="360" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="377" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="394" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="411" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="428" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/></g><g class="p-rose"><text class="pt h" x="275" y="242">overconfident</text></g><g class="p-slate"><text class="pt h" x="530" y="22">Always says 30%</text></g><text class="sm" x="530" y="40">rain on 30 of 100</text><g class="p-slate"><rect class="pd" x="530" y="52" width="15" height="15" rx="3"/><rect class="pd" x="547" y="52" width="15" height="15" rx="3"/><rect class="pd" x="564" y="52" width="15" height="15" rx="3"/><rect class="pd" x="581" y="52" width="15" height="15" rx="3"/><rect class="pd" x="598" y="52" width="15" height="15" rx="3"/><rect class="pd" x="615" y="52" width="15" height="15" rx="3"/><rect class="pd" x="632" y="52" width="15" height="15" rx="3"/><rect class="pd" x="649" y="52" width="15" height="15" rx="3"/><rect class="pd" x="666" y="52" width="15" height="15" rx="3"/><rect class="pd" x="683" y="52" width="15" height="15" rx="3"/><rect class="pd" x="530" y="69" width="15" height="15" rx="3"/><rect class="pd" x="547" y="69" width="15" height="15" rx="3"/><rect class="pd" x="564" y="69" width="15" height="15" rx="3"/><rect class="pd" x="581" y="69" width="15" height="15" rx="3"/><rect class="pd" x="598" y="69" width="15" height="15" rx="3"/><rect class="pd" x="615" y="69" width="15" height="15" rx="3"/><rect class="pd" x="632" y="69" width="15" height="15" rx="3"/><rect class="pd" x="649" y="69" width="15" height="15" rx="3"/><rect class="pd" x="666" y="69" width="15" height="15" rx="3"/><rect class="pd" x="683" y="69" width="15" height="15" rx="3"/><rect class="pd" x="530" y="86" width="15" height="15" rx="3"/><rect class="pd" x="547" y="86" width="15" height="15" rx="3"/><rect class="pd" x="564" y="86" width="15" height="15" rx="3"/><rect class="pd" x="581" y="86" width="15" height="15" rx="3"/><rect class="pd" x="598" y="86" width="15" height="15" rx="3"/><rect class="pd" x="615" y="86" width="15" height="15" rx="3"/><rect class="pd" x="632" y="86" width="15" height="15" rx="3"/><rect class="pd" x="649" y="86" width="15" height="15" rx="3"/><rect class="pd" x="666" y="86" width="15" height="15" rx="3"/><rect class="pd" x="683" y="86" width="15" height="15" rx="3"/><rect class="pf" x="530" y="103" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="547" y="103" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="564" y="103" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="581" y="103" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="598" y="103" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="615" y="103" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="632" y="103" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="649" y="103" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="666" y="103" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="683" y="103" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="530" y="120" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="547" y="120" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="564" y="120" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="581" y="120" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="598" y="120" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="615" y="120" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="632" y="120" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="649" y="120" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="666" y="120" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="683" y="120" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="530" y="137" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="547" y="137" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="564" y="137" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="581" y="137" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="598" y="137" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="615" y="137" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="632" y="137" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="649" y="137" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="666" y="137" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="683" y="137" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="530" y="154" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="547" y="154" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="564" y="154" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="581" y="154" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="598" y="154" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="615" y="154" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="632" y="154" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="649" y="154" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="666" y="154" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="683" y="154" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="530" y="171" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="547" y="171" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="564" y="171" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="581" y="171" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="598" y="171" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="615" y="171" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="632" y="171" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="649" y="171" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="666" y="171" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="683" y="171" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="530" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="547" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="564" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="581" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="598" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="615" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="632" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="649" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="666" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="683" y="188" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="530" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="547" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="564" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="581" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="598" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="615" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="632" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="649" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="666" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/><rect class="pf" x="683" y="205" width="15" height="15" rx="3" style="fill:var(--surface)"/></g><g class="p-slate"><text class="pt h" x="530" y="242">calibrated, not sharp</text></g><text class="sm" x="20" y="276">Each square is one day on which the forecaster gave that number; filled squares are days it rained.</text></svg>
+    <figcaption><b>Figure.</b> Three weather forecasters. Only the first is both calibrated and useful.</figcaption>
+  </figure>
+  <p class="f">A model is <b>calibrated</b> when, of all the times it says \(p\), it is right a fraction \(p\) of the time.</p>
+  <p class="notes-only">A weather service that announces "80% chance of rain" makes a claim you can check: collect all the days with that forecast and count how often it rained. If the answer is about 80%, the forecast is calibrated. For a classifier, <dfn>calibration</dfn> means the same thing. Write \(\hat Y\) for the predicted class and \(\hat P\) for the probability the model gives it (its <b>confidence</b>). The model is perfectly calibrated in confidence when</p>
+  <div class="eq notes-only">$$ \Pr\bigl(\hat Y = Y \;\big|\; \hat P = p\bigr) = p \quad\text{for every } p \in [0, 1]. $$</div>
+  <p class="notes-only">This <b>confidence calibration</b> pools all predicted classes that share a confidence, and it is what the reliability diagrams and the ECE in this section measure. Pooling can hide a problem: if half of the predictions made with confidence 0.8 are "bearing failing" and right 60% of the time, and the other half are "bearing healthy" and right 100% of the time, the pooled accuracy is 0.8 and the diagram looks perfect. A decision that rests on the probability of one specific outcome, such as failure, needs calibration checked for that class (<b>class-wise calibration</b>); Gupta and Ramdas (2022) also propose conditioning on the predicted class (<b>top-label calibration</b>).</p>
+  <p class="notes-only">Calibration is not accuracy. The second forecaster in the figure is right on exactly as many days as the first (80 of 100) but announces 95%, so anyone who relies on its number will be surprised one time in five instead of one time in twenty. That is <b>overconfidence</b>. Calibration is also not enough on its own. The third forecaster always announces the city's long-run rain rate, 30%. Of the days it says 30%, it rains on 30%, so it is perfectly calibrated, and perfectly useless: it never commits. The missing property is <dfn>sharpness</dfn>, how far the forecasts move away from the base rate toward 0 and 1. A good probabilistic model is as sharp as possible while staying calibrated.</p>
+  <p class="notes-only">Why should an engineer care? Because probabilities feed decisions. A maintenance planner who replaces a bearing when the predicted failure probability exceeds 0.3, a doctor who orders a test when a risk score exceeds 0.1, a pipeline that sends a part to manual inspection when the defect probability is between 0.2 and 0.8: all of these thresholds assume the number means what it says. Section 4.4 showed how to choose a threshold from costs; that only works if the probabilities behind it are calibrated.</p>
+  <div class="speaker">Point at each grid in turn. Second panel: same rainy days, different number. Third panel: ask the class whether this forecaster is wrong. It is not; it is just useless. That sets up the three words: accurate, calibrated, sharp.</div>
+</section>
+
+<section class="unit" data-id="c08-s03-reliability" data-title="Reliability diagrams">
+  <h3 class="sub">Reliability diagrams: confidence against accuracy</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 300" role="img" aria-label="Reliability diagram of a simulated five-class network on 2,000 test inputs. Bars show the accuracy in each confidence bin; the dashed diagonal is perfect calibration. Every bar except the smallest bin, which holds 3 inputs, lies below the diagonal. The top bin, confidence 0.9 to 1, holds 1,626 inputs with average confidence 0.987 but accuracy 0.880. Overall accuracy 0.797, average confidence 0.932, expected calibration error 0.135."><line class="axis" x1="70" y1="250" x2="400" y2="250"/><line class="axis" x1="70" y1="250" x2="70" y2="20"/><text class="sm" x="70" y="266" text-anchor="middle">0</text><text class="sm" x="62" y="254" text-anchor="end">0</text><text class="sm" x="136" y="266" text-anchor="middle">0.2</text><text class="sm" x="62" y="208" text-anchor="end">0.2</text><text class="sm" x="202" y="266" text-anchor="middle">0.4</text><text class="sm" x="62" y="162" text-anchor="end">0.4</text><text class="sm" x="268" y="266" text-anchor="middle">0.6</text><text class="sm" x="62" y="116" text-anchor="end">0.6</text><text class="sm" x="334" y="266" text-anchor="middle">0.8</text><text class="sm" x="62" y="70" text-anchor="end">0.8</text><text class="sm" x="400" y="266" text-anchor="middle">1</text><text class="sm" x="62" y="24" text-anchor="end">1</text><text class="sm" x="235" y="284" text-anchor="middle">confidence (largest probability)</text><text class="sm" x="24" y="135" transform="rotate(-90 24 135)" text-anchor="middle">accuracy in the bin</text><g class="p-blue"><rect class="pf" x="138.0" y="173.3" width="29.0" height="76.7"/></g><g class="p-gold"><rect class="pf" x="138.0" y="173.3" width="29.0" height="11.3" style="fill-opacity:.55;stroke-dasharray:3 2"/></g><g class="p-blue"><rect class="pf" x="171.0" y="184.3" width="29.0" height="65.7"/></g><g class="p-rose"><rect class="pf" x="171.0" y="169.8" width="29.0" height="14.5" style="fill-opacity:.55;stroke-dasharray:3 2"/></g><g class="p-blue"><rect class="pf" x="204.0" y="179.6" width="29.0" height="70.4"/></g><g class="p-rose"><rect class="pf" x="204.0" y="145.6" width="29.0" height="34.0" style="fill-opacity:.55;stroke-dasharray:3 2"/></g><g class="p-blue"><rect class="pf" x="237.0" y="132.2" width="29.0" height="117.8"/></g><g class="p-rose"><rect class="pf" x="237.0" y="124.1" width="29.0" height="8.1" style="fill-opacity:.55;stroke-dasharray:3 2"/></g><g class="p-blue"><rect class="pf" x="270.0" y="172.0" width="29.0" height="78.0"/></g><g class="p-rose"><rect class="pf" x="270.0" y="100.1" width="29.0" height="71.9" style="fill-opacity:.55;stroke-dasharray:3 2"/></g><g class="p-blue"><rect class="pf" x="303.0" y="156.3" width="29.0" height="93.7"/></g><g class="p-rose"><rect class="pf" x="303.0" y="75.7" width="29.0" height="80.6" style="fill-opacity:.55;stroke-dasharray:3 2"/></g><g class="p-blue"><rect class="pf" x="336.0" y="124.4" width="29.0" height="125.6"/></g><g class="p-rose"><rect class="pf" x="336.0" y="53.5" width="29.0" height="70.9" style="fill-opacity:.55;stroke-dasharray:3 2"/></g><g class="p-blue"><rect class="pf" x="369.0" y="47.6" width="29.0" height="202.4"/></g><g class="p-rose"><rect class="pf" x="369.0" y="23.0" width="29.0" height="24.6" style="fill-opacity:.55;stroke-dasharray:3 2"/></g><line x1="70" y1="250" x2="400" y2="20" style="stroke:var(--ink);stroke-width:1.6;stroke-dasharray:6 4"/><text class="sm" x="78" y="40">no inputs below 0.2:</text><text class="sm" x="78" y="54">with 5 classes the top</text><text class="sm" x="78" y="68">probability is ≥ 1/5</text><g class="p-blue"><rect class="pf" x="440" y="30" width="18" height="14"/><text class="pt h" x="466" y="42">accuracy in the bin</text></g><g class="p-rose"><rect class="pf" x="440" y="56" width="18" height="14" style="fill-opacity:.55;stroke-dasharray:3 2"/><text class="pt h" x="466" y="68">gap up to the average confidence</text></g><line x1="440" y1="89" x2="458" y2="89" style="stroke:var(--ink);stroke-width:1.6;stroke-dasharray:6 4"/><text class="h" x="466" y="94">perfect calibration</text><text class="h" x="440" y="138">Top bin (0.9 to 1): 1,626 of 2,000 inputs</text><text x="440" y="158">says 0.987 on average, is right 0.880</text><text class="h" x="440" y="196">All 2,000: accuracy 0.797</text><text x="440" y="216">average confidence 0.932</text><g class="p-rose"><text class="pt h" x="440" y="250">expected calibration error 0.135</text></g></svg>
+    <figcaption><b>Figure.</b> A simulated five-class network on 2,000 test inputs, binned by its confidence. Every bin except the smallest (3 inputs) lies below the diagonal: the network is overconfident.</figcaption>
+  </figure>
+  <p class="f">Sort predictions into bins by confidence and plot each bin's <b>accuracy</b>. Bars below the diagonal mean overconfident.</p>
+  <p class="notes-only">A <dfn>reliability diagram</dfn> checks calibration from data. Take a set of labeled examples the model has not seen. For each, record the confidence (the largest predicted probability) and whether the predicted class was correct. Split the confidence axis into \(\class{sym-M}{M}\) equal-width bins, here 10, and for each bin \(\class{sym-Bm}{B_m}\) plot its accuracy \(\class{sym-acc}{\mathrm{acc}(B_m)}\) as a bar. If the model is calibrated, the bar of the bin around 0.85 reaches 0.85, and the bars follow the diagonal.</p>
+  <p class="notes-only">The network in the figure is simulated, so you can see the truth (the code at the end of this section builds it). It has five classes, and its labels are drawn from probabilities twice as soft as the ones it reports. The result is typical of a modern network: 1,626 of the 2,000 predictions land in the top bin, with an average confidence of 0.987, but only 88.0% of them are right. Overall the network is right 79.7% of the time while claiming 93.2%. The first two bins are empty for a simple reason: with five classes, the largest of the five probabilities can never be below 1/5.</p>
+  <p class="notes-only">Two practical notes. First, this is confidence calibration: only the probability of the predicted class is checked, pooled over all classes. For a binary problem one usually plots the predicted probability of class 1 instead (that is what scikit-learn's <code>calibration_curve</code> does), which also checks the low probabilities. Second, bins with few predictions give noisy bars; always look at how many predictions each bin holds, which is why the widget later in this section draws the counts under the bars.</p>
+  <div class="speaker">Ask: if the model were calibrated, where would the top bar end? At 0.987. It ends at 0.88. Twelve of every hundred "certain" answers are wrong.</div>
+</section>
+
+<section class="unit" data-id="c08-s03-ece" data-title="Expected calibration error">
+  <h3 class="sub">Expected calibration error: one number for the gap</h3>
+  <div class="eq">$$ \mathrm{ECE} \;=\; \sum_{m=1}^{M} \frac{|\class{sym-Bm}{B_m}|}{\class{sym-n}{n}}\;\bigl|\,\class{sym-acc}{\mathrm{acc}(B_m)} - \class{sym-conf}{\mathrm{conf}(B_m)}\,\bigr| $$</div>
+  <div class="example f" data-title="ECE of ten predictions">
+    <div class="ex-prob"><p>Ten predictions with confidences 0.55, 0.60, 0.65, 0.60 (correct: yes, no, yes, no), 0.75, 0.80, 0.85 (yes, yes, no) and 0.90, 0.95, 0.95 (yes, yes, no). Use three bins of your own choosing (they need not have equal width): [0.5, 0.7), [0.7, 0.9) and [0.9, 1].</p></div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span><b>Bin 1</b> (4 predictions): accuracy 2/4 = 0.50, average confidence 2.40/4 = 0.60, gap 0.10.</span></li>
+      <li><span><b>Bin 2</b> (3): accuracy 2/3 = 0.667, confidence 2.40/3 = 0.80, gap 0.133.</span></li>
+      <li><span><b>Bin 3</b> (3): accuracy 2/3 = 0.667, confidence 2.80/3 = 0.933, gap 0.267.</span></li>
+      <li><span><b>Weight by bin size:</b> \(0.4 \cdot 0.10 + 0.3 \cdot 0.133 + 0.3 \cdot 0.267 = 0.04 + 0.04 + 0.08\).</span></li>
+    </ol>
+    <p class="ex-ans">ECE = 0.16. The model claims 76% on average and is right 60% of the time.</p></div>
+  </div>
+  <p class="notes-only">The <dfn>expected calibration error</dfn> (ECE) summarizes a reliability diagram in one number: the gap between accuracy and average confidence \(\class{sym-conf}{\mathrm{conf}(B_m)}\) in each bin, weighted by the share of the \(n\) predictions that fall in it. It is 0 for a perfectly calibrated model and grows with the gap. The simulated network of the figure has an ECE of 0.135; Guo and colleagues (2017) popularized this measure for neural networks. Ten or fifteen equal-width bins are common choices.</p>
+  <p class="notes-only">ECE has limits you should know. It depends on the number of bins (try it in the widget later), it is noisy when bins hold few predictions, and it looks only at calibration, not at sharpness or accuracy: the forecaster who always says 30% scores a perfect 0. That is why ECE is never used as a training objective and why it is reported next to accuracy and a proper score such as the log loss, which come next.</p>
+  <div class="speaker">Do the example on the board. The key step is the weighting: a large gap in a bin that holds three predictions counts less than a small gap in a bin that holds three thousand.</div>
+</section>
+
+<section class="unit" data-id="c08-s03-scores" data-title="Brier score and log loss">
+  <h3 class="sub">Brier score and log loss: scores that reward honesty</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 300" role="img" aria-label="Expected penalty when the true chance of rain is 0.7, as a function of the reported probability q. Both the Brier score curve and the log loss curve are lowest at q equal to 0.7. Reporting 0.9 instead raises the expected Brier score from 0.210 to 0.250 and the expected log loss from 0.611 to 0.765. Right: penalties for a single forecast of 0.9: if it rains, Brier 0.01 and log loss 0.105; if it stays dry, Brier 0.81 and log loss 2.303."><line class="axis" x1="70" y1="250" x2="400" y2="250"/><line class="axis" x1="70" y1="250" x2="70" y2="30"/><text class="sm" x="70" y="266" text-anchor="middle">0</text><text class="sm" x="136" y="266" text-anchor="middle">0.2</text><text class="sm" x="202" y="266" text-anchor="middle">0.4</text><text class="sm" x="268" y="266" text-anchor="middle">0.6</text><text class="sm" x="334" y="266" text-anchor="middle">0.8</text><text class="sm" x="400" y="266" text-anchor="middle">1</text><text class="sm" x="62" y="254" text-anchor="end">0</text><text class="sm" x="62" y="181" text-anchor="end">0.4</text><text class="sm" x="62" y="107" text-anchor="end">0.8</text><text class="sm" x="62" y="34" text-anchor="end">1.2</text><text class="sm" x="235" y="284" text-anchor="middle">reported probability of rain q (true chance 0.7)</text><text class="sm" x="24" y="140" transform="rotate(-90 24 140)" text-anchor="middle">expected penalty</text><line x1="301.0" y1="30" x2="301.0" y2="250" style="stroke:var(--ink-2);stroke-dasharray:4 3"/><g class="p-blue"><path class="ps" d="M86.5,134.0 L208.6,197.1 L317.5,211.0 L383.5,200.0"/><text class="pt h" x="252" y="228">Brier score</text></g><g class="p-purple"><path class="ps" d="M136.0,31.2 L172.3,79.3 L226.7,119.0 L286.1,137.2 L325.8,135.2 L348.8,125.8 L363.7,113.6 L373.6,100.4 L381.8,83.2 L383.5,78.7"/><text class="pt h" x="209" y="57">log loss</text></g><g class="p-blue"><circle class="pd" cx="301.0" cy="211.5" r="5"/><text class="pt" x="309.0" y="204.5" style="font-size:12px">0.210</text></g><g class="p-purple"><circle class="pd" cx="301.0" cy="138.0" r="5"/><text class="pt" x="309.0" y="131.0" style="font-size:12px">0.611</text></g><g class="p-blue"><circle class="pd" cx="367.0" cy="204.2" r="5"/><text class="pt" x="375.0" y="197.2" style="font-size:12px">0.250</text></g><g class="p-purple"><circle class="pd" cx="367.0" cy="109.8" r="5"/><text class="pt" x="375.0" y="102.8" style="font-size:12px">0.765</text></g><text class="h" x="301.0" y="22" text-anchor="middle">lowest at the truth, 0.7</text><text class="h" x="450" y="44">One forecast of 0.9</text><text class="sm" x="580" y="72" text-anchor="middle">Brier</text><text class="sm" x="670" y="72" text-anchor="middle">log loss</text><text x="450" y="100">it rains (y = 1)</text><g class="p-blue"><text class="pt h" x="580" y="100" text-anchor="middle">0.01</text></g><g class="p-purple"><text class="pt h" x="670" y="100" text-anchor="middle">0.105</text></g><text x="450" y="128">it stays dry (y = 0)</text><g class="p-blue"><text class="pt h" x="580" y="128" text-anchor="middle">0.81</text></g><g class="p-purple"><text class="pt h" x="670" y="128" text-anchor="middle">2.303</text></g><text class="sm" x="450" y="172">Log loss punishes a confident miss hard:</text><text class="sm" x="450" y="188">a forecast of 1.0 that misses costs infinity.</text><text class="sm" x="450" y="222">Both are proper: on average, the honest</text><text class="sm" x="450" y="238">probability gets the lowest penalty.</text></svg>
+    <figcaption><b>Figure.</b> If the true chance of rain is 0.7, both scores are lowest, on average, for a forecaster who reports 0.7.</figcaption>
+  </figure>
+  <p class="f">A <b>proper scoring rule</b> cannot be gamed: on average, the honest probability gets the best score.</p>
+  <p class="notes-only">ECE checks calibration; a scoring rule grades the whole forecast, calibration and sharpness together. Two are standard. The <dfn>Brier score</dfn> (Brier, 1950, written for weather forecasts) is the mean squared error between the predicted probability \(\class{sym-p}{\hat p_i}\) of class 1 and the outcome \(y_i \in \{0, 1\}\). The <dfn>log loss</dfn> is the loss you have trained with since Section 4.3 (binary cross-entropy, or negative log-likelihood):</p>
+  <div class="eq notes-only">$$ \mathrm{Brier} = \frac{1}{n}\sum_{i=1}^{n} (\hat p_i - y_i)^2, \qquad \text{log loss} = -\frac{1}{n}\sum_{i=1}^{n} \bigl[\,y_i \log \hat p_i + (1 - y_i)\log(1 - \hat p_i)\,\bigr]. $$</div>
+  <p class="notes-only">For \(K\) classes, the Brier score sums the squared differences over all classes (so it ranges from 0 to 2), and the log loss is \(-\log\) of the probability given to the true class. Lower is better for both. The table in the figure shows their personalities: a forecast of 0.9 that comes true costs 0.01 (Brier) or 0.105 (log loss); one that fails costs 0.81 or 2.303. The log loss punishes confident mistakes much harder, and a forecast of exactly 0 or 1 that fails costs infinity.</p>
+  <p class="notes-only">Both are <dfn>proper scoring rule</dfn>s: if the true probability is \(p\), the expected score is best when you report exactly \(p\) (Gneiting and Raftery, 2007, give the general theory). The curves in the figure show it for \(p = 0.7\): reporting 0.9 instead raises the expected Brier score from 0.210 to 0.250 and the expected log loss from 0.611 to 0.765. This is why training on the log loss pushes a model toward calibrated probabilities, at least on the training data, and why a proper score, not ECE, is what you minimize when you recalibrate. The next two units show that the training data are exactly where the trouble starts.</p>
+  <div class="speaker">Read the little table first: a confident miss under log loss costs over twenty times a confident hit. Then the curves: both bottom out at the truth. Any other number costs you on average.</div>
+</section>
+
+<section class="unit" data-id="c08-s03-overconf" data-title="Modern networks are overconfident">
+  <h3 class="sub">Modern networks are often overconfident</h3>
+  <div class="ccards">
+    <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="6" r="2"/><circle cx="5" cy="18" r="2"/><circle cx="12" cy="4" r="2"/><circle cx="12" cy="12" r="2"/><circle cx="12" cy="20" r="2"/><circle cx="19" cy="12" r="2"/><path d="M7 6l3-2M7 6l3 6M7 18l3-6M7 18l3 2M14 4l3 7M14 12h3M14 20l3-7"/></svg><b>Deeper and wider</b>In Guo and colleagues' experiments, more depth and width lowered the error but hurt calibration.</div>
+    <div class="ccard p-teal f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M3 18c3 0 4-12 9-12s6 12 9 12"/><path d="M3 21h18M12 3v3"/></svg><b>Batch normalization</b>It speeds up training; networks trained with it tended to be more miscalibrated.</div>
+    <div class="ccard p-gold f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M6 20h12M12 20V6M5 9h14"/><path d="M5 9l-2 5h4zM19 9l-2 5h4z"/></svg><b>Less weight decay</b>Modern training uses little weight decay, and less weight decay hurt calibration.</div>
+    <div class="ccard p-green f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 1 0 3-6.2"/><path d="M4 4v4h4"/><path d="M12 8v4l3 2"/></svg><b>A cheap fix</b>A single temperature, fitted after training, calibrated most of their models well.</div>
+  </div>
+  <p class="f">Overconfidence is a property of the trained network, not of the data. Check it on held-out data, every time.</p>
+  <p class="notes-only">Guo, Pleiss, Sun and Weinberger (2017) compared networks from different eras on image and document classification and found that modern networks, unlike those of a decade earlier, are poorly calibrated: their confidence exceeds their accuracy. They identified depth, width, weight decay and batch normalization as factors that affect calibration. They also saw that a network can overfit the log loss without overfitting the error rate: late in training the test log loss rose while the test error kept falling. And they found that the simplest post-processing method they tried, temperature scaling, was surprisingly effective on most datasets.</p>
+  <p class="notes-only">An intuition for why. A network is trained to drive the log loss on the <i>training</i> set down. Once it classifies almost every training example correctly, it can keep lowering that loss only by pushing its probabilities toward 1, which costs nothing on the training data but makes the network overconfident on new data. A large network has the capacity to do this. The regularizers of Section 8.1 (weight decay, early stopping, dropout) limit it, and a model with strong regularization or little capacity can even end up underconfident. Section 8.2's large, interpolating models fit the training data perfectly; their probabilities on that data say nothing about new data. Whatever the cause, the cure starts the same way: measure calibration on held-out data.</p>
+  <div class="speaker">One card per click. The last card is the bridge: if the problem is that the probabilities are too sharp, soften them. One number does it.</div>
+</section>
+
+<section class="unit" data-id="c08-s03-temp" data-title="Temperature scaling">
+  <h3 class="sub">Temperature scaling: one number fixes the confidence</h3>
+  <div class="eq">$$ \hat{\mathbf p} = \mathrm{softmax}\!\left(\frac{\class{sym-z}{\mathbf z}}{\class{sym-T}{T}}\right), \qquad T \text{ fitted on validation data by minimizing the log loss} $$</div>
+  <div class="f" data-widget="predict" data-answer="2" data-why="Dividing every logit by the same positive T keeps their order, so the largest logit stays the largest and the predicted class never changes. Only the confidence changes, so the accuracy is exactly the same.">
+    <p class="pq">An overconfident network's logits are all divided by \(T = 2\) before the softmax. What happens to its accuracy on the test set?</p>
+    <ul><li>It rises, because the probabilities are now calibrated</li><li>It falls, because the probabilities are less sharp</li><li>It stays exactly the same</li><li>It depends on how many classes there are</li></ul>
+  </div>
+  <p class="notes-only">The method called <dfn>temperature scaling</dfn> takes a trained network and changes one thing: before the softmax, every logit \(\class{sym-z}{z_k}\) is divided by the same number \(\class{sym-T}{T}\). This is the temperature of Section 11.9, where it is a knob you turn to make generated text more or less adventurous. Here it is not chosen by hand: it is <b>fitted</b>. Keep the network's weights frozen, compute the logits on a held-out validation set, and choose the \(T\) that minimizes the log loss there. With one parameter this is a one-dimensional search (the code at the end of this section tries every \(T\) from 0.5 to 5 in steps of 0.01). \(T &gt; 1\) softens overconfident probabilities; \(T &lt; 1\) sharpens underconfident ones.</p>
+  <p class="notes-only">Why fit on a validation set and not on the training data? On the training data the network is already nearly always right and very confident, so the best temperature there would be close to 1 or even below it: the training data cannot reveal the overconfidence. Use data the network has not seen, and keep the test set separate for the final report. Vote on the question, then try the playground on the next slide.</p>
+  <div class="speaker">Let the class vote. Most people pick "rises". Do not resolve it: the playground shows the accuracy tile not moving while everything else does.</div>
+</section>
+
+<section class="unit" data-id="c08-s03-tsim" data-title="Playground: temperature scaling">
+  <h3 class="sub">Slide the temperature, watch the reliability diagram</h3>
+  <div class="bench reveal-target" data-widget="c8calts" data-title="Playground · Reliability diagram and temperature scaling"></div>
+  <p class="notes-only">The playground simulates the network of the reliability figure: five classes, labels drawn from probabilities softer than the ones the network reports. It has its own 2,000 validation inputs and 2,000 test inputs, so its numbers differ slightly from those of the figure. At \(T = 1\) the test accuracy is 82.0%, the average confidence 93.3%, the ECE 0.114 and the log loss 0.784. <b>Fit T on validation</b> chooses \(T = 1.93\): the bars climb to the diagonal, the ECE falls to 0.017 and the log loss to 0.606, and the accuracy stays at 82.0%. That answers the vote.</p>
+  <p class="notes-only">Things to try. Push \(T\) to 4: the model is now underconfident (gold gaps above the bars) and the ECE rises to 0.247. Notice that the lowest test ECE, 0.015, is at \(T = 1.95\), not exactly at the fitted value: \(T\) is fitted on a different set and by a different criterion (the log loss), which is the honest way to do it. Change the number of bins from 10 to 20 and watch the ECE change although the model did not. Switch to <b>Underconfident model</b>: its labels are sharper than its probabilities, so at \(T = 1\) it claims 93.3% but is right 97.7% of the time, and the fitted temperature is 0.58, below 1. In this simulation one temperature fixes everything by construction; real networks are rarely that clean, but temperature scaling usually removes most of the gap.</p>
+  <div class="speaker">Start at T = 1 and point at the accuracy tile. Press Fit T: the bars jump to the diagonal and the accuracy tile does not move. Then drag T to 4 to show the opposite problem.</div>
+</section>
+
+<section class="unit" data-id="c08-s03-platt" data-title="Platt scaling and isotonic regression">
+  <h3 class="sub">More calibration maps: Platt scaling and isotonic regression</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 300" role="img" aria-label="Calibration maps fitted on 300 held-out examples of an overconfident binary classifier. Raw score across, calibrated probability up. Dots are the observed frequency of class 1 in ten bins of the raw score; most lie below the diagonal at high scores and above it at low scores. The Platt curve is a smooth S-shaped sigmoid; the isotonic map is a rising staircase. A raw 0.90 becomes 0.66 with Platt scaling and 0.67 with isotonic regression; the true probability is 0.71."><line class="axis" x1="70" y1="260" x2="370" y2="260"/><line class="axis" x1="70" y1="260" x2="70" y2="20"/><text class="sm" x="70" y="276" text-anchor="middle">0</text><text class="sm" x="62" y="264" text-anchor="end">0</text><text class="sm" x="130" y="276" text-anchor="middle">0.2</text><text class="sm" x="62" y="216" text-anchor="end">0.2</text><text class="sm" x="190" y="276" text-anchor="middle">0.4</text><text class="sm" x="62" y="168" text-anchor="end">0.4</text><text class="sm" x="250" y="276" text-anchor="middle">0.6</text><text class="sm" x="62" y="120" text-anchor="end">0.6</text><text class="sm" x="310" y="276" text-anchor="middle">0.8</text><text class="sm" x="62" y="72" text-anchor="end">0.8</text><text class="sm" x="370" y="276" text-anchor="middle">1</text><text class="sm" x="62" y="24" text-anchor="end">1</text><text class="sm" x="220" y="294" text-anchor="middle">raw model probability</text><text class="sm" x="24" y="140" transform="rotate(-90 24 140)" text-anchor="middle">calibrated probability</text><line x1="70" y1="260" x2="370" y2="20" style="stroke:var(--ink-2);stroke-width:1.4;stroke-dasharray:6 4"/><g class="p-orange"><path class="ps" d="M70.0,260.0 L70.4,260.0 L70.8,239.7 L107.1,239.7 L107.5,239.5 L118.0,180.0 L119.9,180.0 L120.2,179.5 L124.4,167.7 L147.2,167.7 L154.8,165.5 L279.6,165.5 L280.0,164.0 L287.1,101.5 L287.5,100.0 L347.1,100.0 L347.5,65.0 L360.6,65.0 L361.0,64.6 L362.5,60.0 L365.5,60.0 L365.9,46.4 L366.2,41.8 L369.6,41.8 L370.0,20.0" style="stroke-width:2.6"/></g><g class="p-teal"><path class="ps" d="M71.5,244.2 L74.5,235.3 L83.4,221.9 L326.7,111.9 L349.1,92.5 L358.1,80.0 L364.0,66.9 L367.0,56.3 L368.5,47.8" style="stroke-width:3"/></g><g class="p-slate"><circle class="pf" cx="73.2" cy="249.4" r="7.8"/></g><g class="p-slate"><circle class="pf" cx="111.9" cy="208.6" r="4.7"/></g><g class="p-slate"><circle class="pf" cx="146.6" cy="164.0" r="4.8"/></g><g class="p-slate"><circle class="pf" cx="171.4" cy="157.1" r="4.2"/></g><g class="p-slate"><circle class="pf" cx="203.6" cy="140.0" r="4.3"/></g><g class="p-slate"><circle class="pf" cx="241.9" cy="220.0" r="4.1"/></g><g class="p-slate"><circle class="pf" cx="268.3" cy="191.4" r="4.2"/></g><g class="p-slate"><circle class="pf" cx="300.3" cy="68.0" r="4.0"/></g><g class="p-slate"><circle class="pf" cx="322.7" cy="92.0" r="4.4"/></g><g class="p-slate"><circle class="pf" cx="366.3" cy="43.0" r="7.9"/></g><g class="p-teal"><line class="ps" x1="420" y1="40" x2="450" y2="40" style="stroke-width:3"/><text class="pt h" x="460" y="45">Platt scaling: σ(a·s + b)</text></g><text class="sm" x="460" y="63">2 parameters: a = 0.44, b = -0.31</text><g class="p-orange"><line class="ps" x1="420" y1="92" x2="450" y2="92" style="stroke-width:2.6"/><text class="pt h" x="460" y="97">Isotonic regression</text></g><text class="sm" x="460" y="115">any rising staircase</text><g class="p-slate"><circle class="pf" cx="435" cy="142" r="6"/><text class="pt h" x="460" y="147">observed frequency in a bin</text></g><text class="sm" x="460" y="165">dot size: number of examples</text><text class="h" x="420" y="210">A raw score of 0.90 means</text><text x="420" y="232">Platt 0.66 · isotonic 0.67 · truth 0.71</text><text class="sm" x="420" y="262">300 held-out examples; s = log(p / (1 − p))</text></svg>
+    <figcaption><b>Figure.</b> Two calibration maps fitted on the same 300 held-out examples of an overconfident binary classifier. Both pull a raw 0.90 down to about two thirds.</figcaption>
+  </figure>
+  <p class="f">Learn a map from raw score to probability on held-out data: a smooth <b>sigmoid</b> (2 parameters) or a free <b>rising staircase</b>.</p>
+  <p class="notes-only">Temperature scaling is one member of a family: fit a small map from the model's raw output to a calibrated probability, on data the model was not trained on. For a binary classifier with a raw score \(s\) (a logit, a support vector machine (SVM) margin, or the log-odds of an uncalibrated probability), <dfn>Platt scaling</dfn> (Platt, 1999) fits \(\hat p = \sigma(a s + b)\) by logistic regression with two parameters. Temperature scaling is the multiclass version with \(b = 0\) and \(a = 1/T\). In the figure the raw model squashes its score too steeply; Platt scaling finds \(a = 0.44\) and \(b = -0.31\), close to the true slope 0.4, so a raw 0.90 becomes 0.66 (the truth for this simulated model is 0.71).</p>
+  <p class="notes-only">The second map, <dfn>isotonic regression</dfn> (Zadrozny and Elkan, 2002), assumes only that a higher score should never mean a lower probability. It fits the best nondecreasing step function to the 0/1 outcomes, so it can fix distortions no sigmoid can (scikit-learn joins the steps with straight lines when it predicts). The price is data: with 300 examples its staircase is jumpy, and the scikit-learn documentation warns that it tends to overfit when there are well under 1,000 calibration examples. Rules of thumb: temperature scaling for neural networks with many classes, Platt scaling when data are scarce, isotonic regression when there are thousands of calibration examples and the distortion is not S-shaped.</p>
+  <p class="notes-only">All three need held-out data. scikit-learn's <code>CalibratedClassifierCV</code> handles this with cross-validation: it trains the classifier on some folds and fits the calibration map (<code>method="sigmoid"</code> or <code>"isotonic"</code>) on the others. The code at the end of this section uses it on a naive Bayes classifier, a model whose probabilities are known to be badly calibrated when features are correlated.</p>
+  <div class="speaker">Trace the dots: below the diagonal on the right (overconfident), above on the left. Both maps follow the dots; the staircase follows them too closely in places. That is the bias-variance trade-off again, for a calibration map.</div>
+</section>
+
+<section class="unit" data-id="c08-s03-kinds" data-title="Two kinds of uncertainty">
+  <h3 class="sub">Two kinds of uncertainty: noise in the data and gaps in the knowledge</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 300" role="img" aria-label="A regression problem with 40 noisy points, all with x below 0.6. Five small models fitted to resampled data agree closely where the data are, inside a shaded band that shows the noise of the data, aleatoric uncertainty. To the right of the data, where there are no points, the five curves fan out: epistemic uncertainty, which more data there would remove."><rect x="356.0" y="30" width="204.0" height="240" style="fill:var(--sunk)"/><line class="axis" x1="50" y1="270" x2="560" y2="270"/><line class="axis" x1="50" y1="270" x2="50" y2="30"/><text class="sm" x="50" y="286" text−anchor="middle">−3</text><text class="sm" x="135" y="286" text−anchor="middle">−2</text><text class="sm" x="220" y="286" text−anchor="middle">−1</text><text class="sm" x="305" y="286" text−anchor="middle">0</text><text class="sm" x="390" y="286" text−anchor="middle">1</text><text class="sm" x="475" y="286" text−anchor="middle">2</text><text class="sm" x="560" y="286" text−anchor="middle">3</text><text class="sm" x="305" y="300" text-anchor="middle">input x</text><g class="p-teal"><path class="pf" d="M50.0,137.3 L171.1,193.1 L188.1,196.2 L203.0,194.3 L296.5,140.1 L349.6,97.5 L353.9,95.0 L353.9,133.4 L215.8,227.7 L198.8,233.7 L183.9,234.3 L156.2,225.5 L54.2,177.0 L50.0,175.7 Z" style="fill-opacity:.7;stroke-width:1"/></g><g class="p-purple"><path class="ps" d="M50.0,151.9 L169.0,209.1 L188.1,212.5 L203.0,210.6 L271.0,178.8 L330.5,128.8 L345.4,121.4 L362.4,118.7 L560.0,159.8" style="stroke-width:2;opacity:.85"/></g><g class="p-purple"><path class="ps" d="M50.0,161.1 L175.4,214.7 L188.1,216.6 L198.8,215.2 L213.6,207.9 L251.9,182.4 L296.5,158.9 L356.0,113.9 L377.2,105.0 L409.1,102.4 L560.0,119.7" style="stroke-width:2;opacity:.85"/></g><g class="p-purple"><path class="ps" d="M50.0,154.0 L111.6,178.3 L175.4,216.1 L192.4,220.9 L205.1,220.5 L217.9,216.1 L277.4,168.8 L311.4,147.9 L349.6,117.0 L396.4,99.7 L560.0,101.6" style="stroke-width:2;opacity:.85"/></g><g class="p-purple"><path class="ps" d="M50.0,155.6 L96.7,175.0 L154.1,208.2 L173.2,213.5 L192.4,212.9 L222.1,201.8 L332.6,131.5 L381.5,93.8 L413.4,81.0 L560.0,82.9" style="stroke-width:2;opacity:.85"/></g><g class="p-purple"><path class="ps" d="M50.0,160.0 L175.4,212.2 L192.4,214.0 L211.5,209.6 L290.1,167.4 L347.5,112.5 L362.4,103.6 L387.9,97.7 L560.0,114.4" style="stroke-width:2;opacity:.85"/></g><circle cx="296.3" cy="147.1" r="3.4" style="fill:var(--ink)"/><circle cx="297.2" cy="150.6" r="3.4" style="fill:var(--ink)"/><circle cx="207.7" cy="233.6" r="3.4" style="fill:var(--ink)"/><circle cx="137.5" cy="193.7" r="3.4" style="fill:var(--ink)"/><circle cx="66.5" cy="167.0" r="3.4" style="fill:var(--ink)"/><circle cx="167.3" cy="209.8" r="3.4" style="fill:var(--ink)"/><circle cx="175.0" cy="212.0" r="3.4" style="fill:var(--ink)"/><circle cx="63.9" cy="174.5" r="3.4" style="fill:var(--ink)"/><circle cx="64.9" cy="158.1" r="3.4" style="fill:var(--ink)"/><circle cx="355.7" cy="108.2" r="3.4" style="fill:var(--ink)"/><circle cx="249.6" cy="188.1" r="3.4" style="fill:var(--ink)"/><circle cx="121.8" cy="198.3" r="3.4" style="fill:var(--ink)"/><circle cx="183.1" cy="207.1" r="3.4" style="fill:var(--ink)"/><circle cx="348.1" cy="122.0" r="3.4" style="fill:var(--ink)"/><circle cx="324.7" cy="134.6" r="3.4" style="fill:var(--ink)"/><circle cx="308.3" cy="154.9" r="3.4" style="fill:var(--ink)"/><circle cx="170.1" cy="197.1" r="3.4" style="fill:var(--ink)"/><circle cx="200.9" cy="209.7" r="3.4" style="fill:var(--ink)"/><circle cx="257.1" cy="168.9" r="3.4" style="fill:var(--ink)"/><circle cx="68.6" cy="151.1" r="3.4" style="fill:var(--ink)"/><circle cx="220.0" cy="203.6" r="3.4" style="fill:var(--ink)"/><circle cx="133.1" cy="185.7" r="3.4" style="fill:var(--ink)"/><circle cx="319.2" cy="142.3" r="3.4" style="fill:var(--ink)"/><circle cx="69.6" cy="158.4" r="3.4" style="fill:var(--ink)"/><circle cx="257.8" cy="178.7" r="3.4" style="fill:var(--ink)"/><circle cx="316.2" cy="143.1" r="3.4" style="fill:var(--ink)"/><circle cx="119.6" cy="183.8" r="3.4" style="fill:var(--ink)"/><circle cx="324.0" cy="132.2" r="3.4" style="fill:var(--ink)"/><circle cx="316.9" cy="132.8" r="3.4" style="fill:var(--ink)"/><circle cx="55.7" cy="156.3" r="3.4" style="fill:var(--ink)"/><circle cx="266.5" cy="186.4" r="3.4" style="fill:var(--ink)"/><circle cx="50.4" cy="149.1" r="3.4" style="fill:var(--ink)"/><circle cx="204.0" cy="213.9" r="3.4" style="fill:var(--ink)"/><circle cx="183.6" cy="222.5" r="3.4" style="fill:var(--ink)"/><circle cx="112.2" cy="172.4" r="3.4" style="fill:var(--ink)"/><circle cx="149.4" cy="215.1" r="3.4" style="fill:var(--ink)"/><circle cx="296.7" cy="169.5" r="3.4" style="fill:var(--ink)"/><circle cx="146.8" cy="213.6" r="3.4" style="fill:var(--ink)"/><circle cx="95.6" cy="161.7" r="3.4" style="fill:var(--ink)"/><circle cx="263.7" cy="190.6" r="3.4" style="fill:var(--ink)"/><text class="sm" x="458" y="260" text-anchor="middle">no training data here</text><g class="p-teal"><text class="pt h" x="585" y="60">Aleatoric</text></g><text class="sm" x="585" y="78">noise in the data itself:</text><text class="sm" x="585" y="93">the band. More data</text><text class="sm" x="585" y="108">will not shrink it.</text><g class="p-purple"><text class="pt h" x="585" y="160">Epistemic</text></g><text class="sm" x="585" y="178">what the model does not</text><text class="sm" x="585" y="193">know: 5 models agree</text><text class="sm" x="585" y="208">near the data and fan out</text><text class="sm" x="585" y="223">beyond it. More data</text><text class="sm" x="585" y="238">there would remove it.</text></svg>
+    <figcaption><b>Figure.</b> Five small models fitted to resampled versions of the same 40 points. Where there are data they agree; where there are none they disagree.</figcaption>
+  </figure>
+  <p class="f">To estimate <b>epistemic</b> uncertainty, train several models and measure how much they <b>disagree</b>.</p>
+  <p class="notes-only">A calibrated probability says how often the model is right on inputs like this one. It does not say <i>why</i> it is unsure, and the reason matters. The first kind, <dfn>aleatoric uncertainty</dfn>, is noise in the data itself: two parts with identical sensor readings that still differ in their real wear, or a blurry image that even an expert cannot classify. More data will not remove it. The second kind, <dfn>epistemic uncertainty</dfn>, is the model's ignorance: inputs unlike anything it was trained on, where many different models would fit the training data equally well and disagree about the new point. More data in that region would remove it (Kendall and Gal, 2017, discuss the distinction for vision models).</p>
+  <p class="notes-only">The figure makes the difference visible. All 40 training points have \(x &lt; 0.6\). Five small models (random-feature regressions, each fitted to a resampled copy of the data with its own random features) agree within about 0.11 near \(x = 0\), and their common curve sits inside the band of the data's noise: that band is aleatoric. At \(x = 2\), where there are no data, their predictions range from 0.12 to 1.55: that spread is epistemic, and no single model shows it.</p>
+  <p class="notes-only">The figure also shows the most reliable practical recipe. A <dfn>deep ensemble</dfn> (Lakshminarayanan, Pritzel and Blundell, 2017) trains \(M\) copies of the network from different random initializations (the authors recommend \(M = 5\) as a default); the prediction is the average of their outputs and their disagreement measures epistemic uncertainty. Averaging also tends to improve calibration and accuracy. The cost is \(M\) times the training and inference. A cheaper approximation is <dfn>Monte Carlo dropout</dfn>, Monte Carlo (MC) dropout for short (Gal and Ghahramani, 2016): train with dropout as in Section 8.1, but keep it switched on at prediction time, run the same input through the network many times, and use the spread of the outputs. Bayesian neural networks, which put a probability distribution on every weight, are the principled version of the same idea and remain expensive. None of these methods is calibrated automatically; check them with a reliability diagram like any other model.</p>
+  <div class="speaker">Cover the right half of the figure first: five curves that agree. Then uncover: ask whether you would trust a prediction at x = 2. The disagreement is the warning sign a single model never gives you.</div>
+</section>
+
+<section class="unit" data-id="c08-s03-conformal" data-title="Conformal prediction">
+  <h3 class="sub">Conformal prediction: answers with a guaranteed hit rate</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 250" role="img" aria-label="Split conformal prediction in four steps. One: train any model on the training set. Two: on a separate calibration set of n examples, compute a score for each, such as the absolute error. Three: take the threshold q-hat as the k-th smallest score, with k equal to (n plus 1) times (1 minus alpha), rounded up. Four: for a new input, the prediction set holds every answer whose score is at most q-hat; for the absolute error that is the prediction plus or minus q-hat."><defs><marker id="c08s03-ar2" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink-2)"/></marker></defs><g class="p-slate"><rect class="pf" x="14" y="40" width="168" height="120" rx="12"/><text class="pt h" x="98" y="74" text-anchor="middle">1 · Train</text></g><text class="ink" x="98" y="108" text-anchor="middle">any model ŷ = f(x)</text><text class="sm" x="98" y="130" text-anchor="middle">on the training set</text><line x1="184" y1="100" x2="200" y2="100" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c08s03-ar2)"/><g class="p-blue"><rect class="pf" x="202" y="40" width="168" height="120" rx="12"/><text class="pt h" x="286" y="74" text-anchor="middle">2 · Score</text></g><text class="ink" x="286" y="108" text-anchor="middle">sᵢ = |yᵢ − ŷᵢ| on n</text><text class="sm" x="286" y="130" text-anchor="middle">held-out calibration points</text><line x1="372" y1="100" x2="388" y2="100" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c08s03-ar2)"/><g class="p-gold"><rect class="pf" x="390" y="40" width="168" height="120" rx="12"/><text class="pt h" x="474" y="74" text-anchor="middle">3 · Threshold</text></g><text class="ink" x="474" y="108" text-anchor="middle">q̂ = the k-th smallest sᵢ,</text><text class="sm" x="474" y="130" text-anchor="middle">k = ⌈(n + 1)(1 − α)⌉</text><line x1="560" y1="100" x2="576" y2="100" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c08s03-ar2)"/><g class="p-teal"><rect class="pf" x="578" y="40" width="168" height="120" rx="12"/><text class="pt h" x="662" y="74" text-anchor="middle">4 · Predict</text></g><text class="ink" x="662" y="108" text-anchor="middle">new x: ŷ ± q̂</text><text class="sm" x="662" y="130" text-anchor="middle">covers y at least 1 − α</text><text class="sm" x="14" y="196">Needs only that the calibration and test points are exchangeable (for example, drawn independently from the same distribution).</text><text class="sm" x="14" y="216">The guarantee P(y in the set) ≥ 1 − α is an average over new points, not a promise for every x.</text></svg>
+    <figcaption><b>Figure.</b> Split conformal prediction. Steps 2 and 3 use only a small held-out calibration set and work with any trained model.</figcaption>
+  </figure>
+  <p class="f">Instead of one answer, return a <b>set</b> (or an interval) that contains the truth at least \(1 - \alpha\) of the time.</p>
+  <p class="notes-only">Calibration and ensembles give better probabilities, but no guarantee. A method called <dfn>conformal prediction</dfn> gives one, with almost no assumptions about the model (Angelopoulos and Bates, 2021, is a readable introduction). Its simplest form, split conformal prediction, needs a trained model, a <dfn>calibration set</dfn> of \(\class{sym-n}{n}\) labeled examples that were not used for training, and the miss rate \(\class{sym-alpha}{\alpha}\) you accept, for example 0.1.</p>
+  <p class="notes-only">On each calibration example compute a <dfn>nonconformity score</dfn> \(\class{sym-s}{s_i}\), a number that is large when the model was far off. For regression the usual choice is the absolute error \(s_i = |y_i - \hat y_i|\). Sort the scores and take the threshold</p>
+  <div class="eq notes-only">$$ \class{sym-qhat}{\hat q} = \text{the } k\text{-th smallest of } s_1, \dots, s_n, \qquad k = \bigl\lceil (n + 1)(1 - \alpha) \bigr\rceil . $$</div>
+  <p class="notes-only">For a new input, the <dfn>prediction set</dfn> holds every answer whose score would be at most \(\hat q\); with the absolute error that is the interval \([\hat y - \hat q,\ \hat y + \hat q]\). The guarantee: if the calibration points and the new point are <dfn>exchangeable</dfn> (for example, independent draws from the same distribution), then \(\Pr(y \in \text{set}) \ge 1 - \alpha\). The <dfn>coverage</dfn> is also at most \(1 - \alpha + 1/(n + 1)\) when the scores have no ties (Angelopoulos and Bates state both bounds), so the sets are not wastefully large. The "+1" in \(n + 1\) accounts for the new point, which is one more exchangeable score; using the plain \((1 - \alpha)\) quantile of the \(n\) scores gives slightly too little coverage. If \(k &gt; n\) there are too few calibration points to promise \(1 - \alpha\), and the honest answer is an infinite interval.</p>
+  <div class="example notes-only" data-title="A conformal interval for a motor temperature">
+    <div class="ex-prob"><p>A model forecasts a motor's temperature in °C. On \(n = 19\) calibration readings its absolute errors, sorted, are 0.0, 0.1, 0.2, 0.4, 0.6, 0.7, 0.8, 0.8, 0.9, 0.9, 1.0, 1.0, 1.3, 1.4, 1.4, 1.4, 1.5, 1.7, 2.3. Give a 90% interval for a new forecast \(\hat y = 62.0\).</p></div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span>\(\alpha = 0.1\), so \(k = \lceil 20 \cdot 0.9 \rceil = 18\).</span></li>
+      <li><span>The 18th smallest error is \(\hat q = 1.7\).</span></li>
+      <li><span>Interval: \(62.0 \pm 1.7 = [60.3,\ 63.7]\).</span></li>
+    </ol>
+    <p class="ex-ans">[60.3, 63.7] °C, which contains the true temperature with probability at least 90%. The plain 90% quantile of the 19 errors (1.54 with NumPy's default interpolation) would give slightly too narrow intervals.</p></div>
+  </div>
+  <p class="notes-only"><b>Classification.</b> Use the score \(s = 1 - \hat p_{\text{true class}}\). The prediction set of a new input is every class with \(\hat p_k \ge 1 - \hat q\). Its <i>size</i> is the uncertainty signal: one class for an easy input, three for an ambiguous one, possibly none or all for a strange one. An inspection system can act on that directly: accept when the set is {good}, reject when it is {defect}, send to a person when it holds both.</p>
+  <p class="notes-only"><b>What it does not promise.</b> The guarantee is <b>marginal</b>: averaged over new inputs and over the draw of the calibration set. It does not promise 90% for every kind of input; the playground on the next slide shows a model whose intervals cover 98% of easy inputs and 82% of hard ones, which averages to 90%. Better scores (dividing the error by an estimate of the local spread, or conformalized quantile regression) make the coverage more even. And the guarantee needs exchangeability: if the new data come from a shifted distribution, it no longer holds.</p>
+  <div class="speaker">Walk through the four boxes. Then the example on the board: nineteen numbers, k = 18, read off 1.7. Stress that nothing in the recipe looks inside the model.</div>
+</section>
+
+<section class="unit" data-id="c08-s03-confsim" data-title="Playground: conformal intervals">
+  <h3 class="sub">Pick a miss rate, get a band: split conformal in action</h3>
+  <div class="bench" data-widget="c8calcp" data-title="Playground · Split conformal prediction intervals"></div>
+  <p class="notes-only">The model is a degree-5 polynomial trained on 200 points whose noise grows with \(x\). Each draw takes fresh calibration points (100 by default) and 300 fresh test points; teal test points fall inside the band, rose points outside. The tiles show the coverage of this draw and the mean over 100 draws of new calibration and test data, which is the quantity the guarantee is about.</p>
+  <p class="notes-only">Things to try. With α = 0.1, single draws scatter (press New data), but the mean of the draws stays close to 90%. Now compare the halves: with <b>Same width</b>, averaged over 200 draws, the band covers 98.6% of the points with \(x &lt; 5\) and only 81.9% of those with \(x \ge 5\), because the noise is larger on the right. Switch to <b>Scaled width</b>: the score is the error divided by the model's own estimate of the spread at \(x\) (a straight line fitted to the absolute training errors), so the band widens to the right, and the two halves move to 88.4% and 92.0% on average with a slightly narrower band overall. Finally set n to 10 and α to 0.05: \((n + 1)(1 - \alpha) = 10.45\) rounds up to 11, more than the 10 scores available, and the band becomes the whole line. Raising α to 0.10 (allowing more misses) gives rank 10 and a finite band again.</p>
+  <div class="speaker">Start at the defaults and press New data three times: the coverage moves, the long-run mean does not. Then point at the rose points: they are almost all on the right. Switch to Scaled width.</div>
+</section>
+
+<section class="unit" data-id="c08-s03-abstain" data-title="Knowing when to say I don't know">
+  <h3 class="sub">Out-of-distribution inputs and the option to say "I don't know"</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 300" role="img" aria-label="Left: a decision flow. An input goes to the model; if its calibrated confidence is at least a threshold tau, the system acts automatically, otherwise the case goes to a person. Right: accuracy on the accepted cases against the fraction of cases the model handles, for the temperature-scaled simulated network. Handling all cases gives accuracy 0.797. With tau equal to 0.9 the model handles 50 percent of cases at accuracy 0.959; with tau 0.7 it handles 76 percent at accuracy 0.896."><defs><marker id="c08s03-ar" viewBox="0 0 10 10" refX="9" refY="5" markerWidth="7" markerHeight="7" orient="auto"><path d="M0,0 L10,5 L0,10 z" style="fill:var(--ink-2)"/></marker></defs><g class="p-slate"><rect class="pf" x="20" y="120" width="90" height="50" rx="9"/><text class="pt h" x="65.0" y="142.0" text-anchor="middle">input</text></g><text class="sm" x="65.0" y="159.0" text-anchor="middle">a new case</text><g class="p-blue"><rect class="pf" x="140" y="120" width="100" height="50" rx="9"/><text class="pt h" x="190.0" y="142.0" text-anchor="middle">model</text></g><text class="sm" x="190.0" y="159.0" text-anchor="middle">calibrated</text><g class="p-gold"><path class="pf" d="M300,95 L360,145 L300,195 L240,145 Z" transform="translate(30,0)"/></g><text class="h" x="330" y="141" text-anchor="middle">conf.</text><text class="h" x="330" y="158" text-anchor="middle">≥ τ ?</text><line x1="110" y1="145" x2="138" y2="145" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c08s03-ar)"/><line x1="240" y1="145" x2="268" y2="145" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c08s03-ar)"/><g class="p-green"><rect class="pf" x="250" y="30" width="150" height="46" rx="9"/><text class="pt h" x="325.0" y="58.0" text-anchor="middle">act automatically</text></g><g class="p-rose"><rect class="pf" x="250" y="214" width="150" height="46" rx="9"/><text class="pt h" x="325.0" y="242.0" text-anchor="middle">ask a person</text></g><line x1="330" y1="95" x2="325" y2="78" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c08s03-ar)"/><line x1="330" y1="195" x2="325" y2="212" style="stroke:var(--ink-2);stroke-width:1.6" marker-end="url(#c08s03-ar)"/><text class="sm" x="342" y="90">yes</text><text class="sm" x="342" y="208">no</text><line class="axis" x1="440" y1="250" x2="730" y2="250"/><line class="axis" x1="440" y1="250" x2="440" y2="40"/><text class="sm" x="440" y="266" text-anchor="middle">0%</text><text class="sm" x="512" y="266" text-anchor="middle">25%</text><text class="sm" x="585" y="266" text-anchor="middle">50%</text><text class="sm" x="658" y="266" text-anchor="middle">75%</text><text class="sm" x="730" y="266" text-anchor="middle">100%</text><text class="sm" x="434" y="212" text-anchor="end">0.8</text><text class="sm" x="434" y="128" text-anchor="end">0.9</text><text class="sm" x="434" y="44" text-anchor="end">1.0</text><text class="sm" x="585" y="282" text-anchor="middle">share of cases the model handles</text><text class="sm" x="440" y="28">accuracy on the cases it handles</text><g class="p-blue"><path class="ps" d="M442.9,40.0 L451.6,40.0 L454.5,48.4 L463.2,45.2 L466.1,44.7 L469.0,48.4 L480.6,46.0 L483.5,48.4 L486.4,53.1 L489.3,52.4 L492.2,54.0 L495.1,53.3 L498.0,54.7 L500.9,54.0 L503.8,57.2 L506.7,58.3 L509.6,57.5 L512.5,58.5 L515.4,61.0 L518.3,61.8 L521.2,61.0 L524.1,63.2 L529.9,61.7 L535.7,62.9 L538.6,62.2 L541.5,64.0 L547.3,62.7 L553.1,65.8 L556.0,68.3 L558.9,67.7 L561.8,70.0 L564.7,71.3 L567.6,70.5 L576.3,74.0 L579.2,74.1 L582.1,75.1 L585.0,74.4 L587.9,75.4 L590.8,77.2 L593.7,78.0 L596.6,79.7 L599.5,80.5 L605.3,83.5 L608.2,85.6 L611.1,85.6 L614.0,86.2 L616.9,90.3 L622.7,92.7 L625.6,96.4 L631.4,100.5 L634.3,100.8 L637.2,104.9 L640.1,107.0 L643.0,107.2 L645.9,112.2 L648.8,115.2 L651.7,117.1 L654.6,120.0 L663.3,130.5 L666.2,132.1 L680.7,145.8 L683.6,150.0 L695.2,160.8 L703.9,174.3 L706.8,177.9 L709.7,183.6 L715.5,191.6 L721.3,197.6 L730.0,210.1"/></g><g class="p-rose"><circle class="pd" cx="660.4" cy="127.3" r="5"/><text class="pt h" x="652.4" y="147.3" text-anchor="end">τ = 0.7: 76%, 0.896</text></g><g class="p-rose"><circle class="pd" cx="586.0" cy="74.2" r="5"/><text class="pt h" x="578.0" y="94.2" text-anchor="end">τ = 0.9: 50%, 0.959</text></g><g class="p-slate"><circle class="pd" cx="730.0" cy="210.1" r="5"/><text class="pt h" x="722.0" y="232.1" text-anchor="end">all: 0.797</text></g></svg>
+    <figcaption><b>Figure.</b> Left: a model that abstains. Right: for the temperature-scaled simulated network, handling fewer cases raises the accuracy on the cases it handles.</figcaption>
+  </figure>
+  <p class="f">Let the model act when it is sure and pass the rest to a person. Confidence is least reliable on inputs unlike the training data.</p>
+  <p class="notes-only">Calibrated probabilities and conformal sets pay off when they drive a decision. The simplest design is the <dfn>reject option</dfn> (Bishop and Bishop, Section 5.2.3): act automatically when the confidence reaches a threshold \(\tau\), and hand the case to a person otherwise. The curve in the figure shows the trade-off for the simulated network after temperature scaling. Handling every case gives 79.7% accuracy. With \(\tau = 0.7\) it handles 76% of the cases at 89.6% accuracy; with \(\tau = 0.9\), half of them at 95.9%. Choose \(\tau\) from costs, as in Section 4.4: what a wrong automatic decision costs, against what a manual review costs.</p>
+  <p class="notes-only">The weak spot is the <dfn>out-of-distribution</dfn> (OOD) input: a new camera, a new supplier's parts, a fault never seen in training. A softmax must spread probability 1 over the known classes, and a network can be very confident on inputs that belong to none of them. Hendrycks and Gimpel (2017) showed that the maximum softmax probability is still a useful baseline for flagging both errors and OOD inputs, and much research has improved on it; ensembles help because their members tend to disagree on unfamiliar inputs. But calibration measured on yesterday's data does not carry over to tomorrow's shifted data, and the conformal guarantee needs exchangeability, which a shift breaks.</p>
+  <p class="notes-only">An engineering checklist. Report accuracy, a proper score and a reliability diagram on held-out data. Recalibrate (temperature scaling is cheap) and re-check on a separate test set. Decide what the system does when it is unsure, before deployment. Monitor the input distribution and the rate of abstentions once the model is live, and recalibrate when they drift (Section 3.3 discusses drift).</p>
+  <div class="speaker">Read the two marked points on the curve. Then ask: what would make this curve lie to you? Data the model never saw: a confident wrong answer on a part from a new supplier.</div>
+</section>
+
+<section class="unit" data-id="c08-s03-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c08-s03-q1" data-answer="1">
+    <p class="pq">You build split conformal intervals with α = 0.1 from a calibration set drawn from the same distribution as the future data. What is guaranteed?</p>
+    <ul><li>Each interval contains its true value with probability 0.9, whatever the input</li><li>Averaged over new inputs, at least 90% of the intervals contain the true value</li><li>The intervals are the narrowest possible intervals with 90% coverage</li><li>The model's predicted probabilities are now calibrated</li></ul>
+  </div>
+  <div class="speaker">B. The guarantee is marginal: an average over new inputs (and over the calibration draw). A is conditional coverage, which the playground showed failing for large x. C: the width depends on the model and the score. D: conformal prediction does not change the model's probabilities at all.</div>
+</section>
+
+<section class="unit" data-id="c08-s03-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Calibrated means "80% sure" is right 80% of the time. Accuracy, calibration and sharpness are three different properties.</li>
+    <li class="f">A reliability diagram shows the gap; the expected calibration error (ECE) summarizes it; the Brier score and the log loss are proper scores that reward honest probabilities.</li>
+    <li class="f">Modern networks are often overconfident. Temperature scaling, fitted on validation data, fixes much of it without changing a single prediction.</li>
+    <li class="f">Aleatoric uncertainty is noise in the data; epistemic uncertainty is missing knowledge, estimated by deep ensembles or Monte Carlo (MC) dropout.</li>
+    <li class="f">Split conformal prediction turns any model into one that returns sets with at least \(1 - \alpha\) coverage, on average, if the data are exchangeable.</li>
+    <li class="f">Design for "I don't know": abstain below a threshold, and watch for out-of-distribution (OOD) inputs, where every guarantee weakens.</li>
+  </ul>
+  <div class="speaker">This closes Chapter 8: the network generalizes, and now it also knows, roughly, when it does not.</div>
+</section>
+
+<section class="unit practice" data-id="c08-s03-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The three computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="num" data-answer="0.15" data-tol="0.002" data-label="ECE =">
+      <p>Eight predictions fall into two confidence bins. Bin [0.6, 0.7): confidences 0.62, 0.68, 0.66, 0.64, of which 3 are correct. Bin [0.9, 1]: confidences 0.92, 0.96, 0.94, 0.98, of which 3 are correct. What is the expected calibration error?</p>
+      <div class="hint">For each bin, compare its accuracy with its average confidence, then weight each gap by the share of predictions in the bin. Taking the overall accuracy and confidence instead gives 0.05.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Bin 1: accuracy 3/4 = 0.75, average confidence 2.60/4 = 0.65, gap 0.10.</span></li>
+          <li><span>Bin 2: accuracy 0.75, average confidence 3.80/4 = 0.95, gap 0.20.</span></li>
+          <li><span>Each bin holds half of the predictions: ECE = 0.5 · 0.10 + 0.5 · 0.20 = 0.15.</span></li>
+        </ol>
+        <p class="ex-ans">ECE = 0.15.</p>
+      </div>
+      <script type="text/x-python" class="key">
+import numpy as np
+conf = np.array([0.62, 0.68, 0.66, 0.64, 0.92, 0.96, 0.94, 0.98])
+correct = np.array([1, 0, 1, 1, 1, 1, 0, 1])
+bins = [conf < 0.7, conf >= 0.9]
+answer = sum(b.mean() * abs(correct[b].mean() - conf[b].mean()) for b in bins)
+</script>
+    </div>
+    <div class="pq" data-type="choice" data-answer="2">
+      <p>Split conformal prediction with \(n = 49\) calibration scores and \(\alpha = 0.05\). Which sorted score is the threshold \(\hat q\)?</p>
+      <ol>
+        <li>The 46th smallest<span class="why">That is \(\lfloor 49 \cdot 0.95 \rfloor = 46\): it uses \(n\) instead of \(n + 1\) and rounds down, so the intervals cover too little.</span></li>
+        <li>The 47th smallest<span class="why">\(49 \cdot 0.95 = 46.55\) rounded up is 47, but the formula uses \(n + 1 = 50\), which accounts for the new test point.</span></li>
+        <li>The 48th smallest<span class="why">Right. \(k = \lceil 50 \cdot 0.95 \rceil = \lceil 47.5 \rceil = 48\).</span></li>
+        <li>The largest (49th)<span class="why">The largest score is needed only when \((n + 1)(1 - \alpha)\) is above 48; here it is 47.5.</span></li>
+        <li>None: the interval must be infinite<span class="why">That happens only when \(\lceil (n + 1)(1 - \alpha) \rceil &gt; n\), here 48 ≤ 49.</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>\(k = \lceil (n + 1)(1 - \alpha) \rceil = \lceil 50 \cdot 0.95 \rceil = \lceil 47.5 \rceil = 48\).</span></li>
+          <li><span>\(48 \le n = 49\), so \(\hat q\) is the 48th smallest score.</span></li>
+        </ol>
+        <p class="ex-ans">The 48th smallest score.</p>
+      </div>
+      <script type="text/x-python" class="key">
+import math
+answer = math.ceil((49 + 1) * (1 - 0.05))
+</script>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.225" data-tol="0.001" data-label="Brier =">
+      <p>A binary classifier predicts the probabilities 0.9, 0.8, 0.3 and 0.6 for class 1. The true classes are 1, 0, 0 and 1. What is its Brier score?</p>
+      <div class="hint">Square the difference between each probability and its 0/1 outcome, then average. The second prediction is the costly one: 0.8 for a case that turned out 0.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Squared errors: \((0.9 - 1)^2 = 0.01\), \((0.8 - 0)^2 = 0.64\), \((0.3 - 0)^2 = 0.09\), \((0.6 - 1)^2 = 0.16\).</span></li>
+          <li><span>Mean: \((0.01 + 0.64 + 0.09 + 0.16)/4 = 0.90/4 = 0.225\).</span></li>
+        </ol>
+        <p class="ex-ans">Brier score = 0.225.</p>
+      </div>
+      <script type="text/x-python" class="key">
+import numpy as np
+p = np.array([0.9, 0.8, 0.3, 0.6]); y = np.array([1, 0, 0, 1])
+answer = np.mean((p - y) ** 2)
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>Temperature scaling with \(T &gt; 1\) <mark data-fix="never changes" data-alts="changes only for uncertain inputs|usually changes">can change</mark> which class a network predicts.</p>
+      <div class="why">Dividing all logits by the same positive number keeps their order, so the arg max, and with it the accuracy, stays the same. Only the confidence changes.</div>
+    </div>
+    <div class="pq" data-type="twotier" data-answer="0,1">
+      <p>In a city where it rains on 30% of days, a forecaster announces "30% chance of rain" every single day. Is this forecaster calibrated?</p>
+      <ol class="a"><li>Yes</li><li>No</li></ol>
+      <ol class="r"><li>It is never right, because it never says rain or no rain</li><li>On the days it says 30%, which are all days, it rains 30% of the time; it is calibrated but not sharp</li><li>Calibration requires predictions near 0 and 1</li><li>Its expected calibration error is large</li></ol>
+      <div class="why">Calibration only asks that each announced number match the observed frequency. This forecaster does that, with an ECE of 0, and is useless because it is not sharp. A proper score such as the Brier score rewards a forecaster that also separates rainy days from dry ones.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of split conformal regression in order.</p>
+      <ol><li>Train the model on the training set</li><li>Predict on a separate calibration set and compute each absolute error</li><li>Sort the errors and take the ⌈(n + 1)(1 − α)⌉-th smallest as q̂</li><li>For a new input, predict ŷ</li><li>Return the interval [ŷ − q̂, ŷ + q̂]</li></ol>
+      <ul class="trap"><li>Compute the errors on the training set to save data<span class="why">training errors are too small, because the model has fitted those points; the intervals would cover far less than promised. The calibration set must be held out.</span></li></ul>
+      <div class="why">Training and calibration use different data; the threshold comes from the calibration errors with the (n + 1) correction; nothing else about the model is needed.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="1">
+      <p>This code is meant to recalibrate a trained network with temperature scaling. Click the line at fault.</p>
+      <ol class="code"><li data-hint="Training the network on the training set is fine.">net.fit(X_train, y_train)</li><li>T = fit_temperature(net.logits(X_train), y_train)</li><li data-hint="Dividing the test logits by T is the right way to apply it.">probs = softmax(net.logits(X_test) / T)</li><li data-hint="Measuring calibration on the test set is right.">print(ece(probs, y_test))</li></ol>
+      <div class="why">The temperature is fitted on the training data, where the network is nearly always right and very confident, so it cannot see the overconfidence and T comes out near 1 (or below). Fit T on a held-out validation set: <code>fit_temperature(net.logits(X_val), y_val)</code>.</div>
+    </div>
+    <div class="pq" data-type="sort" data-bins="Mostly aleatoric|Mostly epistemic">
+      <p>Sort each source of uncertainty.</p>
+      <ul>
+        <li data-bin="0">Two bearings with identical sensor readings fail at different times<span class="why">the inputs do not determine the outcome: noise in the data, which more data will not remove.</span></li>
+        <li data-bin="1">A defect classifier sees parts from a new supplier for the first time<span class="why">the model has no data like this: its ignorance, which data from the new supplier would reduce.</span></li>
+        <li data-bin="0">A handwritten digit that could be a 1 or a 7 even to a person<span class="why">the input itself is ambiguous.</span></li>
+        <li data-bin="1">Five networks trained from different seeds disagree on an input<span class="why">disagreement between equally good models is the signature of epistemic uncertainty.</span></li>
+        <li data-bin="1">A regression model is asked for a prediction far outside the range of its training inputs<span class="why">extrapolation: no training data constrain the model there.</span></li>
+        <li data-bin="0">Measurement noise of ±0.5 °C in a thermocouple<span class="why">noise in the measured target, the same however many readings you collect.</span></li>
+      </ul>
+      <div class="why">Aleatoric uncertainty lives in the data and stays; epistemic uncertainty lives in the model and shrinks with relevant data.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">My image classifier gives a softmax probability of 0.97 for "crack". Can I tell my manager the chance of a crack is 97%?</div>
+      <div class="reply"><span class="s">Only if the classifier is calibrated, which you can check with a reliability diagram on held-out images.</span> <span class="s bad">Softmax outputs are true probabilities by construction, because they are positive and add up to 1.<span class="why">Adding up to 1 makes them a probability distribution, not a correct one. Modern networks are often overconfident; the numbers must be checked against observed frequencies.</span></span> <span class="s">If the network is overconfident, temperature scaling fitted on a validation set usually fixes most of the gap without changing its predictions.</span> <span class="s bad">And if the image comes from a new camera, the 97% is even more trustworthy, because the network has seen more variety.<span class="why">On out-of-distribution inputs, such as images from a new camera, confidence is least reliable: calibration measured on the old data does not carry over.</span></span></div>
+    </div>
+    <div class="pq" data-type="explain">
+      <p>In two or three sentences: why must the temperature (or any calibration map) be fitted on held-out data and not on the training data?</p>
+      <div class="model">On the training data the network has already fitted the examples, so it is right almost every time and very confident there; its overconfidence only shows on new data. A temperature fitted on the training data therefore stays near 1 and fixes nothing. Fitting on a held-out validation set measures the gap the model will have in use, and a separate test set then checks the result.</div>
+      <ul class="ideas"><li>the model is nearly always right and confident on its training data</li><li>overconfidence only appears on data the model has not seen</li><li>fit on a validation set, report on a separate test set</li></ul>
+    </div>
+  </div>
+</section>
+
+<section class="unit py" data-id="c08-s03-pyrel" data-title="Reliability diagram and ECE">
+  <h3 class="sub">A reliability diagram and the ECE in NumPy</h3>
+  <p class="notes-only">The cell builds the simulated network of this section: five logits per input, one class pushed up, and labels drawn from probabilities twice as soft as the ones the network reports. It then bins the 2,000 test predictions by confidence, prints each bin and draws the reliability diagram. The numbers match the figure in the reliability unit.</p>
+  <div class="cell" data-cell="c08-s03-rel"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+def softmax(z, T=1.0):
+    e = np.exp(z / T - (z / T).max(axis=1, keepdims=True))
+    return e / e.sum(axis=1, keepdims=True)
+
+def make_logits(n, seed, K=5, T_true=2.0):
+    """A simulated network: labels follow softmax(z / 2), but the network reports softmax(z)."""
+    r = np.random.default_rng(seed)
+    z = r.normal(size=(n, K))
+    z[np.arange(n), r.integers(K, size=n)] += r.uniform(2, 12, n)    # one class stands out
+    p = softmax(z, T_true)
+    y = (r.random(n)[:, None] > np.cumsum(p, axis=1)).sum(axis=1)
+    return z, np.minimum(y, K - 1)
+
+def reliability(conf, correct, M=10):
+    b = np.minimum((conf * M).astype(int), M - 1)                     # the bin of each prediction
+    rows = [(k, np.sum(b == k), correct[b == k].mean(), conf[b == k].mean()) for k in range(M) if np.any(b == k)]
+    ece = sum(n / len(conf) * abs(acc - c) for k, n, acc, c in rows)
+    return rows, ece
+
+z, y = make_logits(2000, seed=2)
+p = softmax(z)
+conf, correct = p.max(axis=1), (p.argmax(axis=1) == y).astype(float)
+rows, ece = reliability(conf, correct)
+print(f"accuracy {correct.mean():.3f}   average confidence {conf.mean():.3f}   ECE {ece:.3f}")
+for k, n, acc, c in rows:
+    print(f"bin [{k / 10:.1f}, {(k + 1) / 10:.1f}):  n = {n:4d}   confidence {c:.3f}   accuracy {acc:.3f}")
+
+ks = np.array([row[0] for row in rows])
+plt.bar((ks + 0.5) / 10, [row[2] for row in rows], width=0.09, color="tab:blue", label="accuracy in the bin")
+plt.plot([0, 1], [0, 1], "k--", label="perfect calibration")
+plt.xlabel("confidence (largest probability)"); plt.ylabel("accuracy"); plt.legend()
+plt.title(f"Reliability diagram, ECE = {ece:.3f}")
+plt.show()
+</script></div>
+</section>
+
+<section class="unit py" data-id="c08-s03-pytemp" data-title="Temperature scaling by a search">
+  <h3 class="sub">Temperature scaling by a one-dimensional search</h3>
+  <p class="notes-only">Fit \(T\) on 2,000 validation inputs by trying every value from 0.5 to 5 in steps of 0.01 and keeping the one with the lowest log loss, then report on 2,000 separate test inputs. The accuracy line is the same before and after.</p>
+  <div class="cell" data-cell="c08-s03-temp"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+def softmax(z, T=1.0):
+    e = np.exp(z / T - (z / T).max(axis=1, keepdims=True))
+    return e / e.sum(axis=1, keepdims=True)
+
+def make_logits(n, seed, K=5, T_true=2.0):
+    r = np.random.default_rng(seed)
+    z = r.normal(size=(n, K))
+    z[np.arange(n), r.integers(K, size=n)] += r.uniform(2, 12, n)
+    y = (r.random(n)[:, None] > np.cumsum(softmax(z, T_true), axis=1)).sum(axis=1)
+    return z, np.minimum(y, K - 1)
+
+def log_loss(z, y, T):
+    p = softmax(z, T)
+    return -np.mean(np.log(p[np.arange(len(y)), y]))
+
+def ece(z, y, T, M=10):
+    p = softmax(z, T)
+    conf, correct = p.max(axis=1), p.argmax(axis=1) == y
+    b = np.minimum((conf * M).astype(int), M - 1)
+    return sum(np.mean(b == k) * abs(correct[b == k].mean() - conf[b == k].mean()) for k in range(M) if np.any(b == k))
+
+z_val, y_val = make_logits(2000, seed=1)       # validation set: fit T here
+z_te, y_te = make_logits(2000, seed=2)         # test set: report here
+Ts = np.arange(0.5, 5.0001, 0.01)
+losses = [log_loss(z_val, y_val, T) for T in Ts]
+T_best = Ts[np.argmin(losses)]                 # a one-dimensional search
+print(f"fitted temperature T = {T_best:.2f}")
+for T in (1.0, T_best):
+    p = softmax(z_te, T)
+    print(f"T = {T:.2f}: accuracy {np.mean(p.argmax(axis=1) == y_te):.3f}   confidence {p.max(axis=1).mean():.3f}"
+          f"   ECE {ece(z_te, y_te, T):.3f}   log loss {log_loss(z_te, y_te, T):.3f}")
+
+plt.plot(Ts, losses, color="tab:blue")
+plt.axvline(T_best, color="tab:red", linestyle="--", label=f"T = {T_best:.2f}")
+plt.xlabel("temperature T"); plt.ylabel("validation log loss"); plt.legend(); plt.title("Temperature scaling: one parameter")
+plt.show()
+</script></div>
+</section>
+
+<section class="unit py" data-id="c08-s03-pyconf" data-title="Split conformal intervals">
+  <h3 class="sub">Split conformal intervals and their coverage</h3>
+  <p class="notes-only">The cell trains a degree-5 polynomial, computes the conformal threshold from 100 calibration points with the \((n + 1)\) correction, and checks the coverage on 1,000 new points, then repeats the whole calibration 500 times. Single draws vary; their mean sits near 90%. The split by \(x\) shows that the guarantee is marginal.</p>
+  <div class="cell" data-cell="c08-s03-conf"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+r = np.random.default_rng(0)
+def make(n):                                    # the noise grows with x
+    x = r.uniform(0, 10, n)
+    return x, 3 + 2 * np.sin(0.6 * x) + 0.3 * x + (0.15 + 0.12 * x) * r.normal(size=n)
+
+def conformal_q(scores, alpha):
+    n = len(scores)
+    k = int(np.ceil((n + 1) * (1 - alpha)))     # the (n + 1) correction
+    return np.inf if k > n else np.sort(scores)[k - 1]
+
+x_tr, y_tr = make(200)
+coef = np.polyfit(x_tr, y_tr, 5)                # any model will do; here a degree-5 polynomial
+predict = lambda x: np.polyval(coef, x)
+
+alpha, n_cal = 0.1, 100
+x_cal, y_cal = make(n_cal)
+q = conformal_q(np.abs(y_cal - predict(x_cal)), alpha)
+x_te, y_te = make(1000)
+inside = np.abs(y_te - predict(x_te)) <= q
+print(f"q = {q:.3f}, so the interval is prediction +/- {q:.3f}")
+print(f"coverage on 1000 new points: {inside.mean():.3f}   (x < 5: {inside[x_te < 5].mean():.3f}, x >= 5: {inside[x_te >= 5].mean():.3f})")
+
+covs = []
+for _ in range(500):                            # redraw the calibration and test sets
+    xc, yc = make(n_cal)
+    qq = conformal_q(np.abs(yc - predict(xc)), alpha)
+    xt, yt = make(200)
+    covs.append(np.mean(np.abs(yt - predict(xt)) <= qq))
+print(f"500 draws: mean coverage {np.mean(covs):.3f} (target {1 - alpha:.2f}), lowest {np.min(covs):.3f}, highest {np.max(covs):.3f}")
+
+g = np.linspace(0, 10, 200)
+plt.fill_between(g, predict(g) - q, predict(g) + q, color="tab:blue", alpha=0.2, label="conformal interval")
+plt.scatter(x_te[inside], y_te[inside], s=6, color="tab:green", label="inside")
+plt.scatter(x_te[~inside], y_te[~inside], s=10, color="tab:red", label="outside")
+plt.plot(g, predict(g), color="black"); plt.xlabel("x"); plt.ylabel("y"); plt.legend(); plt.title("Split conformal, alpha = 0.1")
+plt.show()
+</script></div>
+</section>
+
+<section class="unit py" data-id="c08-s03-morepy" data-title="More Python for this section">
+  <h3 class="sub">More Python: scikit-learn calibration and PyTorch</h3>
+  <p>The notes hold three more listings:</p>
+  <ul><li>Platt and isotonic calibration with scikit-learn's <code>CalibratedClassifierCV</code>,</li><li>temperature scaling of a trained PyTorch network,</li><li>Monte Carlo dropout and a deep ensemble in PyTorch.</li></ul>
+  <p class="notes-only">scikit-learn calibrates any classifier with <code>CalibratedClassifierCV(estimator, method="sigmoid" or "isotonic", cv=5)</code>, which fits the classifier on four folds and the calibration map on the fifth, five times, and averages. <code>calibration_curve</code> returns the points of a reliability diagram for the probability of class 1. Naive Bayes, which treats correlated features as independent evidence, is a classic overconfident model. Recent scikit-learn releases also offer <code>method="temperature"</code>; the browser's version 1.4 does not, which is why this section fits the temperature by hand. Running this cell makes your browser download scikit-learn, about 75 MB, once.</p>
+  <div class="cell notes-only" data-cell="c08-s03-sklearn"><script type="text/x-python">
+import numpy as np
+from sklearn.calibration import CalibratedClassifierCV, calibration_curve
+from sklearn.datasets import make_classification
+from sklearn.metrics import brier_score_loss, log_loss
+from sklearn.naive_bayes import GaussianNB
+
+X, y = make_classification(n_samples=6000, n_features=20, n_informative=4, n_redundant=10, random_state=0)
+X_tr, y_tr, X_te, y_te = X[:4000], y[:4000], X[4000:], y[4000:]
+
+models = {
+    "naive Bayes": GaussianNB().fit(X_tr, y_tr),
+    "+ Platt (sigmoid)": CalibratedClassifierCV(GaussianNB(), method="sigmoid", cv=5).fit(X_tr, y_tr),
+    "+ isotonic": CalibratedClassifierCV(GaussianNB(), method="isotonic", cv=5).fit(X_tr, y_tr),
+}
+for name, model in models.items():
+    p = model.predict_proba(X_te)[:, 1]                       # probability of class 1
+    frac_pos, mean_pred = calibration_curve(y_te, p, n_bins=5)
+    print(f"{name:18s} accuracy {np.mean((p > 0.5) == y_te):.3f}   Brier {brier_score_loss(y_te, p):.4f}   log loss {log_loss(y_te, p):.4f}")
+    print("     mean predicted per bin:", np.round(mean_pred, 2))
+    print("     fraction of class 1:   ", np.round(frac_pos, 2))
+</script></div>
+  <p class="notes-only">In PyTorch, temperature scaling is a model with one parameter. Collect the validation logits once with the network in evaluation mode, then minimize the cross-entropy over \(\log T\) (so that \(T\) stays positive).</p>
+  <div class="cell notes-only" data-cell="c08-s03-torchtemp" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python, after training a classifier `model` and building a `val_loader` of held-out data."><script type="text/x-python">
+import torch
+
+def fit_temperature(logits, labels):
+    """logits: (n, K) validation logits of a trained network; labels: (n,) class indices."""
+    log_t = torch.zeros(1, requires_grad=True)            # T = exp(log_t) > 0, starts at T = 1
+    opt = torch.optim.LBFGS([log_t], lr=0.1, max_iter=200)
+    loss_fn = torch.nn.CrossEntropyLoss()                  # the log loss on softmax(logits / T)
+
+    def closure():
+        opt.zero_grad()
+        loss = loss_fn(logits / log_t.exp(), labels)
+        loss.backward()
+        return loss
+
+    opt.step(closure)
+    return log_t.exp().item()
+
+model.eval()                                               # dropout off, batch norm in inference mode
+with torch.no_grad():
+    logits = torch.cat([model(xb) for xb, _ in val_loader])
+    labels = torch.cat([yb for _, yb in val_loader])
+T = fit_temperature(logits, labels)
+print("temperature:", T)
+# at prediction time: probs = torch.softmax(model(x_new) / T, dim=1)
+</script></div>
+  <p class="notes-only">Monte Carlo dropout keeps only the dropout layers in training mode at prediction time (switching the whole model to training mode would also change batch normalization). A deep ensemble is the same loop over separately trained models.</p>
+  <div class="cell notes-only" data-cell="c08-s03-torchmc" data-static data-note="PyTorch does not run in the browser. Copy this into Colab or your own Python; `model` is a trained classifier that contains dropout layers, `models` a list of separately trained copies."><script type="text/x-python">
+import torch
+
+def mc_dropout_predict(model, x, passes=30):
+    model.eval()
+    for m in model.modules():                              # switch only dropout back on
+        if isinstance(m, torch.nn.Dropout):
+            m.train()
+    with torch.no_grad():
+        probs = torch.stack([torch.softmax(model(x), dim=1) for _ in range(passes)])
+    return probs.mean(0), probs.std(0)                     # average prediction and its spread
+
+def ensemble_predict(models, x):
+    with torch.no_grad():
+        probs = torch.stack([torch.softmax(m.eval()(x), dim=1) for m in models])
+    return probs.mean(0), probs.std(0)
+</script></div>
+  <div class="logo-grid compact notes-only" data-widget="logos">
+    <a href="https://scikit-learn.org/stable/modules/calibration.html" data-logo="scikitlearn"><b>scikit-learn calibration</b><span>CalibratedClassifierCV, calibration_curve</span></a>
+    <a href="https://mapie.readthedocs.io/" data-logo="mapie"><b>MAPIE</b><span>conformal prediction for scikit-learn models</span></a>
+    <a href="https://pytorch.org/" data-logo="pytorch"><b>PyTorch</b><span>temperature scaling, dropout, ensembles</span></a>
+  </div>
+  <div class="speaker">These cells are in the notes only. Open the notes to run them.</div>
+</section>
+
+<section class="unit py" data-id="c08-s03-ex" data-title="Exercise: expected calibration error">
+  <h3 class="sub">Exercise: expected calibration error</h3>
+  <div class="exercise" data-ex="c08-s03-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>ece(conf, correct, M)</code>. <code>conf</code> holds the confidence of each prediction (values in [0, 1]) and <code>correct</code> holds 1 for a correct prediction and 0 for a wrong one. Use <code>M</code> equal-width bins: a confidence <code>c</code> goes to bin <code>min(int(c * M), M - 1)</code>. Skip empty bins. Return \(\sum_m \frac{|B_m|}{n}\,|\mathrm{acc}(B_m) - \mathrm{conf}(B_m)|\).</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def ece(conf, correct, M=10):
+    conf = np.asarray(conf, dtype=float)
+    correct = np.asarray(correct, dtype=float)
+    bins = np.minimum((conf * M).astype(int), M - 1)     # the bin of each prediction
+    total = 0.0
+    for m in range(M):
+        in_bin = bins == m
+        # TODO: skip empty bins; add (share of predictions in the bin) * |accuracy - average confidence|
+        pass
+    return total
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(c, k, M=10):
+    c = _np.asarray(c, float); k = _np.asarray(k, float); b = _np.minimum((c * M).astype(int), M - 1); t = 0.0
+    for m in range(M):
+        s = b == m
+        if s.any(): t += s.mean() * abs(k[s].mean() - c[s].mean())
+    return t
+_c = [0.55, 0.62, 0.65, 0.61, 0.75, 0.81, 0.85, 0.91, 0.95, 0.96]
+_k = [1, 0, 1, 0, 1, 1, 0, 1, 1, 0]
+_r = ece(_c, _k, M=5)
+check("ten predictions, five bins", isinstance(_r, (float, _np.floating)) and abs(_r - _ref(_c, _k, 5)) < 1e-9, "for each non-empty bin add (number in bin / n) * |mean of correct - mean of conf|")
+check("a calibrated set has ECE 0", abs(ece([0.75, 0.75, 0.75, 0.75], [1, 1, 1, 0], M=10)) < 1e-12, "the bin holds confidence 0.75 and accuracy 3/4: the gap is 0")
+check("weights by bin size", abs(ece([0.95] * 9 + [0.55], [1] * 9 + [1], M=10) - (0.9 * 0.05 + 0.1 * 0.45)) < 1e-9, "weight each gap by the share of predictions in its bin, not equally per bin")
+_g = _np.random.default_rng(3); _cc = _g.uniform(0.2, 1.0, 500); _kk = (_g.random(500) < _cc ** 2).astype(float)
+check("500 random predictions, 15 bins", abs(ece(_cc, _kk, M=15) - _ref(_cc, _kk, 15)) < 1e-9, "use the M you are given; empty bins must be skipped, not counted as nan")
+check("a confidence of exactly 1.0 goes to the top bin", abs(ece([1.0, 1.0], [1, 0], M=10) - 0.5) < 1e-9, "min(int(c * M), M - 1) puts 1.0 in the last bin")
+</script>
+    <script type="text/x-python" class="solution">
+def ece(conf, correct, M=10):
+    conf = np.asarray(conf, dtype=float)
+    correct = np.asarray(correct, dtype=float)
+    bins = np.minimum((conf * M).astype(int), M - 1)
+    total = 0.0
+    for m in range(M):
+        in_bin = bins == m
+        if in_bin.any():
+            total += in_bin.mean() * abs(correct[in_bin].mean() - conf[in_bin].mean())
+    return total
+</script>
+  </div>
+  <div class="speaker">The usual mistake is averaging the gaps without weighting; the third test names it.</div>
+</section>
+
+<section class="unit py" data-id="c08-s03-ex2u" data-title="Exercise: the conformal threshold">
+  <h3 class="sub">Exercise: the conformal threshold</h3>
+  <div class="exercise" data-ex="c08-s03-ex2" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>conformal_quantile(scores, alpha)</code>. Return the \(k\)-th smallest of the \(n\) calibration scores with \(k = \lceil (n + 1)(1 - \alpha) \rceil\), or <code>np.inf</code> when \(k &gt; n\). The starter uses NumPy's plain quantile, which ignores the \((n + 1)\) correction.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def conformal_quantile(scores, alpha):
+    scores = np.asarray(scores, dtype=float)
+    n = len(scores)
+    # TODO: use k = ceil((n + 1) * (1 - alpha)); return np.inf if k > n, else the k-th smallest score
+    return float(np.quantile(scores, 1 - alpha))
+</script>
+    <script type="text/x-python" class="tests">
+import math as _m
+import numpy as _np
+def _ref(s, a):
+    s = _np.sort(_np.asarray(s, float)); k = _m.ceil((len(s) + 1) * (1 - a))
+    return _np.inf if k > len(s) else s[k - 1]
+_s = [1.7, 1.3, 1.4, 0.4, 2.3, 0.2, 1.0, 0.9, 1.0, 1.4, 0.8, 0.1, 0.9, 1.5, 0.7, 0.6, 0.0, 1.4, 0.8]
+check("the motor example: 1.7", abs(conformal_quantile(_s, 0.1) - 1.7) < 1e-12, "with n = 19 and alpha = 0.1, k = ceil(20 * 0.9) = 18: the 18th smallest score, not an interpolated quantile")
+check("too few points: infinity", conformal_quantile([0.3, 0.1, 0.2], 0.1) == _np.inf, "with n = 3, k = ceil(4 * 0.9) = 4 > 3: return np.inf")
+check("n = 9, alpha = 0.2: the 8th smallest", conformal_quantile(list(range(9, 0, -1)), 0.2) == 8, "sort the scores first; k = ceil(10 * 0.8) = 8")
+_g = _np.random.default_rng(1); _t = _g.exponential(size=250)
+check("250 random scores, alpha = 0.05", abs(conformal_quantile(_t, 0.05) - _ref(_t, 0.05)) < 1e-12, "k = ceil(251 * 0.95) = 239; index k - 1 in the sorted array")
+check("the input is not reordered", True if (lambda a: (conformal_quantile(a, 0.1), list(a) == [3.0, 1.0, 2.0])[1])([3.0, 1.0, 2.0]) else False, "sort a copy (np.sort), not the caller's list")
+</script>
+    <script type="text/x-python" class="solution">
+import math
+
+def conformal_quantile(scores, alpha):
+    scores = np.sort(np.asarray(scores, dtype=float))
+    n = len(scores)
+    k = math.ceil((n + 1) * (1 - alpha))
+    if k > n:
+        return np.inf
+    return float(scores[k - 1])
+</script>
+  </div>
+  <div class="speaker">Compare the starter's answer with the corrected one on the motor example: 1.54 against 1.7. The correction is small, but it is what makes the guarantee hold.</div>
+</section>

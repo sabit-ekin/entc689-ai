@@ -1,0 +1,779 @@
+<!-- Section 11.13 · Beyond the dense transformer: mixture-of-experts and state-space models (Chapter 11, Transformers and large language models) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "E": "E: the number of experts in a mixture-of-experts layer.",
+    "k": "k: the number of experts each token is sent to (top-k routing). Mixtral uses k = 2 of E = 8.",
+    "ell": "ℓ = x W_r: the router's logits for one token, one score per expert.",
+    "Wr": "W_r: the router's weight matrix, d × E. It is the only extra weight a mixture-of-experts layer needs besides the experts.",
+    "g": "g_i(x): the gate of expert i for the token x, the weight its output gets. The k gates of a token add up to 1; the other experts get 0.",
+    "Ei": "E_i(x): the output of expert i, a feed-forward network, for the token x.",
+    "f": "f_i: the fraction of the routed tokens that were sent to expert i in a batch (not differentiable).",
+    "P": "P_i: the average router probability for expert i over the tokens of a batch (differentiable).",
+    "alpha": "α: the weight of the load-balancing loss in the total loss. The Switch Transformer used 0.01.",
+    "h": "h_t: the state of the state-space model after token t, a vector of fixed size N per channel. It is all the model remembers of the past.",
+    "abar": "ā: the discrete state matrix (here diagonal: one number per state). How much of the old state is kept at each step.",
+    "bbar": "b̄: the discrete input matrix. How much of the current input is written into the state.",
+    "C": "C: the output matrix. It reads the output y_t from the state h_t.",
+    "A": "A: the continuous-time state matrix. With a diagonal A of negative numbers the state decays over time.",
+    "dt": "Δ: the step size used to discretize the continuous model. Large Δ: the state forgets fast and writes the new input strongly. Small Δ: the state barely changes. In Mamba, Δ depends on the input.",
+    "K": "K: the convolution kernel of a time-invariant state-space model, K_j = C ā^j b̄. Its output is y = K * x."
+  },
+  "glossary": {
+    "dense model": "A model in which every parameter is used for every token, such as the standard transformer.",
+    "mixture of experts": "A layer made of several sub-networks, the experts, and a router that sends each input to only a few of them. Abbreviated MoE.",
+    "expert": "One of the sub-networks of a mixture-of-experts layer; in transformers, a feed-forward network.",
+    "router": "The small network of a mixture-of-experts layer that scores every expert for a token and picks the few it is sent to. Also called the gating network.",
+    "top-k gating": "Send each token to the k experts with the largest router scores, and weight their outputs by a softmax over those k scores.",
+    "gate": "The weight a mixture-of-experts layer gives to one expert's output for one token.",
+    "total parameters": "All the parameters a model stores. For a mixture-of-experts model, every expert counts.",
+    "active parameters": "The parameters used to process one token. For a mixture-of-experts model, only the experts the token is routed to count.",
+    "routing collapse": "A failure of mixture-of-experts training in which the router sends almost every token to a few experts, so the others stop learning.",
+    "load balancing": "Keeping the number of tokens sent to each expert close to even, so that all experts learn and none overflows.",
+    "auxiliary loss": "An extra term added to the training loss for a side goal, here an even load across experts.",
+    "expert capacity": "The most tokens one expert processes in a batch: tokens per batch divided by the number of experts, times the capacity factor.",
+    "capacity factor": "A number above 1 that leaves room for uneven loads when the expert capacity is set.",
+    "dropped token": "A token whose expert was already full. It skips that expert, and only the residual connection carries it on.",
+    "expert parallelism": "Placing different experts on different accelerators and sending each token to the device of its expert.",
+    "shared expert": "An expert that every token goes through, in addition to its routed experts, as in DeepSeek-V3.",
+    "state-space model": "A sequence model that carries a fixed-size state from step to step with linear updates, h_t = ā h_{t−1} + b̄ x_t, and reads its output from the state, y_t = C h_t. Abbreviated SSM.",
+    "state": "The fixed-size vector a recurrent or state-space model carries from one step to the next; its memory of the past.",
+    "discretization": "Turning a continuous-time model h′(t) = A h(t) + B x(t) into a step-by-step update, with a step size Δ.",
+    "zero-order hold": "A discretization that holds the input constant during each step: ā = exp(ΔA), b̄ = (ΔA)⁻¹(exp(ΔA) − I)ΔB.",
+    "time-invariant": "Said of a model whose update rule is the same at every step, whatever the input. A time-invariant state-space model is a convolution.",
+    "convolution kernel": "Here, the sequence K_j = C ā^j b̄ of a time-invariant state-space model: how much an input j steps back contributes to the output now.",
+    "parallel scan": "An algorithm that computes all the prefix results of an associative operation, such as the states of a linear recurrence, in about log₂ T parallel rounds instead of T sequential steps.",
+    "selective state-space model": "A state-space model whose step size Δ and matrices B and C depend on the current input, so it can choose what to store and what to ignore. The core of Mamba.",
+    "Mamba": "A sequence model built from selective state-space layers (Gu and Dao, 2023): no attention, time linear in the sequence length, a fixed-size state at generation.",
+    "hybrid model": "A model that mixes attention layers with state-space layers, such as Jamba."
+  },
+  "references": [
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 12 (Transformers) for the dense transformer this section starts from." },
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Chapter 10 (Sequence modeling: recurrent and recursive nets) for the recurrences state-space models build on." },
+    { "text": "R. A. Jacobs, M. I. Jordan, S. J. Nowlan, G. E. Hinton, Adaptive mixtures of local experts, Neural Computation 3(1), 79–87, 1991." },
+    { "text": "N. Shazeer, A. Mirhoseini, K. Maziarz, A. Davis, Q. Le, G. Hinton, J. Dean, Outrageously large neural networks: the sparsely-gated mixture-of-experts layer, 2017.", "url": "https://arxiv.org/abs/1701.06538" },
+    { "text": "D. Lepikhin et al., GShard: scaling giant models with conditional computation and automatic sharding, 2020.", "url": "https://arxiv.org/abs/2006.16668" },
+    { "text": "W. Fedus, B. Zoph, N. Shazeer, Switch Transformers: scaling to trillion parameter models with simple and efficient sparsity, Journal of Machine Learning Research 23, 2022. Section 2 (routing, expert capacity, load-balancing loss).", "url": "https://arxiv.org/abs/2101.03961" },
+    { "text": "A. Q. Jiang et al., Mixtral of experts, 2024.", "url": "https://arxiv.org/abs/2401.04088" },
+    { "text": "Mistral AI, Mixtral of experts (model announcement): 46.7B total parameters, 12.9B per token.", "url": "https://mistral.ai/news/mixtral-of-experts" },
+    { "text": "DeepSeek-AI, DeepSeek-V3 technical report, 2024. Section 2.1 (DeepSeekMoE, auxiliary-loss-free load balancing).", "url": "https://arxiv.org/abs/2412.19437" },
+    { "text": "Qwen team, Qwen3-235B-A22B model card on Hugging Face.", "url": "https://huggingface.co/Qwen/Qwen3-235B-A22B" },
+    { "text": "A. Gu, K. Goel, C. Ré, Efficiently modeling long sequences with structured state spaces (S4), ICLR 2022.", "url": "https://arxiv.org/abs/2111.00396" },
+    { "text": "A. Gu, T. Dao, Mamba: linear-time sequence modeling with selective state spaces, 2023.", "url": "https://arxiv.org/abs/2312.00752" },
+    { "text": "O. Lieber et al., Jamba: a hybrid Transformer-Mamba language model, 2024.", "url": "https://arxiv.org/abs/2403.19887" },
+    { "text": "S. Jelassi, D. Brandfonbrener, S. M. Kakade, E. Malach, Repeat after me: transformers are better than state space models at copying, 2024.", "url": "https://arxiv.org/abs/2402.01032" },
+    { "text": "Hugging Face Transformers documentation: Mixtral.", "url": "https://huggingface.co/docs/transformers/model_doc/mixtral" },
+    { "text": "Hugging Face Transformers documentation: Mamba.", "url": "https://huggingface.co/docs/transformers/model_doc/mamba" },
+    { "text": "state-spaces/mamba: the reference implementation of Mamba (mamba_ssm).", "url": "https://github.com/state-spaces/mamba" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c11-s13-head" data-title="Beyond the dense transformer: mixture-of-experts and state-space models">
+  <h2>Beyond the dense transformer: mixture-of-experts and state-space models</h2>
+  <p>A dense transformer uses every weight for every token and compares every token with every earlier one. Both habits get expensive as models and contexts grow. This section takes two ideas that cut those costs: a mixture of experts (MoE), which uses only a few of its feed-forward networks per token, and the state-space model (SSM), which replaces attention's growing memory with a fixed-size state.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>name the three costs of a dense transformer and which idea attacks which,</li>
+      <li>compute a top-k gate and the total and active parameters of a mixture-of-experts model,</li>
+      <li>explain routing collapse, expert capacity, dropped tokens and two ways to balance the load,</li>
+      <li>run a linear state-space model as a recurrence and as a convolution, and say why both give the same output,</li>
+      <li>explain what Mamba's selectivity adds, and when attention, a state-space model or a hybrid is the better choice.</li>
+    </ul>
+  </div>
+  <div class="speaker">Start from the bill: who pays for a 671-billion-parameter model answering one question? The answer, "only 37 billion of them work", is the first half of the section. The second half asks how to read a million-token book without keeping a million keys and values.</div>
+</section>
+
+<section class="unit" data-id="c11-s13-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+  <figure>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 11.13, Beyond the dense transformer: mixture-of-experts and state-space models. Start here: why go beyond, with Three costs. Route tokens: experts, with Many experts, Top-k gating, Total and active. Share the load: balancing, with Predict: collapse, Route 64 tokens, Capacity, balance, Models you will meet. Fixed memory: state space, with A linear recurrence, Convolve or recur, Selectivity. Choose: trade-offs, with Costs and hybrids, Practice."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="235" x2="320" y2="82" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="250" y="131.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="196" y="2" width="248" height="80" rx="12" style="stroke-width:2"/><foreignObject x="208" y="9.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Why go beyond</div></foreignObject><svg class="licon" x="384" y="8" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 3.5a8 8 0 0 1 6.9 12l1.4 4.4-4.4-1.4A8 8 0 1 1 12 3.5z"/><path d="M9.8 9.6a2.3 2.3 0 1 1 3.2 2.1c-.6.3-1 .7-1 1.4v.4"/><circle class="i-f" cx="12" cy="16.3" r="1"/></svg></g><g class="p-slate"><foreignObject x="208" y="49.8" width="230" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s13-why"><span class="secno"></span>Three costs</span></div></foreignObject></g></g><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="235" x2="206" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="189.6" y="178.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">route tokens</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="104" width="200" height="126" rx="12" style="stroke-width:2"/><foreignObject x="18" y="111.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Experts</div></foreignObject><svg class="licon" x="146" y="110" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 7 12 5M5 7l7 7M5 7l7 12M5 17 12 5M5 17l7-3M5 17l7 2M12 5l7 7M12 12h7M12 19l7-7"/><circle class="i-s" cx="5" cy="7" r="2"/><circle class="i-s" cx="5" cy="17" r="2"/><circle class="i-s" cx="12" cy="5" r="2"/><circle class="i-s" cx="12" cy="12" r="2"/><circle class="i-s" cx="12" cy="19" r="2"/><circle class="i-s" cx="19" cy="12" r="2"/></svg></g><g class="p-blue"><foreignObject x="18" y="151.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s13-moe"><span class="secno"></span>Many experts</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="174.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s13-gating"><span class="secno"></span>Top-k gating</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="197.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s13-params"><span class="secno"></span>Total and active</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="235" x2="434" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="304.1" y="177.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">share the load</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="434" y="92.5" width="200" height="149" rx="12" style="stroke-width:2"/><foreignObject x="446" y="99.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Balancing</div></foreignObject><svg class="licon" x="574" y="98.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 4v15.5M7.5 20h9M4.5 7.2h15"/><path class="i-s" d="M2.4 13.2 4.5 7.2l2.1 6a2.1 2.1 0 0 1-4.2 0z"/><path class="i-s" d="M17.4 13.2l2.1-6 2.1 6a2.1 2.1 0 0 1-4.2 0z"/><circle class="i-f" cx="12" cy="4" r="1.3"/></svg></g><g class="p-gold"><foreignObject x="446" y="140.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s13-pred"><span class="secno"></span>Predict: collapse</span></div></foreignObject></g><g class="p-gold"><foreignObject x="446" y="163.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s13-router"><span class="secno"></span>Route 64 tokens</span></div></foreignObject></g><g class="p-gold"><foreignObject x="446" y="186.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s13-balance"><span class="secno"></span>Capacity, balance</span></div></foreignObject></g><g class="p-gold"><foreignObject x="446" y="209.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s13-models"><span class="secno"></span>Models you will meet</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="235" x2="206" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="189.6" y="270.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">fixed memory</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="6" y="260" width="200" height="126" rx="12" style="stroke-width:2"/><foreignObject x="18" y="267.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">State space</div></foreignObject><svg class="licon" x="146" y="266" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="2.5" y="3.5" width="4.4" height="4.6" rx="1"/><rect class="i-s" x="7.9" y="3.5" width="4.4" height="4.6" rx="1"/><rect class="i-s" x="13.3" y="3.5" width="4.4" height="4.6" rx="1"/><rect class="i-d" x="18.7" y="3.5" width="3.2" height="4.6" rx="1"/><path d="M4.5 20.5h15"/><path d="M8 20.5v-7.5M12 20.5v-4.5M16 20.5v-2.4" style="stroke-width:2.6"/></svg></g><g class="p-teal"><foreignObject x="18" y="307.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s13-ssm"><span class="secno"></span>A linear recurrence</span></div></foreignObject></g><g class="p-teal"><foreignObject x="18" y="330.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s13-modes"><span class="secno"></span>Convolve or recur</span></div></foreignObject></g><g class="p-teal"><foreignObject x="18" y="353.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s13-select"><span class="secno"></span>Selectivity</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="235" x2="434" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="320.1" y="278.1" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">choose</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="434" y="271.5" width="200" height="103" rx="12" style="stroke-width:2"/><foreignObject x="446" y="278.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Trade-offs</div></foreignObject><svg class="licon" x="574" y="277.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20.5h16"/><rect class="i-s" x="5" y="11" width="3.4" height="9.5" rx=".6"/><rect class="i-s" x="10.3" y="5.5" width="3.4" height="15" rx=".6"/><rect class="i-s" x="15.6" y="13.5" width="3.4" height="7" rx=".6"/></svg></g><g class="p-purple"><foreignObject x="446" y="319.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s13-trade"><span class="secno"></span>Costs and hybrids</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="342.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c11-s13-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="235" rx="82.9" ry="35" style="stroke-width:2.4"/><foreignObject x="90" y="211.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">11.13</div></foreignObject><foreignObject x="90" y="229.8" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">MoE and Mamba</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: why go beyond, experts, balancing, state space and trade-offs. Each entry shows its subsection number; click one to go there.</figcaption>
+  </figure>
+  <div class="speaker">The center shows first; each click adds one branch: start here, route tokens, share the load, fixed memory, choose. One sentence per branch, then move on.</div>
+</section>
+
+<section class="unit" data-id="c11-s13-why" data-title="Three costs of a dense transformer">
+  <h3 class="sub">Three costs of a dense transformer</h3>
+  <div class="ccards">
+    <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="4" y="4" width="16" height="16" rx="2"/><path d="M9 9h6v6H9zM9 1v3M15 1v3M9 20v3M15 20v3M1 9h3M1 15h3M20 9h3M20 15h3"/></svg><b>Every weight, every token</b>Compute per token grows with the number of parameters. A bigger model is slower for every token it reads or writes.</div>
+    <div class="ccard p-orange f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="1"/><path d="M3 9h18M3 15h18M9 3v18M15 3v18"/></svg><b>Every pair of tokens</b>Attention scores grow with the square of the context: twice the text, four times the scores (Section 11.2).</div>
+    <div class="ccard p-teal f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20V10M9 20V7M14 20V12M19 20V4"/><path d="M2 20h20"/></svg><b>A growing memory</b>The key–value (KV) cache keeps every past token's keys and values: it grows with every token generated (Section 11.10).</div>
+  </div>
+  <p class="f"><b>Mixture of experts</b> attacks the first cost. <b>State-space models</b> attack the second and third.</p>
+  <p class="notes-only">A <dfn>dense model</dfn> uses all of its parameters for every token. For the standard transformer this means three costs that grow in different ways. The first is compute per token: each token passes through every weight of every block, about two multiply-and-add operations per parameter, so a model with twice the parameters does twice the work for every token, in training and in use. Section 11.7 showed that training compute is about \(6ND\) for \(N\) parameters and \(D\) training tokens.</p>
+  <p class="notes-only">The second cost is the attention itself. Every token scores every earlier token, so a prompt of \(T\) tokens needs about \(T^2/2\) scores per head and layer (Section 11.2). Doubling the context quadruples that work. The third is memory during generation: to avoid recomputing the past, the model keeps the keys and values of every earlier token in the KV cache, which grows by a fixed amount per token. For Llama 3 8B it is 131,072 bytes per token, so 17.2 GB at 131,072 tokens, more than the 16 GB of the model's own weights (Section 11.10).</p>
+  <p class="notes-only">The two families of this section change the architecture, not just the implementation. A <b>mixture of experts</b> keeps attention as it is but replaces the feed-forward network of a block with many smaller networks, of which each token uses only a few: the model can store far more parameters than it uses per token. A <b>state-space model</b> replaces attention with a linear recurrence whose state has a fixed size: its work per token and its memory no longer grow with the context.</p>
+  <div class="speaker">One card per click. Ask which of the three costs a longer chat makes worse: the second and third. Which costs a bigger model makes worse: the first.</div>
+</section>
+
+<section class="unit" data-id="c11-s13-moe" data-title="From one feed-forward network to many experts">
+  <h3 class="sub">From one feed-forward network to many experts</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 290" role="img" aria-label="Left, a dense block: a token goes through attention and then through one feed-forward network that uses all its weights for every token. Right, a mixture-of-experts block: after attention, a router scores four experts and sends the token to experts 2 and 4 with gates 0.69 and 0.31. Experts 1 and 3 do no work for this token. The output is 0.69 times expert 2's output plus 0.31 times expert 4's output.">
+      <text class="h" x="130" y="22" text-anchor="middle">Dense block</text>
+      <g class="p-slate"><rect class="pf" x="75" y="40" width="110" height="32" rx="7"/><text class="pt h" x="130" y="61" text-anchor="middle">token x</text></g>
+      <line x1="130" y1="72" x2="130" y2="92" style="stroke:var(--ink-2);stroke-width:1.6"/>
+      <g class="p-slate"><rect class="pf" x="55" y="92" width="150" height="36" rx="7"/><text class="pt h" x="130" y="115" text-anchor="middle">attention</text></g>
+      <line x1="130" y1="128" x2="130" y2="148" style="stroke:var(--ink-2);stroke-width:1.6"/>
+      <g class="p-blue"><rect class="pf" x="35" y="148" width="190" height="72" rx="9"/><text class="pt h" x="130" y="178" text-anchor="middle">feed-forward network</text><text class="sm" x="130" y="200" text-anchor="middle">all weights, every token</text></g>
+      <line x1="130" y1="220" x2="130" y2="240" style="stroke:var(--ink-2);stroke-width:1.6"/>
+      <g class="p-teal"><rect class="pf" x="75" y="240" width="110" height="32" rx="7"/><text class="pt h" x="130" y="261" text-anchor="middle">output</text></g>
+      <line x1="262" y1="14" x2="262" y2="280" style="stroke:var(--line);stroke-width:1.4"/>
+      <text class="h" x="500" y="22" text-anchor="middle">Mixture-of-experts block</text>
+      <g class="p-slate"><rect class="pf" x="305" y="40" width="110" height="32" rx="7"/><text class="pt h" x="360" y="61" text-anchor="middle">token x</text></g>
+      <line x1="360" y1="72" x2="360" y2="92" style="stroke:var(--ink-2);stroke-width:1.6"/>
+      <g class="p-slate"><rect class="pf" x="295" y="92" width="130" height="36" rx="7"/><text class="pt h" x="360" y="115" text-anchor="middle">attention</text></g>
+      <line x1="360" y1="128" x2="360" y2="160" style="stroke:var(--ink-2);stroke-width:1.6"/>
+      <g class="p-gold"><rect class="pf" x="295" y="160" width="130" height="48" rx="9"/><text class="pt h" x="360" y="181" text-anchor="middle">router</text><text class="sm" x="360" y="199" text-anchor="middle">scores 4, keeps 2</text></g>
+      <line x1="425" y1="184" x2="480" y2="60" style="stroke:var(--line);stroke-width:1.4;stroke-dasharray:5 4"/>
+      <line x1="425" y1="184" x2="480" y2="180" style="stroke:var(--line);stroke-width:1.4;stroke-dasharray:5 4"/>
+      <g class="p-purple"><line class="ps" x1="425" y1="184" x2="480" y2="120" style="stroke-width:2.4"/><line class="ps" x1="425" y1="184" x2="480" y2="240" style="stroke-width:2.4"/></g>
+      <g class="p-slate" style="opacity:.5"><rect class="pf" x="480" y="42" width="140" height="36" rx="7"/><text class="pt h" x="550" y="65" text-anchor="middle">expert 1: idle</text></g>
+      <g class="p-purple"><rect class="pf" x="480" y="102" width="140" height="36" rx="7"/><text class="pt h" x="550" y="125" text-anchor="middle">expert 2 · g = 0.69</text></g>
+      <g class="p-slate" style="opacity:.5"><rect class="pf" x="480" y="162" width="140" height="36" rx="7"/><text class="pt h" x="550" y="185" text-anchor="middle">expert 3: idle</text></g>
+      <g class="p-purple"><rect class="pf" x="480" y="222" width="140" height="36" rx="7"/><text class="pt h" x="550" y="245" text-anchor="middle">expert 4 · g = 0.31</text></g>
+      <g class="p-purple"><line class="ps" x1="620" y1="120" x2="666" y2="146" style="stroke-width:2.4"/><line class="ps" x1="620" y1="240" x2="666" y2="166" style="stroke-width:2.4"/></g>
+      <g class="p-teal"><circle class="pf" cx="680" cy="156" r="17"/><text class="pt h" x="680" y="162" text-anchor="middle" style="font-size:18px">+</text></g>
+      <line x1="680" y1="173" x2="680" y2="200" style="stroke:var(--ink-2);stroke-width:1.6"/>
+      <g class="p-teal"><rect class="pf" x="640" y="200" width="80" height="30" rx="7"/><text class="pt h" x="680" y="220" text-anchor="middle">output</text></g>
+      <text class="sm" x="500" y="284" text-anchor="middle">y = 0.69 · E₂(x) + 0.31 · E₄(x): two of four experts do the work</text>
+    </svg>
+    <figcaption><b>Figure.</b> The same block, dense and with experts. Only the feed-forward network changes; attention is shared by all tokens. The gates are those of the worked example on the next slide.</figcaption>
+  </figure>
+  <div class="eq f">$$ y \;=\; \sum_{i=1}^{\class{sym-E}{E}} \class{sym-g}{g_i(x)}\,\class{sym-Ei}{E_i(x)}, \qquad \text{with only } \class{sym-k}{k} \text{ of the gates } g_i \text{ different from } 0 $$</div>
+  <p class="notes-only">A <dfn>mixture of experts</dfn> is an old idea (Jacobs, Jordan, Nowlan and Hinton, 1991): several networks, the <dfn>experts</dfn>, each handle part of the input space, and a gating network decides which expert handles which input. Shazeer and colleagues (2017) made it sparse and large: thousands of experts between the layers of a recurrent language model, with only a few active for each input. The transformer version replaces the feed-forward network (FFN) of a block (Section 11.5) by \(\class{sym-E}{E}\) feed-forward networks of the same shape and adds a small <dfn>router</dfn>, a linear layer that gives every expert a score for the current token.</p>
+  <p class="notes-only">The output of the layer is a weighted sum of expert outputs, weighted by the <dfn>gates</dfn> \(\class{sym-g}{g_i(x)}\). In a sparse mixture of experts all but \(\class{sym-k}{k}\) gates are exactly 0, so the other experts are never run for this token. Different tokens of the same sentence can go to different experts, and the choice is made again in every layer. Attention, the layer norms and the embeddings are still shared by all tokens; only the feed-forward part is split. That is why "Mixtral 8x7B" is not a 56-billion-parameter model: the eight experts share everything except their feed-forward weights.</p>
+  <aside class="aside"><b>What do experts learn?</b> Not neat topics such as "math" or "biology". The Mixtral paper found no clear assignment of experts by topic; the router's choices followed syntax, such as indentation in code, more than subject.</aside>
+  <div class="speaker">Point at the idle experts: they hold parameters, they cost memory, but for this token they cost no compute. That sentence is the whole trade of a mixture of experts.</div>
+</section>
+
+<section class="unit" data-id="c11-s13-gating" data-title="Top-k gating">
+  <h3 class="sub">Top-k gating: score, keep the best k, renormalize</h3>
+  <div class="eq">$$ \class{sym-ell}{\ell} = x\,\class{sym-Wr}{W_r}, \qquad g(x) = \operatorname{softmax}\bigl(\operatorname{TopK}(\ell)\bigr), \qquad \operatorname{TopK}(\ell)_i = \begin{cases} \ell_i & \text{if } \ell_i \text{ is among the } k \text{ largest}\\ -\infty & \text{otherwise} \end{cases} $$</div>
+  <div class="example f" data-title="Top-2 gating of one token">
+    <div class="ex-prob"><p>A layer has \(E = 4\) experts and uses \(k = 2\). The router gives one token the logits \(\ell = (0.5,\ 2.1,\ -1.0,\ 1.3)\). For this token, expert 2 outputs 3.0 and expert 4 outputs −1.0 (one number each, to keep it small). Find the gates and the output.</p></div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span><b>Keep the top 2.</b> The two largest logits are 2.1 (expert 2) and 1.3 (expert 4). Experts 1 and 3 get gate 0 and are not run.</span></li>
+      <li><span><b>Softmax over the two.</b> \(g_2 = e^{2.1}/(e^{2.1} + e^{1.3}) = 1/(1 + e^{-0.8}) = 0.690\), \(g_4 = 0.310\).</span></li>
+      <li><span><b>Same as renormalizing.</b> The softmax over all four logits is \((0.119,\ 0.590,\ 0.027,\ 0.265)\); keeping experts 2 and 4 and dividing by \(0.590 + 0.265 = 0.854\) gives the same 0.690 and 0.310.</span></li>
+      <li><span><b>Mix.</b> \(y = 0.690 \cdot 3.0 + 0.310 \cdot (-1.0) = 1.760\).</span></li>
+    </ol>
+    <p class="ex-ans">Gates \((0,\ 0.690,\ 0,\ 0.310)\) and output \(y = 1.76\). Two of the four experts did the work.</p></div>
+  </div>
+  <p class="notes-only">The router is a single matrix \(\class{sym-Wr}{W_r}\) of size \(d \times E\): for a token vector \(x\) of length \(d\), the <dfn>router</dfn> logits \(\class{sym-ell}{\ell} = xW_r\) hold one score per expert. <dfn>Top-k gating</dfn>, as written above, is the gate of Mixtral (Jiang and colleagues, 2024, with \(k = 2\)): set every logit outside the top \(k\) to \(-\infty\) and take a softmax, so the \(k\) surviving gates add up to 1. Because the softmax of the kept logits is the full softmax restricted to them and divided by their sum, "softmax over the top k" and "softmax over all, keep k, renormalize" are the same thing, as step 3 checks.</p>
+  <p class="notes-only">Not every model renormalizes. The Switch Transformer (Fedus, Zoph and Shazeer, 2022) uses \(k = 1\) and multiplies the one chosen expert's output by its probability from the full softmax, here it would be 0.590, so that the router still receives a gradient. DeepSeek-V3 scores experts with a sigmoid instead of a softmax and normalizes the selected scores. The idea is the same in all of them: score every expert, run only the best few, and weight their outputs by how much the router likes them. The gradient of the loss reaches the router through those weights; the choice of which experts to run is not differentiable.</p>
+  <div class="speaker">Do step 2 on the board: the softmax of two numbers only depends on their difference, 0.8. The renormalization check in step 3 is the exercise at the end of the section.</div>
+</section>
+
+<section class="unit" data-id="c11-s13-params" data-title="Total and active parameters">
+  <h3 class="sub">Total and active parameters: what you store versus what you use</h3>
+  <div class="example" data-title="Count Mixtral 8x7B">
+    <div class="ex-prob"><p>Mixtral 8x7B: 32 layers, width \(d = 4096\), 8 experts of hidden size 14,336 (three matrices each), \(k = 2\); 8 key–value heads of size 128; 32,000 tokens, separate input and output embeddings. How many parameters are stored, and how many does one token use?</p></div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span><b>One expert, all layers:</b> \(3 \cdot 4096 \cdot 14{,}336 \cdot 32 = 5.637\) billion.</span></li>
+      <li><span><b>Shared parts:</b> attention \(32 \cdot (2 \cdot 4096^2 + 2 \cdot 4096 \cdot 1024) = 1.342\) billion; embeddings \(2 \cdot 32{,}000 \cdot 4096 = 0.262\) billion; routers and norms 0.001 billion. Together 1.606 billion.</span></li>
+      <li><span><b>Total:</b> \(1.606 + 8 \cdot 5.637 = 46.70\) billion. <b>Active:</b> \(1.606 + 2 \cdot 5.637 = 12.88\) billion, 28 % of the total.</span></li>
+    </ol>
+    <p class="ex-ans">46.7 billion stored, 12.9 billion used per token, the figures Mistral AI published. Memory follows the total; compute per token follows the active count.</p></div>
+  </div>
+  <p class="notes-only">A mixture-of-experts model has two sizes. Memory pays for the total; each token's compute pays only for the active parameters. Its <dfn>total parameters</dfn> are everything it stores, and they decide how much memory the model needs: Mixtral needs as much memory for its weights as a dense 47-billion-parameter model. Its <dfn>active parameters</dfn> are those used for one token, and they decide the compute per token: Mixtral does about the work of a 13-billion-parameter dense model for each token. Each expert has three matrices because Mixtral's feed-forward networks use the gated SwiGLU form of Section 11.5. The arithmetic above reproduces the official figures (46.7B total, 12.9B per token) from the published configuration; the paper rounds them to 47B and 13B.</p>
+  <p class="notes-only">The gap can be much larger. DeepSeek-V3 stores 671 billion parameters and activates 37 billion per token, 5.5 % (DeepSeek-AI, 2024). Model names often hint at both numbers, loosely: "8 × 7 = 56" overstates Mixtral's 46.7 billion, because the experts share attention and embeddings, while the Qwen model card for "Qwen3-235B-A22B" lists 235 billion parameters in total and 22 billion activated. Read such a name as two numbers with two meanings. The first decides which graphics processing unit (GPU), or how many, can hold the model; the second decides roughly how fast it runs for one user (Section 11.10 shows why decoding speed follows the bytes read per token).</p>
+  <div class="speaker">Ask before step 3: is Mixtral 8 × 7 = 56 billion? No, because attention and embeddings are shared. Then ask which number decides whether it fits on one 80 GB card: the total.</div>
+</section>
+
+<section class="unit" data-id="c11-s13-pred" data-title="Predict: train a router">
+  <h3 class="sub">Predict: train a router with nothing to stop it</h3>
+  <div data-widget="predict" data-answer="2" data-why="An expert that gets more tokens gets more training, becomes better at them, and the router learns to send it even more. Without a counterweight this feedback loop ends with two experts (k = 2) taking every token, while the others sit idle and stop learning.">
+    <p class="pq">A layer has 8 experts and sends each of 64 tokens to its top 2. At the start the loads are uneven but close (between 9 and 23 of the 128 slots per expert). Nothing in training rewards an even load. After 60 training steps, what does the load look like?</p>
+    <ul><li>About even again, 16 slots per expert: training averages out the differences</li><li>Still uneven, but every expert keeps some tokens</li><li>Almost every token goes to the same two experts; the other six are idle</li><li>The router stops sending tokens to any expert</li></ul>
+  </div>
+  <p class="notes-only">Vote first, then train the router on the next slide with "No balancing" selected.</p>
+  <div class="speaker">Most people pick the first or second answer. The next slide shows the third: the rich get richer.</div>
+</section>
+
+<section class="unit" data-id="c11-s13-router" data-title="Playground: a router and its load">
+  <h3 class="sub">A router and its load</h3>
+  <div class="bench reveal-target" data-widget="c11moerouter" data-title="Playground · Route 64 tokens to E experts"></div>
+  <p class="notes-only">Each dot is a token, colored by the expert it likes most; a ring is a token that lost one of its slots because the expert was full. The bars count how many of the \(64 \cdot k\) slots each expert was asked to fill, with the capacity as a dashed line. The "training" is a toy with one rule taken from real training: an expert that receives more tokens gets more gradient updates, becomes better at those tokens, and so the router's score for it rises. Here that rule is written out directly: after each step, an expert's router bias grows in proportion to how far its share of the tokens is above \(1/E\). Real models do not have this rule in their code; it emerges from training.</p>
+  <p class="notes-only">Things to try. With <b>No balancing</b> and the defaults, train: the loads drift apart within about 20 steps and end with all 64 tokens at two experts, which can each keep only 20 of them, so 69 % of the slots are dropped. The balance measure \(E\cdot\sum f_i P_i\) climbs from 1.05 to 4. Press Reset, choose <b>Auxiliary loss</b> and train: the loss pushes the router away from busy experts and the loads end near 16 each. <b>Bias adjustment</b> balances the load without touching the gates; the loads wobble around 16 because the bias moves in fixed steps. Set \(k = E\) to see that there is nothing left to choose, and raise the capacity factor to see dropping shrink while the idle experts stay idle.</p>
+  <div class="speaker">Run No balancing first and let the class watch the bars. Then the two fixes. Ask what happens to the six idle experts' weights: they stop receiving gradient, so their memory is wasted.</div>
+</section>
+
+<section class="unit" data-id="c11-s13-balance" data-title="Capacity and load balancing">
+  <h3 class="sub">Keeping every expert busy: capacity, dropping and balancing</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 290" role="img" aria-label="Slots requested by 64 tokens with k equal to 2 from 8 experts: 10, 17, 19, 19, 23, 19, 12 and 9. The capacity is 20 slots per expert, so expert 5 keeps 20 and drops 3; the dropped tokens skip that expert through the residual connection.">
+      <line x1="80" y1="250.0" x2="520" y2="250.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="72" y="254.0" text-anchor="end">0</text>
+      <line x1="80" y1="180.0" x2="520" y2="180.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="72" y="184.0" text-anchor="end">10</text>
+      <line x1="80" y1="110.0" x2="520" y2="110.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="72" y="114.0" text-anchor="end">20</text>
+      <line x1="80" y1="40.0" x2="520" y2="40.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="72" y="44.0" text-anchor="end">30</text>
+      <g class="p-blue"><rect class="pd" x="89.9" y="180.0" width="35.2" height="70.0" rx="3" style="opacity:.85"/>
+      <text class="pt h" x="107.5" y="174.0" text-anchor="middle">10</text></g><text class="sm" x="107.5" y="266" text-anchor="middle">1</text>
+      <g class="p-teal"><rect class="pd" x="144.9" y="131.0" width="35.2" height="119.0" rx="3" style="opacity:.85"/>
+      <text class="pt h" x="162.5" y="125.0" text-anchor="middle">17</text></g><text class="sm" x="162.5" y="266" text-anchor="middle">2</text>
+      <g class="p-gold"><rect class="pd" x="199.9" y="117.0" width="35.2" height="133.0" rx="3" style="opacity:.85"/>
+      <text class="pt h" x="217.5" y="111.0" text-anchor="middle">19</text></g><text class="sm" x="217.5" y="266" text-anchor="middle">3</text>
+      <g class="p-green"><rect class="pd" x="254.9" y="117.0" width="35.2" height="133.0" rx="3" style="opacity:.85"/>
+      <text class="pt h" x="272.5" y="111.0" text-anchor="middle">19</text></g><text class="sm" x="272.5" y="266" text-anchor="middle">4</text>
+      <g class="p-purple"><rect class="pd" x="309.9" y="110.0" width="35.2" height="140.0" rx="3" style="opacity:.85"/>
+      <rect class="pf" x="309.9" y="89.0" width="35.2" height="21.0" rx="3" style="stroke-dasharray:4 3"/>
+      <text class="pt h" x="327.5" y="83.0" text-anchor="middle">23</text></g><text class="sm" x="327.5" y="266" text-anchor="middle">5</text>
+      <g class="p-orange"><rect class="pd" x="364.9" y="117.0" width="35.2" height="133.0" rx="3" style="opacity:.85"/>
+      <text class="pt h" x="382.5" y="111.0" text-anchor="middle">19</text></g><text class="sm" x="382.5" y="266" text-anchor="middle">6</text>
+      <g class="p-rose"><rect class="pd" x="419.9" y="166.0" width="35.2" height="84.0" rx="3" style="opacity:.85"/>
+      <text class="pt h" x="437.5" y="160.0" text-anchor="middle">12</text></g><text class="sm" x="437.5" y="266" text-anchor="middle">7</text>
+      <g class="p-slate"><rect class="pd" x="474.9" y="187.0" width="35.2" height="63.0" rx="3" style="opacity:.85"/>
+      <text class="pt h" x="492.5" y="181.0" text-anchor="middle">9</text></g><text class="sm" x="492.5" y="266" text-anchor="middle">8</text>
+      <line x1="80" y1="110.0" x2="520" y2="110.0" style="stroke:var(--ink);stroke-width:2;stroke-dasharray:7 4"/>
+      <text class="sm" x="300.0" y="284" text-anchor="middle">expert</text><text class="sm" x="30" y="145.0" transform="rotate(-90 30 145.0)" text-anchor="middle">slots requested</text>
+      <text class="h" x="80" y="22">64 tokens, top-2 of 8 experts: 128 slots, 16 per expert if even</text>
+      <text class="h" x="548" y="115.0">capacity = 20</text><text class="sm" x="548" y="131.0">⌈128/8 · 1.25⌉</text>
+      <g class="p-purple"><text class="pt h" x="548" y="75.0">expert 5: 23 requested,</text><text class="pt h" x="548" y="91.0">20 kept, 3 dropped</text></g>
+      <text class="sm" x="548" y="164.0">a dropped token skips this</text><text class="sm" x="548" y="180.0">expert: only the residual</text><text class="sm" x="548" y="196.0">connection carries it on</text>
+      </svg>
+    <figcaption><b>Figure.</b> The loads of the playground before training (8 experts, \(k = 2\), capacity factor 1.25). Capacity is computed per batch, so a busy expert overflows even when the others have room.</figcaption>
+  </figure>
+  <div class="eq f">$$ \text{loss}_{\text{balance}} \;=\; \class{sym-alpha}{\alpha}\, E \sum_{i=1}^{E} \class{sym-f}{f_i}\, \class{sym-P}{P_i} \qquad (= 1 \text{ when } f_i = P_i = 1/E) $$</div>
+  <p class="notes-only">Two problems come with routing, and both are about <dfn>load balancing</dfn>. <dfn>Routing collapse</dfn> is what the playground showed: the router favors a few experts, they receive most of the gradient and improve, which makes the router favor them more. The idle experts waste memory and the model loses most of its capacity. The second problem is hardware. Experts usually run on different accelerators, an arrangement called <dfn>expert parallelism</dfn>: GShard (Lepikhin and colleagues, 2020) and the Switch Transformer place experts on different devices and send each token to the device of its expert. Fixed-size tensors make each expert's batch a fixed size, the <dfn>expert capacity</dfn>:</p>
+  <div class="eq notes-only">$$ \text{expert capacity} = \frac{\text{tokens per batch}}{\text{number of experts}} \times \text{capacity factor}. $$</div>
+  <p class="notes-only">This is the Switch Transformer's formula, written for \(k = 1\). With top-\(k\) routing each token takes \(k\) slots, so the figure and the playground use \(\lceil 64 \cdot 2 / 8 \cdot 1.25 \rceil = 20\) slots per expert (our extension of the formula). A <dfn>capacity factor</dfn> above 1 leaves room for uneven loads. A token whose expert is already full becomes a <dfn>dropped token</dfn>: it skips the expert and only the residual connection carries it to the next layer. A larger capacity factor drops fewer tokens but wastes memory and compute on empty slots; the Switch Transformer reported fewer than 1 % dropped tokens with its balancing loss.</p>
+  <p class="notes-only">The usual fix is an <dfn>auxiliary loss</dfn> added to the training loss. In the Switch Transformer's version, above, \(\class{sym-f}{f_i}\) is the fraction of the batch's tokens sent to expert \(i\) and \(\class{sym-P}{P_i}\) is the average router probability for expert \(i\). Under perfectly even routing both are \(1/E\) and \(E\sum f_iP_i = 1\); it grows when the experts the router favors also receive most of the tokens (the playground shows it climb to 4 as the router collapses). Only \(P_i\) is differentiable, so the gradient lowers the router probability of experts that already get more than their share. The weight \(\class{sym-alpha}{\alpha}\) must be large enough to balance and small enough not to hurt the language-model loss; the Switch Transformer used \(\alpha = 0.01\), and the Hugging Face Mixtral implementation exposes it as <code>router_aux_loss_coef</code> (default 0.001).</p>
+  <p class="notes-only">DeepSeek-V3 balances mainly without an auxiliary loss. Its router adds a bias \(b_i\) to each expert's score, used only to choose the experts, not in the gate values. After each training step the bias of an overloaded expert falls by a small amount \(\gamma\) and that of an underloaded expert rises by \(\gamma\). This keeps the balancing out of the loss that competes with language modeling. DeepSeek-V3 still adds a small sequence-wise balance loss (weight \(\alpha = 0.0001\)) so that no single sequence sends all its tokens to a few experts, and it drops no tokens in training or in use. It also adds one <dfn>shared expert</dfn> that every token passes through, next to 8 of 256 routed experts per layer, and sends each token to at most 4 machines to keep communication bounded.</p>
+  <div class="speaker">Two separate problems: collapse (a training problem) and overflow (a hardware problem). Capacity handles overflow by dropping; balancing handles collapse. Write E·Σ fᵢPᵢ on the board and check it equals 1 for an even split.</div>
+</section>
+
+<section class="unit" data-id="c11-s13-models" data-title="Mixture-of-experts models">
+  <h3 class="sub">Mixture-of-experts models you will meet</h3>
+  <div class="tw"><table class="tbl">
+    <thead><tr><th>Model</th><th>Total</th><th>Active per token</th><th>Experts per layer</th><th>Per token</th></tr></thead>
+    <tbody>
+      <tr><td>Switch-C (2021)</td><td>1,571B</td><td>one expert</td><td>2,048</td><td>1</td></tr>
+      <tr><td>Mixtral 8x7B (2024)</td><td>46.7B</td><td>12.9B</td><td>8</td><td>2</td></tr>
+      <tr><td>Jamba (2024)</td><td>52B</td><td>12B</td><td>16, every other layer</td><td>2</td></tr>
+      <tr><td>DeepSeek-V3 (2024)</td><td>671B</td><td>37B</td><td>256 + 1 shared</td><td>8 + 1</td></tr>
+      <tr><td>Qwen3-235B-A22B (2025)</td><td>235B</td><td>22B</td><td>128</td><td>8</td></tr>
+    </tbody>
+  </table></div>
+  <p class="f">From one expert per token to eight: the active share has fallen from about a quarter (Mixtral) to about a twentieth (DeepSeek-V3).</p>
+  <p class="notes-only">The figures come from each model's paper or official model card (see the references). Switch-C, from the Switch Transformer paper, showed that a model of about 1.6 trillion parameters could be trained with one expert per token. Mixtral 8x7B made the idea popular among open-weight models. DeepSeek-V3 uses many small experts: 256 routed experts, of which 8 are chosen per token, plus one shared expert, and its first three layers keep a dense feed-forward network. Qwen3-235B-A22B has 94 layers with 128 experts and 8 active per token; the "A22B" in its name matches the 22 billion activated parameters on its model card. Jamba, a hybrid that comes back at the end of the section, uses experts in every other layer.</p>
+  <p class="notes-only">A model card is the place to check these numbers before you plan hardware. In the Hugging Face Transformers library, a Mixtral configuration lists the number of experts as <code>num_local_experts</code> and \(k\) as <code>num_experts_per_tok</code>; the code at the end of this section prints them.</p>
+  <div class="logo-grid compact notes-only" data-widget="logos">
+    <a href="https://mistral.ai/" data-logo="mistralai"><b>Mistral AI</b><span>Mixtral 8x7B</span></a>
+    <a href="https://www.deepseek.com/" data-logo="deepseek"><b>DeepSeek</b><span>DeepSeek-V3</span></a>
+    <a href="https://huggingface.co/Qwen" data-logo="qwen"><b>Qwen</b><span>Qwen3 mixture-of-experts models</span></a>
+    <a href="https://huggingface.co/docs/transformers/model_doc/mixtral" data-logo="huggingface"><b>Hugging Face Transformers</b><span>Mixtral and Mamba in Python</span></a>
+  </div>
+  <div class="speaker">Read one row aloud: DeepSeek-V3 stores 671 billion, uses 37 per token. Then the trend: more, smaller experts, more of them per token, and a shared expert for what every token needs.</div>
+</section>
+
+<section class="unit" data-id="c11-s13-ssm" data-title="From a recurrent network to a state-space model">
+  <h3 class="sub">From a recurrent network to a linear state-space model</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 260" role="img" aria-label="A linear state-space model unrolled over four steps with a equal to 0.8, b equal to 1 and C equal to 0.5. Inputs 1, 0, 0, 2 enter from below. The states are 1, 0.8, 0.64 and 2.512, each the previous state times 0.8 plus the input. The outputs on top are half the states: 0.5, 0.4, 0.32 and 1.256.">
+      <g class="p-slate"><rect class="pf" x="20" y="108" width="70" height="44" rx="8"/><text class="pt h" x="55" y="135" text-anchor="middle">h₀ = 0</text></g>
+      <g class="p-blue">
+        <rect class="pf" x="150" y="108" width="100" height="44" rx="8"/><text class="pt h" x="200" y="135" text-anchor="middle">h₁ = 1</text>
+        <rect class="pf" x="310" y="108" width="100" height="44" rx="8"/><text class="pt h" x="360" y="135" text-anchor="middle">h₂ = 0.8</text>
+        <rect class="pf" x="470" y="108" width="100" height="44" rx="8"/><text class="pt h" x="520" y="135" text-anchor="middle">h₃ = 0.64</text>
+        <rect class="pf" x="630" y="108" width="110" height="44" rx="8"/><text class="pt h" x="685" y="135" text-anchor="middle">h₄ = 2.512</text>
+      </g>
+      <g class="p-gold">
+        <line class="ps" x1="90" y1="130" x2="148" y2="130" style="stroke-width:2.2"/><text class="pt h" x="119" y="122" text-anchor="middle">×0.8</text>
+        <line class="ps" x1="250" y1="130" x2="308" y2="130" style="stroke-width:2.2"/><text class="pt h" x="279" y="122" text-anchor="middle">×0.8</text>
+        <line class="ps" x1="410" y1="130" x2="468" y2="130" style="stroke-width:2.2"/><text class="pt h" x="439" y="122" text-anchor="middle">×0.8</text>
+        <line class="ps" x1="570" y1="130" x2="628" y2="130" style="stroke-width:2.2"/><text class="pt h" x="599" y="122" text-anchor="middle">×0.8</text>
+      </g>
+      <g class="p-teal">
+        <line class="ps" x1="200" y1="212" x2="200" y2="154" style="stroke-width:2"/><line class="ps" x1="360" y1="212" x2="360" y2="154" style="stroke-width:2"/><line class="ps" x1="520" y1="212" x2="520" y2="154" style="stroke-width:2"/><line class="ps" x1="685" y1="212" x2="685" y2="154" style="stroke-width:2"/>
+        <text class="pt h" x="200" y="232" text-anchor="middle">x₁ = 1</text><text class="pt h" x="360" y="232" text-anchor="middle">x₂ = 0</text><text class="pt h" x="520" y="232" text-anchor="middle">x₃ = 0</text><text class="pt h" x="685" y="232" text-anchor="middle">x₄ = 2</text>
+        <text class="sm" x="208" y="190">×1</text><text class="sm" x="368" y="190">×1</text><text class="sm" x="528" y="190">×1</text><text class="sm" x="693" y="190">×1</text>
+      </g>
+      <g class="p-purple">
+        <line class="ps" x1="200" y1="106" x2="200" y2="52" style="stroke-width:2"/><line class="ps" x1="360" y1="106" x2="360" y2="52" style="stroke-width:2"/><line class="ps" x1="520" y1="106" x2="520" y2="52" style="stroke-width:2"/><line class="ps" x1="685" y1="106" x2="685" y2="52" style="stroke-width:2"/>
+        <text class="pt h" x="200" y="40" text-anchor="middle">y₁ = 0.5</text><text class="pt h" x="360" y="40" text-anchor="middle">y₂ = 0.4</text><text class="pt h" x="520" y="40" text-anchor="middle">y₃ = 0.32</text><text class="pt h" x="685" y="40" text-anchor="middle">y₄ = 1.256</text>
+        <text class="sm" x="208" y="84">×0.5</text><text class="sm" x="368" y="84">×0.5</text><text class="sm" x="528" y="84">×0.5</text><text class="sm" x="693" y="84">×0.5</text>
+      </g>
+      <text class="sm" x="20" y="252">ā = 0.8 keeps part of the old state, b̄ = 1 writes the input in, C = 0.5 reads the output out</text>
+    </svg>
+    <figcaption><b>Figure.</b> A state-space model with one state number, unrolled over four inputs. No nonlinearity between steps: each state is a weighted sum of past inputs.</figcaption>
+  </figure>
+  <div class="eq f">$$ \class{sym-h}{h_t} = \class{sym-abar}{\bar A}\, h_{t-1} + \class{sym-bbar}{\bar B}\, x_t, \qquad y_t = \class{sym-C}{C}\, h_t $$</div>
+  <p class="notes-only">A recurrent neural network (RNN, Section 9.2) carries a hidden state from token to token, \(h_t = f(W_h h_{t-1} + W_x x_t)\), with a nonlinearity \(f\) in the loop. A <dfn>state-space model</dfn> keeps the loop but drops the nonlinearity inside it: the new <dfn>state</dfn> is a linear function of the old state and the input, and the output is a linear function of the state. The figure runs the smallest case, one state number with \(\bar A = 0.8\), \(\bar B = 1\), \(C = 0.5\), on the inputs \((1, 0, 0, 2)\): the states are \(1,\ 0.8,\ 0.64,\ 2.512\) and the outputs half of that. A real layer runs many such channels side by side, each with a state of \(N\) numbers (Mamba's reference code uses \(N = 16\)), and puts nonlinear layers between the state-space layers, as a transformer puts feed-forward networks between attention layers.</p>
+  <p class="notes-only">The name comes from control engineering, where the same equations describe circuits and mechanical systems in continuous time: \(h'(t) = \class{sym-A}{A}h(t) + Bx(t)\), \(y(t) = Ch(t)\). Text arrives in steps, so the model needs a <dfn>discretization</dfn> with a step size \(\class{sym-dt}{\Delta}\). The Mamba paper writes it with the <dfn>zero-order hold</dfn>, which assumes the input is constant during a step: \(\bar A = \exp(\Delta A)\) and \(\bar B = (\Delta A)^{-1}(\exp(\Delta A) - I)\,\Delta B\). With a diagonal \(A\) this is one exponential per state. For example \(A = -1\) and \(\Delta = 0.5\) give \(\bar A = e^{-0.5} = 0.607\) and \(\bar B = 1 - e^{-0.5} = 0.393\) times \(B\). A large \(\Delta\) forgets the old state quickly and writes the input strongly; a small \(\Delta\) keeps the state almost unchanged. This section's toy model and code use this exact rule. Mamba's reference code simplifies the input term: it keeps \(\bar A = \exp(\Delta A)\) but uses \(\bar B \approx \Delta B\) (a first-order approximation), which in the example gives \(0.5B\) instead of \(0.393B\); the two agree for small \(\Delta\).</p>
+  <p class="notes-only">Why give up the nonlinearity? Because a linear recurrence has two properties a nonlinear one lacks, which the next slide shows: it can be computed for a whole sequence at once during training, and it can still be run one step at a time, with a fixed memory, during generation. The structured state-space model S4 (Gu, Goel and Ré, 2022) showed that such layers, with a carefully initialized \(A\), handle dependencies over thousands of steps; it was the first model to solve the Path-X task of the Long Range Arena benchmark, with sequences of length 16k.</p>
+  <div class="speaker">Compute h₂ and h₄ with the class: 0.8 · 1 + 0 = 0.8; 0.8 · 0.64 + 2 = 2.512. Then ask what is missing compared with the RNN of 9.2: the tanh.</div>
+</section>
+
+<section class="unit" data-id="c11-s13-modes" data-title="One model, two ways to run it">
+  <h3 class="sub">One model, two ways to run it: convolution for training, recurrence for generation</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 270" role="img" aria-label="Left, training: the model is a convolution with kernel K equal to 0.5, 0.4, 0.32, 0.256, the output for one input j steps back. All outputs are computed at once; for example y4 equals 0.5 times 2 plus 0.256 times 1, which is 1.256. Right, generation: one state is updated per new token, h becomes 0.8 h plus x, and the memory stays the same size however long the text gets, unlike an attention KV cache that grows by one entry per token.">
+      <g class="p-blue"><text class="pt h" x="20" y="22">Training: a convolution, all at once</text></g>
+      <text class="sm" x="20" y="42">kernel Kⱼ = C · āʲ · b̄: what an input j steps back adds now</text>
+      <line x1="40" y1="200" x2="330" y2="200" style="stroke:var(--line);stroke-width:1.2"/>
+      <g class="p-blue">
+        <rect class="pd" x="60" y="80" width="46" height="120" rx="3" style="opacity:.85"/><text class="pt h" x="83" y="72" text-anchor="middle">0.5</text>
+        <rect class="pd" x="130" y="104" width="46" height="96" rx="3" style="opacity:.85"/><text class="pt h" x="153" y="96" text-anchor="middle">0.4</text>
+        <rect class="pd" x="200" y="123.2" width="46" height="76.8" rx="3" style="opacity:.85"/><text class="pt h" x="223" y="115" text-anchor="middle">0.32</text>
+        <rect class="pd" x="270" y="138.6" width="46" height="61.4" rx="3" style="opacity:.85"/><text class="pt h" x="293" y="130" text-anchor="middle">0.256</text>
+      </g>
+      <text class="sm" x="83" y="216" text-anchor="middle">j = 0</text><text class="sm" x="153" y="216" text-anchor="middle">1</text><text class="sm" x="223" y="216" text-anchor="middle">2</text><text class="sm" x="293" y="216" text-anchor="middle">3</text>
+      <text class="h" x="20" y="244">y₄ = 0.5 · 2 + 0.4 · 0 + 0.32 · 0 + 0.256 · 1 = 1.256</text>
+      <text class="sm" x="20" y="262">the same 1.256 as the recurrence: every output in parallel</text>
+      <line x1="380" y1="14" x2="380" y2="262" style="stroke:var(--line);stroke-width:1.4"/>
+      <g class="p-teal"><text class="pt h" x="400" y="22">Generation: a recurrence, one step at a time</text></g>
+      <g class="p-teal"><rect class="pf" x="470" y="70" width="140" height="60" rx="10"/><text class="pt h" x="540" y="98" text-anchor="middle">state h</text><text class="sm" x="540" y="118" text-anchor="middle">N numbers per channel</text></g>
+      <g class="p-gold"><path class="ps" d="M610,86 C660,70 660,130 610,114" style="fill:none;stroke-width:2.2"/><text class="pt h" x="618" y="62">h ← ā h + b̄ x</text></g>
+      <g class="p-slate"><line class="ps" x1="430" y1="100" x2="468" y2="100" style="stroke-width:2"/><text class="pt h" x="420" y="88" text-anchor="end">new</text><text class="pt h" x="420" y="106" text-anchor="end">token</text></g>
+      <text class="h" x="400" y="170">memory: the same after 10 or 1,000,000 tokens</text>
+      <g class="p-orange"><text class="pt h" x="400" y="204">attention keeps every key and value:</text></g>
+      <g class="p-orange">
+        <rect class="pf" x="400" y="216" width="18" height="28" rx="2"/><rect class="pf" x="422" y="216" width="18" height="28" rx="2"/><rect class="pf" x="444" y="216" width="18" height="28" rx="2"/><rect class="pf" x="466" y="216" width="18" height="28" rx="2"/><rect class="pf" x="488" y="216" width="18" height="28" rx="2"/><rect class="pf" x="510" y="216" width="18" height="28" rx="2"/><rect class="pf" x="532" y="216" width="18" height="28" rx="2"/>
+        <text class="pt h" x="560" y="236">… one more per token</text>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> The model of the previous slide, run two ways. Because the update is linear and the same at every step, unrolling it gives a fixed kernel, and the output is a convolution of the inputs with that kernel.</figcaption>
+  </figure>
+  <p class="notes-only">Unroll the recurrence: \(h_t = \bar B x_t + \bar A \bar B x_{t-1} + \bar A^2 \bar B x_{t-2} + \dots\), so \(y_t = \sum_j \class{sym-K}{K_j}\, x_{t-j}\) with the <dfn>convolution kernel</dfn> \(K_j = C\bar A^{\,j}\bar B\). This works only because \(\bar A\), \(\bar B\) and \(C\) are the same at every step: the model is <dfn>time-invariant</dfn>. In the example the kernel is \((0.5,\ 0.4,\ 0.32,\ 0.256)\) and \(y_4 = 0.5\cdot 2 + 0.256 \cdot 1 = 1.256\), the same as the recurrence gave. The code at the end of this section checks this equality for a model with several states.</p>
+  <p class="notes-only">The two forms suit the two phases of a language model's life. In <b>training</b>, the whole sequence is known, and a convolution computes every output in parallel; with the fast Fourier transform, a convolution over \(T\) tokens costs about \(T \log T\) operations instead of attention's \(T^2\). In <b>generation</b>, tokens arrive one at a time, and the recurrence needs only the current state: constant work and constant memory per new token, however long the text already is. Attention has the parallel training but not the constant-size generation; a classic RNN has the constant-size generation but trains one step after another. A linear state-space model has both.</p>
+  <div class="speaker">Point at the 1.256 on both slides: same number, two computations. Then the right panel: this is what a constant-size KV cache would look like.</div>
+</section>
+
+<section class="unit" data-id="c11-s13-select" data-title="Selectivity: let the input set the step">
+  <h3 class="sub">Selectivity: let the input decide what to remember</h3>
+  <div class="bench" data-widget="c11moessm" data-title="Explainer · A state-space model reads a sentence, fixed or selective"></div>
+  <p class="notes-only">A time-invariant model treats every token the same way: it forgets the past at the same rate whether the current token is a key fact or a filler word. The Explainer shows the cost. The sentence holds one fact worth keeping, the "7", and ends with a question about it. With one fixed step \(\Delta = 0.5\), the state forgets 39 % of itself at every token, and after ten filler words the "7" accounts for only 0.003 of the final state of 0.132. The model cannot tell, from its state, what the code was.</p>
+  <p class="notes-only">Mamba (Gu and Dao, 2023) is a <dfn>selective state-space model</dfn>: the step size \(\class{sym-dt}{\Delta}\) and the matrices \(B\) and \(C\) are computed from the current input by small linear layers, while \(A\) stays a learned constant. A token that matters can get a large \(\Delta\), which overwrites the state with it; a token that does not matter can get a tiny \(\Delta\), which leaves the state almost untouched. In the Explainer the "7" gets \(\Delta = 3\) and the filler \(\Delta = 0.02\) (set by hand here; Mamba learns such choices), and the key still makes up 0.778 of the final state of 0.802. This is the same idea as the gates of an LSTM (long short-term memory, Section 9.2), applied to a linear recurrence.</p>
+  <p class="notes-only">Selectivity has a price: \(\bar A_t\) and \(\bar B_t\) now change from token to token, so there is no single kernel and the convolution trick is gone. Mamba computes the recurrence with a <dfn>parallel scan</dfn> instead. Combining two consecutive steps of a linear recurrence gives another linear step, so the steps can be combined in a tree, in about \(\log_2 T\) rounds of parallel work. The implementation is hardware-aware: it fuses the scan into one GPU kernel, loads the parameters into fast on-chip memory and runs the discretization and recurrence there, and recomputes the intermediate states in the backward pass instead of storing them. The authors report about five times higher inference throughput than transformers, and that Mamba-3B matched transformers twice its size on their language-modeling benchmarks. A full <dfn>Mamba</dfn> block wraps the selective state-space layer with a linear expansion, a short convolution and a gate, and stacks such blocks without any attention.</p>
+  <div class="speaker">Play Fixed first and stop on "code ?": where did the 7 go? Then Selective. The gold bars are the whole idea: the input chooses how much to write.</div>
+</section>
+
+<section class="unit" data-id="c11-s13-trade" data-title="Attention or state space?">
+  <h3 class="sub">Attention or state space? Costs, copying and hybrids</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 760 290" role="img" aria-label="Two log-log charts against context length from 1 thousand to 1 million tokens. Left, memory per sequence while generating: the KV cache of an 8-billion-parameter transformer grows from 0.13 GB to 137 GB, while the state of a Mamba-style model of the same width stays at 10 MB. Right, work per generated token to mix in the past, per layer: attention grows from 8.4 million to 8.6 billion multiply-adds, the state-space update stays at 0.39 million.">
+      <text class="h" x="80" y="18">Memory per sequence</text><text class="sm" x="80" y="36">KV cache vs. a fixed state, 32 layers, 16 bits</text>
+      <line x1="80" y1="240.0" x2="380" y2="240.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="74" y="244.0" text-anchor="end">10 MB</text>
+      <line x1="80" y1="202.0" x2="380" y2="202.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="74" y="206.0" text-anchor="end">100 MB</text>
+      <line x1="80" y1="164.0" x2="380" y2="164.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="74" y="168.0" text-anchor="end">1 GB</text>
+      <line x1="80" y1="126.0" x2="380" y2="126.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="74" y="130.0" text-anchor="end">10 GB</text>
+      <line x1="80" y1="88.0" x2="380" y2="88.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="74" y="92.0" text-anchor="end">100 GB</text>
+      <line x1="80" y1="50.0" x2="380" y2="50.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="74" y="54.0" text-anchor="end">1 TB</text>
+      <text class="sm" x="80.0" y="256" text-anchor="middle">1k</text>
+      <text class="sm" x="230.0" y="256" text-anchor="middle">32k</text>
+      <text class="sm" x="380.0" y="256" text-anchor="middle">1M</text>
+      <text class="sm" x="230.0" y="272" text-anchor="middle">tokens in the context (doubling)</text>
+      <g class="p-orange"><path class="ps" d="M80.0,197.1 L110.0,185.7 L140.0,174.3 L170.0,162.8 L200.0,151.4 L230.0,139.9 L260.0,128.5 L290.0,117.1 L320.0,105.6 L350.0,94.2 L380.0,82.8" style="fill:none;stroke-width:3"/><text class="pt h" x="170.0" y="150.8">KV cache: 128 KiB × tokens</text></g>
+      <g class="p-teal"><path class="ps" d="M80.0,240.1 L110.0,240.1 L140.0,240.1 L170.0,240.1 L200.0,240.1 L230.0,240.1 L260.0,240.1 L290.0,240.1 L320.0,240.1 L350.0,240.1 L380.0,240.1" style="fill:none;stroke-width:3"/><text class="pt h" x="200.0" y="230.1">SSM state: 10 MB, always</text></g>
+      <text class="h" x="450" y="18">Work per new token, one layer</text><text class="sm" x="450" y="36">multiply-adds to mix in the past</text>
+      <line x1="450" y1="240.0" x2="750" y2="240.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="444" y="244.0" text-anchor="end">10⁵</text>
+      <line x1="450" y1="202.0" x2="750" y2="202.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="444" y="206.0" text-anchor="end">10⁶</text>
+      <line x1="450" y1="164.0" x2="750" y2="164.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="444" y="168.0" text-anchor="end">10⁷</text>
+      <line x1="450" y1="126.0" x2="750" y2="126.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="444" y="130.0" text-anchor="end">10⁸</text>
+      <line x1="450" y1="88.0" x2="750" y2="88.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="444" y="92.0" text-anchor="end">10⁹</text>
+      <line x1="450" y1="50.0" x2="750" y2="50.0" style="stroke:var(--line);stroke-width:1"/><text class="sm" x="444" y="54.0" text-anchor="end">10¹⁰</text>
+      <text class="sm" x="450.0" y="256" text-anchor="middle">1k</text>
+      <text class="sm" x="600.0" y="256" text-anchor="middle">32k</text>
+      <text class="sm" x="750.0" y="256" text-anchor="middle">1M</text>
+      <text class="sm" x="600.0" y="272" text-anchor="middle">tokens in the context (doubling)</text>
+      <g class="p-orange"><path class="ps" d="M450.0,166.9 L480.0,155.5 L510.0,144.0 L540.0,132.6 L570.0,121.1 L600.0,109.7 L630.0,98.3 L660.0,86.8 L690.0,75.4 L720.0,63.9 L750.0,52.5" style="fill:none;stroke-width:3"/><text class="pt h" x="540.0" y="120.6">attention: 2·T·d</text></g>
+      <g class="p-teal"><path class="ps" d="M450.0,217.4 L480.0,217.4 L510.0,217.4 L540.0,217.4 L570.0,217.4 L600.0,217.4 L630.0,217.4 L660.0,217.4 L690.0,217.4 L720.0,217.4 L750.0,217.4" style="fill:none;stroke-width:3"/><text class="pt h" x="570.0" y="207.4">SSM: 3·D·N</text></g>
+      </svg>
+    <figcaption><b>Figure.</b> Illustrative counts for a Llama-3-8B-shaped transformer (32 layers, width \(d = 4096\), 8 key–value heads) and a Mamba-style model of the same width (\(D = 2d\) channels, \(N = 16\) states each, plus the short convolution's buffer). Only the part that mixes in the past is counted; the projections cost the same in both.</figcaption>
+  </figure>
+  <p class="f">A state-space model's memory and work per new token stay flat. The price: it must squeeze the past into a fixed state, so it is worse at copying long passages exactly.</p>
+  <p class="notes-only">The left chart counts the memory one sequence needs while generating. The transformer's KV cache is 131,072 bytes per token (Section 11.10): 0.13 GB at 1,024 tokens, 17.2 GB at 131,072 and 137 GB at about a million. The state-space model keeps \(32 \cdot (8192 \cdot 16 + 8192 \cdot 3)\) numbers, 10 MB in 16 bits, whatever the length; it is already smaller than the KV cache after 76 tokens. The right chart counts the work per generated token in one layer: attention compares the new query with all \(T\) cached keys and mixes \(T\) values, about \(2Td\) multiply-adds, while the state update and readout take about \(3DN = 393{,}216\), the same at every step. Over a whole prompt of \(T\) tokens these become \(T^2\) against \(T\). The constants are rough; the shapes of the curves are the point.</p>
+  <p class="notes-only">The fixed state is also the weakness. Attention can look back at any earlier token exactly, so a transformer can copy a long string or find one fact in a long document. A state-space model must decide, token by token, what to keep in a few numbers per channel, and what it dropped is gone. Jelassi and colleagues (2024) proved that a two-layer transformer can copy strings of length exponential in its size, while models with a fixed-size state are limited by what that state can hold, and they found the same gap in experiments with trained models: transformers were better at copying from the context. Selectivity helps but does not remove the limit.</p>
+  <p class="notes-only">A <dfn>hybrid model</dfn> takes both. Jamba (Lieber and colleagues, 2024) interleaves one attention layer for every seven Mamba layers, and uses a mixture of experts in every other layer: 52 billion parameters in total, 12 billion active. Because only one layer in eight keeps a KV cache, its cache for a 256,000-token context is 4 GB in 16 bits, against 32 GB for Mixtral. Its 52 billion weights alone take about 104 GB in 16 bits; with the weights loaded in 8 bits, AI21's model card says the model fits on a single 80 GB GPU with contexts of up to 140,000 tokens. Hybrids keep a few attention layers for exact recall and let the state-space layers carry the long context cheaply. Which to choose? For short contexts and tasks that quote and retrieve, attention; for very long streams (audio, sensor data, genomes, long logs) and tight memory, state-space layers; for long documents that still need exact lookups, a hybrid.</p>
+  <div class="ccards notes-only">
+    <div class="ccard p-orange"><b>Attention</b>Exact look-up of any earlier token. Memory and work per token grow with the context.</div>
+    <div class="ccard p-teal"><b>State space</b>Fixed memory and work per token. Must compress the past; weaker at exact copying.</div>
+    <div class="ccard p-purple"><b>Hybrid</b>A few attention layers for recall, many state-space layers for length. Jamba: 1 in 8.</div>
+  </div>
+  <div class="speaker">Left chart: at what length does the KV cache pass the size of the model itself? About 128k for the 8B model (11.10). Right chart: the gap is a factor of 2,731 at 131k tokens. Then the catch: ask the class to copy a 50-digit number from a story they heard once.</div>
+</section>
+
+<section class="unit" data-id="c11-s13-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c11-s13-q1" data-answer="1">
+    <p class="pq">A model card says "235B total, 22B activated per token". You want to run it for one user. Which statement is right?</p>
+    <ul><li>It needs memory for about 22B parameters and does the work of a 235B dense model per token</li><li>It needs memory for about 235B parameters and does roughly the work of a 22B dense model per token</li><li>It needs memory and work of a 22B dense model; the other parameters are loaded only when needed</li><li>It needs memory and work of a 235B dense model; activation only matters during training</li></ul>
+  </div>
+  <div class="speaker">B. Every expert must be in memory, because the next token may need any of them; each token runs only its chosen experts. C is the common hope, but loading experts from disk on demand is far too slow for every token.</div>
+</section>
+
+<section class="unit" data-id="c11-s13-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">A dense transformer pays for every weight on every token, for every pair of tokens, and for a KV cache that grows with the context.</li>
+    <li class="f">A mixture of experts replaces the feed-forward network by E experts and a router; each token goes to its top k, weighted by a softmax over their scores.</li>
+    <li class="f">Total parameters set the memory, active parameters the compute per token: Mixtral 46.7B and 12.9B, DeepSeek-V3 671B and 37B.</li>
+    <li class="f">Routers collapse onto a few experts unless something balances them: an auxiliary loss E·Σ fᵢPᵢ, or a bias on the choice. Capacity limits drop the overflow.</li>
+    <li class="f">A linear state-space model is one recurrence that is also a convolution: parallel in training, constant memory in generation. Mamba makes Δ, B and C depend on the input and computes it with a parallel scan.</li>
+    <li class="f">Fixed state, weaker exact copying: hybrids such as Jamba keep a few attention layers.</li>
+  </ul>
+  <div class="speaker">This closes the transformer chapter: the block of 11.5 stays, but its feed-forward part becomes a team of experts and its attention can share the work with a recurrence.</div>
+</section>
+
+<section class="unit practice" data-id="c11-s13-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The four computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="num" data-answer="0.7311" data-tol="0.005" data-label="\(g_3\) =">
+      <p>A layer has four experts and uses top-2 gating with renormalization (a softmax over the two kept logits). The router logits for one token are \(\ell = (1.0,\ 0.0,\ 2.0,\ -1.0)\). What is the gate of expert 3?</p>
+      <div class="hint">Keep the two largest logits, 2.0 and 1.0, and take a softmax over those two only. A softmax over all four gives 0.644.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>The top two are expert 3 (2.0) and expert 1 (1.0).</span></li>
+          <li><span>\(g_3 = e^{2}/(e^{2} + e^{1}) = 1/(1 + e^{-1}) = 0.731\), and \(g_1 = 0.269\).</span></li>
+        </ol>
+        <p class="ex-ans">\(g_3 \approx 0.731\).</p>
+      </div>
+      <script type="text/x-python" class="key">
+import numpy as np
+l = np.array([1.0, 0.0, 2.0, -1.0])
+idx = np.argsort(-l)[:2]
+g = np.exp(l[idx]) / np.exp(l[idx]).sum()
+answer = float(g[list(idx).index(2)])
+</script>
+    </div>
+    <div class="pq" data-type="num" data-answer="5" data-tol="0.01" data-label="active (billions) =">
+      <p>A mixture-of-experts model has 2 billion shared parameters (attention, embeddings, norms) and 16 experts of 1.5 billion parameters each (all layers together). Each token uses 2 experts. How many parameters, in billions, does one token use?</p>
+      <div class="hint">Shared parameters count once, plus only the k experts the token uses. 26 is the total, not the active count.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Total: \(2 + 16 \cdot 1.5 = 26\) billion, all of which must be in memory.</span></li>
+          <li><span>Active: \(2 + 2 \cdot 1.5 = 5\) billion per token, about 19 % of the total.</span></li>
+        </ol>
+        <p class="ex-ans">5 billion active parameters.</p>
+      </div>
+      <script type="text/x-python" class="key">
+shared, expert, E, k = 2.0, 1.5, 16, 2
+answer = shared + k * expert
+</script>
+    </div>
+    <div class="pq" data-type="choice" data-answer="1">
+      <p>A Switch layer (top-1 routing) has 8 experts and receives a batch of 512 tokens. The capacity factor is 1.25. What is the expert capacity?</p>
+      <ol>
+        <li>64<span class="why">That is the even share, 512/8, before the capacity factor leaves room for uneven loads.</span></li>
+        <li>80<span class="why">Right: (512 / 8) · 1.25 = 80 tokens per expert.</span></li>
+        <li>640<span class="why">That multiplies the whole batch by the capacity factor; capacity is per expert.</span></li>
+        <li>128<span class="why">That would be a capacity factor of 2.</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Even share: \(512 / 8 = 64\) tokens per expert.</span></li>
+          <li><span>Times the capacity factor: \(64 \cdot 1.25 = 80\).</span></li>
+        </ol>
+        <p class="ex-ans">80 tokens per expert; an 81st token for the same expert is dropped.</p>
+      </div>
+      <script type="text/x-python" class="key">
+answer = 512 / 8 * 1.25
+</script>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="137.438953472" data-min="-1" data-max="4" data-log>
+      <p>Estimate, in GB: the KV cache of one sequence of 1,048,576 tokens (about a million) for a model that needs 131,072 bytes per token (Llama 3 8B in 16 bits).</p>
+      <div class="why">131,072 bytes × 1,048,576 tokens = 2³⁷ bytes ≈ 137 GB, many times the 16 GB of the model's weights. A state-space model of the same width keeps about 10 MB.</div>
+      <div class="sol"><p>\(131{,}072 \cdot 1{,}048{,}576 = 2^{17} \cdot 2^{20} = 2^{37} = 137{,}438{,}953{,}472\) bytes \(\approx 137\) GB.</p></div>
+      <script type="text/x-python" class="key">
+answer = 131072 * 1048576 / 1e9
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>Mixtral 8x7B stores <mark data-fix="about 47 billion" data-alts="about 13 billion|about 7 billion">56 billion</mark> parameters.</p>
+      <div class="why">Only the feed-forward networks are split into experts; attention, embeddings and norms are shared, so they are stored once. The total is 46.7 billion, and 12.9 billion are active per token.</div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>A time-invariant state-space model can be trained as a <b class="gap">convolution</b>, because its \(\bar A\) and \(\bar B\) are the same at every step, and run during generation as a <b class="gap">recurrence</b>, whose memory does not grow. Mamba makes \(\Delta\), \(B\) and \(C\) depend on the <b class="gap">input</b>, so it computes the recurrence with a parallel <b class="gap">scan</b> instead.</p>
+      <div class="bank"><span>softmax</span><span>attention</span><span>position</span><span>cache</span></div>
+      <div class="why">A fixed update unrolls into a fixed kernel (a convolution). Input-dependent updates have no single kernel, so Mamba uses a parallel scan, which still avoids a step-by-step loop during training.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of a top-k mixture-of-experts layer, for one token, in order.</p>
+      <ol><li>Compute the router logits ℓ = x W_r</li><li>Find the k experts with the largest logits</li><li>Take a softmax over those k logits to get the gates</li><li>Run the token through the k chosen experts</li><li>Add the expert outputs, each weighted by its gate</li></ol>
+      <ul class="trap"><li>Run the token through all E experts and average their outputs<span class="why">That is a dense layer with E times the compute; the point of routing is to run only k experts.</span></li></ul>
+      <div class="why">Score, choose, weight, run, mix. Only the k chosen experts are ever evaluated for this token.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="3">
+      <p>This function should implement Mixtral's gate, whose k weights add up to 1. Click the line at fault.</p>
+      <ol class="code"><li data-hint="Router logits are fine.">logits = x @ W_r</li><li data-hint="A softmax over all experts is a fine start.">p = np.exp(logits - logits.max()); p /= p.sum()</li><li data-hint="This picks the k most likely experts, correctly.">idx = np.argsort(-p)[:k]</li><li>g = p[idx]</li><li data-hint="The mixing is fine if the gates are right.">y = sum(g[j] * experts[i](x) for j, i in enumerate(idx))</li></ol>
+      <div class="why">The kept probabilities add up to less than 1 (0.854 in the worked example). Mixtral's softmax over the top k equals renormalizing: g = p[idx] / p[idx].sum(). Without it the output shrinks for tokens the router is unsure about.</div>
+    </div>
+    <div class="pq" data-type="sort" data-bins="Grows with the context|Stays the same">
+      <p>For one sequence being generated, sort each quantity by how it behaves as the context gets longer.</p>
+      <ul>
+        <li data-bin="0">The KV cache of a transformer<span class="why">it keeps a key and a value for every earlier token.</span></li>
+        <li data-bin="1">The state of a Mamba layer<span class="why">it has a fixed size, N numbers per channel.</span></li>
+        <li data-bin="0">Attention work for one new token<span class="why">the new query is compared with every cached key.</span></li>
+        <li data-bin="1">State-space work for one new token<span class="why">one update of a fixed-size state.</span></li>
+        <li data-bin="1">The number of active parameters of a mixture-of-experts model<span class="why">it depends on k and the expert size, not on the context.</span></li>
+      </ul>
+      <div class="why">Attention pays for the context in memory and work; a state-space model pays a fixed amount per token. Mixture of experts changes the cost per token, not its dependence on length.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">I have a graphics processing unit (GPU) with 80 GB. Can I run DeepSeek-V3 (671B parameters, 37B active)? And should I switch my document question-answering to a Mamba model?</div>
+      <div class="reply"><span class="s">DeepSeek-V3 uses only about 37 billion of its parameters for each token, so its compute per token is like a 37B dense model's.</span> <span class="s bad">So you only need memory for 37 billion parameters, which fits on your 80 GB card in 8 bits.<span class="why">Every expert must stay in memory, because the next token may need any of them. The weights alone are 671 GB in 8 bits.</span></span> <span class="s">A Mamba model keeps a fixed-size state, so long documents cost it no extra memory per token.</span> <span class="s bad">It is also better than a transformer at quoting exact passages from the document, because it never forgets anything.<span class="why">The opposite: a fixed state must compress the past, and state-space models are weaker at exact copying and retrieval. Hybrids keep attention layers for that.</span></span></div>
+    </div>
+  </div>
+</section>
+
+<section class="unit py" data-id="c11-s13-pymoe" data-title="A mixture-of-experts layer in NumPy">
+  <h3 class="sub">A mixture-of-experts layer in NumPy</h3>
+  <p class="notes-only">The cell builds a small mixture-of-experts layer: four experts, each a two-layer network, a router, and top-2 gating with renormalization. It checks the worked example's gates, routes six tokens, and confirms that running only the chosen experts gives the same output as running all of them with the other gates set to 0, at half the work.</p>
+  <div class="cell" data-cell="c11-s13-moe"><script type="text/x-python">
+import numpy as np
+
+def top_k_gate(logits, k):
+    """Indices of the k largest logits per row, and a softmax over those k (Mixtral's gate)."""
+    idx = np.argsort(-logits, axis=-1, kind="stable")[..., :k]
+    kept = np.take_along_axis(logits, idx, axis=-1)
+    e = np.exp(kept - kept.max(axis=-1, keepdims=True))
+    return idx, e / e.sum(axis=-1, keepdims=True)
+
+idx, g = top_k_gate(np.array([0.5, 2.1, -1.0, 1.3]), 2)        # the worked example
+print("worked example: experts", idx + 1, "gates", np.round(g, 3))
+
+rng = np.random.default_rng(0)
+d, h, E, k, T = 8, 16, 4, 2, 6
+W1, W2 = rng.normal(0, 0.3, (E, d, h)), rng.normal(0, 0.3, (E, h, d))   # E experts, each d -> h -> d
+Wr = rng.normal(0, 0.3, (d, E))                                       # the router
+expert = lambda i, x: np.maximum(x @ W1[i], 0) @ W2[i]
+X = rng.normal(size=(T, d))
+
+idx, g = top_k_gate(X @ Wr, k)
+Y = np.zeros_like(X)
+for t in range(T):                                  # sparse: run only the k chosen experts
+    for j in range(k):
+        Y[t] += g[t, j] * expert(idx[t, j], X[t])
+    print(f"token {t}: experts {idx[t] + 1}, gates {np.round(g[t], 2)}")
+
+G = np.zeros((T, E))                                # dense check: all experts, zero gates elsewhere
+np.put_along_axis(G, idx, g, axis=-1)
+Y_dense = sum(G[:, [i]] * expert(i, X) for i in range(E))
+print("same output as the dense computation:", np.allclose(Y, Y_dense))
+print("expert evaluations: sparse", T * k, "dense", T * E)
+</script></div>
+  <p class="notes-only">The second cell is the parameter arithmetic of the worked example, written as a function of the configuration, so you can try other models. Its last lines split the same parameter budget into more, smaller experts, the direction DeepSeek-V3 took: total and active counts stay the same, but the number of different expert combinations a token can use grows enormously.</p>
+  <div class="cell" data-cell="c11-s13-params"><script type="text/x-python">
+from math import comb
+
+def moe_params(d, ff, layers, E, k, heads_kv, head_dim, vocab, glu=True):
+    expert = (3 if glu else 2) * d * ff * layers                    # one expert, all layers
+    attn = layers * (2 * d * d + 2 * d * heads_kv * head_dim)       # W_Q, W_O and W_K, W_V
+    emb = 2 * vocab * d                                              # input and output embeddings
+    other = layers * d * E + layers * 2 * d + d                      # routers and norms
+    shared = attn + emb + other
+    return shared + E * expert, shared + k * expert
+
+total, active = moe_params(d=4096, ff=14336, layers=32, E=8, k=2, heads_kv=8, head_dim=128, vocab=32000)
+print(f"Mixtral 8x7B: total {total / 1e9:.2f}B, active {active / 1e9:.2f}B ({100 * active / total:.0f} %)")
+print(f"DeepSeek-V3 (published): active share {37 / 671:.1%}")
+for E in (8, 16, 64):                                              # more, smaller experts at fixed k * ff
+    t, a = moe_params(4096, 14336 * 8 // E, 32, E, 2 * E // 8, 8, 128, 32000)
+    print(f"E = {E:2d}, k = {2 * E // 8:2d}, expert width {14336 * 8 // E:5d}: total {t / 1e9:.1f}B, active {a / 1e9:.1f}B,"
+          f" {comb(E, 2 * E // 8):,} possible expert sets per token")
+</script></div>
+</section>
+
+<section class="unit py" data-id="c11-s13-pyssm" data-title="A state-space model in NumPy">
+  <h3 class="sub">A state-space model in NumPy: recurrence, convolution and cost</h3>
+  <p class="notes-only">The first cell discretizes a diagonal state-space model with four states by the zero-order hold, runs it on a random sequence as a recurrence and as a convolution, and asserts that the outputs agree. It then makes the step size depend on the input, as Mamba does, and shows that the recurrence still runs but no single kernel reproduces it.</p>
+  <div class="cell" data-cell="c11-s13-ssm"><script type="text/x-python">
+import numpy as np
+
+rng = np.random.default_rng(1)
+N, T = 4, 200
+A = -np.array([0.5, 1.0, 2.0, 4.0])            # diagonal A: four decay rates
+B, C = rng.normal(size=N), rng.normal(size=N)
+x = rng.normal(size=T)
+
+def zoh(A, B, dt):                              # zero-order hold, elementwise for a diagonal A
+    a = np.exp(dt * A)
+    return a, (a - 1) / A * B
+
+def recurrence(x, a, b, C):                     # a, b: shape (N,) or one row per step (T, N)
+    a, b = np.broadcast_to(a, (len(x), len(C))), np.broadcast_to(b, (len(x), len(C)))
+    h, y = np.zeros(len(C)), np.zeros(len(x))
+    for t in range(len(x)):
+        h = a[t] * h + b[t] * x[t]
+        y[t] = C @ h
+    return y
+
+a, b = zoh(A, B, 0.1)
+K = np.array([C @ (a ** j * b) for j in range(T)])        # kernel K_j = C a^j b
+y_rec = recurrence(x, a, b, C)
+y_conv = np.convolve(x, K)[:T]                             # causal convolution
+assert np.allclose(y_rec, y_conv)
+print("time-invariant: recurrence == convolution, max difference", np.abs(y_rec - y_conv).max())
+print("worked example:", recurrence(np.array([1.0, 0, 0, 2]), np.array([0.8]), np.array([1.0]), np.array([0.5])))
+
+dt = 0.02 + 2.0 * (np.abs(x) > 1.5)                        # selective: big step on large inputs
+a_t, b_t = zoh(A, B, dt[:, None])
+y_sel = recurrence(x, a_t, b_t, C)
+best = min(np.abs(y_sel - np.convolve(x, np.array([C @ (zoh(A, B, s)[0] ** j * zoh(A, B, s)[1]) for j in range(T)]))[:T]).max()
+           for s in (0.02, 0.1, 0.5, 2.0))
+print("selective: closest fixed-step convolution still misses by", round(best, 3))
+</script></div>
+  <p class="notes-only">The second cell turns the counts of the cost figure into a chart: memory per sequence and work per new token as the context grows, for the transformer and the state-space model of the same width.</p>
+  <div class="cell" data-cell="c11-s13-cost"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+layers, d, kv_heads, head_dim = 32, 4096, 8, 128
+D, N = 2 * d, 16                                            # state-space channels and states per channel
+kv_per_token = layers * 2 * kv_heads * head_dim * 2         # bytes: key and value, 16 bits
+ssm_state = layers * (D * N + D * 3) * 2                    # bytes: states plus the short convolution's buffer
+T = 2.0 ** np.arange(10, 21)
+
+fig, ax = plt.subplots(1, 2, figsize=(10, 3.8))
+ax[0].loglog(T, kv_per_token * T / 1e9, "o-", label="KV cache")
+ax[0].loglog(T, np.full_like(T, ssm_state / 1e9), "s-", label="state-space state")
+ax[0].set_title("memory per sequence (GB)")
+ax[1].loglog(T, 2 * T * d, "o-", label="attention, 2Td")
+ax[1].loglog(T, np.full_like(T, 3 * D * N), "s-", label="state space, 3DN")
+ax[1].set_title("multiply-adds per new token, one layer")
+for a in ax:
+    a.set_xlabel("tokens in the context"); a.legend()
+plt.tight_layout(); plt.show()
+print(f"KV cache at 1M tokens: {kv_per_token * 2**20 / 1e9:.1f} GB; state: {ssm_state / 1e6:.1f} MB;"
+      f" equal after {ssm_state / kv_per_token:.0f} tokens")
+</script></div>
+</section>
+
+<section class="unit py" data-id="c11-s13-morepy" data-title="More Python for this section">
+  <h3 class="sub">More Python: Mixtral and Mamba with real libraries</h3>
+  <p>The notes hold three more listings:</p>
+  <ul><li>reading Mixtral's mixture-of-experts settings with Hugging Face Transformers,</li><li>generating text with a small Mamba model,</li><li>one Mamba block with the mamba_ssm package.</li></ul>
+  <p class="notes-only">The first listing loads only Mixtral's configuration (a few kilobytes, no weights) and prints the settings this section computed with. Loading the weights themselves needs about 93 GB in 16 bits. If the model page asks you to accept its conditions, do that on Hugging Face first. The parameter names are those of the Transformers documentation; the listings were not run in the browser.</p>
+  <div class="cell notes-only" data-cell="c11-s13-mixlib" data-static data-note="Needs the transformers library and internet access. Install it with pip install transformers and run this in Colab or your own Python."><script type="text/x-python">
+from transformers import AutoConfig
+
+cfg = AutoConfig.from_pretrained("mistralai/Mixtral-8x7B-v0.1")
+print("experts per layer:", cfg.num_local_experts)          # 8
+print("experts per token:", cfg.num_experts_per_tok)        # 2
+print("width, expert width, layers:", cfg.hidden_size, cfg.intermediate_size, cfg.num_hidden_layers)
+print("balancing loss weight:", cfg.router_aux_loss_coef)   # used in training when output_router_logits=True
+</script></div>
+  <p class="notes-only">A small Mamba model, 130 million parameters, runs on a laptop. This is the example of the Transformers documentation; on a computer with an NVIDIA GPU, installing the mamba-ssm and causal-conv1d packages makes it use the fast kernels.</p>
+  <div class="cell notes-only" data-cell="c11-s13-mambalib" data-static data-note="Needs PyTorch and the transformers library (device_map needs accelerate too). Install them with pip install torch transformers accelerate and run this in Colab or your own Python."><script type="text/x-python">
+from transformers import AutoModelForCausalLM, AutoTokenizer
+
+tokenizer = AutoTokenizer.from_pretrained("state-spaces/mamba-130m-hf")
+model = AutoModelForCausalLM.from_pretrained("state-spaces/mamba-130m-hf", device_map="auto")
+input_ids = tokenizer("Plants create energy through a process known as", return_tensors="pt").to(model.device)
+
+output = model.generate(**input_ids)
+print(tokenizer.decode(output[0], skip_special_tokens=True))
+</script></div>
+  <p class="notes-only">The reference implementation exposes one Mamba block as a PyTorch module. Its settings are the ones of this section: the state size \(N\) (<code>d_state</code>), the width of the short convolution and the expansion factor (\(D = 2d\)).</p>
+  <div class="cell notes-only" data-cell="c11-s13-ssmlib" data-static data-note="Needs Linux, an NVIDIA GPU and the mamba-ssm package (pip install mamba-ssm --no-build-isolation, after installing PyTorch). Run this on your own GPU machine."><script type="text/x-python">
+import torch
+from mamba_ssm import Mamba
+
+batch, length, dim = 2, 64, 16
+x = torch.randn(batch, length, dim).to("cuda")
+block = Mamba(
+    d_model=dim,   # model width d
+    d_state=16,    # state size N per channel
+    d_conv=4,      # width of the short convolution
+    expand=2,      # D = 2 d channels inside the block
+).to("cuda")
+y = block(x)
+assert y.shape == x.shape
+</script></div>
+  <div class="speaker">These cells are in the notes only. Open the notes to read them.</div>
+</section>
+
+<section class="unit py" data-id="c11-s13-ex" data-title="Exercise: top-k gating">
+  <h3 class="sub">Exercise: top-k gating with renormalization</h3>
+  <div class="exercise" data-ex="c11-s13-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>top_k_gate(logits, k)</code>. <code>logits</code> has shape <code>(T, E)</code>: one row of router scores per token. Return <code>idx</code>, shape <code>(T, k)</code>, the indices of the k largest logits in each row from largest to smallest, and <code>gates</code>, shape <code>(T, k)</code>, a softmax over those k logits only, so each row adds up to 1. It must not overflow for large logits such as 1000.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def top_k_gate(logits, k):
+    logits = np.asarray(logits, dtype=float)
+    idx = np.argsort(logits, axis=-1)[:, :k]          # TODO: these are the k SMALLEST logits
+    kept = np.take_along_axis(logits, idx, axis=-1)
+    gates = np.ones_like(kept) / k                    # TODO: softmax over the kept logits
+    return idx, gates
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(l, k):
+    l = _np.asarray(l, float); i = _np.argsort(-l, axis=-1, kind="stable")[:, :k]
+    v = _np.take_along_axis(l, i, axis=-1); e = _np.exp(v - v.max(axis=-1, keepdims=True)); return i, e / e.sum(axis=-1, keepdims=True)
+_i, _g = top_k_gate(_np.array([[0.5, 2.1, -1.0, 1.3]]), 2)
+check("worked example: experts 2 and 4", _np.asarray(_i).shape == (1, 2) and list(_np.asarray(_i)[0]) == [1, 3], "sort in decreasing order: np.argsort(-logits, axis=-1)[:, :k]")
+check("worked example: gates 0.690 and 0.310", _np.allclose(_g, [[0.6899745, 0.3100255]], atol=1e-5), "take a softmax over the kept logits only: exp(v) / exp(v).sum(axis=-1, keepdims=True)")
+_L = _np.random.default_rng(3).normal(size=(5, 6))
+_p = _np.exp(_L) / _np.exp(_L).sum(axis=1, keepdims=True)
+_i3, _g3 = top_k_gate(_L, 3)
+check("equals softmax over all, keep k, renormalize", _np.allclose(_g3, _np.take_along_axis(_p, _np.asarray(_i3), 1) / _np.take_along_axis(_p, _np.asarray(_i3), 1).sum(1, keepdims=True)), "the softmax of the kept logits is the full softmax restricted to them and renormalized")
+check("each row of gates adds up to 1", _np.allclose(_np.asarray(_g3).sum(axis=1), 1), "normalize over the k kept experts of each row (axis=-1)")
+_i1, _g1 = top_k_gate(_L, 1)
+check("k = 1: the best expert with gate 1", _np.array_equal(_i1, _ref(_L, 1)[0]) and _np.allclose(_g1, 1), "with one kept expert its gate is exactly 1")
+_i6, _g6 = top_k_gate(_L, 6)
+check("k = E: the full softmax, sorted", _np.allclose(_g6, _np.sort(_p, axis=1)[:, ::-1]), "with k = E every expert is kept and the gates are the full softmax")
+_ib, _gb = top_k_gate(_np.array([[1000.0, 999.0, 0.0]]), 2)
+check("no overflow for large logits", _np.all(_np.isfinite(_gb)) and _np.allclose(_gb, _ref([[1000.0, 999.0, 0.0]], 2)[1]), "subtract the row maximum before np.exp")
+</script>
+    <script type="text/x-python" class="solution">
+def top_k_gate(logits, k):
+    logits = np.asarray(logits, dtype=float)
+    idx = np.argsort(-logits, axis=-1, kind="stable")[:, :k]
+    kept = np.take_along_axis(logits, idx, axis=-1)
+    e = np.exp(kept - kept.max(axis=-1, keepdims=True))
+    gates = e / e.sum(axis=-1, keepdims=True)
+    return idx, gates
+</script>
+  </div>
+  <div class="speaker">The usual mistakes: sorting ascending (test 1), taking the softmax over all experts without renormalizing (test 2), and overflow (last test).</div>
+</section>
+
+<section class="unit py" data-id="c11-s13-exssm" data-title="Exercise: a selective recurrence">
+  <h3 class="sub">Exercise: run a state-space model step by step</h3>
+  <div class="exercise" data-ex="c11-s13-ex2" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>ssm_scan(x, a_bar, b_bar, C)</code> for a diagonal state-space model with \(N\) states. <code>x</code> has shape <code>(T,)</code>; <code>a_bar</code> and <code>b_bar</code> have shape <code>(T, N)</code>, one row per step (so a selective model, whose values change from step to step, works too); <code>C</code> has shape <code>(N,)</code>. Start from \(h_0 = 0\), apply \(h_t = \bar a_t \odot h_{t-1} + \bar b_t\, x_t\) and \(y_t = C \cdot h_t\), and return the outputs, shape <code>(T,)</code>.</p></div>
+    <script type="text/x-python" class="starter">
+import numpy as np
+
+def ssm_scan(x, a_bar, b_bar, C):
+    x, a_bar, b_bar, C = map(lambda v: np.asarray(v, dtype=float), (x, a_bar, b_bar, C))
+    h = np.zeros(len(C))
+    y = np.zeros(len(x))
+    for t in range(len(x)):
+        pass   # TODO: update the state h with a_bar[t], b_bar[t] and x[t], then read y[t] = C @ h
+    return y
+</script>
+    <script type="text/x-python" class="tests">
+import numpy as _np
+def _ref(x, a, b, C):
+    h = _np.zeros(len(C)); y = []
+    for t in range(len(x)):
+        h = a[t] * h + b[t] * x[t]; y.append(C @ h)
+    return _np.array(y)
+_y = ssm_scan([1.0, 0, 0, 2], _np.full((4, 1), 0.8), _np.ones((4, 1)), _np.array([0.5]))
+check("worked example: 0.5, 0.4, 0.32, 1.256", _np.allclose(_y, [0.5, 0.4, 0.32, 1.256]), "h = a_bar[t] * h + b_bar[t] * x[t], then y[t] = C @ h")
+_r = _np.random.default_rng(2); _T, _N = 50, 3
+_a = _np.exp(-0.1 * _np.array([0.5, 1.0, 3.0])); _b = (_a - 1) / -_np.array([0.5, 1.0, 3.0]); _C = _r.normal(size=_N); _x = _r.normal(size=_T)
+_K = _np.array([_C @ (_a ** j * _b) for j in range(_T)])
+check("time-invariant: same as the convolution", _np.allclose(ssm_scan(_x, _np.tile(_a, (_T, 1)), _np.tile(_b, (_T, 1)), _C), _np.convolve(_x, _K)[:_T]), "keep the state h between steps; do not reset it inside the loop")
+_A2 = _r.uniform(0.3, 0.99, size=(_T, _N)); _B2 = _r.normal(size=(_T, _N))
+check("selective: values change every step", _np.allclose(ssm_scan(_x, _A2, _B2, _C), _ref(_x, _A2, _B2, _C)), "use row t of a_bar and b_bar at step t")
+check("starts from a zero state", abs(ssm_scan([0.0, 0.0], _np.ones((2, 2)), _np.ones((2, 2)), _np.ones(2))[1]) < 1e-12, "h_0 must be zeros")
+</script>
+    <script type="text/x-python" class="solution">
+def ssm_scan(x, a_bar, b_bar, C):
+    x, a_bar, b_bar, C = map(lambda v: np.asarray(v, dtype=float), (x, a_bar, b_bar, C))
+    h = np.zeros(len(C))
+    y = np.zeros(len(x))
+    for t in range(len(x)):
+        h = a_bar[t] * h + b_bar[t] * x[t]
+        y[t] = C @ h
+    return y
+</script>
+  </div>
+  <div class="speaker">The time-invariant test is the convolution of the section; the selective test is what Mamba computes, here with a plain loop instead of a parallel scan.</div>
+</section>

@@ -1,0 +1,694 @@
+<!-- Section 9.5 · Object detection and segmentation (Chapter 9, Deep learning architectures) -->
+<script type="application/json" class="lecture-meta">
+{
+  "symbols": {
+    "iou": "IoU(A, B): intersection over union of two regions, the area they share divided by the area they cover together. 0 when they do not touch, 1 when they coincide.",
+    "A": "A: a region, here usually the predicted box or mask.",
+    "B": "B: a second region, here usually the ground-truth box or mask.",
+    "prec": "Precision: of the detections so far, the fraction that are true positives, TP / (TP + FP).",
+    "rec": "Recall: of all ground-truth objects, the fraction found so far, TP / (number of objects).",
+    "pint": "p_interp(r): the interpolated precision at recall r, the best precision reached at recall r or higher.",
+    "ap": "AP: average precision of one class, the area under the interpolated precision–recall curve, between 0 and 1.",
+    "map": "mAP: mean average precision, AP averaged over the classes (and, in the COCO metric, also over ten IoU thresholds).",
+    "t": "t_x, t_y, t_w, t_h: the offsets a detector predicts for one anchor box: shifts of the center in units of the anchor's width and height, and log scale factors of its width and height.",
+    "anc": "x_a, y_a, w_a, h_a: the center, width and height of an anchor box, a fixed reference box at one position of the grid.",
+    "dice": "Dice(A, B) = 2|A ∩ B| / (|A| + |B|): the overlap of two masks counted twice, divided by their total size. Related to IoU by Dice = 2 IoU / (1 + IoU)."
+  },
+  "glossary": {
+    "object detection": "Finding every object of a set of known classes in an image: a bounding box, a class and a confidence score for each.",
+    "bounding box": "The smallest axis-aligned rectangle around an object, usually stored as the corners (x1, y1, x2, y2) in pixels.",
+    "localization": "Finding where one object is in an image, usually as a single bounding box, in addition to naming its class.",
+    "semantic segmentation": "Giving every pixel of an image a class label. Two objects of the same class get the same label.",
+    "instance segmentation": "Giving every object of known classes its own pixel mask, so two objects of the same class are kept apart.",
+    "panoptic segmentation": "Giving every pixel a class, and pixels of countable objects also an instance number: semantic and instance segmentation in one map.",
+    "intersection over union": "The area two regions share divided by the area they cover together. The standard measure of how well a predicted box or mask matches the true one. Abbreviated IoU.",
+    "ground truth": "The labels a person drew for an image, which predictions are compared with.",
+    "anchor box": "A fixed reference box of a given size and shape placed at every position of a feature map; a detector predicts small corrections to it instead of a box from scratch.",
+    "objectness": "A detector's score for whether a box contains any object at all, whatever its class.",
+    "region proposal": "A candidate box that may contain an object, produced in the first stage of a two-stage detector.",
+    "two-stage detector": "A detector that first proposes candidate regions and then classifies and refines each one, such as Faster R-CNN.",
+    "one-stage detector": "A detector that predicts boxes and classes for every grid position in a single pass of the network, such as YOLO or SSD.",
+    "non-maximum suppression": "Removing duplicate detections: keep the highest-scoring box, delete the boxes that overlap it by more than an IoU threshold, and repeat. Abbreviated NMS.",
+    "confidence score": "The number between 0 and 1 a detector attaches to each box, used to rank detections and to drop weak ones.",
+    "average precision": "The area under the interpolated precision–recall curve of one class, built by walking down the detections from highest to lowest score. Abbreviated AP.",
+    "mean average precision": "Average precision averaged over the classes, and in the COCO metric also over IoU thresholds from 0.5 to 0.95. Abbreviated mAP.",
+    "encoder–decoder": "A network that first shrinks its input into compact features (the encoder) and then expands them back to the input's size (the decoder).",
+    "transposed convolution": "A learned upsampling layer: each input value spreads a weighted copy of the kernel over the output, so a stride of 2 doubles the height and width.",
+    "skip connection": "A connection that carries a feature map from an early layer to a later one, here from the encoder to the decoder at the same resolution, so fine detail is not lost.",
+    "Dice coefficient": "Twice the overlap of two masks divided by their total size; 1 for a perfect match. One minus a smooth version of it is used as a segmentation loss.",
+    "promptable segmentation": "Segmentation in which a person or program points at what to cut out, with a click, a box or text, and the model returns the mask."
+  },
+  "references": [
+    { "text": "C. M. Bishop, H. Bishop, Deep Learning: Foundations and Concepts, Springer, 2024. Chapter 10 (Convolutional networks)." },
+    { "text": "I. Goodfellow, Y. Bengio, A. Courville, Deep Learning, MIT Press, 2016. Chapter 9 (Convolutional networks), background." },
+    { "text": "R. Girshick, J. Donahue, T. Darrell, J. Malik, Rich feature hierarchies for accurate object detection and semantic segmentation (R-CNN), CVPR 2014.", "url": "https://arxiv.org/abs/1311.2524" },
+    { "text": "S. Ren, K. He, R. Girshick, J. Sun, Faster R-CNN: towards real-time object detection with region proposal networks, NeurIPS 2015.", "url": "https://arxiv.org/abs/1506.01497" },
+    { "text": "J. Redmon, S. Divvala, R. Girshick, A. Farhadi, You Only Look Once: unified, real-time object detection, CVPR 2016.", "url": "https://arxiv.org/abs/1506.02640" },
+    { "text": "W. Liu, D. Anguelov, D. Erhan, C. Szegedy, S. Reed, C.-Y. Fu, A. C. Berg, SSD: Single Shot MultiBox Detector, ECCV 2016.", "url": "https://arxiv.org/abs/1512.02325" },
+    { "text": "N. Carion, F. Massa, G. Synnaeve, N. Usunier, A. Kirillov, S. Zagoruyko, End-to-end object detection with transformers (DETR), ECCV 2020.", "url": "https://arxiv.org/abs/2005.12872" },
+    { "text": "J. Long, E. Shelhamer, T. Darrell, Fully convolutional networks for semantic segmentation, CVPR 2015.", "url": "https://arxiv.org/abs/1411.4038" },
+    { "text": "O. Ronneberger, P. Fischer, T. Brox, U-Net: convolutional networks for biomedical image segmentation, MICCAI 2015.", "url": "https://arxiv.org/abs/1505.04597" },
+    { "text": "K. He, G. Gkioxari, P. Dollár, R. Girshick, Mask R-CNN, ICCV 2017.", "url": "https://arxiv.org/abs/1703.06870" },
+    { "text": "A. Kirillov, K. He, R. Girshick, C. Rother, P. Dollár, Panoptic segmentation, CVPR 2019.", "url": "https://arxiv.org/abs/1801.00868" },
+    { "text": "A. Kirillov et al., Segment Anything, ICCV 2023.", "url": "https://arxiv.org/abs/2304.02643" },
+    { "text": "T.-Y. Lin et al., Microsoft COCO: Common Objects in Context, ECCV 2014.", "url": "https://arxiv.org/abs/1405.0312" },
+    { "text": "D. P. Papadopoulos, J. R. R. Uijlings, F. Keller, V. Ferrari, Extreme clicking for efficient object annotation, ICCV 2017.", "url": "https://arxiv.org/abs/1708.02750" },
+    { "text": "COCO detection evaluation: definitions of AP, AP50, AP75 and the size categories.", "url": "https://cocodataset.org/#detection-eval" },
+    { "text": "torchvision documentation: models and pre-trained weights (object detection, instance and semantic segmentation).", "url": "https://docs.pytorch.org/vision/stable/models.html" },
+    { "text": "torchvision documentation: torchvision.ops.nms.", "url": "https://docs.pytorch.org/vision/stable/generated/torchvision.ops.nms.html" },
+    { "text": "Ultralytics YOLO documentation: predict, train and val modes.", "url": "https://docs.ultralytics.com/modes/predict/" },
+    { "text": "Ultralytics licensing: AGPL-3.0 and Enterprise licenses.", "url": "https://www.ultralytics.com/license" }
+  ]
+}
+</script>
+
+<section class="unit section-head" data-id="c09-s05-head" data-title="Object detection and segmentation">
+  <h2>Object detection and segmentation</h2>
+  <p>A classifier (Section 9.1) answers "what is in this image?" with one label. Most engineering uses of vision need more: where every part on the belt is, how many there are, and exactly which pixels are corrosion. This section climbs from boxes to pixel masks, and shows how such systems are scored, so you can read a detector's report and train one on your own images.</p>
+  <div class="goals f"><b>After this section you can</b>
+    <ul>
+      <li>tell classification, localization, detection and semantic, instance and panoptic segmentation apart,</li>
+      <li>compute intersection over union (IoU) and run non-maximum suppression (NMS) by hand,</li>
+      <li>explain anchors and the difference between two-stage, one-stage and transformer detectors,</li>
+      <li>compute average precision (AP) from a ranked list and read mean average precision (mAP) at 0.5 and at 0.5:0.95,</li>
+      <li>describe an encoder–decoder segmentation network and score masks with IoU and the Dice coefficient.</li>
+    </ul>
+  </div>
+  <div class="speaker">Open with a photo of any production line and ask: what would you want a camera to tell you here? Count parts, find defects, measure them. None of those is "one label per image". That is today's topic.</div>
+</section>
+
+<section class="unit" data-id="c09-s05-glance" data-title="The section at a glance">
+  <h3 class="sub">The section at a glance</h3>
+  <figure>
+    <svg class="fig big xl secmap" viewBox="0 0 640 400" role="img" aria-label="Mind map of Section 9.5, Object detection and segmentation. Start here: the tasks, with Six tasks. Find objects: boxes, with IoU, Grids and anchors, Three families. Deduplicate: clean up, with The algorithm, Run NMS. Evaluate: scoring, with Precision and AP, AP vs IoU. Segment: pixels, with U-Net, IoU and Dice, Instance, SAM, In practice, Practice."><g class="f"><g class="p-slate"><line class="ps" x1="320" y1="235" x2="320" y2="82" style="stroke-width:2.6;opacity:.8"/></g><g class="p-slate"><foreignObject x="250" y="127.6" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">start here</span></div></foreignObject></g><g class="p-slate"><rect class="pf" x="196" y="2" width="248" height="80" rx="12" style="stroke-width:2"/><foreignObject x="208" y="9.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">The tasks</div></foreignObject><svg class="licon" x="384" y="8" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path class="i-s" d="M12 4 20 8 12 12 4 8Z"/><path d="M4 12l8 4 8-4M4 16l8 4 8-4"/></svg></g><g class="p-slate"><foreignObject x="208" y="49.8" width="230" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-tasks"><span class="secno"></span>Six tasks</span></div></foreignObject></g></g><g class="f"><g class="p-blue"><line class="ps" x1="320" y1="235" x2="206" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-blue"><foreignObject x="189.4" y="169.9" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">find objects</span></div></foreignObject></g><g class="p-blue"><rect class="pf" x="6" y="104" width="200" height="126" rx="12" style="stroke-width:2"/><foreignObject x="18" y="111.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Boxes</div></foreignObject><svg class="licon" x="146" y="110" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="9.3" y="4" width="5.4" height="16"/><rect x="3.5" y="4" width="17" height="16" rx="2"/><path d="M3.5 9h17M3.5 14.5h17M9.3 4v16M14.7 4v16"/></svg></g><g class="p-blue"><foreignObject x="18" y="151.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-iou"><span class="secno"></span>IoU</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="174.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-anchors"><span class="secno"></span>Grids and anchors</span></div></foreignObject></g><g class="p-blue"><foreignObject x="18" y="197.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-families"><span class="secno"></span>Three families</span></div></foreignObject></g></g><g class="f"><g class="p-teal"><line class="ps" x1="320" y1="235" x2="434" y2="167" style="stroke-width:2.6;opacity:.8"/></g><g class="p-teal"><foreignObject x="314.1" y="170.3" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">deduplicate</span></div></foreignObject></g><g class="p-teal"><rect class="pf" x="434" y="115.5" width="200" height="103" rx="12" style="stroke-width:2"/><foreignObject x="446" y="122.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Clean up</div></foreignObject><svg class="licon" x="574" y="121.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="5" y="4" width="14" height="17" rx="2"/><path d="M9 2.8h6v2.8H9zM8 10.5l1.2 1.2 2.3-2.2M13 10.6h3M8 15.6l1.2 1.2 2.3-2.2M13 15.7h3"/></svg></g><g class="p-teal"><foreignObject x="446" y="163.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-nms"><span class="secno"></span>The algorithm</span></div></foreignObject></g><g class="p-teal"><foreignObject x="446" y="186.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-nmssim"><span class="secno"></span>Run NMS</span></div></foreignObject></g></g><g class="f"><g class="p-gold"><line class="ps" x1="320" y1="235" x2="206" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-gold"><foreignObject x="178.2" y="279.4" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">evaluate</span></div></foreignObject></g><g class="p-gold"><rect class="pf" x="6" y="271.5" width="200" height="103" rx="12" style="stroke-width:2"/><foreignObject x="18" y="278.7" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Scoring</div></foreignObject><svg class="licon" x="146" y="277.5" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 20.5h16"/><rect class="i-s" x="5" y="11" width="3.4" height="9.5" rx=".6"/><rect class="i-s" x="10.3" y="5.5" width="3.4" height="15" rx=".6"/><rect class="i-s" x="15.6" y="13.5" width="3.4" height="7" rx=".6"/></svg></g><g class="p-gold"><foreignObject x="18" y="319.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-ap"><span class="secno"></span>Precision and AP</span></div></foreignObject></g><g class="p-gold"><foreignObject x="18" y="342.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-apsim"><span class="secno"></span>AP vs IoU</span></div></foreignObject></g></g><g class="f"><g class="p-purple"><line class="ps" x1="320" y1="235" x2="434" y2="323" style="stroke-width:2.6;opacity:.8"/></g><g class="p-purple"><foreignObject x="323" y="280.3" width="140" height="22"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt" style="font-size:12.5px;text-align:center;line-height:22px"><span class="chip" style="background:var(--surface);padding:1px 7px;border-radius:10px;border:1px solid currentColor">segment</span></div></foreignObject></g><g class="p-purple"><rect class="pf" x="434" y="248" width="200" height="150" rx="12" style="stroke-width:2"/><foreignObject x="446" y="255.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:left">Pixels</div></foreignObject><svg class="licon" x="574" y="254" width="38" height="38" viewBox="0 0 24 24" aria-hidden="true"><rect class="i-s" x="3" y="4.5" width="18" height="15" rx="2"/><circle class="i-f" cx="8.6" cy="9.4" r="1.8"/><path d="M3.6 17l5-5 3.4 3.4 3-3 5.4 5.2"/></svg></g><g class="p-purple"><foreignObject x="446" y="289.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-semseg"><span class="secno"></span>U-Net</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="309.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-segloss"><span class="secno"></span>IoU and Dice</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="328.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-instance"><span class="secno"></span>Instance, SAM</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="348.3" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-apply"><span class="secno"></span>In practice</span></div></foreignObject></g><g class="p-purple"><foreignObject x="446" y="367.8" width="182" height="28.4"><div xmlns="http://www.w3.org/1999/xhtml" class="fo ink" style="font-size:13.5px;text-align:left;font-weight:500"><span data-unit="c09-s05-practice"><span class="secno"></span>Practice</span></div></foreignObject></g></g><g class="p-maroon"><ellipse class="pf" cx="320" cy="235" rx="82.9" ry="43.5" style="stroke-width:2.4"/><foreignObject x="90" y="203.2" width="460" height="35.2"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:16px;text-align:center">9.5</div></foreignObject><foreignObject x="90" y="221.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">Detection and</div></foreignObject><foreignObject x="90" y="238.2" width="460" height="33"><div xmlns="http://www.w3.org/1999/xhtml" class="fo pt h" style="font-size:15px;text-align:center">segmentation</div></foreignObject></g></svg>
+    <figcaption><b>Figure.</b> The section as a mind map: the tasks, boxes, clean up, scoring and pixels. Each entry shows its subsection number; click one to go there.</figcaption>
+  </figure>
+  <div class="speaker">The center shows first; each click adds one branch: start here, find objects, deduplicate, evaluate, segment. One sentence per branch, then move on.</div>
+</section>
+
+<section class="unit" data-id="c09-s05-tasks" data-title="Six vision tasks">
+  <h3 class="sub">From one label to every pixel: six vision tasks</h3>
+  <p class="slides-only">One scene, six tasks. Each step down the ladder asks for more detail, and needs more expensive labels.</p>
+  <div class="bench" data-widget="c9detladder" data-title="Explainer · Six tasks on one scene"></div>
+  <p class="notes-only">The six tasks differ in what the network must output, not in what the image shows. <b>Classification</b> returns one label per image, as in Section 9.1. <dfn>Localization</dfn> adds one box around the main object. <dfn>Object detection</dfn> returns a list: for every object of the known classes a <dfn>bounding box</dfn>, a class and a <dfn>confidence score</dfn>. The list can be empty or hold hundreds of entries, which is what makes detection harder to build than classification.</p>
+  <p class="notes-only">The segmentation tasks work per pixel. <dfn>Semantic segmentation</dfn> gives every pixel a class, so the output is an image of class numbers the size of the input; two bolts that touch become one blob of "bolt". <dfn>Instance segmentation</dfn> gives each object its own mask and leaves the background unlabeled. <dfn>Panoptic segmentation</dfn> (Kirillov and colleagues, 2019) combines them: every pixel gets a class, and pixels of countable objects ("things", such as bolts) also get an instance number, while amorphous regions ("stuff", such as wall or belt) get only a class.</p>
+  <p class="notes-only">Pick the cheapest task that answers your question. Counting parts needs detection; measuring the area of a crack needs a mask; deciding whether a weld is good may need only classification. Every step down the ladder costs more labeling time, as the end of the section shows.</p>
+  <div class="speaker">Click through the six views. Stop on semantic and ask: how many bolts are there? You cannot tell. Then instance. Then ask which task a part-counting robot needs.</div>
+</section>
+
+<section class="unit" data-id="c09-s05-iou" data-title="Boxes and IoU">
+  <h3 class="sub">Bounding boxes and intersection over union</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 720 270" role="img" aria-label="A ground-truth box from (40, 30) to (140, 110) and a predicted box from (60, 40) to (160, 120), both 100 by 80 pixels. They share an 80 by 70 region of 5,600 square pixels; together they cover 10,400. IoU is 5,600 divided by 10,400, 0.54.">
+      <g class="p-slate"><rect class="pf" x="90" y="55" width="150" height="120" rx="2" style="stroke-dasharray:6 4;stroke-width:2"/><text class="pt h" x="90" y="46">ground truth B</text></g>
+      <g class="p-blue"><rect class="pf" x="120" y="70" width="150" height="120" rx="2" style="stroke-width:2.4;fill-opacity:.35"/><text class="pt h" x="270" y="208" text-anchor="end">prediction A</text></g>
+      <g class="p-gold"><rect class="pd" x="120" y="70" width="120" height="105" style="opacity:.55"/><text class="h" x="180" y="128" text-anchor="middle">A ∩ B</text></g>
+      <text class="sm" x="90" y="232">corners (x₁, y₁, x₂, y₂) in pixels:</text>
+      <text class="sm" x="90" y="250">B = (40, 30, 140, 110), A = (60, 40, 160, 120)</text>
+      <line x1="320" y1="20" x2="320" y2="255" style="stroke:var(--line);stroke-width:1.4"/>
+      <text class="h" x="344" y="48">intersection: 80 × 70 = 5,600</text>
+      <text class="h" x="344" y="80">union: 8,000 + 8,000 − 5,600 = 10,400</text>
+      <g class="p-gold"><text class="pt h" x="344" y="122" style="font-size:20px">IoU = 5,600 / 10,400 = 0.54</text></g>
+      <text class="sm" x="344" y="162">The same box shifted right by part of its 100 px width:</text>
+      <g class="p-blue"><text class="pt h" x="344" y="190">10 px → 0.82</text><text class="pt h" x="470" y="190">20 px → 0.67</text><text class="pt h" x="596" y="190">33 px → 0.50</text></g>
+      <text class="sm" x="344" y="226">A detection usually counts as correct when IoU ≥ 0.5.</text>
+    </svg>
+    <figcaption><b>Figure.</b> Two boxes of the same size, offset by 20 px across and 10 px down, overlap with IoU 0.54. A box shifted by a third of its width already falls to 0.50.</figcaption>
+  </figure>
+  <div class="eq f">$$ \class{sym-iou}{\mathrm{IoU}}(\class{sym-A}{A}, \class{sym-B}{B}) \;=\; \frac{|A \cap B|}{|A \cup B|} \;=\; \frac{|A \cap B|}{|A| + |B| - |A \cap B|} $$</div>
+  <p class="notes-only">A bounding box is stored as four numbers. This section uses the corners \((x_1, y_1, x_2, y_2)\), with \(y\) growing downward as in image coordinates, which is the format of torchvision. Other tools use the center, width and height \((x_c, y_c, w, h)\), often divided by the image size; converting between the two is a frequent source of bugs, so check which one a dataset uses before you train.</p>
+  <p class="notes-only">To say whether a predicted box is right you need a number for how well it matches the <dfn>ground truth</dfn> box a person drew. <dfn>Intersection over union</dfn> divides the area the two boxes share by the area they cover together. Its value is 0 when the boxes do not touch and 1 only when they coincide, and it does not depend on the size of the object: a 10-pixel shift ruins a small box and barely matters for a large one, and IoU reflects that. For axis-aligned boxes the intersection is again a box: its left edge is the larger of the two left edges, its right edge the smaller of the two right edges, and if those cross, the overlap is empty.</p>
+  <p class="notes-only">The worked example in numbers: both boxes are 100 by 80, so each covers 8,000 square pixels. The overlap runs from \(x = 60\) to 140 and from \(y = 40\) to 110, an 80 by 70 region of 5,600. The union is \(8{,}000 + 8{,}000 - 5{,}600 = 10{,}400\) and the IoU \(5{,}600 / 10{,}400 = 0.538\). The usual pass mark of 0.5 is lenient: shifting a box by a third of its width, \(33\) of 100 pixels, still gives exactly 0.5. The code at the end of this section computes IoU from scratch.</p>
+  <div class="speaker">Do the arithmetic on the board. Then the surprise in the right column: a box one third off still passes the usual 0.5 test. Keep that in mind for the evaluation slides.</div>
+</section>
+
+<section class="unit" data-id="c09-s05-anchors" data-title="Grids and anchors">
+  <h3 class="sub">How a network outputs boxes: grid cells and anchors</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 720 280" role="img" aria-label="Left: an image divided into a 4 by 3 grid of cells. The cell that contains the center of a part holds three anchor boxes of different shapes, drawn dashed, and the predicted box, drawn solid, which is the best-fitting anchor shifted and stretched. Right: what one anchor of one cell predicts: four box offsets, an objectness score and one score per class.">
+      <rect x="20" y="20" width="320" height="240" style="fill:var(--sunk);stroke:var(--line)"/>
+      <g style="stroke:var(--line);stroke-width:1.2"><line x1="100" y1="20" x2="100" y2="260"/><line x1="180" y1="20" x2="180" y2="260"/><line x1="260" y1="20" x2="260" y2="260"/><line x1="20" y1="100" x2="340" y2="100"/><line x1="20" y1="180" x2="340" y2="180"/></g>
+      <g class="p-slate"><rect class="pd" x="118" y="118" width="96" height="44" rx="10" style="opacity:.55"/></g>
+      <g class="p-gold"><rect class="pf" x="100" y="100" width="80" height="80" style="fill-opacity:.25"/><circle class="pd" cx="140" cy="140" r="3.5"/></g>
+      <g class="p-purple"><rect class="ps" x="108" y="108" width="64" height="64" style="fill:none;stroke-dasharray:4 3;stroke-width:1.6"/><rect class="ps" x="95" y="117.5" width="90" height="45" style="fill:none;stroke-dasharray:4 3;stroke-width:1.6"/><rect class="ps" x="117.5" y="95" width="45" height="90" style="fill:none;stroke-dasharray:4 3;stroke-width:1.6"/></g>
+      <g class="p-green"><rect class="ps" x="116" y="116" width="100" height="48" style="fill:none;stroke-width:3"/></g>
+      <g class="p-gold"><text class="pt h" x="26" y="40">cell with the part's center</text></g>
+      <g class="p-purple"><text class="pt h" x="26" y="210">anchors: 3 fixed shapes (dashed)</text></g>
+      <g class="p-green"><text class="pt h" x="26" y="232">prediction: best anchor, shifted and stretched</text></g>
+      <text class="h" x="372" y="40">Each anchor of each cell predicts</text>
+      <g class="p-blue"><rect class="pf" x="372" y="56" width="140" height="40" rx="6"/><text class="pt h" x="442" y="81" text-anchor="middle">tₓ, t_y, t_w, t_h</text><text class="sm" x="442" y="112" text-anchor="middle">box offsets</text></g>
+      <g class="p-orange"><rect class="pf" x="520" y="56" width="70" height="40" rx="6"/><text class="pt h" x="555" y="81" text-anchor="middle">object?</text><text class="sm" x="555" y="112" text-anchor="middle">objectness</text></g>
+      <g class="p-teal"><rect class="pf" x="598" y="56" width="110" height="40" rx="6"/><text class="pt h" x="653" y="81" text-anchor="middle">p₁ … p_C</text><text class="sm" x="653" y="112" text-anchor="middle">class scores</text></g>
+      <text class="sm" x="372" y="154">The network is fully convolutional: one output vector</text>
+      <text class="sm" x="372" y="172">per cell and anchor, all computed in one pass.</text>
+      <text class="h" x="372" y="204">First YOLO (You Only Look Once):</text>
+      <text class="h" x="372" y="228">7 × 7 cells × (2 boxes × 5 + 20 classes)</text>
+      <g class="p-blue"><text class="pt h" x="372" y="254">= 7 × 7 × 30 = 1,470 numbers per image</text></g>
+    </svg>
+    <figcaption><b>Figure.</b> A detector's output is a grid. At each cell, each anchor box (a fixed reference shape) gets four offsets that move and stretch it, a score for "is there an object here?", and a score per class.</figcaption>
+  </figure>
+  <p class="f">A detector does not draw boxes from nothing: it <b>corrects fixed reference boxes</b> at every grid position, then keeps the confident ones.</p>
+  <p class="notes-only">A detector must output a variable number of boxes, but a network outputs a fixed-size array. The standard trick is to make the array large enough for every possible object and let most entries say "nothing here". Run the convolutional layers of Section 9.1 over the image; the last feature map is a coarse grid, say 20 × 20 cells, each cell seeing a patch of the image through its receptive field. At every cell the network places a few <dfn>anchor boxes</dfn>: reference boxes of fixed sizes and shapes (square, wide, tall) centered on the cell. For each anchor it predicts four offsets, an <dfn>objectness</dfn> score and a score per class.</p>
+  <p class="notes-only">The offsets are small, well-behaved numbers, which is what makes them learnable. Faster R-CNN (Ren and colleagues, 2015; R-CNN stands for Regions with CNN features, CNN for convolutional neural network) uses an anchor with center \(\class{sym-anc}{(x_a, y_a)}\) and size \(w_a \times h_a\), and turns the predicted \(\class{sym-t}{t_x, t_y, t_w, t_h}\) into a box by</p>
+  <div class="eq notes-only">$$ x = x_a + t_x\, w_a, \qquad y = y_a + t_y\, h_a, \qquad w = w_a\, e^{t_w}, \qquad h = h_a\, e^{t_h}. $$</div>
+  <p class="notes-only">For example, an anchor centered at (100, 80) of size 64 × 32 with \(t_x = 0.25\), \(t_y = -0.5\), \(t_w = \ln 1.5 \approx 0.405\) and \(t_h = 0\) becomes the box centered at \((100 + 16,\ 80 - 16) = (116, 64)\) with size \(96 \times 32\). The exponential keeps the width positive, and the offsets are measured in units of the anchor, so the same numbers work for small and large objects. During training, each ground-truth box is assigned to the anchors that overlap it best (by IoU), those anchors learn the offsets and the class, and the rest learn "no object".</p>
+  <p class="notes-only">The numbers add up quickly. The first YOLO (You Only Look Once) detector divides the image into \(S \times S = 7 \times 7\) cells, and each cell predicts \(B = 2\) boxes of five numbers (four coordinates and a confidence) plus 20 class probabilities for the 20 classes of PASCAL VOC (Visual Object Classes): a \(7 \times 7 \times 30\) tensor. The region proposal network of Faster R-CNN uses 3 sizes times 3 shapes, \(k = 9\) anchors at each position; on a feature map of 2,400 positions that is 21,600 anchors, of which an image may contain a handful of real objects. Most of the work after the network is therefore about throwing boxes away: by a score threshold, and then by non-maximum suppression.</p>
+  <div class="speaker">The key idea is on the slide: corrections to fixed boxes, everywhere at once. Work the anchor example from the notes if there is time: 64 by 32 at (100, 80) becomes 96 by 32 at (116, 64).</div>
+</section>
+
+<section class="unit" data-id="c09-s05-families" data-title="Three families of detectors">
+  <h3 class="sub">Two-stage, one-stage and transformer detectors</h3>
+  <div class="ccards">
+    <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="8" height="7" rx="1"/><rect x="13" y="13" width="8" height="7" rx="1"/><path d="M11 7.5h3.5v5.5"/><path d="M13 11l1.5 2 1.5-2"/></svg><b>Two-stage: propose, then classify</b>R-CNN (Regions with CNN features; CNN = convolutional neural network), Fast and Faster R-CNN. First find a few hundred candidate regions, then classify and refine each. Accurate; slower.</div>
+    <div class="ccard p-teal f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M9 3v18M15 3v18M3 9h18M3 15h18"/><path d="M13 13l6 6" style="stroke-width:2.4"/></svg><b>One-stage: one pass over a grid</b>YOLO (You Only Look Once), SSD (Single Shot MultiBox Detector). Predict boxes and classes at every grid cell at once. Fast enough for video.</div>
+    <div class="ccard p-purple f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="6" r="2"/><circle cx="5" cy="12" r="2"/><circle cx="5" cy="18" r="2"/><rect x="14" y="3" width="7" height="5" rx="1"/><rect x="14" y="10" width="7" height="5" rx="1"/><rect x="14" y="17" width="7" height="4" rx="1"/><path d="M7 6l7 0M7 12l7 0M7 18l7 1"/></svg><b>Transformer: a set of boxes</b>DETR (DEtection TRansformer). Learned queries each output one box or "nothing"; a matching loss forbids duplicates, so no anchors and no NMS.</div>
+  </div>
+  <p class="notes-only">The three families share the convolutional or transformer backbone, often pretrained on image classification (transfer learning, Section 9.4), and differ in how they turn its features into boxes.</p>
+  <p class="notes-only"><b>Two-stage detectors.</b> <dfn>Two-stage detector</dfn>s first produce <dfn>region proposal</dfn>s, boxes that probably contain something, and then classify each one. R-CNN (Girshick and colleagues, 2014) took its proposals from a classic image-processing algorithm, cropped and resized each, and ran a convolutional neural network (CNN) on every crop: accurate for its time, and very slow. Fast R-CNN ran the CNN once on the whole image and cropped the feature map instead. Faster R-CNN (2015) replaced the slow proposal algorithm by a small region proposal network (RPN) on the shared features, the anchors of the previous slide; the paper reports 5 frames per second with the VGG-16 network (named after the Visual Geometry Group, Oxford) as backbone on a graphics processing unit (GPU) and only 300 proposals per image. Faster R-CNN with a feature pyramid is still a strong, well-documented baseline, available ready-made in torchvision.</p>
+  <p class="notes-only"><b>One-stage detectors.</b> A <dfn>one-stage detector</dfn> drops the proposal step and predicts boxes and classes at every cell and anchor in one pass. The first YOLO (Redmon and colleagues, 2016) framed detection as a single regression problem and ran at 45 frames per second; its paper notes that it made more localization errors than two-stage methods but fewer false detections on background. SSD (Liu and colleagues, 2016) predicted from several feature maps of different resolutions, so small objects are found on the fine maps and large ones on the coarse maps. The YOLO models maintained by Ultralytics, used in the code at the end of this section, follow this one-stage design.</p>
+  <p class="notes-only"><b>Transformer detectors.</b> DETR (Carion and colleagues, 2020) treats detection as predicting a <i>set</i>. A transformer (Chapter 11) reads the image features, and a fixed number of learned queries each output one box and class, or "no object". During training, a bipartite matching assigns each ground-truth box to exactly one prediction, so a second prediction of the same object is penalized; in the paper's words this removes the need for "a non-maximum suppression procedure".</p>
+  <div class="speaker">One card per click. The one-line summary: two stages are careful, one stage is fast, the transformer predicts a set and needs no clean-up. Most of your projects will use a one-stage model.</div>
+</section>
+
+<section class="unit" data-id="c09-s05-nms" data-title="Non-maximum suppression">
+  <h3 class="sub">Non-maximum suppression: one box per object</h3>
+  <ol class="f">
+    <li>Drop boxes whose score is below a <b>score threshold</b>.</li>
+    <li>Take the highest-scoring box left and <b>keep</b> it.</li>
+    <li><b>Delete</b> every remaining box whose IoU with it is above the <b>IoU threshold</b>.</li>
+    <li>Repeat from step 2 until no box is left. (Done per class.)</li>
+  </ol>
+  <div class="f" data-widget="predict" data-answer="1" data-why="The two brackets in the next playground touch: the IoU of their true boxes is 0.23, and the best box of the second bracket overlaps the best box of the first with IoU 0.25. At threshold 0.2 that is enough to delete it, so one bracket is lost. At 0.5 both are kept.">
+    <p class="pq">In the next playground two brackets touch each other. You lower the IoU threshold of NMS from 0.5 to 0.2. What happens?</p>
+    <ul><li>More duplicate boxes survive</li><li>One of the two brackets loses its only good box</li><li>Nothing changes: the threshold only matters for duplicates</li></ul>
+  </div>
+  <p class="notes-only">Anchors at neighboring cells, and several anchors at the same cell, all see the same object, so a trained detector typically returns a cluster of overlapping boxes around each object with slightly different scores. <dfn>Non-maximum suppression</dfn> (NMS) keeps the best box of each cluster: sort by score, keep the top box, delete everything that overlaps it by more than the IoU threshold, and repeat with what is left. It runs separately for each class, so a bolt box never suppresses a bracket box.</p>
+  <p class="notes-only">Worked example, with five boxes of one class: A (0.92), B (0.85), C (0.80), D (0.60), E (0.55). A, B and D surround one part and C and E another. The IoUs that matter are \(\mathrm{IoU}(A, B) = 0.79\), \(\mathrm{IoU}(A, D) = 0.82\), \(\mathrm{IoU}(A, C) = 0.10\) and \(\mathrm{IoU}(C, E) = 0.74\). With threshold 0.5: keep A, which deletes B and D; keep C, which deletes E. Two boxes for two parts. With threshold 0.8, B survives (0.79 is not above 0.8) and so does E: four boxes. With threshold 0.05, A deletes even C, whose IoU with it is 0.10, and a whole part is lost.</p>
+  <p class="notes-only">So the IoU threshold is a trade-off. Too high, and duplicates survive and each becomes a false positive. Too low, and objects that really overlap, such as parts in a bin, people in a crowd or cars in a queue, suppress each other. Tune it on validation images that look like your real scenes. The score threshold is a separate knob: it trades missed objects against false alarms, and it is usually set from the precision and recall the application needs.</p>
+  <div class="speaker">Read the four steps, then vote. Don't reveal; the next slide does. Ask the class to name a scene where objects genuinely overlap.</div>
+</section>
+
+<section class="unit" data-id="c09-s05-nmssim" data-title="Playground: NMS">
+  <h3 class="sub">Run NMS yourself</h3>
+  <div class="bench reveal-target" data-widget="c9detnms" data-title="Playground · Score threshold and non-maximum suppression"></div>
+  <p class="notes-only">The scene holds two brackets that touch (the IoU of their true boxes is 0.23) and a bolt, with 12 candidate boxes as a detector might return them. Dashed gray boxes are the ground truth. <b>Step</b> performs one round of NMS: the kept box turns green and the boxes it deletes turn rose. The tiles count the kept boxes, the parts matched at IoU ≥ 0.5, and the extra boxes that match no part.</p>
+  <p class="notes-only">Things to try. At the start (score threshold 0.25, IoU threshold 0.5) NMS finds all three parts but keeps a background box with score 0.30; raise the score threshold to 0.35 and it goes. Lower the IoU threshold to 0.2: the second bracket's best box overlaps the first bracket's box with IoU 0.25 and is deleted, and no other box for it survives. Raise the IoU threshold to 0.6: a loose box around the bolt (score 0.58, IoU 0.52 with the best bolt box) survives as a duplicate. At 0.7 and above, more duplicates survive.</p>
+  <div class="speaker">First Step through once at the defaults. Then answer the vote: drag the IoU threshold to 0.2 and watch a bracket disappear. Then up to 0.8: a crowd of boxes.</div>
+</section>
+
+<section class="unit" data-id="c09-s05-ap" data-title="Precision, recall and AP">
+  <h3 class="sub">Scoring a detector: precision, recall and average precision</h3>
+  <div class="example f" data-title="Average precision of a ranked list">
+    <div class="ex-prob"><p>A test set holds 5 objects of one class. The detector's 8 boxes, sorted by score, are matched to the objects at IoU ≥ 0.5 and come out as: hit, hit, miss, hit, miss, hit, miss, miss. What is the average precision?</p></div>
+    <div class="ex-sol"><ol class="ex-steps">
+      <li><span><b>Walk down the list.</b> Precision \(= \text{hits so far}/\text{boxes so far}\): 1, 1, 0.67, 0.75, 0.60, 0.67, 0.57, 0.50. Recall \(= \text{hits so far}/5\): 0.2, 0.4, 0.4, 0.6, 0.6, 0.8, 0.8, 0.8.</span></li>
+      <li><span><b>Interpolate.</b> At each recall, take the best precision at that recall or higher: 1 up to recall 0.4, 0.75 up to 0.6, 0.67 up to 0.8.</span></li>
+      <li><span><b>Area.</b> \(0.4 \cdot 1 + 0.2 \cdot 0.75 + 0.2 \cdot 0.667 = 0.683\). Recall never reaches 1: one object was never found.</span></li>
+    </ol>
+    <p class="ex-ans">AP = 0.683.</p></div>
+  </div>
+  <p class="notes-only">A detector's output has two kinds of mistakes, boxes that are wrong and objects that are missed, and both depend on the score threshold. Average precision summarizes them over all thresholds at once. First match detections to ground truth: in order of decreasing score, a detection is a true positive (TP) if it overlaps a ground-truth box of its class with IoU at least the threshold (0.5 here) and that object has not already been claimed by a higher-scoring detection; otherwise it is a false positive (FP). Objects never claimed are false negatives (FN). A second box on an already-found object is therefore a false positive, which is why NMS matters for the score.</p>
+  <p class="notes-only">Then lower the score threshold one detection at a time. After the \(k\)-th detection, \(\class{sym-prec}{\text{precision}} = \text{TP}/k\) and \(\class{sym-rec}{\text{recall}} = \text{TP}/N\), where \(N\) is the number of ground-truth objects (Section 4.4 introduced both). Precision zigzags as hits and misses alternate, so it is replaced by the <i>interpolated</i> precision \(\class{sym-pint}{p_{\text{interp}}(r)}\), the best precision at recall \(r\) or higher, which gives a staircase. The <dfn>average precision</dfn> is the area under that staircase:</p>
+  <div class="eq notes-only">$$ \class{sym-ap}{\mathrm{AP}} \;=\; \sum_{k} \bigl(r_k - r_{k-1}\bigr)\; p_{\text{interp}}(r_k), \qquad r_0 = 0. $$</div>
+  <p class="notes-only">AP is 1 only if every object is found and every found box ranks above every false one. The <dfn>mean average precision</dfn> \(\class{sym-map}{\mathrm{mAP}}\) averages AP over the classes. Benchmarks differ in details: the COCO (Common Objects in Context) evaluation samples the interpolated precision at 101 recall levels instead of taking the exact area (here that gives 0.686 instead of 0.683), and it caps the number of detections at 100 per image. The code at the end of this section computes AP from a ranked list.</p>
+  <div class="speaker">Build the table on the board, one row per detection: hit or miss, precision, recall. Then draw the staircase and shade it. Ask why recall stops at 0.8.</div>
+</section>
+
+<section class="unit" data-id="c09-s05-apsim" data-title="Playground: AP at an IoU threshold">
+  <h3 class="sub">How strict is "correct"? AP at different IoU thresholds</h3>
+  <div class="bench" data-widget="c9detap" data-title="Playground · Precision–recall curve and AP at an IoU threshold"></div>
+  <p class="notes-only">The playground holds 16 detections of one class on test images that contain 10 objects. Each detection lists its score and its IoU with the object it overlaps (a dash for boxes on background). Move the IoU threshold and watch the matches change: green dots are true positives, rose dots false positives, and the shaded staircase is the interpolated precision. The AP values in the tiles are computed the COCO way, by sampling that staircase at 101 recall levels, so they can differ from the exact shaded area in the third decimal.</p>
+  <p class="notes-only">At the PASCAL VOC criterion, IoU ≥ 0.5, the AP is 0.87: all ten objects are found, and the six false positives are a duplicate, a box with IoU 0.45 and four boxes on background. They cost AP because some of them outrank true positives. At 0.75 five of those hits become misses because their boxes are too loose, and the AP drops to 0.36. At 0.95 no box is tight enough and the AP is 0. This is why the COCO benchmark reports <b>AP averaged over the ten IoU thresholds 0.50, 0.55, …, 0.95</b>, written AP or mAP@[.5:.95], which rewards precise boxes. For these detections it is 0.42. COCO also reports AP50 and AP75, and AP for small, medium and large objects (areas below 32² pixels, between 32² and 96², and above 96²). The COCO evaluation makes no distinction between the names AP and mAP; both mean the value averaged over classes.</p>
+  <aside class="aside"><b>Reading a model card.</b> "mAP 0.42" and "mAP50 0.87" can describe the same detector. Check which IoU thresholds a reported number uses before comparing two models.</aside>
+  <div class="speaker">Start at 0.5 and read the AP. Slide to 0.75 and ask who turned red: the loose boxes. Then 0.95. Then read the three tiles: a model card would print the last one as "mAP".</div>
+</section>
+
+<section class="unit" data-id="c09-s05-semseg" data-title="Semantic segmentation: U-Net">
+  <h3 class="sub">Semantic segmentation: an encoder–decoder with skip connections</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 720 300" role="img" aria-label="A U-Net for a 256 by 256 color image. The encoder, on the left, goes down through four blocks: 256 by 256 with 64 channels, 128 by 128 with 128, 64 by 64 with 256, 32 by 32 with 512. The bottleneck is 16 by 16 with 1,024 channels. The decoder, on the right, goes back up through the same sizes with transposed convolutions. Skip connections copy each encoder map across to the decoder map of the same size, where the two are concatenated. A final 1 by 1 convolution gives one score per class at every pixel.">
+      <g class="p-blue">
+        <rect class="pf" x="40" y="30" width="34" height="66" rx="4"/><text class="pt sm" x="57" y="22" text-anchor="middle">256²×64</text>
+        <rect class="pf" x="92" y="104" width="30" height="50" rx="4"/><text class="pt sm" x="107" y="168" text-anchor="middle">128²×128</text>
+        <rect class="pf" x="140" y="172" width="26" height="38" rx="4"/><text class="pt sm" x="153" y="224" text-anchor="middle">64²×256</text>
+        <rect class="pf" x="184" y="226" width="22" height="28" rx="4"/><text class="pt sm" x="195" y="268" text-anchor="middle">32²×512</text>
+        <text class="pt h" x="40" y="292">encoder: conv + pool, image shrinks</text>
+      </g>
+      <g class="p-purple"><rect class="pf" x="340" y="252" width="40" height="22" rx="4"/><text class="pt sm" x="360" y="292" text-anchor="middle">bottleneck 16²×1024</text></g>
+      <g class="p-teal">
+        <rect class="pf" x="514" y="226" width="22" height="28" rx="4"/>
+        <rect class="pf" x="554" y="172" width="26" height="38" rx="4"/>
+        <rect class="pf" x="598" y="104" width="30" height="50" rx="4"/>
+        <rect class="pf" x="646" y="30" width="34" height="66" rx="4"/><text class="pt sm" x="663" y="22" text-anchor="middle">256²×C</text>
+        <text class="pt h" x="680" y="180" text-anchor="end">decoder: upsample</text><text class="pt h" x="680" y="198" text-anchor="end">+ conv, image grows</text>
+      </g>
+      <g class="p-slate">
+        <path class="ps" d="M74,96 L92,112 M122,154 L140,178 M166,210 L184,232 M206,248 L338,262" style="fill:none;stroke-width:1.8"/>
+        <path class="ps" d="M382,262 L512,248 M536,232 L554,210 M580,178 L598,154 M628,112 L646,96" style="fill:none;stroke-width:1.8"/>
+      </g>
+      <g class="p-gold">
+        <line class="ps" x1="76" y1="63" x2="642" y2="63" style="stroke-dasharray:6 4;stroke-width:2"/>
+        <line class="ps" x1="124" y1="129" x2="594" y2="129" style="stroke-dasharray:6 4;stroke-width:2"/>
+        <line class="ps" x1="168" y1="191" x2="550" y2="191" style="stroke-dasharray:6 4;stroke-width:2"/>
+        <line class="ps" x1="208" y1="240" x2="510" y2="240" style="stroke-dasharray:6 4;stroke-width:2"/>
+        <text class="pt h" x="360" y="56" text-anchor="middle">skip connections: copy and concatenate</text>
+        <text class="pt sm" x="360" y="122" text-anchor="middle">fine detail (where) meets deep features (what)</text>
+      </g>
+    </svg>
+    <figcaption><b>Figure.</b> A U-Net for a 256 × 256 image with \(C\) classes, in the common version with padded convolutions, so every map keeps its size until it is pooled. Labels give height² × channels. Section 12.4 met the same shape as the noise predictor of a diffusion model.</figcaption>
+  </figure>
+  <p class="f">Shrink to understand <b>what</b>, grow back to say <b>where</b>, and pass the details across.</p>
+  <p class="notes-only">Semantic segmentation needs an output the size of the input: one score per class at every pixel. A classifier's convolutional layers shrink the image to learn <i>what</i> is there, and its final dense layers throw away <i>where</i>. The fully convolutional network (FCN) of Long and colleagues (2015) replaced those dense layers by convolutions, so a pretrained classifier produces a coarse map of class scores, and then upsampled that map back to the input size, adding detail from earlier, finer layers. The result is an <dfn>encoder–decoder</dfn>: the encoder is the classifier's feature extractor; the decoder grows the coarse map back to full resolution.</p>
+  <p class="notes-only">Upsampling can be fixed (repeat each value, or interpolate) or learned. A <dfn>transposed convolution</dfn> spreads every input value over a patch of the output, weighted by a learned kernel; with stride \(s\) the output size along one axis is \(o = (n - 1)s - 2p + k\), the convolution formula of Section 9.1 solved for the input. A 16 × 16 map with \(k = 2\), \(s = 2\), \(p = 0\) becomes \((16 - 1)\cdot 2 + 2 = 32\) wide.</p>
+  <p class="notes-only">U-Net (Ronneberger and colleagues, 2015), designed for microscope images with very few labeled examples, makes the decoder as deep as the encoder and adds <dfn>skip connection</dfn>s: each encoder map is copied across to the decoder map of the same size and concatenated with it, so boundaries that were blurred on the way down can be placed precisely on the way up. Its paper describes "a contracting path to capture context and a symmetric expanding path that enables precise localization", and stresses heavy data augmentation (Section 8.1) to train from few images. A final 1 × 1 convolution turns the 64 channels at each pixel into \(C\) class scores, and a softmax over them gives each pixel's class probabilities. U-Nets and their descendants remain a default for medical, materials and inspection images.</p>
+  <div class="speaker">Trace one path down and up. Then point at a dashed line: without it, the decoder must reinvent the edges from a 16 by 16 map. That is the whole idea of the U-Net.</div>
+</section>
+
+<section class="unit" data-id="c09-s05-segloss" data-title="Losses and scores for masks">
+  <h3 class="sub">Scoring masks: per-pixel loss, IoU and Dice</h3>
+  <figure>
+    <svg class="fig big" viewBox="0 0 720 250" role="img" aria-label="Left: a true mask of 40 pixels and a predicted mask of 50 pixels that share 30 pixels. IoU is 30 over 60, 0.50; Dice is 60 over 90, 0.67. Right: a defect that covers 1 percent of an image. A model that predicts background everywhere is 99 percent accurate per pixel and has IoU 0 for the defect.">
+      <g class="p-slate"><circle class="pf" cx="110" cy="120" r="68" style="stroke-width:2;stroke-dasharray:6 4"/><text class="pt h" x="62" y="38">truth: 40 px</text></g>
+      <g class="p-blue"><circle class="pf" cx="178" cy="120" r="76" style="stroke-width:2.4;fill-opacity:.35"/><text class="pt h" x="190" y="30">prediction: 50 px</text></g>
+      <text class="h" x="146" y="125" text-anchor="middle">30 px</text>
+      <text class="h" x="330" y="76">IoU = 30 / (40 + 50 − 30) = 0.50</text>
+      <text class="h" x="330" y="108">Dice = 2 · 30 / (40 + 50) = 0.67</text>
+      <text class="sm" x="330" y="136">Dice = 2 IoU / (1 + IoU): same ranking,</text>
+      <text class="sm" x="330" y="152">Dice is always the larger number.</text>
+      <line x1="330" y1="172" x2="710" y2="172" style="stroke:var(--line);stroke-width:1.2"/>
+      <g class="p-rose"><text class="pt h" x="330" y="200">1 % defect pixels, model says "all background":</text></g>
+      <text class="h" x="330" y="228">pixel accuracy 99 %, defect IoU 0, Dice 0</text>
+    </svg>
+    <figcaption><b>Figure.</b> Overlap scores count only the class you care about. Pixel accuracy rewards a model that never finds the defect.</figcaption>
+  </figure>
+  <div class="eq f">$$ \class{sym-dice}{\mathrm{Dice}}(A, B) \;=\; \frac{2\,|A \cap B|}{|A| + |B|}, \qquad \text{loss} = 1 - \text{Dice (with probabilities in place of 0/1)} $$</div>
+  <p class="notes-only">A segmentation network is a classifier applied at every pixel, so the basic loss is the cross-entropy of Section 6.4 averaged over pixels. That loss suffers from class imbalance (Section 4.14) in an extreme form: in an inspection image the defect may cover 1 % of the pixels, and a network that predicts "background" everywhere has 99 % pixel accuracy and a small loss. Two standard fixes: weight the rare class more in the cross-entropy, or optimize an overlap score directly.</p>
+  <p class="notes-only">The <dfn>Dice coefficient</dfn> of a predicted mask \(A\) and a true mask \(B\) counts the overlap twice and divides by the total size. In the figure the masks have 40 and 50 pixels and share 30: IoU is \(30/60 = 0.50\) and Dice \(60/90 = 0.67\). The two are monotone functions of each other, \(\text{Dice} = 2\,\text{IoU}/(1 + \text{IoU})\), so they rank models the same way. For training, the 0/1 masks are replaced by the network's probabilities, \(|A \cap B| \approx \sum_i p_i y_i\) and \(|A| \approx \sum_i p_i\), which makes "soft Dice" differentiable; \(1 - \text{Dice}\) is the loss, often added to the cross-entropy. Segmentation benchmarks report IoU per class and its mean over classes (mIoU); medical imaging usually reports Dice.</p>
+  <p class="notes-only">The cell at the end of this section segments a noisy synthetic image in which objects cover 12.8 % of the pixels. Predicting "all background" scores 0.872 pixel accuracy and IoU 0. Thresholding each pixel alone gives IoU 0.33; thresholding the average of each 3 × 3 neighborhood gives 0.69, because looking at neighbors averages the noise away. A CNN learns better neighborhoods than a 3 × 3 average, which is why segmentation networks work so well.</p>
+  <div class="speaker">Do the left numbers, then the right panel: ask for the pixel accuracy of a model that does nothing. 99 percent. That's why nobody reports pixel accuracy for defects.</div>
+</section>
+
+<section class="unit" data-id="c09-s05-instance" data-title="Instance and promptable segmentation">
+  <h3 class="sub">Instance and promptable segmentation</h3>
+  <div class="ccards">
+    <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="4" width="11" height="10" rx="1"/><path d="M6 11c1-3 4-4 6-2" /><rect x="10" y="10" width="11" height="10" rx="1"/><path d="M13 17c1.5-3 4.5-3 6-1"/></svg><b>Mask R-CNN</b>Faster R-CNN plus one more output: a mask for each detected box. Detect, then segment inside the box.</div>
+    <div class="ccard p-teal f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="18" height="18" rx="2"/><path d="M3 15c4-2 8-2 18 0"/><circle cx="9" cy="9" r="2.5"/><circle cx="15.5" cy="10" r="2.5"/></svg><b>Panoptic</b>One map for everything: class for every pixel, instance number for countable objects.</div>
+    <div class="ccard p-purple f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18c-1-5 2-11 8-12s7 6 5 10-9 5-13 2z"/><path d="M11 11l3 7 1-3 3-1z"/></svg><b>Segment Anything (SAM)</b>Click a point or draw a box, get a mask, for objects it was never trained to name.</div>
+  </div>
+  <p class="notes-only">Instance segmentation needs both a detector's ability to separate objects and a mask per object. Mask R-CNN (He and colleagues, 2017) "extends Faster R-CNN by adding a branch for predicting an object mask in parallel with the existing branch for bounding box recognition": for each detected box it predicts a small mask of the object inside that box. It reported top results on the COCO instance segmentation, detection and keypoint tracks, and it is the standard instance segmentation model in torchvision.</p>
+  <p class="notes-only"><dfn>Promptable segmentation</dfn> changes who decides what to segment. The Segment Anything Model (SAM; Kirillov and colleagues, 2023) takes an image and a prompt, a click, a box or a rough mask, and returns masks for the object you pointed at. It was trained on a dataset the authors built for it, SA-1B, with "over 1 billion masks on 11M licensed and privacy respecting images", and it transfers zero-shot to new kinds of images. It does not name classes; it outlines whatever you indicate. That makes it a strong labeling assistant: a person clicks once and corrects the result instead of tracing a polygon. The SAM model is released under the Apache 2.0 license; the SA-1B dataset under its own research license. Section 13.1 shows how CLIP (Contrastive Language–Image Pre-training) links images with text.</p>
+  <div class="speaker">Three cards, three answers to "which pixels belong to which object?". Emphasize the last: SAM does not know what a bolt is, but it outlines one when you click on it. That is a labeling tool before it is anything else.</div>
+</section>
+
+<section class="unit" data-id="c09-s05-apply" data-title="In practice: labels, tools, uses">
+  <h3 class="sub">In practice: labels, tools and engineering uses</h3>
+  <div class="ccards">
+    <div class="ccard p-orange f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="8"/><path d="M12 7v5l3 2"/></svg><b>Labels cost time</b>About 35 s to draw one careful box the usual way, 7 s by clicking the object's four extreme points. Masks cost more.</div>
+    <div class="ccard p-blue f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><path d="M7 10h3v4H7zM13 10h4v4h-4z"/></svg><b>Inspection</b>Find and measure scratches, cracks, missing solder joints and misplaced parts on a line.</div>
+    <div class="ccard p-teal f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M4 18h16M6 18V9l6-4 6 4v9"/><rect x="9" y="12" width="6" height="6"/></svg><b>Infrastructure</b>Segment corrosion on bridges and pipes, cracks in pavement, from drone or robot images.</div>
+    <div class="ccard p-green f"><svg class="ic" viewBox="0 0 24 24" aria-hidden="true"><path d="M12 21V11M12 11c-4 0-6-3-6-6 3 0 6 2 6 6zM12 13c4 0 6-3 6-6-3 0-6 2-6 6z"/></svg><b>Agriculture, robots, traffic</b>Weeds versus crops, parts to pick from a bin, vehicles and people to count.</div>
+  </div>
+  <p class="notes-only">Labels are usually the expensive part of a detection or segmentation project. Papadopoulos and colleagues (2017) cite about 35 seconds for one high-quality box drawn the usual way on ImageNet and measured 7 seconds per box when annotators instead click the top, bottom, left-most and right-most points of the object ("extreme clicking"). Masks take longer than boxes, which is where promptable tools such as SAM help. Budget the labeling before choosing the task: if boxes answer your question, do not pay for masks. Write a short labeling guide (what counts as a defect, how tight a box, what to do with partly hidden objects), because disagreement between labelers caps the IoU any model can reach.</p>
+  <p class="notes-only">A sensible first project: label a few hundred images in a tool such as CVAT (Computer Vision Annotation Tool) or Label Studio, export them in the format your trainer reads (COCO JSON, JavaScript Object Notation, and the YOLO text format are the most common), start from a detector pretrained on COCO (Section 9.4 explains why pretrained weights help), fine-tune, and report AP50 and AP50:95 on a test set of images taken on different days from the training images. Ultralytics' YOLO library is licensed under the GNU Affero General Public License (AGPL-3.0), with a paid Enterprise license for use without open-sourcing your project; torchvision's detection models are part of PyTorch. The code at the end of this section shows both.</p>
+  <div class="logo-grid compact notes-only" data-widget="logos">
+    <a href="https://docs.ultralytics.com/" data-logo="ultralytics"><b>Ultralytics YOLO</b><span>train and run YOLO detectors and segmenters</span></a>
+    <a href="https://docs.pytorch.org/vision/stable/models.html" data-logo="pytorch"><b>torchvision</b><span>Faster R-CNN, Mask R-CNN, DeepLabV3, FCN</span></a>
+    <a href="https://segment-anything.com/" data-logo="segmentanything"><b>Segment Anything</b><span>promptable masks</span></a>
+    <a href="https://www.cvat.ai/" data-logo="cvat"><b>CVAT</b><span>open-source annotation tool</span></a>
+    <a href="https://labelstud.io/" data-logo="labelstudio"><b>Label Studio</b><span>open-source labeling tool</span></a>
+    <a href="https://opencv.org/" data-logo="opencv"><b>OpenCV</b><span>image processing, drawing boxes and masks</span></a>
+  </div>
+  <div class="speaker">The labeling number is the one to remember: five times faster with a smarter interface. Then the applications: ask each student which of the six tasks their own project idea needs.</div>
+</section>
+
+<section class="unit" data-id="c09-s05-check" data-title="Check your understanding">
+  <h3 class="sub">Check your understanding</h3>
+  <div data-widget="poll" data-poll="c09-s05-q1" data-answer="1">
+    <p class="pq">A defect detector reaches mAP50 = 0.87 but mAP50:95 = 0.42 on its test set. What is the most likely explanation?</p>
+    <ul><li>It misses most of the defects</li><li>It finds most defects, but many of its boxes are loosely placed</li><li>mAP50:95 was computed on a harder test set</li><li>The two numbers contradict each other, so one is a bug</li></ul>
+  </div>
+  <div class="speaker">B. At IoU 0.5 most defects count as found; at stricter thresholds the loose boxes become misses. A would lower both numbers. C: same test set, stricter matching. D: they measure different things, as the AP playground showed with exactly these values.</div>
+</section>
+
+<section class="unit" data-id="c09-s05-sum" data-title="Take-aways">
+  <h3 class="sub">Take-aways</h3>
+  <ul>
+    <li class="f">Detection outputs a list of boxes, classes and scores; segmentation outputs a class (and an instance) per pixel. Use the cheapest task that answers the question.</li>
+    <li class="f">IoU = overlap / union scores how well a box or mask matches the truth; 0.5 is the usual pass mark.</li>
+    <li class="f">Detectors correct anchor boxes on a grid, in one or two stages, or predict a set (DETR). NMS removes the duplicates.</li>
+    <li class="f">AP is the area under the precision–recall staircase; mAP averages it over classes, and COCO (Common Objects in Context) also over IoU 0.50 to 0.95.</li>
+    <li class="f">U-Net: an encoder–decoder with skip connections. Score masks with IoU or Dice, never with pixel accuracy alone.</li>
+  </ul>
+  <div class="speaker">Next: Section 9.6 moves from images to time series.</div>
+</section>
+
+<section class="unit practice" data-id="c09-s05-practice" data-title="Practice">
+  <h3 class="sub">Practice</h3>
+  <p class="notes-only">Ten questions on this section, one at a time. Every answer explains itself, and you can try again. The computations have detailed solutions.</p>
+  <div class="practice" data-widget="practice">
+    <div class="pq" data-type="num" data-answer="0.142857" data-tol="0.002" data-label="IoU =">
+      <p>Box A has corners (0, 0, 4, 4) and box B has corners (2, 2, 6, 6). What is their IoU?</p>
+      <div class="hint">The overlap is a 2 × 2 square. Dividing by the area of one box instead of the union gives 0.25.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Overlap: \(x\) from \(\max(0, 2) = 2\) to \(\min(4, 6) = 4\), \(y\) the same, so \(2 \times 2 = 4\).</span></li>
+          <li><span>Union: \(16 + 16 - 4 = 28\).</span></li>
+          <li><span>IoU \(= 4 / 28 = 0.143\).</span></li>
+        </ol>
+        <p class="ex-ans">IoU ≈ 0.143.</p>
+      </div>
+      <script type="text/x-python" class="key">
+a, b = (0, 0, 4, 4), (2, 2, 6, 6)
+w = max(0, min(a[2], b[2]) - max(a[0], b[0])); h = max(0, min(a[3], b[3]) - max(a[1], b[1]))
+inter = w * h
+answer = inter / (16 + 16 - inter)
+</script>
+    </div>
+    <div class="pq" data-type="num" data-answer="0.625" data-tol="0.002" data-label="AP =">
+      <p>A test set contains 4 objects. The detector's 5 boxes, in order of decreasing score, are: hit, miss, hit, hit, miss. What is the average precision (area under the interpolated precision–recall curve)?</p>
+      <div class="hint">Recall is hits divided by 4, not by 5. At each recall use the best precision at that recall or higher.</div>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Precision after each box: 1, 0.5, 0.667, 0.75, 0.6. Recall: 0.25, 0.25, 0.5, 0.75, 0.75.</span></li>
+          <li><span>Interpolated precision: 1 at recall 0.25; 0.75 at recall 0.5 (the 0.75 reached later beats 0.667); 0.75 at recall 0.75.</span></li>
+          <li><span>AP \(= 0.25\cdot 1 + 0.25\cdot 0.75 + 0.25 \cdot 0.75 = 0.625\).</span></li>
+        </ol>
+        <p class="ex-ans">AP = 0.625.</p>
+      </div>
+      <script type="text/x-python" class="key">
+hits, n = [1, 0, 1, 1, 0], 4
+P, R, c = [], [], 0
+for i, h in enumerate(hits):
+    c += h; P.append(c / (i + 1)); R.append(c / n)
+answer, prev = 0.0, 0.0
+for i in range(len(P)):
+    answer += (R[i] - prev) * max(P[i:]); prev = R[i]
+</script>
+    </div>
+    <div class="pq" data-type="choice" data-answer="1">
+      <p>Three boxes of one class: P (score 0.9), Q (0.8) and R (0.7). IoU(P, Q) = 0.6, IoU(P, R) = 0.3, IoU(Q, R) = 0.7. Which boxes does NMS keep with IoU threshold 0.5?</p>
+      <ol>
+        <li>P only<span class="why">R overlaps P by only 0.3. Its large overlap is with Q, and Q is deleted before R is considered.</span></li>
+        <li>P and R<span class="why">Right. P is kept and deletes Q (0.6 &gt; 0.5). R is compared only with kept boxes: IoU 0.3 with P, so it stays.</span></li>
+        <li>P, Q and R<span class="why">Q overlaps P by 0.6, above the threshold, so it is deleted.</span></li>
+        <li>P and Q<span class="why">Q is the one that overlaps P too much. R survives because Q is already gone.</span></li>
+      </ol>
+      <div class="sol">
+        <ol class="ex-steps">
+          <li><span>Keep P (highest score). Delete boxes with IoU &gt; 0.5 against P: Q (0.6) goes, R (0.3) stays.</span></li>
+          <li><span>Keep R, the best remaining box. Nothing is left.</span></li>
+        </ol>
+        <p class="ex-ans">P and R.</p>
+      </div>
+      <script type="text/x-python" class="key">
+scores = {"P": 0.9, "Q": 0.8, "R": 0.7}
+iou = {frozenset("PQ"): 0.6, frozenset("PR"): 0.3, frozenset("QR"): 0.7}
+order, keep = sorted(scores, key=scores.get, reverse=True), []
+while order:
+    k = order.pop(0); keep.append(k)
+    order = [o for o in order if iou[frozenset(k + o)] <= 0.5]
+answer = ["P", "PR", "PQR", "PQ"].index("".join(keep))
+</script>
+    </div>
+    <div class="pq" data-type="estimate" data-answer="1470" data-min="1" data-max="6" data-log>
+      <p>Estimate: the first YOLO splits an image into a 7 × 7 grid, and every cell predicts 2 boxes (four coordinates and a confidence each) plus 20 class probabilities. How many numbers does it output per image?</p>
+      <div class="why">Per cell: 2 · 5 + 20 = 30 numbers; times 49 cells.</div>
+      <div class="sol"><p>\(7 \cdot 7 \cdot (2 \cdot 5 + 20) = 49 \cdot 30 = 1{,}470\). Most of them describe empty cells, which is why score thresholds and NMS follow.</p></div>
+      <script type="text/x-python" class="key">
+answer = 7 * 7 * (2 * 5 + 20)
+</script>
+    </div>
+    <div class="pq" data-type="tf" data-answer="false">
+      <p>A box overlaps a higher-scoring kept box with IoU 0.65. If the IoU threshold of NMS is raised from 0.5 to 0.8, this box is <mark data-fix="kept" data-alts="merged into the kept box|deleted only if its class differs">still deleted</mark>.</p>
+      <div class="why">A box is deleted when its IoU with a kept box is <i>above</i> the threshold. 0.65 is above 0.5 but not above 0.8, so at the higher threshold the box survives: raising the threshold never deletes more boxes, and here it lets a duplicate through.</div>
+    </div>
+    <div class="pq" data-type="sort" data-bins="Boxes are enough|Needs pixel masks">
+      <p>Sort each engineering task by the output it needs.</p>
+      <ul>
+        <li data-bin="0">Count the cars waiting at an intersection<span class="why">counting needs one box per car, not its outline.</span></li>
+        <li data-bin="1">Measure the area of corrosion on a steel beam<span class="why">an area needs the pixels; a box around an irregular patch overstates it.</span></li>
+        <li data-bin="0">Check that every worker in a video wears a hard hat<span class="why">a box per person and per hat, and their overlap, answer it.</span></li>
+        <li data-bin="1">Outline a tumor to compute its volume from scans<span class="why">volume comes from the mask, slice by slice.</span></li>
+        <li data-bin="1">Separate touching grains in a micrograph to measure each size<span class="why">touching objects need instance masks to be measured one by one.</span></li>
+        <li data-bin="0">Find which slots of a parts tray are empty<span class="why">the presence of a part in each slot is a detection question.</span></li>
+      </ul>
+      <div class="why">Boxes answer "how many and roughly where"; masks answer "exactly which pixels", which you need for areas, volumes and shapes.</div>
+    </div>
+    <div class="pq" data-type="order">
+      <p>Put the steps of non-maximum suppression in order.</p>
+      <ol><li>Drop boxes whose score is below the score threshold</li><li>Sort the remaining boxes by score</li><li>Keep the highest-scoring box that is left</li><li>Delete every remaining box whose IoU with it is above the IoU threshold</li><li>Repeat until no boxes are left</li></ol>
+      <ul class="trap"><li>Replace each cluster of boxes by their average box<span class="why">averaging boxes is a different method (box fusion); NMS keeps one real box and deletes the rest.</span></li></ul>
+      <div class="why">NMS is greedy: the best box wins, its close neighbors go, and the process repeats on what is left, separately for each class.</div>
+    </div>
+    <div class="pq" data-type="bug" data-answer="2">
+      <p>This IoU function returns 1.0 for the boxes (0, 0, 1, 1) and (2, 2, 3, 3), which do not touch. Click the line at fault.</p>
+      <ol class="code"><li data-hint="The width of the overlap is computed correctly, if it exists.">w = min(a[2], b[2]) - max(a[0], b[0])</li><li data-hint="The same for the height.">h = min(a[3], b[3]) - max(a[1], b[1])</li><li>inter = w * h</li><li data-hint="The union formula is right.">union = area(a) + area(b) - inter</li><li data-hint="The division is right; the overlap is wrong.">return inter / union</li></ol>
+      <div class="why">For boxes that do not overlap, \(w\) and \(h\) are both negative (−1 and −1 here), and their product is +1, so the union is \(1 + 1 - 1 = 1\) and the IoU comes out as 1. Clamp them first: <code>inter = max(0, w) * max(0, h)</code>. Then the overlap is 0 and so is the IoU.</div>
+    </div>
+    <div class="pq" data-type="critique">
+      <div class="ask">My detector gets mAP 0.42 on COCO-style evaluation. Is that bad?</div>
+      <div class="reply"><span class="s">COCO-style mAP averages AP over the classes and over ten IoU thresholds from 0.50 to 0.95, so it rewards tight boxes.</span> <span class="s bad">An mAP of 0.42 means the detector finds 42 % of the objects.<span class="why">mAP is an area under precision–recall curves averaged over thresholds, not a recall. A detector can find nearly every object at IoU 0.5 and still score 0.42.</span></span> <span class="s">Compare it with AP50 on the same data: a large gap means the boxes are often loosely placed.</span> <span class="s bad">Since your number is below 0.5, the detector fails the usual IoU 0.5 test and is unusable.<span class="why">The 0.5 is an IoU threshold for matching single boxes, not a pass mark for mAP. Whether 0.42 is good depends on the task and on what other models score on the same data.</span></span></div>
+    </div>
+    <div class="pq" data-type="cloze">
+      <p>In a U-Net, the encoder <b class="gap">shrinks</b> the image while adding channels; the decoder grows it back, for example with <b class="gap">transposed convolutions</b>; and <b class="gap">skip connections</b> copy each encoder map to the decoder map of the same size so that <b class="gap">fine detail</b> is not lost.</p>
+      <div class="bank"><span>anchors</span><span>enlarges</span><span>dropout</span><span>class scores</span></div>
+      <div class="why">The encoder learns what is in the image at low resolution; the decoder restores the resolution; the skips bring back the precise boundaries the encoder blurred.</div>
+    </div>
+  </div>
+</section>
+
+<section class="unit py" data-id="c09-s05-pyboxes" data-title="IoU and NMS from scratch">
+  <h3 class="sub">IoU and non-maximum suppression from scratch</h3>
+  <p class="notes-only">The cell implements IoU for two boxes and greedy NMS, then reproduces the two worked examples of the section: the IoU of 0.54 between the prediction and the ground truth, and the five boxes A to E at three IoU thresholds.</p>
+  <div class="cell" data-cell="c09-s05-iounms"><script type="text/x-python">
+import numpy as np
+
+def iou(a, b):
+    """IoU of two boxes [x1, y1, x2, y2]."""
+    w = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))   # overlap width, 0 if the boxes miss
+    h = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = w * h
+    union = (a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter
+    return inter / union
+
+def nms(boxes, scores, thr=0.5):
+    """Greedy non-maximum suppression. Returns the indices kept, best score first."""
+    order = list(np.argsort(scores)[::-1])
+    keep = []
+    while order:
+        k = order.pop(0)
+        keep.append(k)
+        order = [i for i in order if iou(boxes[k], boxes[i]) <= thr]   # drop boxes that overlap the kept one too much
+    return keep
+
+print("ground truth vs prediction:", round(iou([40, 30, 140, 110], [60, 40, 160, 120]), 3))
+
+names = "ABCDE"
+boxes = np.array([[10, 10, 60, 60], [14, 12, 64, 62], [50, 15, 100, 65], [8, 6, 58, 58], [54, 18, 104, 70]], float)
+scores = np.array([0.92, 0.85, 0.80, 0.60, 0.55])
+print("IoU table:")
+for i in range(5):
+    print("  ", names[i], " ".join(f"{iou(boxes[i], boxes[j]):.2f}" for j in range(5)))
+for thr in (0.05, 0.5, 0.8):
+    print(f"NMS at IoU threshold {thr}: keep", [names[k] for k in nms(boxes, scores, thr)])
+</script></div>
+</section>
+
+<section class="unit py" data-id="c09-s05-pyap" data-title="Average precision from a ranked list">
+  <h3 class="sub">Average precision from a ranked list</h3>
+  <p class="notes-only">The cell uses the 16 detections of the AP playground. It matches them to the 10 objects at each IoU threshold, builds the precision–recall staircase, and prints AP at 0.50, at 0.75 and averaged over 0.50 to 0.95, the three numbers a detection library reports as mAP50, mAP75 and mAP50-95 (for one class). Like the COCO evaluator, it samples the interpolated precision at 101 recall levels 0, 0.01, …, 1.</p>
+  <div class="cell" data-cell="c09-s05-ap"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+
+# 16 detections of one class: (score, object it overlaps or -1, IoU with that object)
+dets = [(0.97, 0, 0.91), (0.95, 1, 0.84), (0.93, 2, 0.62), (0.90, 3, 0.78), (0.88, 0, 0.55), (0.85, 4, 0.71),
+        (0.81, -1, 0), (0.78, 5, 0.52), (0.74, 6, 0.88), (0.70, 7, 0.66), (0.62, -1, 0), (0.58, 8, 0.57),
+        (0.51, 2, 0.45), (0.47, 9, 0.93), (0.45, -1, 0), (0.33, -1, 0)]
+n_objects = 10
+
+def average_precision(dets, n_objects, thr):
+    taken, tp = set(), []
+    for score, obj, overlap in sorted(dets, reverse=True):          # highest score first
+        hit = obj >= 0 and overlap >= thr and obj not in taken      # a match, and the first one for that object
+        tp.append(hit)
+        if hit:
+            taken.add(obj)
+    tp = np.array(tp)
+    precision = np.cumsum(tp) / np.arange(1, len(tp) + 1)
+    recall = np.cumsum(tp) / n_objects
+    interp = np.maximum.accumulate(precision[::-1])[::-1]          # best precision at this recall or higher
+    levels = np.linspace(0, 1, 101)                                # COCO: 101 recall levels
+    ap = np.mean([interp[recall >= r].max() if np.any(recall >= r) else 0.0 for r in levels])
+    return ap, precision, recall, interp
+
+thresholds = np.round(np.arange(0.5, 0.951, 0.05), 2)               # 0.50, 0.55, ..., 0.95
+aps = [average_precision(dets, n_objects, t)[0] for t in thresholds]
+print("AP at IoU 0.50:", round(aps[0], 3), "| at 0.75:", round(aps[5], 3), "| mean over 0.50:0.95:", round(np.mean(aps), 3))
+for t in (0.5, 0.75):
+    ap, p, r, interp = average_precision(dets, n_objects, t)
+    line, = plt.step(r, interp, where="pre", label=f"IoU {t}: AP = {ap:.2f}")
+    plt.plot(r, p, "o", ms=4, color=line.get_color())
+plt.xlabel("recall"); plt.ylabel("precision"); plt.ylim(0, 1.05); plt.legend(); plt.title("Precision-recall at two IoU thresholds")
+plt.show()
+</script></div>
+</section>
+
+<section class="unit py" data-id="c09-s05-pyseg" data-title="Segment a noisy image">
+  <h3 class="sub">Segment a noisy image, and score it honestly</h3>
+  <p class="notes-only">The cell makes a noisy camera image of the course's test shapes (a square, a cross and a diagonal line, from <code>shapes_image</code>), segments it two ways, and scores each with pixel accuracy, IoU and Dice. The "all background" row shows why pixel accuracy misleads when objects are small.</p>
+  <div class="cell" data-cell="c09-s05-seg"><script type="text/x-python">
+import numpy as np
+import matplotlib.pyplot as plt
+from course import shapes_image
+
+truth = shapes_image(32) > 0.5                        # true mask: a square, a cross and a line
+rng = np.random.default_rng(3)
+image = 0.3 + 0.4 * truth + rng.normal(0, 0.25, truth.shape)   # dim objects on a gray belt, plus sensor noise
+
+def mean3(img):                                       # average of each pixel's 3 x 3 neighborhood
+    p = np.pad(img, 1, mode="edge")
+    return sum(p[i:i + 32, j:j + 32] for i in range(3) for j in range(3)) / 9
+
+def scores(pred, true):
+    inter = np.sum(pred & true)
+    iou = inter / np.sum(pred | true)
+    dice = 2 * inter / (pred.sum() + true.sum())
+    return np.mean(pred == true), iou, dice
+
+preds = {"all background": np.zeros_like(truth),
+         "threshold each pixel": image > 0.5,
+         "threshold 3x3 mean": mean3(image) > 0.5}
+print(f"object pixels: {truth.mean():.1%}")
+for name, pred in preds.items():
+    acc, iou, dice = scores(pred, truth)
+    print(f"{name:21s} pixel accuracy {acc:.3f}   IoU {iou:.3f}   Dice {dice:.3f}")
+
+fig, ax = plt.subplots(1, 4, figsize=(11, 3))
+for a, (title, img) in zip(ax, [("noisy image", image), ("true mask", truth)] + list(preds.items())[1:]):
+    a.imshow(img, cmap="gray"); a.set_title(title); a.axis("off")
+plt.show()
+</script></div>
+</section>
+
+<section class="unit py" data-id="c09-s05-morepy" data-title="More Python for this section">
+  <h3 class="sub">More Python: detection libraries</h3>
+  <p>The notes hold two read-only listings:</p>
+  <ul><li>Ultralytics YOLO: predict, fine-tune and validate,</li><li>torchvision: a pretrained Faster R-CNN, and <code>torchvision.ops.nms</code>.</li></ul>
+  <p class="notes-only">Ultralytics YOLO is the quickest way to train a detector on your own labeled images. The calls below follow its documentation (predict, train and val modes); the model file names change with each release, so check the documentation for the current one. The library is under the AGPL-3.0 license (GNU Affero General Public License); using it in a closed-source product needs an Enterprise license from Ultralytics.</p>
+  <div class="cell notes-only" data-cell="c09-s05-yolo" data-static data-note="Ultralytics does not run in the browser. Install it with pip install ultralytics and run this in Colab or your own Python."><script type="text/x-python">
+from ultralytics import YOLO
+
+model = YOLO("yolo26n.pt")                   # a small detector pretrained on COCO
+results = model("path/to/image.jpg")         # one Results object per image
+boxes = results[0].boxes
+print(boxes.xyxy)                            # (N, 4) corners in pixels
+print(boxes.conf)                            # (N,) confidence scores
+print(boxes.cls)                             # (N,) class ids
+
+model.train(data="coco8.yaml", epochs=100, imgsz=640)   # fine-tune; replace coco8.yaml with your dataset file
+metrics = model.val()
+print(metrics.box.map50, metrics.box.map75, metrics.box.map)   # mAP50, mAP75, mAP50-95
+</script></div>
+  <p class="notes-only">torchvision ships Faster R-CNN, Mask R-CNN and segmentation models (DeepLabV3, FCN) with weights pretrained on COCO. A detection model takes a list of image tensors of shape [C, H, W] with values in 0 to 1 and, in eval mode, returns one dictionary per image with <code>boxes</code> in (x1, y1, x2, y2) format, <code>labels</code> and <code>scores</code>. <code>torchvision.ops.nms</code> is the same algorithm as the cell above and can run on the GPU; it ignores classes, so call it per class (or use <code>torchvision.ops.batched_nms</code>) when boxes of different classes may overlap.</p>
+  <div class="cell notes-only" data-cell="c09-s05-tvdet" data-static data-note="PyTorch does not run in the browser. Install torch and torchvision and run this in Colab or your own Python."><script type="text/x-python">
+import torch
+from torchvision.io import decode_image
+from torchvision.models.detection import fasterrcnn_resnet50_fpn_v2, FasterRCNN_ResNet50_FPN_V2_Weights
+from torchvision.ops import nms
+
+weights = FasterRCNN_ResNet50_FPN_V2_Weights.DEFAULT
+model = fasterrcnn_resnet50_fpn_v2(weights=weights, box_score_thresh=0.5).eval()
+preprocess = weights.transforms()
+
+img = decode_image("path/to/image.jpg")
+with torch.no_grad():
+    pred = model([preprocess(img)])[0]       # dict with boxes, labels, scores
+names = [weights.meta["categories"][i] for i in pred["labels"]]
+for name, box, score in zip(names, pred["boxes"], pred["scores"]):
+    print(f"{name:12s} {score:.2f} {box.round().tolist()}")
+
+keep = nms(pred["boxes"], pred["scores"], iou_threshold=0.3)   # a stricter NMS on top, across all classes (indices, best first)
+print(len(pred["boxes"]), "boxes ->", len(keep), "after NMS at 0.3")
+</script></div>
+  <div class="speaker">These listings are in the notes only. Open the notes to copy them.</div>
+</section>
+
+<section class="unit py" data-id="c09-s05-ex1" data-title="Exercise: IoU">
+  <h3 class="sub">Exercise: intersection over union</h3>
+  <div class="exercise" data-ex="c09-s05-ex1" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>iou(a, b)</code> for two boxes given as corners <code>[x1, y1, x2, y2]</code> with <code>x1 &lt; x2</code> and <code>y1 &lt; y2</code>. Return the area of the overlap divided by the area of the union, as a float. Boxes that do not overlap, or only touch along an edge, have IoU 0.</p></div>
+    <script type="text/x-python" class="starter">
+def iou(a, b):
+    w = min(a[2], b[2]) - max(a[0], b[0])     # width of the overlap (negative if none)
+    h = min(a[3], b[3]) - max(a[1], b[1])     # height of the overlap
+    inter = 0.0                               # TODO: the overlap area, never negative
+    area_a = (a[2] - a[0]) * (a[3] - a[1])
+    area_b = (b[2] - b[0]) * (b[3] - b[1])
+    return inter / area_a                     # TODO: divide by the union, not by one box
+</script>
+    <script type="text/x-python" class="tests">
+def _iou(a, b):
+    w = max(0.0, min(a[2], b[2]) - max(a[0], b[0])); h = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    i = w * h
+    return i / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - i)
+check("the worked example: 0.538", abs(iou([40, 30, 140, 110], [60, 40, 160, 120]) - 0.5384615) < 1e-6, "overlap 80 x 70 = 5,600; union 8,000 + 8,000 - 5,600")
+check("identical boxes give 1", abs(iou([1, 2, 5, 7], [1, 2, 5, 7]) - 1) < 1e-9, "the union of a box with itself is the box")
+check("a box inside another", abs(iou([0, 0, 10, 10], [2, 2, 4, 4]) - 0.04) < 1e-9, "overlap 4, union 100 + 4 - 4 = 100")
+check("disjoint boxes give 0", abs(iou([0, 0, 1, 1], [2, 2, 3, 3])) < 1e-9, "both overlap sizes are negative; clamp each at 0 before multiplying")
+check("touching boxes give 0", abs(iou([0, 0, 2, 2], [2, 0, 4, 2])) < 1e-9, "an overlap of width 0 has area 0")
+check("symmetric and general", abs(iou([3, 1, 9, 4], [5, 0, 7, 8]) - _iou([3, 1, 9, 4], [5, 0, 7, 8])) < 1e-9 and abs(iou([5, 0, 7, 8], [3, 1, 9, 4]) - iou([3, 1, 9, 4], [5, 0, 7, 8])) < 1e-9, "IoU(a, b) must equal IoU(b, a): divide by |a| + |b| - overlap")
+</script>
+    <script type="text/x-python" class="solution">
+def iou(a, b):
+    w = min(a[2], b[2]) - max(a[0], b[0])
+    h = min(a[3], b[3]) - max(a[1], b[1])
+    inter = max(0.0, w) * max(0.0, h)
+    area_a = (a[2] - a[0]) * (a[3] - a[1])
+    area_b = (b[2] - b[0]) * (b[3] - b[1])
+    return inter / (area_a + area_b - inter)
+</script>
+  </div>
+  <div class="speaker">The disjoint test catches the classic bug: two negative sizes multiply to a positive area.</div>
+</section>
+
+<section class="unit py" data-id="c09-s05-ex2" data-title="Exercise: NMS">
+  <h3 class="sub">Exercise: non-maximum suppression</h3>
+  <div class="exercise" data-ex="c09-s05-ex2" data-title="Exercise · auto-graded">
+    <div class="ex-q"><p>Complete <code>nms(boxes, scores, thr)</code>. <code>boxes</code> is a list of <code>[x1, y1, x2, y2]</code>, <code>scores</code> a list of the same length. Return the list of indices kept, in order of decreasing score: repeatedly keep the highest-scoring box that is left and remove every remaining box whose IoU with it is greater than <code>thr</code>. <code>iou</code> is already written.</p></div>
+    <script type="text/x-python" class="starter">
+def iou(a, b):
+    w = max(0.0, min(a[2], b[2]) - max(a[0], b[0]))
+    h = max(0.0, min(a[3], b[3]) - max(a[1], b[1]))
+    inter = w * h
+    return inter / ((a[2] - a[0]) * (a[3] - a[1]) + (b[2] - b[0]) * (b[3] - b[1]) - inter)
+
+def nms(boxes, scores, thr=0.5):
+    order = sorted(range(len(boxes)), key=lambda i: scores[i], reverse=True)
+    keep = []
+    # TODO: while boxes are left, keep the first one in `order` and remove the boxes that overlap it by more than thr
+    return order
+</script>
+    <script type="text/x-python" class="tests">
+_B = [[10, 10, 60, 60], [14, 12, 64, 62], [50, 15, 100, 65], [8, 6, 58, 58], [54, 18, 104, 70]]
+_S = [0.92, 0.85, 0.80, 0.60, 0.55]
+check("worked example at 0.5 keeps A and C", list(nms(_B, _S, 0.5)) == [0, 2], "keep A (0.92); it removes B and D; then C removes E")
+check("at 0.8 near-duplicates survive", list(nms(_B, _S, 0.8)) == [0, 1, 2, 4], "remove a box only if its IoU with a kept box is greater than thr")
+check("at 0.05 a separate part is lost", list(nms(_B, _S, 0.05)) == [0], "IoU(A, C) = 0.10 is above 0.05, so C goes too")
+check("compare only with kept boxes", list(nms([[0, 0, 10, 10], [0, 4, 10, 14], [0, 8, 10, 18]], [0.9, 0.8, 0.7], 0.3)) == [0, 2], "the third box overlaps the deleted second box, not the kept first one: it must stay")
+check("order follows the scores", list(nms([[0, 0, 1, 1], [5, 5, 6, 6], [9, 9, 10, 10]], [0.2, 0.9, 0.5], 0.5)) == [1, 2, 0], "return the kept indices best score first")
+check("empty input", list(nms([], [], 0.5)) == [], "with no boxes, return an empty list")
+</script>
+    <script type="text/x-python" class="solution">
+def nms(boxes, scores, thr=0.5):
+    order = sorted(range(len(boxes)), key=lambda i: scores[i], reverse=True)
+    keep = []
+    while order:
+        k = order.pop(0)
+        keep.append(k)
+        order = [i for i in order if iou(boxes[k], boxes[i]) <= thr]
+    return keep
+</script>
+  </div>
+  <div class="speaker">The fourth test is the interesting one: a box is compared only with boxes that were kept, never with boxes that were themselves deleted.</div>
+</section>
