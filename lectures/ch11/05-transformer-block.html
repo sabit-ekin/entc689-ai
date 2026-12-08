@@ -24,7 +24,7 @@
     "position-wise feed-forward network": "The two-layer network inside every transformer block, d → d_ff → d. It is applied to each token on its own, with the same weights at every position.",
     "residual connection": "A shortcut that adds the input of a block to its output, a⁽ˡ⁾ = a⁽ˡ⁻¹⁾ + F(a⁽ˡ⁻¹⁾). Also called a skip connection.",
     "residual stream": "The vector of a token as it travels through the blocks: each sublayer reads it and adds its result to it, so it is a running sum.",
-    "layer normalization": "A layer that rescales the pre-activations of one example to mean 0 and variance 1 across the units of the layer. Used in transformers.",
+    "layer normalization": "A layer that standardizes the values of one example across the units of the layer (mean 0, variance just under 1 because of a small constant added for safety), then applies a learned scale and shift. Used in transformers.",
     "post-norm": "The original placement of layer norm: after the residual addition, LN(x + F(x)).",
     "pre-norm": "The placement used by GPT-2 and later models: layer norm on the branch only, x + F(LN(x)), with one final layer norm after the last block.",
     "RMSNorm": "Root mean square normalization: divides a token's features by their root mean square, without subtracting the mean, then applies a learned scale. Used in LLaMA.",
@@ -108,8 +108,8 @@
 <section class="unit" data-id="c11-s05-blocksim" data-title="Animation: one block, step by step">
   <h3 class="sub">Animation: one block, step by step</h3>
   <div class="bench" data-widget="c11block" data-title="Explainer · One block on four tokens"></div>
-  <p class="notes-only">The animation runs one block on four tokens with eight numbers each, with random weights, as at the start of training. The matrix on the right shows the real values after each step, with the mean and standard deviation of every row. Watch three things. After a layer norm, every row has mean 0 and standard deviation 1. Attention changes every row using the others, while the feed-forward step changes each row by itself. And after every add the shape is still \(4 \times 8\).</p>
-  <p class="notes-only">Switch between the two buttons. Post-norm (2017) normalizes the sum after each add, so the block's output has rows of mean 0 and standard deviation 1. Pre-norm, which the following units explain, normalizes only the copy that goes into each sublayer; the output keeps whatever means and spreads the adds produce.</p>
+  <p class="notes-only">The animation runs one block on four tokens with eight numbers each, with random weights, as at the start of training. The matrix on the right shows the real values after each step, with the mean and standard deviation of every row. Watch three things. After a layer norm, every row has mean 0 and standard deviation 1 (to within the tiny \(\varepsilon\), with \(\gamma = 1\) and \(\beta = 0\) as at the start of training). Attention changes every row using the others, while the feed-forward step changes each row by itself. And after every add the shape is still \(4 \times 8\).</p>
+  <p class="notes-only">Switch between the two buttons. Post-norm (2017) normalizes the sum after each add, so the block's output has rows of mean 0 and standard deviation 1 (up to \(\varepsilon\), before the learned \(\gamma\) and \(\beta\) change them). Pre-norm, which the following units explain, normalizes only the copy that goes into each sublayer; the output keeps whatever means and spreads the adds produce.</p>
   <div class="speaker">Run it in post-norm first, since that matches the formula on the previous slide. Then switch to pre-norm and step through it again; leave the "why" for later.</div>
 </section>
 
@@ -183,7 +183,7 @@
   <div class="eq">$$ \operatorname{LN}(x) = \class{sym-gam}{\gamma} \odot \frac{x - \class{sym-mu}{\mu}}{\sqrt{\class{sym-sig}{\sigma^2} + \class{sym-eps}{\varepsilon}}} + \beta, \qquad \mu = \frac1d \sum_{j=1}^{d} x_j, \quad \sigma^2 = \frac1d \sum_{j=1}^{d} (x_j - \mu)^2 $$</div>
   <p class="f">One row of \(X\) at a time: each token gets its own mean and spread. No other token and no batch is involved.</p>
   <p class="notes-only">Layer normalization (7.5) standardizes the \(d\) features of one token: subtract their mean \(\class{sym-mu}{\mu}\), divide by their standard deviation \(\sqrt{\sigma^2 + \varepsilon}\), then apply a learned scale \(\class{sym-gam}{\gamma}\) and shift \(\beta\), one of each per feature. The small \(\class{sym-eps}{\varepsilon}\) (for example \(10^{-5}\)) only matters when all features are nearly equal. In a transformer, layer norm is applied to every row of the \(T \times d\) matrix separately, so a token's normalized vector does not depend on the other tokens, on the batch, or on the length of the sequence. That independence is why transformers use layer norm and not batch normalization.</p>
-  <p class="notes-only">Why normalize at all? The values in the stream are sums of many contributions and can drift to very different sizes from token to token and from layer to layer. A sublayer whose input always has mean 0 and standard deviation 1 sees inputs of a predictable size, which keeps its activations and its gradients in a range where training works. \(\gamma\) and \(\beta\) let the model undo the standardization where that helps.</p>
+  <p class="notes-only">Why normalize at all? The values in the stream are sums of many contributions and can drift to very different sizes from token to token and from layer to layer. A sublayer whose input has mean 0 and standard deviation close to 1 (exactly 1 only if \(\varepsilon = 0\), and before \(\gamma\) and \(\beta\)) sees inputs of a predictable size, which keeps its activations and its gradients in a range where training works. \(\gamma\) and \(\beta\) let the model undo the standardization where that helps.</p>
   <div class="speaker">Rows, not columns. Ask: which of the two pictures in 7.5 is this?</div>
 </section>
 
@@ -202,7 +202,7 @@
       <p class="ex-ans">Layer norm gives \((-1.342, -0.447, 0.447, 1.342)\), centered at 0. RMSNorm gives \((0.365, 0.730, 1.095, 1.461)\): the same pattern, not centered.</p>
     </div>
   </div>
-  <p class="notes-only">Two checks that are worth doing once. Multiply \(x\) by 3, to \((6, 12, 18, 24)\): the mean and the standard deviation are both multiplied by 3, and layer norm gives exactly the same output. Add 5 to every feature, to \((7, 9, 11, 13)\): the mean grows by 5, the standard deviation does not change, and again the output is the same. RMSNorm also ignores the factor 3, but the shift changes its output to \((0.683, 0.878, 1.073, 1.269)\), because it never subtracts the mean. The simulation on the next slide lets you try both.</p>
+  <p class="notes-only">Two checks that are worth doing once. Multiply \(x\) by 3, to \((6, 12, 18, 24)\): the mean and the standard deviation are both multiplied by 3, and layer norm gives the same output (exactly with \(\varepsilon = 0\), as in this example; with \(\varepsilon = 10^{-5}\) the difference is invisible unless the features are nearly equal). Add 5 to every feature, to \((7, 9, 11, 13)\): the mean grows by 5, the standard deviation does not change, and again the output is the same. RMSNorm also ignores the factor 3, but the shift changes its output to \((0.683, 0.878, 1.073, 1.269)\), because it never subtracts the mean. The simulation on the next slide lets you try both.</p>
   <div class="speaker">Population variance: divide by d, not d − 1. Have them do the RMS line themselves.</div>
 </section>
 
@@ -609,7 +609,7 @@ print(sum(p.numel() for p in blk.parameters()))  # 7087872 = 12 d^2 + 13 d
 <section class="unit py" data-id="c11-s05-ex" data-title="Exercise: layer norm">
   <h3 class="sub">Exercise: write layer norm</h3>
   <div class="exercise" data-ex="c11-s05-ex1" data-title="Exercise · auto-graded">
-    <div class="ex-q"><p>Complete <code>layer_norm(X, gamma, beta, eps=1e-5)</code>. <code>X</code> is a <code>T × d</code> array with one token per row. Normalize each <b>row</b> to mean 0 and variance 1 (divide by <code>d</code>, and add <code>eps</code> to the variance), then multiply by <code>gamma</code> and add <code>beta</code>, both of length <code>d</code>. The starter normalizes the wrong way.</p></div>
+    <div class="ex-q"><p>Complete <code>layer_norm(X, gamma, beta, eps=1e-5)</code>. <code>X</code> is a <code>T × d</code> array with one token per row. Normalize each <b>row</b>: subtract its mean and divide by <code>sqrt(variance + eps)</code>, with the variance computed by dividing by <code>d</code>. Each row then has mean 0 and a variance just under 1. Then multiply by <code>gamma</code> and add <code>beta</code>, both of length <code>d</code>. The starter normalizes the wrong way.</p></div>
     <script type="text/x-python" class="starter">
 import numpy as np
 

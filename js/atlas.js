@@ -454,6 +454,9 @@
   }
   function togglePlay() {
     if (playTimer) { stopPlay(); return; }
+    // reduced motion: no timed card changes; Play shows the end state (the latest milestone) at once, and the slider,
+    // Earlier/Later and the milestone dots stay for stepping by hand
+    if (reduced()) { location.replace('#/time/' + (EV.length - 1)); return; }
     if (tIndex >= EV.length - 1) location.replace('#/time/0');
     $('tplay').innerHTML = SVGI.pause + 'Pause';
     playTimer = setInterval(() => {

@@ -168,9 +168,9 @@
       else t = Math.floor((x - L) / (gw / T));
       if (t >= 0 && t < T) { tIn.value = t; draw(); }
     });
-    if (G() && G().onTheme) G().onTheme(draw);
+    const offTheme = G() && G().onTheme ? G().onTheme(draw) : null;
     draw();
-    return { redraw: draw, onSlide: draw };
+    return { redraw: draw, onSlide: draw, destroy() { offTheme && offTheme(); } };
   };
 
   /* ====================================================================
