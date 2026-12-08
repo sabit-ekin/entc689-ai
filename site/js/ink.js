@@ -23,6 +23,18 @@
   const keyOf = unit => state.mode() + ':' + unit.dataset.id;
   const strokes = unit => (state.store[keyOf(unit)] = state.store[keyOf(unit)] || []);
 
+  // One stroke at a time across all layers. On a tablet the hand resting on the screen
+  // sends its own touch pointers; they must not start, replace or extend the stylus stroke.
+  const PEN_KEY = 'lecture-ink-pen';
+  let penSeen = false;
+  try { penSeen = sessionStorage.getItem(PEN_KEY) === '1'; } catch (e) { /* storage unavailable */ }
+  let active = null;   // { L, id, type, cur }
+  function dropActive() {   // discard the stroke under way without saving it
+    const L = active && active.L;
+    active = null;
+    if (L) redraw(L);
+  }
+
   function sizeLayer(L) {
     const dpr = Math.min(window.devicePixelRatio || 1, 2);
     const w = L.unit.offsetWidth, h = L.unit.offsetHeight;
@@ -88,38 +100,52 @@
     unit.appendChild(canvas);
     const L = { unit, canvas, ctx: canvas.getContext('2d'), w: 0, h: 0 };
     state.layers.push(L);
-    let cur = null;
     const pt = e => { const r = canvas.getBoundingClientRect(); return [(e.clientX - r.left) / r.width, (e.clientY - r.top) / r.width]; };
+    const mine = e => active && active.L === L && active.id === e.pointerId;
     canvas.addEventListener('pointerdown', e => {
       if (!state.tool || e.button > 0) return;
+      const pen = e.pointerType === 'pen';
+      if (pen && !penSeen) { penSeen = true; try { sessionStorage.setItem(PEN_KEY, '1'); } catch (er) { /* private mode */ } }
+      // Palm rejection: once a stylus has been used, fingers and palms never draw.
+      if (e.pointerType === 'touch' && (penSeen || (e.width || 0) > 40)) { e.preventDefault(); return; }
+      if (active) {
+        // a stylus that lands while a finger/palm stroke is under way replaces it; anything else is ignored
+        if (pen && active.type !== 'pen') dropActive(); else { e.preventDefault(); return; }
+      }
       e.preventDefault();
-      canvas.setPointerCapture(e.pointerId);
+      try { canvas.setPointerCapture(e.pointerId); } catch (er) { /* pointer already gone */ }
       sizeLayer(L);
       const [x, y] = pt(e);
-      if (state.tool === 'eraser') { cur = { erasing: true }; eraseAt(L, x, y); return; }
+      active = { L, id: e.pointerId, type: e.pointerType, cur: null };
+      if (state.tool === 'eraser') { active.cur = { erasing: true }; eraseAt(L, x, y); return; }
       const hl = state.tool === 'hl';
-      cur = { tool: state.tool, color: hl ? '--ink-hl' : state.color, w: (hl ? 18 : state.width) / L.w, pts: [[x, y]] };
+      active.cur = { tool: state.tool, color: hl ? '--ink-hl' : state.color, w: (hl ? 18 : state.width) / L.w, pts: [[x, y]] };
     });
     canvas.addEventListener('pointermove', e => {
-      if (!cur) return;
-      const evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [e];
+      if (!mine(e)) return;
+      const cur = active.cur;
+      let evs = e.getCoalescedEvents ? e.getCoalescedEvents() : [];
+      if (!evs.length) evs = [e];
       if (cur.erasing) { evs.forEach(ev => { const [x, y] = pt(ev); eraseAt(L, x, y); }); return; }
       evs.forEach(ev => cur.pts.push(pt(ev)));
       L.ctx.clearRect(0, 0, L.w, L.h);
       strokes(unit).forEach(s => drawStroke(L.ctx, s, L.w));
       drawStroke(L.ctx, cur, L.w);
     });
-    const end = () => {
-      if (!cur) return;
+    const end = e => {
+      if (!mine(e)) return;
+      const cur = active.cur;
+      active = null;
       if (!cur.erasing && cur.pts.length) {
         strokes(unit).push(cur);
         state.undo.push({ type: 'add', key: keyOf(unit), stroke: cur });
         save(); state.onChange();
       }
-      cur = null; redraw(L);
+      redraw(L);
     };
     canvas.addEventListener('pointerup', end);
     canvas.addEventListener('pointercancel', end);
+    canvas.addEventListener('lostpointercapture', end);
     if (window.ResizeObserver) new ResizeObserver(() => redraw(L)).observe(unit);
     redraw(L);
   }
