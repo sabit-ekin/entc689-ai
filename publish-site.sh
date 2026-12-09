@@ -12,7 +12,9 @@ if [ -n "$(git status --porcelain)" ]; then
 fi
 v=$(date +%Y%m%d%H%M)
 sed -i '' -E "s/\?v=[0-9a-z]+\"/?v=$v\"/g; s/SITE_VERSION = \"[0-9a-z]+\"/SITE_VERSION = \"$v\"/" site/index.html
-git add site/index.html
+# version.json lets an open or cached page see that a newer version is out (check in index.html).
+printf '{"v": "%s"}\n' "$v" > site/version.json
+git add site/index.html site/version.json
 git commit -q -m "Publish site version $v" || true
 git push origin main
 rev=$(git subtree split --prefix site main)
