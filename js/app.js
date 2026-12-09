@@ -350,7 +350,7 @@
     // a page added after a whiteboard goes after that whiteboard's anchor slide, in order
     let anchor = after; while (anchor && anchor.classList.contains('wb')) anchor = anchor.previousElementSibling;
     const u = wbUnit(id);
-    u.insertAdjacentHTML('beforeend', `<div class="slidefoot"><span>${esc(COURSE.code)} · ${esc(COURSE.title || '')}</span><span>${esc(COURSE.instructor || '')} · ${esc(COURSE.school || '')}</span><span></span></div>`);
+    u.insertAdjacentHTML('beforeend', `<div class="slidefoot"><span>${esc(COURSE.code)} · ${esc(COURSE.short || COURSE.title || '')}</span><span>${esc(COURSE.instructor || '')} · ${esc(COURSE.school || '')}</span><span></span></div>`);
     after.after(u);
     units = [...$('chap').querySelectorAll('.unit')];
     const list = wbList(), at = list.findIndex(w => w.id === after.dataset.id);
@@ -463,7 +463,7 @@
       // slide footer on every slide: course, instructor and school, section and page number
       units.forEach(u => {
         if (u.querySelector(':scope > .slidefoot')) return;
-        u.insertAdjacentHTML('beforeend', `<div class="slidefoot"><span>${esc(COURSE.code)} · ${esc(COURSE.title || '')}</span><span>${esc(COURSE.instructor || '')} · ${esc(COURSE.school || '')}</span><span></span></div>`);
+        u.insertAdjacentHTML('beforeend', `<div class="slidefoot"><span>${esc(COURSE.code)} · ${esc(COURSE.short || COURSE.title || '')}</span><span>${esc(COURSE.instructor || '')} · ${esc(COURSE.school || '')}</span><span></span></div>`);
       });
       footNums();
       numberHeadings(s);
