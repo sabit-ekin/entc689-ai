@@ -350,7 +350,7 @@
     // a page added after a whiteboard goes after that whiteboard's anchor slide, in order
     let anchor = after; while (anchor && anchor.classList.contains('wb')) anchor = anchor.previousElementSibling;
     const u = wbUnit(id);
-    u.insertAdjacentHTML('beforeend', `<div class="slidefoot"><span>${esc(COURSE.code)} · ${esc(COURSE.short || COURSE.title || '')}</span><span>${esc(COURSE.instructor || '')} · ${esc(COURSE.school || '')}</span><span></span></div>`);
+    u.insertAdjacentHTML('beforeend', `<div class="slidefoot"><span>${esc(COURSE.short || COURSE.title || '')}</span><span>${esc(COURSE.instructor || '')} · ${esc(COURSE.school || '')}</span><span></span></div>`);
     after.after(u);
     units = [...$('chap').querySelectorAll('.unit')];
     const list = wbList(), at = list.findIndex(w => w.id === after.dataset.id);
@@ -463,7 +463,7 @@
       // slide footer on every slide: course, instructor and school, section and page number
       units.forEach(u => {
         if (u.querySelector(':scope > .slidefoot')) return;
-        u.insertAdjacentHTML('beforeend', `<div class="slidefoot"><span>${esc(COURSE.code)} · ${esc(COURSE.short || COURSE.title || '')}</span><span>${esc(COURSE.instructor || '')} · ${esc(COURSE.school || '')}</span><span></span></div>`);
+        u.insertAdjacentHTML('beforeend', `<div class="slidefoot"><span>${esc(COURSE.short || COURSE.title || '')}</span><span>${esc(COURSE.instructor || '')} · ${esc(COURSE.school || '')}</span><span></span></div>`);
       });
       footNums();
       numberHeadings(s);
@@ -1160,7 +1160,7 @@
   }
   async function shareLink() {
     const url = location.href.replace(/^http:\/\/localhost:\d+\//, 'https://sabit-ekin.github.io/ml-to-genai/');
-    const title = sec ? `${sec.pid} ${sec.title} · ENTC 689` : document.title;
+    const title = sec ? `${sec.pid} ${sec.title} · ML to Gen AI` : document.title;
     if (navigator.share) { try { await navigator.share({ title, url }); } catch (e) { /* closed */ } return; }
     try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch (e) { toast('Copy failed: ' + url); }
   }
@@ -1175,7 +1175,7 @@
     const md = t => ({ cell_type: 'markdown', metadata: {}, source: t.split(/(?<=\n)/) });
     const code = t => ({ cell_type: 'code', metadata: {}, execution_count: null, outputs: [], source: t.replace(/\s+$/, '').split(/(?<=\n)/) });
     const tex = el => el.textContent.replace(/\\class\{[^}]*\}\{([^}]*)\}/g, '$1').replace(/\\\(|\\\)/g, '$').replace(/\s+\n/g, '\n').replace(/[ \t]+/g, ' ').trim();
-    const cells = [md(`# ${s.pid} ${s.title}\n\n${COURSE.code} · Chapter ${s.ch.n}: ${s.ch.title}. Run the first cell once to create \`course.py\` (data and helpers used in the notes).`), code('%%writefile course.py\n' + await coursePy())];
+    const cells = [md(`# ${s.pid} ${s.title}\n\n${COURSE.short} · Chapter ${s.ch.n}: ${s.ch.title}. Run the first cell once to create \`course.py\` (data and helpers used in the notes).`), code('%%writefile course.py\n' + await coursePy())];
     d.querySelectorAll('.unit').forEach(u => {
       const h = u.querySelector(':scope > h2, :scope > h3.sub');
       const parts = [];
@@ -1196,7 +1196,7 @@
   }
   function pyScript() {
     const s = sec; if (!s) return;
-    const parts = [`# ${s.pid} ${s.title}\n# Code from the ${COURSE.code} notes, Chapter ${s.ch.n}: ${s.ch.title}.\n# Needs course.py in the same folder (download it from the Print / Save menu).\n`];
+    const parts = [`# ${s.pid} ${s.title}\n# Code from the course notes "${COURSE.short}", Chapter ${s.ch.n}: ${s.ch.title}.\n# Needs course.py in the same folder (download it from the Print / Save menu).\n`];
     units.forEach(u => {
       [...u.querySelectorAll('.cell[data-default]')].forEach(c => { const inst = instances.get(c); parts.push(`\n# %% ${u.dataset.title}\n` + (inst && inst.code ? inst.code.code : c.dataset.default)); });
     });
@@ -1503,7 +1503,7 @@
     const c = (window.PG_CATALOG || []).find(x => x.slug === slug);
     if (!c || !c.ready) { location.hash = '#playgrounds'; return; }   // a coming-soon lab has no page yet
     playSlug = slug;
-    document.title = `${c.title} · Playgrounds · ENTC 689`;
+    document.title = `${c.title} · Playgrounds · ML to Gen AI`;
     $('pgCrumb').textContent = c.title; $('pgTitle').textContent = c.title; $('pgBlurb').textContent = c.blurb;
     Feedback.attachPage(document.querySelector('#v-play .pg-hacts'), { id: 'pg:' + slug, title: c.title + ' · Playgrounds' }, 'append');
     const notes = (c.notes || []).map(pid => READY.find(s => s.pid === pid)).filter(Boolean);

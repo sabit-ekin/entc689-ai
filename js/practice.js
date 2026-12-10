@@ -487,7 +487,7 @@
       ? `Show all ${n} problems first, numbered. Then, under a heading "Answers", give the answer to each with a short worked solution, so I can try them before I look.`
       : 'Give me one problem at a time and wait for my answer. Do not show the answer before I try. After my answer, say what is right, what is missing and why, then give a short worked solution. If I type "hint", give a hint only. If I type "easier" or "harder", adjust the next problem. If I type "next", move on.';
     const list = (h, a) => (a && a.length ? `\n${h}\n` + a.map(s => '- ' + s).join('\n') + '\n' : '');
-    return `You are my tutor for one section of a graduate course, "From Classical Machine Learning to Modern (Generative) AI" (ENTC 689, Texas A&M University). Make me a new set of ${n} practice problems on this section only.\n\n`
+    return `You are my tutor for one section of a graduate course, "From Classical Machine Learning to Modern (Generative) AI" (Texas A&M University). Make me a new set of ${n} practice problems on this section only.\n\n`
       + `Section: ${g.section}\n`
       + (g.url ? `The notes for this section (open them if you can read web pages, and use them as your source): ${g.url}\n` : '')
       + `The whole course: ${SITE}\n`
