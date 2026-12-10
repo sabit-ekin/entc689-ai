@@ -58,7 +58,7 @@ S('ch01/07-leaderboards', [
 S('ch01/09-agent-platforms', [
     ('p-slate', 'An agent', 'icon:agent', 'start here', [('agents', 'An agent at work')]),
     ('p-blue', 'How it works', 'spark', 'the loop', [('agentparts', 'The parts'), ('agentcaps', 'What agents add'), ('agentprops', 'Why organizations')]),
-    ('p-teal', 'Designs', 'graph', 'organize', [('agenttypes', 'Kinds of agents'), ('agentarch', 'System designs'), ('agentkit', 'Agents, workflows')]),
+    ('p-teal', 'Designs', 'graph', 'organize', [('agenttypes', 'Kinds of agents'), ('agentarch', 'System designs'), ('agentkit', 'Agents, workflows'), ('proactive', 'Proactive agents')]),
     ('p-gold', 'Three ways', 'layers', 'build one', [('nocode', 'No-code'), ('hosted', 'Hosted platforms'), ('code', 'Code frameworks')]),
     ('p-purple', 'Choose', 'checklist', 'pick one', [('ways', 'Three ways'), ('choose', 'For your project'), ('practice', 'Practice')]),
 ])
@@ -73,7 +73,7 @@ S('ch01/10-vibe-coding', [
     ('p-teal', 'Tools', 'icon:tool', 'pick a tool', [('spectrum', 'Autocomplete to agent'), ('tools', 'The tools'), ('artifacts', 'Artifacts')]),
     ('p-purple', 'Agents', 'icon:agent', 'watch it', [('loop', 'The agent loop'), ('session', 'An agent at work')]),
     ('p-orange', 'Good habits', 'checklist', 'habits', [('goodbad', 'Shines and fails'), ('habits', 'Good habits'), ('example', 'Write a spec')]),
-    ('p-blue', 'Second view', 'people', 'check it', [('codex', 'Codex review'), ('advisor', 'The advisor'), ('second', 'Which one when'), ('practice', 'Practice')]),
+    ('p-blue', 'Second view', 'people', 'check it', [('codex', 'Codex review'), ('review', 'Code Review'), ('advisor', 'The advisor'), ('second', 'Which one when'), ('practice', 'Practice')]),
 ])
 S('ch01/11-github', [
     ('p-slate', 'A repository', 'book', 'start here', [('what', 'One page')]),
