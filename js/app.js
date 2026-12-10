@@ -1159,7 +1159,7 @@
     clearTimeout(toast.t); toast.t = setTimeout(() => (t.hidden = true), 1800);
   }
   async function shareLink() {
-    const url = location.href.replace(/^http:\/\/localhost:\d+\//, 'https://sabit-ekin.github.io/entc689-ai/');
+    const url = location.href.replace(/^http:\/\/localhost:\d+\//, 'https://sabit-ekin.github.io/ml-to-genai/');
     const title = sec ? `${sec.pid} ${sec.title} · ENTC 689` : document.title;
     if (navigator.share) { try { await navigator.share({ title, url }); } catch (e) { /* closed */ } return; }
     try { await navigator.clipboard.writeText(url); toast('Link copied'); } catch (e) { toast('Copy failed: ' + url); }
