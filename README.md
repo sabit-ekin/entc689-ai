@@ -21,7 +21,7 @@
   <a href="https://github.com/sabit-ekin/ml-to-genai/discussions"><img alt="Discussions" src="https://img.shields.io/github/discussions/sabit-ekin/ml-to-genai?label=questions%20%26%20discussions"></a>
 </p>
 
-Open course notes, developed for **ENTC 689 at Texas A&M University**: from linear regression and gradient descent, through neural networks and reinforcement learning, to transformers, large language models, diffusion models and AI agents. Every section is a page of notes **and** a slide deck from the same source, with simulations to play with, Python that runs in your browser, and practice questions that check themselves. Nothing to install.
+Open course notes, developed for **ENTC 689 and ESET 489 at Texas A&M University**: from linear regression and gradient descent, through neural networks and reinforcement learning, to transformers, large language models, diffusion models and AI agents. Every section is a page of notes **and** a slide deck from the same source, with simulations to play with, Python that runs in your browser, and practice questions that check themselves. Nothing to install.
 
 <p align="center"><b><a href="https://sabit-ekin.github.io/ml-to-genai/">sabit-ekin.github.io/ml-to-genai</a></b></p>
 
