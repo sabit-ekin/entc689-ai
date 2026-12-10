@@ -1,5 +1,5 @@
 <p align="center">
-  <a href="https://sabit-ekin.github.io/ml-to-genai/"><img src=".github/readme/banner.png" alt="ENTC 689 · From Classical Machine Learning to Modern (Generative) AI: Fundamentals, Tools, and Applications" width="100%"></a>
+  <a href="https://sabit-ekin.github.io/ml-to-genai/"><img src=".github/readme/banner.png" alt="From Classical Machine Learning to Modern (Generative) AI: Fundamentals, Tools, and Applications" width="100%"></a>
 </p>
 
 <p align="center">
