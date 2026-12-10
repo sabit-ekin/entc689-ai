@@ -43,7 +43,9 @@
     labelstudio: 'labelstudio.svg', lightly: 'lightly.png', litert: 'litert.png', mapie: 'mapie.png', onnxruntime: 'onnxruntime.svg',
     opacus: 'opacus.svg', opendp: 'opendp.png', prophet: 'prophet.svg', shap: 'shap.svg', sktime: 'sktime.png', statsmodels: 'statsmodels.svg',
     // projects without a mark of their own use their maker's logo
-    segmentanything: 'meta.png', timm: 'huggingface.svg'
+    segmentanything: 'meta.png', timm: 'huggingface.svg',
+    // Texas A&M services use the university's own mark (img/tamu-box.png)
+    tamu: '../tamu-box.png'
   };
   function lum(hex) {
     const v = [0, 2, 4].map(i => parseInt(hex.slice(i, i + 2), 16) / 255).map(c => (c <= 0.03928 ? c / 12.92 : Math.pow((c + 0.055) / 1.055, 2.4)));
