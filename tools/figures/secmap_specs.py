@@ -42,7 +42,7 @@ S('ch01/05-prompting', [
 ])
 S('ch01/06-tools', [
     ('p-slate', 'Python ecosystem', 'code', 'start here', [('ecosystem', 'Libraries at a glance')]),
-    ('p-blue', 'Write and run', 'chip', 'run it', [('where', 'Where code runs'), ('libs', 'Fit and predict'), ('gpu', 'Why GPUs')]),
+    ('p-blue', 'Write and run', 'chip', 'run it', [('where', 'Where code runs'), ('libs', 'Fit and predict'), ('gpu', 'Why GPUs'), ('tamu', 'At Texas A&M'), ('free', 'Free for students')]),
     ('p-gold', 'Hugging Face', 'hflogo', 'open models', [('hub', 'The Hub'), ('modelcard', 'Model cards'), ('hubtasks', 'Find a model'), ('hflibs', 'Its libraries')]),
     ('p-purple', 'Assistants', 'chat', 'help you code', [('assistants', 'Coding assistants')]),
     ('p-teal', 'Choose a tool', 'checklist', 'pick one', [('match', 'Which tool when'), ('learn', 'Keep learning'), ('practice', 'Practice')]),
