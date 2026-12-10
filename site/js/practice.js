@@ -461,7 +461,7 @@
   /* ---------------- "make new problems with your own chatbot" ----------------
      A prompt built from this section (goals, subsections, take-aways, two of its questions as examples of the style,
      and a link to the section's notes), to paste into whatever chatbot the student uses. Nothing is sent from here. */
-  const SITE = 'https://sabit-ekin.github.io/entc689-ai/';
+  const SITE = 'https://sabit-ekin.github.io/ml-to-genai/';
   function genPanelHTML() {
     const u = ++uid;
     const sel = (id, label, opts) => `<label class="pz-gopt" for="pzg${id}${u}"><span>${label}</span><select id="pzg${id}${u}" data-k="${id}">${opts.map(([v, t]) => `<option value="${v}">${t}</option>`).join('')}</select></label>`;

@@ -15,7 +15,7 @@
      script loads only when a student opens the panel. Off while categoryId is empty: the panel then
      falls back to "this browser only". privateUrl: an optional private form for students who prefer not
      to post publicly. On claude.ai the shared store below is used instead. */
-  const GISCUS = { repo: 'sabit-ekin/entc689-ai', repoId: 'R_kgDOV-5wfA', category: 'Q&A', categoryId: 'DIC_kwDOV-5wfM4DM53t', privateUrl: '' };
+  const GISCUS = { repo: 'sabit-ekin/ml-to-genai', repoId: 'R_kgDOV-5wfA', category: 'Q&A', categoryId: 'DIC_kwDOV-5wfM4DM53t', privateUrl: '' };
   const DISCUSSIONS = 'https://github.com/' + GISCUS.repo + '/discussions';
   const useGiscus = () => S.mode === 'local' && !!GISCUS.categoryId;
   const S = {
