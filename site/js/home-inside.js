@@ -485,7 +485,7 @@
 .hi-dn { display: grid; align-items: center; }
 .hi-net { position: relative; width: 100%; }
 .hi-nsvg { position: absolute; inset: 0; width: 100%; height: 100%; }
-.hi-e { stroke: var(--line); opacity: .9; transition: stroke .3s; }
+.hi-e { stroke: color-mix(in srgb, var(--ink-2) 42%, var(--line)); opacity: .9; transition: stroke .3s; }
 .hi-e.on { stroke: var(--c); opacity: 1; }
 .hi-lay { position: absolute; font: 600 .82em var(--head); letter-spacing: .12em; text-transform: uppercase; color: var(--ink-2); white-space: nowrap; }
 .hi-nd { position: absolute; transform: translate(-1.6em, -50%); display: flex; align-items: center; gap: .55em; padding: 0; border: 0; background: none; color: var(--ink); cursor: pointer; font: 700 1.02em var(--ui); text-align: left; z-index: 1; }
